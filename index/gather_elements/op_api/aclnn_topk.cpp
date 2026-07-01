@@ -640,11 +640,11 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   OP_LOGD("aclnnTopkGetWorkspaceSize positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
   
   if (IsTopKUseNoTranspose(selfCast, positiveDim)) {
-    OP_LOGD("topk non transpose positiveDim=%ld, lastDim=%ld, indexType=%d", positiveDim, lastDim, static_cast<int32_t>(indicesDType));
-    std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-    topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
-    valuesTopkOut = std::get<0>(topkOut);
-    indicesCastInt32 = std::get<1>(topkOut);
+      OP_LOGD("topk non transpose positiveDim=%ld, lastDim=%ld, indexType=%d", positiveDim, lastDim, static_cast<int32_t>(indicesDType));
+      std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
+      topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
+      valuesTopkOut = std::get<0>(topkOut);
+      indicesCastInt32 = std::get<1>(topkOut);
   } else if (positiveDim != lastDim) {
     aclIntArray *axes = GetDimTransposeArray(dimNum, lastDim, positiveDim, uniqueExecutor.get());
     CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
