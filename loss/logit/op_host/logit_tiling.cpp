@@ -129,7 +129,7 @@ ge::graphStatus LogitTiling::RunBigKernelTiling(gert::TilingContext* context)
 
     // 增加int16、int8、uint8处理分支
     uint64_t coreNum = platformInfo.GetCoreNumAiv();
-    uint64_t ubSize = 192 * 1024; // 192KB
+    uint64_t ubSize = 0U; // init ubSize
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
 
     uint64_t inputNum = tilingContext->GetInputShape(0)->GetStorageShape().GetShapeSize();
