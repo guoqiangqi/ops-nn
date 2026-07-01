@@ -232,7 +232,7 @@ void QuantAdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
 
 void QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 {
-    QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    QuantMatmulActivationQuantTilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;

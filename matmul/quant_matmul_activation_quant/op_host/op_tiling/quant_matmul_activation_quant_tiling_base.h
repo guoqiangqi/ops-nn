@@ -131,10 +131,10 @@ enum class BasicQuantMode : uint32_t {
 
 void ResetQuantBatchMatmulV3InputParams();
 
-class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
+class QuantMatmulActivationQuantTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
-    ~QuantBatchMatmulV3TilingBase() override = default;
+    explicit QuantMatmulActivationQuantTilingBase(gert::TilingContext *context, bool isTilingOut);
+    ~QuantMatmulActivationQuantTilingBase() override = default;
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;

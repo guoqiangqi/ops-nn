@@ -63,18 +63,18 @@ thread_local AswPlatformInfoCache g_aswPlatformInfoCache;
 
 namespace optiling {
 
-void ResetAdaptiveSlidingWindowPlatformInfoCache()
+void ResetQuantAdaptiveSlidingWindowPlatformInfoCache()
 {
     g_aswPlatformInfoCache.valid = false;
 }
 
 QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context)
-    : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
+    : QuantMatmulActivationQuantTilingBase(context, false), tilingData_(tilingDataSelf_)
 {}
 
 QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
-    : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
+    : QuantMatmulActivationQuantTilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
 void QuantAdaptiveSlidingWindowTiling::Reset()
@@ -95,7 +95,7 @@ bool QuantAdaptiveSlidingWindowTiling::SetPlatformInfoForTiling()
         compileInfoInit_ = true;
         return true;
     }
-    if (!QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()) {
+    if (!QuantMatmulActivationQuantTilingBase::SetPlatformInfoForTiling()) {
         return false;
     }
     g_aswPlatformInfoCache.valid = true;
@@ -114,7 +114,7 @@ ge::graphStatus QuantAdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."),
             return ge::GRAPH_FAILED);
     }
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    return QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo();
 }
 
 ge::graphStatus QuantAdaptiveSlidingWindowTiling::CheckContext()
@@ -157,20 +157,20 @@ void QuantAdaptiveSlidingWindowTiling::LoadBalanceDataReset()
 
 bool QuantAdaptiveSlidingWindowTiling::CheckDtype() const
 {
-    return QuantBatchMatMulV3TilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
+    return QuantMatmulActivationQuantTilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
 }
 
 bool QuantAdaptiveSlidingWindowTiling::CheckShape(
     const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
-    return QuantBatchMatMulV3TilingUtil::CheckShape(
+    return QuantMatmulActivationQuantTilingUtil::CheckShape(
         context_, inputParams_, compileInfo_, mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
 }
 
 bool QuantAdaptiveSlidingWindowTiling::AnalyzeInputs()
 {
-    return QuantBatchMatmulV3TilingBase::AnalyzeInputs();
+    return QuantMatmulActivationQuantTilingBase::AnalyzeInputs();
 }
 
 ge::graphStatus QuantAdaptiveSlidingWindowTiling::GetPlatformInfo()
@@ -231,7 +231,7 @@ ge::graphStatus QuantAdaptiveSlidingWindowTiling::DoOpTiling()
 
 ge::graphStatus QuantAdaptiveSlidingWindowTiling::DoLibApiTiling()
 {
-    QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(inputParams_, basicTiling_, tilingData_);
+    QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(inputParams_, basicTiling_, tilingData_);
     if (inputParams_.isMxPerGroup) {
         tilingData_.matmulTiling.mxTypePara =
             (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) + (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
@@ -249,12 +249,12 @@ ge::graphStatus QuantAdaptiveSlidingWindowTiling::DoLibApiTiling()
 
 uint64_t QuantAdaptiveSlidingWindowTiling::GetBiasMode() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetBiasMode(inputParams_);
+    return QuantMatmulActivationQuantTilingUtil::GetBiasMode(inputParams_);
 }
 
 uint64_t QuantAdaptiveSlidingWindowTiling::GetKernelType() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetKernelType(
+    return QuantMatmulActivationQuantTilingUtil::GetKernelType(
         inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
@@ -380,7 +380,7 @@ bool QuantAdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_
 
 void QuantAdaptiveSlidingWindowTiling::SetTilingData()
 {
-    QuantBatchMatMulV3TilingUtil::SetBasicTilingData(inputParams_, basicTiling_, tilingData_);
+    QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(inputParams_, basicTiling_, tilingData_);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
     tilingData_.adaptiveSlidingWin.nTailTile = adaptiveWin_.nTailTile;
     tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);
