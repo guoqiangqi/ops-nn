@@ -21,20 +21,25 @@
 
 namespace optiling {
 namespace {
-constexpr double CUBE_BOUND_GM_BW = 1.6;
-constexpr uint64_t CUBE_BOUND_BLOCK_SIZE = 256UL;
-constexpr double CUBE_BOUND_L2_BW = 5.2;
-constexpr uint64_t CUBE_BOUND_SCALE_GROUP_SIZE = 32UL;
-constexpr uint64_t CUBE_BOUND_OUTPUT_DTYPE_BYTES = 2UL;
-constexpr uint64_t CUBE_BOUND_L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
-constexpr uint64_t CUBE_BOUND_L2_CACHE_THRESHOLD_SIZE = CUBE_BOUND_L2_CACHE_SIZE * 80UL / 100UL;
-constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
-constexpr double CUBE_BOUND_FP8_CUBE_THROUGHPUT = 864.0;
+constexpr double HBM_BW = 1.4;
+constexpr double L2_BW = 5.2;
+constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
+constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
+constexpr double MMAD_OPS_PER_DOT = 2.0;
+constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
+constexpr uint64_t MX_SCALE_GROUP_SIZE = 32UL;
+constexpr uint64_t OUTPUT_DTYPE_BYTES = 2UL;
+constexpr uint64_t FP4_ELEMENTS_PER_BYTE = 2UL;
+constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
+constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
+constexpr uint64_t PERCENT_BASE = 100UL;
+constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
+constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_ALIGN_SIZE = 128UL;
 
-uint64_t GetCubeBoundSizeWithDataType(uint64_t shape, ge::DataType dtype)
+uint64_t GetDataSizeByDtype(uint64_t shape, ge::DataType dtype)
 {
     if (dtype == ge::DT_FLOAT4_E2M1) {
-        return ops::CeilDiv(shape, 2UL);
+        return ops::CeilDiv(shape, FP4_ELEMENTS_PER_BYTE);
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
@@ -68,34 +73,33 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
     const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    const double cubeThroughput = isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP8_CUBE_THROUGHPUT;
-    const uint64_t aGmCost = m * k;
-    const uint64_t bGmCost = n * k;
-    const uint64_t aScaleCost = ops::CeilDiv(aGmCost, CUBE_BOUND_SCALE_GROUP_SIZE);
-    const uint64_t bScaleCost = ops::CeilDiv(bGmCost, CUBE_BOUND_SCALE_GROUP_SIZE);
-    const uint64_t copyOutCost = m * n * CUBE_BOUND_OUTPUT_DTYPE_BYTES;
+    const double cubeThroughput = isFp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
+    const uint64_t aInputCost = m * k;
+    const uint64_t bInputCost = n * k;
+    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
+    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, MX_SCALE_GROUP_SIZE);
+    const uint64_t copyOutCost = m * n * OUTPUT_DTYPE_BYTES;
     const uint64_t l2Footprint =
-        GetCubeBoundSizeWithDataType(aGmCost, inputParams.aDtype) +
+        GetDataSizeByDtype(aInputCost, inputParams.aDtype) +
         aScaleCost * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.perTokenScaleDtype)) +
-        GetCubeBoundSizeWithDataType(bGmCost, inputParams.bDtype) +
+        GetDataSizeByDtype(bInputCost, inputParams.bDtype) +
         bScaleCost * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.scaleDtype)) + copyOutCost;
-    const double copyOutBandwidth =
-        l2Footprint < CUBE_BOUND_L2_CACHE_THRESHOLD_SIZE ? CUBE_BOUND_L2_BW : CUBE_BOUND_GM_BW;
-    const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, CUBE_BOUND_BLOCK_SIZE) - 1UL);
-    const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, CUBE_BOUND_BLOCK_SIZE) - 1UL);
-    const uint64_t gmCost = aGmCost + aScaleCost + bGmCost + bScaleCost;
+    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? L2_BW : HBM_BW;
+    const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, MMAD_BLOCK_SIZE) - 1UL);
+    const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, MMAD_BLOCK_SIZE) - 1UL);
+    const uint64_t hbmCost = aInputCost + aScaleCost + bInputCost + bScaleCost;
     const uint64_t l2Cost =
-        aL2Cost + ops::CeilDiv(aL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE) + bL2Cost +
-        ops::CeilDiv(bL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE);
+        aL2Cost + ops::CeilDiv(aL2Cost, MX_SCALE_GROUP_SIZE) + bL2Cost +
+        ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE);
     const double transferCost =
-        static_cast<double>(gmCost) / CUBE_BOUND_GM_BW + static_cast<double>(l2Cost) / CUBE_BOUND_L2_BW +
+        static_cast<double>(hbmCost) / HBM_BW + static_cast<double>(l2Cost) / L2_BW +
         static_cast<double>(copyOutCost) / copyOutBandwidth;
-    const double cubeCost = 2.0 * static_cast<double>(m) * static_cast<double>(n) * static_cast<double>(k) /
+    const double cubeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) * static_cast<double>(k) /
                             cubeThroughput;
     return cubeCost > transferCost;
 }
 
-bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams)
+bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
 {
     bool isMxDataInput =
         (inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
@@ -103,8 +107,10 @@ bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams)
         (inputParams.bDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
          inputParams.bDtype == ge::DT_FLOAT8_E5M2);
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
+    uint64_t outputNBytes = inputParams.nSize * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.cDtype));
+    bool isOutputNAligned = outputNBytes % MX_L0C_PINGPONG_OUTPUT_ALIGN_SIZE == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && IsCubeBound(inputParams);
+           isMxDataInput && isSupportedOutputDtype && isOutputNAligned && IsCubeBound(inputParams);
 }
 } // namespace
 
@@ -213,7 +219,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
     bool isMxWithoutBatch = IsTensorapiCapable() && inputParams.isMxPerGroup && inputParams.batchC == 1UL;
-    bool isMxSplitMPerf = IsMxSplitMPerfCapable(inputParams);
+    bool useMxL0CPingpong = IsMxL0CPingpongCapable(inputParams);
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
@@ -223,12 +229,12 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     } else if (!isVecPostProcess && isABFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
     } else if (!isVecPostProcess && isAFullLoad) {
-        if (isMxSplitMPerf && isMxWithoutBatch) {
+        if (useMxL0CPingpong && isMxWithoutBatch) {
             kernelType = static_cast<uint64_t>(
-                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_SPLIT_M_WITHOUT_BATCH);
-        } else if (isMxSplitMPerf) {
+                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH);
+        } else if (useMxL0CPingpong) {
             kernelType = static_cast<uint64_t>(
-                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_SPLIT_M);
+                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
         } else if (isMxWithoutBatch) {
             kernelType = static_cast<uint64_t>(
                 QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH);
@@ -236,14 +242,14 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
         }
     } else if (!isVecPostProcess && isMxWithoutBatch) {
-        if (isMxSplitMPerf) {
-            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_SPLIT_M_WITHOUT_BATCH);
+        if (useMxL0CPingpong) {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH);
         } else {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH);
         }
     } else if (!isVecPostProcess && !isAFullLoad && !isBFullLoad) {
-        if (isMxSplitMPerf) {
-            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_SPLIT_M);
+        if (useMxL0CPingpong) {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG);
         } else {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
         }
