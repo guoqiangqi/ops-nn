@@ -231,6 +231,7 @@ aclnnStatus aclnnForeachSubList(
 
 ## 约束说明
 
+- Ascend 950PR/Ascend 950DT：不支持INT16、INT8、UINT8。
 - 确定性计算：
   - aclnnForeachSubList默认确定性实现。
 

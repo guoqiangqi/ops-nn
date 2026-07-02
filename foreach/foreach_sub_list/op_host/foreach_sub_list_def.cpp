@@ -51,15 +51,8 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_sub_list_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        OpAICoreConfig config_950 = GetA5CoreConfig();
+        this->AICore().AddConfig("ascend950", config_950);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
@@ -69,6 +62,50 @@ public:
     }
 
 private:
+    OpAICoreConfig GetA5CoreConfig() const
+    {
+        OpAICoreConfig config_950;
+        std::vector<ge::DataType> tensor_dtype_list_950 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16};
+        std::vector<ge::Format> format_list_950(tensor_dtype_list_950.size(), ge::FORMAT_ND);
+        std::vector<ge::DataType> scalar_tensor_dtype_list_950;
+        std::for_each(
+            tensor_dtype_list_950.cbegin(), tensor_dtype_list_950.cend(),
+            [&scalar_tensor_dtype_list_950](ge::DataType dtype) {
+                scalar_tensor_dtype_list_950.push_back(DtypeScalarToTensor2(dtype));
+            });
+        config_950.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "foreach_sub_list_apt");
+        config_950.Input("x1")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_950)
+            .Format(format_list_950)
+            .UnknownShapeFormat(format_list_950)
+            .AutoContiguous();
+        config_950.Input("x2")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_950)
+            .Format(format_list_950)
+            .UnknownShapeFormat(format_list_950)
+            .AutoContiguous();
+        config_950.Input("alpha")
+            .ParamType(REQUIRED)
+            .DataType(scalar_tensor_dtype_list_950)
+            .Format(format_list_950)
+            .UnknownShapeFormat(format_list_950);
+        config_950.Output("y")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_950)
+            .Format(format_list_950)
+            .UnknownShapeFormat(format_list_950)
+            .AutoContiguous();
+        return config_950;
+    }
+
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;
