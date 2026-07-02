@@ -98,8 +98,8 @@ template <class Intf>
 static __aicore__ inline uint32_t DivHkWk(Intf *self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
-            a / self->ctx.splitHkWkList_[self->ctx.splitIndex_] : a;
+        return self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
+            a / self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_] : a;
     } else {
         return self->ctx.singleShapeHWk_ > 1 ? a / self->ctx.singleShapeHWk_ : a;
     }
@@ -109,9 +109,9 @@ template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf *self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
-            (a + self->ctx.splitHkWkList_[self->ctx.splitIndex_] - 1) /
-            self->ctx.splitHkWkList_[self->ctx.splitIndex_] : a;
+        return self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
+            (a + self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_] - 1) /
+            self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_] : a;
     } else {
         return self->ctx.singleShapeHWk_ > 1 ? (a + self->ctx.singleShapeHWk_ - 1) / self->ctx.singleShapeHWk_ : a;
     }
@@ -235,7 +235,7 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
     }
 
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        curCoutIdx = kIdx * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+        curCoutIdx = kIdx * self->ctx.tiling_->baseK / self->ctx.splitKData_.splitHkWkList_[self->ctx.splitIndex_];
     } else {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
     }
