@@ -90,6 +90,8 @@ struct TConv3DInputV2Tiling {
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;
     uint64_t coreNum = 1;
+    uint8_t useWeightedDSplit = 0;
+    uint32_t dBoundariesLen = 0;
 };
 
 struct TConv3DInputV2KSTiling {

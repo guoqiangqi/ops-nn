@@ -149,6 +149,9 @@ protected:
     bool freeBiasFlag_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
+    const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData_ = nullptr;
+    uint32_t dStart_ = 0;
+    uint32_t dEnd_ = 0;
 
     __aicore__ inline void InitBlockStride()
     {

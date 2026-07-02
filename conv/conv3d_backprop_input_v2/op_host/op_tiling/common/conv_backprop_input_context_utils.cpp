@@ -2278,6 +2278,103 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     return true;
 }
 
+uint32_t CalcEffectiveDk(int32_t di, int32_t kernelD, int32_t dilationD,
+                         int32_t strideD, int32_t padHead, int32_t dout)
+{
+    int32_t dkLow = 0;
+    if (padHead > di * strideD) {
+        dkLow = Ops::Base::CeilDiv(padHead - di * strideD, dilationD);
+    }
+    int32_t dkHigh = std::min(kernelD - 1,
+        (strideD * dout - 1 + padHead - di * strideD) / dilationD);
+    if (dkHigh < dkLow) {
+        return 0;
+    }
+    if (strideD == 1) {
+        return static_cast<uint32_t>(dkHigh - dkLow + 1);
+    }
+    int32_t g = MathUtil::GetGcd(dilationD, strideD);
+    int32_t period = strideD / g;
+    int64_t target = static_cast<int64_t>(padHead) - static_cast<int64_t>(di) * strideD;
+    target = ((target % strideD) + strideD) % strideD;
+    int32_t dk0 = dkHigh + 1;
+    for (int32_t dk = dkLow; dk <= dkHigh; ++dk) {
+        if ((dk * dilationD) % strideD == static_cast<int32_t>(target % strideD)) {
+            dk0 = dk;
+            break;
+        }
+    }
+    if (dk0 > dkHigh) {
+        return 0;
+    }
+    return static_cast<uint32_t>((dkHigh - dk0) / period + 1);
+}
+
+void SetWeightedDSplit(int32_t dedxD, int32_t dDim,
+                       int32_t kernelD, int32_t dilationD,
+                       int32_t strideD, int32_t padHead, int32_t dout,
+                       std::vector<int32_t>& dBoundaries)
+{
+    dBoundaries.clear();
+    if (strideD <= 1 || kernelD <= 1 || dDim <= 1 || dedxD <= dDim) {
+        dBoundaries.resize(static_cast<size_t>(dDim + 1));
+        for (int32_t i = 0; i <= dDim; ++i) {
+            dBoundaries[static_cast<size_t>(i)] = Ops::Base::CeilDiv(dedxD, dDim) * i;
+        }
+        dBoundaries[static_cast<size_t>(dDim)] = dedxD;
+        return;
+    }
+    std::vector<uint32_t> effectiveDk(static_cast<size_t>(dedxD));
+    uint32_t totalEffective = 0;
+    for (int32_t di = 0; di < dedxD; ++di) {
+        effectiveDk[static_cast<size_t>(di)] = CalcEffectiveDk(di, kernelD, dilationD, strideD, padHead, dout);
+        totalEffective += effectiveDk[static_cast<size_t>(di)];
+    }
+    if (totalEffective == 0) {
+        dBoundaries.resize(static_cast<size_t>(dDim + 1));
+        for (int32_t i = 0; i <= dDim; ++i) {
+            dBoundaries[static_cast<size_t>(i)] = Ops::Base::CeilDiv(dedxD, dDim) * i;
+        }
+        dBoundaries[static_cast<size_t>(dDim)] = dedxD;
+        return;
+    }
+    dBoundaries.push_back(0);
+    uint32_t accumulated = 0;
+    uint32_t remainingEffective = totalEffective;
+    int32_t remainingCores = dDim;
+    for (int32_t di = 0; di < dedxD; ++di) {
+        accumulated += effectiveDk[static_cast<size_t>(di)];
+        uint32_t targetPerCore = Ops::Base::CeilDiv(static_cast<uint64_t>(remainingEffective), static_cast<uint64_t>(remainingCores));
+        if (accumulated >= targetPerCore) {
+            dBoundaries.push_back(di + 1);
+            remainingEffective -= accumulated;
+            accumulated = 0;
+            remainingCores--;
+            if (remainingCores <= 1) {
+                dBoundaries.push_back(dedxD);
+                break;
+            }
+        }
+    }
+    while (static_cast<int32_t>(dBoundaries.size()) < dDim + 1) {
+        dBoundaries.push_back(dedxD);
+    }
+    bool hasEmptyCore = false;
+    for (int32_t i = 0; i < dDim; ++i) {
+        if (dBoundaries[static_cast<size_t>(i + 1)] == dBoundaries[static_cast<size_t>(i)]) {
+            hasEmptyCore = true;
+            break;
+        }
+    }
+    if (hasEmptyCore) {
+        dBoundaries.resize(static_cast<size_t>(dDim + 1));
+        for (int32_t i = 0; i <= dDim; ++i) {
+            dBoundaries[static_cast<size_t>(i)] = Ops::Base::CeilDiv(dedxD, dDim) * i;
+        }
+        dBoundaries[static_cast<size_t>(dDim)] = dedxD;
+    }
+}
+
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

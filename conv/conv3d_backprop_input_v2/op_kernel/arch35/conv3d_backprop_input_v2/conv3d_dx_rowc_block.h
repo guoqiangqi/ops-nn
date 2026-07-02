@@ -133,8 +133,16 @@ protected:
         this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
 
         if (this->singleShapeDin_ > 1) {
-            this->dinCnt_ = DivCeil(this->tiling_->di, this->singleShapeDin_);
-            this->dinCoreTail_ = this->tiling_->di - (this->dinCnt_ - 1) * this->singleShapeDin_;
+            if (this->tiling_->useWeightedDSplit) {
+                const int32_t* dBoundaries = reinterpret_cast<const int32_t*>(
+                    reinterpret_cast<const uint8_t*>(this->tilingData_) +
+                    sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+                this->dinCnt_ = this->tiling_->dBoundariesLen - 1;
+                this->dinCoreTail_ = dBoundaries[this->dinCnt_] - dBoundaries[this->dinCnt_ - 1];
+            } else {
+                this->dinCnt_ = DivCeil(this->tiling_->di, this->singleShapeDin_);
+                this->dinCoreTail_ = this->tiling_->di - (this->dinCnt_ - 1) * this->singleShapeDin_;
+            }
         } else {
             this->dinCnt_ = this->tiling_->di;
             this->dinCoreTail_ = 1;
@@ -205,6 +213,7 @@ protected:
     }
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
+        this->tilingData_ = tilingData;
         this->tiling_ = &(tilingData->conv3DDxTiling);
         this->singleShapeM_ = this->tiling_->singleCoreM;
         if(unlikely(this->tiling_->group > 1)) {
@@ -284,7 +293,21 @@ protected:
 
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
-            uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+            uint64_t dinCoreUse;
+            uint32_t curDinStartIdx;
+            if (this->tiling_->useWeightedDSplit) {
+                const int32_t* dBoundaries = reinterpret_cast<const int32_t*>(
+                    reinterpret_cast<const uint8_t*>(this->tilingData_) +
+                    sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+                this->dStart_ = dBoundaries[this->dCoreIdx_];
+                this->dEnd_ = (this->dCoreIdx_ + 1 < this->tiling_->dBoundariesLen)
+                    ? dBoundaries[this->dCoreIdx_ + 1] : this->tiling_->di;
+                dinCoreUse = this->dEnd_ - this->dStart_;
+                curDinStartIdx = this->dStart_;
+            } else {
+                dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+                curDinStartIdx = this->dCoreIdx_ * this->singleShapeDin_;
+            }
             uint64_t coutCoreUse = this->singleShapeK_;
             if (unlikely(this->tiling_->group > 1)) {
                 coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
@@ -298,7 +321,7 @@ protected:
             }
             this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
-            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
+            this->dedx_.SetStartIdx(curDinStartIdx, this->mCoreIdx_ * this->tiling_->singleCoreM,
                 this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
