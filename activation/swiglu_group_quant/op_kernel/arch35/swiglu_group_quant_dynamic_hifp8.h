@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file swiglu_group_quant_hifp8.h
+ * \file swiglu_group_quant_dynamic_hifp8.h
  * \brief
  */
 
-#ifndef SWIGLU_GROUP_QUANT_HIFP8_H
-#define SWIGLU_GROUP_QUANT_HIFP8_H
+#ifndef SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
+#define SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
 
 #include "kernel_operator.h"
 
-namespace SwigluGroupQuantHifp8Ops {
+namespace SwigluGroupQuantDynamicHifp8Ops {
 using namespace AscendC;
 
 constexpr int64_t MAX_CORE_COUNT = 64;
@@ -29,9 +29,9 @@ constexpr uint32_t QUANT_TILE_BUFFER_NUM = 3;
 constexpr uint32_t DB_BUFFER = 2;
 
 template <typename T>
-class SwigluGroupQuantHifp8Kernel {
+class SwigluGroupQuantDynamicHifp8Kernel {
 public:
-    __aicore__ inline SwigluGroupQuantHifp8Kernel() {}
+    __aicore__ inline SwigluGroupQuantDynamicHifp8Kernel() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
                                 GM_ADDR yOrigin, GM_ADDR workspace,
@@ -83,7 +83,7 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin,
     GM_ADDR workspace, const SwigluGroupQuantHifp8TilingData* tilingData, TPipe* pipe)
 {
@@ -133,13 +133,13 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Process()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::Process()
 {
     isGroup_ ? ProcessGroupQuant() : ProcessNonGroupOut();
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupOut()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessNonGroupOut()
 {
     int64_t tokensPerCore = tilingData_->tokensPerCore;
     int64_t remainder = totalTokens_ - tokensPerCore * usedCoreNum_;
@@ -157,7 +157,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupOut()
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64_t tokenStart,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessOutputOrigin(int64_t tokenStart,
     int64_t tokenEnd)
 {
     int64_t tokenIdx = tokenStart, tileIdx = 0;
@@ -177,7 +177,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupQuant(int64_t tokenStart,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessNonGroupQuant(int64_t tokenStart,
     int64_t tokenEnd)
 {
     ProcessCoreMax(tokenStart, tokenEnd, coreMaxGm_[blockIdx_]);
@@ -190,7 +190,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupQuant(int6
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t tokenStart,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessCoreMax(int64_t tokenStart,
     int64_t tokenEnd, GlobalTensor<float> coreMaxGm)
 {
     LocalTensor<float> reduceMaxLocalTensor = reduceMaxQueue_.AllocTensor<float>();
@@ -221,7 +221,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t to
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(int64_t tokenStart,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessSwigluQuant(int64_t tokenStart,
     int64_t tokenEnd)
 {
     int64_t tokenIdx = tokenStart, tileIdx = 0;
@@ -246,7 +246,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(int64_
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessGroupQuant()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessGroupQuant()
 {
     if (blockIdx_ >= usedCoreNum_) {
         return;
@@ -286,7 +286,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessGroupQuant()
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::FillYZero(int64_t tokenStart, int64_t tokenEnd)
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::FillYZero(int64_t tokenStart, int64_t tokenEnd)
 {
     LocalTensor<float> zeroFloatLocalTensor = xQueue_.AllocTensor<float>();
     Duplicate(zeroFloatLocalTensor, 0.0f, static_cast<uint32_t>(tileLength_));
@@ -309,7 +309,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::FillYZero(int64_t tokenSt
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, int64_t curTileTokens)
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CopyIn(int64_t tokenIdx, int64_t curTileTokens)
 {
     LocalTensor<T> xTLocalTensor = xQueue_.AllocTensor<T>();
     int64_t copySize = curTileTokens * dimH_;
@@ -345,7 +345,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeSwiGLU(LocalTensor<float>& xFloatLocalTensor,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeSwiGLU(LocalTensor<float>& xFloatLocalTensor,
     int64_t curTileTokens)
 {
     int64_t computeSize = curTileTokens * dimH_;
@@ -386,7 +386,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeSwiGLU(LocalTensor
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeTileMax(LocalTensor<float>& reduceMaxLocalTensor,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeTileMax(LocalTensor<float>& reduceMaxLocalTensor,
     LocalTensor<float>& xFloatLocalTensor, int64_t tileIdx, int64_t curTileTokens)
 {
     int64_t computeSize = curTileTokens * dimH_;
@@ -412,7 +412,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeTileMax(LocalTenso
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor,
     GlobalTensor<float> coreMaxGm)
 {
     event_t vToMte3 = AllocAndWaitVToMte3Event();
@@ -422,7 +422,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutCoreMax(LocalTenso
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeGlobalMax()
 {
     if (blockIdx_ == 0) {
         LocalTensor<float> reduceMaxLocalTensor = reduceMaxQueue_.AllocTensor<float>();
@@ -445,7 +445,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::QuantizeOut(LocalTensor<float>& xFloatLocalTensor,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::QuantizeOut(LocalTensor<float>& xFloatLocalTensor,
     int64_t tokenIdx, int64_t curTileTokens, float divScale)
 {
     int64_t computeSize = curTileTokens * dimH_;
@@ -463,7 +463,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::QuantizeOut(LocalTensor<f
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor<float>& xFloatLocalTensor,
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CopyOutOrigin(LocalTensor<float>& xFloatLocalTensor,
     int64_t tokenIdx, int64_t curTileTokens)
 {
     int64_t gmOffset = tokenIdx * dimH_;
@@ -486,7 +486,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor
 }
 
 template <typename T>
-__aicore__ inline event_t SwigluGroupQuantHifp8Kernel<T>::AllocAndWaitVToMte3Event()
+__aicore__ inline event_t SwigluGroupQuantDynamicHifp8Kernel<T>::AllocAndWaitVToMte3Event()
 {
     event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
     SetFlag<HardEvent::V_MTE3>(event);
@@ -495,13 +495,13 @@ __aicore__ inline event_t SwigluGroupQuantHifp8Kernel<T>::AllocAndWaitVToMte3Eve
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ReleaseVToMte3Event(event_t event)
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ReleaseVToMte3Event(event_t event)
 {
     pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(event);
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcMinLoadCoreIdx()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CalcMinLoadCoreIdx()
 {
     int64_t minLoad = INT64_MAX_VAL;
     int64_t minCoreIdx = 0;
@@ -520,7 +520,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcMinLoadCoreIdx()
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcCoreGroupDistribution()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CalcCoreGroupDistribution()
 {
     int64_t groupNum = tilingData_->groupNum;
     for (int64_t i = 0; i < MAX_CORE_COUNT; i++) {
@@ -565,5 +565,5 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcCoreGroupDistribution
     CalcMinLoadCoreIdx();
 }
 
-} // namespace SwigluGroupQuantHifp8Ops
-#endif // SWIGLU_GROUP_QUANT_HIFP8_H
+} // namespace SwigluGroupQuantDynamicHifp8Ops
+#endif // SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
