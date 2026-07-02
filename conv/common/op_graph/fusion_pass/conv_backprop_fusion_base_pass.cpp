@@ -90,6 +90,11 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
         convBpAttr.padding = "";
     }
 
+    if (node.GetAttr("output_padding", convBpAttr.outputPadding) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get output_padding attrs from %s failed, set default value", name.GetString());
+        convBpAttr.outputPadding = {0, 0, 0, 0, 0};
+    }
+
     convBpAttr.dataFormat = std::string(format.GetString());
 
     // 判断out_backprop的dtype，动态算子时为第3个输入，静态算子时为第2个输入
