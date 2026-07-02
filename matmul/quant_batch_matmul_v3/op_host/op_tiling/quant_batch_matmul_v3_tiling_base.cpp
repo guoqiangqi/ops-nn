@@ -715,6 +715,37 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShap
     if (pertokenShapeLen < 2 || scaleShapeLen < 2) { // scaleLen < 2 means invalid input, leave it to the checher behind.
         return true;
     }
+    if (IsMicroScaling()) {
+        size_t mxScaleFixedDimNum = 3;
+        size_t microScalingAlignNum = 2;
+        size_t pertokenBatchDimNum = pertokenShapeLen - mxScaleFixedDimNum;
+        size_t scaleBatchDimNum = scaleShapeLen - mxScaleFixedDimNum;
+        uint64_t pertokenMSize = static_cast<uint64_t>(
+            pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 1UL : 0UL)));
+        if (!ReCalcGroupSize(inputParams_.groupSizeM, inputParams_.mSize, pertokenMSize, "m")) {
+            return false;
+        }
+        uint64_t pertokenKSize = static_cast<uint64_t>(
+            pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 0UL : 1UL))) * microScalingAlignNum;
+        if (!ReCalcGroupSize(inputParams_.groupSizeK, inputParams_.kSize, pertokenKSize, "k")) {
+            return false;
+        }
+        uint64_t scaleNSize = static_cast<uint64_t>(
+            scaleShape.GetDim(scaleBatchDimNum + (inputParams_.transB ? 0UL : 1UL)));
+        auto scaleMxDim0 = scaleShape.GetDim(scaleBatchDimNum);
+        auto scaleMxDim1 = scaleShape.GetDim(scaleBatchDimNum + 1UL);
+        if ((scaleMxDim0 == 1 && static_cast<uint64_t>(scaleMxDim1) == inputParams_.nSize) ||
+            (scaleMxDim1 == 1 && static_cast<uint64_t>(scaleMxDim0) == inputParams_.nSize) ||
+            (inputParams_.nSize == 1 && (scaleMxDim0 == 1 || scaleMxDim1 == 1))) {
+            scaleNSize = inputParams_.nSize;
+        }
+        if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, scaleNSize, "n")) {
+            return false;
+        }
+        OP_LOGD(inputParams_.opName, "Infer groupSize success. groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.",
+                 inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK);
+        return true;
+    }
     auto pertokenInner = pertoken.GetDim(1);
     auto pertokenOuter = pertoken.GetDim(0);
     uint64_t pertokenMSize = static_cast<uint64_t>(inputParams_.transA ? pertokenInner : pertokenOuter);
