@@ -235,21 +235,21 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
         CHECK_RET(contiguousGroupIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // Call kernel via l0op::SwigluGroupGrad
-    auto result = l0op::SwigluGroupGrad(
-        contiguousGradOutput, contiguousX, contiguousWeight, contiguousYOrigin, contiguousGroupIndex, clampLimit,
-        hasClamp, uniqueExecutor.get());
-    CHECK_RET(result[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradXOut result to user output tensor
-    auto viewCopyGradX = l0op::ViewCopy(result[0], gradXOut, uniqueExecutor.get());
-    CHECK_RET(viewCopyGradX != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradWeightOutOptional when present
-    if (gradWeightOutOptional != nullptr && weightOptional != nullptr) {
-        CHECK_RET(result[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyGradWeight = l0op::ViewCopy(result[1], gradWeightOutOptional, uniqueExecutor.get());
-        CHECK_RET(viewCopyGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // Directly launch kernel with user output tensors (no intermediate allocation, no ViewCopy)
+    {
+        aclOpExecutor* executor = uniqueExecutor.get();
+        aclTensor* kernelGradWeight = const_cast<aclTensor*>(gradWeightOutOptional);
+        if (kernelGradWeight == nullptr) {
+            Shape dummyShape({1});
+            kernelGradWeight = executor->AllocTensor(dummyShape, DataType::DT_FLOAT, Format::FORMAT_ND);
+            CHECK_RET(kernelGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
+            SwigluGroupGrad,
+            OP_INPUT(contiguousGradOutput, contiguousX, contiguousWeight, contiguousYOrigin, contiguousGroupIndex),
+            OP_OUTPUT(const_cast<aclTensor*>(gradXOut), kernelGradWeight),
+            OP_ATTR(clampLimit, hasClamp));
+        CHECK_RET(retAicore == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

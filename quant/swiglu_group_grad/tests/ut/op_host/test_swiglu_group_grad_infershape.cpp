@@ -44,7 +44,7 @@ static void SwigluGroupGradInferShapeTestCase(
     gert::Shape output_shape_grad_weight = {};
 
     int64_t inputNum = hasWeight ? 3 : 2;
-    int64_t outputNum = hasWeight ? 2 : 1;
+    int64_t outputNum = 2;
 
     auto holder_builder = gert::InferShapeContextFaker()
                               .NodeIoNum(inputNum, outputNum)
@@ -54,12 +54,11 @@ static void SwigluGroupGradInferShapeTestCase(
                               .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND);
 
     std::vector<gert::Shape*> inputShapes = {&input_shape_dy, &input_shape_x};
-    std::vector<gert::Shape*> outputShapes = {&output_shape_dx};
+    std::vector<gert::Shape*> outputShapes = {&output_shape_dx, &output_shape_grad_weight};
 
     if (hasWeight) {
         gert::Shape weight_shape = {dyShape.begin()[0]};
         inputShapes.push_back(&weight_shape);
-        outputShapes.push_back(&output_shape_grad_weight);
         holder_builder.NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
@@ -84,6 +83,11 @@ static void SwigluGroupGradInferShapeTestCase(
             EXPECT_EQ(gradWeightShape->GetDimNum(), 2);
             EXPECT_EQ(gradWeightShape->GetDim(0), input_shape_dy.GetDim(0));
             EXPECT_EQ(gradWeightShape->GetDim(1), 1);
+        } else {
+            auto gradWeightShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+            if (gradWeightShape != nullptr) {
+                EXPECT_EQ(gradWeightShape->GetDimNum(), 0);
+            }
         }
     }
 }
