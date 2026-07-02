@@ -12,7 +12,9 @@
  * \brief
  */
 
+#include "op_host/tiling_util.h"
 #include "mse_loss_v2_tiling.h"
+#include "mse_loss_v2_tiling_arch35.h"
 
 namespace optiling {
 
@@ -246,6 +248,9 @@ static void PrintInfo(const gert::TilingContext* context)
 
 ge::graphStatus Tiling4MSELossV2(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Tiling4MSELossV2Arch35(context);
+    }
     OP_LOGD(context, "Tiling For MSELossV2 starts");
     // init tiling data
     optiling::reduction = optiling::REDUCTION_MEAN;
