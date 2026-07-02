@@ -48,7 +48,7 @@ protected:
     float beta1;
     float beta2;
     float eps;
-    uint64_t mode;
+    int64_t mode;
     uint64_t biasCorrection;
     float beta1Correction = 1.0;
     float beta2Correction = 1.0;
