@@ -20,6 +20,7 @@
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/es_graph_builder.h"
+#include "ge/compliant_node_builder.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -30,15 +31,9 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
-constexpr int64_t kCaptureTensorIdx = 0;
-constexpr int64_t kX1InputIdx = 0;
-constexpr int64_t kX2InputIdx = 1;
-constexpr int64_t kBiasInputIdx = 2;
 constexpr int kBaseNodeNum = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
-constexpr char kOpTypeMatMul[] = "MatMul";
-constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
 
@@ -153,66 +148,6 @@ void UpdateV3NodeDescs(const GNode& matchedNode, GNode& v3Node, const TensorDesc
     v3Node.UpdateOutputDesc(0, outputDesc);
 }
 
-PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias, bool hasOffsetW)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-
-    es::EsTensorHolder y;
-    if (isMatMulV2) {
-        es::EsTensorHolder bias = nullptr;
-        es::EsTensorHolder offsetW = nullptr;
-        int inputIdx = 2;
-        if (hasBias) {
-            bias = graphBuilder.CreateInput(inputIdx++);
-        }
-        if (hasOffsetW) {
-            offsetW = graphBuilder.CreateInput(inputIdx);
-        }
-        y = es::MatMulV2(x1, x2, bias, offsetW, false, false, 0);
-    } else {
-        es::EsTensorHolder bias = nullptr;
-        if (hasBias) {
-            bias = graphBuilder.CreateInput(2);
-        }
-        y = es::MatMul(x1, x2, bias, false, false);
-    }
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    return pattern;
-}
-
-PatternUniqPtr BuildBatchMatMulLikePattern(const char* patternName, bool isBatchMatMulV2, bool hasBias, bool hasOffsetW)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-
-    es::EsTensorHolder y;
-    if (isBatchMatMulV2) {
-        es::EsTensorHolder bias = nullptr;
-        es::EsTensorHolder offsetW = nullptr;
-        int inputIdx = 2;
-        if (hasBias) {
-            bias = graphBuilder.CreateInput(inputIdx++);
-        }
-        if (hasOffsetW) {
-            offsetW = graphBuilder.CreateInput(inputIdx);
-        }
-        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false, 0);
-    } else {
-        y = es::BatchMatMul(x1, x2, false, false);
-    }
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    return pattern;
-}
-
 bool CheckInputDtype(const GNode& nodeMatmul)
 {
     TensorDesc x1Desc;
@@ -244,17 +179,18 @@ bool ValidateNodeInputs(const ge::GNode& matchedNode)
 std::vector<PatternUniqPtr> MatMulToMatmulV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmul", false, false, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmul_bias", false, true, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2", true, false, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias", true, true, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_offsetw", true, false, true));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias_offsetw", true, true, true));
-    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmul", false, false, false));
-    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2", true, false, false));
-    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_bias", true, true, false));
-    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_offsetw", true, false, true));
-    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_bias_offsetw", true, true, true));
+    auto matMulPatterns = BuildMatMulPatterns("pattern");
+    auto matMulV2Patterns = BuildMatMulV2Patterns("pattern");
+    auto batchMatMulPatterns = BuildBatchMatMulPatterns("pattern");
+    auto batchMatMulV2Patterns = BuildBatchMatMulV2Patterns("pattern");
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(matMulPatterns.begin()),
+                         std::make_move_iterator(matMulPatterns.end()));
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(matMulV2Patterns.begin()),
+                         std::make_move_iterator(matMulV2Patterns.end()));
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(batchMatMulPatterns.begin()),
+                         std::make_move_iterator(batchMatMulPatterns.end()));
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(batchMatMulV2Patterns.begin()),
+                         std::make_move_iterator(batchMatMulV2Patterns.end()));
     return patternGraphs;
 }
 

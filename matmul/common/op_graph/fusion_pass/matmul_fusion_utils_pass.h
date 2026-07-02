@@ -12,8 +12,11 @@
 
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "graph/gnode.h"
+#include "ge/es_graph_builder.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "platform/platform_info.h"
 
 #define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                            \
@@ -27,11 +30,30 @@
 
 namespace ops {
 
+constexpr int64_t kX1InputIdx = 0;
+constexpr int64_t kX2InputIdx = 1;
+constexpr int64_t kBiasInputIdx = 2;
+constexpr int64_t kOffsetWInputIdx = 3;
+constexpr int64_t kCaptureTensorIdx = 0;
+constexpr char kOpTypeMatMul[] = "MatMul";
+constexpr char kOpTypeMatMulV2[] = "MatMulV2";
+constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
+constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
+
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
 bool IsDav3510Platform(const std::string& passName);
 
 bool CopyOtherAttrs(const ge::GNode& matchedNode, ge::GNode& v3Node, const std::string& passName);
+
+ge::es::EsTensorHolder CreateMatMulLikeNode(ge::es::EsGraphBuilder& graphBuilder, const char* opType,
+                                            const ge::es::EsTensorHolder& x1, const ge::es::EsTensorHolder& x2,
+                                            const ge::es::EsTensorHolder& bias, const ge::es::EsTensorHolder& offsetW);
+
+std::vector<ge::fusion::PatternUniqPtr> BuildMatMulPatterns(const std::string& prefix);
+std::vector<ge::fusion::PatternUniqPtr> BuildMatMulV2Patterns(const std::string& prefix);
+std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::string& prefix);
+std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::string& prefix);
 
 } // namespace ops
 

@@ -45,6 +45,7 @@ namespace ge {
 * y: The result matrix Tensor. Must be one of the following types: float16,
 * float32, bfloat16. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMulV3 supports broadcasting in the batch dimensions.
 */
+
 REG_OP(BatchMatMulV3)
     .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
@@ -57,4 +58,5 @@ REG_OP(BatchMatMulV3)
     .ATTR(enable_hf32, Bool, false)
     .OP_END_FACTORY_REG(BatchMatMulV3)
 } // namespace ge
+
 #endif // OPS_MATMUL_BATCH_MAT_MUL_V3_PROTO_H_

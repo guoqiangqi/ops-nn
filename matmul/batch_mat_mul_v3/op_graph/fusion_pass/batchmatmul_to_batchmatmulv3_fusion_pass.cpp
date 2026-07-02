@@ -16,12 +16,14 @@
 #include <vector>
 
 #include "es_nn_ops.h"
+#include "ge/compliant_node_builder.h"
 
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 
 using namespace ge;
+using namespace ge::es;
 using namespace ge::fusion;
 using namespace fe;
 
@@ -29,10 +31,6 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "BatchMatMulToBatchMatmulV3FusionPass";
-constexpr int64_t kCaptureTensorIdx = 0;
-constexpr int64_t kX1InputIdx = 0;
-constexpr int64_t kX2InputIdx = 1;
-constexpr int64_t kBiasInputIdx = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
 
@@ -47,34 +45,6 @@ bool CheckInputDtype(const GNode& nodeMatmul)
     const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
     return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
            std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
-}
-
-PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool hasBias, bool hasOffsetW)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-
-    es::EsTensorHolder y;
-    if (!isBatchMatMulV2) {
-        y = es::BatchMatMul(x1, x2, false, false);
-    } else {
-        es::EsTensorHolder bias = nullptr;
-        es::EsTensorHolder offsetW = nullptr;
-        int inputIdx = kBiasInputIdx;
-        if (hasBias) {
-            bias = graphBuilder.CreateInput(inputIdx++);
-        }
-        if (hasOffsetW) {
-            offsetW = graphBuilder.CreateInput(inputIdx);
-        }
-        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false, 0);
-    }
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    return pattern;
 }
 
 bool ValidateNodeInputs(const ge::GNode& matchedNode)
@@ -101,11 +71,12 @@ bool ValidateNodeInputs(const ge::GNode& matchedNode)
 std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmul", false, false, false));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2", true, false, false));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias", true, true, false));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_offsetw", true, false, true));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias_offsetw", true, true, true));
+    auto batchMatMulPatterns = BuildBatchMatMulPatterns("pattern");
+    auto batchMatMulV2Patterns = BuildBatchMatMulV2Patterns("pattern");
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(batchMatMulPatterns.begin()),
+                         std::make_move_iterator(batchMatMulPatterns.end()));
+    patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(batchMatMulV2Patterns.begin()),
+                         std::make_move_iterator(batchMatMulV2Patterns.end()));
     return patternGraphs;
 }
 
