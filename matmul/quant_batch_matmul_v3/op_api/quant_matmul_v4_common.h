@@ -108,24 +108,36 @@ using TupleAttr = std::tuple<bool, bool>;
 
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 {
+    if (x1 == nullptr || x2 == nullptr) {
+        return false;
+    }
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
            (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
 }
 
 static inline bool isA8W4Int(const aclTensor* x1, const aclTensor* x2)
 {
+    if (x1 == nullptr || x2 == nullptr) {
+        return false;
+    }
     return x1->GetDataType() == op::DataType::DT_INT8 &&
            (x2->GetDataType() == op::DataType::DT_INT4 || x2->GetDataType() == op::DataType::DT_INT32);
 }
 
 static inline bool isMx(const aclTensor* scale)
 {
+    if (scale == nullptr) {
+        return false;
+    }
     return scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
+    if (x1 == nullptr || x2 == nullptr || scale == nullptr) {
+        return false;
+    }
     if (x1->GetDataType() != op::DataType::DT_INT8) {
         return false;
     }
@@ -146,12 +158,6 @@ static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const acl
     return true;
 }
 
-static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
-    if (x1Scale == nullptr) {
-        return false;
-    }
-    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
     if (x1Scale == nullptr) {
         return false;
@@ -197,9 +203,10 @@ static inline bool IsAligned(T num, T factor)
 }
 
 static inline bool IsFormatNZ(const aclTensor* tensor) {
-    return ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
+    return tensor != nullptr &&
+           (ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
-           ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
+           ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32);
 }
 
 } // namespace quant_matmul_v4
