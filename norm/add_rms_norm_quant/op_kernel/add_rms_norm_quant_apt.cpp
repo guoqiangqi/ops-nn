@@ -47,31 +47,31 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant(
 {
     TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
-    GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
-    const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    // gen_placeholder: all optional input combinations share one binary per dtype.
-    // Tiling key last digit: 0=Normal, 1=SplitReduce, 2=Perf.
     if (TILING_KEY_IS(1000) || TILING_KEY_IS(1010) || TILING_KEY_IS(1020) || TILING_KEY_IS(1030) ||
         TILING_KEY_IS(1040) || TILING_KEY_IS(1050) || TILING_KEY_IS(1060) || TILING_KEY_IS(1070) ||
         TILING_KEY_IS(1100) || TILING_KEY_IS(1110) || TILING_KEY_IS(1120) || TILING_KEY_IS(1130) ||
         TILING_KEY_IS(1140) || TILING_KEY_IS(1150) || TILING_KEY_IS(1160) || TILING_KEY_IS(1170)) {
-        KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
+        const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+        KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(1001) || TILING_KEY_IS(1011) || TILING_KEY_IS(1021) || TILING_KEY_IS(1031) ||
                TILING_KEY_IS(1041) || TILING_KEY_IS(1051) || TILING_KEY_IS(1061) || TILING_KEY_IS(1071) ||
                TILING_KEY_IS(1101) || TILING_KEY_IS(1111) || TILING_KEY_IS(1121) || TILING_KEY_IS(1131) ||
                TILING_KEY_IS(1141) || TILING_KEY_IS(1151) || TILING_KEY_IS(1161) || TILING_KEY_IS(1171)) {
-        KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
+        const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+        KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(1002) || TILING_KEY_IS(1012) || TILING_KEY_IS(1022) || TILING_KEY_IS(1032) ||
                TILING_KEY_IS(1042) || TILING_KEY_IS(1052) || TILING_KEY_IS(1062) || TILING_KEY_IS(1072) ||
                TILING_KEY_IS(1102) || TILING_KEY_IS(1112) || TILING_KEY_IS(1122) || TILING_KEY_IS(1132) ||
                TILING_KEY_IS(1142) || TILING_KEY_IS(1152) || TILING_KEY_IS(1162) || TILING_KEY_IS(1172)) {
-        KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
+        const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+        KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
         INIT_AND_PROCESS;
-    } else {
-        return;
     }
 #else
     GET_TILING_DATA_WITH_STRUCT(AddRMSNormQuantTilingData, tilingDataIn, tiling);
