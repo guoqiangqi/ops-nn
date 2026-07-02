@@ -83,6 +83,8 @@ std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do BatchMatMulToBatchMatmulV3FusionPass MeetRequirements.");
+    FUSION_PASS_CHECK(!IsDav3510Platform(kPassName),
+                      OPS_LOG_D(kPassName, "Current platform is not Dav3510, skip this fusion pass."), return false);
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
@@ -169,5 +171,5 @@ BatchMatMulToBatchMatmulV3FusionPass::Replacement(const std::unique_ptr<MatchRes
 }
 
 REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass)
-    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
+    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 } // namespace ops

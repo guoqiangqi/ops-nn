@@ -196,6 +196,8 @@ std::vector<PatternUniqPtr> MatMulToMatmulV3FusionPass::Patterns()
 bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do MatMulToMatmulV3FusionPass MeetRequirements.");
+    FUSION_PASS_CHECK(!IsDav3510Platform(kPassName),
+                      OPS_LOG_D(kPassName, "Current platform is not Dav3510, skip this fusion pass."), return false);
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
@@ -266,6 +268,6 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
 }
 
 REG_FUSION_PASS(MatMulToMatmulV3FusionPass)
-    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
+    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 
 } // namespace ops
