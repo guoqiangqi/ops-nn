@@ -590,7 +590,7 @@ private:
             Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
             StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
                 dstPtr, scaleValue, vfLen32, preMaskScale);
-            Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeorRegTensor, preMaskScale);
+            Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
             Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
