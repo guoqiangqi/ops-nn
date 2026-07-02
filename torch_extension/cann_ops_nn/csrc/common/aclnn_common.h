@@ -33,6 +33,7 @@
 #include <torch/extension.h>
 #include <ATen/ATen.h>
 #include "acl/acl.h"
+#include <securec.h>
 // 各算子按需在各自cpp中引用对应aclnn头文件
 #if __has_include("torch_npu/csrc/flopcount/FlopCount.h")
 #include "torch_npu/csrc/flopcount/FlopCount.h"
@@ -47,9 +48,6 @@ using aclFloatArray = struct aclFloatArray;
 using aclBoolArray = struct aclBoolArray;
 using aclTensorList = struct aclTensorList;
 
-aclTensor* ConvertToAclTensor(const at::Tensor& tensor);
-
-at::Tensor CreateOutputTensor(const std::vector<int64_t>& shape, at::ScalarType dtype, at::Device device);
 
 using AclCreateTensor = aclTensor* (*)(const int64_t* view_dims, uint64_t view_dims_num, aclDataType data_type,
                                        const int64_t* stride, int64_t offset, aclFormat format,
@@ -69,8 +67,8 @@ using AclDestroyTensorList = int (*)(const aclTensorList* array);
 
 constexpr int kHashBufSize = 8192;
 constexpr int kHashBufMaxSize = kHashBufSize + 1024;
-extern thread_local char g_hashBuf[kHashBufSize];
-extern thread_local int g_hashOffset;
+inline thread_local char g_hashBuf[kHashBufSize] = {};
+inline thread_local int g_hashOffset = 0;
 constexpr int64_t MAX_DIM_NUM = 5;
 constexpr int64_t FP4_IN_INT8 = 2;
 constexpr int64_t PENULTIMATE_DIM = 2;
@@ -179,12 +177,12 @@ inline c10::SmallVector<int64_t, SIZE> array_to_small_vector(c10::IntArrayRef sh
 }
 
 typedef struct {
-    const at::Tensor& tensor_;
+    const at::Tensor& tensor;
     aclDataType dtype;
 } TensorWrapper;
 
 typedef struct {
-    const at::TensorList& tensor_list_;
+    const at::TensorList& tensor_list;
     aclDataType dtype;
 } TensorListWrapper;
 
@@ -259,14 +257,14 @@ enum class QuantMode {
         return;                                                                                       \
     }                                                                                                 \
     auto ret = memcpy_s(g_hashBuf + g_hashOffset, size_expression, data_expression, size_expression); \
-    TORCH_CHECK(ret == 0, "memcpy_s 失败, 错误码:", ret);                                             \
+    TORCH_CHECK(ret == 0, "memcpy_s failed, error code:", ret);                                             \
     g_hashOffset += size_expression;
 
 inline aclDataType ConvertToAclDataType(const at::ScalarType& data_type)
 {
     int64_t dtype_index = static_cast<int64_t>(data_type);
     TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
-                "data_type enum value (", dtype_index, ") 超出范围: [0, ",
+                "data_type enum value (", dtype_index, ") is out of range: [0, ",
                 static_cast<int64_t>(at::ScalarType::NumOptions), "]")
     auto acl_dtype = kATenScalarTypeToAclDataTypeTable[dtype_index];
     TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
@@ -290,7 +288,7 @@ inline void* GetOpApiFuncAddrInLib(void* handler, const char* lib_name, const ch
 {
     auto func_addr = dlsym(handler, api_name);
     if (func_addr == nullptr) {
-        ASCEND_LOGW("dlsym %s from %s 失败, 错误:%s.", api_name, lib_name, dlerror());
+        ASCEND_LOGW("dlsym %s from %s failed, error:%s.", api_name, lib_name, dlerror());
     }
     return func_addr;
 }
@@ -299,7 +297,7 @@ inline void* GetOpApiLibHandler(const char* lib_name)
 {
     auto handler = dlopen(lib_name, RTLD_LAZY);
     if (handler == nullptr) {
-        ASCEND_LOGW("dlopen %s 失败, 错误:%s.", lib_name, dlerror());
+        ASCEND_LOGW("dlopen %s failed, error:%s.", lib_name, dlerror());
     }
     return handler;
 }
@@ -362,7 +360,7 @@ inline c10::Scalar ConvertTensorToScalar(const at::Tensor& tensor)
         c10::Scalar scalar(value);
         exp_scalar = scalar;
     } else {
-        ASCEND_LOGE("不支持的标量类型！");
+        ASCEND_LOGE("unsupported scalar type!");
     }
     return exp_scalar;
 }
@@ -380,6 +378,61 @@ inline at::Tensor CopyScalarToDevice(const c10::Scalar& cpu_scalar, at::ScalarTy
     return CopyTensorHostToDevice(scalar_to_tensor(cpu_scalar).to(scalar_data_type));
 }
 
+struct TensorMeta {
+    std::vector<int64_t> storageDims;
+    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperStride;
+    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperShape;
+    aclFormat format;
+};
+
+TensorMeta PrepareTensorMeta(const at::Tensor& at_tensor, aclDataType acl_data_type)
+{
+    TensorMeta meta;
+    meta.wrapperStride = op_infer::array_to_small_vector(at_tensor.strides());
+    meta.wrapperShape = op_infer::array_to_small_vector(at_tensor.sizes());
+
+    const auto dimNum = at_tensor.sizes().size();
+    meta.format = ACL_FORMAT_ND;
+    const bool isBaseFormat = IsOpInputBaseFormat(at_tensor);
+    if (!isBaseFormat) {
+        meta.format = static_cast<aclFormat>(at_npu::native::get_npu_format(at_tensor));
+        if (acl_data_type != ACL_STRING) {
+            TORCH_CHECK(at_tensor.itemsize() > 0, "the itemsize of tensor must be greater than 0.");
+            meta.storageDims = at_npu::native::get_npu_storage_sizes(at_tensor);
+        }
+    } else {
+        switch (dimNum) {
+            case 3:
+                meta.format = ACL_FORMAT_NCL;
+                break;
+            case 4:
+                meta.format = ACL_FORMAT_NCHW;
+                break;
+            case 5:
+                meta.format = ACL_FORMAT_NCDHW;
+                break;
+            default:
+                meta.format = ACL_FORMAT_ND;
+        }
+        if (acl_data_type != ACL_STRING) {
+            TORCH_CHECK(at_tensor.itemsize() > 0, "the itemsize of tensor must be greater than 0.");
+            meta.storageDims.push_back(at_tensor.storage().nbytes() / at_tensor.itemsize());
+        }
+    }
+
+    if (acl_data_type != ACL_STRING && Is4BitDtype(acl_data_type)) {
+        CollectB4ShapeInfo(at_tensor, meta.wrapperStride, meta.wrapperShape);
+        meta.storageDims.back() *= FP4_IN_INT8;
+        if (!isBaseFormat) {
+            auto realFormat = FORMAT_FAKE_TO_REAL.find(meta.format);
+            TORCH_CHECK(realFormat != FORMAT_FAKE_TO_REAL.end(), "not support convert format ", meta.format, ".");
+            meta.format = realFormat->second;
+        }
+    }
+
+    return meta;
+}
+
 inline aclTensor* ConvertType(const at::Tensor& at_tensor)
 {
     static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
@@ -390,62 +443,22 @@ inline aclTensor* ConvertType(const at::Tensor& at_tensor)
     if (!at_tensor.defined()) {
         return nullptr;
     }
+
     at::ScalarType scalar_data_type = at_tensor.scalar_type();
     aclDataType acl_data_type = ConvertToAclDataType(scalar_data_type);
-    std::vector<int64_t> storageDims;
-    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperStride = op_infer::array_to_small_vector(at_tensor.strides());
-    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperShape = op_infer::array_to_small_vector(at_tensor.sizes());
-
-    const auto dimNum = at_tensor.sizes().size();
-    aclFormat format = ACL_FORMAT_ND;
-    const bool isBaseFormat = IsOpInputBaseFormat(at_tensor);
-    if (!isBaseFormat) {
-        format = static_cast<aclFormat>(at_npu::native::get_npu_format(at_tensor));
-        if (acl_data_type != ACL_STRING) {
-            TORCH_CHECK(at_tensor.itemsize() > 0, "张量元素大小必须大于0。");
-            storageDims = at_npu::native::get_npu_storage_sizes(at_tensor);
-        }
-    } else {
-        switch (dimNum) {
-            case 3:
-                format = ACL_FORMAT_NCL;
-                break;
-            case 4:
-                format = ACL_FORMAT_NCHW;
-                break;
-            case 5:
-                format = ACL_FORMAT_NCDHW;
-                break;
-            default:
-                format = ACL_FORMAT_ND;
-        }
-        if (acl_data_type != ACL_STRING) {
-            TORCH_CHECK(at_tensor.itemsize() > 0, "张量元素大小必须大于0。");
-            storageDims.push_back(at_tensor.storage().nbytes() / at_tensor.itemsize());
-        }
-    }
-
-    if (acl_data_type != ACL_STRING && Is4BitDtype(acl_data_type)) {
-        CollectB4ShapeInfo(at_tensor, wrapperStride, wrapperShape);
-        storageDims.back() *= FP4_IN_INT8;
-        if (!isBaseFormat) {
-            auto realFormat = FORMAT_FAKE_TO_REAL.find(format);
-            TORCH_CHECK(realFormat != FORMAT_FAKE_TO_REAL.end(), "不支持转换格式 ", format, ".");
-            format = realFormat->second;
-        }
-    }
+    auto meta = PrepareTensorMeta(at_tensor, acl_data_type);
 
     if (at_tensor.unsafeGetTensorImpl()->is_wrapped_number()) {
         c10::Scalar exp_scalar = ConvertTensorToScalar(at_tensor);
         at::Tensor acl_input = CopyScalarToDevice(exp_scalar, scalar_data_type);
         return aclCreateTensor(acl_input.sizes().data(), acl_input.sizes().size(), acl_data_type,
-                               acl_input.strides().data(), acl_input.storage_offset(), format, storageDims.data(),
-                               storageDims.size(), const_cast<void*>(acl_input.storage().data()));
+                               acl_input.strides().data(), acl_input.storage_offset(), meta.format, meta.storageDims.data(),
+                               meta.storageDims.size(), const_cast<void*>(acl_input.storage().data()));
     }
 
     auto acl_tensor =
-        aclCreateTensor(wrapperShape.data(), at_tensor.sizes().size(), acl_data_type, wrapperStride.data(),
-                        at_tensor.storage_offset(), format, storageDims.data(), storageDims.size(),
+        aclCreateTensor(meta.wrapperShape.data(), at_tensor.sizes().size(), acl_data_type, meta.wrapperStride.data(),
+                        at_tensor.storage_offset(), meta.format, meta.storageDims.data(), meta.storageDims.size(),
                         const_cast<void*>(at_tensor.storage().data()));
     return acl_tensor;
 }
@@ -565,9 +578,46 @@ inline aclDataType ConvertType(const at::ScalarType scalar_type)
     return ConvertToAclDataType(scalar_type);
 }
 
-aclTensor* ConvertType(const TensorWrapper& tensor_r);
+inline aclTensor* ConvertType(const TensorWrapper& tensor_wrapper)
+{
+    static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
+    if (aclCreateTensor == nullptr) {
+        return nullptr;
+    }
 
-aclTensorList* ConvertType(const TensorListWrapper& tensor_list_wrapper);
+    const at::Tensor& at_tensor = tensor_wrapper.tensor;
+    if (!at_tensor.defined()) {
+        return nullptr;
+    }
+
+    aclDataType acl_data_type = tensor_wrapper.dtype;
+    auto meta = PrepareTensorMeta(at_tensor, acl_data_type);
+
+    auto acl_tensor =
+        aclCreateTensor(meta.wrapperShape.data(), at_tensor.sizes().size(), acl_data_type, meta.wrapperStride.data(),
+                        at_tensor.storage_offset(), meta.format, meta.storageDims.data(), meta.storageDims.size(),
+                        const_cast<void*>(at_tensor.storage().data()));
+    return acl_tensor;
+}
+
+inline aclTensorList* ConvertType(const TensorListWrapper& tensor_list_wrapper)
+{
+    if (tensor_list_wrapper.tensor_list.size() == 0) {
+        return nullptr;
+    }
+    static const auto aclCreateTensorList = GET_OP_API_FUNC(CreateTensorList);
+    if (aclCreateTensorList == nullptr) {
+        return nullptr;
+    }
+
+    std::vector<const aclTensor*> tensor_list(tensor_list_wrapper.tensor_list.size());
+    for (size_t i = 0; i < tensor_list.size(); i++) {
+        tensor_list[i] = ConvertType(TensorWrapper{
+            tensor_list_wrapper.tensor_list[i], tensor_list_wrapper.dtype});
+    }
+    auto acl_tensor_list = aclCreateTensorList(tensor_list.data(), tensor_list.size());
+    return acl_tensor_list;
+}
 
 inline const char* ConvertType(const string& str)
 {
@@ -691,19 +741,78 @@ void AddParamToBuf(const T& value)
     MEMCPY_TO_BUF(&value, sizeof(T));
 }
 
-void AddParamToBuf(const at::Tensor&);
-void AddParamToBuf(const at::Scalar&);
-void AddParamToBuf(const at::IntArrayRef&);
-void AddParamToBuf(const at::ArrayRef<bool>&);
-void AddParamToBuf(const at::TensorList&);
-void AddParamToBuf(const c10::optional<at::Tensor>&);
-void AddParamToBuf(const c10::optional<at::IntArrayRef>&);
-void AddParamToBuf(const c10::optional<at::Scalar>&);
-void AddParamToBuf(const at::ScalarType);
-void AddParamToBuf(const TensorWrapper&);
-void AddParamToBuf(const TensorListWrapper&);
-void AddParamToBuf(const string&);
-void AddParamToBuf();
+inline void AddParamToBuf(const at::Tensor& at_tensor)
+{
+    auto acl_tensor = ConvertType(at_tensor);
+    MEMCPY_TO_BUF(&acl_tensor, sizeof(aclTensor*));
+}
+
+inline void AddParamToBuf(const at::Scalar& at_scalar)
+{
+    auto acl_scalar = ConvertType(at_scalar);
+    MEMCPY_TO_BUF(&acl_scalar, sizeof(aclScalar*));
+}
+
+inline void AddParamToBuf(const at::IntArrayRef& at_array)
+{
+    auto acl_array = ConvertType(at_array);
+    MEMCPY_TO_BUF(&acl_array, sizeof(aclIntArray*));
+}
+
+inline void AddParamToBuf(const at::ArrayRef<bool>& value)
+{
+    auto acl_array = ConvertType(value);
+    MEMCPY_TO_BUF(&acl_array, sizeof(aclBoolArray*));
+}
+
+inline void AddParamToBuf(const at::TensorList& at_tensor_list)
+{
+    auto acl_tensor_list = ConvertType(at_tensor_list);
+    MEMCPY_TO_BUF(&acl_tensor_list, sizeof(aclTensorList*));
+}
+
+inline void AddParamToBuf(const c10::optional<at::Tensor>& opt_tensor)
+{
+    aclTensor* acl_tensor = ConvertType(opt_tensor);
+    MEMCPY_TO_BUF(&acl_tensor, sizeof(aclTensor*));
+}
+
+inline void AddParamToBuf(const c10::optional<at::IntArrayRef>& opt_array)
+{
+    aclIntArray* acl_array = ConvertType(opt_array);
+    MEMCPY_TO_BUF(&acl_array, sizeof(aclIntArray*));
+}
+
+inline void AddParamToBuf(const c10::optional<at::Scalar>& opt_scalar)
+{
+    aclScalar* acl_scalar = ConvertType(opt_scalar);
+    MEMCPY_TO_BUF(&acl_scalar, sizeof(aclScalar*));
+}
+
+inline void AddParamToBuf(const at::ScalarType scalar_type)
+{
+    aclDataType acl_data_type = ConvertType(scalar_type);
+    MEMCPY_TO_BUF(&acl_data_type, sizeof(aclDataType));
+}
+
+inline void AddParamToBuf(const TensorWrapper& tensor_wrapper)
+{
+    auto acl_tensor = ConvertType(tensor_wrapper);
+    MEMCPY_TO_BUF(&acl_tensor, sizeof(aclTensor*));
+}
+
+inline void AddParamToBuf(const TensorListWrapper& tensor_list_wrapper)
+{
+    auto acl_tensor_list = ConvertType(tensor_list_wrapper);
+    MEMCPY_TO_BUF(&acl_tensor_list, sizeof(aclTensorList*));
+}
+
+inline void AddParamToBuf(const string& str)
+{
+    MEMCPY_TO_BUF(str.c_str(), str.size());
+}
+
+inline void AddParamToBuf() {}
 
 template <typename T, typename... Args>
 void AddParamToBuf(const T& arg, Args&... args)
@@ -777,8 +886,8 @@ auto DecodeDevice(Ts&... args) -> at::Device
         static const auto un_init_mem_addr = GetOpApiFuncAddr("UnInitHugeMemThreadLocal");                        \
         static const auto release_mem_addr = GetOpApiFuncAddr("ReleaseHugeMem");                                  \
         TORCH_CHECK(get_workspace_size_func_addr != nullptr && op_api_func_addr != nullptr, #aclnn_api, " or ",   \
-                    #aclnn_api "GetWorkspaceSize", " 未在 ", GetOpApiLibName(), ", or ", GetOpApiLibName(),       \
-                    "未找到.");                                                                                   \
+                    #aclnn_api "GetWorkspaceSize", " not in ", GetOpApiLibName(), ", or ", GetOpApiLibName(),       \
+                    "not found.");                                                                                   \
         auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                           \
         uint64_t workspace_size = 0;                                                                              \
         uint64_t* workspace_size_addr = &workspace_size;                                                          \
@@ -792,7 +901,7 @@ auto DecodeDevice(Ts&... args) -> at::Device
         auto converted_params = ConvertTypes(__VA_ARGS__, workspace_size_addr, executor_addr);                    \
         static auto get_workspace_size_func = ConvertToOpApiFunc(converted_params, get_workspace_size_func_addr); \
         auto workspace_status = call(get_workspace_size_func, converted_params);                                  \
-        TORCH_CHECK(workspace_status == 0, "调用 " #aclnn_api " 失败, 详情:", aclGetRecentErrMsg());              \
+        TORCH_CHECK(workspace_status == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());              \
         void* workspace_addr = nullptr;                                                                           \
         if (workspace_size != 0) {                                                                                \
             at::TensorOptions options = at::TensorOptions(torch_npu::utils::get_npu_device_type());               \
@@ -803,7 +912,7 @@ auto DecodeDevice(Ts&... args) -> at::Device
             typedef int (*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                         \
             OpApiFunc op_api_func = reinterpret_cast<OpApiFunc>(op_api_func_addr);                                \
             auto api_ret = op_api_func(workspace_addr, workspace_size, executor, acl_stream);                     \
-            TORCH_CHECK(api_ret == 0, "调用 " #aclnn_api " 失败, 详情:", aclGetRecentErrMsg());                   \
+            TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                   \
             ReleaseConvertTypes(converted_params);                                                                \
             ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                 \
             if (release_mem_func) {                                                                               \

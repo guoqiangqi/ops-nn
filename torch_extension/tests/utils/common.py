@@ -39,8 +39,8 @@ def compare_results(result_npu, result_cpu, dtype, name=""):
     result_on_cpu = result_npu.cpu() if result_npu.device.type != "cpu" else result_npu
     max_diff = (result_on_cpu - result_cpu).abs().max().item()
     mean_diff = (result_on_cpu - result_cpu).abs().mean().item()
-    print(f"{name} - 最大误差: {max_diff:.6f}, 平均误差: {mean_diff:.6f}")
+    print(f"{name} - max error: {max_diff:.6f}, mean error: {mean_diff:.6f}")
     if dtype in (torch.int32, torch.int8):
-        assert torch.equal(result_on_cpu, result_cpu), f"精确相等检查失败: {name}"
+        assert torch.equal(result_on_cpu, result_cpu), f"Exact match check failed: {name}"
     else:
-        assert torch.allclose(result_on_cpu, result_cpu, rtol=rtol, atol=atol), f"精度检查失败: {name}"
+        assert torch.allclose(result_on_cpu, result_cpu, rtol=rtol, atol=atol), f"Precision check failed: {name}"
