@@ -25,6 +25,10 @@
 #include "simt_api/asc_bf16.h"         // bfloat16_t / ToBfloat16 相关
 #include "foreach_addcdiv_scalar_list_tiling_data.h"
 #include "foreach_addcdiv_scalar_list_tiling_key.h"
+// SIMT type conversion headers
+#include "simt_api/asc_simt.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/common_functions.h"
 
 namespace NsForeachAddcdivScalarList {
 
@@ -68,7 +72,7 @@ inline void OpForeachAddcdivScalarListSimtKernel(
         MidT x3_val = x3_i_gm[index];
 
         // Single expression: enables compiler FMA fusion for x1 + scalar*(x2/x3)
-        MidT result = x1_val + scalar_val * (x2_val / x3_val);
+        MidT result = fmaf(scalar_val, x2_val / x3_val, x1_val);
 
         y_i_gm[index] = result;
     }
@@ -101,10 +105,10 @@ inline void OpForeachAddcdivScalarListFp16SimtKernel(
 
         // Compute in float32: y = x1 + scalar*(x2/x3)
         // Single expression enables FMA fusion
-        float result = x1_val + scalar_val * (x2_val / x3_val);
+        float result = fmaf(scalar_val, x2_val / x3_val, x1_val);
 
         // Cast back to half for output
-        y_i_gm[index] = static_cast<half>(result);
+        y_i_gm[index] = __float2half(result);
     }
 }
 
@@ -134,7 +138,7 @@ inline void OpForeachAddcdivScalarListBf16SimtKernel(
 
         float result = fmaf(scalar_val, x2_val / x3_val, x1_val);
 
-        y_i_gm[index] = static_cast<bfloat16_t>(result);
+        y_i_gm[index] =  __float2bfloat16(result);
     }
 }
 
