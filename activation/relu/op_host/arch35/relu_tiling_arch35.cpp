@@ -31,7 +31,6 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT8 = 104;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT64 = 106;
-constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT16 = 107;
 
 ge::graphStatus ReluTiling::CalcOutputDtype()
 {
@@ -44,7 +43,9 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(inputDtype != this->outputDtype,
-        OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "x, y",
+            ge::TypeUtils::DataTypeToSerialString(inputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->outputDtype),
+            "The dtypes of x and y must be the same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -65,14 +66,13 @@ ge::graphStatus ReluTiling::RunTiling()
         res = elewiseBaseTiling.DoTiling<GraphRelu<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<int8_t, half>::OpDag>(*tiling);
-    } else if (this->outputDtype == ge::DT_INT16) {
-        res = elewiseBaseTiling.DoTiling<GraphRelu<int16_t, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT64) {
         res = elewiseBaseTiling.DoTiling<GraphReluMax<int64_t>::OpDag>(*tiling);
     } else {
-        OP_LOGE(tilingContext, "data type check failed. getype：%d", this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
+            ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64");
         return ge::GRAPH_FAILED;
     }
 
@@ -81,6 +81,7 @@ ge::graphStatus ReluTiling::RunTiling()
         return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
     if (this->outputDtype == ge::DT_FLOAT16) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP16);
@@ -90,8 +91,6 @@ ge::graphStatus ReluTiling::RunTiling()
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP32);
     } else if (this->outputDtype == ge::DT_INT8) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT8);
-    } else if (this->outputDtype == ge::DT_INT16) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT16);
     } else if (this->outputDtype == ge::DT_INT32) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT32);
     } else if (this->outputDtype == ge::DT_INT64) {
@@ -105,6 +104,11 @@ ge::graphStatus ReluTiling::RunTiling()
 static ge::graphStatus Tiling4Relu(gert::TilingContext *context)
 {
     OP_LOGD("ReluTiling", "Enter Tiling4Relu");
+    if (context == nullptr) {
+        OP_LOGE("ReluTiling", "Tiling context is null");
+        return ge::GRAPH_FAILED;
+    }
+
     auto compileInfo = reinterpret_cast<const ReluCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     // 走新的模板tiling
