@@ -34,15 +34,14 @@ constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
 constexpr int kBaseNodeNum = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
-constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
-constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
 
 bool IsBatchMatMulType(const GNode& node)
 {
     AscendString opType;
-    node.GetType(opType);
-    std::string typeStr = opType.GetString();
-    return typeStr == kOpTypeBatchMatMul || typeStr == kOpTypeBatchMatMulV2;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
 }
 
 void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
