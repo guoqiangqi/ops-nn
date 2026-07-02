@@ -31,6 +31,7 @@ namespace ge {
 * The shape is [A1,...,Ai,R1,...,Rj].
 * @li gamma: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
 * Has the same dtype and shape as beta. The shape is [R1,...,Rj],[Rn,...,Rj]或[Am,...,Ai,R1,...,Rj](1 < n ≤ j，1 ≤ m ≤ i).
+* Dtype must be consistent with the input x or be of type float32.
 * @li beta: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
 * Has the same dtype and shape as gamma. The shape is [R1,...,Rj],[Rn,...,Rj]或[Am,...,Ai,R1,...,Rj](1 < n ≤ j，1 ≤ m ≤ i). \n
 
