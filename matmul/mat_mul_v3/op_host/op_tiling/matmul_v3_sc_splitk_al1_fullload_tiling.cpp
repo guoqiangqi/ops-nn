@@ -522,7 +522,7 @@ bool AdjustL1Overflow(const char *opName, uint64_t totalL1Size, uint64_t baseM, 
         totalUsed = actualAL1Size + actualBL1Size + biasL1Size;
     }
     for (uint64_t i = 0; i < kL1AdjustMax && runInfo.stepN > 1 && totalUsed > totalL1Size; ++i) {
-        runInfo.stepN /= 2;
+        runInfo.stepN /= 2;         // reduce stepN by half
         runInfo.depthB1 = runInfo.stepN * runInfo.stepKb * DB_SIZE;
         actualBL1Size = runInfo.baseN * runInfo.baseK * runInfo.depthB1 * bDtypeSize;
         totalUsed = actualAL1Size + actualBL1Size + biasL1Size;
@@ -559,7 +559,6 @@ bool MatmulV3ScSplitKAl1FullLoadTiling::DoTiling(const char *opName, const Matmu
     uint64_t nTileCnt = CeilDiv(args.nValue, runInfo.baseN);
     runInfo.usedCoreNum = std::min(nTileCnt, compileInfo.aicNum);
     uint64_t singleCoreN = runInfo.baseN * CeilDiv(nTileCnt, runInfo.usedCoreNum);
-
     if (!SelectL1Steps(runInfo.baseM, stepM, args.kValue, aDtypeSize, bDtypeSize, args.isBTrans,
         totalL1Size - biasL1Size, biasL1Size, singleCoreN, runInfo.baseN, runInfo.baseK, runInfo.stepKa,
         runInfo.stepKb, runInfo.stepN, runInfo.depthA1, runInfo.depthB1)) {
