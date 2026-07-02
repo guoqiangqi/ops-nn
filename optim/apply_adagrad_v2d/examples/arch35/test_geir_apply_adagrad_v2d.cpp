@@ -35,6 +35,8 @@ constexpr uint32_t FLOAT_BYTES = sizeof(float);
 constexpr uint32_t FLOAT16_BYTES = sizeof(uint16_t);
 constexpr uint32_t INT32_BYTES = sizeof(int32_t);
 constexpr uint32_t INT64_BYTES = sizeof(int64_t);
+// 时间字符串缓冲区大小
+constexpr int32_t TIME_STR_BUF_SIZE = 64;
 // var + accum 两个 tensor 输入
 constexpr int32_t TENSOR_INPUT_COUNT = 2;
 
@@ -47,7 +49,7 @@ string GetTime()
 {
     time_t timep;
     time(&timep);
-    char tmp[64];
+    char tmp[TIME_STR_BUF_SIZE];
     strftime(tmp, sizeof(tmp), "%Y-%m-%d %H:%M:%S,000", localtime(&timep));
     return tmp;
 }

@@ -39,6 +39,10 @@ using Ops::Base::CeilDiv;
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 
+// 输入索引（var=0, gradient_accumulator=1, gradient_squared_accumulator=2, grad=3,
+//            lr=4, l1=5, l2=6, global_step=7）
+constexpr uint32_t GLOBAL_STEP_INPUT_INDEX = 7;
+
 // chunkSize constants (derived from UB budget, 256B aligned)
 // UB 布局：
 //   FP32: 3 VECIN + 3 VECOUT = 6 × chunkSize × 4B
@@ -166,7 +170,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
         return ge::GRAPH_SUCCESS;
     }
 
-    auto gsDesc = context->GetInputDesc(7);
+    auto gsDesc = context->GetInputDesc(GLOBAL_STEP_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
     ge::DataType gsDtype = gsDesc->GetDataType();
 

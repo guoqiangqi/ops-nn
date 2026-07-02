@@ -54,6 +54,10 @@ namespace NsApplyAdagradV2d {
 
 using namespace AscendC;
 
+// 硬件常量
+constexpr uint32_t MTE2_MIN_BLOCK_SIZE = 32;   // MTE2 minimum block size on dav-3510
+constexpr uint32_t SCALAR_UB_SIZE = 64;        // 标量读取 UB buffer 大小
+
 template <typename T, bool UPDATE_SLOTS>
 class ApplyAdagradV2dKernel {
 public:
@@ -144,11 +148,11 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     // === CACHE-SAFE: 从 GM_ADDR 读取 lr 标量 ===
     // lr 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
     // 不存入 TilingData。epsilon 从 TilingData 读取（REQUIRED_ATTR）。
-    pipe.InitBuffer(queSc, 1, 64);
+    pipe.InitBuffer(queSc, 1, SCALAR_UB_SIZE);
 
     DataCopyExtParams cpSc;
     cpSc.blockCount = 1;
-    cpSc.blockLen = 32;  // MTE2 minimum block size on dav-3510
+    cpSc.blockLen = MTE2_MIN_BLOCK_SIZE;
     cpSc.srcStride = 0;
     cpSc.dstStride = 0;
 

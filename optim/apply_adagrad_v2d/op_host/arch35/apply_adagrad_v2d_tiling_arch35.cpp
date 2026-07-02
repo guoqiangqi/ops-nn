@@ -47,6 +47,22 @@ constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768;  // 4KB in bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512;                 // 多核切分元素对齐因子
 constexpr int64_t ALIGN_256 = 256;                         // UB 对齐字节数
 
+// 输入索引（对齐 CANNDEV ApplyAdagradV2D：var, accum, lr, grad）
+constexpr uint32_t VAR_INPUT_INDEX = 0;
+constexpr uint32_t ACCUM_INPUT_INDEX = 1;
+constexpr uint32_t LR_INPUT_INDEX = 2;
+constexpr uint32_t GRAD_INPUT_INDEX = 3;
+
+// 属性索引（对齐 CANNDEV ApplyAdagradV2D：epsilon, update_slots, use_locking）
+constexpr uint32_t EPSILON_ATTR_INDEX = 0;
+constexpr uint32_t UPDATE_SLOTS_ATTR_INDEX = 1;
+
+// Buffer 数量（用于 UB 空间计算）
+constexpr int64_t BITS_PER_BYTE = 8;
+constexpr int64_t FP32_BUFFER_COUNT = 4;       // FP32 路径：var + grad + outVar + outAccum
+constexpr int64_t FP16_T_BUFFER_COUNT = 5;     // FP16 路径 T buffer：var + accum + grad + accumOut + outVar
+constexpr int64_t FP16_FP32_BUFFER_COUNT = 2;  // FP16 路径 FP32 buffer：bufA + bufB
+
 static const gert::Shape g_vec_1_shape = {1};
 
 // V2D shape normalization: promote a 0-dim scalar to a 1-element shape so that
@@ -77,18 +93,18 @@ static ge::graphStatus GetShapeAttrsInfo(
     int64_t* dim0, ge::DataType* dataType, float* epsilonVal, bool* updateSlots)
 {
     // 获取 var shape（展平为 dim0）
-    auto inputVar = context->GetInputShape(0);
+    auto inputVar = context->GetInputShape(VAR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = NormalizeScalarShape(inputVar->GetStorageShape());
     *dim0 = varShape.GetShapeSize();
 
     // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
     // 输入顺序：var(0), accum(1), lr(2), grad(3)
-    auto inputAccum = context->GetInputShape(1);
+    auto inputAccum = context->GetInputShape(ACCUM_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
     auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
 
-    auto inputGrad = context->GetInputShape(3);
+    auto inputGrad = context->GetInputShape(GRAD_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = NormalizeScalarShape(inputGrad->GetStorageShape());
 
@@ -108,24 +124,24 @@ static ge::graphStatus GetShapeAttrsInfo(
                 OP_LOGE(context, "ApplyAdagradV2d: unsupported dtype"),
                 return ge::GRAPH_FAILED);
 
-    // 校验标量输入 lr 为 1-element (lr=2)
+    // 校验标量输入 lr 为 1-element
     {
-        auto scalarInput = context->GetInputShape(2);
+        auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = scalarInput->GetStorageShape();
         OP_CHECK_IF(
             scalarShape.GetShapeSize() != 1,
-            OP_LOGE(context, "ApplyAdagradV2d: input[2] (lr) must be 1-element scalar, got shape_size=%ld",
-                    scalarShape.GetShapeSize()),
+            OP_LOGE(context, "ApplyAdagradV2d: input[%u] (lr) must be 1-element scalar, got shape_size=%ld",
+                    LR_INPUT_INDEX, scalarShape.GetShapeSize()),
             return ge::GRAPH_FAILED);
     }
 
     // 获取属性（属性顺序：epsilon(0), update_slots(1), use_locking(2)）
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        const float* epsPtr = attrs->GetFloat(0);
+        const float* epsPtr = attrs->GetFloat(EPSILON_ATTR_INDEX);
         if (epsPtr != nullptr) { *epsilonVal = *epsPtr; } else { *epsilonVal = 1e-10f; }
-        const bool* usPtr = attrs->GetBool(1);
+        const bool* usPtr = attrs->GetBool(UPDATE_SLOTS_ATTR_INDEX);
         if (usPtr != nullptr) { *updateSlots = *usPtr; } else { *updateSlots = true; }
     } else {
         *epsilonVal = 1e-10f;
@@ -154,7 +170,7 @@ static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
 {
     // 5. 多核切分计算
     int64_t elemBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
-    int64_t minDtypeBits = elemBytes * 8;  // FP32=32, FP16=16
+    int64_t minDtypeBits = elemBytes * BITS_PER_BYTE;  // FP32=32, FP16=16
     int64_t coreNum = (dim0 * minDtypeBits + MIN_TILING_BITS_SIZE_PER_CORE - 1)
                       / MIN_TILING_BITS_SIZE_PER_CORE;
     coreNum = std::min(coreNum, availableCoreNum);
@@ -165,13 +181,13 @@ static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
     // 6. UB 切分计算
     int64_t bufferDivisor;
     if (dataType == ge::DT_FLOAT) {
-        bufferDivisor = 4 * sizeof(float);  // 16
+        bufferDivisor = FP32_BUFFER_COUNT * sizeof(float);
     } else {
-        bufferDivisor = 5 * elemBytes + 2 * sizeof(float);  // 18
+        bufferDivisor = FP16_T_BUFFER_COUNT * elemBytes + FP16_FP32_BUFFER_COUNT * sizeof(float);
     }
     int64_t maxElemNum = (static_cast<int64_t>(ubSize) - ALIGN_256) / bufferDivisor;
 
-    int64_t alignFactor = ALIGN_256 * 8 / minDtypeBits;
+    int64_t alignFactor = ALIGN_256 * BITS_PER_BYTE / minDtypeBits;
     int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
 
     // 循环次数计算

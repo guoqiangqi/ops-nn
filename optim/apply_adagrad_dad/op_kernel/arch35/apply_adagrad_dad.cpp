@@ -30,6 +30,10 @@
 using namespace AscendC;
 
 static constexpr int32_t BUFFER_NUM = 1;
+// 硬件常量
+static constexpr uint32_t MTE2_MIN_BLOCK_SIZE = 32;   // MTE2 minimum block size on dav-3510
+static constexpr uint32_t SCALAR_UB_SIZE = 64;        // 标量读取 UB buffer 大小
+static constexpr uint32_t FP32_SCALAR_UB_SIZE = 32;   // FP32 标量 Cast buffer 大小
 
 template <typename T>
 class ApplyAdagradDADKernel {
@@ -81,10 +85,10 @@ private:
     {
         DataCopyExtParams cpSc;
         cpSc.blockCount = 1;
-        cpSc.blockLen = 32;  // MTE2 minimum block size on dav-3510
+        cpSc.blockLen = MTE2_MIN_BLOCK_SIZE;
         cpSc.srcStride = 0;
         cpSc.dstStride = 0;
-        pipe_.InitBuffer(queSc_, 1, 64);
+        pipe_.InitBuffer(queSc_, 1, SCALAR_UB_SIZE);
 
         if constexpr (std::is_same_v<T, float>) {
             ReadScalarsFloat(cpSc);
@@ -131,7 +135,7 @@ private:
     __aicore__ inline void ReadScalarsHalf(DataCopyExtParams cpSc)
     {
         TQue<QuePosition::VECOUT, 1> queScFloat;
-        pipe_.InitBuffer(queScFloat, 1, 32);
+        pipe_.InitBuffer(queScFloat, 1, FP32_SCALAR_UB_SIZE);
 
         LocalTensor<T> scBufT = queSc_.template AllocTensor<T>();
         LocalTensor<float> scBufF = queScFloat.template AllocTensor<float>();

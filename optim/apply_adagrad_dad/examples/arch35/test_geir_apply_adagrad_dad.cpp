@@ -40,6 +40,8 @@ constexpr int32_t TENSOR_INPUT_COUNT = 4;
 // lr, l1, l2 (3 个标量 Tensor 输入，索引 4~6)
 constexpr int32_t SCALAR_INPUT_START = 4;
 constexpr int32_t SCALAR_INPUT_END = 7;
+// 时间字符串缓冲区大小
+constexpr int32_t TIME_STR_BUF_SIZE = 64;
 
 using namespace ge;
 using std::map;
@@ -50,7 +52,7 @@ string GetTime()
 {
     time_t timep;
     time(&timep);
-    char tmp[64];
+    char tmp[TIME_STR_BUF_SIZE];
     strftime(tmp, sizeof(tmp), "%Y-%m-%d %H:%M:%S,000", localtime(&timep));
     return tmp;
 }
@@ -203,7 +205,7 @@ int main(int argc, char *argv[])
     std::vector<ge::Tensor> input;
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
-    std::map<AscendString, AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    std::map<AscendString, AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}, {"ge.runFlag", "1"}};
     Status ret = ge::GEInitialize(globalOptions);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Initialize ge failed\n", GetTime().c_str());
