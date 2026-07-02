@@ -492,7 +492,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = SH_V_REG_SIZE / sizeof(float);
-    uint32_t outBase = static_cast<uint32_t>(hoLocal) * wOutAlign_ * vlNum_;
+    uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(tilingData_->wOut) * vlNum_;
     uint16_t wiNum = static_cast<uint16_t>(tilingData_->wIn);
     uint16_t rStart = static_cast<uint16_t>(rowLoStart);
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
@@ -570,7 +570,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = SH_V_REG_SIZE / sizeof(float);
-    uint32_t outBase = static_cast<uint32_t>(hoLocal) * wOutAlign_ * vlNum_;
+    uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(tilingData_->wOut) * vlNum_;
     uint16_t woNum = static_cast<uint16_t>(tilingData_->wOut);
     uint16_t rStart = static_cast<uint16_t>(rowLoStart);
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
@@ -666,7 +666,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = SH_V_REG_SIZE / sizeof(float);
-    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wOutAlign_ * vlNum_;
+    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(tilingData_->wOut) * vlNum_;
     uint16_t woNum = static_cast<uint16_t>(tilingData_->wOut);
     int32_t kh = static_cast<int32_t>(kernelH);
 
@@ -698,13 +698,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(
 }
 
 // =============================================================================
-// TransOut: outBuf_ [hoNum*wOutAlign, VL] float → resQue1_ [VL, hoNum*wOutAlign]
-//   (identical to MultiW)
+// TransOut: outBuf_ [hoNum*wOut, VL] float (compact rows, no wOutAlign padding)
+//   → resQue1_ [VL, CeilAlign(hoNum*wOut,16)]. Compact rows make each nc's
+//   hoNum*wOut outputs contiguous after transpose, enabling a single large
+//   MTE3 write per nc in CopyOut instead of per-Ho 20B writes.
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int64_t hoNum)
 {
-    int64_t rowNum = hoNum * wOutAlign_;
+    int64_t rowNum = hoNum * static_cast<int64_t>(tilingData_->wOut);
     uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(rowNum), SH_TRANS_ADDR_LEN);
 
     LocalTensor<float> srcLocal = outBuf_.Get<float>();
@@ -736,45 +738,40 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
     int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum)
 {
-    uint64_t hwOutStride = ops::CeilAlign(
-        static_cast<uint64_t>(hoNum * wOutAlign_), static_cast<uint64_t>(SH_TRANS_ADDR_LEN));
+    uint64_t rowNumAlign = ops::CeilAlign(
+        static_cast<uint64_t>(hoNum) * static_cast<uint64_t>(tilingData_->wOut),
+        static_cast<uint64_t>(SH_TRANS_ADDR_LEN));
     int64_t ncBase = ncIdx * tilingData_->ncFactor;
 
     LocalTensor<T> resOutLocal = resQue1_.DeQue<T>();
 
+    // Compact layout (rows written at wOut stride in outBuf): after transpose each
+    // nc's hoNum*wOut outputs are contiguous in resQue1_ (per-nc pitch rowNumAlign).
+    // The GM destination for these hoNum rows is also contiguous (consecutive Ho ->
+    // consecutive wOut segments), so the whole [hoNum*wOut] block is copied per nc in
+    // ONE DataCopyPad. LoopMode iterates nc. This replaces the previous per-Ho 20B
+    // writes (hoNum * ncNum small transfers) with ncNum larger hoNum*wOut transfers,
+    // and consecutive nc land back-to-back in GM (loop1DstStride == blockLen when
+    // hoNum == hOut), letting MTE3 coalesce. fp32/bf16/fp16 share the same path.
     DataCopyExtParams valueParams;
     valueParams.blockCount = 1;
-    valueParams.blockLen = static_cast<uint32_t>(tilingData_->wOut * sizeof(T));
+    valueParams.blockLen = static_cast<uint32_t>(hoNum * tilingData_->wOut * sizeof(T));
     valueParams.srcStride = 0;
     valueParams.dstStride = 0;
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = ncNum;
     loopModeParams.loop2Size = 1;
-    loopModeParams.loop1SrcStride = hwOutStride * sizeof(T);
+    loopModeParams.loop1SrcStride = rowNumAlign * sizeof(T);
     loopModeParams.loop2SrcStride = 0;
     loopModeParams.loop1DstStride = outHW_ * sizeof(T);
     loopModeParams.loop2DstStride = 0;
 
-    if constexpr (IsSameType<T, float>::value) {
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        for (int64_t ho = 0; ho < hoNum; ho++) {
-            int64_t yOff = ncBase * outHW_ + (hoGlobal + ho) * tilingData_->wOut;
-            uint64_t srcOff = static_cast<uint64_t>(ho) * wOutAlign_;
-            DataCopyPad(yGm_[yOff], resOutLocal[srcOff], valueParams);
-        }
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    } else {
-        // bf16/fp16: cast already done in TransOut before the B16 transpose, so
-        // resQue1_ already holds T data. Copy it straight out, no cast here.
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        for (int64_t ho = 0; ho < hoNum; ho++) {
-            int64_t yOff = ncBase * outHW_ + (hoGlobal + ho) * tilingData_->wOut;
-            uint64_t srcOff = static_cast<uint64_t>(ho) * wOutAlign_;
-            DataCopyPad(yGm_[yOff], resOutLocal[srcOff], valueParams);
-        }
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    }
+    int64_t yOff = ncBase * outHW_ + hoGlobal * tilingData_->wOut;
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyPad(yGm_[yOff], resOutLocal, valueParams);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+
     resQue1_.FreeTensor(resOutLocal);
 }
 
