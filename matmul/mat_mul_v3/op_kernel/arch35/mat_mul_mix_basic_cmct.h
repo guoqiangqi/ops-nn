@@ -44,7 +44,7 @@ struct FusionOpSelector<0, OutType> {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
           class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0, int64_t batchX3 = 1)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -81,10 +81,16 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    using EpilogueParams = typename BlockEpilogue::Params;
+    EpilogueParams epilogueParams;
+    epilogueParams.outGmAddr = yGM;
+    epilogueParams.fusionParams.inputGmAddr = x3GM;
+    epilogueParams.fusionParams.x3BatchBroadcast = (x3GM != nullptr && batch > 1 && batchX3 == 1);
+    epilogueParams.fusionParams.x3M = tilingData.m;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, yGM, biasGM},                           // gm addr
-        {yGM, {x3GM}},                                     // epilogue and fusion args
+        epilogueParams,                                    // epilogue args
         {&tilingData}};
 
     MatmulKernel mm;
