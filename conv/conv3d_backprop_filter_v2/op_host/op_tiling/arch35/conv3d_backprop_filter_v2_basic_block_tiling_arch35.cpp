@@ -1027,19 +1027,14 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
 {
-    size_t tilingData_size = sizeof(optiling::Conv3DBackpropFilterV2Arch35TilingData);
+    size_t tilingData_size = tilingData_.GetDataSize();
     OP_LOGD(opName_, "final tiling data size: %zu", tilingData_size);
 
     OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
         CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
         return ge::GRAPH_FAILED);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-        &tilingData_, tilingData_size);
-    if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
-        return ge::GRAPH_FAILED;
-    }
 
+    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->SetBlockDim(tilingData_.get_usedCoreNum());
     context_->GetRawTilingData()->SetDataSize(tilingData_size);
     return ge::GRAPH_SUCCESS;
