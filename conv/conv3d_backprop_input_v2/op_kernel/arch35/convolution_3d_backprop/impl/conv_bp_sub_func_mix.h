@@ -654,37 +654,66 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
 }
 
 template <class Intf>
-__aicore__ inline void FillBiasForKernelSplit(Intf *self, const int64_t hwSize, const uint32_t curUseN,
-    const uint32_t biasNOffset, const bool fillFirstBlock)
+__aicore__ inline void InterleaveBiasForKernelSplit(Intf *self, const int64_t hwSize, const uint32_t curUseN,
+    const uint32_t biasNOffset, const bool biasOnly)
 {
     using DstT = typename Intf::DstT;
     uint32_t vfLen = platform::GetVRegSize() / sizeof(DstT);
-    uint16_t repeatTimes = static_cast<uint16_t>(DivCeil(hwSize, static_cast<int64_t>(vfLen)));
+    uint16_t repeatTimes = static_cast<uint16_t>((hwSize + vfLen - 1) / vfLen);
     uint32_t tailSize = hwSize - static_cast<int64_t>(repeatTimes - 1) * vfLen;
     int64_t dataLen = static_cast<int64_t>(curUseN) * hwSize;
+    int64_t outputOffset = dataLen << 1;
     uint64_t biasOffset = self->ctx.curNIdx_ * self->ctx.tiling_->baseN + biasNOffset;
 
     for (uint32_t nIdx = 0; nIdx < curUseN; ++nIdx) {
         DstT biasValue = static_cast<DstT>(self->ctx.biasGlobal_.GetValue(biasOffset + nIdx));
-        auto firstPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[nIdx * hwSize].GetPhyAddr();
-        auto secondPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[dataLen + nIdx * hwSize].GetPhyAddr();
+        auto srcPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[nIdx * hwSize].GetPhyAddr();
+        auto dstPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[outputOffset + (nIdx * hwSize << 1)].GetPhyAddr();
+        if (biasOnly) {
+            uint32_t outputSize = hwSize << 1;
+            uint16_t outputRepeats = static_cast<uint16_t>((outputSize + vfLen - 1) / vfLen);
+            uint32_t outputTailSize = outputSize - static_cast<uint32_t>(outputRepeats - 1) * vfLen;
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<DstT> biasReg;
+                MicroAPI::Duplicate(biasReg, biasValue);
+                MicroAPI::MaskReg fullMask = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
+                MicroAPI::MaskReg tailMask = MicroAPI::UpdateMask<DstT>(outputTailSize);
+                for (uint16_t i = 0; i + 1 < outputRepeats; ++i) {
+                    MicroAPI::DataCopy(dstPtr + i * vfLen, biasReg, fullMask);
+                }
+                MicroAPI::DataCopy(dstPtr + (outputRepeats - 1) * vfLen, biasReg, tailMask);
+            }
+            continue;
+        }
+
+        uint32_t tailOutputSize = tailSize << 1;
+        uint32_t firstTailSize = tailOutputSize < vfLen ? tailOutputSize : vfLen;
+        uint32_t secondTailSize = tailOutputSize > vfLen ? tailOutputSize - vfLen : 0;
+        uint32_t secondTailMaskSize = secondTailSize > 0 ? secondTailSize : 1;
         __VEC_SCOPE__
         {
+            MicroAPI::RegTensor<DstT> srcReg;
             MicroAPI::RegTensor<DstT> biasReg;
+            MicroAPI::RegTensor<DstT> dst0Reg;
+            MicroAPI::RegTensor<DstT> dst1Reg;
             MicroAPI::Duplicate(biasReg, biasValue);
             MicroAPI::MaskReg fullMask = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg tailMask = MicroAPI::UpdateMask<DstT>(tailSize);
+            MicroAPI::MaskReg firstTailMask = MicroAPI::UpdateMask<DstT>(firstTailSize);
+            MicroAPI::MaskReg secondTailMask = MicroAPI::UpdateMask<DstT>(secondTailMaskSize);
             for (uint16_t i = 0; i + 1 < repeatTimes; ++i) {
-                if (fillFirstBlock) {
-                    MicroAPI::DataCopy(firstPtr + i * vfLen, biasReg, fullMask);
-                }
-                MicroAPI::DataCopy(secondPtr + i * vfLen, biasReg, fullMask);
+                MicroAPI::DataCopy(srcReg, srcPtr + i * vfLen);
+                MicroAPI::Interleave(dst0Reg, dst1Reg, srcReg, biasReg);
+                MicroAPI::DataCopy(dstPtr + (i * vfLen << 1), dst0Reg, fullMask);
+                MicroAPI::DataCopy(dstPtr + (i * vfLen << 1) + vfLen, dst1Reg, fullMask);
             }
             uint16_t tailIdx = repeatTimes - 1;
-            if (fillFirstBlock) {
-                MicroAPI::DataCopy(firstPtr + tailIdx * vfLen, biasReg, tailMask);
+            MicroAPI::DataCopy(srcReg, srcPtr + tailIdx * vfLen);
+            MicroAPI::Interleave(dst0Reg, dst1Reg, srcReg, biasReg);
+            MicroAPI::DataCopy(dstPtr + (tailIdx * vfLen << 1), dst0Reg, firstTailMask);
+            if (secondTailSize > 0) {
+                MicroAPI::DataCopy(dstPtr + (tailIdx * vfLen << 1) + vfLen, dst1Reg, secondTailMask);
             }
-            MicroAPI::DataCopy(secondPtr + tailIdx * vfLen, biasReg, tailMask);
         }
     }
 }
@@ -768,14 +797,15 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
             self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
         }
         if (vectorBias) {
-            FillBiasForKernelSplit(self, hwSize, curUseN, biasNOffset, fillFirstBlock);
-        }
-        if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
-            std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
-            std::is_same<typename Intf::DstT, int8_t>::value) {
-            InterleaveUbOutForKernelSplit<Intf, uint8_t>(self, curDataLen, crossBlockNum);
+            InterleaveBiasForKernelSplit(self, hwSize, curUseN, biasNOffset, fillFirstBlock);
         } else {
-            InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>(self, curDataLen, crossBlockNum);
+            if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
+                std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
+                std::is_same<typename Intf::DstT, int8_t>::value) {
+                InterleaveUbOutForKernelSplit<Intf, uint8_t>(self, curDataLen, crossBlockNum);
+            } else {
+                InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>(self, curDataLen, crossBlockNum);
+            }
         }
 
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
@@ -825,15 +855,16 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
             bool vectorBias = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 &&
                 self->ctx.hasBias_ && useVectorBias;
             if (vectorBias) {
-                bool fillFirstBlock = self->ctx.rearrangeHIndex_ != 0;
-                FillBiasForKernelSplit(self, hwSize, self->ctx.baseUseN_, 0, fillFirstBlock);
-            }
-            if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
-                std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
-                std::is_same<typename Intf::DstT, int8_t>::value) {
-                InterleaveUbOutForKernelSplit<Intf, uint8_t>(self, dataLen, crossBlockNum);
+                bool biasOnly = self->ctx.rearrangeHIndex_ != 0;
+                InterleaveBiasForKernelSplit(self, hwSize, self->ctx.baseUseN_, 0, biasOnly);
             } else {
-                InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>(self, dataLen, crossBlockNum);
+                if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
+                    std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
+                    std::is_same<typename Intf::DstT, int8_t>::value) {
+                    InterleaveUbOutForKernelSplit<Intf, uint8_t>(self, dataLen, crossBlockNum);
+                } else {
+                    InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>(self, dataLen, crossBlockNum);
+                }
             }
 
             event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
