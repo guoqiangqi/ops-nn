@@ -51,11 +51,13 @@ constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
-constexpr uint64_t BENEFIT_SYNC_COST_BYTES = 2UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 300UL;
-constexpr uint64_t BENEFIT_MTE2_EXTRA_WEIGHT_NUM = 5UL;
-constexpr uint64_t BENEFIT_MTE2_EXTRA_WEIGHT_DEN = 4UL;
-constexpr uint64_t BENEFIT_MTE2_SAFETY_MARGIN_PERMILLE = 80UL;
+constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
+constexpr uint64_t BENEFIT_AIV_BW_BYTES_PER_NS = 4000UL;
+constexpr uint64_t BENEFIT_STREAMK_FIXED_OVERHEAD_NS = 500UL;
+constexpr uint64_t BENEFIT_STREAMK_MIN_MARGIN_NS = 300UL;
+constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
+constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
@@ -71,6 +73,19 @@ uint64_t CalcPermille(uint64_t numerator, uint64_t denominator)
         return 0UL;
     }
     return numerator * 1000UL / denominator;
+}
+
+uint64_t CalcTransferTimeNs(uint64_t bytes, uint64_t bytesPerNs)
+{
+    return SafeCeilDiv(bytes, bytesPerNs);
+}
+
+uint64_t GetStreamKTailMnCnt(uint64_t mnCnt, uint64_t coreNum)
+{
+    if (coreNum == 0UL || mnCnt == 0UL) {
+        return 0UL;
+    }
+    return mnCnt < coreNum ? mnCnt : mnCnt % coreNum;
 }
 
 uint64_t GetDtypeBytes(ge::DataType dtype)
@@ -328,24 +343,24 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 }
 
 struct BenefitExtraCost {
-    uint64_t workspaceBytes = 0UL;
-    uint64_t reduceBytes = 0UL;
-    uint64_t syncBytes = 0UL;
-    uint64_t transposeBytes = 0UL;
+    uint64_t workspaceReadBytes = 0UL;
+    uint64_t outputWriteBytes = 0UL;
+    uint64_t fixedOverheadNs = BENEFIT_STREAMK_FIXED_OVERHEAD_NS;
     uint64_t totalBytes = 0UL;
+    uint64_t totalTimeNs = 0UL;
 };
 
 BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
-                                           const optiling::QuantBatchMatmulInfo& inputParams)
+                                           const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
 {
     BenefitExtraCost cost;
+    uint64_t streamKTailMnCnt = GetStreamKTailMnCnt(candidate.mnCnt, coreNum);
     uint64_t workspaceTileBytes = candidate.baseM * candidate.baseN * DATA_SIZE_L0C;
-    cost.workspaceBytes = candidate.mnCnt * candidate.splitK * workspaceTileBytes * DB_SIZE;
-    cost.reduceBytes = candidate.mnCnt * (candidate.splitK > 1UL ? candidate.splitK - 1UL : 0UL) *
-                       workspaceTileBytes;
-    cost.syncBytes = BENEFIT_SYNC_COST_BYTES;
-    cost.transposeBytes = inputParams.transB ? candidate.mnCnt * candidate.splitK * workspaceTileBytes : 0UL;
-    cost.totalBytes = cost.workspaceBytes + cost.reduceBytes + cost.syncBytes + cost.transposeBytes;
+    uint64_t outputTileBytes = candidate.baseM * candidate.baseN * GetDtypeBytes(inputParams.cDtype);
+    cost.workspaceReadBytes = streamKTailMnCnt * candidate.splitK * workspaceTileBytes;
+    cost.outputWriteBytes = streamKTailMnCnt * outputTileBytes;
+    cost.totalBytes = cost.workspaceReadBytes + cost.outputWriteBytes;
+    cost.totalTimeNs = CalcTransferTimeNs(cost.totalBytes, BENEFIT_AIV_BW_BYTES_PER_NS) + cost.fixedOverheadNs;
     return cost;
 }
 
@@ -373,6 +388,9 @@ struct BenefitGateEval {
     uint64_t savedMte2Permille = 0UL;
     uint64_t extraCostPermille = 0UL;
     uint64_t requiredSavedPermille = 0UL;
+    uint64_t savedMte2TimeNs = 0UL;
+    uint64_t extraCostTimeNs = 0UL;
+    uint64_t requiredSavedTimeNs = 0UL;
     uint64_t aswtUtilPermille = 0UL;
     uint64_t skUtilPermille = 0UL;
     uint64_t aswtMCnt = 0UL;
@@ -449,7 +467,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.aswtAFullLoad = IsAswtAFullLoad(inputParams, compileInfo, aswtShadow);
     }
     if (hasActualSk) {
-        BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams);
+        BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams, coreNum);
         eval.skBaseM = actualSk.baseM;
         eval.skBaseN = actualSk.baseN;
         eval.skBaseK = actualSk.baseK;
@@ -458,10 +476,11 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.skSplitK = actualSk.splitK;
         eval.skMte2Bytes = actualSk.mte2Bytes;
         eval.extraBytes = extraCost.totalBytes;
-        eval.workspaceExtraBytes = extraCost.workspaceBytes;
-        eval.reduceExtraBytes = extraCost.reduceBytes;
-        eval.syncExtraBytes = extraCost.syncBytes;
-        eval.transposeExtraBytes = extraCost.transposeBytes;
+        eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
+        eval.reduceExtraBytes = extraCost.outputWriteBytes;
+        eval.syncExtraBytes = extraCost.fixedOverheadNs;
+        eval.transposeExtraBytes = 0UL;
+        eval.extraCostTimeNs = extraCost.totalTimeNs;
         eval.skUtilPermille = std::min(actualSk.mnCnt * actualSk.splitK, coreNum) * 1000UL / coreNum;
     }
 
@@ -504,11 +523,13 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
                               0UL;
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
     eval.extraCostPermille = CalcPermille(eval.extraBytes, eval.aswtMte2Bytes);
-    eval.requiredSavedPermille =
-        eval.extraCostPermille * BENEFIT_MTE2_EXTRA_WEIGHT_NUM / BENEFIT_MTE2_EXTRA_WEIGHT_DEN +
-        BENEFIT_MTE2_SAFETY_MARGIN_PERMILLE;
-    eval.requiredSavedBytes =
-        std::max(BENEFIT_MTE2_MIN_SAVED_BYTES, eval.aswtMte2Bytes * eval.requiredSavedPermille / 1000UL);
+    eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, BENEFIT_MTE2_BW_BYTES_PER_NS);
+    eval.requiredSavedTimeNs =
+        eval.extraCostTimeNs * BENEFIT_TIME_SAFETY_NUM / BENEFIT_TIME_SAFETY_DEN +
+        BENEFIT_STREAMK_MIN_MARGIN_NS;
+    eval.requiredSavedBytes = std::max(
+        BENEFIT_MTE2_MIN_SAVED_BYTES, eval.requiredSavedTimeNs * BENEFIT_MTE2_BW_BYTES_PER_NS);
+    eval.requiredSavedPermille = CalcPermille(eval.requiredSavedBytes, eval.aswtMte2Bytes);
     if (actualSk.splitK == 1UL) {
         eval.admit = false;
         eval.reason = "mte2_no_splitk";
@@ -516,7 +537,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     }
     eval.admit = eval.savedMte2Bytes >= BENEFIT_MTE2_MIN_SAVED_BYTES &&
                  eval.savedMte2Permille >= BENEFIT_MTE2_MIN_SAVED_PERMILLE &&
-                 eval.savedMte2Permille >= eval.requiredSavedPermille;
+                 eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
     eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
     return eval;
 }
@@ -648,7 +669,8 @@ bool QBMMV3StreamKTiling::IsCapable()
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
             "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
-            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu.",
+            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
+            "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
             gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
             inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
             benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
@@ -658,7 +680,8 @@ bool QBMMV3StreamKTiling::IsCapable()
             benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
             benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
             benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-            benefitGate.requiredSavedPermille);
+            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
+            benefitGate.requiredSavedTimeNs);
     std::fprintf(stderr,
                  "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
                  "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
@@ -666,7 +689,8 @@ bool QBMMV3StreamKTiling::IsCapable()
                  "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
                  "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
                  "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
-                 "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu\n",
+                 "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
+                 "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu\n",
                  gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
                  inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
                  benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
@@ -676,7 +700,8 @@ bool QBMMV3StreamKTiling::IsCapable()
                  benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
                  benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
                  benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-                 benefitGate.requiredSavedPermille);
+                 benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
+                 benefitGate.requiredSavedTimeNs);
     std::fflush(stderr);
     OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate result: %s reason=%s.",
             benefitGate.admit ? "admit" : "reject", benefitGate.reason);
