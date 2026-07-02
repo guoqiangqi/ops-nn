@@ -90,6 +90,10 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     } else {
         runInfo_.l1BufferNum = NUM_TWO;
     }
+    // DAV_RESV当前只支持基础API
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -99,7 +103,7 @@ uint64_t BatchMatMulV3AswAL1FullLoadBasicTiling::GetTilingKey() const
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetFullLoad(MatMulV3FullLoad::A_FULL_LOAD)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL) // 赋值apiLevel为basic
+        .SetApiLevel(apiLevel_) // 赋值apiLevel
         .GetTilingKey();
 }
 
