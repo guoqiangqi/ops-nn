@@ -278,7 +278,7 @@ protected:
 
     __aicore__ inline void CalcBiasFullLoadFlag()
     {
-        if (hasBias_ && (offsetBias_ != preOffsetBias_)) {
+        if (unlikely(hasBias_ && (offsetBias_ != preOffsetBias_))) {
             // bias按照group全载
             fullLoadBiasFlag_ = true;
         }
