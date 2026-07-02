@@ -34,10 +34,10 @@ PpMatmulInt8Tiling::PpMatmulInt8Tiling(gert::TilingContext *context)
     : QuantBatchMatmulV3TilingBase(context, false),
       tilingData_(tilingDataSelf_)
 {
-    Reset();
+    ResetMemberData();
 }
 
-void PpMatmulInt8Tiling::Reset()
+void PpMatmulInt8Tiling::ResetMemberData()
 {
     if (!isTilingOut_) {
         tilingData_ = PpMatmulTilingData();
@@ -127,7 +127,7 @@ ge::graphStatus PpMatmulInt8Tiling::PostTiling()
     tilingData_.nLoop = ppMatmulDefaultTilingData_.nLoop;
     tilingData_.coreLoop = ppMatmulDefaultTilingData_.coreLoop;
     tilingData_.swizzleCount = ppMatmulDefaultTilingData_.swizzleCount;
-    tilingData_.tilingKey = GetTilingKey();
+    tilingData_.tilingKey = static_cast<uint32_t>(GetTilingKey());
     tilingData_.blockDim = ppMatmulDefaultTilingData_.blockDim;
     tilingData_.swizzleDirect = ppMatmulDefaultTilingData_.swizzleDirect;
     tilingData_.splitk = ppMatmulDefaultTilingData_.splitk;
@@ -138,7 +138,7 @@ ge::graphStatus PpMatmulInt8Tiling::PostTiling()
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
         return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+                           static_cast<void *>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

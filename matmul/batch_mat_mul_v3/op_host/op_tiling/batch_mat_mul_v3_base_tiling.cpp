@@ -1025,7 +1025,7 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     }
 }
 
-bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo &shapeInfo)
+bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo &shapeInfo) const
 {
     auto platformInfoptr = context_->GetPlatformInfo();
     if (platformInfoptr == nullptr) { return false; }
@@ -1041,7 +1041,7 @@ bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo &shapeInfo)
     for (size_t i = 0; i < aStorageShape.GetDimNum(); i++) {
         shapeInfo.aTotalSize *= aStorageShape.GetDim(i);
     }
-    shapeInfo.dimSizeSecondLast = aStorageShape.GetDim(dimNum - 2);
+    shapeInfo.dimSizeSecondLast = aStorageShape.GetDim(dimNum - LAST_SECOND_DIM);
     shapeInfo.dimSizeLast = aStorageShape.GetDim(dimNum - 1);
 
     shapeInfo.bTotalSize = 1;
@@ -1052,11 +1052,14 @@ bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo &shapeInfo)
 
     shapeInfo.batchSize = shapeInfo.aTotalSize / shapeInfo.dimSizeLast;
     const uint64_t bDimNum = bStorageShape.GetDimNum();
-    shapeInfo.bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
+    if (bDimNum == 0) {
+        return false;
+    }
+    shapeInfo.bRowsPerBatch = static_cast<uint64_t>(bStorageShape.GetDim(bDimNum - 1));
     return true;
 }
 
-bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeInfo, VectorCoreParams &coreParams)
+bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeInfo, VectorCoreParams &coreParams) const
 {
     auto platformInfoptr = context_->GetPlatformInfo();
     auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
@@ -1066,7 +1069,8 @@ bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeI
 
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
-    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
+    coreParams.alignedDimSizeLast =
+        ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, ALIGNMENT_32) / aDtypeSize_;
     const uint64_t perRowUbCost = 4 * coreParams.alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
     coreParams.rowsPerCore = totalUbBytes / perRowUbCost;
     coreParams.rowsPerCore = ops::FloorAlign(coreParams.rowsPerCore, VECTOR_ALIGN_NUM);
@@ -1142,7 +1146,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
     }
 
     // 检查B的最后一维是否为1（内轴，因为当n=1时B默认转置）
-    if (bShape.GetDim(bDims - 2) != 1) {
+    if (bShape.GetDim(bDims - LAST_SECOND_DIM) != 1) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: shape does not meet requirements. "
             "Bmm vector opt version not supported.");
         return false;
@@ -1150,7 +1154,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
 
     // 检查m和k是否至多为8
     int64_t MAX_MK_DIM = 8;
-    if (aShape.GetDim(aDims - 1) > MAX_MK_DIM || aShape.GetDim(aDims - 2) > MAX_MK_DIM) {
+    if (aShape.GetDim(aDims - 1) > MAX_MK_DIM || aShape.GetDim(aDims - LAST_SECOND_DIM) > MAX_MK_DIM) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have at most 8 on M and K axis. "
              "Bmm vector opt version not supported.");
         return false;
@@ -1197,7 +1201,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorBatchBroadcast()
     auto aShape = context_->GetInputShape(0)->GetOriginShape();
     auto bShape = context_->GetInputShape(1)->GetOriginShape();
     size_t aDims = aShape.GetDimNum();
-    for (size_t i = 0; i < aDims - 2; i++) {
+    for (size_t i = 0; i < aDims - LAST_SECOND_DIM; i++) {
         if (aShape.GetDim(i) != bShape.GetDim(i)) {
             OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same batch size. "
                  "Bmm vector opt version not supported.");

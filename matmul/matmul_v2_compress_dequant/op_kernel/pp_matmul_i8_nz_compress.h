@@ -18,17 +18,19 @@
 #include "kernels/utils/kernel/utils.h"
 #include "kernels/utils/kernel/simd.h"
 
-#define __force_inline__ inline __attribute__((always_inline))
-
 constexpr uint32_t BLOCK_SIZE_32 = 32;
 constexpr uint32_t CUBE_BLOCK_SIZE_INT8 = 512;
 constexpr uint32_t BLOCK_SIZE_16 = 16;
+constexpr uint32_t BLOCK_SIZE_8 = 8;
+constexpr uint32_t BLOCK_SIZE_4 = 4;
+constexpr uint32_t BLOCK_SIZE_2 = 2;
 constexpr uint32_t BLOCK_SIZE_K = 32;
+constexpr uint32_t CTRL_BIT_62 = 62;
 constexpr uint32_t M_TILE_LIMIT = 64;
 constexpr uint32_t K_TILE_LIMIT = 256;
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN = 32 * 1024;
 
-__aicore__ __force_inline__ uint32_t CeilDivKernel(const uint32_t dividend, const uint32_t divisor)
+__aicore__ FORCE_INLINE uint32_t CeilDivKernel(const uint32_t dividend, const uint32_t divisor)
 {
     if (divisor == 0) {
         return UINT32_MAX;
@@ -36,7 +38,7 @@ __aicore__ __force_inline__ uint32_t CeilDivKernel(const uint32_t dividend, cons
     return (dividend + divisor - 1) / divisor;
 }
 
-__aicore__ __force_inline__ uint32_t RoundUpKernel(const uint32_t val, const uint32_t align)
+__aicore__ FORCE_INLINE uint32_t RoundUpKernel(const uint32_t val, const uint32_t align)
 {
     if (align == 0) {
         return 0;
@@ -44,7 +46,7 @@ __aicore__ __force_inline__ uint32_t RoundUpKernel(const uint32_t val, const uin
     return (val + align - 1) / align * align;
 }
 
-__aicore__ __force_inline__ uint32_t MinKernel(const uint32_t a, const uint32_t b)
+__aicore__ FORCE_INLINE uint32_t MinKernel(const uint32_t a, const uint32_t b)
 {
     return a < b ? a : b;
 }
@@ -59,11 +61,11 @@ public:
     {
         SetPadding<uint64_t>((uint64_t)0x0);
         SetAtomicnone();
-        set_ctrl(sbitset1(get_ctrl(), 62));
+        set_ctrl(sbitset1(get_ctrl(), CTRL_BIT_62));
         SetMasknorm();
     }
 
-    __aicore__ __force_inline__ void Init(
+    __aicore__ FORCE_INLINE void Init(
         __gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
         __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
         __gm__ uint8_t *__restrict__ compress_index, __gm__ uint8_t *__restrict__ C,
@@ -96,8 +98,8 @@ public:
         copress_tiling_k_ = copress_tiling_k;
         copress_tiling_n_ = copress_tiling_n;
         compress_overlap_n_ = compress_overlap_n;
-        n_compress_num = CeilDivKernel(n_, copress_tiling_n_ * 16);
-        k_compress_num = CeilDivKernel(k_, copress_tiling_k_ * 32);
+        n_compress_num = CeilDivKernel(n_, copress_tiling_n_ * BLOCK_SIZE_16);
+        k_compress_num = CeilDivKernel(k_, copress_tiling_k_ * BLOCK_SIZE_32);
         compress_size = copress_tiling_k_ * copress_tiling_n_ * CUBE_BLOCK_SIZE_INT8;
 
         l1_a_ping = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
@@ -113,7 +115,7 @@ public:
         ub_scale = buf.template GetBuffer<BufferType::ASCEND_UB, DESCALE_TYPE>(0);
     }
 
-    __aicore__ __force_inline__ void GetIdx(uint32_t loop_idx, uint32_t &m_idx, uint32_t &n_idx)
+    __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint32_t &m_idx, uint32_t &n_idx)
     {
         uint32_t in_batch_idx = loop_idx % (m_loop_ * n_loop_);
         if constexpr (SWIZZL_DIR == 0) {
@@ -127,7 +129,7 @@ public:
             }
             m_idx = tile_block_idx * swizzl_cnt_ + in_tile_block_idx % n_row;
             n_idx = in_tile_block_idx / n_row;
-            if (tile_block_idx % 2 != 0) {
+            if (tile_block_idx % BLOCK_SIZE_2 != 0) {
                 n_idx = n_loop_ - n_idx - 1;
             }
         } else if constexpr (SWIZZL_DIR == 1) {
@@ -141,13 +143,13 @@ public:
             }
             m_idx = in_tile_block_idx / n_col;
             n_idx = tile_block_idx * swizzl_cnt_ + in_tile_block_idx % n_col;
-            if (tile_block_idx % 2 != 0) {
+            if (tile_block_idx % BLOCK_SIZE_2 != 0) {
                 m_idx = m_loop_ - m_idx - 1;
             }
         }
     }
 
-    __aicore__ __force_inline__ void Process()
+    __aicore__ FORCE_INLINE void Process()
     {
         SET_FLAG(MTE1, MTE2, EVENT_ID0);
         SET_FLAG(MTE1, MTE2, EVENT_ID1);
@@ -169,8 +171,8 @@ public:
             GetIdx(loop_idx, m_idx, n_idx);
             uint32_t m_actual = (m_idx == (m_loop_ - 1)) ? (m_ - m_idx * m0_) : m0_;
             uint32_t n_actual = (n_idx == (n_loop_ - 1)) ? (n_ - n_idx * n0_) : n0_;
-            uint32_t m_round = RoundUpKernel(m_actual, 16);
-            uint32_t n_round = RoundUpKernel(n_actual, 16);
+            uint32_t m_round = RoundUpKernel(m_actual, BLOCK_SIZE_16);
+            uint32_t n_round = RoundUpKernel(n_actual, BLOCK_SIZE_16);
             uint32_t k_actual = (k_loop_ == 1) ? k_ : k0_;
             uint32_t k_round = RoundUpKernel(k_actual, BLOCK_SIZE_32);
             uint64_t src_offset = 0;
@@ -178,21 +180,21 @@ public:
             uint64_t src_offset_index = 0;
             uint64_t src_offset_compress_L1_size = 0;
             uint32_t mn_max = m_round > n_round ? m_round : n_round;
-            uint32_t k_part_len = L0AB_PINGPONG_BUFFER_LEN / mn_max / 32 * 32;
+            uint32_t k_part_len = L0AB_PINGPONG_BUFFER_LEN / mn_max / BLOCK_SIZE_32 * BLOCK_SIZE_32;
             uint32_t repeat_n = copress_tiling_n_;
-            uint32_t m_org_up = RoundUpKernel(m_, 16);
-            uint32_t n_org_up = RoundUpKernel(n_, 16);
-            uint32_t k_org_up = RoundUpKernel(k_, 32);
+            uint32_t m_org_up = RoundUpKernel(m_, BLOCK_SIZE_16);
+            uint32_t n_org_up = RoundUpKernel(n_, BLOCK_SIZE_16);
+            uint32_t k_org_up = RoundUpKernel(k_, BLOCK_SIZE_32);
 
             uint32_t index_k_all = CeilDivKernel(k_, copress_tiling_k_ * BLOCK_SIZE_32);
             src_offset_index = (b_idx * n_compress_num * k_compress_num +
                                 n_idx * CeilDivKernel(n0_, copress_tiling_n_ * BLOCK_SIZE_16) * k_compress_num) *
-                               8;
+                               BLOCK_SIZE_8;
             load_unzip_index_from_gm(((__gm__ IN_DTYPE *)(gm_compress_index.GetPhyAddr() + src_offset_index)),
                                      (uint64_t)index_k_all);
             for (uint32_t k_idx = 0; k_idx < k_loop_; ++k_idx) {
                 uint32_t k_actual = k_idx == k_loop_ - 1 ? k_ - k_idx * k0_ : k0_;
-                uint32_t k_round = RoundUpKernel(k_actual, 32);
+                uint32_t k_round = RoundUpKernel(k_actual, BLOCK_SIZE_32);
 
                 AscendC::LocalTensor<int8_t> l1_a = l1_ping_pong ? l1_a_ping : l1_a_pong;
                 AscendC::LocalTensor<int8_t> l1_b = l1_ping_pong ? l1_b_ping : l1_b_pong;
@@ -236,7 +238,7 @@ public:
                     uint32_t k0_actual = k_part_idx < k_part_loop - 1
                                              ? k_part_len
                                              : k_actual - k_part_idx * k_part_len;
-                    uint32_t l0_ping_pong = 1 - k_part_idx % 2;
+                    uint32_t l0_ping_pong = 1 - k_part_idx % BLOCK_SIZE_2;
                     event_t l0_event = l0_ping_pong ? EVENT_ID0 : EVENT_ID1;
                     AscendC::LocalTensor<IN_DTYPE> l0_a = l0_ping_pong ? l0_a_ping : l0_a_pong;
                     AscendC::LocalTensor<IN_DTYPE> l0_b = l0_ping_pong ? l0_b_ping : l0_b_pong;
@@ -245,8 +247,8 @@ public:
                     }
                     WAIT_FLAG(M, MTE1, l0_event);
                     l1_to_l0_a<ArchType::ASCEND_V200, IN_DTYPE, false, DataFormat::ZN, DataFormat::ZZ>(
-                        l0_a, l1_a[k_part_idx * k_part_len * m_round], m_round, k0_round, 1, m_round / 16,
-                        k0_round / 32, 1);
+                        l0_a, l1_a[k_part_idx * k_part_len * m_round], m_round, k0_round, 1, m_round / BLOCK_SIZE_16,
+                        k0_round / BLOCK_SIZE_32, 1);
                     if (k_part_idx == k_part_loop - 1) {
                         SET_FLAG(MTE1, MTE2, l1_a_event);
                     }
@@ -255,13 +257,14 @@ public:
                     }
 
                     if (n_idx == (n_loop_ - 1) && (compress_overlap_n_ > 0)) {
-                        for (uint32_t i = 0; i < k0_round / 32; i++) {
-                            dst_offset = n_round * i * 32;
-                            src_offset = k_part_idx * k_part_len * n0_ + i * n0_ * 32 + compress_overlap_n_ * 512;
+                        for (uint32_t i = 0; i < k0_round / BLOCK_SIZE_32; i++) {
+                            dst_offset = n_round * i * BLOCK_SIZE_32;
+                            src_offset = k_part_idx * k_part_len * n0_ + i * n0_ * BLOCK_SIZE_32 +
+                                         compress_overlap_n_ * CUBE_BLOCK_SIZE_INT8;
                             l1_to_l0_b<ArchType::ASCEND_V200, IN_DTYPE, true, DataFormat::ZN, DataFormat::NZ>(
                                 l0_b[dst_offset],
                                 l1_b[src_offset],
-                                n_round, BLOCK_SIZE_32, 1, n0_ / 16, 1, n_round / 16);
+                                n_round, BLOCK_SIZE_32, 1, n0_ / BLOCK_SIZE_16, 1, n_round / BLOCK_SIZE_16);
                         }
                     } else {
                         src_offset = k_part_idx * k_part_len * n_round;
@@ -285,7 +288,7 @@ public:
                         gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(ub_bias, gm_bias[n_idx * n0_],
                                                                    0,
                                                                    1,
-                                                                   n_round / 8,
+                                                                   n_round / BLOCK_SIZE_8,
                                                                    0,
                                                                    0);
                         SET_FLAG(MTE2, V, EVENT_ID0);
@@ -301,7 +304,7 @@ public:
                         WAIT_FLAG(V, M, EVENT_ID1);
                         WAIT_FLAG(V, M, EVENT_ID0);
                     }
-                    uint32_t m_mad_actual = (m_actual == 1) ? 2 : m_actual;
+                    uint32_t m_mad_actual = (m_actual == 1) ? BLOCK_SIZE_2 : m_actual;
                     AscendC::PipeBarrier<PIPE_M>();
                     mmad<ArchType::ASCEND_V200, IN_DTYPE, IN_DTYPE, int32_t, false>(
                         l0c, l0_a, l0_b,
@@ -318,7 +321,7 @@ public:
             gm_to_ub<ArchType::ASCEND_V200, DESCALE_TYPE>(ub_scale, gm_scale[n_idx * n0_],
                                                           0,
                                                           1,
-                                                          n_round / 4,
+                                                          n_round / BLOCK_SIZE_4,
                                                           0,
                                                           0);
             SET_FLAG(M, V, EVENT_ID0);
@@ -335,21 +338,21 @@ public:
             if (m_actual == 1) {
                 SetVectorMask<int8_t>((uint64_t)0x0, (uint64_t)0xffff);
                 half zero = 0;
-                for (uint32_t i = 0; i < n_round / 16; i++) {
+                for (uint32_t i = 0; i < n_round / BLOCK_SIZE_16; i++) {
                     uint64_t curr_offset_c = i * m_round * BLOCK_SIZE_16 + m_actual * BLOCK_SIZE_16;
                     muls_v<ArchType::ASCEND_V200, half>(ub_c[curr_offset_c], ub_c[curr_offset_c],
                                                         zero,
                                                         1,
                                                         1,
                                                         1,
-                                                        2,
-                                                        2);
+                                                        BLOCK_SIZE_2,
+                                                        BLOCK_SIZE_2);
                 }
             }
             SET_FLAG(V, M, EVENT_ID0);
             SET_FLAG(V, MTE3, EVENT_ID0);
             WAIT_FLAG(V, MTE3, EVENT_ID0);
-            dst_offset = b_idx * m_org_up * n_org_up + n_idx * n0_ * m_org_up + m_idx * m0_ * 16;
+            dst_offset = b_idx * m_org_up * n_org_up + n_idx * n0_ * m_org_up + m_idx * m0_ * BLOCK_SIZE_16;
             ub_to_gm<ArchType::ASCEND_V200, half, DataFormat::NZ, DataFormat::NZ>(
                 gm_c[dst_offset], ub_c, m_round, m_round, m_org_up, n_round, n_round, n_org_up);
             SET_FLAG(MTE3, V, EVENT_ID0);

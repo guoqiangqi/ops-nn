@@ -18,9 +18,9 @@
 namespace AscendC {
 
 #ifdef __CCE_KT_TEST__
-#define __aicore__
+#define AICORE_ATTR
 #else
-#define __aicore__ [aicore]
+#define AICORE_ATTR [aicore]
 #endif
 #include "kernel_operator.h"
 #include "../../transpose_batch_mat_mul/utils/common.h"
@@ -55,7 +55,7 @@ constexpr uint32_t UB_SCALE_BLOCK_SIZE = 4;
 }  // namespace
 
 using namespace PpMatMulNS;
-__aicore__ FORCE_INLINE uint32_t CeilDiv(const uint32_t dividend, const uint32_t divisor)
+AICORE_ATTR FORCE_INLINE uint32_t CeilDiv(const uint32_t dividend, const uint32_t divisor)
 {
     if (divisor == 0) {
         return UINT32_MAX;
@@ -63,7 +63,7 @@ __aicore__ FORCE_INLINE uint32_t CeilDiv(const uint32_t dividend, const uint32_t
     return (dividend + divisor - 1) / divisor;
 }
 
-__aicore__ FORCE_INLINE uint32_t RoundUp(const uint32_t val, const uint32_t align)
+AICORE_ATTR FORCE_INLINE uint32_t RoundUp(const uint32_t val, const uint32_t align)
 {
     if (align == 0) {
         return UINT32_MAX;
@@ -71,7 +71,7 @@ __aicore__ FORCE_INLINE uint32_t RoundUp(const uint32_t val, const uint32_t alig
     return (val + align - 1) / align * align;
 }
 
-__aicore__ FORCE_INLINE uint32_t Min(const uint32_t a, const uint32_t b)
+AICORE_ATTR FORCE_INLINE uint32_t Min(const uint32_t a, const uint32_t b)
 {
     return a < b ? a : b;
 }
@@ -81,14 +81,14 @@ template <uint32_t SWIZZL_DIR, bool TRANSPOSE_A, bool TRANSPOSE_B, bool SPLIT_K 
           typename DESCALE_TYPE = uint64_t, typename BIAS_TYPE = int32_t, typename OUT_TYPE = half>
 class PpMatmul {
 public:
-    __aicore__ explicit PpMatmul()
+    AICORE_ATTR explicit PpMatmul()
     {
         SetPadding<uint64_t>((uint64_t)0x0);
         SetAtomicnone();
         SetMasknorm();
     };
 
-    __aicore__ FORCE_INLINE void Init(__gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
+    AICORE_ATTR FORCE_INLINE void Init(__gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
                                           __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
                                           __gm__ uint8_t *__restrict__ C, PpMatmulTilingData *tiling_data)
     {
@@ -136,7 +136,7 @@ public:
 #endif
     }
 
-    __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint64_t &m_idx, uint64_t &n_idx)
+    AICORE_ATTR FORCE_INLINE void GetIdx(uint32_t loop_idx, uint64_t &m_idx, uint64_t &n_idx)
     {
         uint32_t in_batch_idx = loop_idx % (m_loop_ * n_loop_);
         if constexpr (SWIZZL_DIR == 0) {  // Zn
@@ -164,7 +164,7 @@ public:
         }
     }
 
-    __aicore__ FORCE_INLINE void Process()
+    AICORE_ATTR FORCE_INLINE void Process()
     {
         SET_FLAG(MTE1, MTE2, EVENT_ID0);
         SET_FLAG(MTE1, MTE2, EVENT_ID1);

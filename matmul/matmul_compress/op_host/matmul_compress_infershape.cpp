@@ -22,6 +22,9 @@
 using namespace gert;
 namespace {
 static constexpr size_t DIMNUM3 = 3;
+static constexpr size_t DIM_INDEX_0 = 0;
+static constexpr size_t DIM_INDEX_1 = 1;
+static constexpr size_t DIM_INDEX_2 = 2;
 
 static ge::graphStatus InferShapeForMatmulCompress(InferShapeContext* context)
 {
@@ -35,16 +38,16 @@ static ge::graphStatus InferShapeForMatmulCompress(InferShapeContext* context)
     size_t dimNumA = shape_a->GetDimNum();
     shape_out->SetDimNum(dimNumA);
     if (dimNumA == DIMNUM3) {
-        shape_out->SetDim(0, shape_a->GetDim(0));
+        shape_out->SetDim(DIM_INDEX_0, shape_a->GetDim(DIM_INDEX_0));
         if (trans_a) {
-            shape_out->SetDim(1, shape_a->GetDim(2));
+            shape_out->SetDim(DIM_INDEX_1, shape_a->GetDim(DIM_INDEX_2));
         } else {
-            shape_out->SetDim(1, shape_a->GetDim(1));
+            shape_out->SetDim(DIM_INDEX_1, shape_a->GetDim(DIM_INDEX_1));
         }
         if (trans_b) {
-            shape_out->SetDim(2, shape_b->GetDim(1));
+            shape_out->SetDim(DIM_INDEX_2, shape_b->GetDim(DIM_INDEX_1));
         } else {
-            shape_out->SetDim(2, shape_b->GetDim(2));
+            shape_out->SetDim(DIM_INDEX_2, shape_b->GetDim(DIM_INDEX_2));
         }
     } else {
         if (trans_a) {

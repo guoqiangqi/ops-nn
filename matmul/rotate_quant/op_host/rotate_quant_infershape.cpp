@@ -174,12 +174,12 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
 
     int64_t xN = xShape->GetDim(xDimNum - 1);
     int64_t rotLastDim = rotShape->GetDim(rotDimNum - 1);
-    int64_t rotSecondLastDim = rotShape->GetDim(rotDimNum - 2);
+    int64_t rotSecondLastDim = rotShape->GetDim(rotDimNum - MIN_ROT_DIM_NUM);
 
-    if (rotSecondLastDim != rotLastDim) {
-        OP_LOGE(context, "rot last two dimensions must be equal, but got [%ld, %ld]", rotSecondLastDim, rotLastDim);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        rotSecondLastDim != rotLastDim, OP_LOGE(context, "rot last two dimensions must be equal, but got [%ld, %ld]",
+                                                rotSecondLastDim, rotLastDim),
+        return ge::GRAPH_FAILED);
 
     if (rotLastDim == 0) {
         OP_LOGE(context, "rot K dimension cannot be zero");
@@ -199,9 +199,9 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         }
     }
 
-    if (CheckAlphaShape(context) == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        CheckAlphaShape(context) == ge::GRAPH_FAILED, OP_LOGE(context, "CheckAlphaShape failed"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -245,9 +245,9 @@ static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
 static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape RotateQuant");
-    if (InferShapeCheck(context) == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        InferShapeCheck(context) == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeCheck failed"),
+        return ge::GRAPH_FAILED);
 
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();

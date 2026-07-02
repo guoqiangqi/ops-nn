@@ -42,7 +42,7 @@ public:
     ge::graphStatus PostTiling() override;
 
 private:
-    void Reset();
+    void ResetMemberData();
 
 protected:
     pp_matmul::PpMatmulDefaultTilingData ppMatmulDefaultTilingData_{};

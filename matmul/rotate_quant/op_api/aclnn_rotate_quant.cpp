@@ -46,6 +46,9 @@ constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
+constexpr int64_t MX_SCALE_DIM = 2;
+constexpr int64_t SCALE_ALG_FLOAT4 = 2;
+static constexpr float ZERO_F = 0.0f;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
 
@@ -224,7 +227,7 @@ static bool CheckMxOutputShape(const aclTensor* x, const aclTensor* yOut, const 
     }
     op::Shape expectScaleShape = xShape;
     expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (N + MX_SCALE_CEIL_NUM - 1) / MX_SCALE_CEIL_NUM);
-    expectScaleShape.AppendDim(2);
+    expectScaleShape.AppendDim(MX_SCALE_DIM);
     if (scaleOut->GetViewShape() != expectScaleShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             kOpName, "scaleOut", op::ToString(scaleOut->GetViewShape()).GetString(),
@@ -468,7 +471,7 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclTensor* yOut)
 {
     auto yDtype = yOut->GetDataType();
-    if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
+    if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == SCALE_ALG_FLOAT4) {
         OP_CHECK(
             dstTypeMax >= SIX && dstTypeMax <= TWELVE,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -479,7 +482,7 @@ static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclT
             return false);
     } else {
         OP_CHECK(
-            dstTypeMax == ZERO,
+            static_cast<float>(dstTypeMax) == ZERO_F,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "dstTypeMax", FormatString("%.17g", dstTypeMax).c_str(),
                 FormatString("The value of %s must be %.1f when scaleAlg is not 2", "dstTypeMax", ZERO).c_str()),
@@ -528,7 +531,7 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 }; // namespace
 
 aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, char* roundMode,
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, const char* roundMode,
     int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
