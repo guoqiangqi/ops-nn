@@ -81,7 +81,7 @@ public:
             int64_t batchSize = m * ubCalcN;
             if (batchSize <= 0) {
                 stageSize_ = 0;
-                inputLocal_ = ubTensor[ubOffset];
+                inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<X3Type>();
                 stageSize = stageSize_;
                 return;
             }
