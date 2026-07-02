@@ -415,8 +415,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = true;
 
-    this->inputParams_.hasBias = 0;
-    this->inputParams_.batchBias = 1;
+    auto biasShapePtr = QuantMatmulActivationQuantTilingBase::GetBiasShape(BIAS_INDEX);
+    this->inputParams_.hasBias = (biasShapePtr != nullptr);
+    this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantMatmulActivationQuantTilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
 
     // 调用 InitMatmulSize初始化矩阵shape
     if (!InitMatmulSize(x1Shape, x2Shape)) {
