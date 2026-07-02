@@ -7,50 +7,67 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-# GE Converter for MatMulV3
+# GE Converter for Graph Mode
 
 try:
     import torch
-    import torch_npu
     import torchair
-    from torchair._ge_concrete_graph import ge_apis as ge
-    from torchair.ge._ge_graph import Tensor
-    from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-    from typing import Optional
+    from torch.library import impl
+    from torchair.ge._ge_graph import Tensor, TensorSpec
+    from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
+    from torchair._ge_concrete_graph.supported_declaration import Support
+    from typing import Any, Dict, List, Tuple, Union, Callable, Optional
+    from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
+    from torchair.ge._ge_graph import get_default_ge_graph, next_unique_name
+    from torchair.ge._ge_graph import auto_convert_to_tensor
+    from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, TensorType
+    from torchair.ge._ge_graph import compat_as_bytes, compat_as_bytes_list
+    from torchair.ge._ge_graph import trans_to_list_list_int, trans_to_list_list_float
+    from torchair.ge._ge_graph import get_invalid_desc
+    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair.ge import attr
     _TORCHAIR_AVAILABLE = True
 except ImportError:
     _TORCHAIR_AVAILABLE = False
 
 if _TORCHAIR_AVAILABLE:
+    def MatMulV3(x1: Tensor, x2: Tensor, *, cube_math_type: int = 0):
+        """REG_OP(MatMulV3)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+        .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+        .ATTR(cube_math_type, Int, 0)\n
+        """
+        inputs = {
+            "x1": x1,
+            "x2": x2,
+        }
+
+        attrs = {
+            "cube_math_type": attr.Int(cube_math_type),
+        }
+
+        outputs = [
+            "y",
+        ]
+
+        return ge_op(
+            op_type="MatMulV3",
+            inputs=inputs,
+            attrs=attrs,
+            outputs=outputs,
+            ir=IrDef("MatMulV3") \
+            .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+            .input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+            .attr("cube_math_type", attr.Int(0)) \
+            .output("y", "DT_FLOAT16, DT_BF16, DT_FLOAT")
+        )
+
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.mat_mul_v3.default)
     def convert_mat_mul_v3(
         self: Tensor,
         mat2: Tensor,
         cubeMathType: int = 0,
-        meta_outputs=None,
+        meta_outputs: TensorSpec = None,
     ):
-        if self.rank >= 3 or mat2.rank >= 3:
-            if self.rank == 1:
-                self_2d = ge.Unsqueeze(self, axes=[0])
-                result = ge.BatchMatMul(self_2d, mat2)
-                return ge.Squeeze(result, axis=[mat2.rank - 2])
-            elif mat2.rank == 1:
-                mat2_2d = ge.Unsqueeze(mat2, axes=[1])
-                result = ge.BatchMatMul(self, mat2_2d)
-                return ge.Squeeze(result, axis=[self.rank - 1])
-            else:
-                return ge.BatchMatMul(self, mat2)
-        if self.rank == 1 and mat2.rank == 1:
-            self_2d = ge.Unsqueeze(self, axes=[0])
-            mat2_2d = ge.Unsqueeze(mat2, axes=[1])
-            result_2d = ge.MatMul(self_2d, mat2_2d, None)
-            return ge.Squeeze(result_2d, axis=[0, 1])
-        if self.rank == 1:
-            self_2d = ge.Unsqueeze(self, axes=[0])
-            result_2d = ge.MatMul(self_2d, mat2, None)
-            return ge.Squeeze(result_2d, axis=[0])
-        if mat2.rank == 1:
-            mat2_2d = ge.Unsqueeze(mat2, axes=[1])
-            result_2d = ge.MatMul(self, mat2_2d, None)
-            return ge.Squeeze(result_2d, axis=[1])
-        return ge.MatMul(self, mat2, None)
+        return MatMulV3(x1=self, x2=mat2, cube_math_type=cubeMathType)
