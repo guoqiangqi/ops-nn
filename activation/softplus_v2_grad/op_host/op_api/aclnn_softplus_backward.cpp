@@ -51,7 +51,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
   }
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
   } else {
     return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -63,7 +64,8 @@ static const std::initializer_list<DataType>& GetSelfDtypeSupportList() {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
   }
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
     return SELF_ASCEND910B_DTYPE_SUPPORT_LIST;
   } else {
     return SELF_ASCEND910_DTYPE_SUPPORT_LIST;
