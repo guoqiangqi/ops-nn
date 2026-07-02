@@ -488,21 +488,19 @@ private:
         SetFixpipeQuant(params);
         uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * tiling_->diHiWi;
         uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * tiling_->diHiWi + mStart;
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
-                if constexpr (std::is_same<filterType, half>::value) {
-                    Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[dstOffset], c0, scaleL1, params);
-                } else {
-                    Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
-                }
+        if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT
+            && tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
+            if constexpr (std::is_same<filterType, half>::value) {
+                Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[dstOffset], c0, scaleL1, params);
+            } else {
+                Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
             }
         } else {
             if constexpr (std::is_same<filterType, half>::value) {
                 Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[dstOffset], c0, params);
             } else {
                 Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
-
             }
         }
     }
