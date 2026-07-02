@@ -14,8 +14,10 @@
  *        large H kernel (H downsampling). Ho-outer loop: each Ho window's covered
  *        input rows are reduced in-register and written back to outBuf only once
  *        (or once per straddled hiBatch), cutting outBuf read-modify-write from
- *        O(hIn) down to O(hIn/hiFactor). Reuses MultiW's CopyIn/Transpose/W-kernel
- *        machinery; only the accumulation loop structure differs.
+ *        O(hIn) down to O(hIn/hiFactor). Inherits the common pooling base for
+ *        CopyIn/Transpose/W-kernel/ClearOutBuf machinery; only the accumulation
+ *        loop structure and the compact outBuf layout (TransOut/CopyOut/CalAvgOneHo)
+ *        differ, and are kept here (shadowing the base defaults).
  */
 
 #ifndef ADAPTIVE_AVG_POOL2D_SPLIT_H_H_
@@ -27,6 +29,7 @@
 #include "../inc/load_store_utils.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_struct.h"
+#include "adaptive_avg_pool2d_pooling_base.h"
 
 namespace AdaptivePool2dSplitHNamespace {
 using namespace AscendC;
@@ -34,7 +37,6 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 
 constexpr static uint64_t SH_TRANS_ADDR_LEN = 16;
-constexpr static uint64_t SH_TRANS_LEN_B32 = 8;
 constexpr static uint32_t SH_UB_BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr static uint32_t SH_V_REG_SIZE = platform::GetVRegSize();
 
@@ -45,69 +47,64 @@ constexpr AscendC::MicroAPI::CastTrait shCastTraitI32F32 = {
     AscendC::RoundMode::CAST_RINT
 };
 
-struct SplitHBlockParam {
-    int64_t ncIdx;
-    int64_t hoIdx;
-    int64_t ncNum;
-    int64_t hoNum;
-};
+// (ncIdx, hoIdx) block descriptor: aliased to the shared base type.
+using SplitHBlockParam = AdaptiveAvgPool2dPoolingBaseNs::BlockParam;
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-class AdaptiveAvgPool2dSplitH {
+class AdaptiveAvgPool2dSplitH
+    : public AdaptiveAvgPool2dPoolingBaseNs::AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR,
+             AdaptivePool2dMultiWTilingData> {
 public:
+    using BaseT = AdaptiveAvgPool2dPoolingBaseNs::AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR,
+                  AdaptivePool2dMultiWTilingData>;
     __aicore__ inline AdaptiveAvgPool2dSplitH(const AdaptivePool2dMultiWTilingData* tilingData, TPipe* pipe)
-        : tilingData_(tilingData), pipe_(pipe) {};
+        : BaseT(tilingData, pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CalBlockPara(int64_t curBlockIdx, SplitHBlockParam& blockPara);
-    __aicore__ inline void CopyInputBatch(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch);
-    __aicore__ inline void TransInputBatch(int64_t hiBatch);
-    template <typename U>
-    __aicore__ inline void TransposeB32(
-        LocalTensor<U> dst, LocalTensor<U> src, uint32_t rowNum, uint32_t colNum);
-    __aicore__ inline void TransposeB16(
-        LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum);
-    __aicore__ inline void ClearOutBuf();
-    __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst);
-    __aicore__ inline void CalWKernelInfo();
+    using BaseT::pipe_;
+    using BaseT::inputQue_;
+    using BaseT::resQue1_;
+    using BaseT::resQue2_;
+    using BaseT::transBuf_;
+    using BaseT::sumBuf_;
+    using BaseT::outBuf_;
+    using BaseT::wStartBuf_;
+    using BaseT::wKerSizeBuf_;
+    using BaseT::xGm_;
+    using BaseT::yGm_;
+    using BaseT::inHW_;
+    using BaseT::outHW_;
+    using BaseT::startBlockIdx_;
+    using BaseT::endBlockIdx_;
+    using BaseT::vlNum_;
+    using BaseT::ubAlignNum_;
+    using BaseT::wInAlign_;
+    using BaseT::wOutAlign_;
+    using BaseT::tilingData_;
+    using typename BaseT::IndexRegType;
+    // Inherited helpers used by the kept functions (base default versions).
+    using BaseT::CalBlockPara;
+    using BaseT::CopyInputBatch;
+    using BaseT::TransInputBatch;
+    using BaseT::TransposeB32;
+    using BaseT::TransposeB16;
+    using BaseT::ClearOutBuf;
+    using BaseT::CalWKernelInfo;
+
+    // Extra reverse-mapping buffers for the W-upsampling fast path.
+    TBuf<QuePosition::VECCALC> wiWoStartBuf_; // int32_t[wIn]: first wo whose window includes wi
+    TBuf<QuePosition::VECCALC> wiWoCountBuf_; // int32_t[wIn]: number of wo's whose window includes wi
+
     __aicore__ inline void CalWiToWoInfo();
+    __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst);
     __aicore__ inline void AccumulateRowsToHoWUpsample(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd);
+    // Shadowed compact-layout versions (differ from base defaults).
     __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal);
     __aicore__ inline void TransOut(int64_t hoNum);
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const SplitHBlockParam& blockPara);
-
-    TPipe* pipe_ = nullptr;
-    TQue<QuePosition::VECIN, 1> inputQue_;    // CopyIn: [VL, hiFactor*wInAlign] T
-    TQue<QuePosition::VECOUT, 1> resQue1_;    // TransOut dest: [VL, hoNum*wOutAlign] float
-    TQue<QuePosition::VECOUT, 1> resQue2_;    // CopyOut cast: [VL, hoNum*wOutAlign] T
-    TBuf<QuePosition::VECCALC> transBuf_;     // transpose: [hiFactor*wInAlign, VL] T
-    TBuf<QuePosition::VECCALC> sumBuf_;       // reserved (kept for tiling UB-budget parity)
-    TBuf<QuePosition::VECCALC> outBuf_;       // per-Ho accumulator + output: [hoFactor*wOutAlign, VL] float
-    TBuf<QuePosition::VECCALC> wStartBuf_;    // W start indices
-    TBuf<QuePosition::VECCALC> wKerSizeBuf_;  // W kernel sizes
-    TBuf<QuePosition::VECCALC> wiWoStartBuf_; // int32_t[wIn]: first wo whose window includes wi
-    TBuf<QuePosition::VECCALC> wiWoCountBuf_; // int32_t[wIn]: number of wo's whose window includes wi
-
-    GlobalTensor<T> xGm_;
-    GlobalTensor<T> yGm_;
-
-    int64_t inHW_ = 1;
-    int64_t outHW_ = 1;
-    int64_t startBlockIdx_ = 0;
-    int64_t endBlockIdx_ = 0;
-
-    uint32_t vlNum_;
-    uint32_t ubAlignNum_;
-    uint32_t wInAlign_;
-    uint32_t wOutAlign_;
-
-    const AdaptivePool2dMultiWTilingData* tilingData_;
-    using IndexRegType = typename std::conditional<IsSameType<ID_T, int64_t>::value,
-                         typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-                         typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
 // =============================================================================
@@ -159,222 +156,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(tilingData_->wIn) * sizeof(int32_t), dataBlock);
     pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
     pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
-}
-
-// =============================================================================
-// Block parameter calculation
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalBlockPara(
-    int64_t curBlockIdx, SplitHBlockParam& blockPara)
-{
-    blockPara.ncIdx = curBlockIdx / tilingData_->hoOuter;
-    blockPara.ncNum = (blockPara.ncIdx == (tilingData_->ncOuter - 1)) ? tilingData_->ncTail : tilingData_->ncFactor;
-
-    blockPara.hoIdx = curBlockIdx % tilingData_->hoOuter;
-    blockPara.hoNum = (blockPara.hoIdx == (tilingData_->hoOuter - 1)) ? tilingData_->hoTail : tilingData_->hoFactor;
-}
-
-// =============================================================================
-// CopyIn: load a batch of hiBatch contiguous H-rows for VL NC channels.
-// UB layout [VL, hiBatch, wInAlign] in T. (Identical to MultiW.)
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyInputBatch(
-    int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    int64_t gmOffset = ncIdx * tilingData_->ncFactor * inHW_ + hiStart * tilingData_->wIn;
-
-    DataCopyExtParams paramsIn = {
-        static_cast<uint16_t>(hiBatch),
-        static_cast<uint32_t>(tilingData_->wIn * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)};
-    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = ncNum;
-    loopModeParams.loop2Size = 1;
-    loopModeParams.loop1SrcStride = inHW_ * sizeof(T);
-    loopModeParams.loop2SrcStride = 0;
-    loopModeParams.loop1DstStride = hiBatch * wInAlign_ * sizeof(T);
-    loopModeParams.loop2DstStride = 0;
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad(xLocal, xGm_[gmOffset], paramsIn, padParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    inputQue_.EnQue(xLocal);
-}
-
-// =============================================================================
-// Transpose helpers (identical to MultiW)
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-template <typename U>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransposeB32(
-    LocalTensor<U> dst, LocalTensor<U> src, uint32_t rowNum, uint32_t colNum)
-{
-    uint64_t dstList[SH_TRANS_ADDR_LEN];
-    uint64_t srcList[SH_TRANS_ADDR_LEN];
-    TransDataTo5HDParams transDataParams;
-    transDataParams.dstHighHalf = false;
-    transDataParams.srcHighHalf = false;
-    uint64_t transPoseAlign = SH_UB_BLOCK_SIZE / sizeof(U);
-
-    if (colNum == transPoseAlign) {
-        transDataParams.repeatTimes = rowNum / SH_TRANS_ADDR_LEN;
-        transDataParams.dstRepStride = SH_TRANS_ADDR_LEN * sizeof(U) / SH_UB_BLOCK_SIZE;
-        transDataParams.srcRepStride = SH_TRANS_ADDR_LEN;
-        for (int32_t i = 0; i < SH_TRANS_ADDR_LEN; i++) {
-            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
-        }
-        for (int32_t i = 0; i < SH_TRANS_LEN_B32; i++) {
-            dstList[i * 2] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
-            dstList[i * 2 + 1] = static_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
-        }
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
-        }
-        TransDataTo5HD<U>(dstList, srcList, transDataParams);
-    } else {
-        transDataParams.repeatTimes = colNum / transPoseAlign;
-        transDataParams.dstRepStride = rowNum;
-        transDataParams.srcRepStride = 1;
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / SH_TRANS_ADDR_LEN; rowLoopIdx++) {
-            for (int32_t i = 0; i < SH_TRANS_ADDR_LEN; i++) {
-                srcList[i] = static_cast<uint64_t>(
-                    src[rowLoopIdx * SH_TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
-            }
-            for (int32_t i = 0; i < SH_TRANS_LEN_B32; i++) {
-                dstList[i * 2] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * SH_TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-                dstList[i * 2 + 1] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * SH_TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
-            }
-            TransDataTo5HD<U>(dstList, srcList, transDataParams);
-        }
-    }
-}
-
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransposeB16(
-    LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
-{
-    uint64_t dstList[SH_TRANS_ADDR_LEN];
-    uint64_t srcList[SH_TRANS_ADDR_LEN];
-    TransDataTo5HDParams transDataParams;
-    transDataParams.dstHighHalf = false;
-    transDataParams.srcHighHalf = false;
-    uint64_t transPoseAlign = ubAlignNum_;
-
-    if (colNum == transPoseAlign) {
-        transDataParams.repeatTimes = rowNum / SH_TRANS_ADDR_LEN;
-        transDataParams.dstRepStride = SH_TRANS_ADDR_LEN * sizeof(T) / SH_UB_BLOCK_SIZE;
-        transDataParams.srcRepStride = SH_TRANS_ADDR_LEN;
-        for (int32_t i = 0; i < SH_TRANS_ADDR_LEN; i++) {
-            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
-            dstList[i] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
-        }
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
-        }
-        TransDataTo5HD<T>(dstList, srcList, transDataParams);
-    } else {
-        transDataParams.repeatTimes = colNum / transPoseAlign;
-        transDataParams.dstRepStride = rowNum;
-        transDataParams.srcRepStride = 1;
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / SH_TRANS_ADDR_LEN; rowLoopIdx++) {
-            for (int32_t i = 0; i < SH_TRANS_ADDR_LEN; i++) {
-                srcList[i] = static_cast<uint64_t>(
-                    src[rowLoopIdx * SH_TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
-                dstList[i] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * SH_TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-            }
-            TransDataTo5HD<T>(dstList, srcList, transDataParams);
-        }
-    }
-}
-
-// =============================================================================
-// TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL] (identical to MultiW)
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransInputBatch(int64_t hiBatch)
-{
-    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    LocalTensor<T> transLocal = transBuf_.Get<T>();
-    uint32_t colNum = static_cast<uint32_t>(hiBatch) * wInAlign_;
-    if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(transLocal, xLocal, vlNum_, colNum);
-    } else {
-        TransposeB16(transLocal, xLocal, vlNum_, colNum);
-    }
-    inputQue_.FreeTensor(xLocal);
-}
-
-// =============================================================================
-// CalWKernelInfo: compute W-direction window start/size for all wOut outputs
-//   (identical to MultiW)
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWKernelInfo()
-{
-    LocalTensor<int32_t> wStartLocal = wStartBuf_.Get<int32_t>();
-    LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
-
-    int32_t wOut = tilingData_->wOut;
-    int64_t wIn = tilingData_->wIn;
-    int64_t wOutDim = tilingData_->wOut;
-    uint16_t vfLen = SH_V_REG_SIZE / sizeof(int32_t);
-    uint16_t loopSize = ops::CeilDiv(static_cast<uint16_t>(wOut), vfLen);
-    uint32_t dataLen = wOut;
-
-    __VEC_SCOPE__
-    {
-        IndexRegType startIdxReg;
-        IndexRegType endIdxReg;
-        IndexRegType kerSizeReg;
-        IndexRegType dupReg;
-        MicroAPI::RegTensor<int32_t> startDstReg;
-        MicroAPI::RegTensor<int32_t> kSizeDstReg;
-        MicroAPI::MaskReg calMask;
-
-        MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wOutDim));
-        for (uint16_t i = 0; i < loopSize; i++) {
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
-            } else {
-                calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
-            }
-            ID_T startIdx = i * vfLen;
-            MicroAPI::Arange(startIdxReg, startIdx);
-            MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-            MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wIn), calMask);
-            MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wIn), calMask);
-            MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim - 1), calMask);
-
-            MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
-            MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
-            MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
-
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                startDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)startIdxReg.reg[0];
-                kSizeDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)kerSizeReg.reg[0];
-                MicroAPI::DataCopy(wStartAddr + i * vfLen, startDstReg, calMask);
-                MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
-            } else {
-                MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
-                MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
-            }
-        }
-    }
 }
 
 // =============================================================================
@@ -439,33 +220,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInf
                 MicroAPI::DataCopy(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
                 MicroAPI::DataCopy(wiWoCountAddr + i * vfLen, countReg, calMask);
             }
-        }
-    }
-}
-
-// =============================================================================
-// ClearOutBuf: zero the accumulator region of outBuf [hoNum*wOutAlign, VL] float.
-//   (identical to MultiW)
-// =============================================================================
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ClearOutBuf()
-{
-    LocalTensor<float> outLocal = outBuf_.Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-
-    uint32_t totalCount = static_cast<uint32_t>(tilingData_->hoFactor) * wOutAlign_ * vlNum_;
-    uint32_t vfLenFp32 = SH_V_REG_SIZE / sizeof(float);
-    uint16_t loopSize = ops::CeilDiv(totalCount, vfLenFp32);
-    uint32_t remaining = totalCount;
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> zeroReg;
-        MicroAPI::Duplicate(zeroReg, 0.0f);
-        for (uint16_t i = 0; i < loopSize; i++) {
-            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
-            MicroAPI::DataCopy(outAddr, zeroReg, offset, mask);
         }
     }
 }
@@ -653,8 +407,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 // =============================================================================
-// CalAvgOneHo: in-place divide outBuf segment hoLocal by (kernelH * kernelW[wo]).
-//   (identical to MultiW)
+// CalAvgOneHo (compact layout): in-place divide outBuf segment hoLocal by
+//   (kernelH * kernelW[wo]). Segment base uses compact wOut stride (NOT
+//   wOutAlign_), matching the compact TransOut/CopyOut; shadows the base default.
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(int64_t kernelH, int64_t hoLocal)
@@ -698,10 +453,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(
 }
 
 // =============================================================================
-// TransOut: outBuf_ [hoNum*wOut, VL] float (compact rows, no wOutAlign padding)
-//   → resQue1_ [VL, CeilAlign(hoNum*wOut,16)]. Compact rows make each nc's
-//   hoNum*wOut outputs contiguous after transpose, enabling a single large
-//   MTE3 write per nc in CopyOut instead of per-Ho 20B writes.
+// TransOut (compact layout): outBuf_ [hoNum*wOut, VL] float (compact rows, no
+//   wOutAlign padding) → resQue1_ [VL, CeilAlign(hoNum*wOut,16)]. Compact rows
+//   make each nc's hoNum*wOut outputs contiguous after transpose, enabling a
+//   single large MTE3 write per nc in CopyOut instead of per-Ho 20B writes.
+//   For bf16/fp16, cast fp32->T before the B16 transpose so the transpose moves
+//   low-bitwidth data (bit-equivalent to casting after TransposeB32).
+//   Shadows the base default (padded) TransOut.
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int64_t hoNum)
@@ -732,7 +490,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
 }
 
 // =============================================================================
-// CopyOut: write [VL, hoNum*wOutAlign] from resQue1_ to GM (identical to MultiW)
+// CopyOut (compact layout): write each nc's contiguous [hoNum*wOut] block from
+//   resQue1_ to GM in ONE DataCopyPad, iterating nc via LoopMode. Compact rows
+//   (written at wOut stride in outBuf) make each nc's hoNum*wOut outputs
+//   contiguous in resQue1_ (per-nc pitch rowNumAlign); their GM destination is
+//   likewise contiguous (consecutive Ho -> consecutive wOut segments). This
+//   replaces the base per-Ho small writes (hoNum*ncNum transfers) with ncNum
+//   larger transfers; when hoNum==hOut consecutive nc land back-to-back in GM
+//   (loop1DstStride==blockLen), letting MTE3 coalesce. fp32/bf16/fp16 share the
+//   same path (Cast already applied in TransOut). Shadows the base default.
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
@@ -745,14 +511,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
 
     LocalTensor<T> resOutLocal = resQue1_.DeQue<T>();
 
-    // Compact layout (rows written at wOut stride in outBuf): after transpose each
-    // nc's hoNum*wOut outputs are contiguous in resQue1_ (per-nc pitch rowNumAlign).
-    // The GM destination for these hoNum rows is also contiguous (consecutive Ho ->
-    // consecutive wOut segments), so the whole [hoNum*wOut] block is copied per nc in
-    // ONE DataCopyPad. LoopMode iterates nc. This replaces the previous per-Ho 20B
-    // writes (hoNum * ncNum small transfers) with ncNum larger hoNum*wOut transfers,
-    // and consecutive nc land back-to-back in GM (loop1DstStride == blockLen when
-    // hoNum == hOut), letting MTE3 coalesce. fp32/bf16/fp16 share the same path.
     DataCopyExtParams valueParams;
     valueParams.blockCount = 1;
     valueParams.blockLen = static_cast<uint32_t>(hoNum * tilingData_->wOut * sizeof(T));
