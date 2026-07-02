@@ -672,7 +672,6 @@ static ge::graphStatus Tiling4GemmaRmsNorm(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaDesc);
     auto gammaDataType = gammaDesc->GetDataType();
 
-
     uint32_t numCore;
     uint32_t dataPerBlock;
     uint64_t ubSize;

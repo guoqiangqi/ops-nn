@@ -56,15 +56,6 @@ struct AddRmsNormOutputTensor {
     aclTensor* xOut;
 };
 
-static const std::initializer_list<op::DataType> EXTEND_ATB_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-
-static const std::initializer_list<op::DataType> NORMAL_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-
-static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-
 static bool IsSocVersion310P()
 {
     if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND310P) {
@@ -90,13 +81,13 @@ static bool CheckNotNull(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTen
 
 static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t mode)
 {
-    std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = NORMAL_DTYPE_SUPPORT_LIST;
+    std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
     if (IsSocVersion310P()) {
-        DTYPE_SUPPORT_LIST = ASCEND310P_DTYPE_SUPPORT_LIST;
+        DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
     }
     if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE || mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
-        DTYPE_SUPPORT_LIST = EXTEND_ATB_DTYPE_SUPPORT_LIST;
-        if(IsSocVersion310P()){
+        DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+        if(IsSocVersion310P()) {
             DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
         }
     }
