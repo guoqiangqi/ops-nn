@@ -49,7 +49,9 @@ public:
     static const int32_t FIRST_DIM = 0;
     static const int32_t SECOND_DIM = 1;
     static const int32_t THIRD_DIM = 2;
+    static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<DataTypeIn> inputGlobal_; // add的输入x3Gm
     int64_t stageSize_ = 0;
 
@@ -103,39 +105,11 @@ public:
         const AscendC::LocalTensor<MmDataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
         int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
-        int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
-        if (!needNdDma_) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-            uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
-            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
-            uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));
-            uint32_t dstSrtide =
-                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
-            AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
-            AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-            // x3Gm -> x3local
-            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
-        } else {
-            // NDdma
-            int64_t curBatch = stageSize / curAivNAlign / curAivM;
-            AscendC::MultiCopyParams<DataTypeIn, DIM_SIZE_THREE> ndDmaParams;
-            ndDmaParams.loopInfo.loopSrcStride[FIRST_DIM] = 1;
-            ndDmaParams.loopInfo.loopSrcStride[SECOND_DIM] = static_cast<uint32_t>(strideN);
-            ndDmaParams.loopInfo.loopSrcStride[THIRD_DIM] = 0;
-            ndDmaParams.loopInfo.loopDstStride[FIRST_DIM] = 1;
-            ndDmaParams.loopInfo.loopDstStride[SECOND_DIM] = static_cast<uint32_t>(curAivNAlign);
-            ndDmaParams.loopInfo.loopDstStride[THIRD_DIM] = static_cast<uint32_t>(curAivNAlign * curAivM);
-            ndDmaParams.loopInfo.loopSize[FIRST_DIM] = static_cast<uint32_t>(strideN);
-            ndDmaParams.loopInfo.loopSize[SECOND_DIM] = static_cast<uint32_t>(curAivM);
-            ndDmaParams.loopInfo.loopSize[THIRD_DIM] = static_cast<uint32_t>(curBatch);
-            ndDmaParams.loopInfo.loopLpSize[FIRST_DIM] = 0;
-            ndDmaParams.loopInfo.loopLpSize[SECOND_DIM] = 0;
-            ndDmaParams.loopInfo.loopLpSize[THIRD_DIM] = 0;
-            ndDmaParams.loopInfo.loopRpSize[FIRST_DIM] = static_cast<uint8_t>(curAivNAlign - strideN);
-            ndDmaParams.loopInfo.loopRpSize[SECOND_DIM] = 0;
-            ndDmaParams.loopInfo.loopRpSize[THIRD_DIM] = 0;
-            AscendC::DataCopy(inputLocal_, inputGlobal_, ndDmaParams);
+        bool copyOk = Detail::CopyFusionX3<X3Type, X3Type>(
+            inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
+            x3BatchBroadcast_, x3M_, false, contiguous);
+        if (!copyOk) {
+            return;
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);

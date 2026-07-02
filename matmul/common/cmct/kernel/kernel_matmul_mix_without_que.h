@@ -97,7 +97,7 @@ public:
     // INNER_PRECISE=0 时，cube 写到 workspace 的 MmOutType（=DataTypeIn）；
     // 是否启用由 BlockEpilogue 决定（add/mul 升精度=true，gelu/default=false）
     using MmOutType = typename BlockEpilogue::DataTypeIn;
-    static constexpr bool useWorkspaceForC = BlockEpilogue::useWorkspaceForC;
+    static constexpr bool ifHighPrecision = BlockEpilogue::ifHighPrecision;
     AscendC::GlobalTensor<MmOutType> workspaceGlobal_;
     // shape
     TupleShape problemShape_{};
@@ -136,7 +136,7 @@ public:
     {
         // INNER_PRECISE=0 且当前块 n%16<8 时，把 cube 输出落到 workspaceGm 的连续 baseM*baseN 槽位；
         // 其余情况维持原路径（落到 epilogue 的 UB cLocal）。
-        if constexpr (useWorkspaceForC) {
+        if constexpr (ifHighPrecision) {
             int64_t curN0 = Get<MNK_N0>(blockShape);
             if (((curN0 & 0xF) > 0 && (curN0 & 0xF) <= WORKSPACE_N_REM_THRESHOLD)) {
                 int64_t curM0 = Get<MNK_M0>(blockShape);
@@ -169,7 +169,7 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType *>(blockMmadParams_.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType *>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(blockMmadParams_.cGmAddr));
-        if constexpr (useWorkspaceForC) {
+        if constexpr (ifHighPrecision) {
             workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ MmOutType *>(blockMmadParams_.workspaceGmAddr));
         }
         // Support bias

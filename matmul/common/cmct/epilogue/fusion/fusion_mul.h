@@ -46,11 +46,10 @@ public:
     };
 
     static constexpr uint16_t ZERO_FLAG = 0;
-    static constexpr bool kSupportsWorkspaceCopy = true;
     static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    AscendC::GlobalTensor<X3Type> inputGlobal_;
     AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::GlobalTensor<X3Type> inputGlobal_;
     int64_t stageSize_{0};
     int64_t ubCalcM_{0};
     int64_t ubCalcN_{0};
@@ -99,30 +98,12 @@ public:
         const AscendC::LocalTensor<MmDataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
         int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
-        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(
+        bool copyOk = Detail::CopyFusionX3<X3Type, X3Type>(
             inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
-            x3BatchBroadcast_, x3M_, true);
+            x3BatchBroadcast_, x3M_, true, contiguous);
         if (!copyOk) {
             return;
         }
-        int64_t curAivNAlign = AlignBlock<X3Type>(curAivN);
-
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-        if (contiguous) {
-            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入
-            AscendC::DataCopyExtParams copyParams{
-                1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
-            AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
-            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
-        } else {
-            AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
-                                         static_cast<uint32_t>(curAivN * sizeof(X3Type)),
-                                         static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type)), 0, 0};
-            AscendC::DataCopyPadExtParams<X3Type> padParams{true, 0, 0, 0};
-            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
-        }
-
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 

@@ -41,17 +41,12 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
     using type = Block::DefaultFusion<MmOutType, MmOutType>;
 };
 
-template<int8_t InnerPrecise, class C_TYPE>
-struct MmOutTypeSelector;
-
-template<class C_TYPE>
-struct MmOutTypeSelector<0, C_TYPE> {
-    using type = float;
-};
-
-template<class C_TYPE>
-struct MmOutTypeSelector<1, C_TYPE> {
-    using type = C_TYPE;
+// 仅当 INNER_PRECISE=HIGH_PRECISION(0) 且融合类型为 add/mul 时，MM 走 float 累加；其余场景直接用输出类型 C_TYPE。
+template<int8_t InnerPrecise, uint64_t FusedOpType, class C_TYPE>
+struct MmOutTypeSelector {
+    static constexpr bool useFloat =
+        (InnerPrecise == 0) && (FusedOpType == OP_TYPE_ADD || FusedOpType == OP_TYPE_MUL);
+    using type = AscendC::Std::conditional_t<useFloat, float, C_TYPE>;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
@@ -69,7 +64,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
-    using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, C_TYPE>::type;
+    using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, FUSED_OP_TYPE, C_TYPE>::type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
