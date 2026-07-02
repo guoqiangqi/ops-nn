@@ -40,6 +40,7 @@ protected:
     virtual std::map<std::string, NpuArch> GetSocSupportList() const = 0;
     virtual void PrintGraphStructure() const = 0;
     virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) = 0;
+    virtual std::vector<ge::GNode> GetNodesBeforeFuse(const ge::GNode &convNode) { return {convNode}; }
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
@@ -50,5 +51,15 @@ constexpr uint32_t CONV_NOT_CHANGED = 53608649;
 } // namespace Conv
 } // namespace NN
 } // namespace Ops
+
+namespace ge {
+namespace fusion {
+class GraphFuseInspectorUtils {
+public:
+    static Status ReportFuse(const std::vector<GNode> &nodesBeforeFuse,
+        const std::vector<GNode> &nodesAfterFuse, CustomPassContext &ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
 
 #endif // NN_CONV_FUSION_BASE_PASS_H

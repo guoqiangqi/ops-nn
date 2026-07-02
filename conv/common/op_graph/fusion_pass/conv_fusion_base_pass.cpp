@@ -63,8 +63,27 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
             OP_LOGE(fusionName, "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
             return FAILED);
 
+        // Collect nodes before and after fusion for ReportFuse.
+        std::vector<GNode> nodesBeforeFuse = GetNodesBeforeFuse(node);
+        std::vector<GNode> nodesAfterFuse;
+        for (auto &replaceNode : replacement->GetDirectNode()) {
+            AscendString replaceType;
+            if (replaceNode.GetType(replaceType) == GRAPH_SUCCESS &&
+                replaceType != "Data" && replaceType != "NetOutput") {
+                nodesAfterFuse.emplace_back(replaceNode);
+            }
+        }
+
         FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
             OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()), return FAILED);
+
+        // Report fusion result: marks pass name on new nodes and records fusion statistics.
+        if (GraphFuseInspectorUtils::ReportFuse != nullptr) {
+            if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, pass_context) != SUCCESS) {
+                OP_LOGW(fusionName, "ReportFuse for %s failed.", convDescInfo.nodeNameStr.c_str());
+            }
+        }
+
         PrintGraphStructure();
 
         effectTimes++;

@@ -14,6 +14,7 @@
 #include "es_nn_ops.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -22,6 +23,102 @@ using namespace ConvFusionUtils;
 using namespace Conv2DPostCubeToExtendConv2DFusion;
 using namespace ge;
 using namespace fusion;
+
+namespace {
+bool CheckTransposeValid(const GNodePtr &node)
+{
+    if (node == nullptr) {
+        return false;
+    }
+    AscendString nodeType;
+    if (node->GetType(nodeType) != GRAPH_SUCCESS || nodeType != TRANSPOSE_OP) {
+        return false;
+    }
+    TensorDesc inDesc;
+    TensorDesc outDesc;
+    if (node->GetInputDesc(0, inDesc) != GRAPH_SUCCESS || node->GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    Format inFormat = inDesc.GetFormat();
+    Format outFormat = outDesc.GetFormat();
+    bool formatMatch = (inFormat == FORMAT_NCHW && outFormat == FORMAT_NHWC) ||
+                       (inFormat == FORMAT_NHWC && outFormat == FORMAT_NCHW);
+    return inDesc.GetDataType() == DT_FLOAT16 && outDesc.GetDataType() == DT_FLOAT16 && formatMatch;
+}
+
+std::vector<int64_t> ReorderNchwToNhwc(const std::vector<int64_t> &attr)
+{
+    return {attr[0], attr[2], attr[3], attr[1]};
+}
+
+std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t> &attr)
+{
+    return {attr[0], attr[3], attr[1], attr[2]};
+}
+
+// Remove Transpose node by rewiring predecessor to downstream consumer.
+bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &downstreamNode,
+    int32_t downstreamPort, const std::string &fusionName)
+{
+    auto [preNode, prePort] = transposeNode.GetInDataNodesAndPortIndexs(0);
+    FUSION_PASS_CHECK(preNode == nullptr,
+        OP_LOGE(fusionName, "get transpose preNode unsuccessful."), return false);
+
+    FUSION_PASS_CHECK(graph->RemoveEdge(*preNode, prePort, transposeNode, 0) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove edge preNode->transpose failed."), return false);
+    FUSION_PASS_CHECK(graph->RemoveEdge(transposeNode, 0, downstreamNode, downstreamPort) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove edge transpose->downstream failed."), return false);
+    FUSION_PASS_CHECK(graph->AddDataEdge(*preNode, prePort, downstreamNode, downstreamPort) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "add edge preNode->downstream failed."), return false);
+    FUSION_PASS_CHECK(graph->RemoveNode(transposeNode) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove transpose node failed."), return false);
+    return true;
+}
+
+// Remove preceding Transpose and reorder strides/dilations if applicable.
+bool AdjustConvInputLayout(const GraphPtr &graph, GNode &convNode, const std::string &fusionName)
+{
+    auto [preNode, prePort] = convNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX);
+    if (preNode == nullptr || !CheckTransposeValid(preNode)) {
+        return true;
+    }
+
+    TensorDesc transInDesc;
+    TensorDesc transOutDesc;
+    FUSION_PASS_CHECK(preNode->GetInputDesc(0, transInDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "get transpose input desc failed."), return false);
+    FUSION_PASS_CHECK(preNode->GetOutputDesc(0, transOutDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "get transpose output desc failed."), return false);
+    Format transInFormat = transInDesc.GetFormat();
+    Format transOutFormat = transOutDesc.GetFormat();
+
+    FUSION_PASS_CHECK_NOLOG(!RemoveTransposeNode(graph, *preNode, convNode, INPUT_FMAP_INDEX, fusionName),
+        return false);
+
+    FUSION_PASS_CHECK(convNode.UpdateInputDesc(INPUT_FMAP_INDEX, transInDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "update conv input desc failed."), return false);
+
+    std::vector<int64_t> strides;
+    std::vector<int64_t> dilations;
+    if (convNode.GetAttr(STRIDES, strides) == GRAPH_SUCCESS &&
+        convNode.GetAttr(DILATIONS, dilations) == GRAPH_SUCCESS &&
+        strides.size() == 4 && dilations.size() == 4) {
+        if (transInFormat == FORMAT_NCHW && transOutFormat == FORMAT_NHWC) {
+            auto newStrides = ReorderNhwcToNchw(strides);
+            auto newDilations = ReorderNhwcToNchw(dilations);
+            convNode.SetAttr(STRIDES, newStrides);
+            convNode.SetAttr(DILATIONS, newDilations);
+        } else if (transInFormat == FORMAT_NHWC && transOutFormat == FORMAT_NCHW) {
+            auto newStrides = ReorderNchwToNhwc(strides);
+            auto newDilations = ReorderNchwToNhwc(dilations);
+            convNode.SetAttr(STRIDES, newStrides);
+            convNode.SetAttr(DILATIONS, newDilations);
+        }
+    }
+    OP_LOGD(fusionName, "AdjustConvInputLayout Pre Transpose Success.");
+    return true;
+}
+} // namespace
 
 std::unique_ptr<SubgraphBoundary> Conv2DPostCubeToExtendConv2DFusionPass::ConstructBoundary(const GNode &convNode)
 {
@@ -156,6 +253,57 @@ void Conv2DPostCubeToExtendConv2DFusionPass::PrintGraphStructure() const
     OP_LOGI(convDescInfo.nodeNameStr, "%s", logStr.str().c_str());
 }
 
+bool Conv2DPostCubeToExtendConv2DFusionPass::NeedRearrangeWeight() const
+{
+    return convDescInfo.fmapDtype == DataType::DT_FLOAT16 && convDescInfo.filterDtype == DataType::DT_INT8;
+}
+
+bool Conv2DPostCubeToExtendConv2DFusionPass::CreateRearrangeA16W8WeightFzOp(
+    es::EsGraphBuilder &graphBuilder, const es::EsTensorHolder &filter, int64_t groups,
+    es::EsTensorHolder &rearrangedFilter) const
+{
+    auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    FUSION_PASS_CHECK(graph == nullptr,
+        OP_LOGE(convDescInfo.nodeNameStr, "Get graph from graphBuilder failed."), return false);
+
+    std::string rearrangeNodeName = convDescInfo.nodeNameStr + std::string(REARRANGE_NODE_SUFFIX.GetString());
+    auto rearrangeNode = es::CompliantNodeBuilder(graph)
+                             .OpType(REARRANGE_A16W8_WEIGHT_FZ_OP.GetString())
+                             .Name(rearrangeNodeName.c_str())
+                             .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
+
+    FUSION_PASS_CHECK(es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(),
+        rearrangeNode, 0) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "AddEdgeAndUpdatePeerDesc for rearrange filter failed."),
+        return false);
+
+    // Set groups attribute
+    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, groups) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Set groups for RearrangeA16W8WeightFzOp failed."),
+        return false);
+
+    // Set output desc: dtype is DT_INT8, inherit shape/format from input
+    TensorDesc filterDesc;
+    FUSION_PASS_CHECK(filter.GetProducer()->GetOutputDesc(filter.GetProducerOutIndex(), filterDesc) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Get filter output desc failed."), return false);
+    TensorDesc rearrangeOutDesc = filterDesc;
+    rearrangeOutDesc.SetDataType(DataType::DT_INT8);
+    FUSION_PASS_CHECK(rearrangeNode.UpdateOutputDesc(0, rearrangeOutDesc) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Update output desc for RearrangeA16W8WeightFzOp failed."),
+        return false);
+
+    auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(rearrangeNode, 0);
+    FUSION_PASS_CHECK(yHolder == nullptr,
+        OP_LOGE(convDescInfo.nodeNameStr, "Get tensor holder from rearrange node failed."),
+        return false);
+
+    rearrangedFilter = es::EsTensorHolder(yHolder);
+    OP_LOGD(convDescInfo.nodeNameStr, "Insert a16w8 weight rearrange node %s success.", rearrangeNodeName.c_str());
+    return true;
+}
+
 GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &convNode)
 {
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
@@ -164,6 +312,14 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvBaseAttr(convNode, baseAttrs, convDescInfo), return nullptr);
 
     auto [fmap, filter] = replace_graph_builder.CreateInputs<REQUIRED_INPUT_NUMS>();
+
+    // A16W8 scene: insert RearrangeA16W8WeightFzOp before ExtendConv2D filter input
+    es::EsTensorHolder extendConvFilter = filter;
+    if (NeedRearrangeWeight()) {
+        FUSION_PASS_CHECK_NOLOG(!CreateRearrangeA16W8WeightFzOp(replace_graph_builder, filter,
+            baseAttrs.groups, extendConvFilter), return nullptr);
+    }
+
     auto bias = convDescInfo.hasBias ?
         replace_graph_builder.CreateInput(graphIndex++) : nullptr;
     auto scale0 = hasScale0 ?
@@ -182,10 +338,10 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     bool dualOutput = outputCase != OutputCase::SINGLE;
 
     // fmap, filter, bias, offset_w, scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1
-    auto extendConv2D = es::ExtendConv2D(fmap, filter, bias, nullptr, scale0, relu0, nullptr, scale1, relu1, nullptr,
-        baseAttrs.strides, baseAttrs.pads, baseAttrs.dilations, baseAttrs.groups, baseAttrs.dataFormat.GetString(),
-        baseAttrs.offsetX, RINT.GetString(), baseAttrs.padMode.GetString(), baseAttrs.enableHf32,
-        enableRelu0, enableRelu1, dualOutput);
+    auto extendConv2D = es::ExtendConv2D(fmap, extendConvFilter, bias, nullptr, scale0, relu0, nullptr, scale1, relu1,
+        nullptr, baseAttrs.strides, baseAttrs.pads, baseAttrs.dilations, baseAttrs.groups,
+        baseAttrs.dataFormat.GetString(), baseAttrs.offsetX, RINT.GetString(), baseAttrs.padMode.GetString(),
+        baseAttrs.enableHf32, enableRelu0, enableRelu1, dualOutput);
 
     // Multi TensorHolder get from es::Op, it's GetProducer() point to one node.
     auto output0 = extendConv2D.y0.GetProducer();
@@ -198,6 +354,18 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
         replaceOutput.emplace_back(extendConv2D.y1);
     }
     return replace_graph_builder.BuildAndReset(replaceOutput);
+}
+
+std::vector<GNode> Conv2DPostCubeToExtendConv2DFusionPass::GetNodesBeforeFuse(const GNode &convNode)
+{
+    std::vector<GNode> nodes;
+    for (auto &postCubeNode : postCubeNodes) {
+        if (postCubeNode != nullptr) {
+            nodes.emplace_back(*postCubeNode);
+        }
+    }
+    nodes.emplace_back(convNode);
+    return nodes;
 }
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::AddScaleReluToBoundAry(std::unique_ptr<SubgraphBoundary> &boundary)
@@ -522,5 +690,70 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
 
     return true;
 }
+
+// Override Run to call AdjustLayout after base class replaces nodes.
+Status Conv2DPostCubeToExtendConv2DFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context)
+{
+    auto status = ConvFusionBasePass::Run(graph, pass_context);
+    if (status != SUCCESS) {
+        return status;
+    }
+
+    for (auto &node : graph->GetDirectNode()) {
+        AscendString nodeType;
+        if (node.GetType(nodeType) != GRAPH_SUCCESS) {
+            continue;
+        }
+        if (nodeType == EXTENDCONV2D_OP) {
+            FUSION_PASS_CHECK(!AdjustLayout(graph, node),
+                OP_LOGE(UTIL_NAME, "AdjustLayout failed for ExtendConv2D."), return FAILED);
+        }
+    }
+    return SUCCESS;
+}
+
+// AdjustLayout: DAV_5102 only, removes Transpose nodes around ExtendConv2D.
+bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr &graph, GNode &convNode)
+{
+    OP_LOGD(convDescInfo.nodeNameStr, "ExtendConv2D AdjustLayout Start.");
+    FUSION_PASS_CHECK(npuArch != NpuArch::DAV_5102,
+        OP_LOGD(convDescInfo.nodeNameStr, "soc version not support adjust layout."), return true);
+
+    FUSION_PASS_CHECK_NOLOG(!AdjustConvInputLayout(graph, convNode, convDescInfo.nodeNameStr), return false);
+
+    auto outNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_0_INDEX);
+    FUSION_PASS_CHECK(outNodes.size() != 1,
+        OP_LOGD(convDescInfo.nodeNameStr, "fixpipe multi out not support adjust post layout."), return true);
+    FUSION_PASS_CHECK(outNodes[0].first == nullptr,
+        OP_LOGE(convDescInfo.nodeNameStr, "get peerInDataAnchors0 unsuccessful."), return false);
+
+    GNodePtr postNode = outNodes[0].first;
+    if (CheckTransposeValid(postNode)) {
+        auto transOutNodes = postNode->GetOutDataNodesAndPortIndexs(0);
+        FUSION_PASS_CHECK(transOutNodes.size() != 1,
+            OP_LOGD(convDescInfo.nodeNameStr, "post transpose output size > 1."), return true);
+        FUSION_PASS_CHECK(transOutNodes[0].first == nullptr,
+            OP_LOGE(convDescInfo.nodeNameStr, "get post transpose downstream unsuccessful."), return false);
+        GNodePtr downstreamNode = transOutNodes[0].first;
+        int32_t downstreamPort = transOutNodes[0].second;
+        TensorDesc postOutDesc;
+        FUSION_PASS_CHECK(postNode->GetOutputDesc(0, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "get transpose output desc failed."), return false);
+        FUSION_PASS_CHECK_NOLOG(!RemoveTransposeNode(graph, *postNode, *downstreamNode, downstreamPort,
+            convDescInfo.nodeNameStr), return false);
+        FUSION_PASS_CHECK(convNode.UpdateOutputDesc(OUTPUT_0_INDEX, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "update ExtendConv2D output0 tensor desc failed."), return false);
+        FUSION_PASS_CHECK(convNode.UpdateOutputDesc(OUTPUT_1_INDEX, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "update ExtendConv2D output1 tensor desc failed."), return false);
+        OP_LOGD(convDescInfo.nodeNameStr, "ExtendConv2D AdjustLayout Post Transpose Success.");
+    }
+    return true;
+}
+
+using Conv2DFixPipeToExtendConv2DFusionPass = Conv2DPostCubeToExtendConv2DFusionPass;
+#if GE_COMPILER_VERSION_NUM >= 90000000U
+REG_FUSION_PASS(Conv2DFixPipeToExtendConv2DFusionPass)
+    .Stage(CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace Ops
