@@ -20,7 +20,6 @@
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
 
-using namespace Blaze::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(
@@ -31,14 +30,15 @@ __aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(
     using BiasType = float;
     using OutType = C_TYPE;
 
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler =
-        Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+        Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false>;
     using BlockMmad =
-        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
+        Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
+                                      cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
@@ -88,14 +88,16 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(
     using BiasType = float;
     using OutType = C_TYPE;
 
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler =
-        Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+        Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false, KernelMmadWithScaleMxWithoutBatch>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
     using BlockMmad =
-        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
+        Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
+                                      cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
