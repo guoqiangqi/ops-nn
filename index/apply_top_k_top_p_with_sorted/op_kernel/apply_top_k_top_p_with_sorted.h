@@ -122,6 +122,7 @@ private:
                 static_cast<float>(ubSrc.GetValue(0)),
                 static_cast<float>(ubSrc.GetValue(alignedCount - 1)));
             DumpTensor(ubSrc, 0, alignedCount);
+            VToMTE3Sync();
             DataCopy(gmDst, ubSrc, alignedCount);
             MTE3ToSSync();
             printf("COG-post: gm[0]=%f gm[last]=%f\n",
@@ -342,6 +343,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             ProcessRemain(loopBatch);
         }
     }
+    for (uint32_t b = 0; b < loopBatch_; b++) {
+        printf("gtIdx-PRESYNC core%d b%d idx=%d val=%d\n",
+            (int)blockIdx_, (int)b, (int)(batchOffset_ + b),
+            (int)mGmCumsumGTIndex.GetValue(batchOffset_ + b));
+    }
     SyncAll();
     ProcessScatter();
     kInQueue_.FreeTensor(kLocal);
@@ -360,8 +366,8 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessSc
         int64_t currentBatchIdx = currentBatch * vocabSize_;
         int64_t currentBatchEndIdx = currentBatchIdx + vocabSize_ - 1;
         int32_t scatterLength = currentBatchEndIdx - (currentBatchIdx + cumsumGTIndex) + 1;
-        printf("PScatter: batch=%d gtIdx=%d scatterLen=%d\n",
-            (int)currentBatch, cumsumGTIndex, scatterLength);
+        printf("PScatter: core%d batch=%d gtIdx=%d scatterLen=%d\n",
+            (int)blockIdx_, (int)currentBatch, cumsumGTIndex, scatterLength);
         if (scatterLength <= 0) {
             continue;
         }
@@ -407,6 +413,8 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     int32_t cumsumGTIndex = mGmCumsumGTIndex.GetValue(currentBatch);
     uint32_t batchCoreIdx = blockIdx_ % batchCoreNum;
     int32_t scatterLength = currentBatchEndIdx - (currentBatchIdx + cumsumGTIndex) + 1;
+    printf("ResScatter: core%d batch=%d gtIdx=%d scatterLen=%d\n",
+        (int)blockIdx_, (int)currentBatch, cumsumGTIndex, scatterLength);
     int32_t scatterCoreLength = (scatterLength + batchCoreNum - 1) / batchCoreNum;
     int64_t currentCoreStartIdx = currentBatchIdx + cumsumGTIndex + scatterCoreLength * batchCoreIdx;
     currentCoreStartIdx = Max(currentCoreStartIdx, currentBatchIdx + cumsumGTIndex + batchCoreIdx);
@@ -440,6 +448,9 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitCopyIn(uint32_t loopBatch,
     int64_t currentGmIdx) {
     mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, static_cast<int32_t>(vocabSize_));
+    printf("gtIdx-INIT core%d b%d: idx=%d wrote=%d readback=%d\n",
+        (int)blockIdx_, (int)loopBatch, (int)(batchOffset_ + loopBatch),
+        (int)vocabSize_, (int)mGmCumsumGTIndex.GetValue(batchOffset_ + loopBatch));
     SToMTE3Sync();
     CopyOutToGM(mGmOut_[currentGmIdx], outTensor, dataNumInit_);
     printf("GM init b%u: [0]=%f [5]=%f [9]=%f\n",
@@ -699,6 +710,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::SetCumsumGTIndex(uint32_t loopBatch, int32_t index){
     mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, index);
+    printf("gtIdx-SET core%d b%d: idx=%d wrote=%d readback=%d\n",
+        (int)blockIdx_, (int)loopBatch, (int)(batchOffset_ + loopBatch),
+        (int)index, (int)mGmCumsumGTIndex.GetValue(batchOffset_ + loopBatch));
 }
 
 template <typename inputT, typename calT, typename outputT>
