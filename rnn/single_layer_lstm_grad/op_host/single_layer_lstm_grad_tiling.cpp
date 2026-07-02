@@ -246,17 +246,17 @@ bool SingleLayerLstmGradTiling::ValidateInputShape(int index, const std::vector<
 {
   auto input = context_->GetInputShape(index);
   OP_CHECK_IF(input == nullptr,
-          OP_LOGE(nodeName_, "input %d is nullptr.", index),
+          OP_LOGE(nodeName_, "input %d is nullptr", index),
           return false);
   auto shape = input->GetStorageShape();
   if (shape.GetDimNum() != expected_dims.size()) {
-      OP_LOGE(nodeName_, "Input %d has wrong dimension count.", index);
+      OP_LOGE(nodeName_, "Input %d has wrong dimension count", index);
       return false;
   }
 
   for (size_t i = 0; i < expected_dims.size(); ++i) {
       if (expected_dims[i] != shape.GetDim(i)) {
-        OP_LOGE(nodeName_, "Input %d dim %zu mismatch.", index, i);
+        OP_LOGE(nodeName_, "Input %d dim %zu mismatch", index, i);
         return false;
       }
   }
@@ -267,17 +267,17 @@ bool SingleLayerLstmGradTiling::ValidateOutputShape (int index, const std::vecto
 {
   auto output = context_->GetOutputShape(index);
   OP_CHECK_IF(output == nullptr,
-              OP_LOGE(nodeName_, "output %d is nullptr.", index),
+              OP_LOGE(nodeName_, "output %d is nullptr", index),
               return false);
   auto shape = output->GetStorageShape();
   if (shape.GetDimNum() != expected_dims.size()) {
-      OP_LOGE(nodeName_, "Output %d has wrong dimension count.", index);
+      OP_LOGE(nodeName_, "Output %d has wrong dimension count", index);
       return false;
   }
 
   for (size_t i = 0; i < expected_dims.size(); ++i) {
       if (expected_dims[i] != shape.GetDim(i)) {
-          OP_LOGE(nodeName_, "Output %d dim %zu mismatch.", index, i);
+          OP_LOGE(nodeName_, "Output %d dim %zu mismatch", index, i);
           return false;
       }
   }
