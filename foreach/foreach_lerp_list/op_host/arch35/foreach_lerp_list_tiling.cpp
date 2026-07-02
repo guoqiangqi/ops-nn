@@ -29,6 +29,7 @@ constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INPUT_IDX_SELF = 0;
 constexpr int64_t INPUT_IDX_END = 1;
 constexpr int64_t INPUT_IDX_WEIGHT = 2;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 
 static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 {
@@ -70,9 +71,8 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
 {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(
-        GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
 
     if (ubSize <= DCACHE_SIZE) {
         ubSize = DCACHE_SIZE + 128 * 1024;
@@ -86,9 +86,8 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
 
     if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING) {
-        OP_LOGE_FOR_INVALID_TENSORNUM(
-            context->GetNodeName(), "self", static_cast<int64_t>(tensorNum),
-            std::to_string(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING).c_str());
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "self", static_cast<int64_t>(tensorNum),
+                                      std::to_string(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -146,12 +145,11 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(GetTilingKeyByDtype(dataType));
 
     auto res = context->SetLocalMemorySize(usableUbSize);
-    OP_CHECK_IF(
-        (res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", usableUbSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", usableUbSize),
+                return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE;
 
     return ge::GRAPH_SUCCESS;
 }

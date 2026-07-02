@@ -35,6 +35,7 @@ constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INPUT_IDX_X1 = 0;
 constexpr int64_t INPUT_IDX_X2 = 1;
 constexpr int64_t INPUT_IDX_ALPHA = 2;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 
 constexpr uint64_t TILING_KEY_FP16 = 0;
 constexpr uint64_t TILING_KEY_FP32 = 1;
@@ -83,12 +84,10 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
 {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(
-        GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+                return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -98,8 +97,8 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
     uint64_t tensorNum = x1InstanceInfoPtr->GetInstanceNum();
 
     if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADD_LIST) {
-        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
-            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM_FOREACH_ADD_LIST).c_str());
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      std::to_string(MAX_TENSOR_NUM_FOREACH_ADD_LIST).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -130,7 +129,7 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
         context->SetBlockDim(1);
         context->SetTilingKey(GetTilingKeyByDtype(dataType));
         size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-        currentWorkspace[0] = 0;
+        currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -174,12 +173,11 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(GetTilingKeyByDtype(dataType));
 
     auto res = context->SetLocalMemorySize(ubSize);
-    OP_CHECK_IF(
-        (res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+                return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE;
 
     return ge::GRAPH_SUCCESS;
 }

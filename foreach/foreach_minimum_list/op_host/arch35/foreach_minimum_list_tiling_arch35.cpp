@@ -26,7 +26,7 @@
 
 namespace optiling {
 
-constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ALIGN_SIZE = 32;
@@ -50,10 +50,8 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
 {
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
@@ -68,14 +66,12 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
     int64_t totalElements = 0;
     ForeachMinimumListTilingData* tiling = context->GetTilingData<ForeachMinimumListTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ForeachMinimumListTilingData), 0, sizeof(ForeachMinimumListTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachMinimumListTilingData), 0, sizeof(ForeachMinimumListTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     if (tensorNum > MAX_TENSOR_NUM) {
-        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
-            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM).c_str());
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      std::to_string(MAX_TENSOR_NUM).c_str());
         return ge::GRAPH_FAILED;
     }
     for (uint64_t i = 0; i < tensorNum; i++) {
@@ -95,8 +91,7 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
         tiling->lastCoreElements = 0;
         context->SetBlockDim(1);
     } else {
-        tiling->perCoreElements = std::min(static_cast<int64_t>(65536),
-            Ops::Base::CeilDiv(totalElements, coreNum));
+        tiling->perCoreElements = std::min(static_cast<int64_t>(65536), Ops::Base::CeilDiv(totalElements, coreNum));
         tiling->perCoreElements = Ops::Base::CeilAlign(tiling->perCoreElements, ALIGN_SIZE);
         tiling->needCoreNum = Ops::Base::CeilDiv(totalElements, tiling->perCoreElements);
         tiling->lastCoreElements = totalElements - tiling->perCoreElements * (tiling->needCoreNum - 1);
@@ -105,7 +100,7 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE;
 
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
@@ -119,8 +114,8 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
     } else if (dataType == ge::DT_INT32) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_MINIMUM_LIST_TPL_SCH_MODE_INT32);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
-            Ops::Base::ToString(dataType).c_str(), "dtype not supported");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType).c_str(),
+                                              "dtype not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

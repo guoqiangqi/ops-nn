@@ -25,7 +25,7 @@
 
 namespace optiling {
 
-constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
@@ -50,10 +50,8 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Get tensor list info
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -72,12 +70,11 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(ForeachMinimumScalarTilingData), 0, sizeof(ForeachMinimumScalarTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     if (tensorNum > MAX_TENSOR_NUM) {
-        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
-            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM).c_str());
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      std::to_string(MAX_TENSOR_NUM).c_str());
         return ge::GRAPH_FAILED;
     }
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
@@ -106,7 +103,7 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     // 6. Set workspace
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE;
 
     // 7. Set local memory size
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
@@ -122,8 +119,8 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_MINIMUM_SCALAR_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
-            Ops::Base::ToString(dataType).c_str(), "dtype not supported");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType).c_str(),
+                                              "dtype not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
