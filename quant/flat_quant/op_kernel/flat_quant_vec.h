@@ -69,14 +69,11 @@ public:
     aifunc void Process(){
         if constexpr (MM_MODE == MM_DOUBLE_MODE) {
             ProcessP1();
+            PipeBarrier<PIPE_ALL>();
+            CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(VEC_SYNC_ID);
+            CrossCoreWaitFlag(VEC_SYNC_ID);
+            CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_CUBE_SYNC_ID);
         }
-        PipeBarrier<PIPE_ALL>();
-        CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(VEC_SYNC_ID);
-        CrossCoreWaitFlag(VEC_SYNC_ID);
-        // CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_CUBE_SYNC_ID);
-        ClearQuant();
-        CrossCoreSetFlag<SYNC_MODE1, PIPE_MTE3>(TWO_VEC_SYNC_ID);
-        CrossCoreWaitFlag(TWO_VEC_SYNC_ID);
 
         in_empty.setall();
         out_empty.setall();
@@ -88,6 +85,9 @@ public:
                 Quant(k, scaleK);
             }
             if (endK == shape.K2 || endK + shape.perK > scaleK + SCALE_COUNT) {
+                ClearQuant();
+                CrossCoreSetFlag<SYNC_MODE1, PIPE_MTE3>(TWO_VEC_SYNC_ID);
+                CrossCoreWaitFlag(TWO_VEC_SYNC_ID);
                 CopyOutQuant(scaleK, endK - scaleK);
                 scaleK = endK;
             }
