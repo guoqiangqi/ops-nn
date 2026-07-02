@@ -14,7 +14,7 @@
 namespace ops {
 class Bucketize : public OpDef {
 public:
-    explicit Bucketize(const char *name) : OpDef(name)
+    explicit Bucketize(const char* name) : OpDef(name)
     {
         this->Input("x").DataType({ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE, ge::DT_FLOAT});
         this->Output("y").DataType({ge::DT_INT32, ge::DT_INT64});
