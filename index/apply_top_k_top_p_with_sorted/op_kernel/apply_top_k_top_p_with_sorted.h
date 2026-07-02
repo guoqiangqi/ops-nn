@@ -311,7 +311,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
         calLocalFp32 = sortedValueLocalFp32;
         Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, ubFactorElementAligned_);
     }
-    VToMTE3Sync();
+    VToSSync();
     for (uint32_t loopBatch = 0; loopBatch < loopBatch_; loopBatch++) {
         baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
         hadGreaterKFirstLoop = false;
@@ -505,7 +505,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     const CumSumInfo cumSumInfo{1, dataNumInitAligned_};
     CumSum<float, CUMSUM_CONFIG>(cumSumRes, cumSumTmp, softMaxRes, sharedTmpBuffer, cumSumInfo);
     VToSSync();
-    MTE3ToSSync();
     int32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
@@ -525,7 +524,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCumtomImpl(uint32_t loopBatch,
     uint32_t loopProbNum, uint32_t offset) {
-    MTE3ToSSync();
     for (int32_t loopProb = 0; loopProb < static_cast<int32_t>(loopProbNum); loopProb++) {
         float cumsumDataTmp = cumSumRes.GetValue(loopProb);
         if (cumsumDataTmp <= pValue && !hadGreaterCumsumP) {
@@ -596,7 +594,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     reduceSumValueInvert = 1 / reduceSumValue;
     float cumsumData = 0;
     ScatterFromFirstKLoop(loopBatch, firstKLoop, cumsumData);
-    MTE3ToSSync();
     uint32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
@@ -678,7 +675,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessTo
         calLocalFp32 = sortedValueLocalFp32;
         Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, ubFactorElementAligned_);
     }
-    VToMTE3Sync();
+    VToSSync();
     for (uint32_t loopBatch = 0; loopBatch < loopBatch_; loopBatch++) {
         baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
         hadGreaterKFirstLoop = false;
@@ -709,7 +706,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     ScatterFromFirstKLoopTopK(loopBatch, firstKLoop);
     /* Perform scatter calculation on the maximum number of ubFactorElementAligned_,
        which does not overlap with the previous ones.*/
-    MTE3ToSSync();
     uint32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
@@ -788,7 +784,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCumtomImplTopK(uint32_t loopBatch,
     uint32_t loopProbNum, uint32_t offset) {
-    MTE3ToSSync();
     // Reverse traversal, returning early to improve performance.
     for (int32_t loopProb = static_cast<int32_t>(loopProbNum) - 1; loopProb >= 0; loopProb--) {
         float curValue = calLocalFp32[offset].GetValue(loopProb);
@@ -841,7 +836,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
         }
     }
     // Scatter calculation
-    MTE3ToSSync();
     int32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
