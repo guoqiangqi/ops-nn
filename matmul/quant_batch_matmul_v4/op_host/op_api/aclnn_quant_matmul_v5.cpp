@@ -814,7 +814,8 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleInput &inputTensors, c
 static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, const TupleQuant &quantTensors,
                                           const TupleAttr &boolsTrans, const aclTensor *out) {
     auto socVer = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {
+    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93 ||
+        socVer == SocVersion::ASCEND310P) {
         // 1. 校验dtype是否符合要求
         CHECK_RET(CheckDtypeA8W4Int(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
         // 2. 检查format是否符合要求
@@ -822,7 +823,7 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, con
         // 3. 检查shape是否符合要求
         CHECK_RET(CheckShape(inputTensors, quantTensors, boolsTrans, out), ACLNN_ERR_PARAM_INVALID);
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2 or A3");
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2, A3 or 310P");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     return ACLNN_SUCCESS;
@@ -1060,10 +1061,14 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+        // A8W4 MSD kernel reads x1 in ND format from GM (AIV pre-processing handles
+        // int8→int4 split internally). 310P does not support int8 TransData to
+        // FRACTAL_NZ (per 310p-porting-skill data-copy-nd2nz.md: int8 only via
+        // GM→UB path, not GM→L1). Skip x1 TransData for A8W4; keep it for other modes.
+        if (!isA8W4 && x1Scale != nullptr && !x1Scale->IsEmpty()){
             OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
             reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     } else {
         if (!isA8W4F) {
