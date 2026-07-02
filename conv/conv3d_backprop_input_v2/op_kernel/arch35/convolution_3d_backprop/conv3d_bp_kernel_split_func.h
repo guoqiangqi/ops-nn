@@ -142,7 +142,7 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
 
     // 0,1,2,3 sub kernel index, kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
-    // wk==strideW或wk<strideW且不可拆分时（如1x1 stride=2），尾子kernel为0，回退为DivCeil值
+    // wk<strideW且不可拆分时（如1x1 stride=2），尾子kernel为0，回退为DivCeil值
     uint32_t wkHead = DivCeil(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
     uint32_t wkTail = self->ctx.tiling_->wk - wkHead;
     wkTail = wkTail == 0 ? wkHead : wkTail;
