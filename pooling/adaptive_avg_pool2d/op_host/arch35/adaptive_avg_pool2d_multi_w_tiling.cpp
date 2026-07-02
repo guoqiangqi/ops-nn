@@ -17,6 +17,7 @@
 #include "adaptive_avg_pool2d_multi_w_tiling.h"
 
 constexpr uint64_t MULTI_W_WIN_THRESHOLD = 256;
+constexpr uint64_t MULTI_W_KERNEL_W_LINE = 32;
 constexpr uint64_t MULTI_W_DOUBLE = 2;
 constexpr uint64_t MULTI_W_TRANS_ADDR_LEN = 16;
 constexpr uint64_t MULTI_W_INT32_MAX_VALUE = 2147483647UL;
@@ -49,11 +50,17 @@ bool AdaptiveAvgPool2dMultiWTiling::IsCapable()
     bool isWSmall = (input_.wIn <= MULTI_W_WIN_THRESHOLD);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / MULTI_W_DOUBLE);
     bool isWOutBounded = (input_.wOut <= MULTI_W_MAX_WOUT);
-    bool isCapable = isWSmall && isNcEnough && isWOutBounded && IsMeetUbSize();
+    // Yield large-W-kernel downsampling (kWMax>=32 && wOut<=wIn) to SplitW (priority 3).
+    // That is exactly SplitW's specialized domain (its ho-cursor gives an O(hiRange+hoNum)
+    // reduction vs the general MultiW path), so routing such cases to SplitW is at least as
+    // fast. This lets cases like fp32_NCL_000380 (wIn=250->wOut=3, kW~84) fall through to
+    // SplitW instead of the general MultiW template.
+    bool isSplitWDomain = (computeInfo_.kernelWMax >= MULTI_W_KERNEL_W_LINE) && (input_.wOut <= input_.wIn);
+    bool isCapable = isWSmall && isNcEnough && isWOutBounded && !isSplitWDomain && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
-        "AdaptiveAvgPool2dMultiWTiling IsCapable: wIn=%lu, wOut=%lu, NC=%lu, result=%s",
-        input_.wIn, input_.wOut, input_.nIn * input_.cIn, isCapable ? "true" : "false");
+        "AdaptiveAvgPool2dMultiWTiling IsCapable: wIn=%lu, wOut=%lu, kWMax=%lu, NC=%lu, result=%s",
+        input_.wIn, input_.wOut, computeInfo_.kernelWMax, input_.nIn * input_.cIn, isCapable ? "true" : "false");
     return isCapable;
 }
 
