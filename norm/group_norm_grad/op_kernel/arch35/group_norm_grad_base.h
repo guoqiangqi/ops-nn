@@ -56,11 +56,9 @@ protected:
         const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor, const int64_t offset, const uint32_t burstLen);
     __aicore__ inline void StoreDxToGm(
         TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset, const uint32_t count);
-    __aicore__ inline void Fp32StoreDgamma(
-        int64_t channelIdx, const GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
-    __aicore__ inline void NonFp32StoreDgamma(
-        int64_t channelIdx, const GlobalTensor<U>& dgammaOut, const LocalTensor<float>& dsTensor,
+    template <typename OUT>
+    __aicore__ inline void StoreDgamma(
+        int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
         const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
     __aicore__ inline void Fp32DgammaDbeta2GM(
         int64_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
@@ -557,61 +555,21 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(
     outQue.FreeTensor(out);
 }
 
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
-    int64_t channelIdx, const GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-    const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
-{
-    auto rstdScalar = rstd;
-    auto meanScalar = mean;
-    LocalTensor<float> dgammaTensor = outQueDgamma_.AllocTensor<float>();
-    __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
-    __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
-    __ubuf__ float* ubDgamma = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
-    uint32_t calCount = this->C_G_;
-    uint16_t repeatTimes = CeilDiv(calCount, this->VecLen_);
-
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregDbeta;
-        RegTensor<float> vregDs;
-        MaskReg preg;
-        uint32_t sreg = (uint32_t)calCount;
-        uint32_t sregvl = (uint32_t)this->VecLen_;
-        for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-            preg = UpdateMask<float>(sreg);
-            DataCopy(vregDs, ubDs + i * sregvl);
-            DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
-            Muls(vregDs, vregDs, rstdScalar, preg);
-            DataCopy(ubDgamma + i * sregvl, vregDs, preg);
-        }
-    }
-    TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(float)), 0, 0, 0};
-    SetAtomicAdd<float>();
-    DataCopyPad(dgammaOut[channelIdx], dgammaTensor, copyParams);
-    SetAtomicNone();
-    outQueDgamma_.FreeTensor(dgammaTensor);
-}
-
 /*
-    Reduce((ds[N] - db[N] * mean) * rstd)
+    dgamma = Reduce((ds[N] - db[N] * mean) * rstd)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
-    int64_t channelIdx, const GlobalTensor<U>& dgammaOut, const LocalTensor<float>& dsTensor,
+template <typename OUT>
+__aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(
+    int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
     auto meanScalar = mean;
-    LocalTensor<U> dgammaTensor = outQueDgamma_.AllocTensor<U>();
+    LocalTensor<OUT> dgammaTensor = outQueDgamma_.AllocTensor<OUT>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
-    __ubuf__ U* ubDgamma = (__ubuf__ U*)dgammaTensor.GetPhyAddr();
+    __ubuf__ OUT* ubDgamma = (__ubuf__ OUT*)dgammaTensor.GetPhyAddr();
     uint32_t calCount = this->C_G_;
     uint16_t repeatTimes = CeilDiv(calCount, this->VecLen_);
 
@@ -629,14 +587,14 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
             Muls(vregDbeta, vregDbeta, meanScalar, preg);
             Sub(vregDs, vregDs, vregDbeta, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
-            StoreOneTensorForDtypeT<U>(ubDgamma, vregDs, preg, i * sregvl);
+            StoreOneTensorForDtypeT<OUT>(ubDgamma, vregDs, preg, i * sregvl);
         }
     }
     TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(U)), 0, 0, 0};
-    SetAtomicAdd<U>();
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(OUT)), 0, 0, 0};
+    SetAtomicAdd<OUT>();
     DataCopyPad(dgammaOut[channelIdx], dgammaTensor, copyParams);
     SetAtomicNone();
     outQueDgamma_.FreeTensor(dgammaTensor);
@@ -654,7 +612,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(
         SetAtomicNone();
     }
     if (dgammaIsRequire_) {
-        Fp32StoreDgamma(channelIdx, dgammaOut, dsTensor, dbetaTensor, mean, rstd);
+        StoreDgamma(channelIdx, dgammaOut, dsTensor, dbetaTensor, mean, rstd);
         TEventID eventIDMTE3ToV = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
@@ -682,7 +640,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
     }
     if (dgammaIsRequire_) {
-        NonFp32StoreDgamma(channelIdx, dgammaGm_, dsTensor, dbetaTensor, mean, rstd);
+        StoreDgamma(channelIdx, dgammaGm_, dsTensor, dbetaTensor, mean, rstd);
         TEventID eventIDMTE3ToV = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
