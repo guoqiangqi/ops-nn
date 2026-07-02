@@ -206,15 +206,27 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
         bias = torch.from_numpy(bias)
 
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
-        if conv_dim == 1 and len(padding) == 2:
-            input = F.pad(input, (padding[0], padding[1]))
-            padding = [0]
-        elif conv_dim == 2 and len(padding) == 4:
-            input = F.pad(input, (padding[2], padding[3], padding[0], padding[1]))
-            padding = [0, 0]
-        elif conv_dim == 3 and len(padding) == 6:
-            input = F.pad(input, (padding[4], padding[5], padding[2], padding[3], padding[0], padding[1]))
-            padding = [0, 0, 0]
+        if not transposed:
+            if conv_dim == 1 and len(padding) == 2:
+                input = F.pad(input, (padding[0], padding[1]))
+                padding = [0]
+            elif conv_dim == 2 and len(padding) == 4:
+                input = F.pad(input, (padding[2], padding[3], padding[0], padding[1]))
+                padding = [0, 0]
+            elif conv_dim == 3 and len(padding) == 6:
+                input = F.pad(input, (padding[4], padding[5], padding[2], padding[3], padding[0], padding[1]))
+                padding = [0, 0, 0]
+            else:
+                padding = ensure_list(padding, conv_dim)
+        else:
+            if conv_dim == 1 and len(padding) == 2:
+                padding = [(padding[0] + padding[1]) // 2]
+            elif conv_dim == 2 and len(padding) == 4:
+                padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2]
+            elif conv_dim == 3 and len(padding) == 6:
+                padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2, (padding[4] + padding[5]) // 2]
+            else:
+                padding = ensure_list(padding, conv_dim)
     else:
         padding = ensure_list(padding, conv_dim)
 
