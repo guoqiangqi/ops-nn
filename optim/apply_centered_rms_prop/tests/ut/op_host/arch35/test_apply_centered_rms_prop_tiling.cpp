@@ -21,16 +21,15 @@
  *   Outputs (1): var (mg/ms/mom updated in-place)
  *   Attrs   (1): use_locking (optional bool, default false)
  *
- * TilingKey: a single key per dtype (no buffer-mode dimension). Encoded via
- * ASCENDC_TPL_SEL_PARAM(dataType) where the framework dtype codes are
- *   FP32 = 0, FP16 = 1, BF16 = 27.
- *
  * TilingData fields (apply_centered_rms_prop_tiling_data.h):
  *   - totalNum, blockFactor, ubFactor : multi-core split params
  *   - lr / rho / momentum / epsilon    : float32, host-read scalars (currently
  *     always 0 because tiling reads from device memory via the disabled
  *     ReadScalarInput; scalarsValid stays 0 and the kernel falls back to GM)
  *   - scalarsValid                     : 0/1
+ *
+ * Dtype dispatch is handled by the framework via DTYPE_VAR; no tilingKey
+ * is set for dtype selection.
  *
  * Validation: shape mismatch on mg/ms/mom/grad -> FAILED. Empty tensor ->
  * SUCCESS fast path with blockDim 1. No scalar-form / dtype-uniformity checks
@@ -67,10 +66,8 @@ protected:
     }
 };
 
-// ASCENDC framework dtype codes: FP32 = 0, FP16 = 1, BF16 = 27 (ge::DT_BF16).
-static constexpr uint64_t TILING_KEY_FP32 = 0;
-static constexpr uint64_t TILING_KEY_FP16 = 1;
-static constexpr uint64_t TILING_KEY_BF16 = 27;
+// ASCENDC framework dtype codes: no longer used — dtype dispatch is via
+// DTYPE_VAR, no tilingKey is set.
 
 static void InitPlatForm(
     fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
@@ -94,7 +91,6 @@ struct ApplyCenteredRMSPropUtCompileInfo {};
 
 struct ApplyCenteredRMSPropTilingResult {
     ge::graphStatus status;
-    uint64_t tilingKey;
     int64_t totalNum;
     int64_t blockFactor;
     int64_t ubFactor;
@@ -118,7 +114,7 @@ struct ApplyCenteredRMSPropTilingArgs {
 
 static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropTilingArgs& args)
 {
-    ApplyCenteredRMSPropTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0, 0};
+    ApplyCenteredRMSPropTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0};
 
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -190,7 +186,6 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
 
     result.status = tiling_func(tiling_context);
     if (result.status == ge::GRAPH_SUCCESS) {
-        result.tilingKey = tiling_context->GetTilingKey();
         auto rawTilingData = tiling_context->GetRawTilingData();
         if (rawTilingData != nullptr &&
             rawTilingData->GetDataSize() >= sizeof(ApplyCenteredRMSPropTilingData)) {
@@ -217,66 +212,59 @@ static ApplyCenteredRMSPropTilingResult DoValidCase(
     return DoTilingCase(args);
 }
 
-// T01 FP32 small shape -> key 0
+// T01 FP32 small shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_fp32_small)
 {
     auto r = DoValidCase({256}, ge::DT_FLOAT);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(r.totalNum, 256);
 }
 
-// T02 FP32 large shape -> key 0, totalNum correct
+// T02 FP32 large shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_fp32_large)
 {
     auto r = DoValidCase({64, 10, 10, 32}, ge::DT_FLOAT);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(r.totalNum, 64L * 10 * 10 * 32);
 }
 
-// T03 FP16 small shape -> key 1
+// T03 FP16 small shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_fp16_small)
 {
     auto r = DoValidCase({256}, ge::DT_FLOAT16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP16);
     EXPECT_EQ(r.totalNum, 256);
 }
 
-// T04 FP16 large shape -> key 1
+// T04 FP16 large shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_fp16_large)
 {
     auto r = DoValidCase({64, 10, 10, 32}, ge::DT_FLOAT16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP16);
     EXPECT_EQ(r.totalNum, 64L * 10 * 10 * 32);
 }
 
-// T05 BF16 small shape -> key 27
+// T05 BF16 small shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_bf16_small)
 {
     auto r = DoValidCase({256}, ge::DT_BF16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_BF16);
     EXPECT_EQ(r.totalNum, 256);
 }
 
-// T06 BF16 large shape -> key 27
+// T06 BF16 large shape 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_bf16_large)
 {
     auto r = DoValidCase({64, 10, 10, 32}, ge::DT_BF16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_BF16);
     EXPECT_EQ(r.totalNum, 64L * 10 * 10 * 32);
 }
 
-// T07-T09 Empty tensor fast path -> SUCCESS, key per dtype, totalNum == 0.
+// T07-T09 Empty tensor fast path -> SUCCESS, totalNum == 0.
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_empty_fp32)
 {
     auto r = DoValidCase({0}, ge::DT_FLOAT);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(r.totalNum, 0);
 }
 
@@ -284,7 +272,6 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_empty_fp16)
 {
     auto r = DoValidCase({0}, ge::DT_FLOAT16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP16);
     EXPECT_EQ(r.totalNum, 0);
 }
 
@@ -292,7 +279,6 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_empty_bf16)
 {
     auto r = DoValidCase({0}, ge::DT_BF16);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_BF16);
     EXPECT_EQ(r.totalNum, 0);
 }
 
@@ -346,12 +332,11 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_ub_factor_alignme
     EXPECT_GT(r.blockFactor, 0);
 }
 
-// T16 Large shape (>1M elements) -> key 0, totalNum correct.
+// T16 Large shape (>1M elements) 
 TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_large_shape_total_num)
 {
     auto r = DoValidCase({2048, 1024}, ge::DT_FLOAT);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(r.totalNum, 2048L * 1024);
 }
 

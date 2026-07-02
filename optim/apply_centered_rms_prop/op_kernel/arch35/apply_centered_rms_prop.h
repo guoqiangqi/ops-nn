@@ -31,7 +31,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "apply_centered_rms_prop_tiling_data.h"
-#include "apply_centered_rms_prop_tiling_key.h"
 
 namespace NsApplyCenteredRMSProp {
 

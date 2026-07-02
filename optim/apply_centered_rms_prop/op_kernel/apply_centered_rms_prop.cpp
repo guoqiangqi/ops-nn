@@ -14,11 +14,9 @@
  * \file apply_centered_rms_prop_arch35.cpp
  * \brief ApplyCenteredRMSProp kernel entry point (arch35 / Ascend950)
  *
- * Template parameters (matching apply_centered_rms_prop_tiling_key.h):
- *   - dType: Data type code (0=FP32, 1=FP16, 27=BF16), used for TilingKey
- *     selection via if constexpr dispatch. The actual C++ type is chosen at
- *     compile time inside the kernel body, so no typename template parameter
- *     or DTYPE_* macro is needed.
+ * Dtype dispatch: the framework compiles one kernel binary per supported
+ * dtype and injects the C++ type via the DTYPE_VAR macro. No tilingKey is
+ * needed for dtype selection.
  *
  * Kernel parameters (9 tensor inputs + single output var + workspace + tiling):
  *   var, mg, ms, mom: ND state tensors (in-place updated; mg/ms/mom write back
@@ -30,7 +28,9 @@
 
 #include "arch35/apply_centered_rms_prop.h"
 
-template <uint64_t dType>
+#ifdef __CCE_KT_TEST__
+// UT mode: template version for multi-dtype testing in a single binary.
+template <typename D_T>
 __global__ __aicore__ void apply_centered_rms_prop(
     GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
     GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
@@ -41,20 +41,24 @@ __global__ __aicore__ void apply_centered_rms_prop(
     REGISTER_TILING_DEFAULT(ApplyCenteredRMSPropTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyCenteredRMSPropTilingData, tilingData, tiling);
 
-    // Single output var aliases input var (in-place); mg/ms/mom updated in-place
-    // on their own input GM. Compute/write-back uses the input addresses.
-    // Dispatch to the correct C++ type via if constexpr on the dType TilingKey code.
-    if constexpr (dType == APPLY_CENTERED_RMS_PROP_TPL_FP32) {
-        NsApplyCenteredRMSProp::ApplyCenteredRMSProp<float> op;
-        op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
-        op.Process();
-    } else if constexpr (dType == APPLY_CENTERED_RMS_PROP_TPL_FP16) {
-        NsApplyCenteredRMSProp::ApplyCenteredRMSProp<half> op;
-        op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
-        op.Process();
-    } else if constexpr (dType == APPLY_CENTERED_RMS_PROP_TPL_BF16) {
-        NsApplyCenteredRMSProp::ApplyCenteredRMSProp<bfloat16_t> op;
-        op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
-        op.Process();
-    }
+    NsApplyCenteredRMSProp::ApplyCenteredRMSProp<D_T> op;
+    op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
+    op.Process();
 }
+#else
+// Real build: DTYPE_VAR is injected by the framework per dtype compilation.
+extern "C" __global__ __aicore__ void apply_centered_rms_prop(
+    GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
+    GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
+    GM_ADDR grad,
+    GM_ADDR varOut,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(ApplyCenteredRMSPropTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyCenteredRMSPropTilingData, tilingData, tiling);
+
+    NsApplyCenteredRMSProp::ApplyCenteredRMSProp<DTYPE_VAR> op;
+    op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
+    op.Process();
+}
+#endif

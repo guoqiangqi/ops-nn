@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：实现带"中心化"修正的 RMSProp 优化器更新步骤，用于深度学习训练阶段的模型参数更新。在标准 RMSProp 基础上，额外维护一阶梯度的指数移动平均（mg），以 `ms - mg²` 作为方差估计替代原始二阶矩 `ms`，提供更稳定的自适应学习率。
+- 算子功能：实现带"中心化"修正的RMSProp优化器更新步骤，用于深度学习训练阶段的模型参数更新。在标准RMSProp基础上，额外维护一阶梯度的指数移动平均（mg），以 `ms - mg²` 作为方差估计替代原始二阶矩 `ms`，提供更稳定的自适应学习率。
 - 计算公式：
 
   **Step 1 — 一阶矩更新**：
@@ -34,13 +34,13 @@
   \text{variance}_t = ms_t - mg_t^2
   $$
 
-  **Step 4 — 分母计算（epsilon 加在 sqrt 内部）**：
+  **Step 4 — 分母计算（epsilon加在sqrt内部）**：
 
   $$
   \text{denom}_t = \sqrt{\text{variance}_t + \epsilon}
   $$
 
-  **Step 5 — 动量更新（momentum > 0 时）**：
+  **Step 5 — 动量更新（momentum > 0时）**：
 
   $$
   mom_t = \mu \cdot mom_{t-1} + lr \cdot \frac{g_t}{\text{denom}_t}
@@ -50,7 +50,7 @@
   var_t = var_{t-1} - mom_t
   $$
 
-  **Step 6 — 直接更新（momentum == 0 时）**：
+  **Step 6 — 直接更新（momentum == 0时）**：
 
   $$
   var_t = var_{t-1} - lr \cdot \frac{g_t}{\text{denom}_t}
@@ -67,7 +67,7 @@
   - `μ`（momentum）：动量系数
   - `ε`（epsilon）：数值稳定性常数
 
-> **注意**：epsilon 加在 sqrt 内部（`√(x + ε)`），与 TensorFlow `tf.raw_ops.ApplyCenteredRMSProp` 语义一致。与 PyTorch 的 `√x + ε` 存在细微数值差异。
+> **注意**：epsilon加在sqrt内部（`√(x + ε)`），与TensorFlow `tf.raw_ops.ApplyCenteredRMSProp`语义一致。与PyTorch的 `√x + ε` 存在细微数值差异。
 
 ## 参数说明
 
@@ -183,13 +183,13 @@
 ## 约束说明
 
 - 默认确定性实现。
-- var、mg、ms、mom、grad 五个 ND Tensor 的 shape 必须完全一致。
-- lr、rho、momentum、epsilon 必须为 0-D 标量 Tensor。
-- 所有输入和输出的数据类型必须相同（FLOAT、FLOAT16 或 BFLOAT16）。
-- varOut/mgOut/msOut/momOut 分别与 var/mg/ms/mom 共享存储，实现原地更新（inplace 语义）。
+- var、mg、ms、mom、grad五个ND Tensor的shape必须完全一致。
+- lr、rho、momentum、epsilon必须为0-D标量Tensor。
+- 所有输入和输出的数据类型必须相同（FLOAT、FLOAT16或BFLOAT16）。
+- varOut/mgOut/msOut/momOut分别与var/mg/ms/mom共享存储，实现原地更新（inplace语义）。
 - 不支持稀疏梯度。
-- FLOAT16/BFLOAT16 输入时，内部走 FP32 混合精度计算路径，最终 Cast 回原始 dtype。
-- fp16 上溢边界：grad 值接近 fp16 最大值 65504 时，内部 FP32 计算路径可防止中间溢出，但最终 Cast 回 fp16 时若结果超出范围则饱和截断。
+- FLOAT16/BFLOAT16输入时，内部走FP32混合精度计算路径，最终Cast回原始dtype。
+- fp16上溢边界：grad值接近fp16最大值65504时，内部FP32计算路径可防止中间溢出，但最终Cast回fp16时若结果超出范围则饱和截断。
 
 ## 调用说明
 
@@ -203,6 +203,6 @@
   <tr>
     <td>GE IR 图模式调用</td>
     <td><a href="./examples/test_geir_apply_centered_rms_prop.cpp">test_geir_apply_centered_rms_prop</a></td>
-    <td>构图并运行单算子子图，9 输入 / 4 输出（var/mg/ms/mom inplace 更新）。</td>
+    <td>构图并运行单算子子图，9输入 / 4输出（var/mg/ms/mom inplace更新）。</td>
   </tr>
 </tbody></table>
