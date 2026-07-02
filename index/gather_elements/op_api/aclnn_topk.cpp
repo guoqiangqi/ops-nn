@@ -55,8 +55,8 @@ const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的
 const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
 const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // float16或者bf16类型走sortAndTopk分支的k和尾轴的占比
 const int64_t MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // int32/int64类型走sortAndTopk的尾轴上限值
-const int64_t SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD = 192; // int16类型走sortAndTopk的尾轴上限值
-const int64_t SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD = 128; // int16类型走sortAndTopk的尾轴上限值
+const int64_t SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD = 192; // int16/uint16类型走sortAndTopk的尾轴上限值
+const int64_t SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD = 128; // int8/uint8类型走sortAndTopk的尾轴上限值
 // bf16/float16数据类型能走到singleBlock模板的最大尾轴的值，同时也是走SortAndTopk的最小值
 const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900; 
 // bf16/float16走SortAndTopk的最大值
