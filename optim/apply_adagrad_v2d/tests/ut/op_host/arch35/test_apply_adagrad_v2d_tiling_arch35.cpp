@@ -97,18 +97,6 @@ TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_true) {
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
 }
 
-TEST_F(ApplyAdagradV2dTilingTest, tiling_fp16_2d_update_slots_true) {
-    gert::StorageShape varShape = {{8, 128}, {8, 128}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_FLOAT16, varShape, scalarShape, true);
-}
-
-TEST_F(ApplyAdagradV2dTilingTest, tiling_bf16_3d_update_slots_true) {
-    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_BF16, varShape, scalarShape, true);
-}
-
 TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_false) {
     gert::StorageShape varShape = {{256}, {256}};
     gert::StorageShape scalarShape = {{1}, {1}};

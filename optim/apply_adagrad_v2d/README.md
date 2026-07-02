@@ -48,14 +48,14 @@
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
     <td>待更新的参数张量，应来自Variable。对应公式中的var。Kernel内inplace更新，输出与输入var共享Device内存。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>accum</td>
     <td>输入 / 输出 (inplace)</td>
     <td>梯度平方累积和，应来自Variable。对应公式中的accum。shape/dtype 必须与var一致；Kernel内inplace更新，输出与输入accum共享Device内存。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -69,7 +69,7 @@
     <td>grad</td>
     <td>输入</td>
     <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -97,14 +97,14 @@
     <td>var (output)</td>
     <td>输出</td>
     <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>accum (output)</td>
     <td>输出</td>
     <td>更新后的accum Tensor，与输入accum共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
 </tbody></table>

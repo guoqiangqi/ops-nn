@@ -56,16 +56,9 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
+    // 算子仅支持 FLOAT，examples 测试数据也用 FLOAT
     if (dt == ge::DT_FLOAT) {
         return FLOAT_BYTES;
-    } else if (dt == ge::DT_FLOAT16) {
-        return FLOAT16_BYTES;
-    } else if (dt == ge::DT_BF16) {
-        return FLOAT16_BYTES;
-    } else if (dt == ge::DT_INT32) {
-        return INT32_BYTES;
-    } else if (dt == ge::DT_INT64) {
-        return INT64_BYTES;
     }
     return FLOAT_BYTES;
 }
