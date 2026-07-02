@@ -28,16 +28,12 @@ using namespace test_conv_fusion_framework;
 
 class Conv3DDequantToQuantConv3DFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
+    static void SetUpTestCase() { std::cout << "Conv3DDequantToQuantConv3DFusionPassTest SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "Conv3DDequantToQuantConv3DFusionPassTest TearDown" << std::endl; }
+
+    void TestTotalPass(std::string passName, GraphPtr& graph, Status expcetRes)
     {
-        std::cout << "Conv3DDequantToQuantConv3DFusionPassTest SetUp" << std::endl;
-    }
-
-    static void TearDownTestCase() {
-        std::cout << "Conv3DDequantToQuantConv3DFusionPassTest TearDown" << std::endl;
-    }
-
-    void TestTotalPass(std::string passName, GraphPtr &graph, Status expcetRes) {
         CustomPassContext passContex;
         passContex.SetPassName(passName.c_str());
         Conv3DDequantToQuantConv3DFusionPass pass;
@@ -64,11 +60,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_dequant_fusion_success)
     TestGraph testGraphBuilder("conv3d_dequant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -82,11 +78,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_dequant_fusion_success_n
     TestGraph testGraphBuilder("conv3d_dequant_fusion_success_nhwc");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NDHWC))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NDHWC))
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NDHWC))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NDHWC))
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -100,11 +96,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_bias_dequant_fusion_succ
     TestGraph testGraphBuilder("conv3d_bias_dequant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D").WithBias())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D").WithBias())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -121,11 +117,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_dequant_no_fusion_sqrt_m
     dequantConvfig.SetAttr("sqrt_mode", true);
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D"))
-        .AddAscendDequant(dequantConvfig)
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D"))
+                     .AddAscendDequant(dequantConvfig)
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -142,11 +138,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_dequant_no_fusion_relu_f
     dequantConvfig.SetAttr("relu_flag", true);
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D"))
-        .AddAscendDequant(dequantConvfig)
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D"))
+                     .AddAscendDequant(dequantConvfig)
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -160,14 +156,14 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_dequant_requant_no_fusio
     TestGraph testGraphBuilder("conv3d_dequant_requant_no_fusion_multi_output");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .Connect("Conv3D", 0, "AscendRequant", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("AscendRequant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .Connect("Conv3D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -182,19 +178,19 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, conv3d_complexity_fusion_succes
     TestGraph testGraphBuilder("conv3d_complexity_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(Conv3DConfig::Basic("Conv3D1"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant1"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .AddConv3D(Conv3DConfig::Basic("Conv3D2"), false)
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant2"))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
-        .Connect("Conv3D1", 0, "AscendDequant1", 0)
-        .Connect("AscendDequant1", 0, "Relu", 0)
-        .Connect("Relu", 0, "Conv3D2", 0)
-        .Connect("Conv3D2", 0, "AscendDequant2", 0)
-        .Connect("AscendDequant2", 0, "AscendQuant", 0)
-        .SetOutput("AscendQuant")
-        .Build();
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D1"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant1"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .AddConv3D(Conv3DConfig::Basic("Conv3D2"), false)
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant2"))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                     .Connect("Conv3D1", 0, "AscendDequant1", 0)
+                     .Connect("AscendDequant1", 0, "Relu", 0)
+                     .Connect("Relu", 0, "Conv3D2", 0)
+                     .Connect("Conv3D2", 0, "AscendDequant2", 0)
+                     .Connect("AscendDequant2", 0, "AscendQuant", 0)
+                     .SetOutput("AscendQuant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv3D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -217,11 +213,11 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, quantconv3d_fused_op_impl_mode_
     convCfg.SetAttr("_op_impl_mode_enum", int64_t(0x40));
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv3D(convCfg)
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv3D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv3D(convCfg)
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv3D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     TestTotalPass("quantconv3d_fused_op_impl_mode_enum_is_default_0x1", graph, SUCCESS);
 

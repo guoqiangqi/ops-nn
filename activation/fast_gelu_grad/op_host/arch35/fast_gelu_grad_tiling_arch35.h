@@ -18,7 +18,7 @@ using namespace Ops::Base;
 
 class FastGeluGradTiling {
 public:
-    explicit FastGeluGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit FastGeluGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

@@ -19,11 +19,8 @@ using namespace AscendC;
 
 using namespace HardSwishGradV2;
 
-extern "C" __global__ __aicore__ void hard_swish_grad_v2(GM_ADDR gradOutput,
-                                            GM_ADDR self,
-                                            GM_ADDR out,
-                                            GM_ADDR workspace,
-                                            GM_ADDR tiling)
+extern "C" __global__ __aicore__ void hard_swish_grad_v2(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out,
+                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 

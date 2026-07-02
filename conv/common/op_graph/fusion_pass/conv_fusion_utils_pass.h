@@ -137,29 +137,27 @@ struct ConvDescInfo {
 
 class ConvFusionUtilsPass {
 public:
-    static bool AddSubgraphInput(std::unique_ptr<ge::fusion::SubgraphBoundary> &boundary, const ge::GNode &node,
-        const int64_t subgraphIndex, const int64_t boundaryIndex);
-    static bool AddSubgraphOutput(std::unique_ptr<ge::fusion::SubgraphBoundary> &boundary, const ge::GNode &node,
-        const int64_t subgraphIndex, const int64_t boundaryIndex);
+    static bool AddSubgraphInput(std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary, const ge::GNode& node,
+                                 const int64_t subgraphIndex, const int64_t boundaryIndex);
+    static bool AddSubgraphOutput(std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary, const ge::GNode& node,
+                                  const int64_t subgraphIndex, const int64_t boundaryIndex);
     template <typename T>
-    static bool CheckSupportList(const std::vector<std::vector<T>> &supportLists,
-        const std::vector<T> &curList);
-    static bool CheckSocSupport(const std::map<std::string, NpuArch> &supportSocList, NpuArch &npuArch);
-    static bool GetConvBaseAttr(const ge::GNode &convNode, ConvBaseAttrs &baseAttrs,
-        const ConvDescInfo &convDescInfo);
-    static bool GetConvDescInfo(const ge::GNode &convNode, ConvDescInfo &convDescInfo);
-    static bool GetMatchedNodes(const ge::GraphPtr &graph, std::vector<ge::GNode> &matchedNodes,
-        const ge::AscendString &nodeType);
-    static ge::GNodePtr GetNodePtr(const ge::GNode &node, const ConvDescInfo &convDescInfo);
-    static bool IsUnknownShape(const ge::TensorDesc &tensorDesc);
-    static ge::AscendString ListToAscendString(const std::vector<ge::AscendString> &strList);
-    static void PrintConvDescInfo(const ConvDescInfo &convDescInfo);
-    static bool UpdateInputDesc(ge::GNode *convNode, const ConvDescInfo &convDescInfo);
+    static bool CheckSupportList(const std::vector<std::vector<T>>& supportLists, const std::vector<T>& curList);
+    static bool CheckSocSupport(const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch);
+    static bool GetConvBaseAttr(const ge::GNode& convNode, ConvBaseAttrs& baseAttrs, const ConvDescInfo& convDescInfo);
+    static bool GetConvDescInfo(const ge::GNode& convNode, ConvDescInfo& convDescInfo);
+    static bool GetMatchedNodes(const ge::GraphPtr& graph, std::vector<ge::GNode>& matchedNodes,
+                                const ge::AscendString& nodeType);
+    static ge::GNodePtr GetNodePtr(const ge::GNode& node, const ConvDescInfo& convDescInfo);
+    static bool IsUnknownShape(const ge::TensorDesc& tensorDesc);
+    static ge::AscendString ListToAscendString(const std::vector<ge::AscendString>& strList);
+    static void PrintConvDescInfo(const ConvDescInfo& convDescInfo);
+    static bool UpdateInputDesc(ge::GNode* convNode, const ConvDescInfo& convDescInfo);
 };
 
 template <typename T>
-bool ConvFusionUtilsPass::CheckSupportList(const std::vector<std::vector<T>> &supportLists,
-    const std::vector<T> &curList)
+bool ConvFusionUtilsPass::CheckSupportList(const std::vector<std::vector<T>>& supportLists,
+                                           const std::vector<T>& curList)
 {
     size_t compareSize = curList.size();
 
