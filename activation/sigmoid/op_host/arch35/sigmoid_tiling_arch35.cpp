@@ -211,8 +211,12 @@ ge::graphStatus TilingForSigmoid(gert::TilingContext* context)
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(const gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-      std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+  try {
+      std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+        std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+  } catch (std::exception & e) {
+      return nullptr;
+  }
   return parsed_object_cinfo;
 }
 

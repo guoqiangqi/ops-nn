@@ -20,7 +20,11 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
     int num_groups = 0;
     float eps = 0;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
-        json attrs = json::parse(attrs_string.GetString());
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+        } catch (...) {
+            return FAILED;
+        }
         for (json& attr : attrs["attribute"]) {
             if (attr["name"] == "eps") {
                 std::string eps_str = attr["f"];

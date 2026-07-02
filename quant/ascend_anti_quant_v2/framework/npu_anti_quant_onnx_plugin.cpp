@@ -22,7 +22,11 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
     constexpr bool sqrt_mode = false;
 
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
-      json attrs = json::parse(attrs_string.GetString());
+      try {
+          json attrs = json::parse(attrs_string.GetString());
+      } catch (...) {
+          return FAILED;
+      }
       for (json& attr : attrs["attribute"]) {
           if (attr["name"] == "dst_dtype") {
               dst_dtype = attr["i"];

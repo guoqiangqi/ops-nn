@@ -74,7 +74,11 @@ protected:
 
     void PrepareKnowledgeShape(Conv3DTilingTestParamRepo &param) {
         std::cout << param.tiling_data << std::endl;
-        auto j = nlohmann::json::parse(param.tiling_data);
+        try {
+            auto j = nlohmann::json::parse(param.tiling_data);
+        } catch (std::exception & e) {
+            return;
+        }
         conv3d_knowledge.groups = j["groups"];
         conv3d_knowledge.singleCoreCi = j["singleCoreCi"]; // wyh 
         conv3d_knowledge.singleCoreDo = j["singleCoreDo"];
@@ -108,7 +112,11 @@ protected:
 
     void PrepareKnowledgeTiling(Conv3DTilingTestParamRepo &param) {
         std::cout << param.tiling_data << std::endl;
-        auto j = nlohmann::json::parse(param.tiling_data);
+        try {
+            auto j = nlohmann::json::parse(param.tiling_data);
+        } catch (std::exception & e) {
+            return;
+        }
         conv3d_knowledge.hoL0 = j["hoL0"];
         conv3d_knowledge.woL0 = j["woL0"];
         conv3d_knowledge.kL0 = j["kL0"];
@@ -139,7 +147,11 @@ protected:
 
     void PrepareInfoDict(Conv3DTilingTestParamRepo &param) {
         std::cout << param.info_dict << std::endl;
-        auto j = nlohmann::json::parse(param.info_dict);
+        try {
+            auto j = nlohmann::json::parse(param.info_dict);
+        } catch (std::exception & e) {
+            return;
+        }
         conv3d_info_dict.aDtype = j["aDtype"];
         conv3d_info_dict.bDtype = j["bDtype"];
         conv3d_info_dict.cDtype = j["cDtype"];

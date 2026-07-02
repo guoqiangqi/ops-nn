@@ -29,9 +29,13 @@ const std::map<std::string, std::string> g_socToNpuArchMap = {
 void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_infos, map<string, string> &aicore_spec,
                       map<string, string> &intrinsics) {
   string default_hardward_info = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32}})";
-  nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
-  if (compile_info_json.type() != nlohmann::json::value_t::object) {
-    compile_info_json = nlohmann::json::parse(default_hardward_info.c_str());
+  try {
+      nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
+      if (compile_info_json.type() != nlohmann::json::value_t::object) {
+        compile_info_json = nlohmann::json::parse(default_hardward_info.c_str());
+      }
+  } catch (std::exception & e) {
+      return;
   }
 
   map<string, string> soc_info_keys = {{"ai_core_cnt", "CORE_NUM"}, {"l2_size", "L2_SIZE"}, {"cube_core_cnt", "cube_core_cnt"}, {"vector_core_cnt", "vector_core_cnt"}, {"core_type_list", "core_type_list"}};
@@ -87,9 +91,13 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
 void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_infos, map<string, string> &aicore_spec,
                       map<string, string> &intrinsics, map<string, string> &version) {
   GetPlatFormInfos(compile_info_str, soc_infos, aicore_spec, intrinsics);
-  nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
-  if (compile_info_json.type() != nlohmann::json::value_t::object) {
-    return;
+  try {
+      nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
+      if (compile_info_json.type() != nlohmann::json::value_t::object) {
+        return;
+      }
+  } catch (std::exception & e) {
+      return;
   }
 
   map<string, string> version_keys = {{"Short_SoC_version", "socVersion"}};

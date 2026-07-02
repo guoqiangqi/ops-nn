@@ -83,7 +83,11 @@ protected:
         PrepareInfoDict(param);
     }
     void PrepareKnowledge(Conv2DTilingTestParamRepo &param) {
-        auto j = nlohmann::json::parse(param.tiling_data);
+        try {
+            auto j = nlohmann::json::parse(param.tiling_data);
+        } catch (std::exception & e) {
+            return;
+        }
         conv2d_knowledge.groups = j["groups"];
         conv2d_knowledge.orgCi = j["orgCi"];
         conv2d_knowledge.orgHi = j["orgHi"];
@@ -132,7 +136,11 @@ protected:
     }
 
     void PrepareInfoDict(Conv2DTilingTestParamRepo &param) {
-        auto j = nlohmann::json::parse(param.info_dict);
+        try {
+            auto j = nlohmann::json::parse(param.info_dict);
+        } catch (std::exception & e) {
+            return;
+        }
         conv2d_info_dict.aDtype = j["aDtype"];
         conv2d_info_dict.bDtype = j["bDtype"];
         conv2d_info_dict.cDtype = j["cDtype"];

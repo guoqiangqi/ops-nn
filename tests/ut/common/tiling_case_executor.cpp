@@ -181,9 +181,13 @@ static void GetPlatFormInfos(const char* compileInfoStr, map<string, string>& so
                           "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 262144, "L2_SIZE": 33554432,
                           "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
                           "CORE_NUM": 32}})";
-    nlohmann::json compileInfoJson = nlohmann::json::parse(compileInfoStr);
-    if (compileInfoJson.type() != nlohmann::json::value_t::object) {
-        compileInfoJson = nlohmann::json::parse(default_hardward_info.c_str());
+    try {
+        nlohmann::json compileInfoJson = nlohmann::json::parse(compileInfoStr);
+        if (compileInfoJson.type() != nlohmann::json::value_t::object) {
+            compileInfoJson = nlohmann::json::parse(default_hardward_info.c_str());
+        }
+    } catch (std::exception & e) {
+        return;
     }
 
     map<string, string> socInfoKeys = {{"ai_core_cnt", "CORE_NUM"},

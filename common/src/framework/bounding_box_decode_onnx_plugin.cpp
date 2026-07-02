@@ -32,7 +32,11 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
   std::string dtype = "ints";
   ge::AscendString attrs_string;
   if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
-    json attrs = json::parse(attrs_string.GetString());
+    try {
+        json attrs = json::parse(attrs_string.GetString());
+    } catch (...) {
+        return FAILED;
+    }
     for (json attr : attrs["attribute"]) {
       if (attr["name"] == "max_shape") {
         dtype = "ints";
