@@ -78,6 +78,11 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
                 name.GetString());
     }
 
+    if (node.GetAttr("output_padding", convBpAttr.outputPadding) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get output_padding attrs from %s failed, set default value", name.GetString());
+        convBpAttr.outputPadding = {0, 0, 0, 0, 0};
+    }
+
     convBpAttr.dataFormat = std::string(format.GetString());
 
     convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
