@@ -99,6 +99,50 @@ protected:
     ge::graphStatus CheckOutDims();
 };
 
+// Shared compute-info for the 5 vectorized templates (MultiW/SplitW/SplitC/
+// SplitH/UpsampleH). All fields are common except wInFactor, which only SplitC
+// uses; a harmless 0 default keeps the struct usable by the other four.
+struct AdaptivePool2dComputeInfo {
+    uint64_t xDtypeSize{0};
+    uint64_t useCoreNum{0};
+    uint64_t totalOuter{0};
+    uint64_t blockFactor{0};
+    uint64_t blockTail{0};
+    uint64_t ncFactor{0};
+    uint64_t hoFactor{0};
+    uint64_t hiFactor{0};
+    uint64_t wInFactor{0};  // SplitC-only; harmless default for the others
+    uint64_t ncOuter{0};
+    uint64_t hoOuter{0};
+    uint64_t ncTail{0};
+    uint64_t hoTail{0};
+    uint64_t kernelHMax{0};
+    uint64_t kernelWMax{0};
+    uint64_t vfLen{0};
+    uint64_t alignNum{0};
+    uint64_t availableUbSize{0};
+    uint64_t inputQueSize{0};
+    uint64_t resQue1Size{0};
+    uint64_t resQue2Size{0};
+};
+
+// Intermediate base for the 5 vectorized templates. Holds the shared
+// compute-info plus the two byte-identical helpers (CalUbBlockFactor +
+// PostTiling). Non-vectorized templates (BigKernel/SmallKernel/Simt) keep
+// inheriting AdaptivePool2dBaseTiling directly and are unaffected.
+class AdaptivePool2dVecTilingBase : public AdaptivePool2dBaseTiling {
+public:
+    explicit AdaptivePool2dVecTilingBase(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context)
+    {}
+    ~AdaptivePool2dVecTilingBase() override
+    {}
+
+protected:
+    void CalUbBlockFactor();
+    ge::graphStatus PostTiling() override;
+    AdaptivePool2dComputeInfo computeInfo_;
+};
+
 }// namespace optiling
 
 #endif

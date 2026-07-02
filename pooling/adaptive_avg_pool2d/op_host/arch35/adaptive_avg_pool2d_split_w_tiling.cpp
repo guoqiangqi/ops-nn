@@ -103,19 +103,6 @@ bool AdaptiveAvgPool2dSplitWTiling::IsMeetUbSize()
     return occupySize <= computeInfo_.availableUbSize;
 }
 
-void AdaptiveAvgPool2dSplitWTiling::CalUbBlockFactor()
-{
-    computeInfo_.ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo_.ncFactor);
-    computeInfo_.ncTail = input_.nIn * input_.cIn - (computeInfo_.ncOuter - 1) * computeInfo_.ncFactor;
-    computeInfo_.hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo_.hoFactor);
-    computeInfo_.hoTail = input_.hOut - (computeInfo_.hoOuter - 1) * computeInfo_.hoFactor;
-
-    computeInfo_.totalOuter = computeInfo_.ncOuter * computeInfo_.hoOuter;
-    computeInfo_.blockFactor = Ops::Base::CeilDiv(computeInfo_.totalOuter, input_.coreNum);
-    computeInfo_.useCoreNum = Ops::Base::CeilDiv(computeInfo_.totalOuter, computeInfo_.blockFactor);
-    computeInfo_.blockTail = computeInfo_.totalOuter - (computeInfo_.useCoreNum - 1) * computeInfo_.blockFactor;
-}
-
 ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling DoOpTiling start.");
@@ -263,12 +250,6 @@ uint64_t AdaptiveAvgPool2dSplitWTiling::GetTilingKey() const
     uint64_t ncFactor = computeInfo_.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
                         TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;
     return GET_TPL_TILING_KEY(TPL_SPLIT_W_KERNEL, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
-}
-
-ge::graphStatus AdaptiveAvgPool2dSplitWTiling::PostTiling()
-{
-    context_->SetBlockDim(computeInfo_.useCoreNum);
-    return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSplitWTiling, 3);

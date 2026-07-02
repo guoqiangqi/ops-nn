@@ -29,49 +29,22 @@ using Ops::NN::Optiling::TilingBaseClass;
 using namespace std;
 using namespace AdaptiveAvgPool2dOp;
 
-struct SplitCComputeInfo {
-    uint64_t xDtypeSize{0};
-    uint64_t useCoreNum{0};
-    uint64_t totalOuter{0};
-    uint64_t blockFactor{0};
-    uint64_t blockTail{0};
-    uint64_t ncFactor{0};
-    uint64_t hoFactor{0};
-    uint64_t hiFactor{0};
-    uint64_t wInFactor{0};
-    uint64_t ncOuter{0};
-    uint64_t hoOuter{0};
-    uint64_t ncTail{0};
-    uint64_t hoTail{0};
-    uint64_t kernelHMax{0};
-    uint64_t kernelWMax{0};
-    uint64_t vfLen{0};
-    uint64_t alignNum{0};
-    uint64_t availableUbSize{0};
-    uint64_t inputQueSize{0};
-    uint64_t resQue1Size{0};
-    uint64_t resQue2Size{0};
-};
-
-class AdaptiveAvgPool2dSplitCTiling : public AdaptivePool2dBaseTiling
+class AdaptiveAvgPool2dSplitCTiling : public AdaptivePool2dVecTilingBase
 {
 public:
-    explicit AdaptiveAvgPool2dSplitCTiling(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context)
+    explicit AdaptiveAvgPool2dSplitCTiling(gert::TilingContext* context) : AdaptivePool2dVecTilingBase(context)
     {}
     ~AdaptiveAvgPool2dSplitCTiling() override
     {}
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
 
 private:
     bool IsMeetUbSize();
     void CalUbSplitSize();
-    void CalUbBlockFactor();
     ge::graphStatus SetTilingData();
     void PrintTilingData() const;
-    SplitCComputeInfo computeInfo_;
 };
 
 } // namespace optiling
