@@ -621,8 +621,21 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
         return false;
     }
-    if (compileInfo_.aivNum != compileInfo_.aicNum * DB_SIZE) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%lu aic=%lu.",
+    if (!IsTensorapiCapable()) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
+        return false;
+    }
+    if (context_ != nullptr && context_->GetDeterministic() == 1) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
+        return false;
+    }
+    if (compileInfo_.aivNum == 0UL) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
+                compileInfo_.aicNum);
+        return false;
+    }
+    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum != compileInfo_.aicNum * DB_SIZE) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
