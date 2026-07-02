@@ -63,8 +63,51 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
             OP_LOGE(fusionName, "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
             return FAILED);
 
+        // Mark pass name on replacement nodes for fusion result tracing.
+        // Mirrors FusionUtils::MarkPassNameOnReplacementNodes in GE framework:
+        // collects existing pass_name from the original node, appends current pass name,
+        // and writes the combined list to each new node's "pass_name" attribute.
+        // DecomposePass::Run (SDK) already does this internally; ConvFusionBasePass does not.
+        AscendString passName = pass_context.GetPassName();
+        std::vector<AscendString> originPassNames;
+        if (node.GetAttr(AscendString("pass_name"), originPassNames) == GRAPH_SUCCESS && !originPassNames.empty()) {
+            originPassNames.push_back(passName);
+        } else {
+            originPassNames = {passName};
+        }
+        for (auto &replaceNode : replacement->GetDirectNode()) {
+            AscendString nodeType;
+            if (replaceNode.GetType(nodeType) != GRAPH_SUCCESS) {
+                continue;
+            }
+            if (nodeType == "Data" || nodeType == "NetOutput") {
+                continue;
+            }
+            std::vector<AscendString> passNames = originPassNames;
+            replaceNode.SetAttr(AscendString("pass_name"), passNames);
+        }
+
         FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
             OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()), return FAILED);
+
+        // Report fusion result for pass name marking and fusion statistics.
+        // GraphFuseInspectorUtils::ReportFuse internally calls MarkPassNameOnReplacementNodes
+        // (writes pass_name attr on new nodes) and RecordFusionStatistic (records match/effect
+        // times to fusion_result.json). Uses weak symbol: skip when SDK lacks the symbol.
+        if (GraphFuseInspectorUtils::ReportFuse != nullptr) {
+            std::vector<GNode> nodesAfterFuse;
+            for (auto &replaceNode : graph->GetDirectNode()) {
+                AscendString replaceType;
+                if (replaceNode.GetType(replaceType) == GRAPH_SUCCESS &&
+                    replaceType != "Data" && replaceType != "NetOutput") {
+                    nodesAfterFuse.emplace_back(replaceNode);
+                }
+            }
+            if (GraphFuseInspectorUtils::ReportFuse({node}, nodesAfterFuse, pass_context) != SUCCESS) {
+                OP_LOGW(fusionName, "ReportFuse for %s failed.", convDescInfo.nodeNameStr.c_str());
+            }
+        }
+
         PrintGraphStructure();
 
         effectTimes++;

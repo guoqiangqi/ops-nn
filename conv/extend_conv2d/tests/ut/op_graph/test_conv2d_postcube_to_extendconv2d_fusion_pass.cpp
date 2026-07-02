@@ -25,6 +25,9 @@ using namespace ConvFusionUtils;
 using namespace test_conv_fusion_framework;
 
 #define CONV_DEBUG false
+// Set CONV_DEBUG to true to dump graph before/after pass execution as .pbtxt files.
+// Files are named ge_onnx_<id>_graph_0_<passName>_before/after.pbtxt in the working dir.
+// Inspect the _before/_after pair to verify AdjustLayout removes Transpose nodes correctly.
 class Conv2DPostCubeToExtendConv2DFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {
@@ -1004,6 +1007,172 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_fused_op_impl_mo
     int64_t implMode = static_cast<int64_t>(-1);
     ASSERT_EQ(fused.GetAttr(AscendString("_op_impl_mode_enum"), implMode), GRAPH_SUCCESS);
     EXPECT_EQ(implMode, int64_t{0x1});
+}
+
+// Conv2D(A16W8: fmap=FP16, filter=INT8) + Dequant -> ExtendConv2D + RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_a16w8_dequant_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_a16w8_dequant_fusion_success");
+
+    Conv2DConfig convCfg;
+    convCfg.SetName("Conv2D")
+        .AddInput(DT_FLOAT16, FORMAT_NCHW, {1, 16, 244, 244}, "Conv2D_x")
+        .AddInput(DT_INT8, FORMAT_FRACTAL_Z, {3, 16, 3, 3}, "Conv2D_filter")
+        .AddOutput(DT_INT32, FORMAT_NCHW, {1, 3, 244, 244}, "y")
+        .SetAttr("strides", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("dilations", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("groups", int64_t(1))
+        .SetAttr("data_format", "NCHW")
+        .SetAttr("offset_x", int64_t(0));
+
+    auto graph = testGraphBuilder.SetSocMC62CM12A()
+        .AddConv2D(convCfg)
+        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+        .Connect("Conv2D", 0, "AscendDequant", 0)
+        .SetOutput("AscendDequant")
+        .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
+
+    CustomPassContext passContex;
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    pass.npuArch = NpuArch::DAV_5102;
+    GNode convNode = testGraphBuilder.GetNode("Conv2D");
+    ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
+
+    ASSERT_TRUE(pass.PostCubeFusionImpl(graph, convNode, passContex));
+    ASSERT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
+
+    auto boundary = pass.ConstructBoundary(convNode);
+    ASSERT_NE(boundary, nullptr);
+
+    auto replacement = pass.Replacement(convNode);
+    ASSERT_NE(replacement, nullptr);
+
+    ASSERT_EQ(ge::fusion::SubgraphRewriter::Replace(*boundary, *replacement), SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// Conv2D(A16W8: fmap=FP16, filter=INT8) + Requant -> ExtendConv2D + RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_a16w8_requant_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_a16w8_requant_fusion_success");
+
+    Conv2DConfig convCfg;
+    convCfg.SetName("Conv2D")
+        .AddInput(DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 16}, "Conv2D_x")
+        .AddInput(DT_INT8, FORMAT_FRACTAL_Z, {3, 16, 3, 3}, "Conv2D_filter")
+        .AddOutput(DT_INT32, FORMAT_NHWC, {1, 244, 244, 3}, "y")
+        .SetAttr("strides", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("dilations", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("groups", int64_t(1))
+        .SetAttr("data_format", "NHWC")
+        .SetAttr("offset_x", int64_t(0));
+
+    auto graph = testGraphBuilder.SetSocMC62CM12A()
+        .AddConv2D(convCfg)
+        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
+        .Connect("Conv2D", 0, "AscendRequant", 0)
+        .SetOutput("AscendRequant")
+        .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
+
+    CustomPassContext passContex;
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    pass.npuArch = NpuArch::DAV_5102;
+    GNode convNode = testGraphBuilder.GetNode("Conv2D");
+    ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
+
+    ASSERT_TRUE(pass.PostCubeFusionImpl(graph, convNode, passContex));
+    ASSERT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
+
+    auto boundary = pass.ConstructBoundary(convNode);
+    ASSERT_NE(boundary, nullptr);
+
+    auto replacement = pass.Replacement(convNode);
+    ASSERT_NE(replacement, nullptr);
+
+    ASSERT_EQ(ge::fusion::SubgraphRewriter::Replace(*boundary, *replacement), SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// Conv2D(non-A16W8: fmap=FP16, filter=FP16) + Relu -> ExtendConv2D, no RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_fp16_no_rearrange_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_fp16_no_rearrange_fusion_success");
+
+    Conv2DConfig convCfg;
+    convCfg.SetName("Conv2D")
+        .AddInput(DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 16}, "Conv2D_x")
+        .AddInput(DT_FLOAT16, FORMAT_FRACTAL_Z, {3, 16, 3, 3}, "Conv2D_filter")
+        .AddOutput(DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3}, "y")
+        .SetAttr("strides", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("dilations", std::vector<int64_t>{1, 1, 1, 1})
+        .SetAttr("groups", int64_t(1))
+        .SetAttr("data_format", "NHWC")
+        .SetAttr("offset_x", int64_t(0));
+
+    auto graph = testGraphBuilder.SetSocMC62CM12A()
+        .AddConv2D(convCfg)
+        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+        .Connect("Conv2D", 0, "Relu", 0)
+        .SetOutput("Relu")
+        .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
+
+    CustomPassContext passContex;
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    pass.npuArch = NpuArch::DAV_5102;
+    GNode convNode = testGraphBuilder.GetNode("Conv2D");
+    ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
+
+    ASSERT_TRUE(pass.PostCubeFusionImpl(graph, convNode, passContex));
+    ASSERT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
+
+    auto boundary = pass.ConstructBoundary(convNode);
+    ASSERT_NE(boundary, nullptr);
+
+    auto replacement = pass.Replacement(convNode);
+    ASSERT_NE(replacement, nullptr);
+
+    ASSERT_EQ(ge::fusion::SubgraphRewriter::Replace(*boundary, *replacement), SUCCESS);
+
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// ==========================================================================================
+// AdjustLayout: DAV_3510 skips layout adjustment, transpose preserved
+//
+// ConvFusionBasePass uses SubgraphRewriter::Replace which preserves edge chains,
+// so both pre- and post-Transpose can be found. However DAV_3510 skips AdjustLayout
+// entirely (only DAV_5102 executes it), so no Transpose is removed.
+//
+// To verify: set CONV_DEBUG=true and inspect the dumped .pbtxt files.
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_adjust_layout_dav3510_skip)
+{
+    auto graph = TestGraph("g")
+        .SetSocAscend950()
+        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+        .Connect("Conv2D", 0, "Relu", 0)
+        .SetOutput("Relu")
+        .Build();
+
+    TestTotalPass("extendconv2d_adjust_layout_dav3510_skip", graph, SUCCESS);
 }
 
 #endif
