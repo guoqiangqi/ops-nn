@@ -54,8 +54,6 @@ struct BasicAPICubeTiling {
     uint32_t baseM = 0;
     uint32_t baseN = 0;
     uint32_t baseK = 0;
-    uint16_t mmadM = 0;
-    uint16_t mmadN = 0;
     uint32_t scaleKL1 = 0;
     uint16_t stepKa = 0;
     uint16_t stepKb = 0;
@@ -97,8 +95,6 @@ struct QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData {
     uint16_t baseM = 0;
     uint16_t baseN = 0;
     uint16_t baseK = 0;
-    uint16_t mmadM = 0;
-    uint16_t mmadN = 0;
     uint16_t stepKa = 0;
     uint16_t stepKb = 0;
     uint16_t groupSizeM = 0;
