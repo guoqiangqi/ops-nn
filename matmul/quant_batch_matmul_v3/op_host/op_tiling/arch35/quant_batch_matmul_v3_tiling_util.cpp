@@ -102,6 +102,8 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
     return cubeCost > transferCost;
 }
 
+} // namespace
+
 bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
 {
     bool isMxDataInput =
@@ -115,7 +117,6 @@ bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
            isMxDataInput && isSupportedOutputDtype && isOutputNAligned && IsCubeBound(inputParams);
 }
-} // namespace
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
     const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
