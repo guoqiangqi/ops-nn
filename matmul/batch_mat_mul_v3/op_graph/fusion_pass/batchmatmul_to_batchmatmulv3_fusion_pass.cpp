@@ -141,7 +141,8 @@ BatchMatMulToBatchMatmulV3FusionPass::Replacement(const std::unique_ptr<MatchRes
     TensorDesc v3InputDesc[kV3InputNum];
     es::EsTensorHolder v3Input[kV3InputNum];
     int createIndex = 0;
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+    int32_t inputNum = static_cast<int32_t>(matchedNode.GetInputsSize());
+    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3InputDesc[v3Idx] = matchedInputDesc;
             v3Input[v3Idx] = replaceGraphBuilder.CreateInput(createIndex++);
@@ -152,7 +153,7 @@ BatchMatMulToBatchMatmulV3FusionPass::Replacement(const std::unique_ptr<MatchRes
                                 v3Input[kV3OffsetWIdx], transX1, transX2, offsetX, enableHf32);
 
     GNode v3Node = *rY.GetProducer();
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
         }

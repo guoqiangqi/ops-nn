@@ -43,13 +43,13 @@ bool CopyAscendStringAttr(const GNode& matchedNode, GNode& v3Node, const char* a
 void AddOptionalEdges(Graph& graph, const EsTensorHolder& bias, const EsTensorHolder& offsetW, GNode& node,
                       const char* opType)
 {
-    if (bias.GetProducer() != nullptr) {
+    if (bias.GetCTensorHolder() != nullptr) {
         if (AddEdgeAndUpdatePeerDesc(graph, *bias.GetProducer(), bias.GetProducerOutIndex(), node, kBiasInputIdx) !=
             GRAPH_SUCCESS) {
             OPS_LOG_E(opType, "AddEdge for %s input bias failed.", opType);
         }
     }
-    if (offsetW.GetProducer() != nullptr) {
+    if (offsetW.GetCTensorHolder() != nullptr) {
         if (AddEdgeAndUpdatePeerDesc(graph, *offsetW.GetProducer(), offsetW.GetProducerOutIndex(), node,
                                      kOffsetWInputIdx) != GRAPH_SUCCESS) {
             OPS_LOG_E(opType, "AddEdge for %s input offset_w failed.", opType);
@@ -58,19 +58,13 @@ void AddOptionalEdges(Graph& graph, const EsTensorHolder& bias, const EsTensorHo
 }
 
 bool IsBatchOp(const char* opType)
-{
-    return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
-}
+{ return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0; }
 
 bool IsV2Op(const char* opType)
-{
-    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
-}
+{ return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0; }
 
 bool HasBiasInput(const char* opType)
-{
-    return strcmp(opType, kOpTypeBatchMatMul) != 0;
-}
+{ return strcmp(opType, kOpTypeBatchMatMul) != 0; }
 
 ge::fusion::PatternUniqPtr BuildPatternWithOptionalInputs(const std::string& patternName, const char* opType,
                                                           bool hasBias, bool hasOffsetW)
@@ -152,8 +146,7 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
 }
 
 EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* opType, const EsTensorHolder& x1,
-                                    const EsTensorHolder& x2, const EsTensorHolder& bias,
-                                    const EsTensorHolder& offsetW)
+                                    const EsTensorHolder& x2, const EsTensorHolder& bias, const EsTensorHolder& offsetW)
 {
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
@@ -185,14 +178,12 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .IrDefAttrs(attrs)
                     .Build();
-    OP_LOGE_IF(
-        AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, kX1InputIdx) !=
-            GRAPH_SUCCESS,
-        EsTensorHolder(), opType, "AddEdge for %s input x1 failed.", opType);
-    OP_LOGE_IF(
-        AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, kX2InputIdx) !=
-            GRAPH_SUCCESS,
-        EsTensorHolder(), opType, "AddEdge for %s input x2 failed.", opType);
+    OP_LOGE_IF(AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, kX1InputIdx) !=
+                   GRAPH_SUCCESS,
+               EsTensorHolder(), opType, "AddEdge for %s input x1 failed.", opType);
+    OP_LOGE_IF(AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, kX2InputIdx) !=
+                   GRAPH_SUCCESS,
+               EsTensorHolder(), opType, "AddEdge for %s input x2 failed.", opType);
     AddOptionalEdges(*graph, bias, offsetW, node, opType);
     auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0);
     return EsTensorHolder(yHolder);
@@ -212,7 +203,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildMatMulV2Patterns(const std::string&
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_matmulv2", kOpTypeMatMulV2, false, false));
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_matmulv2_bias", kOpTypeMatMulV2, true, false));
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_matmulv2_offsetw", kOpTypeMatMulV2, false, true));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_matmulv2_bias_offsetw", kOpTypeMatMulV2, true, true));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_matmulv2_bias_offsetw", kOpTypeMatMulV2, true, true));
     return patterns;
 }
 
@@ -226,10 +218,14 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::string& prefix)
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2", kOpTypeBatchMatMulV2, false, false));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_bias", kOpTypeBatchMatMulV2, true, false));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_offsetw", kOpTypeBatchMatMulV2, false, true));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_bias_offsetw", kOpTypeBatchMatMulV2, true, true));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2", kOpTypeBatchMatMulV2, false, false));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_bias", kOpTypeBatchMatMulV2, true, false));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_offsetw", kOpTypeBatchMatMulV2, false, true));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmulv2_bias_offsetw", kOpTypeBatchMatMulV2, true, true));
     return patterns;
 }
 

@@ -75,8 +75,8 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     return castOutput;
 }
 
-bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2,
-                         int64_t& opImplModeEnum, bool& enableHf32)
+bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2, int64_t& opImplModeEnum,
+                         bool& enableHf32)
 {
     isBatch = IsBatchMatMulType(matchedNode);
     const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
@@ -103,7 +103,8 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
 {
     TensorDesc matchedInputDesc;
     int createIndex = 0;
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+    int32_t inputNum = static_cast<int32_t>(matchedNode.GetInputsSize());
+    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3InputDesc[v3Idx] = matchedInputDesc;
             v3Input[v3Idx] = builder.CreateInput(createIndex++);
@@ -123,13 +124,13 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
 }
 
 es::EsTensorHolder BuildV3Op(bool isBatch, const es::EsTensorHolder& rX1, const es::EsTensorHolder& rX2,
-                             const es::EsTensorHolder v3Input[], bool transX1, bool transX2,
-                             int64_t opImplModeEnum, bool enableHf32)
+                             const es::EsTensorHolder v3Input[], bool transX1, bool transX2, int64_t opImplModeEnum,
+                             bool enableHf32)
 {
     int64_t offsetX = 0;
     if (isBatch) {
-        return es::BatchMatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2,
-                                 offsetX, enableHf32);
+        return es::BatchMatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
+                                 enableHf32);
     }
     return es::MatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
                         opImplModeEnum);
@@ -139,7 +140,8 @@ void UpdateV3NodeDescs(const GNode& matchedNode, GNode& v3Node, const TensorDesc
                        const TensorDesc& outputDesc)
 {
     TensorDesc matchedInputDesc;
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+    int32_t inputNum = static_cast<int32_t>(matchedNode.GetInputsSize());
+    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
         }
