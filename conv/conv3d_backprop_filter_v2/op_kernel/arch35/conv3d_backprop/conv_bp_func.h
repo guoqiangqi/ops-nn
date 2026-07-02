@@ -19,7 +19,7 @@
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "../conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "impl/conv_bp_filter_sub_func.h"
 #include "impl/conv_bp_sub_func_deterministic_calculate.h"
 #include "conv_bp_large_kernel_func.h"
@@ -257,9 +257,9 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const AscendC::conv_bp_v2_kernel::TConv3DDwTiling *__restrict tiling)
+    static __aicore__ inline void call(Intf *self, const Conv3DBackpropFilterV2Arch35TilingData &__restrict tiling)
     {
-        self->ctx.tiling_ = tiling;
+        self->ctx.tiling_ = &tiling;
         CheckTiling<Intf>(self);
         InitParams<Intf>(self);
         InitTque<Intf>(self);

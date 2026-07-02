@@ -23,7 +23,7 @@
 #include "tbe_tiling_api.h"
 #include "conv3d_backprop_filter_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
-#include "../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "../conv3d_backprop_filter_v2_tiling_data_arch35.h"
 #include "../common/conv_backprop_filter_tuning_tiling.h"
 
 namespace Ops {
@@ -150,15 +150,15 @@ protected:
 
     void PrintTilingData();
 
-    void SetShapeTiling(conv_bp_v2_kernel::TConv3DDwTiling& dwt);
+    void SetShapeTiling(optiling::Conv3DBackpropFilterV2Arch35TilingData& dwt);
 
-    void SetAttrTiling(conv_bp_v2_kernel::TConv3DDwTiling& dwt);
+    void SetAttrTiling(optiling::Conv3DBackpropFilterV2Arch35TilingData& dwt);
 
     void InitTilingValue(TilingValueDwArch35& tilingParams);
 
     void InitCalTilingValue(TilingValueDwArch35& tilingParams);
 
-    void SetTilingValue(conv_bp_v2_kernel::TConv3DDwTiling& dwt, const TilingValueDwArch35& tilingParams);
+    void SetTilingValue(optiling::Conv3DBackpropFilterV2Arch35TilingData& dwt, const TilingValueDwArch35& tilingParams);
 
     // Basic Block methods
     void CalcRealGroup();
@@ -193,7 +193,7 @@ protected:
 
     void PrintBasickBlockTilingData();
 
-    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling);
+    bool PrintInputsAttrs(optiling::Conv3DBackpropFilterV2Arch35TilingData& tiling);
 
     void SetBasicBlockAttrsTiling();
 
@@ -241,7 +241,7 @@ protected:
     int32_t dtypeByte_ = 2;
     const char* opName_ = "";
     uint8_t l0cCondition_ = 0;
-    conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData tilingData_;
+    optiling::Conv3DBackpropFilterV2Arch35TilingData tilingData_ = {};
     Conv3dBpFilterV2RunInfo runInfo_;
     FilterFormat format_;
     bool isDeterSupportDType_ = false;

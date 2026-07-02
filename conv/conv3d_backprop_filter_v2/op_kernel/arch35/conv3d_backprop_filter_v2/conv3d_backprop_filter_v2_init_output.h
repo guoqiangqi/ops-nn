@@ -23,7 +23,7 @@ template <typename yType>
 class Conv3dDwInitOutput {
 public:
     __aicore__ inline Conv3dDwInitOutput() {}
-    __aicore__ inline void Init(GM_ADDR y, const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData *tilingData)
+    __aicore__ inline void Init(GM_ADDR y, const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
         InitTilingData(tilingData);
         // init global buffer
@@ -79,14 +79,14 @@ protected:
     TPipe pipe_;
     GlobalTensor<yType> yGm_;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData *tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
-        uint64_t mSize = static_cast<uint64_t>(tilingData->dwTiling.cout);
-        uint64_t nSize = static_cast<uint64_t>(tilingData->dwTiling.cin) * tilingData->dwTiling.dk *
-            tilingData->dwTiling.hk * tilingData->dwTiling.wk;
-        if (tilingData->dwTiling.group > 1) {
-            nSize = static_cast<uint64_t>(tilingData->dwTiling.cin / tilingData->dwTiling.group) *
-                tilingData->dwTiling.dk * tilingData->dwTiling.hk * tilingData->dwTiling.wk;
+        uint64_t mSize = static_cast<uint64_t>(tilingData.cout);
+        uint64_t nSize = static_cast<uint64_t>(tilingData.cin) * tilingData.dk *
+            tilingData.hk * tilingData.wk;
+        if (tilingData.group > 1) {
+            nSize = static_cast<uint64_t>(tilingData.cin / tilingData.group) *
+                tilingData.dk * tilingData.hk * tilingData.wk;
         }
         outputSize_ = mSize * nSize;
     }

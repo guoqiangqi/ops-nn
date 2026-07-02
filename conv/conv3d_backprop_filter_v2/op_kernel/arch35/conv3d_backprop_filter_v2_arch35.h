@@ -17,14 +17,13 @@
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h"
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_init_output.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block.h"
-#include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 
 using namespace AscendC;
 
 #define CONV3D_DX_INPUT_RUN_OP(...)                      \
     do {                                                 \
         __VA_ARGS__ op;                                  \
-        op.Init(x, out_backprop, y, user1, &tilingData); \
+        op.Init(x, out_backprop, y, user1, tilingData);  \
         op.Process();                                    \
     } while (0)
 
@@ -46,11 +45,10 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #endif
 
-    REGISTER_TILING_DEFAULT(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
-    GET_TILING_DATA_WITH_STRUCT(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData, tilingData, tiling);
+    GET_TILING_DATA(tilingData, tiling);
     // 1982的AscendC::SyncAll()在camodel中不生效，因此在单算子运行camodel时需注释清零动作；
     Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-    opInitOutput.Init(y, &tilingData);
+    opInitOutput.Init(y, tilingData);
     opInitOutput.Process();
     opInitOutput.Destroy();
 

@@ -19,7 +19,7 @@
 #include "conv3d_bp_filter.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
-#include "conv3d_backprop_filter_v2_tiling_data.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace AscendC {
 using Conv3ddwConfig = typename ConvolutionBackprop::Conv3ddwConfig;
@@ -44,7 +44,7 @@ public:
     };
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-        const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+        const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
     }
 
@@ -66,7 +66,7 @@ protected:
     GlobalTensor<xType> dedyGm_;
     GlobalTensor<yType> yGm_;
     GlobalTensor<float> workspaceGm_;
-    const conv_bp_v2_kernel::TConv3DDwTiling* tiling_;
+    const Conv3DBackpropFilterV2Arch35TilingData* tiling_;
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
     uint64_t offsetC_ = 0;
@@ -88,9 +88,9 @@ protected:
     bool groupFlag_ = 0;
     uint64_t offsetCubeWorkSpaceC_ = 0;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
-        tiling_ = &(tilingData->dwTiling);
+        tiling_ = &tilingData;
         singleShapeM_ = tiling_->singleCoreM;
         singleShapeN_ = tiling_->singleCoreN;
 

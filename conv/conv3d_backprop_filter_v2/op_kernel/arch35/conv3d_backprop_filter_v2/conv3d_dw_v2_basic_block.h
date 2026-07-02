@@ -38,14 +38,14 @@ public:
     {
     };
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-        const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+        const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
         InitCommonTilingData(tilingData);
         // init global buffer
         this->xGm_.SetGlobalBuffer((__gm__ xType*)x);
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
-        this->dw_.Init(&(tilingData->dwTiling));
+        this->dw_.Init(tilingData);
         // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
         if (streamkType_ != NO_STREAMK_CALC) {
             this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
@@ -103,13 +103,13 @@ protected:
         }
     }
 
-    __aicore__ void InitCommonTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+    __aicore__ void InitCommonTilingData(const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
         Conv3dDw<xType, xFormat, dedyType, dedyFormat, yType, yFormat, isSplitKernelHW, groupEnlarge>::InitTilingData(tilingData);
-        usedCoreNum_ = tilingData->dwTiling.usedCoreNum;
-        streamkType_ = tilingData->dwTiling.streamkType;
-        singleCoreBatch_ = tilingData->dwTiling.singleCoreBatchDout;
-        singleShapeK_ = tilingData->dwTiling.singleCoreK;
+        usedCoreNum_ = tilingData.usedCoreNum;
+        streamkType_ = tilingData.streamkType;
+        singleCoreBatch_ = tilingData.singleCoreBatchDout;
+        singleShapeK_ = tilingData.singleCoreK;
         CalBasicBlockCnt();
     }
 
