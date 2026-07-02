@@ -56,12 +56,12 @@ protected:
         const size_t kSysWorkspaceSize = 16 * 1024 * 1024 + 4096;
         const size_t kUbSize = 196352;
         const int kCoreNum = 48;
-        const size_t kValueSize = 1 * sizeof(int32_t);
+        const size_t kValueSize = 1 * sizeof(DTYPE_X);
 
         // 计算数据尺寸（Q=0时为二维：P*N，否则为三维：P*N*Q）
         size_t dataDim3 = (params.Q == 0) ? 1 : params.Q;
-        size_t dataSize = params.P * params.N * dataDim3 * sizeof(float);
-        size_t indicesSize = params.indicesNum * sizeof(int32_t);
+        size_t dataSize = params.P * params.N * dataDim3 * sizeof(DTYPE_X);
+        size_t indicesSize = params.indicesNum * sizeof(DTYPE_INDICES);
 
         // 设备内存分配
         uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(kSysWorkspaceSize);
