@@ -2297,7 +2297,7 @@ uint32_t CalcEffectiveDk(int32_t di, int32_t kernelD, int32_t dilationD,
     int32_t period = strideD / g;
     int64_t target = static_cast<int64_t>(padHead) - static_cast<int64_t>(di) * strideD;
     target = ((target % strideD) + strideD) % strideD;
-    int32_t dk0 = 0;
+    int32_t dk0 = dkHigh + 1;
     for (int32_t dk = dkLow; dk <= dkHigh; ++dk) {
         if ((dk * dilationD) % strideD == static_cast<int32_t>(target % strideD)) {
             dk0 = dk;
