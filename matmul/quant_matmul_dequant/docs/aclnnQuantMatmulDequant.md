@@ -17,21 +17,21 @@
 - 计算公式：  
   1. 若输入smoothScaleOptional，则
   
-  $$
-      x = x\cdot scale_{smooth}
-  $$
+     $$
+         x = x\cdot scale_{smooth}
+     $$
 
   2. 若不输入xScaleOptional，则为动态量化，需要计算x量化系数。
   
-  $$
-      scale_{x}=row\_max(abs(x))/max_{quantDataType}
-  $$
+     $$
+         scale_{x}=row\_max(abs(x))/max_{quantDataType}
+     $$
 
   3. 量化
   
-  $$
-      x_{quantized}=round(x/scale_{x})
-  $$
+     $$
+         x_{quantized}=round(x/scale_{x})
+     $$
 
   4. 矩阵乘+反量化
   
