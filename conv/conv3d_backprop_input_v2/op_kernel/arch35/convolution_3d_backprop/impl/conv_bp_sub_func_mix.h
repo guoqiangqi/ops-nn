@@ -497,6 +497,11 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf *self, const Loca
     if (GetSubBlockIdx() > 0) {
         return;
     }
+    bool isKernel1x1BiasSkip = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 &&
+        self->ctx.hasBias_ && (self->ctx.rearrangeWIndex_ != 0 || self->ctx.rearrangeHIndex_ != 0);
+    if (unlikely(isKernel1x1BiasSkip)) {
+        return;
+    }
     constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
     CalcCutInWIndex<Intf>(self, crossBlockNum);
 
@@ -608,7 +613,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
-    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && !self->ctx.hasBias_);
+    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
     auto src0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[0].GetPhyAddr();
     auto src1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
     auto dst0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
@@ -654,42 +659,6 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
 }
 
 template <class Intf>
-__aicore__ inline void FillBiasForKernelSplit(Intf *self, const int64_t hwSize, const uint32_t curUseN,
-    const uint32_t biasNOffset, const bool fillFirstBlock)
-{
-    using DstT = typename Intf::DstT;
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(DstT);
-    uint16_t repeatTimes = static_cast<uint16_t>(DivCeil(hwSize, static_cast<int64_t>(vfLen)));
-    uint32_t tailSize = hwSize - static_cast<int64_t>(repeatTimes - 1) * vfLen;
-    int64_t dataLen = static_cast<int64_t>(curUseN) * hwSize;
-    uint64_t biasOffset = self->ctx.curNIdx_ * self->ctx.tiling_->baseN + biasNOffset;
-
-    for (uint32_t nIdx = 0; nIdx < curUseN; ++nIdx) {
-        DstT biasValue = static_cast<DstT>(self->ctx.biasGlobal_.GetValue(biasOffset + nIdx));
-        auto firstPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[nIdx * hwSize].GetPhyAddr();
-        auto secondPtr = (__ubuf__ DstT *)self->ctx.vecOutBuf_[dataLen + nIdx * hwSize].GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<DstT> biasReg;
-            MicroAPI::Duplicate(biasReg, biasValue);
-            MicroAPI::MaskReg fullMask = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg tailMask = MicroAPI::UpdateMask<DstT>(tailSize);
-            for (uint16_t i = 0; i + 1 < repeatTimes; ++i) {
-                if (fillFirstBlock) {
-                    MicroAPI::DataCopy(firstPtr + i * vfLen, biasReg, fullMask);
-                }
-                MicroAPI::DataCopy(secondPtr + i * vfLen, biasReg, fullMask);
-            }
-            uint16_t tailIdx = repeatTimes - 1;
-            if (fillFirstBlock) {
-                MicroAPI::DataCopy(firstPtr + tailIdx * vfLen, biasReg, tailMask);
-            }
-            MicroAPI::DataCopy(secondPtr + tailIdx * vfLen, biasReg, tailMask);
-        }
-    }
-}
-
-template <class Intf>
 __aicore__ inline void LoadWorkSpaceDataToUbInner(Intf *self, int64_t srcOffset, int64_t dstOffset, const DataCopyExtParams &mte2Param)
 {
     if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
@@ -717,12 +686,7 @@ __aicore__ inline void LoadWorkSpaceDataToUb(Intf *self, const int64_t hwSize,
     mte2Param.srcStride = 0;
     mte2Param.dstStride = 0;
     LoadWorkSpaceDataToUbInner(self, srcOffset, 0, mte2Param);
-    constexpr bool useVectorBias = std::is_same<typename Intf::DstT, float>::value ||
-        std::is_same<typename Intf::DstT, half>::value ||
-        std::is_same<typename Intf::DstT, bfloat16_t>::value;
-    bool loadSecondBlock = self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 ||
-        (self->ctx.hasBias_ && !useVectorBias);
-    if (loadSecondBlock) {
+    if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1) {
         srcOffset += hwSize * self->ctx.baseUseN_;
         int64_t dstOffset = hwSize * curUseN;
         LoadWorkSpaceDataToUbInner(self, srcOffset, dstOffset, mte2Param);
@@ -746,12 +710,6 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
     int64_t hwAlign = static_cast<int64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     int64_t srcNOffset = GetAicBlockIdx() * hwAlign << crossBlockNum;
     int64_t dstNOffset = 0;
-    uint32_t biasNOffset = 0;
-    constexpr bool useVectorBias = std::is_same<typename Intf::DstT, float>::value ||
-        std::is_same<typename Intf::DstT, half>::value ||
-        std::is_same<typename Intf::DstT, bfloat16_t>::value;
-    bool vectorBias = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 &&
-        self->ctx.hasBias_ && useVectorBias;
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -761,15 +719,7 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
         }
         int64_t curDataLen = (i == loopIter - 1) ? tailDataLen : baseDataLen;
         int32_t curUseN = (i == loopIter - 1) ? tailUseN : baseUseN;
-        bool fillFirstBlock = vectorBias && self->ctx.rearrangeHIndex_ != 0;
-        if (!fillFirstBlock) {
-            LoadWorkSpaceDataToUb(self, hwSize, curUseN, srcNOffset);
-        } else {
-            self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
-        }
-        if (vectorBias) {
-            FillBiasForKernelSplit(self, hwSize, curUseN, biasNOffset, fillFirstBlock);
-        }
+        LoadWorkSpaceDataToUb(self, hwSize, curUseN, srcNOffset);
         if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
             std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
             std::is_same<typename Intf::DstT, int8_t>::value) {
@@ -783,7 +733,6 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
         LoadUbToGmForKernelSplit(self, output, curUseN, hwSize, dstNOffset, crossBlockNum);
         srcNOffset += baseUseN * hwSize;
         dstNOffset += baseUseN * self->ctx.diHiWi_;
-        biasNOffset += baseUseN;
         if (likely(i != loopIter - 1)) {
             SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         }
@@ -819,15 +768,6 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
         if (self->ctx.kSUseWorkSpace_) {
             Rearrange2GmForL0cToWorkSpace(self, output, align32Byte, hwSize, dataLen, crossBlockNum);
         } else {
-            constexpr bool useVectorBias = std::is_same<typename Intf::DstT, float>::value ||
-                std::is_same<typename Intf::DstT, half>::value ||
-                std::is_same<typename Intf::DstT, bfloat16_t>::value;
-            bool vectorBias = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 &&
-                self->ctx.hasBias_ && useVectorBias;
-            if (vectorBias) {
-                bool fillFirstBlock = self->ctx.rearrangeHIndex_ != 0;
-                FillBiasForKernelSplit(self, hwSize, self->ctx.baseUseN_, 0, fillFirstBlock);
-            }
             if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                 std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
                 std::is_same<typename Intf::DstT, int8_t>::value) {
