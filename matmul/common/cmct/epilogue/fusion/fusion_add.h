@@ -52,7 +52,7 @@ public:
     static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    AscendC::GlobalTensor<DataTypeIn> inputGlobal_; // add的输入x3Gm
+    AscendC::GlobalTensor<X3Type_> inputGlobal_; // add的输入x3Gm
     int64_t stageSize_ = 0;
 
     int64_t ubCalcM_{0};
