@@ -90,7 +90,7 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Init(GM_ADDR gradients, G
     xGm.SetGlobalBuffer((__gm__ TYPE_GRADIENTS *)gradients + globalBufferIndex, this->coreDataNum);
     yGm.SetGlobalBuffer((__gm__ TYPE_GRADIENTS *)features + globalBufferIndex, this->coreDataNum);
     outGm.SetGlobalBuffer((__gm__ TYPE_GRADIENTS *)backprops + globalBufferIndex, this->coreDataNum);
-    if constexpr (std::is_same_v<TYPE_GRADIENTS, float32_t> || std::is_same_v<TYPE_GRADIENTS, float16_t>) {
+    if constexpr (std::is_same_v<TYPE_GRADIENTS, float> || std::is_same_v<TYPE_GRADIENTS, half>) {
         pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
     } else if constexpr (std::is_same_v<TYPE_GRADIENTS, bfloat16_t>) {
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
@@ -126,7 +126,7 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::CopyOut(int32_t progress)
 template <typename TYPE_GRADIENTS>
 __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
 {
-    if constexpr (std::is_same_v<TYPE_GRADIENTS, float32_t>) {
+    if constexpr (std::is_same_v<TYPE_GRADIENTS, float>) {
         AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
         AscendC::LocalTensor<float> yLocal = inQueueY.DeQue<float>();
         AscendC::LocalTensor<float> outLocal = outQueueOut.AllocTensor<float>();
@@ -141,7 +141,7 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
         AscendC::LocalTensor<TYPE_GRADIENTS> xLocal = inQueueX.DeQue<TYPE_GRADIENTS>();
         AscendC::LocalTensor<TYPE_GRADIENTS> yLocal = inQueueY.DeQue<TYPE_GRADIENTS>();
         AscendC::LocalTensor<TYPE_GRADIENTS> outLocal = outQueueOut.AllocTensor<TYPE_GRADIENTS>();
-        if constexpr (std::is_same_v<TYPE_GRADIENTS, float16_t>) {
+        if constexpr (std::is_same_v<TYPE_GRADIENTS, half>) {
             AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
             AscendC::CompareScalar(mask1Local, yLocal, static_cast<half>(scalar_half), AscendC::CMPMODE::LE, this->processDataNum);
             AscendC::Duplicate(yLocal, static_cast<half>(scalar_half), this->processDataNum);
