@@ -144,7 +144,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(
-        aclnnFakeQuantPerTensorAffineCachemask, DFX_IN(self, scale, zeroPoint, fakeQuantEnbled, quantMin, quantMax),
+        aclnnFakeQuantPerTensorAffineCachemask, DFX_IN(self, scale, zeroPoint, fakeQuantEnabled, quantMin, quantMax),
         DFX_OUT(out, mask));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -165,7 +165,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr && scaleContiguous!= nullptr && zeroPointContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     aclTensor* fakeQuantOut = nullptr, *fakeQuantMask = nullptr;
-    if (fakeQuantEnbled < 1.0) {
+    if (fakeQuantEnabled < 1.0) {
         // 将结果values_transpose进行transpose，转换成正确的shape
         fakeQuantOut = const_cast<aclTensor*>(selfContiguous);
         fakeQuantMask = const_cast<aclTensor*>(GetOutputTensorWithValueTrue(out, uniqueExecutor.get()));
