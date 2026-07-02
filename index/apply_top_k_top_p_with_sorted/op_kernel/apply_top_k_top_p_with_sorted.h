@@ -117,12 +117,18 @@ private:
         uint32_t tailCount = count - alignedCount;
         printf("CopyOutToGM: count=%u aligned=%u tail=%u\n", count, alignedCount, tailCount);
         if (alignedCount > 0) {
+            printf("COG-pre: count=%u align=%u src[0]=%f src[last]=%f\n",
+                count, alignedCount,
+                static_cast<float>(ubSrc.GetValue(0)),
+                static_cast<float>(ubSrc.GetValue(alignedCount - 1)));
+            DumpTensor(ubSrc, 0, alignedCount);
             DataCopy(gmDst, ubSrc, alignedCount);
+            MTE3ToSSync();
+            printf("COG-post: gm[0]=%f gm[last]=%f\n",
+                static_cast<float>(gmDst.GetValue(0)),
+                static_cast<float>(gmDst.GetValue(alignedCount - 1)));
         }
         if (tailCount > 0) {
-            if (alignedCount > 0) {
-                MTE3ToSSync();
-            }
             VToSSync();
             for (uint32_t i = 0; i < tailCount; i++) {
                 gmDst.SetValue(alignedCount + i, ubSrc.GetValue(alignedCount + i));
