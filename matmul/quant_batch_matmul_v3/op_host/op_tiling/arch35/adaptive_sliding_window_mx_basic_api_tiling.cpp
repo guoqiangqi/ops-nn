@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <algorithm>
+
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -21,6 +23,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -32,6 +35,9 @@ constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint32_t SCALER_FACTOR_MAX = 127;
 constexpr uint32_t SCALER_FACTOR_MIN = 1;
 constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
+// Empirical value for the L0C ping-pong template.
+constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
+constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
@@ -42,6 +48,18 @@ constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
+
+uint32_t AdjustScaleFactorForL0CPingpong(uint32_t scaleFactor, uint32_t step, uint32_t baseK)
+{
+    uint64_t scaleKUnit = static_cast<uint64_t>(step) * baseK;
+    if (scaleKUnit == 0UL) {
+        return scaleFactor;
+    }
+    uint64_t adjustedScaleFactor = std::max<uint64_t>(
+        SCALER_FACTOR_MIN, MX_L0C_PINGPONG_SCALE_KL1_TARGET / scaleKUnit);
+    return static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
+}
+
 } // namespace
 
 namespace optiling {
@@ -162,9 +180,21 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
-    tilingData_.matmulTiling.scaleKL1 = std::min(
-        basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
-        basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
+    uint64_t scaleKL1 = std::min(
+        static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.stepKa * basicTiling_.baseK,
+        static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.stepKb * basicTiling_.baseK);
+    uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
+    if (IsMxL0CPingpongCapable(inputParams_) && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+        basicTiling_.scaleFactorA = AdjustScaleFactorForL0CPingpong(
+            basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.baseK);
+        basicTiling_.scaleFactorB = AdjustScaleFactorForL0CPingpong(
+            basicTiling_.scaleFactorB, basicTiling_.stepKb, basicTiling_.baseK);
+        scaleKL1 = std::min(
+            static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.stepKa * basicTiling_.baseK,
+            static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.stepKb * basicTiling_.baseK);
+    }
+    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
     CalculateNBufferNum4MX();
     if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
         basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
