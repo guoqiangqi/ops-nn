@@ -117,6 +117,8 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return isMxfp8 || isMxfp4;
 }
 
+bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams);
+
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     return inputParams.isPerBlock && (inputParams.bFormat == ge::FORMAT_ND || inputParams.bFormat == ge::FORMAT_FRACTAL_NZ);
