@@ -110,7 +110,7 @@ private:
         uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& mIdx, uint32_t& nIdx)
     {
         uint64_t mnCnt = tiling_->mCnt * tiling_->nCnt;
-        batchIdx = basicBlockIdx / mnCnt;
+        batchIdx = static_cast<uint32_t>(basicBlockIdx / mnCnt);
         basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
         mIdx = basicBlockIdx / tiling_->nCnt;
         basicBlockIdx -= static_cast<uint64_t>(mIdx) * tiling_->nCnt;

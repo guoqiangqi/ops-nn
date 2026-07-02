@@ -28,11 +28,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-namespace {
-constexpr uint32_t L0A_SIZE = 65536;
-constexpr uint32_t L0B_SIZE = 65536;
-} // namespace
-
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
@@ -134,8 +129,11 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    // note: 后续考虑优化为double buffer
     dxt.al0Pbuffer = 1;
     dxt.bl0Pbuffer = 1;
+    dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
+
     dxt.hiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
     dxt.diHiWi = static_cast<uint64_t>(dxt.di) * dxt.hiWi;
     uint64_t hoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
@@ -147,6 +145,7 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(tilingRunInfo_.k0)));
     uint32_t smallCinAlign = static_cast<uint32_t>(
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
+
     dxt.kTotal = static_cast<uint32_t>(static_cast<uint64_t>(dxt.coutAlign) * dxt.hk * dxt.wk);
     dxt.kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.kTotal, dxt.baseK));
     dxt.mCnt = Ops::Base::CeilDiv(dxt.hiWi, dxt.singleCoreM);
@@ -159,9 +158,8 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.a1ElemCount = static_cast<uint32_t>(localHoExpand * dxt.woExpand * dxt.coutAlign);
     dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
     dxt.b1ElemCount = static_cast<uint32_t>(dxt.hkWk * dxt.coutAlign * smallCinAlign);
-    dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
-    dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
-    dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
+    dxt.al0BufBytes = platformInfo_.l0_ab_size / dxt.al0Pbuffer;
+    dxt.bl0BufBytes = platformInfo_.l0_ab_size / dxt.bl0Pbuffer;
     tilingData_.conv3DDxTiling.coreNum = dxt.usedCoreNum;
 }
 

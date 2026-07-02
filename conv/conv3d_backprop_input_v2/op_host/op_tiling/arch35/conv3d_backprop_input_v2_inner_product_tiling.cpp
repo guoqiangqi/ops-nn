@@ -181,6 +181,9 @@ uint64_t Conv3DDXV2InnerProductTiling::CalSmallKernelLocalHo(uint64_t maxM, uint
 
 bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
 {
+    if (!IsSocVersionFuse(context_)) {
+        return false;
+    }
     // D=1
     if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
         return false;
