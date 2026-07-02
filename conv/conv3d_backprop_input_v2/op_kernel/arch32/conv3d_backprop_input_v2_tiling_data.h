@@ -84,6 +84,7 @@ struct TConv3DInputV2Tiling{
     uint32_t iterateOrder = 1;
     int32_t hf32Flag = 1;
     int32_t initOutputFlag = 0;
+    int32_t reserved = 0;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
     uint64_t singleCoreCin = 1;

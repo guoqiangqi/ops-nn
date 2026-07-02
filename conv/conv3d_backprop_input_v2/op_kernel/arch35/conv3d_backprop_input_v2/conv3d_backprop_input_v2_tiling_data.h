@@ -106,7 +106,6 @@ struct TConv3DInputV2Tiling {
     uint32_t al0BufBytes = 0;
     uint32_t bl0BufBytes = 0;
     uint32_t l0Pbuffer = 0;
-    uint32_t reserved = 0;
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;
