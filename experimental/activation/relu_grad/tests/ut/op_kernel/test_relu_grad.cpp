@@ -19,9 +19,11 @@
 #include <iostream>
 #include <string>
 #endif
-#include "../../../op_kernel/relu_grad.cpp"
 #include "../../../op_kernel/relu_grad_tiling_data.h"
 #include <cstdint>
+
+template <uint32_t schMode>
+__global__ __aicore__ void relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
 
 using namespace std;
 

@@ -26,3 +26,6 @@ __global__ __aicore__ void relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADD
         tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum);
     op.Process();
 }
+#ifdef __CCE_KT_TEST__
+template __global__ __aicore__ void relu_grad<0>(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling);
+#endif
