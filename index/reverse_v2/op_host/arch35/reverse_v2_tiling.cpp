@@ -72,10 +72,10 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
   try {
       std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
+      return parsed_object_cinfo;
   } catch (std::exception & e) {
       return nullptr;
   }
-  return parsed_object_cinfo;
 }
 
 bool GetTilingCoreNum(const gert::TilingParseContext* context, uint32_t& core_num) {

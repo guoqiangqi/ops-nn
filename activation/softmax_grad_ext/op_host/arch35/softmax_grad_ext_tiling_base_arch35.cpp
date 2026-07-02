@@ -29,10 +29,10 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
     try {
         std::unique_ptr<nlohmann::json> parsed_object_cinfo =
             std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+        return parsed_object_cinfo;
     } catch (std::exception & e) {
         return nullptr;
     }
-    return parsed_object_cinfo;
 }
 
 std::string SoftmaxGradExtTilingBase::VectorToString(const std::vector<int64_t>& s)

@@ -186,57 +186,56 @@ static void GetPlatFormInfos(const char* compileInfoStr, map<string, string>& so
         if (compileInfoJson.type() != nlohmann::json::value_t::object) {
             compileInfoJson = nlohmann::json::parse(default_hardward_info.c_str());
         }
+        map<string, string> socInfoKeys = {{"ai_core_cnt", "CORE_NUM"},
+                                        {"l2_size", "L2_SIZE"},
+                                        {"cube_core_cnt", "cube_core_cnt"},
+                                        {"vector_core_cnt", "vector_core_cnt"},
+                                        {"core_type_list", "core_type_list"}};
+        socInfos["core_type_list"] = "AICore";
+
+        for (auto &t : socInfoKeys) {
+            if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(t.second)) {
+                auto &objJson = compileInfoJson["hardware_info"][t.second];
+                if (objJson.is_number_integer()) {
+                    socInfos[t.first] = to_string(compileInfoJson["hardware_info"][t.second].get<uint32_t>());
+                } else if (objJson.is_string()) {
+                    socInfos[t.first] = objJson;
+                }
+            }
+        }
+        map<string, string> aicoreSpecKeys = {{"ub_size", "UB_SIZE"},
+                                            {"l0_a_size", "L0A_SIZE"},
+                                            {"l0_b_size", "L0B_SIZE"},
+                                            {"l0_c_size", "L0C_SIZE"},
+                                            {"l1_size", "L1_SIZE"},
+                                            {"bt_size", "BT_SIZE"},
+                                            {"load3d_constraints", "load3d_constraints"}};
+        aicoreSpec["cube_freq"] = "cube_freq";
+        for (auto &t : aicoreSpecKeys) {
+            if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(t.second)) {
+                if (t.second == "load3d_constraints") {
+                    aicoreSpec[t.first] = compileInfoJson["hardware_info"][t.second].get<string>();
+                } else {
+                    aicoreSpec[t.first] = to_string(compileInfoJson["hardware_info"][t.second].get<uint32_t>());
+                }
+            }
+        }
+
+        std::string intrinsicsKeys[] = {"Intrinsic_data_move_l12ub", "Intrinsic_data_move_l0c2ub",
+                                        "Intrinsic_fix_pipe_l0c2out", "Intrinsic_data_move_out2l1_nd2nz",
+                                        "Intrinsic_matmul_ub_to_ub", "Intrinsic_conv_ub_to_ub",
+                                        "Intrinsic_data_move_l12bt"};
+        for (string key : intrinsicsKeys) {
+            if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(key) &&
+                compileInfoJson["hardware_info"][key].get<bool>()) {
+                intrinsics[key] = "float16";
+                if (key.find("Intrinsic_data_move_l12bt") != string::npos) {
+                    intrinsics[key] = "bf16";
+                }
+            }
+        }
     } catch (std::exception & e) {
         return;
-    }
-
-    map<string, string> socInfoKeys = {{"ai_core_cnt", "CORE_NUM"},
-                                       {"l2_size", "L2_SIZE"},
-                                       {"cube_core_cnt", "cube_core_cnt"},
-                                       {"vector_core_cnt", "vector_core_cnt"},
-                                       {"core_type_list", "core_type_list"}};
-    socInfos["core_type_list"] = "AICore";
-
-    for (auto &t : socInfoKeys) {
-        if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(t.second)) {
-            auto &objJson = compileInfoJson["hardware_info"][t.second];
-            if (objJson.is_number_integer()) {
-                socInfos[t.first] = to_string(compileInfoJson["hardware_info"][t.second].get<uint32_t>());
-            } else if (objJson.is_string()) {
-                socInfos[t.first] = objJson;
-            }
-        }
-    }
-    map<string, string> aicoreSpecKeys = {{"ub_size", "UB_SIZE"},
-                                          {"l0_a_size", "L0A_SIZE"},
-                                          {"l0_b_size", "L0B_SIZE"},
-                                          {"l0_c_size", "L0C_SIZE"},
-                                          {"l1_size", "L1_SIZE"},
-                                          {"bt_size", "BT_SIZE"},
-                                          {"load3d_constraints", "load3d_constraints"}};
-    aicoreSpec["cube_freq"] = "cube_freq";
-    for (auto &t : aicoreSpecKeys) {
-        if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(t.second)) {
-            if (t.second == "load3d_constraints") {
-                aicoreSpec[t.first] = compileInfoJson["hardware_info"][t.second].get<string>();
-            } else {
-                aicoreSpec[t.first] = to_string(compileInfoJson["hardware_info"][t.second].get<uint32_t>());
-            }
-        }
-    }
-
-    std::string intrinsicsKeys[] = {"Intrinsic_data_move_l12ub", "Intrinsic_data_move_l0c2ub",
-                                    "Intrinsic_fix_pipe_l0c2out", "Intrinsic_data_move_out2l1_nd2nz",
-                                    "Intrinsic_matmul_ub_to_ub", "Intrinsic_conv_ub_to_ub",
-                                    "Intrinsic_data_move_l12bt"};
-    for (string key : intrinsicsKeys) {
-        if (compileInfoJson.contains("hardware_info") && compileInfoJson["hardware_info"].contains(key) &&
-            compileInfoJson["hardware_info"][key].get<bool>()) {
-            intrinsics[key] = "float16";
-            if (key.find("Intrinsic_data_move_l12bt") != string::npos) {
-                intrinsics[key] = "bf16";
-            }
-        }
     }
 }
 

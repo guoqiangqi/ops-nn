@@ -48,12 +48,12 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
   try {
-      std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-        std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+        std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+            std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+        return parsed_object_cinfo;
   } catch (std::exception & e) {
-      return nullptr;
+        return nullptr;
   }
-  return parsed_object_cinfo;
 }
 
 struct WelfordTilingInitResult {

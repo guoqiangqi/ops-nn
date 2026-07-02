@@ -49,10 +49,10 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
   try {
       std::unique_ptr<nlohmann::json> parsed_object_cinfo = std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+      return parsed_object_cinfo;
   } catch (std::exception & e) {
       return nullptr;
   }
-  return parsed_object_cinfo;
 }
 
 template <typename T>

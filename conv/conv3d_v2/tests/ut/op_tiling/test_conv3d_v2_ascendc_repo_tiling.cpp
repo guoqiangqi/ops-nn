@@ -76,115 +76,115 @@ protected:
         std::cout << param.tiling_data << std::endl;
         try {
             auto j = nlohmann::json::parse(param.tiling_data);
+            conv3d_knowledge.groups = j["groups"];
+            conv3d_knowledge.singleCoreCi = j["singleCoreCi"]; // wyh 
+            conv3d_knowledge.singleCoreDo = j["singleCoreDo"];
+            conv3d_knowledge.singleCoreCo = j["singleCoreCo"];
+            conv3d_knowledge.singleCoreHo = j["singleCoreHo"];
+            conv3d_knowledge.singleCoreWo = j["singleCoreWo"];
+            conv3d_knowledge.orgDo = j["orgDo"];
+            conv3d_knowledge.orgCo = j["orgCo"];
+            conv3d_knowledge.orgHo = j["orgHo"];
+            conv3d_knowledge.orgWo = j["orgWo"];
+            conv3d_knowledge.orgCi = j["orgCi"];
+            conv3d_knowledge.orgDi = j["orgDi"];
+            conv3d_knowledge.orgHi = j["orgHi"];
+            conv3d_knowledge.orgWi = j["orgWi"];
+            conv3d_knowledge.kernelD = j["kernelD"];
+            conv3d_knowledge.kernelH = j["kernelH"];
+            conv3d_knowledge.kernelW = j["kernelW"];
+            conv3d_knowledge.strideD = j["strideD"];
+            conv3d_knowledge.strideH = j["strideH"];
+            conv3d_knowledge.strideW = j["strideW"];
+            conv3d_knowledge.dilationD = j["dilationD"];
+            conv3d_knowledge.dilationH = j["dilationH"];
+            conv3d_knowledge.dilationW = j["dilationW"];
+            conv3d_knowledge.padHead= j["padHead"];
+            conv3d_knowledge.padTail= j["padTail"];
+            conv3d_knowledge.padTop= j["padTop"];
+            conv3d_knowledge.padBottom= j["padBottom"];
+            conv3d_knowledge.padLeft= j["padLeft"];
+            conv3d_knowledge.padRight= j["padRight"];
         } catch (std::exception & e) {
             return;
         }
-        conv3d_knowledge.groups = j["groups"];
-        conv3d_knowledge.singleCoreCi = j["singleCoreCi"]; // wyh 
-        conv3d_knowledge.singleCoreDo = j["singleCoreDo"];
-        conv3d_knowledge.singleCoreCo = j["singleCoreCo"];
-        conv3d_knowledge.singleCoreHo = j["singleCoreHo"];
-        conv3d_knowledge.singleCoreWo = j["singleCoreWo"];
-        conv3d_knowledge.orgDo = j["orgDo"];
-        conv3d_knowledge.orgCo = j["orgCo"];
-        conv3d_knowledge.orgHo = j["orgHo"];
-        conv3d_knowledge.orgWo = j["orgWo"];
-        conv3d_knowledge.orgCi = j["orgCi"];
-        conv3d_knowledge.orgDi = j["orgDi"];
-        conv3d_knowledge.orgHi = j["orgHi"];
-        conv3d_knowledge.orgWi = j["orgWi"];
-        conv3d_knowledge.kernelD = j["kernelD"];
-        conv3d_knowledge.kernelH = j["kernelH"];
-        conv3d_knowledge.kernelW = j["kernelW"];
-        conv3d_knowledge.strideD = j["strideD"];
-        conv3d_knowledge.strideH = j["strideH"];
-        conv3d_knowledge.strideW = j["strideW"];
-        conv3d_knowledge.dilationD = j["dilationD"];
-        conv3d_knowledge.dilationH = j["dilationH"];
-        conv3d_knowledge.dilationW = j["dilationW"];
-        conv3d_knowledge.padHead= j["padHead"];
-        conv3d_knowledge.padTail= j["padTail"];
-        conv3d_knowledge.padTop= j["padTop"];
-        conv3d_knowledge.padBottom= j["padBottom"];
-        conv3d_knowledge.padLeft= j["padLeft"];
-        conv3d_knowledge.padRight= j["padRight"];
     }
 
     void PrepareKnowledgeTiling(Conv3DTilingTestParamRepo &param) {
         std::cout << param.tiling_data << std::endl;
         try {
             auto j = nlohmann::json::parse(param.tiling_data);
+            conv3d_knowledge.hoL0 = j["hoL0"];
+            conv3d_knowledge.woL0 = j["woL0"];
+            conv3d_knowledge.kL0 = j["kL0"];
+            conv3d_knowledge.nL0 = j["nL0"];
+            conv3d_knowledge.kAL1 = j["kAL1"];
+            conv3d_knowledge.kBL1 = j["kBL1"];
+            conv3d_knowledge.nBL1 = j["nBL1"];
+            conv3d_knowledge.hoL1 = j["hoL1"];
+            conv3d_knowledge.woL1 = j["woL1"];
+            conv3d_knowledge.pBufferFlag= j["pBufferFlag"];
+            conv3d_knowledge.iterateMNOrder= j["iterateMNOrder"];
+            conv3d_knowledge.biasFullLoadFlag= j["biasFullLoadFlag"];
+            conv3d_knowledge.fixpParamsFullLoadFlag= j["fixpParamsFullLoadFlag"];
+            conv3d_knowledge.hf32Enable= j["hf32Enable"];
+            conv3d_knowledge.hf32TransMode= j["hf32TransMode"];
+            conv3d_knowledge.batchDim= j["batchDim"];
+            conv3d_knowledge.nDim= j["nDim"];
+            conv3d_knowledge.hoDim= j["hoDim"];
+            conv3d_knowledge.doDim= j["doDim"];
+            conv3d_knowledge.groupDim= j["groupDim"];
+            conv3d_knowledge.isC04Flag= j["isC04Flag"];
+            conv3d_knowledge.mMode= j["mMode"];
+            //wyh
+            conv3d_knowledge.bl1FullLoad = j["bl1FullLoad"];
+            conv3d_knowledge.al1FullLoad = j["al1FullLoad"];
+            conv3d_knowledge.bl1BypassFlag = j["bl1BypassFlag"];
         } catch (std::exception & e) {
             return;
         }
-        conv3d_knowledge.hoL0 = j["hoL0"];
-        conv3d_knowledge.woL0 = j["woL0"];
-        conv3d_knowledge.kL0 = j["kL0"];
-        conv3d_knowledge.nL0 = j["nL0"];
-        conv3d_knowledge.kAL1 = j["kAL1"];
-        conv3d_knowledge.kBL1 = j["kBL1"];
-        conv3d_knowledge.nBL1 = j["nBL1"];
-        conv3d_knowledge.hoL1 = j["hoL1"];
-        conv3d_knowledge.woL1 = j["woL1"];
-        conv3d_knowledge.pBufferFlag= j["pBufferFlag"];
-        conv3d_knowledge.iterateMNOrder= j["iterateMNOrder"];
-        conv3d_knowledge.biasFullLoadFlag= j["biasFullLoadFlag"];
-        conv3d_knowledge.fixpParamsFullLoadFlag= j["fixpParamsFullLoadFlag"];
-        conv3d_knowledge.hf32Enable= j["hf32Enable"];
-        conv3d_knowledge.hf32TransMode= j["hf32TransMode"];
-        conv3d_knowledge.batchDim= j["batchDim"];
-        conv3d_knowledge.nDim= j["nDim"];
-        conv3d_knowledge.hoDim= j["hoDim"];
-        conv3d_knowledge.doDim= j["doDim"];
-        conv3d_knowledge.groupDim= j["groupDim"];
-        conv3d_knowledge.isC04Flag= j["isC04Flag"];
-        conv3d_knowledge.mMode= j["mMode"];
-        //wyh
-        conv3d_knowledge.bl1FullLoad = j["bl1FullLoad"];
-        conv3d_knowledge.al1FullLoad = j["al1FullLoad"];
-        conv3d_knowledge.bl1BypassFlag = j["bl1BypassFlag"];
     }
 
     void PrepareInfoDict(Conv3DTilingTestParamRepo &param) {
         std::cout << param.info_dict << std::endl;
         try {
             auto j = nlohmann::json::parse(param.info_dict);
+            conv3d_info_dict.aDtype = j["aDtype"];
+            conv3d_info_dict.bDtype = j["bDtype"];
+            conv3d_info_dict.cDtype = j["cDtype"];
+            conv3d_info_dict.biasDtype = j["biasDtype"];
+            conv3d_info_dict.aShapeN = j["aShapeN"];
+            conv3d_info_dict.aShapeD = j["aShapeD"];
+            conv3d_info_dict.aShapeH = j["aShapeH"];
+            conv3d_info_dict.aShapeW = j["aShapeW"];
+            conv3d_info_dict.bShapeN = j["bShapeN"];
+            conv3d_info_dict.bShapeC = j["bShapeC"];
+            conv3d_info_dict.bShapeD = j["bShapeD"];
+            conv3d_info_dict.bShapeH = j["bShapeH"];
+            conv3d_info_dict.bShapeW = j["bShapeW"];
+            conv3d_info_dict.cShapeD = j["cShapeD"];
+            conv3d_info_dict.cShapeH = j["cShapeH"];
+            conv3d_info_dict.cShapeW = j["cShapeW"];
+            conv3d_info_dict.aFormat = j["aFormat"];
+            conv3d_info_dict.bFormat = j["bFormat"];
+            conv3d_info_dict.cFormat = j["cFormat"];
+            conv3d_info_dict.groups = j["groups"];
+            conv3d_info_dict.strideD = j["strideD"];
+            conv3d_info_dict.strideH = j["strideH"];
+            conv3d_info_dict.strideW = j["strideW"];
+            conv3d_info_dict.dilationD = j["dilationD"];
+            conv3d_info_dict.dilationH = j["dilationH"];
+            conv3d_info_dict.dilationW = j["dilationW"];
+            conv3d_info_dict.padHead = j["padHead"];
+            conv3d_info_dict.padTail = j["padTail"];
+            conv3d_info_dict.padTop = j["padTop"];
+            conv3d_info_dict.padBottom = j["padBottom"];
+            conv3d_info_dict.padLeft = j["padLeft"];
+            conv3d_info_dict.padRight = j["padRight"];
+            conv3d_info_dict.biasFlag = j["biasFlag"];
         } catch (std::exception & e) {
             return;
         }
-        conv3d_info_dict.aDtype = j["aDtype"];
-        conv3d_info_dict.bDtype = j["bDtype"];
-        conv3d_info_dict.cDtype = j["cDtype"];
-        conv3d_info_dict.biasDtype = j["biasDtype"];
-        conv3d_info_dict.aShapeN = j["aShapeN"];
-        conv3d_info_dict.aShapeD = j["aShapeD"];
-        conv3d_info_dict.aShapeH = j["aShapeH"];
-        conv3d_info_dict.aShapeW = j["aShapeW"];
-        conv3d_info_dict.bShapeN = j["bShapeN"];
-        conv3d_info_dict.bShapeC = j["bShapeC"];
-        conv3d_info_dict.bShapeD = j["bShapeD"];
-        conv3d_info_dict.bShapeH = j["bShapeH"];
-        conv3d_info_dict.bShapeW = j["bShapeW"];
-        conv3d_info_dict.cShapeD = j["cShapeD"];
-        conv3d_info_dict.cShapeH = j["cShapeH"];
-        conv3d_info_dict.cShapeW = j["cShapeW"];
-        conv3d_info_dict.aFormat = j["aFormat"];
-        conv3d_info_dict.bFormat = j["bFormat"];
-        conv3d_info_dict.cFormat = j["cFormat"];
-        conv3d_info_dict.groups = j["groups"];
-        conv3d_info_dict.strideD = j["strideD"];
-        conv3d_info_dict.strideH = j["strideH"];
-        conv3d_info_dict.strideW = j["strideW"];
-        conv3d_info_dict.dilationD = j["dilationD"];
-        conv3d_info_dict.dilationH = j["dilationH"];
-        conv3d_info_dict.dilationW = j["dilationW"];
-        conv3d_info_dict.padHead = j["padHead"];
-        conv3d_info_dict.padTail = j["padTail"];
-        conv3d_info_dict.padTop = j["padTop"];
-        conv3d_info_dict.padBottom = j["padBottom"];
-        conv3d_info_dict.padLeft = j["padLeft"];
-        conv3d_info_dict.padRight = j["padRight"];
-        conv3d_info_dict.biasFlag = j["biasFlag"];
     }
 
     std::string bank_path;

@@ -21,32 +21,31 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
     int dst_dtype = ge::DT_FLOAT16;
     constexpr bool sqrt_mode = false;
 
-    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
-      try {
-          json attrs = json::parse(attrs_string.GetString());
-      } catch (...) {
-          return FAILED;
+    try {
+      if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        json attrs = json::parse(attrs_string.GetString());
+        for (json& attr : attrs["attribute"]) {
+            if (attr["name"] == "dst_dtype") {
+                dst_dtype = attr["i"];
+            }
+        }
       }
-      for (json& attr : attrs["attribute"]) {
-          if (attr["name"] == "dst_dtype") {
-              dst_dtype = attr["i"];
-          }
+
+      op_dest.SetAttr("dst_type", dst_dtype);
+      op_dest.SetAttr("sqrt_mode", sqrt_mode);
+
+      ge::TensorDesc tensor_desc = op_dest.GetOutputDesc(0);
+      tensor_desc.SetDataType(static_cast<ge::DataType>(dst_dtype));
+      auto ret_y = op_dest.UpdateOutputDesc("y", tensor_desc);
+      if (ret_y != ge::GRAPH_SUCCESS) {
+        ge::AscendString name = "";
+        (void)tensor_desc.GetName(name);
+        OP_LOGE(name.GetString(), "change output format failed.");
+        return FAILED;
       }
+    } catch (...) {
+        return FAILED;
     }
-
-    op_dest.SetAttr("dst_type", dst_dtype);
-    op_dest.SetAttr("sqrt_mode", sqrt_mode);
-
-    ge::TensorDesc tensor_desc = op_dest.GetOutputDesc(0);
-    tensor_desc.SetDataType(static_cast<ge::DataType>(dst_dtype));
-    auto ret_y = op_dest.UpdateOutputDesc("y", tensor_desc);
-    if (ret_y != ge::GRAPH_SUCCESS) {
-      ge::AscendString name = "";
-      (void)tensor_desc.GetName(name);
-      OP_LOGE(name.GetString(), "change output format failed.");
-      return FAILED;
-    }
-
     return SUCCESS;
 }
 

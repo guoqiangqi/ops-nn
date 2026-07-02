@@ -21,20 +21,21 @@ Status ParseParamsNpuGeluV2(const ge::Operator& op_src, ge::Operator& op_dest) {
     AscendString attrsString;
     std::string approximateMode = "none";
 
-    if (op_src.GetAttr("attribute", attrsString) == ge::GRAPH_SUCCESS) {
-        try {
+    try {
+        if (op_src.GetAttr("attribute", attrsString) == ge::GRAPH_SUCCESS) {
             json attrs = json::parse(attrsString.GetString());
-        } catch (...) {
-            return FAILED;
-        }
-        for (json& attr : attrs["attribute"]) {
-            if (attr["name"] == "approximate") {
-                approximateMode = attr["s"];
+            for (json& attr : attrs["attribute"]) {
+                if (attr["name"] == "approximate") {
+                    approximateMode = attr["s"];
+                }
             }
         }
+    
+        op_dest.SetAttr("approximate", approximateMode);
+    } catch (...) {
+        return FAILED;
     }
-  
-    op_dest.SetAttr("approximate", approximateMode);
+
     return SUCCESS;
 }
 
