@@ -102,8 +102,8 @@ public:
         InitConstValue(xTensor, {1, static_cast<uint16_t>(dataCount / CEIL_SIZE), 0, (T)0});
         AscendC::PipeBarrier<PIPE_MTE2>();
         // Preload P1,P2
-        CrossCoreWaitFlag(VEC_CUBE_SYNC_ID);
         if constexpr (MM_MODE == MM_DOUBLE_MODE) {
+            CrossCoreWaitFlag(VEC_CUBE_SYNC_ID);
             CopyGmToL1(p1Tensor, doubleP1GM, shape.Mceil, shape.Mceil, shape.Mceil);
         } else {
             CopyGmToL1(p1Tensor, p1GM, shape.M, shape.M, shape.Mceil);
