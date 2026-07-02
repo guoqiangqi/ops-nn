@@ -954,9 +954,16 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
         if (IterateForKernelSplit<Intf>(self)) {
             UpdateFullLoadL1Status<Intf>(self);
             if (unlikely(self->ctx.tiling_->hk == 1)) {
+                constexpr bool useVectorBias = std::is_same<typename Intf::DstT, float>::value ||
+                    std::is_same<typename Intf::DstT, half>::value ||
+                    std::is_same<typename Intf::DstT, bfloat16_t>::value;
                 if (unlikely(hasBias)) {
-                    self->ctx.needComputeFlag_ = false;
-                    Compute<Intf, true>(self);
+                    if (useVectorBias && self->ctx.tiling_->wk == 1) {
+                        self->ctx.needComputeFlag_ = true;
+                    } else {
+                        self->ctx.needComputeFlag_ = false;
+                        Compute<Intf, true>(self);
+                    }
                 }
                 return true;
             }

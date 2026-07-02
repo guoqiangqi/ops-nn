@@ -387,8 +387,12 @@ struct IterateAllForKernelSplit {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
         const bool isKernel1x1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
+        constexpr bool useVectorBias = std::is_same<typename Intf::DstT, float>::value ||
+            std::is_same<typename Intf::DstT, half>::value ||
+            std::is_same<typename Intf::DstT, bfloat16_t>::value;
         const uint32_t lastRearrangeW = self->ctx.tiling_->strideW - 1;
         bool hasBias = self->ctx.hasBias_;
+        bool vectorBias = isKernel1x1 && hasBias && useVectorBias;
         while (self->template Iterate<sync>(false, hasBias)) {
             if (unlikely(isKernel1x1 && !hasBias && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
@@ -397,7 +401,11 @@ struct IterateAllForKernelSplit {
                 if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
-                if (!isKernel1x1 || hasBias || self->ctx.rearrangeWIndex_ == 0) {
+                bool needGetTensorC = !isKernel1x1 || hasBias || self->ctx.rearrangeWIndex_ == 0;
+                if (vectorBias) {
+                    needGetTensorC = self->ctx.rearrangeHIndex_ == 0 && self->ctx.rearrangeWIndex_ == 0;
+                }
+                if (needGetTensorC) {
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
                 if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {
@@ -410,7 +418,7 @@ struct IterateAllForKernelSplit {
                 }
                 if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {
                     CrossCoreVWaitCForKS<Intf>(self);
-                    if (self->ctx.needComputeFlag_ && (!isKernel1x1 || self->ctx.rearrangeHIndex_ == 0)) {
+                    if (self->ctx.needComputeFlag_) {
                         self->template VecPostProcess<sync>(output, enAtomic);
                     }
                     CrossCoreVSeitCForKS<Intf>(self);
