@@ -890,13 +890,6 @@ static bool CheckA8W4TcGDtype(const aclTensor *x2Scale, const aclTensor *bias, c
 
 static bool CheckA8W4MxDtype(const aclTensor *bias, const aclTensor *yScale, const aclTensor *out) {
     if (bias != nullptr) {
-        // Check that bias dtype is BF16 or FP16.
-        if (bias->GetDataType() != DataType::DT_BF16 && bias->GetDataType() != DataType::DT_FLOAT16) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias", op::ToString(bias->GetDataType()).GetString(),
-                "in A8W4 scenario, when the quantization mode is mx, the dtype of bias must be BFLOAT16 or FLOAT16");
-            return false;
-        }
         // Check that bias dtype is the same as out dtype.
         if (bias->GetDataType() != out->GetDataType()) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
