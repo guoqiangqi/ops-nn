@@ -121,11 +121,11 @@ public:
         divMode_ = tilingData->divMode != 0;
 
         // Read optional input flags from tiling data
-        hasBeta_ = tilingData->hasBeta;
-        hasScales2_ = tilingData->hasScales2;
-        hasZeroPoints1_ = tilingData->hasZeroPoints1;
-        hasZeroPoints2_ = tilingData->hasZeroPoints2;
-        hasResOut_ = tilingData->hasResOut;
+        hasBeta_ = (tilingData->hasBeta != 0);
+        hasScales2_ = (tilingData->hasScales2 != 0);
+        hasZeroPoints1_ = (tilingData->hasZeroPoints1 != 0);
+        hasZeroPoints2_ = (tilingData->hasZeroPoints2 != 0);
+        hasResOut_ = (tilingData->hasResOut != 0);
         hasY2_ = hasScales2_ || hasZeroPoints2_;
 
         blockNum_ = GetBlockNum();

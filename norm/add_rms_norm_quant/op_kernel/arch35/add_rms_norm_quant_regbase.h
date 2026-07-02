@@ -56,6 +56,9 @@
         }                                                                                         \
     } while (0)
 
+// Dispatch macro for ComputeY Y2 with 4 runtime bools (16 combinations):
+// hasScales2_, hasZeroPoints2_, hasBeta_, hasResOut_ (outer split).
+// Expands into compile-time template instantiations for each combination.
 #define DISPATCH_COMPUTE_Y_Y2_REGBASE(DIV_MODE)                                                   \
     do {                                                                                          \
         if (hasResOut_) {                                                                         \
@@ -169,11 +172,11 @@ public:
         divMode_ = tilingData->divMode;
 
         // Read optional input flags from tiling data
-        hasBeta_ = tilingData->hasBeta;
-        hasScales2_ = tilingData->hasScales2;
-        hasZeroPoints1_ = tilingData->hasZeroPoints1;
-        hasZeroPoints2_ = tilingData->hasZeroPoints2;
-        hasResOut_ = tilingData->hasResOut;
+        hasBeta_ = (tilingData->hasBeta != 0);
+        hasScales2_ = (tilingData->hasScales2 != 0);
+        hasZeroPoints1_ = (tilingData->hasZeroPoints1 != 0);
+        hasZeroPoints2_ = (tilingData->hasZeroPoints2 != 0);
+        hasResOut_ = (tilingData->hasResOut != 0);
         hasY2_ = hasScales2_ || hasZeroPoints2_;
 
         blockNum_ = GetBlockNum();

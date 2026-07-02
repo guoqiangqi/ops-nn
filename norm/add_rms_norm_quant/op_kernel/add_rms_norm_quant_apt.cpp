@@ -70,6 +70,8 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant(
                TILING_KEY_IS(1142) || TILING_KEY_IS(1152) || TILING_KEY_IS(1162) || TILING_KEY_IS(1172)) {
         KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
         INIT_AND_PROCESS;
+    } else {
+        return;
     }
 #else
     GET_TILING_DATA_WITH_STRUCT(AddRMSNormQuantTilingData, tilingDataIn, tiling);
