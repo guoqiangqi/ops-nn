@@ -19,9 +19,9 @@ public:
         this->Input("x").DataType({ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE, ge::DT_FLOAT});
         this->Output("y").DataType({ge::DT_INT32, ge::DT_INT64});
 
-        ApplyMathAicpuDefaultCfg(*this);
+        ApplyNnAicpuDefaultCfg(*this);
         this->AICPU().ExtendCfgInfo(OP_INFO_OPS_FLAG.c_str(), OPEN_OPS_FLAG.c_str());
-        this->AICPU().ExtendCfgInfo(OP_INFO_SUB_TYPE_OF_INFERSHAPE.c_str(), DEFAULT_SUB_TYPE_OF_INFERSHAPE_2.c_str());
+        this->AICPU().ExtendCfgInfo(OP_INFO_SUB_TYPE_OF_INFERSHAPE.c_str(), "2");
     }
 };
 

@@ -21,7 +21,7 @@ public:
         this->Output("y").DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT16, ge::DT_UINT8,
                                     ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE});
 
-        ApplyMathAicpuDefaultCfg(*this);
+        ApplyNnAicpuDefaultCfg(*this);
         this->AICPU().ExtendCfgInfo(OP_INFO_OPS_FLAG.c_str(), OPEN_OPS_FLAG.c_str());
     }
 };
