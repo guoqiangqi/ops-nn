@@ -16,14 +16,12 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
-using Ops::NN::MathUtil;
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
@@ -118,8 +116,6 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
-    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, innerPrecise);
     // 16cast32 "" 等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {

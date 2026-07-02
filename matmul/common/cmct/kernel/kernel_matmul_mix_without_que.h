@@ -264,7 +264,7 @@ public:
                     if ASCEND_IS_AIC {
                         if (enableCVSync) {
                             // AIV0 wait AIC FixPipe
-                            countId = count / COUNT_ID_MAX % COUNT_FLAG;   // count / 15 % 3
+                            countId = count / COUNT_ID_MAX % COUNT_FLAG;
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
                             // AIV1 wait AIC FixPipe
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
@@ -286,7 +286,7 @@ public:
                     if ASCEND_IS_AIV {
                         count++;
                         countId = count / COUNT_ID_MAX % COUNT_FLAG;
-                        // Synchronize with the matching AIC flag for this AIV sub-block.
+                        // Synchronize with aic
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
                         RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId);
