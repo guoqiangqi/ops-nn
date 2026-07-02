@@ -93,6 +93,15 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     if need_overflow:
         out = due_fp16_overflow(out)
 
+    # ponytail: NPU rounds bfloat16 half-away-from-zero; numpy rounds half-to-even.
+    # For exact halfway cases (discarded mantissa bits == 0x8000), nudge +1 to round away.
+    if output_dtype == "bfloat16":
+        out_f32 = np.array(out, dtype=np.float32)
+        bits = out_f32.view(np.uint32)
+        halfway = (bits & 0xFFFF) == 0x8000
+        bits[halfway] += 1
+        out = out_f32
+
     if isinstance(dtype_ref, str):
         module_name, dtype_name = dtype_ref.split(".")
         try:
@@ -619,31 +628,44 @@ def conv3d_v2_golden(x, filter, bias=None, scale=None, offset=None, offset_w=Non
 
     input_torch = torch.from_numpy(input_pad)
     weight_torch = torch.from_numpy(filter_np)
-    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
 
     stridedhw = [stride_d, stride_h, stride_w]
     dilationdhw = [dilation_d, dilation_h, dilation_w]
-    
-    out = torch.nn.functional.conv3d(
-        input_torch,
-        weight_torch,
-        bias_torch,
-        stride=stridedhw,
-        padding=pad_torch,
-        dilation=dilationdhw,
-        groups=groups,
-    )
-    
+
     if scale_np is not None:
+        out = torch.nn.functional.conv3d(
+            input_torch,
+            weight_torch,
+            None,
+            stride=stridedhw,
+            padding=pad_torch,
+            dilation=dilationdhw,
+            groups=groups,
+        )
         if scale_np.ndim == 1:
             scale_tensor = torch.from_numpy(scale_np.reshape(1, scale_np.shape[0], 1, 1, 1))
         elif scale_np.ndim == 5:
             scale_tensor = torch.from_numpy(scale_np)
         else:
             raise ValueError(f"scale must be 1D or 5D, got {scale_np.ndim}D with shape {scale_np.shape}")
-        out = torch.multiply(out, scale_tensor).numpy()
-    else:
+        out = torch.multiply(out, scale_tensor)
+        if bias_np is not None:
+            bias_tensor = torch.from_numpy(bias_np.astype(calc_dtype))
+            if bias_tensor.ndim == 1:
+                bias_tensor = bias_tensor.reshape(1, bias_tensor.shape[0], 1, 1, 1)
+            out = torch.add(out, bias_tensor)
         out = out.numpy()
+    else:
+        bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+        out = torch.nn.functional.conv3d(
+            input_torch,
+            weight_torch,
+            bias_torch,
+            stride=stridedhw,
+            padding=pad_torch,
+            dilation=dilationdhw,
+            groups=groups,
+        ).numpy()
     
     out = convert_output_dtype(out, output_dtype, enable_hf32, short_soc_version)
     

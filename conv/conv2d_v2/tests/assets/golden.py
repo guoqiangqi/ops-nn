@@ -241,7 +241,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:
-            stride_h, stride_w = int(strides[2]), int(strides[3])
+            if data_format == "NHWC":
+                stride_h, stride_w = int(strides[1]), int(strides[2])
+            else:
+                stride_h, stride_w = int(strides[2]), int(strides[3])
         elif len(strides) == 2:
             stride_h, stride_w = int(strides[0]), int(strides[1])
         else:
@@ -251,7 +254,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 4:
-            dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
+            if data_format == "NHWC":
+                dilation_h, dilation_w = int(dilations[1]), int(dilations[2])
+            else:
+                dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
         elif len(dilations) == 2:
             dilation_h, dilation_w = int(dilations[0]), int(dilations[1])
         else:
