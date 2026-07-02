@@ -133,6 +133,10 @@ private:
             VToSSync();
             for (uint32_t i = 0; i < tailCount; i++) {
                 gmDst.SetValue(alignedCount + i, ubSrc.GetValue(alignedCount + i));
+                printf("COG-tail[%u]: wrote=%f readback=%f\n",
+                    alignedCount + i,
+                    static_cast<float>(ubSrc.GetValue(alignedCount + i)),
+                    static_cast<float>(gmDst.GetValue(alignedCount + i)));
             }
             printf("  tail done: first=%f last=%f\n",
                 static_cast<float>(ubSrc.GetValue(alignedCount)),
@@ -562,7 +566,10 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
     mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
-    printf("Scatter1 b%u: prob=%d idx=%d\n", loopBatch, loopProb, gmIndex);
+    printf("Scatter1 b%u: prob=%d gmIdx=%ld wrote=%f readback=%f\n",
+        loopBatch, loopProb, (long)(baseGmIdx_ + gmIndex),
+        static_cast<float>(scatterTensor.template ReinterpretCast<outputT>().GetValue(0)),
+        static_cast<float>(mGmOut_.GetValue(baseGmIdx_ + gmIndex)));
     loopProb = loopProb - 1;
     for (; loopProb >= 0; loopProb--) {
         float cumsumData = cumSumRes.GetValue(loopProb);
@@ -573,7 +580,10 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
         scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
         gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
         mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
-        printf("Scatter2 b%u: prob=%d idx=%d cum=%f\n", loopBatch, loopProb, gmIndex, cumsumData);
+        printf("Scatter2 b%u: prob=%d gmIdx=%ld wrote=%f readback=%f cum=%f\n",
+            loopBatch, loopProb, (long)(baseGmIdx_ + gmIndex),
+            static_cast<float>(scatterTensor.template ReinterpretCast<outputT>().GetValue(0)),
+            static_cast<float>(mGmOut_.GetValue(baseGmIdx_ + gmIndex)), cumsumData);
     }
 }
 
