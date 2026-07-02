@@ -561,23 +561,23 @@ __global__ __aicore__ void fused_mat_mul(
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
                         if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 MAT_MUL_NO_FULL_LOAD, OP_TYPE_ADD>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 A_FULL_LOAD_MODE, OP_TYPE_ADD>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 B_FULL_LOAD_MODE, OP_TYPE_ADD>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else {
                             static_assert(AscendC::Std::always_false_v<decltype(FULL_LOAD)>, "not support yet");
                         }
@@ -692,23 +692,23 @@ __global__ __aicore__ void fused_mat_mul(
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
                         if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 MAT_MUL_NO_FULL_LOAD, OP_TYPE_MUL>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 A_FULL_LOAD_MODE, OP_TYPE_MUL>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
-                            MatmulV3Advanced::MatMulActKernel<
+                            MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                 B_FULL_LOAD_MODE, OP_TYPE_MUL>(
-                                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                                tilingData.batchDimAll, x3GM, tilingData.batchX3);
+                                x1GM, x2GM, biasGM, yGM, x3GM, tilingData.matMulTilingData,
+                                tilingData.batchDimAll, tilingData.batchX3);
                         } else {
                             static_assert(AscendC::Std::always_false_v<decltype(FULL_LOAD)>, "not support yet");
                         }
