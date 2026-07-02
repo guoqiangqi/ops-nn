@@ -10,7 +10,7 @@
 #include "aclnn_adaptive_avg_pool3d_backward.h"
 #include <numeric>
 #include <vector>
-#include "adaptive_avg_pool3d_backward.h"
+#include "pooling/common/op_api/adaptive_avg_pool3d_backward.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -77,7 +77,7 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
     for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0; i < selfDimNum; i++) {
         if (selfShape.GetDim(i) <= 0) {
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
+                ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i, 0);
             return false;
         }
         if (selfShape.GetDim(i) != outShape.GetDim(i)) {
@@ -96,7 +96,7 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
         if (gradOutputShape.GetDim(i) <= 0) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "gradOutput dims is invalid, self No.[%lu] dim is not bigger than [%d].",
-                i + 1, 0);
+                i, 0);
             return false;
         }
     }
@@ -369,10 +369,6 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    op::Shape outShape = gradOutput->GetViewShape();
-
-    op::Shape selfShape = self->GetViewShape();
-    size_t dimNum = selfShape.GetDimNum();
     auto rets = SelectAdaptiveAvgPool3dBackward(gradOutputContiguous, selfContiguous, out, uniqueExecutor.get());
     CHECK_RET(rets == ACLNN_SUCCESS, rets);
 

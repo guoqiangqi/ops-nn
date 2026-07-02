@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_base.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "conv3d_v2_tiling.h"
 #include "conv3d_v2_api_tiling.h"
 #include "conv3d_v2_tiling_utils.h"
@@ -32,7 +31,7 @@ namespace optiling {
 namespace conv_ops_tiling {
 using conv_tiling::IterateMNOrder;
 using conv_tiling::TPosition;
-class Conv3dTilingCache : public ConvTilingCache<Ops::NN::Conv3dV2::Conv3DV2TilingData> {
+class Conv3dTilingCache : public ConvTilingCache<Ops::NN::Conv3dV2::Conv3DV2TilingDataV2> {
 public:
     static Conv3dTilingCache& GetInstance()
     {
@@ -75,8 +74,8 @@ protected:
 
 private:
     conv_tiling::Conv3dTiling conv3dApiTiling_;
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData_;
-    Ops::NN::Conv3dV2::Conv3DV2TilingData cachedTilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 cachedTilingData_;
     optiling::conv_ops_tiling::ConvOriGroupInfo oriGroupInfo_;
     optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::PlatformInfo apiInputPlatformInfo_;
@@ -114,6 +113,7 @@ private:
     ge::graphStatus CheckFmapShape();
     ge::graphStatus ParseWeightShape();
     ge::graphStatus CheckWeightShape();
+    ge::graphStatus CheckWeightNZFormatShape();
     ge::graphStatus ParseBiasShape();
     ge::graphStatus ParseOutputShape();
     ge::graphStatus CheckOutputShape();
@@ -160,6 +160,8 @@ private:
     void SetQuantFlag();
     void SetScaleBiasFlag();
     ge::graphStatus GetConv3DAxisPosInfo();
+    ge::Format GetWeightFormat() const;
+    gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
     ge::graphStatus ApplySamesPad(const string& padMode);
     ge::graphStatus PrepareTiling();
     void SetApiInputPlatformInfo();

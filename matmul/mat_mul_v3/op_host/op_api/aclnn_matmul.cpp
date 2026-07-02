@@ -65,7 +65,7 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static bool CheckWeightNzDtype(const aclTensor* self, const aclTensor* mat2)
@@ -200,7 +200,7 @@ static bool CheckFormat(
     if (noSupportFormat) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            " The 'self' or 'out' tensor currently not supports NZ format");
+            " The 'self' or 'out' tensor currently does not support NZ format");
         return false;
     }
     return true;
@@ -281,7 +281,8 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
+    bool isSupportNpuArch =
+        ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_2002) || IsNpuArch3510Series());
     if (!isSupportNpuArch) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
@@ -313,7 +314,7 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     op::Shape mat2Shape = mat2->GetViewShape();
     if (mat2Shape.GetDim(0) == 1 || mat2Shape.GetDim(1) == 1) { // 不支持N=1 or K = 1
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Not support mat2 n = 1 or k = 1 when foramt is FRACTAL_NZ, mat2: %s",
+            ACLNN_ERR_PARAM_INVALID, "Not supported mat2 n = 1 or k = 1 when format is FRACTAL_NZ, mat2: %s",
             op::ToString(mat2Shape).GetString());
         return false;
     }
@@ -437,7 +438,7 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     if (!CheckWeightNzStorageShape(weightNzShape, mat2->GetStorageShape())) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+            "mat2's format only supports NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
         return nullptr;
     }
 

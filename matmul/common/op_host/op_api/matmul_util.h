@@ -54,7 +54,7 @@ struct OpShapeInfo {
   int64_t kDim;
   int64_t nDim;
 
-  // input tranpose flag
+  // input transpose flag
   bool transposeX1;
 
   // mat2 transpose flag
@@ -124,7 +124,8 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclTensor* mat2,
                                            const aclScalar* alpha,
                                            const aclScalar* beta,
-                                           aclOpExecutor* executor);
+                                           aclOpExecutor* executor,
+                                           bool enable16In32Out = false);
 
 const aclTensor* ExecMmOp(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,

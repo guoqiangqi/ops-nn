@@ -80,6 +80,13 @@ protected:
     __aicore__ inline void VFComputeBinaryFoldSum1Sum2(
         const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
         const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
+    __aicore__ inline void VFDbetaDgammaBinaryFoldCommon(
+        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
+        const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum);
+    __aicore__ inline void VFComputeMode1DxCommon(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
+        const uint32_t curCNum);
     __aicore__ inline void InitStage2Mode2Buffer();
     __aicore__ inline void InitStage2Mode1Buffer();
     __aicore__ inline void stage2Mode1Process(int64_t cOffset, uint32_t currentCNum);
@@ -379,7 +386,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
         currClrBlockSize = this->clrBlockSize_;
     }
     if (this->curBlockIdx_ < this->clrBlockNum_) {
-        if (this->N_ <= 2) {
+        if (this->N_ <= 1) {
             InitOutput<U>(dgammaGm_[clrBlockOffset], currClrBlockSize, 0.0f);
             InitOutput<U>(dbetaGm_[clrBlockOffset], currClrBlockSize, 0.0f);
         } else {
@@ -392,7 +399,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBase<T, U>::Stage2Process()
 {
-    if (this->N_ > 2) {
+    if (this->N_ > 1) {
         // wait core
         this->pipe->Reset();
         SyncAll();
@@ -556,7 +563,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
-    auto meanScalar = mean;
+    auto negMeanScalar = -mean;
     LocalTensor<float> dgammaTensor = outQueDgamma_.AllocTensor<float>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -575,8 +582,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
             preg = UpdateMask<float>(sreg);
             DataCopy(vregDs, ubDs + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
+            Axpy(vregDs, vregDbeta, negMeanScalar, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
             DataCopy(ubDgamma + i * sregvl, vregDs, preg);
         }
@@ -600,7 +606,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
-    auto meanScalar = mean;
+    auto negMeanScalar = -mean;
     LocalTensor<U> dgammaTensor = outQueDgamma_.AllocTensor<U>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -619,8 +625,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
             preg = UpdateMask<float>(sreg);
             DataCopy(vregDs, ubDs + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
+            Axpy(vregDs, vregDbeta, negMeanScalar, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
             StoreOneTensorForDtypeT<U>(ubDgamma, vregDs, preg, i * sregvl);
         }
@@ -688,8 +693,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(
     const float rstd)
 {
     int64_t cIdx;
-    // When N == 1 or N = 2, directly written to the GM, workSpace is not required.
-    if (this->N_ <= 2) {
+    // When N <= 1, directly written to the GM, workSpace is not required.
+    if (this->N_ <= 1) {
         cIdx = (taskIdx % this->G_) * this->C_G_;
         if constexpr (IsSameType<U, float>::value) {
             Fp32DgammaDbeta2GM(cIdx, dgammaGm_, dsTensor, dbetaGm_, dbetaTensor, mean, rstd);
@@ -704,8 +709,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(
 }
 
 /*
-  sum1 = reduceSum(dbeta * gamma)
-  sum2 = reduceSum(dgamma * gamma)
+  sum1 = reduceSum(dgamma * gamma)
+  sum2 = reduceSum(dbeta * gamma)
 */
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
@@ -768,11 +773,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
                 ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, i * sregvl,
                 i * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(vregDbetaQ, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(vregDgammaQ, vregDgammaQ, vregDgammaR, pregLoop);
+            MulAddDst(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
+            MulAddDst(vregDgammaQ, vregDgammaR, vregGammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregSumDgamma, pregMerge);
             ReduceSum(vregSumDbeta, vregDbetaQ, pregLoop);
@@ -791,13 +794,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
                 ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, remainderGeneral * sregvl,
                 remainderGeneral * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(tempDbeta, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(tempDgamma, vregDgammaQ, vregDgammaR, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, tempDbeta, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, tempDgamma, pregLoop);
+            MulDstAdd(vregDbetaR, vregGammaR, vregDbetaQ, pregLoop);
+            MulDstAdd(vregDgammaR, vregGammaR, vregDgammaQ, pregLoop);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, pregLoop);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregMain);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ubBinaryDgamma + remainderGeneral, vregSumDgamma, pregMerge);
@@ -858,8 +859,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
 }
 
 /*
-    sum1 = ReduceSum(dbeta * gamma) / D * HxW
-    sum2 = ReduceSum(dgamma * gamma) / D * HxW
+    sum1 = ReduceSum(dgamma * gamma) / D * HxW
+    sum2 = ReduceSum(dbeta * gamma) / D * HxW
 */
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
@@ -895,12 +896,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
             DataCopy(vregGamma, ubGamma + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
             DataCopy(vregDs, ubDs + i * sregvl);
-            Mul(vregDbeta, vregGamma, vregDbeta, preg);
-            Mul(vregDs, vregGamma, vregDs, preg);
-            Add(tempDbeta, vregSumDbeta, vregDbeta, preg);
-            Add(tempDs, vregSumDs, vregDs, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, tempDbeta, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, tempDs, preg);
+            MulDstAdd(vregDbeta, vregGamma, vregSumDbeta, preg);
+            MulDstAdd(vregDs, vregGamma, vregSumDs, preg);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, preg);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, vregDs, preg);
         }
         ReduceSum(vregSumDbeta, vregSumDbeta, pregAll);
         ReduceSum(vregSumDs, vregSumDs, pregAll);
@@ -1475,6 +1474,217 @@ __aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__local_mem__ fl
             DataCopy<float, LoadDist::DIST_NORM>(src2Reg, src2Addr);
             Add(src1Reg, src1Reg, src2Reg, mask);
             DataCopy<float, StoreDist::DIST_NORM>(src1Addr, src1Reg, mask);
+        }
+    }
+}
+
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
+    const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
+    const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum)
+{
+    __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ float* ubDbeta = (__ubuf__ float*)dbeta.GetPhyAddr();
+    __ubuf__ float* ubDgamma = (__ubuf__ float*)dgamma.GetPhyAddr();
+    uint32_t binaryQuotientOffset = this->binaryAddQuotient_;
+    uint32_t binaryAddRemainder = this->eleNumPerC_ - this->binaryAddQuotient_;
+    uint16_t remainderLoop = CeilDiv(binaryAddRemainder, this->VecLen_);
+    uint16_t remainderGeneral = remainderLoop == 0 ? 0 : remainderLoop - 1;
+    uint16_t quotientLoop = CeilDiv(this->binaryAddQuotient_, this->VecLen_);
+    uint16_t binaryAddKLoop = this->binaryAddK_;
+    uint16_t binaryAddLoop = ((this->binaryAddQuotient_ / this->VecLen_) / this->VecLen_);
+    uint32_t binaryAddLastNum = this->binaryAddLastNum_;
+    LocalTensor<float> binaryDbetaTensor = this->outQueDx_.template AllocTensor<float>();
+    uint32_t HxWSpaceOffset = this->eleNumPerC_ / DOUBLE_BUFFER / DOUBLE_BUFFER;
+    HxWSpaceOffset = CeilAlign(HxWSpaceOffset, this->PF32_PER_BLOCK);
+    LocalTensor<float> binaryDgammaTensor = binaryDbetaTensor[HxWSpaceOffset];
+    __ubuf__ T* ubXR = (__ubuf__ T*)ubX + binaryQuotientOffset;
+    __ubuf__ T* ubDyR = (__ubuf__ T*)ubDy + binaryQuotientOffset;
+    __ubuf__ float* ubBinaryDbeta = (__ubuf__ float*)binaryDbetaTensor.GetPhyAddr();
+    __ubuf__ float* ubBinaryDgamma = (__ubuf__ float*)binaryDgammaTensor.GetPhyAddr();
+    uint32_t eleNumPerC = this->eleNumPerC_;
+    uint32_t sregvl = this->VecLen_;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbXR;
+    __ubuf__ T* curUbDy;
+    __ubuf__ T* curUbDyR;
+
+    __VEC_SCOPE__
+    {
+        UnalignReg uSrcX;
+        UnalignReg uSrcXR;
+        UnalignReg uSrcDy;
+        UnalignReg uSrcDyR;
+        RegTensor<float> vregDbeta;
+        RegTensor<float> vregDgamma;
+        RegTensor<float> vregX;
+        RegTensor<float> vregXQ;
+        RegTensor<float> vregXR;
+        RegTensor<float> vregDy;
+        RegTensor<float> vregDyQ;
+        RegTensor<float> vregDyR;
+        RegTensor<float> tempX;
+        RegTensor<float> tempDy;
+        for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(curCNum); cgIdx++) {
+            uint32_t sreg0 = binaryAddRemainder;
+            uint32_t ubOffSet = cgIdx * eleNumPerC;
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+            curUbX = ubX + ubOffSet;
+            curUbXR = ubXR + ubOffSet;
+            curUbDy = ubDy + ubOffSet;
+            curUbDyR = ubDyR + ubOffSet;
+            Duplicate(vregDbeta, 0, pregMain);
+            Duplicate(vregDgamma, 0, pregMain);
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcXR, curUbXR);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            DataCopyUnAlignPre(uSrcDyR, curUbDyR);
+            for (uint16_t i = 0; i < remainderGeneral; i++) {
+                MaskReg pregLoop = UpdateMask<float>(sreg0);
+                LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
+                Mul(vregXQ, vregXQ, vregDyQ, pregMain);
+                MulAddDst(vregXQ, vregXR, vregDyR, pregLoop);
+                Add(vregDyQ, vregDyQ, vregDyR, pregLoop);
+                ReduceSum(vregDgamma, vregXQ, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
+                ReduceSum(vregDbeta, vregDyQ, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta, pregMerge);
+            }
+            {
+                MaskReg pregLoop = UpdateMask<float>(sreg0);
+                DataCopyUnAlignPre(uSrcX, curUbX);
+                DataCopyUnAlignPre(uSrcXR, curUbXR);
+                DataCopyUnAlignPre(uSrcDy, curUbDy);
+                DataCopyUnAlignPre(uSrcDyR, curUbDyR);
+                LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
+                Mul(vregXQ, vregXQ, vregDyQ, pregMain);
+                MulDstAdd(vregXR, vregDyR, vregXQ, pregLoop);
+                Add(tempDy, vregDyQ, vregDyR, pregLoop);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
+                ReduceSum(vregDgamma, vregXQ, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubBinaryDgamma + remainderGeneral, vregDgamma, pregMerge);
+                ReduceSum(vregDbeta, vregDyQ, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubBinaryDbeta + remainderGeneral, vregDbeta, pregMerge);
+            }
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, pregMain, sregvl);
+                Mul(vregX, vregX, vregDy, pregMain);
+                ReduceSum(vregDgamma, vregX, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubBinaryDgamma + remainderLoop + i, vregDgamma, pregMerge);
+                ReduceSum(vregDbeta, vregDy, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubBinaryDbeta + remainderLoop + i, vregDbeta, pregMerge);
+            }
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            pregMain = CreateMask<float, MaskPattern::ALL>();
+            uint16_t curBinaryAddLoop = binaryAddLoop;
+            for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+                curBinaryAddLoop = curBinaryAddLoop / 2;
+                for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+                    DataCopy(vregXQ, ((__ubuf__ float*)ubBinaryDgamma + j * sregvl));
+                    DataCopy(vregXR, ((__ubuf__ float*)ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
+                    Add(vregXQ, vregXQ, vregXR, pregMain);
+                    DataCopy(ubBinaryDgamma + j * sregvl, vregXQ, pregMain);
+                    DataCopy(vregDyQ, ((__ubuf__ float*)ubBinaryDbeta + j * sregvl));
+                    DataCopy(vregDyR, ((__ubuf__ float*)ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
+                    Add(vregDyQ, vregDyQ, vregDyR, pregMain);
+                    DataCopy(ubBinaryDbeta + j * sregvl, vregDyQ, pregMain);
+                }
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            }
+            {
+                uint32_t sreg2 = binaryAddLastNum;
+                MaskReg pregLoop = UpdateMask<float>(sreg2);
+                DataCopy(vregDgamma, ((__ubuf__ float*)ubBinaryDgamma));
+                ReduceSum(vregDgamma, vregDgamma, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubDgamma + outputOffset + cgIdx, vregDgamma, pregMerge);
+                DataCopy(vregDbeta, ((__ubuf__ float*)ubBinaryDbeta));
+                ReduceSum(vregDbeta, vregDbeta, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ubDbeta + outputOffset + cgIdx, vregDbeta, pregMerge);
+            }
+        }
+    }
+    this->outQueDx_.FreeTensor(binaryDbetaTensor);
+}
+
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+    const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
+    const uint32_t curCNum)
+{
+    __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+    __ubuf__ T* ubDst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+    __ubuf__ float* ubGamma = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+    uint32_t eleNumPerC = this->eleNumPerC_;
+    float rstdScalar = this->rstdScalar_;
+    uint32_t sregvl = (uint32_t)this->VecLen_;
+    uint16_t loopCnt = eleNumPerC / sregvl;
+    uint32_t tailNum = eleNumPerC - (uint32_t)loopCnt * sregvl;
+    __ubuf__ T* curUbDst;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbDy;
+
+    __VEC_SCOPE__
+    {
+        UnalignReg uSrcX;
+        UnalignReg uSrcDy;
+        UnalignReg uValue;
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        RegTensor<float> vregGamma;
+ 	    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
+            MaskReg preg;
+            uint32_t ubOffSet = idx * eleNumPerC;
+            curUbX = ubX + ubOffSet;
+            curUbDy = ubDy + ubOffSet;
+            curUbDst = ubDst + ubOffSet;
+            uint32_t dataLen = loopCnt * sregvl;
+            DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + gammaOffset + idx);
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
+            for (uint16_t i = 0; i < loopCnt; ++i) {
+                preg = UpdateMask<float>(dataLen);
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
+            }
+            {
+                uint32_t tail = tailNum;
+                preg = UpdateMask<float>(tail);
+                DataCopyUnAlignPre(uSrcX, curUbX);
+                DataCopyUnAlignPre(uSrcDy, curUbDy);
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
+            }
+            DataCopyUnAlignPost(curUbDst, uValue, 0);
         }
     }
 }

@@ -13,6 +13,7 @@
  * \brief
  */
 #include "fused_matmul_iterbatch_basic_tiling.h"
+#include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -64,17 +65,14 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType == "gelu_erf" || opType == "gelu_tanh") {
+        OP_LOGD(args_.opName, "IterBatch model is not supported for gelu");
+        return false;
+    }
     bool status = BatchMatMulV3IterBatchBasicApiTiling::IsCapable();
     if (!status) {
         OP_LOGD(args_.opName, "IterBatch model is not supported for this shape");
         return false;
-    }
-    if (opType == "add" || opType == "mul") {
-        // when optype is "add" or "mul", aivNum must == aicNum * 2
-        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-            OP_LOGW(args_.opName, "FusedMatMul IterBatch model only support aivNum == aicNum *2");
-            return false;
-        }
     }
     OP_LOGI(args_.opName, "FusedMatMul tiling enable iterbatch basic api");
     return true;

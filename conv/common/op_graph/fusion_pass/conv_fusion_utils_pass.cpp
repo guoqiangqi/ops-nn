@@ -14,6 +14,7 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "runtime/runtime/base.h"
+#include <graph/utils/type_utils.h>
 
 namespace Ops {
 namespace NN {
@@ -196,10 +197,21 @@ GNodePtr ConvFusionUtilsPass::GetNodePtr(const GNode &node, const ConvDescInfo &
     return nodePtr;
 }
 
+bool ConvFusionUtilsPass::IsUnknownShape(const TensorDesc &tensorDesc)
+{
+    auto dims = tensorDesc.GetShape().GetDims();
+    for (auto dim : dims) {
+        if (dim < 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 AscendString ConvFusionUtilsPass::ListToAscendString(const std::vector<AscendString> &strList)
 {
     std::string res = "";
-    for (auto index = 0; index < strList.size(); ++index) {
+    for (size_t index = 0; index < strList.size(); ++index) {
         res += strList[index].GetString();
         if (index != strList.size() - 1) {
             res += ", ";
@@ -249,6 +261,16 @@ bool ConvFusionUtilsPass::UpdateInputDesc(GNode *convNode, const ConvDescInfo &c
     }
 
     return true;
+}
+
+std::string GeFormatToString(const ge::Format& geFormat)
+{
+    return std::string(ge::TypeUtils::FormatToAscendString(geFormat).GetString());
+}
+
+std::string GeDtypeToString(const ge::DataType& geDtype)
+{
+    return std::string(ge::TypeUtils::DataTypeToAscendString(geDtype).GetString());
 }
 
 } // namespace ConvFusionUtilsPass

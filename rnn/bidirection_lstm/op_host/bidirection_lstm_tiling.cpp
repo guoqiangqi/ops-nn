@@ -163,23 +163,26 @@ bool BidirectionLSTMTiling::CheckOutputShapes(gert::TilingContext* context) {
   return true;
 }
 
-bool BidirectionLSTMTiling::CheckInOutShapes(gert::TilingContext* context) {
+bool BidirectionLSTMTiling::CheckBatchSizeShape(gert::TilingContext* context) {
   auto batch_size = context->GetOptionalInputShape(11);
   if(batch_size == nullptr) {
     _Params.isSeq = false;
     _Params.packed = false;
-  } else {
-    auto shape = batch_size->GetStorageShape();
-    OP_CHECK_IF(shape.GetDimNum() != 1,
-                    OP_LOGE(context->GetNodeName(),
-                    "BidirectionLSTM get batch_size shape ndim is not 1, please check."), return false);
-    OP_CHECK_IF(shape.GetDim(0) > MAX_SEQ,
-                    OP_LOGE(context->GetNodeName(),
-                    "BidirectionLSTM get batch_size length %lu exceed limit %u, please check.", static_cast<uint64_t>(shape.GetDim(0)), MAX_SEQ), return false);
-    _Params.isSeq = true;
-    _Params.sequenceLength = shape.GetDim(0);
+    return true;
   }
+  auto shape = batch_size->GetStorageShape();
+  OP_CHECK_IF(shape.GetDimNum() != 1,
+                  OP_LOGE(context->GetNodeName(),
+                  "BidirectionLSTM get batch_size shape ndim is not 1, please check."), return false);
+  OP_CHECK_IF(shape.GetDim(0) > MAX_SEQ,
+                  OP_LOGE(context->GetNodeName(),
+                  "BidirectionLSTM get batch_size length %lu exceed limit %u, please check.", static_cast<uint64_t>(shape.GetDim(0)), MAX_SEQ), return false);
+  _Params.isSeq = true;
+  _Params.sequenceLength = shape.GetDim(0);
+  return true;
+}
 
+bool BidirectionLSTMTiling::CheckXInputShape(gert::TilingContext* context) {
   auto x = context->GetInputShape(0);
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, x, false);
   auto shape = x->GetStorageShape();
@@ -198,15 +201,33 @@ bool BidirectionLSTMTiling::CheckInOutShapes(gert::TilingContext* context) {
   if(!_Params.isSeq){
     _Params.sequenceLength = shape.GetDim(0);
   }
+  return true;
+}
 
+bool BidirectionLSTMTiling::CheckInitHInputShape(gert::TilingContext* context) {
   auto init_h = context->GetInputShape(1);
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, init_h, false);
-  shape = init_h->GetStorageShape();
+  auto shape = init_h->GetStorageShape();
   OP_CHECK_IF(shape.GetDimNum() != NUMBER_THREE,
                   OP_LOGE(context->GetNodeName(),
                   "BidirectionLSTM get init_h shape ndim is not 3, please check."), return false);
   _Params.batchSize = shape.GetDim(1);
   _Params.hiddenSize = shape.GetDim(NUMBER_TWO);
+  return true;
+}
+
+bool BidirectionLSTMTiling::CheckInOutShapes(gert::TilingContext* context) {
+  OP_CHECK_IF(!CheckBatchSizeShape(context),
+                OP_LOGE(context->GetNodeName(),
+                "BidirectionLSTM CheckBatchSizeShape failed, please check."), return false);
+
+  OP_CHECK_IF(!CheckXInputShape(context),
+                OP_LOGE(context->GetNodeName(),
+                "BidirectionLSTM CheckXInputShape failed, please check."), return false);
+
+  OP_CHECK_IF(!CheckInitHInputShape(context),
+                OP_LOGE(context->GetNodeName(),
+                "BidirectionLSTM CheckInitHInputShape failed, please check."), return false);
 
   OP_CHECK_IF(!CheckInputShapes(context),
                 OP_LOGE(context->GetNodeName(),
@@ -391,14 +412,14 @@ void BidirectionLSTMTiling::GetIntraCoreMMTilingData(uint32_t BaseMNFractalN, ui
     BaseMNum = 1;
     BaseNNum = 1;
   } else {
-    float MNPieces = (float)MNFractalN / (float)BaseMNFractalN;
-    float MDivN = (float)_Params.IHSingleCoreM/(float)_Params.IHSingleCoreN;
+    float MNPieces = static_cast<float>(MNFractalN) / static_cast<float>(BaseMNFractalN);
+    float MDivN = static_cast<float>(_Params.IHSingleCoreM)/static_cast<float>(_Params.IHSingleCoreN);
     float tmp = std::sqrt(MNPieces / MDivN);
-    uint32_t baseM = static_cast<uint32_t>(floor((float)_Params.IHSingleCoreM / (MDivN * tmp)));
+    uint32_t baseM = static_cast<uint32_t>(floor(static_cast<float>(_Params.IHSingleCoreM) / (MDivN * tmp)));
     if(tmp == 0){
       return;
     }
-    uint32_t baseN = static_cast<uint32_t>(floor((float)_Params.IHSingleCoreN / tmp));
+    uint32_t baseN = static_cast<uint32_t>(floor(static_cast<float>(_Params.IHSingleCoreN) / tmp));
     BaseMNum = (_Params.IHSingleCoreM + baseM - 1) / baseM;
     BaseNNum = (_Params.IHSingleCoreN + baseN - 1) / baseN;
     if(BaseMNum == 0){
@@ -485,9 +506,9 @@ void BidirectionLSTMTiling::GetMMTilingDataBaseK() {
     if (MKFractalN <= _Params.BaseMKFractalN && NKFractalN <= _Params.BaseNKFractalN) {
       _Params.IHBaseKNum = 1;
     } else {
-      float MKPieces = (float)MKFractalN / (float)_Params.BaseMKFractalN;
-      float NKPieces = (float)NKFractalN / (float)_Params.BaseNKFractalN;
-      uint32_t baseK = static_cast<uint32_t>(floor((float)_Params.IHSingleCoreK / (MKPieces > NKPieces ? MKPieces : NKPieces)));
+      float MKPieces = static_cast<float>(MKFractalN) / static_cast<float>(_Params.BaseMKFractalN);
+      float NKPieces = static_cast<float>(NKFractalN) / static_cast<float>(_Params.BaseNKFractalN);
+      uint32_t baseK = static_cast<uint32_t>(floor(static_cast<float>(_Params.IHSingleCoreK) / (MKPieces > NKPieces ? MKPieces : NKPieces)));
       _Params.IHBaseKNum = (_Params.IHSingleCoreK + baseK - 1) / baseK;
     }
 
@@ -497,9 +518,9 @@ void BidirectionLSTMTiling::GetMMTilingDataBaseK() {
     if (MKFractalN <= _Params.BaseMKFractalN && NKFractalN <= _Params.BaseNKFractalN) {
       _Params.HHBaseKNum = 1;
     } else {
-      float MKPieces = (float)MKFractalN / (float)_Params.BaseMKFractalN;
-      float NKPieces = (float)NKFractalN / (float)_Params.BaseNKFractalN;
-      uint32_t baseK = static_cast<uint32_t>(floor((float)_Params.HHSingleCoreK / (MKPieces > NKPieces ? MKPieces : NKPieces)));
+      float MKPieces = static_cast<float>(MKFractalN) / static_cast<float>(_Params.BaseMKFractalN);
+      float NKPieces = static_cast<float>(NKFractalN) / static_cast<float>(_Params.BaseNKFractalN);
+      uint32_t baseK = static_cast<uint32_t>(floor(static_cast<float>(_Params.HHSingleCoreK) / (MKPieces > NKPieces ? MKPieces : NKPieces)));
       _Params.HHBaseKNum = (_Params.HHSingleCoreK + baseK - 1) / baseK;
     }
 }

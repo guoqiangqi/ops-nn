@@ -26,7 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../../common/op_host/op_tiling/platform_util.h"
+#include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -42,6 +42,7 @@ struct Conv3DTransposeV2TilingTestParam {
     string case_name;
     string soc_version;
     string short_soc_version;
+    string input_size_dtype;
 
     std::initializer_list<int64_t> input_size;
     std::initializer_list<int64_t> x_ori_shape;
@@ -117,28 +118,80 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     auto data = tiling_data->GetData();
     string result;
 
-    // 8个u32的dim分核相关参数
+    // 16个u8类型的值
     uint32_t startField = 0;
-    uint32_t endField = 8 * sizeof(int32_t);
-    for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
-        result += " ";
-    }
-
-    // 中间12个u8类型的值
-    startField = endField;
-    endField += 12 * sizeof(uint8_t);
+    uint32_t endField = 16 * sizeof(uint8_t);
     for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
         result += std::to_string((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)]));
         result += " ";
     }
 
+    // 29个u32类型的值
     startField = endField;
-    endField = tiling_data->GetDataSize();
+    endField += 29 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+
+    // 5个int32类型的值
+    startField = endField;
+    endField += 5 * sizeof(int32_t);
     for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
         result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
         result += " ";
     }
+
+    // 13个u32类型的值(最后有一个4字节地址对齐不需要打印)
+    startField = endField;
+    endField += 13 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+    endField += 1 * sizeof(uint32_t);
+
+    // 6个u64类型的值
+    startField = endField;
+    endField += 6 * sizeof(uint64_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
+        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
+        result += " ";
+    }
+
+    // 2个bool类型的值
+    startField = endField;
+    endField += 2 * sizeof(bool);
+    for (size_t i = startField; i < endField; i += sizeof(bool)) {
+        result += std::to_string((reinterpret_cast<const bool*>(tiling_data->GetData())[i / sizeof(bool)]));
+        result += " ";
+    }
+
+    // 1个int8类型的值(后面有5字节地址对齐)
+    startField = endField;
+    endField += 1 * sizeof(int8_t);
+    for (size_t i = startField; i < endField; i += sizeof(int8_t)) {
+        result += std::to_string((reinterpret_cast<const int8_t*>(tiling_data->GetData())[i / sizeof(int8_t)]));
+        result += " ";
+    }
+    endField += 5 * sizeof(int8_t);
+
+    // 1个u64类型的值
+    startField = endField;
+    endField += 1 * sizeof(uint64_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
+        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
+        result += " ";
+    }
+
+    // 2个u32类型的值
+    startField = endField;
+    endField += 2 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+
     return result;
 }
 
@@ -215,6 +268,12 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
         input_size.size() * sizeof(int64_t));
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
+    ge::DataType input_size_dtype_val = ge::DT_INT64;
+    if (param.input_size_dtype == "int32") {
+        input_size_dtype_val = ge::DT_INT32;
+    } else if (param.input_size_dtype == "float16") {
+        input_size_dtype_val = ge::DT_FLOAT16;
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
@@ -232,14 +291,14 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
                            {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                            {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
                            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
-                      .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
-                      .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
-                      .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-                      .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
-                      .CompileInfo(&compile_info)
-                      .Workspace(workspace)
-                      .TilingData(tiling_data.get())
-                      .Build();
+                       .NodeInputTd(0, input_size_dtype_val, param.input_size_format, param.input_size_format)
+                       .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
+                       .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
+                       .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
+                       .CompileInfo(&compile_info)
+                       .Workspace(workspace)
+                       .TilingData(tiling_data.get())
+                       .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
@@ -262,6 +321,7 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
     {"conv3d_transpose_1",
      "3510",
      "3510",
+     "int64",
      {1, 2, 1, 4, 4},
      {1, 2, 1, 4, 4},
      {1, 2, 1, 4, 4},
@@ -288,10 +348,11 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      50331648,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 1 30 0 0 0 0 0 0 0 5 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
+     "int64",
      {1, 16, 1, 4, 4},
      {1, 16, 1, 4, 4},
      {1, 16, 1, 4, 4},
@@ -318,10 +379,11 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16842754,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "2 2 2 2 2 1 16 4 4 16 0 0 1 0 0 0 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 5 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
+     "int64",
      {1, 64, 1, 4, 4},
      {1, 64, 1, 4, 4},
      {1, 64, 1, 4, 4},
@@ -348,10 +410,11 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      20,
      16842754,
-     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "2 2 2 2 2 1 16 4 4 4 0 0 1 0 0 0 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 20 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
+     "int64",
      {1, 2, 1, 4, 4},
      {1, 2, 1, 4, 4},
      {1, 2, 1, 4, 4},
@@ -378,10 +441,11 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 5 0 0 "},
     {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "3510",
      "3510",
+     "int64",
      {1, 1, 4, 4, 2},
      {1, 1, 4, 4, 2},
      {1, 1, 4, 4, 2},
@@ -408,7 +472,162 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 5 0 0 "},
+    {"conv3d_transpose_split_k_case1",
+     "3510",
+     "3510",
+     "int64",
+     {153, 553, 1, 6, 6},
+     {153, 553, 1, 6, 6},
+     {153, 553, 1, 6, 6},
+     {553, 721, 1, 9, 8},
+     {553, 721, 1, 9, 8},
+     {153, 721, 1, 14, 13},
+     {153, 721, 1, 14, 13},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "",
+     true,
+     true,
+     32,
+     16777217,
+     "2 2 1 2 2 1 16 4 4 1 0 0 1 0 0 0 153 721 553 721 553 35 46 35 46 1 6 6 1 14 13 1 9 8 1 1 1 1 1 0 0 0 0 0 0 0 8 8 7 7 1 1 1 1 553 112 1 128 96 112 12 12 1 1 128 0 448 105 32256 1 1 0 32 0 0 "},
+    {"conv3d_transpose_split_k_case2",
+     "3510",
+     "3510",
+     "int64",
+     {1, 120, 1, 5, 123},
+     {1, 120, 1, 5, 123},
+     {1, 120, 1, 5, 123},
+     {120, 35, 1, 99, 98},
+     {120, 35, 1, 99, 98},
+     {1, 35, 1, 71, 1837},
+     {1, 35, 1, 71, 1837},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 15, 15},
+     {0, 0, 93, 93, 94, 94},
+     {1, 1, 1, 2, 2},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "",
+     true,
+     true,
+     32,
+     83886081,
+     "2 2 1 2 2 1 16 4 4 1 0 1 1 0 0 0 1 35 120 35 120 8 3 8 3 1 5 123 1 71 1837 1 99 98 1 1 1 15 15 0 0 93 93 94 94 0 103 103 100 100 1 2 2 1 120 32 1 1024 16 32 98 98 1 1 1837 0 80 40 7840 1 1 0 32 0 0 "},
+    {"conv3d_transpose_input_size_dtype_unsupported_float16",
+     "3510",
+     "3510",
+     "float16",
+     {1, 2, 1, 4, 4},
+     {1, 2, 1, 4, 4},
+     {1, 2, 1, 4, 4},
+     {2, 2, 5, 2, 2},
+     {2, 2, 5, 2, 2},
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "VALID",
+     true,
+     false,
+     5,
+     0,
+     ""},
+    {"conv3d_transpose_output_padding_n_invalid",
+     "3510",
+     "3510",
+     "int64",
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
+     {2, 2, 5, 2, 2},
+     {2, 2, 5, 2, 2},
+     {1, 2, 9, 9, 9},
+     {1, 2, 9, 9, 9},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 2, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {1, 0, 0, 0, 0},
+     0,
+     "VALID",
+     true,
+     false,
+     5,
+     0,
+     ""},
+    {"conv3d_transpose_output_padding_size_invalid",
+     "3510",
+     "3510",
+     "int64",
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
+     {2, 2, 5, 2, 2},
+     {2, 2, 5, 2, 2},
+     {1, 2, 9, 9, 9},
+     {1, 2, 9, 9, 9},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 2, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0},
+     0,
+     "VALID",
+     true,
+     false,
+     5,
+     0,
+     ""},
 };
 
 static void ThreadFunc(

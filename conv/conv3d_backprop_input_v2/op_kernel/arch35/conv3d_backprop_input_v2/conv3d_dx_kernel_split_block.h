@@ -12,14 +12,10 @@
  * \file conv3d_dx_kernel_split_block.h
  * \brief a basic block move strategy that reuse overlapping sliding window cache
  */
-#ifndef CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_BLOCK_H
-#define CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_BLOCK_H
+#ifndef CONV3D_DX_KERNEL_SPLIT_BLOCK_H
+#define CONV3D_DX_KERNEL_SPLIT_BLOCK_H
 
-#include "conv3d_bp_input.h"
-#include "basic_api/kernel_basic_intf.h"
-#include "kernel_type.h"
 #include "conv3d_dx_rowc_block.h"
-#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 namespace AscendC {
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
@@ -58,7 +54,7 @@ public:
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
         this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
@@ -205,8 +201,7 @@ protected:
     }
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
-        Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-            b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>::InitTilingData(tilingData);
+        this->tiling_ = &(tilingData->conv3DDxTiling);
         this->kSUseWorkSpace_ = tilingData->conv3DDxKSTiling.kSUseWorkSpace;
         this->dedx_.SetKernelSplitParams(tilingData->conv3DDxKSTiling.kSCoutFullLoad, this->kSUseWorkSpace_);
         this->singleShapeM_ = this->tiling_->singleCoreM;
@@ -275,7 +270,7 @@ protected:
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
     }
@@ -311,9 +306,12 @@ protected:
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
-            this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            this->DoIterateALL(firstloadbias);
+            if (unlikely(this->hasBias_)) {
+                this->IterateAllForBias(firstloadbias);
+            } else {
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+            }
         }
     }
 

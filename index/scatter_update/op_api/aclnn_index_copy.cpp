@@ -15,7 +15,7 @@
 #include "aclnn_index_copy.h"
 #include "index/index_put_v2/op_api/index_put_v2.h"
 #include "aclnn_kernels/transpose.h"
-#include "scatter_update.h"
+#include "op_api/scatter_update.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
@@ -30,6 +30,8 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "runtime/context.h"
+#include "acl/acl_rt.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -269,13 +271,13 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
 }
 
 static const aclTensor* HandleIndexPutV2WithTypeConversion(
-    aclOpExecutor* executor, const aclTensor* selfView, const aclTensor* sourceView, const aclTensorList* indicesList,
+    aclOpExecutor* executor, aclTensor* selfView, aclTensor* sourceView, const aclTensorList* indicesList,
     const aclTensor* maskTensor, DataType originalDtype, DataType intermediateDtype)
 {
-    const_cast<aclTensor*>(selfView)->SetDataType(intermediateDtype);
-    const_cast<aclTensor*>(sourceView)->SetDataType(intermediateDtype);
+    selfView->SetDataType(intermediateDtype);
+    sourceView->SetDataType(intermediateDtype);
 
-    aclTensor* out = const_cast<aclTensor*>(selfView);
+    aclTensor* out = selfView;
     const aclTensor* kernelOut = l0op::IndexPutV2(selfView, indicesList, sourceView, maskTensor, false, out, executor);
     if (kernelOut != nullptr) {
         const_cast<aclTensor*>(kernelOut)->SetDataType(originalDtype);
@@ -309,7 +311,6 @@ static aclnnStatus ScatterToIndexPutV2(
         return ACLNN_ERR_INNER_NULLPTR);
 
     DataType originalDtype = selfRefReShape->GetDataType();
-    
 
     auto it = dtypeConversionMap.find(originalDtype);
     if (it != dtypeConversionMap.end()) {
@@ -327,6 +328,26 @@ static aclnnStatus ScatterToIndexPutV2(
             return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
+}
+
+static int64_t GetDeterministicValue()
+{
+    int64_t deterministicValue = 0;
+    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (aclRet != ACL_SUCCESS) {
+        OP_LOGW("Failed to obtain the deterministicValue.");
+        return 0;
+    }
+    return deterministicValue;
+}
+
+static bool IsUseIndexPutV2(const aclTensor* selfRefReShape)
+{
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+    if (!isAscend950 || GetDeterministicValue() != 0 || selfRefReShape->GetDataType() == DataType::DT_COMPLEX128) {
+        return false;
+    }
+    return true;
 }
 
 aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
@@ -365,19 +386,19 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     // 调用ScatterUpdate算子
     kernelOut = l0op::ScatterUpdate(selfRefReShape, indexReShape, sourceReShape, uniqueExecutor.get(), false);
   } else {
-    if (selfRefReShape->GetDataType() == DataType::DT_COMPLEX128) {
-      // 先做transpose再调用ScatterUpdate算子	 
-      auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());	 
-      OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
-      auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());	 
-      OP_CHECK(sourceTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
-      auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);	 
-      OP_CHECK(transposedKernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
-      kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
-    } else {
+	  if (IsUseIndexPutV2(selfRefReShape)) {
       // 非dim0轴的算子调到indexputv2上去
       auto scatterToIndexPutV2Ret = ScatterToIndexPutV2(uniqueExecutor.get(), indexReShape, selfRefReShape, dim, sourceReShape, kernelOut);
       CHECK_RET(scatterToIndexPutV2Ret == ACLNN_SUCCESS, scatterToIndexPutV2Ret);
+    } else {
+      // 先做transpose再调用ScatterUpdate算子	 
+      auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
+      OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
+      auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
+      OP_CHECK(sourceTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
+      auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);
+      OP_CHECK(transposedKernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
+      kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
     }
   }
 

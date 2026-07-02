@@ -12,6 +12,7 @@
  * \file conv2d_v2_base_tiling_tilingkey.cpp
  * \brief
  */
+#include <sstream>
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
 #include "../../../op_kernel/arch35/conv2d_v2_tilingkey.h"
@@ -20,6 +21,45 @@ namespace optiling {
 namespace conv_ops_tiling {
 using namespace Conv2DV2Key;
 
+uint64_t Conv2dBaseTiling::GetGroupTypeVal()
+{
+    if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
+        return static_cast<uint64_t>(flagInfo_.convGroupType);
+    }
+
+    if (shapeInfo_.ci != attrInfo_.groups) {
+        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+    }
+
+    // Condition group 1: L1 full-load flag
+    uint64_t weightKSize = ConvCeilDiv(optGroupInfo_.enlarge, convOpsConstParams_.k0) *
+                           shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    bool kL1FullLoadFlag = weightKSize == tilingData_.get_kBL1() &&
+        weightKSize == tilingData_.get_kAL1();
+    bool nBL1FullloadFlag = tilingData_.get_singleCoreCo() <= tilingData_.get_nBL1();
+    bool l1FullLoad = kL1FullLoadFlag && nBL1FullloadFlag;
+
+    // Condition group 2: op type & tiling mode
+    bool opTypeOk = paramInfo_.nodeType == "Conv2DV2";
+    bool tilingModeOk = flagInfo_.mSplitModeFlag;
+
+    // Condition group 3: format & dtype
+    bool formatOk = descInfo_.fMapFormat == ge::FORMAT_NCHW &&
+        !IsWeightNZFormat(descInfo_.weightFormat);
+    bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 ||
+                    descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+                    descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
+
+    // Condition group 4: single-core split
+    bool singleCoreOk = numBlocksRes.nDim == 1;
+
+    if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && singleCoreOk) {
+        return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
+    }
+
+    return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+}
+
 uint64_t Conv2dBaseTiling::GetSmallWeightVal()
 {
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
@@ -27,7 +67,7 @@ uint64_t Conv2dBaseTiling::GetSmallWeightVal()
     }
 
     // Not useful to weight ub
-    if (tilingData_.convApiTiling.get_bUbNStep() > 0 && tilingData_.convApiTiling.get_bUbKStep() > 0) {
+    if (tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) {
         return CONV_NOT_SMALL_WEIGHT;
     }
 
@@ -37,9 +77,9 @@ uint64_t Conv2dBaseTiling::GetSmallWeightVal()
                            ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
     int64_t weightDtypeSize = dtypeSizeTab.at(descInfo_.weightDtype);
-    if (weightKSize == tilingData_.convApiTiling.get_kBL1() &&
-        weightKSize == tilingData_.convApiTiling.get_kAL1() &&
-        tilingData_.convApiTiling.get_nL0() == singleCoreNSize) {
+    if (weightKSize == tilingData_.get_kBL1() &&
+        weightKSize == tilingData_.get_kAL1() &&
+        tilingData_.get_nL0() == singleCoreNSize) {
         if (weightKSize * singleCoreNSize * weightDtypeSize <= apiInputPlatformInfo.l0BSize) {
             return CONV_WEIGHT_SMALLER_THAN_BL0;
         }
@@ -58,7 +98,7 @@ uint64_t Conv2dBaseTiling::GetFmpTilingVal()
     uint64_t fmpKSize = flagInfo_.enableC04Flag ? ConvAlignB(C04_CIN_SIZE *
                         shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                         ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
-    bool kAL1FullloadFlag = tilingData_.convApiTiling.get_kAL1() == fmpKSize;
+    bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
     if (flagInfo_.mSplitModeFlag) {
         return GetFmpTilingValForMSplit(kAL1FullloadFlag);
     }
@@ -67,10 +107,10 @@ uint64_t Conv2dBaseTiling::GetFmpTilingVal()
  
 uint64_t Conv2dBaseTiling::GetFmpTilingValForMSplit(bool kAL1FullloadFlag)
 {
-    bool mL1FullloadFlag = tilingData_.convApiTiling.get_innerBatch() == 1 ?
-        tilingData_.convApiTiling.get_singleCoreHo() <= tilingData_.convApiTiling.get_hoL1() :
-        tilingData_.convApiTiling.get_innerBatch() == tilingData_.convApiTiling.get_singleCoreBatch();
-    bool mL0FullloadFlag = tilingData_.convApiTiling.get_hoL1() == tilingData_.convApiTiling.get_hoL0();
+    bool mL1FullloadFlag = tilingData_.get_innerBatch() == 1 ?
+        tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1() :
+        tilingData_.get_innerBatch() == tilingData_.get_singleCoreBatch();
+    bool mL0FullloadFlag = tilingData_.get_hoL1() == tilingData_.get_hoL0();
     if (kAL1FullloadFlag && mL1FullloadFlag) {
         return FULLLOAD_AL1;
     } else if (!kAL1FullloadFlag && mL1FullloadFlag && mL0FullloadFlag) {
@@ -81,7 +121,7 @@ uint64_t Conv2dBaseTiling::GetFmpTilingValForMSplit(bool kAL1FullloadFlag)
 
 uint64_t Conv2dBaseTiling::GetL0PingPongVal()
 {
-    return static_cast<uint64_t>(tilingData_.convApiTiling.get_pBufferFlag() & L0A_L0B_PB_FLAG_MASK);
+    return static_cast<uint64_t>(tilingData_.get_pBufferFlag() & L0A_L0B_PB_FLAG_MASK);
 }
 
 uint64_t Conv2dBaseTiling::GetWeightTilingVal()
@@ -96,11 +136,11 @@ uint64_t Conv2dBaseTiling::GetWeightTilingVal()
                            shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                            ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
-    if (tilingData_.convApiTiling.get_kBL1() == weightKSize) {
+    if (tilingData_.get_kBL1() == weightKSize) {
         kBL1FullloadFlag = true;
     }
 
-    if (tilingData_.convApiTiling.get_nBL1() == singleCoreNSize) {
+    if (tilingData_.get_nBL1() == singleCoreNSize) {
         nBL1FullloadFlag = true;
     }
 
@@ -108,7 +148,7 @@ uint64_t Conv2dBaseTiling::GetWeightTilingVal()
         return FULLLOAD_BL1;
     }
 
-    if (!kBL1FullloadFlag && tilingData_.convApiTiling.get_nL0() == singleCoreNSize) {
+    if (!kBL1FullloadFlag && tilingData_.get_nL0() == singleCoreNSize) {
         return ONLY_N_FULLLOAD_BL1_BL0;
     }
     return WEIGHT_OTHER;
@@ -121,19 +161,86 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
     }
     return 0;
 }
+
+uint64_t Conv2dBaseTiling::GetSmallKernelVal()
+{
+    if (IsSmallKernelBlocked()) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+
+    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci, convOpsConstParams_.k0);
+    uint64_t fmpKSize = flagInfo_.enableC04Flag ? ConvAlignB(C04_CIN_SIZE *
+                        shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
+                        ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    uint64_t weightKSize = flagInfo_.enableC04Flag ? ConvAlignB(C04_CIN_SIZE *
+                           shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
+                           ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
+
+    bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
+    bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
+    bool mL1FullloadFlag = tilingData_.get_innerBatch() == 1 ?
+                           tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1() :
+                           tilingData_.get_innerBatch() == tilingData_.get_singleCoreBatch();
+    bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
+
+    bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
+    bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
+    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
+    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload && groupOk)) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+
+    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+        return CONV_SMALL_KERNEL;
+    }
+
+    // NCHW weight: extra dtype + nodeType + convGroup restrictions
+    bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 ||
+                    descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+                    descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
+    if (paramInfo_.nodeType == "Conv2DV2" &&
+        flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk) {
+        return CONV_SMALL_KERNEL;
+    }
+    return CONV_NOT_SMALL_KERNEL;
+}
+
+bool Conv2dBaseTiling::IsSmallKernelBlocked()
+{
+    if (flagInfo_.disContinuousFlag) {
+        return true;
+    }
+    // Not support weight ub, multi-batch, N-L0 mismatch, C04.
+    if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
+        static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) != 1 ||
+        tilingData_.get_nL0() != tilingData_.get_nBL1() ||
+        flagInfo_.enableC04Flag) {
+        return true;
+    }
+
+    // Pad must not exceed kernel size.
+    if (tilingData_.get_padLeft() > tilingData_.get_kernelW() ||
+        tilingData_.get_padRight() > tilingData_.get_kernelW() ||
+        tilingData_.get_padTop() > tilingData_.get_kernelH() ||
+        tilingData_.get_padBottom() > tilingData_.get_kernelH()) {
+        return true;
+    }
+    return false;
+}
  
 uint64_t Conv2dBaseTiling::GetFmpTilingValForHWSplit(bool kAL1FullloadFlag)
 {
-    bool hoL1FullloadFlag = tilingData_.convApiTiling.get_singleCoreHo() <= tilingData_.convApiTiling.get_hoL1();
+    bool hoL1FullloadFlag = tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1();
     bool woL1FullloadFlag = false;
-    if (tilingData_.convApiTiling.get_singleCoreWo() <= tilingData_.convApiTiling.get_woL1() &&
-        !(ConvCeilDiv(tilingData_.convApiTiling.get_singleCoreWo(), tilingData_.convApiTiling.get_woL0()) > 1 &&
-        tilingData_.convApiTiling.get_singleCoreWo() % convOpsConstParams_.m0 > 0 &&
-        tilingData_.convApiTiling.get_hoL0() > 1)) {
+    if (tilingData_.get_singleCoreWo() <= tilingData_.get_woL1() &&
+        !(ConvCeilDiv(tilingData_.get_singleCoreWo(), tilingData_.get_woL0()) > 1 &&
+        tilingData_.get_singleCoreWo() % convOpsConstParams_.m0 > 0 &&
+        tilingData_.get_hoL0() > 1)) {
         woL1FullloadFlag = true;
     }
-    bool hoL0FullloadFlag = tilingData_.convApiTiling.get_hoL1() == tilingData_.convApiTiling.get_hoL0();
-    bool woL0FullloadFlag = tilingData_.convApiTiling.get_woL1() == tilingData_.convApiTiling.get_woL0();
+    bool hoL0FullloadFlag = tilingData_.get_hoL1() == tilingData_.get_hoL0();
+    bool woL0FullloadFlag = tilingData_.get_woL1() == tilingData_.get_woL0();
     if (kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag) {
         return FULLLOAD_AL1;
     } else if (!kAL1FullloadFlag && hoL1FullloadFlag && hoL0FullloadFlag && woL1FullloadFlag && woL0FullloadFlag) {
@@ -144,7 +251,7 @@ uint64_t Conv2dBaseTiling::GetFmpTilingValForHWSplit(bool kAL1FullloadFlag)
 
 uint64_t Conv2dBaseTiling::GetL1PingPongVal()
 {
-    uint64_t l1PingPong = static_cast<uint64_t>(tilingData_.convApiTiling.get_pBufferFlag() &
+    uint64_t l1PingPong = static_cast<uint64_t>(tilingData_.get_pBufferFlag() &
         L1A_L1B_PB_FLAG_MASK) >> L1_PB_OFFSET;
     // in group conv: only care about bl1 pingpong
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
@@ -160,7 +267,7 @@ uint64_t Conv2dBaseTiling::GetL1PingPongVal()
 uint64_t Conv2dBaseTiling::GetWeightUbTrans()
 {
     // bUbKStep is always 0 except weight ub trans mode.
-    if (tilingData_.convApiTiling.get_bUbNStep() > 0 && tilingData_.convApiTiling.get_bUbKStep() > 0) {
+    if (tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) {
         return WEIGHT_UB_TRANS_OPEN;
     }
 
@@ -169,7 +276,7 @@ uint64_t Conv2dBaseTiling::GetWeightUbTrans()
 
 uint64_t Conv2dBaseTiling::GetEnableInnerBatch()
 {
-    if (tilingData_.convApiTiling.get_innerBatch() > 1) {
+    if (tilingData_.get_innerBatch() > 1) {
         return shapeInfo_.kh == 1 && shapeInfo_.kw == 1 && attrInfo_.padTop == 0 && attrInfo_.padBottom == 0 &&
             attrInfo_.padLeft == 0 && attrInfo_.padRight == 0 && attrInfo_.strideH == 1 && attrInfo_.strideW == 1 &&
             attrInfo_.dilationH == 1 && attrInfo_.dilationW == 1 ?
@@ -181,7 +288,7 @@ uint64_t Conv2dBaseTiling::GetEnableInnerBatch()
 uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 {
     // bUbKStep is always 0 except weight ub trans mode.
-    if (tilingData_.convApiTiling.get_khUb() > 0 && tilingData_.convApiTiling.get_kwUb() > 0) {
+    if (tilingData_.get_khUb() > 0 && tilingData_.get_kwUb() > 0) {
         return FMAP_DMA_MODE;
     }
 
@@ -190,7 +297,8 @@ uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 
 void Conv2dBaseTiling::ReSetTilingKeyPara()
 {
-    if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV) {
+    if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
+        tilingKeyPara_.groupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
         return;
     }
     bool weightTilingResetFlag = tilingKeyPara_.weightTiling == 1 &&
@@ -205,10 +313,10 @@ void Conv2dBaseTiling::ReSetTilingKeyPara()
         tilingKeyPara_.fmpTiling = FMP_OTHER;
     }
     bool sceneFlag = flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV &&
-        tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE && tilingData_.convApiTiling.get_innerBatch() == 1 &&
-        tilingData_.convApiTiling.get_hoL1() == tilingData_.convApiTiling.get_hoL0();
+        tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE && tilingData_.get_innerBatch() == 1 &&
+        tilingData_.get_hoL1() == tilingData_.get_hoL0();
     if (!flagInfo_.mSplitModeFlag) {
-        sceneFlag = sceneFlag && tilingData_.convApiTiling.get_woL1() == tilingData_.convApiTiling.get_woL0();
+        sceneFlag = sceneFlag && tilingData_.get_woL1() == tilingData_.get_woL0();
     }
     bool otherFlag = tilingKeyPara_.iterOrder == 0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN;
     if (sceneFlag && otherFlag) {
@@ -233,23 +341,24 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
 
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
+    tilingKeyPara_.groupType = GetGroupTypeVal();
     tilingKeyPara_.fmpTiling = GetFmpTilingVal();
     tilingKeyPara_.weightTiling = GetWeightTilingVal();
     tilingKeyPara_.l1PingPong = GetL1PingPongVal();
     tilingKeyPara_.l0PingPong = GetL0PingPongVal();
     tilingKeyPara_.outputOrder = GetOutputOrderVal();
-    tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.convApiTiling.get_iterateMNOrder());
-    tilingKeyPara_.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
+    tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.get_iterateMNOrder());
     tilingKeyPara_.enableSmallChannel = static_cast<uint64_t>(flagInfo_.enableC04Flag);
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch =  GetEnableInnerBatch();
     tilingKeyPara_.disContinuous = static_cast<uint64_t>(flagInfo_.disContinuousFlag);
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
-        tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.convApiTiling.get_singleCoreBatch() == 1);
+        tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
     }
+    tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKey_ = GET_TPL_TILING_KEY(tilingKeyPara_.fmpTiling,
@@ -266,7 +375,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         tilingKeyPara_.disContinuous,
                                         tilingKeyPara_.batchOne,
                                         tilingKeyPara_.noPad,
-                                        tilingKeyPara_.smallWeight);
+                                        tilingKeyPara_.smallWeight,
+                                        tilingKeyPara_.smallKernel);
     } else {
         tilingKey_ = GET_TPL_TILING_KEY(tilingKeyPara_.fmpTiling,
                                         tilingKeyPara_.weightTiling,
@@ -279,13 +389,35 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         tilingKeyPara_.weightUbTrans,
                                         tilingKeyPara_.fmapCppyMode,
                                         tilingKeyPara_.innerBatch,
-                                        tilingKeyPara_.disContinuous);
+                                        tilingKeyPara_.disContinuous,
+                                        0,
+                                        0,
+                                        0,
+                                        tilingKeyPara_.smallKernel);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d",
             paramInfo_.nodeType.c_str(), flagInfo_.enableC04Flag);
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: tiling key: %lu.",
-            paramInfo_.nodeType.c_str(), tilingKey_);
+    std::stringstream ss;
+    ss << paramInfo_.nodeType << " AscendC: tiling key: " << tilingKey_
+       << ". fmpTiling[" << tilingKeyPara_.fmpTiling
+       << "], weightTiling[" << tilingKeyPara_.weightTiling
+       << "], l1PingPong[" << tilingKeyPara_.l1PingPong
+       << "], l0PingPong[" << tilingKeyPara_.l0PingPong
+       << "], outputOrder[" << tilingKeyPara_.outputOrder
+       << "], iterOrder[" << tilingKeyPara_.iterOrder
+       << "], groupType[" << tilingKeyPara_.groupType
+       << "], enableSmallChannel[" << tilingKeyPara_.enableSmallChannel
+       << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans
+       << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode
+       << "], innerBatch[" << tilingKeyPara_.innerBatch
+       << "], disContinuous[" << tilingKeyPara_.disContinuous
+       << "], batchOne[" << tilingKeyPara_.batchOne
+       << "], noPad[" << tilingKeyPara_.noPad
+       << "], smallWeight[" << tilingKeyPara_.smallWeight
+       << "], smallKernel[" << tilingKeyPara_.smallKernel
+       << "].";
+    OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
     return ge::GRAPH_SUCCESS;
 }
 }

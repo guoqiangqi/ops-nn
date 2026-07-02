@@ -80,7 +80,11 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
 
     OP_TILING_CHECK(
         matmulInfoPtr_->antiQuantScaleDtype == ge::DT_UINT64,
-        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "david do not support antiQuantScaleDtype is uint64."), return false);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            opName_, "antiQuantScaleDtype",
+            ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString(),
+            "The dtype of antiQuantScaleDtype can not be UINT64 in reg_base template"),
+        return false);
     return true;
 }
 
@@ -88,7 +92,7 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::DoOpTiling()
 {
     OP_TILING_CHECK(
         InstantiateTilingData() == ge::GRAPH_FAILED,
-        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
+        OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
 
     tilingData_->kSize = matmulInfoPtr_->kSize;
     tilingData_->nSize = matmulInfoPtr_->nSize;
@@ -114,7 +118,7 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::DoOpTiling()
     }
     OP_CHECK_IF(
         !tilingSolver_.GetBasicBlockTiling(),
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             opName_, "Unable to get matmul tiling for mnk[%lu, %lu, %lu]", matmulInfoPtr_->mSize, matmulInfoPtr_->nSize,
             matmulInfoPtr_->kSize),
         return ge::GRAPH_FAILED);
@@ -166,7 +170,7 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::PostTiling()
 
     OP_TILING_CHECK(
         tilingDataSize_ % sizeof(uint64_t) != 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
+        OP_LOGE(opName_, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
         return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     context_->SetBlockDim(tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN);
@@ -254,12 +258,10 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::InstantiateTilingData()
         tilingData_ = std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams>(
             new (std::nothrow) wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams());
     }
-    OP_TILING_CHECK(
-        tilingData_ == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(opName_, "failed to instantiate tilingData"),
-        return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     OP_TILING_CHECK(
         context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             opName_, "tiling data capacity %zu < actual tiling data size %zu",
             context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
         return ge::GRAPH_FAILED);
@@ -345,10 +347,15 @@ void WeightQuantBatchMatmulV2RegBase::SetAdditionalParam()
 
 void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
 {
-    if (debugLevel && CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
+    if (debugLevel) {
+        OPS_LOG_D(opName_, "%ld", DumpCVTilingDataToLog(debugLevel));
+    } else {
+        OPS_LOG_E(opName_, "%ld", DumpCVTilingDataToLog(debugLevel));
     }
+}
 
+int64_t WeightQuantBatchMatmulV2RegBase::DumpCVTilingDataToLog(bool debugLevel) const
+{
     std::stringstream ss;
     ss << " kSize: " << tilingData_->kSize << " groupSize: " << tilingData_->groupSize
        << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
@@ -357,12 +364,12 @@ void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
        << " vecCoreParallel: " << static_cast<uint32_t>(tilingData_->vecCoreParallel)
        << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
-    // OP_LOG_FULL
     if (debugLevel) {
         OPS_LOG_D(opName_, "tiling data: %s", ss.str().c_str());
     } else {
         OPS_LOG_E(opName_, "tiling data: %s", ss.str().c_str());
     }
+    return 0;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(

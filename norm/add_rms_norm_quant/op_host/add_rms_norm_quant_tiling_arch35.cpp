@@ -36,6 +36,7 @@ constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
 constexpr uint32_t CONST_TWO = 2;
+constexpr float DEFAULT_EPSILON = 1e-5;
 const gert::Shape g_vec_1_shape = {1};
 /**
  * Ensure that the returned shape is non-scalar.
@@ -55,8 +56,8 @@ inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
 ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(
     ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName)
 {
-    for (const auto& supportedDtype : supportDtypeList) {
-        if (supportedDtype == srcDtype) {
+    for (const auto& quantSupportedDtype : supportDtypeList) {
+        if (quantSupportedDtype == srcDtype) {
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -109,6 +110,17 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
         tilingParams.hasBeta = true;
     }
     tilingParams.hasY2 = tilingParams.hasScales2 || tilingParams.hasZeroPoints2;
+
+    // V2: Check for resOut output via output_res attr (set by l0op from rmsNormOut != nullptr)
+    // V1 has 3 outputs (y1=0, y2=1, x=2), V2 has 4 outputs (+ resOut=3)
+    auto resOutAttrs = context_->GetAttrs();
+    if (resOutAttrs != nullptr) {
+        const bool* outputResPtr = resOutAttrs->GetBool(OUTPUT_RES_ATTR_INDEX);
+        tilingParams.hasResOut = (outputResPtr != nullptr) && *outputResPtr;
+    } else {
+        tilingParams.hasResOut = false;
+    }
+    OP_LOGD(nodeName.c_str(), "CheckOptionalInput: hasResOut=%u", tilingParams.hasResOut);
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
@@ -434,10 +446,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
     uint64_t numM = 1;
-    uint64_t numN = 1;
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         numM *= x1Shape.GetDim(i);
     }
+    uint64_t numN = 1;
     for (size_t i = 0; i < gammaDimNum; i++) {
         numN *= gammaShape.GetDim(i);
     }
@@ -468,9 +480,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
-    tilingParams.epsilon = *epsilon;
+    tilingParams.epsilon = (epsilon == nullptr) ? DEFAULT_EPSILON : *epsilon;
     if (0 == numN) {
-        OP_LOGE(nodeName.c_str(), "Can not div zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(), "gamma", "0",
+                                                  "The shape size of gamma should be greater than 0.");
         return ge::GRAPH_FAILED;
     }
     tilingParams.avgFactor = 1.0f / static_cast<float>(numN);
@@ -554,8 +567,14 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     if (tilingParams.hasY2) {
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
     }
+    if (tilingParams.hasResOut) {
+        totalSize += 1 * baseNReduceAlign * tilingParams.xDtypeSize; // resOut (same dtype as x)
+    }
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += 1 * baseMB32Align * sizeof(float); // rstd
+        if (tilingParams.hasResOut) {
+            totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel + hasResOut only)
+        }
     } else {
         totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstd
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
@@ -585,9 +604,11 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
         zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -    // zeropoints
         ALIGN_SPACE;                                                           // align space
 
+    int64_t resOutNum = tilingParams.hasResOut ? CONST_ONE : CONST_ZERO;
     int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
                          baseNDtypeAlign * sizeof(float) +                                     // xoutTmp
                          DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
+                         DOUBLE_BUFFER * resOutNum * baseNDtypeAlign * tilingParams.xDtypeSize + // resOut
                          sizeof(float) +                                                       // rstd
                          firstVcaddLength * sizeof(float);                                     // binaryAddTmp
 
@@ -643,18 +664,23 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerSize = tilingParams.xReduceAlignNum;
-        while (CalUBTotalSize(1, tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+        while (tmpPowerSize * MULTI_FACTOR_2 <= tilingParams.numN &&
+               CalUBTotalSize(1, tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerSize *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerSize;
+        tilingParams.baseM = 1;
+        tilingParams.baseN = tilingParams.powerSplit;
         uint64_t tmpLoop = 1;
         while (tmpLoop * MULTI_FACTOR_2 * tilingParams.powerSplit <= tilingParams.numN) {
             tmpLoop *= MULTI_FACTOR_2;
         }
         tilingParams.powerLoop = tmpLoop;
-        tilingParams.baseM = 1;
-        tilingParams.baseN = tilingParams.powerSplit;
         tilingParams.tilingType = TILING_TYPE_SPILT;
+        OP_LOGI(nodeName.c_str(), "[V2-FIX-SPLIT] numN=%lu, powerSplit=%lu, powerLoop=%lu, powerMain=%lu, powerTail=%ld",
+                tilingParams.numN, tilingParams.powerSplit, tilingParams.powerLoop,
+                tilingParams.powerSplit * tilingParams.powerLoop,
+                (int64_t)tilingParams.numN - (int64_t)(tilingParams.powerSplit * tilingParams.powerLoop));
         return ge::GRAPH_SUCCESS;
     }
 
@@ -667,8 +693,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::DoOpTiling()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling DoOpTiling.");
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
     }
 
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
@@ -706,11 +732,12 @@ void AddRmsNormQuantRegbaseTiling::SetTilingData()
     tilingData.set_baseNReduceAlign(tilingParams.baseNReduceAlign);
     tilingData.set_powerSplit(tilingParams.powerSplit);
     tilingData.set_powerLoop(tilingParams.powerLoop);
-    tilingData.set_mPerCore(tilingParams.mPerCore);
-    tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_mPerCore(tilingParams.mPerCore);
+    tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_divMode(tilingParams.divMode ? 1 : 0);
+    tilingData.set_hasResOut(tilingParams.hasResOut ? 1 : 0);
 }
 
 void AddRmsNormQuantRegbaseTiling::PrintTilingData()
@@ -720,11 +747,12 @@ void AddRmsNormQuantRegbaseTiling::PrintTilingData()
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
         "mPerCore: %lu, mLastCore: %lu, "
-        "epsilon: %f, avgFactor: %f, divMode: %u.",
+        "epsilon: %f, avgFactor: %f, divMode: %u, hasResOut: %u.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
         tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
-        tilingData.get_avgFactor(), tilingData.get_divMode());
+        tilingData.get_avgFactor(), tilingData.get_divMode(), tilingData.get_hasResOut());
+    OP_LOGI(nodeName.c_str(), "PrintTilingData: hasResOut=%u", tilingData.get_hasResOut());
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling()
@@ -755,7 +783,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TILING_OFFSET_REGBASE;
+    uint64_t tilingKey = tilingParams.hasResOut ? TILING_OFFSET_HAS_RESOUT : TILING_OFFSET_REGBASE;
     tilingKey += tilingParams.tilingType;
     tilingKey +=
         TILING_OFFSET_HAS_QUANT * ((tilingParams.hasZeroPoints1 << ZERO_POINTS1_BIN_OFFSET) |
@@ -763,7 +791,8 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
     }
-    OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
+    OP_LOGD(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
+            tilingParams.hasResOut, tilingParams.hasBeta, tilingParams.tilingType, tilingKey);
     return tilingKey;
 }
 

@@ -60,6 +60,7 @@ const std::array<const char*, 3> kSourceOpTypes = {"MaxPoolWithArgmax", "MaxPool
 const int64_t kInputIdx = 0L;
 const int64_t kPoolIdx = 1L;
 const size_t kAttrVecSize = 4U;
+const int64_t TWO = 2;
 
 inline static bool IsRegbaseArch()
 {
@@ -69,7 +70,7 @@ inline static bool IsRegbaseArch()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platInfo, optInfo) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
     const std::string shortSoc = platInfo.str_info.short_soc_version;
-    bool isRegbaseArch = (shortSoc == "Ascend950" || shortSoc == "MC62CM12A");
+    bool isRegbaseArch = (shortSoc == "Ascend950" || shortSoc == "MC62");
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", shortSoc.c_str(), isRegbaseArch);
     return isRegbaseArch;
 }
@@ -101,7 +102,7 @@ bool CalcSamePadding(
     }
     const int64_t outputSize = (inputSize + stride - 1) / stride;
     const int64_t totalPad = std::max(static_cast<int64_t>(0), (outputSize - 1) * stride + ksize - inputSize);
-    padBegin = totalPad / 2;
+    padBegin = totalPad / TWO;
     padEnd = totalPad - padBegin;
     return true;
 }

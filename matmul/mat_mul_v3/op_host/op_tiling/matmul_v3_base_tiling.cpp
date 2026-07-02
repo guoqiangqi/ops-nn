@@ -393,12 +393,16 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     // get transpose
     if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
         // GemmV3 OP_ATTR: alpha, beta, transposeX1, transposeX2, ...
-        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2);
-        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3);
+        constexpr int kAttrTransposeX1 = 2;
+        constexpr int kAttrTransposeX2 = 3;
+        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(kAttrTransposeX1);
+        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(kAttrTransposeX2);
     } else {
         // Other OP_ATTR: transposeX1, transposeX2, ...
-        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(0);
-        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(1);
+        constexpr int kAttrTransposeX1 = 0;
+        constexpr int kAttrTransposeX2 = 1;
+        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(kAttrTransposeX1);
+        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(kAttrTransposeX2);
     }
     
     // get (m, k, n)
@@ -581,18 +585,18 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
 }
 
 ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
-{ 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
-        if (tilingSelect_ == TilingCalcSelect::ALL) { 
-            tilingSelect_ = TilingCalcSelect::BASE; 
-        } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
-            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet."); 
-            return ge::GRAPH_FAILED; 
-        } 
-    } 
-
-    return ge::GRAPH_SUCCESS; 
-} 
+{
+    bool isNZNZ = args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ;
+    if (isNZNZ && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) {
+        if (tilingSelect_ == TilingCalcSelect::ALL) {
+            tilingSelect_ = TilingCalcSelect::BASE;
+        } else if (tilingSelect_ != TilingCalcSelect::BASE) {
+            OP_LOGE(args_.opName, "weightNz doesn't support this tiling select yet.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 void MatmulV3BaseTiling::CalL1Tiling()
 {
@@ -630,6 +634,22 @@ void MatmulV3BaseTiling::CalL1Tiling()
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.singleCoreN = runInfo_.baseN;
     return;
+}
+bool MatmulV3BaseTiling::CheckNzNzNdSupport() {
+    bool isDAV2201 = (compileInfo_.npuArch == NpuArch::DAV_2201);
+    if (isDAV2201 &&
+        (args_.aFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) &&
+        (args_.outFormat == ge::FORMAT_ND) &&
+        (args_.nValue % BASIC_ALIGN_256 != 0)) {
+        return true;
+    }
+    return false;
+}
+void MatmulV3BaseTiling::DoNzNzNdVectorTiling() {
+    if (CheckNzNzNdSupport()) {
+        tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
+    }
 }
 
 void MatmulV3BaseTiling::DoBasicTiling()
@@ -673,6 +693,7 @@ void MatmulV3BaseTiling::DoBasicTiling()
     DoSelectTiling();
     // add nd2nz tiling here
     DoNd2NzVectorTiling();
+    DoNzNzNdVectorTiling();
     if (args_.hasBias) {
       runInfo_.baseN = std::min(256UL, runInfo_.baseN);  // 有bias时 baseN 小于256
       if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
@@ -1428,6 +1449,10 @@ void MatmulV3BaseTiling::CalcTailBasicBlock()
 {
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
+    if (compileInfo_.aicNum == 0) {
+        OP_LOGE(args_.opName, "aicNum is zero.");
+        return;
+    }
     uint64_t tailCnt = mCnt * nCnt % compileInfo_.aicNum;
     tailCnt = mCnt * nCnt <= compileInfo_.aicNum ? 0 : tailCnt;
     runInfo_.l2Info.mTile = 1;
@@ -2336,6 +2361,10 @@ void MatmulV3BaseTiling::IsGmToL1ByShape()
         bMatrix = args_.isBTrans ? args_.nValue : args_.kValue;
     }
     if (!args_.hasBias && aMatrix <= SHAPE_LIMIT && bMatrix <= SHAPE_LIMIT) {
+        if (disableMixNd2nz && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+            OP_LOGD(args_.opName, "The shape is not capable for SINGLE_CORE_SPLIT_K_GM_TO_L1");
+            return;
+        }
         tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(0);
         if (runInfo_.stepM == STEP_NUM_3 && args_.hasBias){
             tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(L1_BIAS_SIZE);
@@ -2752,44 +2781,59 @@ void MatmulV3BaseTiling::DoTilingKey()
 
 uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t alignedM, uint64_t alignedN)
 {
-    uint64_t singleSize = tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE ?
-                              (static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN) *
-                               static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) :
-                              (alignedM * alignedN);
+    const auto &tiling = tilingData_.matmulTiling;
+    uint64_t singleSize = static_cast<uint64_t>(tiling.singleCoreN) * static_cast<uint64_t>(tiling.singleCoreM);
+    if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
+        const bool orderFlag = !static_cast<bool>(tiling.iterateOrder);
+        const bool isL2cacheSplit = orderFlag ? (tiling.M != tiling.singleCoreM) : (tiling.N != tiling.singleCoreN);
+        uint64_t alignedSingleCoreN = ops::CeilAlign(static_cast<uint64_t>(tiling.singleCoreN), BASIC_ALIGN_16);
+        uint64_t alignedOutN = ops::CeilAlign(static_cast<uint64_t>(tiling.N), BASIC_ALIGN_16);
+        if (isL2cacheSplit) {
+            singleSize = static_cast<uint64_t>(tiling.singleCoreM) * alignedSingleCoreN;
+        } else if (orderFlag) {
+            singleSize = static_cast<uint64_t>(tiling.M) * alignedSingleCoreN;
+        } else {
+            singleSize = static_cast<uint64_t>(tiling.singleCoreM) * alignedOutN;
+        }
+    }
 
-    return static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
+    return static_cast<uint64_t>(tiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
            RPC_WORKSIZE * MB_SIZE;
 }
 
-ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
+void MatmulV3BaseTiling::GetVecNz2ndUnAlignedOutWorkspaceSize()
 {
-    uint64_t align256Byte = 256 / aDtypeSize_;  // 256B 对齐shape
-    uint64_t alignedM = ops::CeilAlign(tilingData_.matmulTiling.M, 16);
-    uint64_t alignedN = ops::CeilAlign(tilingData_.matmulTiling.N, 16);
-
-    alignedM = std::max(alignedM, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM));
-    alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
-
-    workspaceSize_ = RPC_WORKSIZE * MB_SIZE; // 20MB reserve > 16MB for rpc
-    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K || tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
-        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1) {
-        workspaceSize_ = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32 +
-            RPC_WORKSIZE * MB_SIZE; // 20 means 20MB
-    }
-     OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
-    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
-        workspaceSize_ = GetDeterministicSplitKWorkspaceSize(alignedM, alignedN);
-    }
-    if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE_ENABLE_ALIGNOUT) {
-        workspaceSize_ += ops::CeilAlign(args_.nValue, CACHELINE / cDtypeSize_) * tilingData_.matmulTiling.baseM *
-           tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
-    }
-    if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
+    if(CheckNzNzNdSupport())
+    {
+        workspaceSize_ += tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.baseM *
+            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+    }else{
         workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
-           tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
+}
+
+void MatmulV3BaseTiling::CalcSplitCoreWorkspace(uint64_t rpcSize, uint64_t align256Byte, uint64_t alignedM,
+                                                 uint64_t alignedN, uint64_t &singleCoreSplitKSize,
+                                                 uint64_t &deterministicSplitKSize)
+{
+    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K ||
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1) {
+        singleCoreSplitKSize = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32;
+        workspaceSize_ = singleCoreSplitKSize + rpcSize;
+    }
+    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
+        deterministicSplitKSize = GetDeterministicSplitKWorkspaceSize(alignedM, alignedN);
+        workspaceSize_ = deterministicSplitKSize;
+        singleCoreSplitKSize = 0;
+    }
+}
+
+void MatmulV3BaseTiling::CalcNd2nzWorkspace(uint64_t &nd2nzASize, uint64_t &nd2nzBSize)
+{
     if (!compileInfo_.supportL0c2out) {
-        return ge::GRAPH_SUCCESS;
+        return;
     }
     uint64_t c0Size = BLOCK_BYTE_SIZE / aDtypeSize_;
     uint64_t kALignForC0 = ops::CeilAlign(args_.kValue, c0Size);
@@ -2797,18 +2841,59 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     // 非对齐场景需要预留一些workspace
     if (args_.nd2nzA) {
         if (args_.isATrans) {
-            workspaceSize_ += ops::CeilAlign(args_.mValue, c0Size) * kALignForN * aDtypeSize_;
+            nd2nzASize = ops::CeilAlign(args_.mValue, c0Size) * kALignForN * aDtypeSize_;
         } else {
-            workspaceSize_ += ops::CeilAlign(args_.mValue, N_ALIGNED) * kALignForC0 * aDtypeSize_;
+            nd2nzASize = ops::CeilAlign(args_.mValue, N_ALIGNED) * kALignForC0 * aDtypeSize_;
         }
+        workspaceSize_ += nd2nzASize;
     }
     if (args_.nd2nzB) {
         if (args_.isBTrans) {
-            workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * kALignForC0 * bDtypeSize_;
+            nd2nzBSize = ops::CeilAlign(args_.nValue, N_ALIGNED) * kALignForC0 * bDtypeSize_;
         } else {
-            workspaceSize_ += ops::CeilAlign(args_.nValue, c0Size) * kALignForN * bDtypeSize_;
+            nd2nzBSize = ops::CeilAlign(args_.nValue, c0Size) * kALignForN * bDtypeSize_;
         }
+        workspaceSize_ += nd2nzBSize;
     }
+}
+
+ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
+{
+    uint64_t align256Byte = 256 / aDtypeSize_;  // 256B 对齐shape
+    uint64_t alignedM = ops::CeilAlign(tilingData_.matmulTiling.M, 16);
+    uint64_t alignedN = ops::CeilAlign(tilingData_.matmulTiling.N, 16);
+    alignedM = std::max(alignedM, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM));
+    alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
+
+    const uint64_t rpcSize = RPC_WORKSIZE * MB_SIZE;
+    uint64_t singleCoreSplitKSize = 0;
+    uint64_t deterministicSplitKSize = 0;
+    uint64_t alignOutSize = 0;
+    uint64_t vecNz2NdSize = 0;
+    uint64_t nd2nzASize = 0;
+    uint64_t nd2nzBSize = 0;
+
+    workspaceSize_ = rpcSize;
+    CalcSplitCoreWorkspace(rpcSize, align256Byte, alignedM, alignedN, singleCoreSplitKSize, deterministicSplitKSize);
+    if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE_ENABLE_ALIGNOUT) {
+        alignOutSize = ops::CeilAlign(args_.nValue, CACHELINE / cDtypeSize_) * tilingData_.matmulTiling.baseM *
+            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        workspaceSize_ += alignOutSize;
+    }
+    if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
+        const uint64_t workspaceBeforeVecNz2Nd = workspaceSize_;
+        GetVecNz2ndUnAlignedOutWorkspaceSize();
+        vecNz2NdSize = workspaceSize_ - workspaceBeforeVecNz2Nd;
+    }
+    CalcNd2nzWorkspace(nd2nzASize, nd2nzBSize);
+    OP_LOGI(args_.opName,
+        "[workspace] rpc=%lu singleCoreSplitK=%lu deterministicSplitK=%lu alignOut=%lu vecNz2Nd=%lu "
+        "nd2nzABytes=%lu nd2nzBBytes=%lu supportL0c2out=%d splitCore=%d fixOpti=%d needNd2nzA=%d needNd2nzB=%d",
+        rpcSize, singleCoreSplitKSize, deterministicSplitKSize, alignOutSize, vecNz2NdSize, nd2nzASize, nd2nzBSize,
+        static_cast<int>(compileInfo_.supportL0c2out),
+        static_cast<int>(tilingEnable_.tilingEnableSplitCore),
+        static_cast<int>(tilingEnable_.tilingEnableFixOpti), static_cast<int>(args_.nd2nzA),
+        static_cast<int>(args_.nd2nzB));
     OP_LOGI(args_.opName, "final workspace size is %lu", workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }

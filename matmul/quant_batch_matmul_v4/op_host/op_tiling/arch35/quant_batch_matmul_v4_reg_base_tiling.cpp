@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -42,47 +42,64 @@ bool QuantBatchMatmulV4RegBase::IsCapable()
 bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
 {
     OP_CHECK_IF(inputParams_.transA,
-             VECTOR_INNER_ERR_REPORT_TILIING(
-                 inputParams_.opName, "Invalid params, only support transpose_x1 false. Actual transpose_x: %s.",
-                 inputParams_.transA ? "true" : "false"),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", (inputParams_.transA ? "true" : "false"), "The value of transposeX1 must be false"),
              return false);
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, only support x2 transpose FORMAT_ND."),
-             return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "false",
+            "When the format of x2 is ND, transposeX2 must be true"),
+        return false);
     OP_CHECK_IF(inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                            "Invalid params, only support x2 not transpose FORMAT_FRACTAL_NZ."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "true",
+            "When the quantization mode is pergroup and the format of x2 is FRACTAL_NZ, transposeX2 must be false"),
+        return false);
+
+    if (inputParams_.antiQuantType == QuantType::MX) {
+        OP_CHECK_IF(
+            inputParams_.groupSize != MX_GROUP_SIZE,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                "groupSize must be 32 when the quantization mode is MX"),
             return false);
-    OP_CHECK_IF(
-        inputParams_.groupSize <= 0 || inputParams_.kSize < inputParams_.groupSize,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName,
-            "Invalid params, groupSize must be greater than 0 and less than kSize, kSize: %lu, groupSize: %lu.",
-            inputParams_.kSize, inputParams_.groupSize), return false);
+    } else {
+        OP_CHECK_IF(
+            inputParams_.groupSize <= 0 || inputParams_.kSize < inputParams_.groupSize,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                "groupSize must be greater than 0 and less than kSize(" + std::to_string(inputParams_.kSize) + ")"),
+            return false);
+    }
+
     OP_CHECK_IF(inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, groupSize must be 32 aligned, groupSize: %lu.",
-                                             inputParams_.groupSize), return false);
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "groupSize must be aligned to 32"),
+             return false);
     // A8W4 Nz场景要求n为32B对齐
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                            "Invalid params, nSize only support aligned to 64 when weight format is NZ, but nSize is %lu.",
-                                            inputParams_.nSize), return false);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
+                "nSize must be aligned to 8 when the format of x2 is FRACTAL_NZ"),
+            return false);
     return true;
 }
 
 bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
-    OP_CHECK_IF(
-        inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "Invalid params, kSize must be aligned to 32 and greater than 32, but got %lu.",
-            inputParams_.kSize),
-        return false);
+    if (inputParams_.antiQuantType == QuantType::MX) {
+        OP_CHECK_IF(
+            inputParams_.kSize % K_ALIGN_SIZE_MX > 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
+                "kSize must be aligned to 8 when the quantization mode is MX"),
+            return false);
+    } else {
+        OP_CHECK_IF(
+            inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
+                "kSize must be aligned to 32 and greater than 32"),
+            return false);
+    }
 
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Invalid params, output only support DT_BF16 or DT_FLOAT16."),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), "The dtype of y must be BF16 or FLOAT16"),
              return false);
 
     bool a8w4Flag = (inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
@@ -91,13 +108,18 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
     if (a8w4Flag) {
         return CheckA8W4Params();
     } else {
-        OP_LOGE(inputParams_.opName,
-                "Only support x1 Dtype: %s, x2 Dtype: %s, y Dtype: %s, groupSize: "
-                "%lu, transposeX1: %s, transposeX2: %s",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), inputParams_.groupSize,
-                inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"); return false;
+        std::string incorrectVals = std::string("x1:") +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2:" +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) + ", y:" +
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype) + ", groupSize:" +
+            std::to_string(inputParams_.groupSize) + ", transA:" +
+            (inputParams_.transA ? "true" : "false") + ", transB:" +
+            (inputParams_.transB ? "true" : "false");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "x1, x2, y, groupSize, transposeX1, transposeX2",
+            incorrectVals.c_str(),
+            "The dtype of x1 must be HIFLOAT8, FLOAT8_E5M2, or FLOAT8_E4M3FN, the dtype of x2 must be FLOAT4_E2M1 or FLOAT, and the dtype of y must be BF16 or FLOAT16");
+        return false;
     }
     return true;
 }
@@ -105,13 +127,15 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
 bool QuantBatchMatmulV4RegBase::CheckCoreNum() const
 {
     if (aivNum_ == 0 || aicNum_ == 0) {
-        OP_LOGE(
-            inputParams_.opName, "aicNum and aivNum must be greater than 0, actual aicNum: %u, aivNum: %u.", aicNum_,
-            aivNum_);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "aicNum, aivNum", std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
+            "aicNum and aivNum must be greater than 0");
         return false;
     }
     if (aivNum_ != CORE_RATIO * aicNum_) {
-        OP_LOGE(inputParams_.opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum_, aivNum_);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "aicNum, aivNum", std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
+            "aicNum:aivNum must be 1:2");
         return false;
     }
     return true;
@@ -120,10 +144,9 @@ bool QuantBatchMatmulV4RegBase::CheckCoreNum() const
 ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+                    OP_LOGE(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CustomCheck(), VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Custom check failed."),
-             return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CustomCheck(), OP_LOGE(inputParams_.opName, "Custom check failed."), return ge::GRAPH_FAILED);
 
     if (!CheckCoreNum()) {
         OP_LOGE(inputParams_.opName, "Check CoreNum fail.");
@@ -158,7 +181,7 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     tilingSolver_.SetDtypeBits(GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype),
                                GetDtypeBits(inputParams_.biasDtype), B64_BITS);
     OP_CHECK_IF(!tilingSolver_.GetBasicBlockTiling(),
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unable to get matmul tiling for mnk[%lu, %lu, %lu]",
+             OP_LOGE(inputParams_.opName, "Unable to get matmul tiling for mnk[%lu, %lu, %lu]",
                                              inputParams_.mSize, inputParams_.nSize, inputParams_.kSize),
              return ge::GRAPH_FAILED);
     SetMatmulTiling();
@@ -187,10 +210,10 @@ ge::graphStatus QuantBatchMatmulV4RegBase::PostTiling()
 {
     OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingDataSize_);
 
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "tiling data size[%zu] not aligned to 8",
-                                                    tilingDataSize_),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0,
+        OP_LOGE(inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
+        return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     context_->SetBlockDim(tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN);
 
@@ -384,10 +407,15 @@ void QuantBatchMatmulV4RegBase::GetBubTilingA8W4BySize(int64_t &nBubSize, int64_
 
 void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
 {
-    if (debugLevel && CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
+    if (debugLevel) {
+        OPS_LOG_D(inputParams_.opName, "%ld", DumpCVTilingDataToLog(debugLevel));
+    } else {
+        OPS_LOG_E(inputParams_.opName, "%ld", DumpCVTilingDataToLog(debugLevel));
     }
+}
 
+int64_t QuantBatchMatmulV4RegBase::DumpCVTilingDataToLog(const bool debugLevel) const
+{
     std::stringstream ss;
     ss << "kAlign: " << tilingData_->kAlign << " kSize: " << tilingData_->kSize
        << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
@@ -399,9 +427,10 @@ void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
-    }else {
+    } else {
         OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     }
     PrintMatMulTiling();
+    return 0;
 }
 }  // namespace optiling

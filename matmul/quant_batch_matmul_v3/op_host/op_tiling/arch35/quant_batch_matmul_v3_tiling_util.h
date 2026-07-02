@@ -14,8 +14,10 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "tiling/platform/platform_ascendc.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -52,6 +54,75 @@ enum class BiasMode : uint32_t {
     CUBE_BIAS_FP16_TEMPLATE = 2
 };
 
+enum class QMMApiLevel : uint32_t {
+    HIGH_LEVEL = 0,
+    BASIC_LEVEL = 1,
+    BLAZE_LEVEL = 2
+};
+
+inline bool IsTensorapiCapable()
+{
+    char pkgName[] = "asc-devkit";
+    int32_t versionNum = 0;
+    // asc-devkit 9.1.0版本引入tensor api
+    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
+    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+}
+
+inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ?
+        ge::DT_INT8 : inputParams.aDtype;
+    bool isCubePerTensor =
+        inputParams.isPerTensor &&
+        ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 || aDtype == ge::DT_HIFLOAT8) &&
+          (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64)));
+    bool isCubePerChannel =
+        inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
+                                     inputParams.scaleDtype == ge::DT_INT64 || inputParams.cDtype == ge::DT_INT32);
+    return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
+}
+
+inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    bool isMxfp8 = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+                   (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2) &&
+                   inputParams.isMxPerGroup;
+    bool isMxfp4 = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
+                   inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    return isMxfp8 || isMxfp4;
+}
+
+inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isPerBlock && inputParams.bFormat == ge::FORMAT_ND;
+}
+
+inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
+{
+    bool isFp8OrHif8Input = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                            inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+                            inputParams.aDtype == ge::DT_HIFLOAT8;
+    bool isPertensorDoubleScale = inputParams.isDoubleScale && inputParams.isPerTensor && !inputParams.isPerChannel;
+    bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
+    bool hasFp32Bias = inputParams.hasBias && inputParams.biasDtype == ge::DT_FLOAT;
+    return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
+}
+
+inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams) &&
+           !IsFp8OrHif8TTFloatBiasMix(inputParams);
+}
+
+// WeightNz + Blaze: use low-order BasicAPITilingData with Blaze API-level tiling key.
+inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
+           IsNonMxCubeBasicApiCapable(inputParams);
+}
+
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
     NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI = 1,
@@ -61,7 +132,9 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI = 5,
     NO_VEC_EPILOGUE_WITH_BMMAPI = 6,
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
+    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8,
+    NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH = 9,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 10
 };
 
 class QuantBatchMatMulV3TilingUtil {

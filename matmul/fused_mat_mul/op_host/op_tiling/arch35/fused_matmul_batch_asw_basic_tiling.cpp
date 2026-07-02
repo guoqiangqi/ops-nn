@@ -13,6 +13,7 @@
  * \brief
  */
 #include "fused_matmul_batch_asw_basic_tiling.h"
+#include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -21,7 +22,25 @@
 namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_3510, ASWT_BASIC_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_RESV, ASWT_BASIC_INHERITED_FROM_BMMV3);
+
+bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
+{
+    if (!IsFusedMatMulBmmShape(context_)) {
+        return false;
+    }
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        return BatchMatMulV3AswBasicTiling::IsCapable();
+    }
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
+        return false;
+    }
+    return BatchMatMulV3AswBasicTiling::IsCapable();
+}
 
 uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
 {
@@ -30,6 +49,8 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }

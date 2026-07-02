@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -55,8 +55,8 @@ private:
     __aicore__ inline void Compute(
         uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
     {
-        LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
         LocalTensor<T> outLocal = Base::outQueue.template AllocTensor<T>();
+        LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
 
         InnerComputer<T, P, op, paramsCount> computer;
         computer.Compute(dataLocal, outLocal, float32Tensor, scalarVal, Base::maxCastDataCount, dataCount);
@@ -65,19 +65,18 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
-
-    __aicore__ inline void BeforeProcess()
-    {}
-
     __aicore__ inline void AfterProcess()
+    {}
+    
+    __aicore__ inline void BeforeProcess()
     {}
 
     __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
     {
         return false;
     }
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
+    {}
 
     __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
     {

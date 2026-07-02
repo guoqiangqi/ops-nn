@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -24,7 +24,7 @@
   $$
 
   $$
-  y_i = {\rm erf}({x_i}) = \frac{2}{\sqrt{\pi}} \int_{0}^{{x_i}} e^{-t^2} dt (i=0,1,...n-1)
+  y_i = {\rm erfc}(x_i) = 1 - {\rm erf}(x_i) = 1 - \frac{2}{\sqrt{\pi}} \int_{0}^{x_i} e^{-t^2} dt = \frac{2}{\sqrt{\pi}} \int_{x_i}^{\infty} e^{-t^2} dt   (i=0,1,...n-1)
   $$
 
 ## 参数说明
@@ -65,7 +65,7 @@
 
 ## 约束说明
 
-无
+- 输出不支持非连续Tensor。
 
 ## 调用说明
 

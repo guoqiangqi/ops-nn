@@ -32,6 +32,7 @@ constexpr int64_t INDEX_ATTR_DST_DTYPE = 2;
 constexpr int64_t INDEX_ATTR_ROW_BLOCK_SIZE = 3;
 constexpr int64_t INDEX_ATTR_COL_BLOCK_SIZE = 4;
 constexpr int64_t INDEX_ATTR_GROUP_LIST_TYPE = 5;
+constexpr int64_t INDEX_ATTR_DST_DTYPE_MAX = 6;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t BYTES_OF_SCALE_TYPE = 4;
@@ -60,6 +61,11 @@ constexpr int64_t BLOCK_SIZE_512 = 512;
 constexpr int64_t DT_HIFLOAT8_TYPE = 34;
 constexpr int64_t DT_FLOAT8_E5M2_TYPE = 35;
 constexpr int64_t DT_FLOAT8_E4M3FN_TYPE = 36;
+constexpr float FLOAT_0 = 0.0;
+constexpr float FLOAT_15 = 15.0;
+constexpr float FLOAT_56 = 56.0;
+constexpr float FLOAT_224 = 224.0;
+constexpr float FLOAT_32768 = 32768.0;
 
 inline static ge::graphStatus GroupedDynamicBlockQuantSetTilingData(
     gert::TilingContext* context, GroupedDynamicBlockQuantTilingData& tilingData)
@@ -78,17 +84,17 @@ inline static void PrintTilingData(const gert::TilingContext* context, GroupedDy
         context,
         "tilingData is tilingKey:%ld, totalCoreNum:%ld, ubSize:%ld, vfLen:%ld, usedCoreNum:%ld, headCoreNum:%ld, "
         "tailCoreNum:%ld, minScale:%f,"
-        "roundMode:%ld, dstType:%ld, rowBlockSize:%ld, colBlockSize:%ld, batchNum:%ld, rowNum:%ld, colNum:%ld,"
+        "roundMode:%ld, dstType:%ld, rowBlockSize:%ld, colBlockSize:%ld, dstTypeMax:%f, batchNum:%ld, rowNum:%ld, colNum:%ld,"
         "scaleRowNum:%ld, scaleColNum:%ld, uo:%ld, groupNum:%ld, blockFactor:%ld, tailBlockFactor:%ld, "
         "groupBlockNumHeadCore:%ld,"
         "groupBlockNumTailCore:%ld, maxUbRow:%ld",
         tilingData.get_tilingKey(), tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(),
         tilingData.get_usedCoreNum(), tilingData.get_headCoreNum(), tilingData.get_tailCoreNum(),
         tilingData.get_minScale(), tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_rowBlockSize(),
-        tilingData.get_colBlockSize(), tilingData.get_batchNum(), tilingData.get_rowNum(), tilingData.get_colNum(),
-        tilingData.get_scaleRowNum(), tilingData.get_scaleColNum(), tilingData.get_uo(), tilingData.get_groupNum(),
-        tilingData.get_blockFactor(), tilingData.get_tailBlockFactor(), tilingData.get_groupBlockNumHeadCore(),
-        tilingData.get_groupBlockNumTailCore(), tilingData.get_maxUbRow());
+        tilingData.get_colBlockSize(), tilingData.get_dstTypeMax(), tilingData.get_batchNum(), tilingData.get_rowNum(),
+        tilingData.get_colNum(), tilingData.get_scaleRowNum(), tilingData.get_scaleColNum(), tilingData.get_uo(),
+        tilingData.get_groupNum(), tilingData.get_blockFactor(), tilingData.get_tailBlockFactor(),
+        tilingData.get_groupBlockNumHeadCore(), tilingData.get_groupBlockNumTailCore(), tilingData.get_maxUbRow());
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -116,7 +122,8 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
     OP_LOGD(context, "The attr minScale is %f", tilingParam.minScale);
     OP_CHECK_IF(
         (tilingParam.minScale < 0.0),
-        OP_LOGE(context, "invalid min_scale:%f. min_scale should be greater or equal than 0", tilingParam.minScale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "min_scale", std::to_string(tilingParam.minScale), "The value of min_scale must be greater than or equal to 0"),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
@@ -136,33 +143,30 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
     OP_CHECK_IF(
         (tilingParam.dstType != DT_HIFLOAT8_TYPE && tilingParam.dstType != DT_FLOAT8_E5M2_TYPE &&
          tilingParam.dstType != DT_FLOAT8_E4M3FN_TYPE),
-        OP_LOGE(
-            context, "invalid dst_type: %ld. only support DT_HIFLOAT8, DT_FLOAT8_E4M3FN or DT_FLOAT8_E5M2",
-            tilingParam.dstType),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dst_type", std::to_string(tilingParam.dstType), "The value of dst_type must be DT_HIFLOAT8, DT_FLOAT8_E4M3FN, or DT_FLOAT8_E5M2"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         tilingParam.dstType != static_cast<int64_t>(yDtype),
-        OP_LOGE(
-            context,
-            "invalid attr dst_type is: %ld."
-            "output y dtype is %s, correspond to %ld",
-            tilingParam.dstType, Ops::Base::ToString(yDtype).c_str(), static_cast<int64_t>(yDtype)),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "y, dst_type",
+            ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " + std::to_string(tilingParam.dstType),
+            "The dtypes of y and dst_type must be the same"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (tilingParam.dstType == DT_HIFLOAT8_TYPE && roundMode != RoundModeList::MODE_ROUND &&
          roundMode != RoundModeList::MODE_HYBRID),
-        OP_LOGE(context, "invalid round_mode: %s. dst_type DT_HIFLOAT8 only supported round and hybrid", attrRoundMode),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "round_mode", roundModeStr, "If the dtype of output y is DT_HIFLOAT8, parameter round_mode must be round or hybrid"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         ((tilingParam.dstType == DT_FLOAT8_E5M2_TYPE || tilingParam.dstType == DT_FLOAT8_E4M3FN_TYPE) &&
          roundMode != RoundModeList::MODE_RINT),
-        OP_LOGE(
-            context,
-            "invalid round_mode: %s. dst_type DT_FLOAT8_E4M3FN and DT_FLOAT8_E5M2 only supported rint currently",
-            attrRoundMode),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "round_mode", roundModeStr, "If the dtype of output y is DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2, parameter round_mode must be rint"),
         return ge::GRAPH_FAILED);
 
     auto* attrRowBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_ROW_BLOCK_SIZE);
@@ -171,9 +175,8 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
     OP_CHECK_IF(
         tilingParam.rowBlockSize != BLOCK_SIZE_1 && tilingParam.rowBlockSize != BLOCK_SIZE_128 &&
             tilingParam.rowBlockSize != BLOCK_SIZE_256 && tilingParam.rowBlockSize != BLOCK_SIZE_512,
-        OP_LOGE(
-            context, "The row_block_size is %ld but should be 1/128/256/512, please check.",
-            tilingParam.rowBlockSize),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "row_block_size", std::to_string(tilingParam.rowBlockSize), "The value of row_block_size must be 1, 128, 256, or 512"),
         return ge::GRAPH_FAILED);
 
     auto* attrColBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_COL_BLOCK_SIZE);
@@ -182,9 +185,8 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
     OP_CHECK_IF(
         tilingParam.colBlockSize != BLOCK_SIZE_64 && tilingParam.colBlockSize != BLOCK_SIZE_128 &&
             tilingParam.colBlockSize != BLOCK_SIZE_192 && tilingParam.colBlockSize != BLOCK_SIZE_256,
-        OP_LOGE(
-            context, "The col_block_size is %ld but should be 64/128/192/256, please check.",
-            tilingParam.colBlockSize),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "col_block_size", std::to_string(tilingParam.colBlockSize), "The value of col_block_size must be 64, 128, 192, or 256"),
         return ge::GRAPH_FAILED);
 
     auto* attrGroupListType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_GROUP_LIST_TYPE);
@@ -192,8 +194,19 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
     int64_t groupListType = static_cast<int64_t>(*attrGroupListType);
     OP_CHECK_IF(
         groupListType != GROUP_LIST_TYPE_ZERO && groupListType != GROUP_LIST_TYPE_ONE,
-        OP_LOGE(context, "The group_list_type is %ld but should be 0(cumsum) currently, please check.", groupListType),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "group_list_type", std::to_string(groupListType), "The value of group_list_type must be 0 or 1"),
         return ge::GRAPH_FAILED);
+
+    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
+    tilingParam.dstTypeMax = (attrDstTypeMax != nullptr) ? static_cast<float>(*attrDstTypeMax) : 0.0f;
+    OP_CHECK_IF(
+        tilingParam.dstType == DT_HIFLOAT8_TYPE && (tilingParam.dstTypeMax < FLOAT_0 || tilingParam.dstTypeMax > FLOAT_32768),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax),
+            "The value of dst_type_max must be in the range [" + std::to_string(FLOAT_0) + ", "
+            + std::to_string(FLOAT_32768) + "] when dst_type is DT_HIFLOAT8"),
+        return GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -205,7 +218,8 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(
         INPUT_X_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-        OP_LOGE(context, "Input x dtype only support float16 and bfloat16 currently, please check."),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype), "The dtype of x must be DT_FLOAT16 or DT_BF16"),
         return ge::GRAPH_FAILED);
 
     auto inputGroupedIndexPtr = context->GetInputDesc(1);
@@ -213,7 +227,7 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto groupedIndexDtype = inputGroupedIndexPtr->GetDataType();
     OP_CHECK_IF(
         INPUT_GROUP_LIST_SUPPORT_DTYPE_SET.count(groupedIndexDtype) == 0,
-        OP_LOGE(context, "Input grouped index dtype only support int32 currently, please check."),
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "group_list", ge::TypeUtils::DataTypeToSerialString(groupedIndexDtype), "DT_INT32"),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
@@ -221,9 +235,8 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto yDtype = outputYPtr->GetDataType();
     OP_CHECK_IF(
         OUTPUT_Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
-        OP_LOGE(
-            context,
-            "Output y dtype only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 currently, please check."),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype), "The dtype of y must be DT_HIFLOAT8, DT_FLOAT8_E4M3FN, or DT_FLOAT8_E5M2"),
         return ge::GRAPH_FAILED);
 
     auto outputScalePtr = context->GetOutputDesc(1);
@@ -231,7 +244,7 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto scaleDtype = outputScalePtr->GetDataType();
     OP_CHECK_IF(
         OUTPUT_SCALE_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
-        OP_LOGE(context, "Output scale dtype only support DT_FLOAT32 currently, please check."),
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "scale", ge::TypeUtils::DataTypeToSerialString(scaleDtype), "DT_FLOAT"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -257,12 +270,13 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDyn
     auto scaleShape = scaleShapePtr->GetStorageShape();
 
     OP_CHECK_IF(
-        xShape != yShape, OP_LOGE(context, "The shape of output y must be same with shape of input x, please check."),
+        xShape != yShape, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "x, y", Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(yShape), "The shapes of x and y must be the same"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         static_cast<int64_t>(groupListShape.GetDimNum()) != 1,
-        OP_LOGE(context, "The shape of group_list dim must be 1, please check."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "group_list", std::to_string(groupListShape.GetDimNum()), "1"), return ge::GRAPH_FAILED);
 
     if (static_cast<int64_t>(xShape.GetDimNum()) == DIGIT_TWO) {
         OP_CHECK_IF(
@@ -270,11 +284,10 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDyn
               static_cast<int64_t>(xShape.GetDim(0)) / tilingParam.rowBlockSize + tilingParam.groupNum) ||
              (static_cast<int64_t>(scaleShape.GetDim(1)) !=
               Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.colBlockSize))),
-            OP_LOGE(
-                context,
-                "When the shape dim of x is 2, the shape of output scale must be same with [x.rows / row_block_size + "
-                "groupListSize, ceil(x.cols / col_block_size)], "
-                "please check."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x, scale",
+                Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(scaleShape),
+                "The shape of scale must be [x.rows / row_block_size + groupListSize, ceil(x.cols / col_block_size)]"),
             return ge::GRAPH_FAILED);
     } else if (static_cast<int64_t>(xShape.GetDimNum()) == DIGIT_THREE) {
         OP_CHECK_IF(
@@ -283,15 +296,15 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDyn
               static_cast<int64_t>(xShape.GetDim(1)) / tilingParam.rowBlockSize + tilingParam.groupNum) ||
              (static_cast<int64_t>(scaleShape.GetDim(DIGIT_TWO)) !=
               Ops::Base::CeilDiv(xShape.GetDim(DIGIT_TWO), tilingParam.colBlockSize))),
-            OP_LOGE(
-                context,
-                "When the shape dim of x is 3, the shape of output scale must be same with [x.batch, x.rows / "
-                "row_block_size + groupListSize, ceil(x.cols / col_block_size)], "
-                "please check."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x, scale",
+                Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(scaleShape),
+                "The shape of scale must be [x.batch, x.rows / row_block_size + groupListSize, ceil(x.cols / col_block_size)]"),
             return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(
-            true, OP_LOGE(context, "The shape of x dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
+            true, OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "The shape dim of x must be 2 or 3"), return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -411,6 +424,7 @@ inline static void SetTilingData(
     tilingData.set_dstType(tilingParam.dstType);
     tilingData.set_rowBlockSize(tilingParam.rowBlockSize);
     tilingData.set_colBlockSize(tilingParam.colBlockSize);
+    tilingData.set_dstTypeMax(tilingParam.dstTypeMax);
     tilingData.set_batchNum(tilingParam.batchNum);
     tilingData.set_rowNum(tilingParam.rowNum);
     tilingData.set_colNum(tilingParam.colNum);

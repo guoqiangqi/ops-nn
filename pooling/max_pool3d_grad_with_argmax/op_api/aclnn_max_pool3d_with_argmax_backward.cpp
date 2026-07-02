@@ -9,7 +9,7 @@
  */
 
 #include "aclnn_max_pool3d_with_argmax_backward.h"
-#include "max_pool3d_grad_with_argmax.h"
+#include "pooling/common/op_api/max_pool3d_grad_with_argmax.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/contiguous.h"
@@ -263,7 +263,7 @@ static aclnnStatus CheckParams(
 {
     CHECK_RET(
         CheckNotNullPtr(gradOutput, self, indices, kernelSize, stride, padding, dilation, gradInput),
-        ACLNN_ERR_PARAM_INVALID);
+        ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckParamsValid(kernelSize, stride, padding, dilation), ACLNN_ERR_PARAM_INVALID);

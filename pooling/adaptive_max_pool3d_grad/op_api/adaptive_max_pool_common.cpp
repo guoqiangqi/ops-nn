@@ -57,6 +57,9 @@ bool CheckNotNullPtr(
 const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return GRAD_DTYPE_SUPPORT_LIST;
+    }
     switch (socVersion) {
         case SocVersion::ASCEND910_93:
         case SocVersion::ASCEND910B: {
@@ -117,7 +120,7 @@ bool CheckDtypeValid(
 aclnnStatus CheckParams(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
 {
-    CHECK_RET(CheckNotNullPtr(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNotNullPtr(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeSame(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
@@ -155,7 +158,7 @@ const aclTensor* selectLevelZeroOperation(
         }
     }
 
-    if (useMaxPool3DGradWithArgmax) {
+    if (useMaxPool3DGradWithArgmax && !Ops::NN::AclnnUtil::IsRegbase()) {
         aclIntArray* calculatedKernelSize = executor->AllocIntArray(kernelSize.data(), KERNEL_SIZE_DIM_NUM);
         CHECK_RET(calculatedKernelSize != nullptr, nullptr);
         aclIntArray* calculatedStride = executor->AllocIntArray(stride.data(), STRIDE_DIM_NUM);

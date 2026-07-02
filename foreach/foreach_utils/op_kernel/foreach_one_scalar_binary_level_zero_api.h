@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -192,33 +192,33 @@ private:
         uint32_t repeatBatchCnt = totalRepeatCnt / MAX_REPEATS;
         uint32_t repeatBatchCntRemainder = totalRepeatCnt % MAX_REPEATS;
 
-        uint32_t offset = 0;
+        uint32_t offset_1 = 0;
 
         for (uint32_t i = 0; i < repeatBatchCnt; i++) {
             PipeBarrier<PIPE_V>();
-            op(float32Tensor[offset], float32Tensor[offset], oneBlockData, elementsPerRepeat, MAX_REPEATS,
+            op(float32Tensor[offset_1], float32Tensor[offset_1], oneBlockData, elementsPerRepeat, MAX_REPEATS,
                {1, 1, 0, 8, 8, 0});
             PipeBarrier<PIPE_V>();
-            offset += MAX_REPEATS * elementsPerRepeat;
+            offset_1 += MAX_REPEATS * elementsPerRepeat;
         }
 
         if (repeatBatchCntRemainder > 0) {
             PipeBarrier<PIPE_V>();
-            op(float32Tensor[offset], float32Tensor[offset], oneBlockData, elementsPerRepeat, repeatBatchCntRemainder,
+            op(float32Tensor[offset_1], float32Tensor[offset_1], oneBlockData, elementsPerRepeat, repeatBatchCntRemainder,
                {1, 1, 0, 8, 8, 0});
             PipeBarrier<PIPE_V>();
-            offset += repeatBatchCntRemainder * elementsPerRepeat;
+            offset_1 += repeatBatchCntRemainder * elementsPerRepeat;
         }
 
         if (totalRepeatCntRemainder > 0) {
             PipeBarrier<PIPE_V>();
-            op(float32Tensor[offset], float32Tensor[offset], oneBlockData, totalRepeatCntRemainder, 1,
+            op(float32Tensor[offset_1], float32Tensor[offset_1], oneBlockData, totalRepeatCntRemainder, 1,
                {1, 1, 0, 8, 8, 0});
             PipeBarrier<PIPE_V>();
         }
 
         PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], float32Tensor, RoundMode::CAST_RINT, dataCount);
+        Cast(outLocal[maxCastDataCount * index], float32Tensor, RoundMode::CAST_RINT, dataCount);
         PipeBarrier<PIPE_V>();
     }
 };
@@ -282,9 +282,9 @@ private:
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         if (isRemainder) {
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-            DataCopyPad(Base::outTensorsGM[index * Base::maxDataCount], retLocal, copyParams);
+            DataCopyPad(Base::outTensorsGM[1ULL * index * Base::maxDataCount], retLocal, copyParams);
         } else {
-            DataCopy(Base::outTensorsGM[index * Base::maxDataCount], retLocal, dataCount);
+            DataCopy(Base::outTensorsGM[1ULL * index * Base::maxDataCount], retLocal, dataCount);
         }
         event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);

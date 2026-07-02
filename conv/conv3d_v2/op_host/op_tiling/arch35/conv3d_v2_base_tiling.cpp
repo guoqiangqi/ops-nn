@@ -101,7 +101,7 @@ void Conv3dBaseTilingV2::GetDescInfo()
         descInfo_.scaleFormat = context_->GetOptionalInputDesc(tmpScaleIdx)->GetStorageFormat();
     }
     flagInfo_.isConv3dDequant = !flagInfo_.quantFlag && descInfo_.fMapDtype == ge::DataType::DT_INT8;
-    paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
+    paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
 }
  
 ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
@@ -210,6 +210,26 @@ void Conv3dBaseTilingV2::SetQuantFlag()
     flagInfo_.quantFlag = isQuantConv3D(context_->GetNodeType());
 }
 
+ge::Format Conv3dBaseTilingV2::GetWeightFormat() const
+{
+    auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
+    auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
+    if (IsWeightNZFormat(weightStorageFormat)) {
+        return static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetOriginFormat()));
+    }
+    return weightStorageFormat;
+}
+
+gert::Shape Conv3dBaseTilingV2::GetWeightShape(const gert::StorageShape* weightShapePtr) const
+{
+    auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
+    auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
+    if (IsWeightNZFormat(weightStorageFormat)) {
+        return weightShapePtr->GetOriginShape();
+    }
+    return weightShapePtr->GetStorageShape();
+}
+
 ge::graphStatus Conv3dBaseTilingV2::GetConv3DAxisPosInfo()
 {
     auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
@@ -297,12 +317,12 @@ ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
         }
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        numBlocksRes.batchDim = tilingData_.convRunInfo.batchDim;
-        numBlocksRes.nDim = tilingData_.convRunInfo.nDim;
-        numBlocksRes.mDim = tilingData_.convRunInfo.hoDim;
-        numBlocksRes.hoDim = tilingData_.convRunInfo.hoDim;
-        numBlocksRes.doDim = tilingData_.convRunInfo.doDim;
-        numBlocksRes.groupDim = tilingData_.convRunInfo.groupDim;
+        numBlocksRes.batchDim = tilingData_.batchDim;
+        numBlocksRes.nDim = tilingData_.nDim;
+        numBlocksRes.mDim = tilingData_.hoDim;
+        numBlocksRes.hoDim = tilingData_.hoDim;
+        numBlocksRes.doDim = tilingData_.doDim;
+        numBlocksRes.groupDim = tilingData_.groupDim;
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
