@@ -65,6 +65,7 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
 
         FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
             OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()), return FAILED);
+
         PrintGraphStructure();
 
         effectTimes++;
