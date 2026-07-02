@@ -83,7 +83,7 @@ public:
         if constexpr (MODE == MODE_FUSED_PAIR) {
             ProcessFusedPairFp32();
         } else if constexpr (MODE == MODE_FUSED_SINGLE) {
-            ProcessFusedFp32();
+            ProcessFusedSingle();
         } else {
             ProcessGeneric();
         }
@@ -116,14 +116,18 @@ private:
     //    含部分尾块(C∈(aFactor,2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
     //  注：aLoopTimes>2时跨核同步翻倍开销超过GM重读收益(实测更慢)，故不放开，由generic承接。
 
-    __aicore__ inline void FusedFp32InitBuffer()
+    // fused-single 与 fused-pair 的 UB 布局完全一致，仅 dy/x 输入 que 的深度不同(inBufNum)：
+    // single 双缓冲驻留 1 个 tile，pair 需 4 buffer 同时驻留 2 个 tile。
+    // 【重要】任何这里的 buffer 增删/大小改动，必须同步 host GetTilingKey() 的 fusedCommonUb/inBuf 合计
+    // UB 兜底估算，否则兜底会失真、放过它本要拦截的 NO_OUTPUT。
+    __aicore__ inline void FusedInitBuffer(const int32_t inBufNum)
     {
         int64_t rDimSize = currLoopFactor_ * aFactorAlign_;
         int64_t aDimSize = aFactorAlign_ * sizeof(float);
         int64_t coreReduceSize = tilingData_->usedCoreNum * aFactorAlign_ * sizeof(float);
         int64_t stage1ReduceSize = (blockIdx_ == 0) ? coreReduceSize : aDimSize;
-        pipe_->InitBuffer(dyInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
-        pipe_->InitBuffer(xInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
+        pipe_->InitBuffer(dyInQue_, inBufNum, rDimSize * sizeof(DY_TYPE));
+        pipe_->InitBuffer(xInQue_, inBufNum, rDimSize * sizeof(DY_TYPE));
         pipe_->InitBuffer(dyTmpQue_, rDimSize * sizeof(float));
         pipe_->InitBuffer(xTmpQue_, rDimSize * sizeof(float));
         pipe_->InitBuffer(meanInQue_, SINGLE_BUFFER, aDimSize * 2);  // 合并 mean+rstd
@@ -138,31 +142,10 @@ private:
         pipe_->InitBuffer(dxOutQue_, SINGLE_BUFFER, currBlockFactor_ * aFactorAlign_ * sizeof(DY_TYPE));
     }
 
-    __aicore__ inline void FusedPairFp32InitBuffer()
+    // fused-single 路径：aLoopTimes==1，dtype 无关(fp32/fp16/bf16)，走此通用模板路径。
+    __aicore__ inline void ProcessFusedSingle()
     {
-        int64_t rDimSize = currLoopFactor_ * aFactorAlign_;
-        int64_t aDimSize = aFactorAlign_ * sizeof(float);
-        int64_t coreReduceSize = tilingData_->usedCoreNum * aFactorAlign_ * sizeof(float);
-        int64_t stage1ReduceSize = (blockIdx_ == 0) ? coreReduceSize : aDimSize;
-        pipe_->InitBuffer(dyInQue_, C128_FUSED_INPUT_BUFFER, rDimSize * sizeof(DY_TYPE));
-        pipe_->InitBuffer(xInQue_, C128_FUSED_INPUT_BUFFER, rDimSize * sizeof(DY_TYPE));
-        pipe_->InitBuffer(dyTmpQue_, rDimSize * sizeof(float));
-        pipe_->InitBuffer(xTmpQue_, rDimSize * sizeof(float));
-        pipe_->InitBuffer(meanInQue_, SINGLE_BUFFER, aDimSize * 2);  // 合并 mean+rstd
-        pipe_->InitBuffer(gammaInQue_, SINGLE_BUFFER, aDimSize);
-        pipe_->InitBuffer(dbetaWsOutQue_, SINGLE_BUFFER, aDimSize * 2);  // 合并 dbeta+dgamma
-        pipe_->InitBuffer(dbetaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
-        pipe_->InitBuffer(dgammaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
-        pipe_->InitBuffer(dbetaWsInQue_, SINGLE_BUFFER, stage1ReduceSize * 2);  // 合并 dbeta+dgamma
-        if (blockIdx_ == 0) {
-            pipe_->InitBuffer(dbetaOutQue_, SINGLE_BUFFER, aDimSize * 2);  // 合并 dbeta+dgamma 输出
-        }
-        pipe_->InitBuffer(dxOutQue_, SINGLE_BUFFER, currBlockFactor_ * aFactorAlign_ * sizeof(DY_TYPE));
-    }
-
-    __aicore__ inline void ProcessFusedFp32()
-    {
-        FusedFp32InitBuffer();
+        FusedInitBuffer(BUFFER_NUM);
         for (uint32_t idx = 0; idx < tilingData_->aLoopTimes; idx++) {
             int64_t aLength = (idx == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
             int64_t baseOffset = idx * tilingData_->aFactor;
@@ -229,7 +212,7 @@ private:
 
     __aicore__ inline void ProcessFusedPairFp32()
     {
-        FusedPairFp32InitBuffer();
+        FusedInitBuffer(C128_FUSED_INPUT_BUFFER);
         for (uint32_t groupIdx = 0; groupIdx < tilingData_->aLoopTimes; groupIdx += 2) {
             int64_t baseOffset0 = groupIdx * tilingData_->aFactor;
             int64_t baseOffset1 = baseOffset0 + tilingData_->aFactor;
@@ -804,6 +787,10 @@ private:
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
                 MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(scaleReg, rstdReg, gammaReg, pMask);
+                // 与 CalDxVFPreScaled 一致：dbeta/dgamma 的 ÷N(reciprocal) 提到外层按通道预乘一次，
+                // 内层不再逐行做 Muls(xReg, reciprocal)。等价重排，对任意 innerLoopTimes 都省内层一条向量乘。
+                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, reciprocal, pMask);
+                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, reciprocal, pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -812,7 +799,6 @@ private:
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, scaleReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);

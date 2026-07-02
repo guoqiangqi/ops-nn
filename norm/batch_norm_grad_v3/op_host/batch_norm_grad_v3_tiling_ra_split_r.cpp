@@ -149,19 +149,22 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
     // fused 合计 UB 兜底:fused InitBuffer 把 dy/x 驻留 + float tmp + cache + stage1 全核归约缓冲 + dxOut
     // 同时常驻(generic 是分段复用,host 已分别校验过;fused 不复用,必须按合计校验)。0 号核最坏:
     // 含全核归约缓冲(usedCoreNum×aFactorAlign)与 dbeta/dgamma 输出。放不下则退 generic,避免 NO_OUTPUT。
+    // 【重要】下面每一项与 kernel BatchNormGradV3RASplitR::FusedInitBuffer() 的 InitBuffer 逐条一一对应,
+    // 二者是同一份 UB 布局的两处实现;改动 kernel 侧 buffer 时必须同步此处,否则兜底失真会放过 NO_OUTPUT。
     auto alignBlk = [this](uint64_t bytes) { return Ops::Base::CeilAlign(bytes, static_cast<uint64_t>(blockSize)); };
     uint64_t rDimSize = static_cast<uint64_t>(rLoopFactor_) * aFactorAlign_;
     uint64_t aDimSize = static_cast<uint64_t>(aFactorAlign_) * FLOAT_BYTE_SIZE;
     uint64_t coreReduceSize = static_cast<uint64_t>(usedCoreNum_) * aFactorAlign_ * FLOAT_BYTE_SIZE;
     uint64_t inBuf = alignBlk(rDimSize * dyTypeSize_);
-    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) +  // dyTmp + xTmp (float)
-                             5 * alignBlk(aDimSize) +                    // mean/rstd/gamma/dbetaWsOut/dgammaWsOut
-                             2 * alignBlk(aDimSize * cacheBuffCnt_) +    // dbeta/dgamma cache
-                             2 * alignBlk(coreReduceSize) +              // dbetaWsIn/dgammaWsIn(0 号核)
-                             2 * alignBlk(aDimSize) +                    // dbetaOut/dgammaOut(0 号核)
-                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_);  // dxOut
-    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf;  // dy+x 各 BUFFER_NUM 个
-    uint64_t fusedPairUb = fusedCommonUb + 2 * FUSED_PAIR_INBUF_NUM * inBuf;
+    // 合并队列按 2×aDimSize 计:meanInQue_(mean+rstd)、dbetaWsOutQue_(dbeta+dgamma) 各占 2×;gamma 占 1×
+    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) +  // dyTmpQue_ + xTmpQue_ (float)
+                             5 * alignBlk(aDimSize) +                    // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
+                             2 * alignBlk(aDimSize * cacheBuffCnt_) +    // dbetaCacheBuffer_ + dgammaCacheBuffer_
+                             2 * alignBlk(coreReduceSize) +              // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
+                             2 * alignBlk(aDimSize) +                    // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
+                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_);  // dxOutQue_
+    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf;  // dyInQue_+xInQue_ 各 BUFFER_NUM 个
+    uint64_t fusedPairUb = fusedCommonUb + 2 * FUSED_PAIR_INBUF_NUM * inBuf;      // dyInQue_+xInQue_ 各 C128_FUSED_INPUT_BUFFER 个
     if (uniformFold) {
         if (aLoopTimes_ == 1 && fusedSingleUb <= ubSize) {
             return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
