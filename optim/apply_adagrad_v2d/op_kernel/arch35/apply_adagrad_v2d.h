@@ -74,6 +74,10 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t tileSize);
     __aicore__ inline void ComputeFP32(int64_t tileSize);
     __aicore__ inline void CopyOut(int64_t offset, int64_t tileSize);
+    __aicore__ inline void ReadLrScalar(GM_ADDR lr);
+    __aicore__ inline void SetupGlobalTensors(GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
+                                              GM_ADDR var_out, GM_ADDR accum_out,
+                                              int64_t blockLength);
 
 private:
     TPipe pipe;
@@ -132,9 +136,30 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     ubTailOfTailBlock_ = tilingData->ubTailOfTailBlock;
     epsilon_ = tilingData->epsilon;
 
-    // === CACHE-SAFE: 从 GM_ADDR 读取 lr 标量 ===
-    // lr 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
-    // 不存入 TilingData。epsilon 从 TilingData 读取（REQUIRED_ATTR）。
+    // CACHE-SAFE: 从 GM_ADDR 读取 lr 标量（epsilon 从 TilingData 读取）
+    ReadLrScalar(lr);
+
+    // 计算当前核处理的元素范围
+    int64_t blockIdx = AscendC::GetBlockIdx();
+    int64_t remainderLength = tilingData->dim0 - blockFormer_ * blockIdx;
+    int64_t blockLength = (remainderLength > blockFormer_) ? blockFormer_ : remainderLength;
+
+    // 设置 GM 地址 + DUAL-WRITE 输入地址
+    SetupGlobalTensors(var, accum, grad, var_out, accum_out, blockLength);
+
+    // 初始化 UB Buffer（仅 FP32 路径：4 份 FP32 队列）
+    pipe.InitBuffer(varQueue, 1, ubFormer_ * sizeof(float));
+    pipe.InitBuffer(gradQueue, 1, ubFormer_ * sizeof(float));
+    pipe.InitBuffer(outVarQueue, 1, ubFormer_ * sizeof(float));
+    pipe.InitBuffer(outAccumQueue, 1, ubFormer_ * sizeof(float));
+}
+
+// =============================================================================
+// ReadLrScalar — CACHE-SAFE: 从 GM_ADDR 读取 lr 标量
+// =============================================================================
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ReadLrScalar(GM_ADDR lr)
+{
     pipe.InitBuffer(queSc, 1, SCALAR_UB_SIZE);
 
     DataCopyExtParams cpSc;
@@ -143,41 +168,37 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     cpSc.srcStride = 0;
     cpSc.dstStride = 0;
 
-    // Read lr (float scalar tensor)
-    {
-        LocalTensor<float> scBuf = queSc.template AllocTensor<float>();
-        GlobalTensor<float> lrGM;
-        lrGM.SetGlobalBuffer((__gm__ float*)lr, 1);
-        DataCopyPad(scBuf, lrGM[0], cpSc, {false, 0, 0, 0});
-        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(evtMte2S);
-        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
-        lr_ = scBuf.GetValue(0);
-        queSc.FreeTensor(scBuf);
-    }
-    // updateSlots 使用编译期模板参数 UPDATE_SLOTS
+    LocalTensor<float> scBuf = queSc.template AllocTensor<float>();
+    GlobalTensor<float> lrGM;
+    lrGM.SetGlobalBuffer((__gm__ float*)lr, 1);
+    DataCopyPad(scBuf, lrGM[0], cpSc, {false, 0, 0, 0});
+    event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(evtMte2S);
+    WaitFlag<HardEvent::MTE2_S>(evtMte2S);
+    lr_ = scBuf.GetValue(0);
+    queSc.FreeTensor(scBuf);
+}
 
-    // 计算当前核处理的元素范围
+// =============================================================================
+// SetupGlobalTensors — 设置 GM 地址 + DUAL-WRITE 输入地址
+// =============================================================================
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::SetupGlobalTensors(
+    GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
+    GM_ADDR var_out, GM_ADDR accum_out, int64_t blockLength)
+{
     int64_t blockIdx = AscendC::GetBlockIdx();
-    int64_t remainderLength = tilingData->dim0 - blockFormer_ * blockIdx;
-    int64_t blockLength = (remainderLength > blockFormer_) ? blockFormer_ : remainderLength;
+    int64_t offset = blockFormer_ * blockIdx;
 
-    // 设置 GM 地址（以元素为单位偏移）
-    varGM.SetGlobalBuffer((__gm__ T*)var + blockFormer_ * blockIdx, blockLength);
-    accumGM.SetGlobalBuffer((__gm__ T*)accum + blockFormer_ * blockIdx, blockLength);
-    gradGM.SetGlobalBuffer((__gm__ T*)grad + blockFormer_ * blockIdx, blockLength);
+    varGM.SetGlobalBuffer((__gm__ T*)var + offset, blockLength);
+    accumGM.SetGlobalBuffer((__gm__ T*)accum + offset, blockLength);
+    gradGM.SetGlobalBuffer((__gm__ T*)grad + offset, blockLength);
     // 输出地址
-    varOutGM.SetGlobalBuffer((__gm__ T*)var_out + blockFormer_ * blockIdx, blockLength);
-    accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockFormer_ * blockIdx, blockLength);
+    varOutGM.SetGlobalBuffer((__gm__ T*)var_out + offset, blockLength);
+    accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + offset, blockLength);
     // DUAL-WRITE: 同时写回输入地址，保证 inplace 语义
-    varInGM.SetGlobalBuffer((__gm__ T*)var + blockFormer_ * blockIdx, blockLength);
-    accumInGM.SetGlobalBuffer((__gm__ T*)accum + blockFormer_ * blockIdx, blockLength);
-
-    // 初始化 UB Buffer（仅 FP32 路径：4 份 FP32 队列）
-    pipe.InitBuffer(varQueue, 1, ubFormer_ * sizeof(float));
-    pipe.InitBuffer(gradQueue, 1, ubFormer_ * sizeof(float));
-    pipe.InitBuffer(outVarQueue, 1, ubFormer_ * sizeof(float));
-    pipe.InitBuffer(outAccumQueue, 1, ubFormer_ * sizeof(float));
+    varInGM.SetGlobalBuffer((__gm__ T*)var + offset, blockLength);
+    accumInGM.SetGlobalBuffer((__gm__ T*)accum + offset, blockLength);
 }
 
 // =============================================================================

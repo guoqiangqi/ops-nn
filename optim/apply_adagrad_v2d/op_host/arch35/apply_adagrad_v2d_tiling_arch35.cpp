@@ -91,19 +91,11 @@ static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* ctx, uint64_t* ubCa
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取 shape 和 epsilon/update_slots 属性（CACHE-SAFE: 不读 lr，lr 由 kernel 从 GM_ADDR 读）
-static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context,
-    int64_t* dim0, ge::DataType* dataType, float* epsilonVal, bool* updateSlots)
+// 校验输入 shape 一致性（var, accum, grad 三者必须一致）
+static ge::graphStatus ValidateInputShapes(gert::TilingContext* context,
+                                           const gert::Shape& varShape,
+                                           int64_t* dim0)
 {
-    // 获取 var shape（展平为 dim0）
-    auto inputVar = context->GetInputShape(VAR_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = NormalizeScalarShape(inputVar->GetStorageShape());
-    *dim0 = varShape.GetShapeSize();
-
-    // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
-    // 输入顺序：var(0), accum(1), lr(2), grad(3)
     auto inputAccum = context->GetInputShape(ACCUM_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
     auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
@@ -119,6 +111,14 @@ static ge::graphStatus GetShapeAttrsInfo(
                 varShape.GetShapeSize(), accumShape.GetShapeSize(), gradShape.GetShapeSize()),
         return ge::GRAPH_FAILED);
 
+    *dim0 = varShape.GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
+
+// 校验 dtype + 标量输入 lr
+static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context,
+                                              ge::DataType* dataType)
+{
     // dtype 校验（对齐 CANNDEV ApplyAdagradV2D：仅支持 float32）
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT};
     auto inputDesc = context->GetInputDesc(0);
@@ -129,18 +129,20 @@ static ge::graphStatus GetShapeAttrsInfo(
                 return ge::GRAPH_FAILED);
 
     // 校验标量输入 lr 为 1-element
-    {
-        auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
-        auto scalarShape = scalarInput->GetStorageShape();
-        OP_CHECK_IF(
-            scalarShape.GetShapeSize() != 1,
-            OP_LOGE(context, "ApplyAdagradV2d: input[%u] (lr) must be 1-element scalar, got shape_size=%ld",
-                    LR_INPUT_INDEX, scalarShape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
-    }
+    auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
+    auto scalarShape = scalarInput->GetStorageShape();
+    OP_CHECK_IF(
+        scalarShape.GetShapeSize() != 1,
+        OP_LOGE(context, "ApplyAdagradV2d: input[%u] (lr) must be 1-element scalar, got shape_size=%ld",
+                LR_INPUT_INDEX, scalarShape.GetShapeSize()),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 获取属性（属性顺序：epsilon(0), update_slots(1), use_locking(2)）
+// 读取属性（属性顺序：epsilon(0), update_slots(1), use_locking(2)）
+static void ReadAttrs(gert::TilingContext* context, float* epsilonVal, bool* updateSlots)
+{
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const float* epsPtr = attrs->GetFloat(EPSILON_ATTR_INDEX);
@@ -151,6 +153,32 @@ static ge::graphStatus GetShapeAttrsInfo(
         *epsilonVal = 1e-10f;
         *updateSlots = true;
     }
+}
+
+// 获取 shape 和 epsilon/update_slots 属性（CACHE-SAFE: 不读 lr，lr 由 kernel 从 GM_ADDR 读）
+static ge::graphStatus GetShapeAttrsInfo(
+    gert::TilingContext* context,
+    int64_t* dim0, ge::DataType* dataType, float* epsilonVal, bool* updateSlots)
+{
+    // 获取 var shape（展平为 dim0）
+    auto inputVar = context->GetInputShape(VAR_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
+    auto varShape = NormalizeScalarShape(inputVar->GetStorageShape());
+
+    // shape 一致性校验
+    OP_CHECK_IF(
+        ValidateInputShapes(context, varShape, dim0) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ValidateInputShapes error"),
+        return ge::GRAPH_FAILED);
+
+    // dtype + 标量校验
+    OP_CHECK_IF(
+        ValidateDtypeAndScalar(context, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ValidateDtypeAndScalar error"),
+        return ge::GRAPH_FAILED);
+
+    // 读取属性
+    ReadAttrs(context, epsilonVal, updateSlots);
 
     return ge::GRAPH_SUCCESS;
 }
