@@ -435,6 +435,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
 __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
     BLOCK_TYPE, MM_CFG>::Process(uint8_t enAtomic)
 {
+    void()enAtomic;
     using C_T = typename C_TYPE::T;
     if ASCEND_IS_AIV {
         if (ShouldSkipAivCore()) {

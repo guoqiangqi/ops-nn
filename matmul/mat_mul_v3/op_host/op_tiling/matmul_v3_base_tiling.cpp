@@ -2915,8 +2915,8 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
         return false;
     }
 
-    bool isNKAligned256B = (args_.kValue % BLOCK == 0 && args_.kValue % BLOCK == 0);
-    if (!isNKAligned256B) {
+    bool isNKAligned = (args_.kValue % BLOCK == 0 && args_.nValue % BLOCK == 0);
+    if (!isNKAligned) {
         OP_LOGI(args_.opName, "Input only supports n/k 256Byte aligned, skip ScSplitK+AL1FullLoad template");
         return false;
     }
