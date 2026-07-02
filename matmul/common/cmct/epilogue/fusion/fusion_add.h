@@ -25,11 +25,13 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
-template <typename DataTypeOut_, typename DataTypeIn_>
+// DataTypeOut_ = MmDataTypeIn_ + X3Type_
+template <typename DataTypeOut_, typename MmDataTypeIn_, typename X3Type_ = MmDataTypeIn_>
 class FusionAdd {
 public:
     using DataTypeOut = DataTypeOut_;
-    using DataTypeIn = DataTypeIn_;
+    using MmDataTypeIn = MmDataTypeIn_;
+    using X3Type = X3Type_;
     __aicore__ inline FusionAdd(){};
 
     struct Arguments {
@@ -44,8 +46,11 @@ public:
     static const int32_t FIRST_DIM = 0;
     static const int32_t SECOND_DIM = 1;
     static const int32_t THIRD_DIM = 2;
-    AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    AscendC::GlobalTensor<DataTypeIn> inputGlobal_; // add的输入x3Gm
+    static constexpr bool kSupportsWorkspaceCopy = true;
+    static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
+    AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::GlobalTensor<X3Type> inputGlobal_;
     int64_t stageSize_ = 0;
 
     int64_t ubCalcM_{0};
@@ -59,11 +64,12 @@ public:
         Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
         int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
     {
-        static constexpr int64_t stageNum = 2;
-        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr)); // get x3 from gm
-        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
+        static constexpr int64_t stageNum = highPrecision ? 3 : 2;
+        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr)); // get x3 from gm
+        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(MmDataTypeIn);
         stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+            static_cast<int64_t>(lastUBSize / stageNum / sizeof(MmDataTypeIn) / ubCalcN * ubCalcN),
+            ubCalcM * ubCalcN);
         needNdDma_ = needNdDma;
         if (needNdDma_) {
             int64_t batchSize = m * ubCalcN;
@@ -72,32 +78,45 @@ public:
         if (m > 0) {
             fixp1v2_ = true;
         }
-        inputLocal_ = ubTensor[ubOffset]; // get y from ub
+        inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<X3Type>(); // get y from ub
         ubOffset += stageSize_;
+        
+        if constexpr (highPrecision) {
+            castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();;
+            ubOffset += stageSize_;
+        }
+
         stageSize = stageSize_;
     }
 
     __aicore__ inline void operator()(
-        const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
-        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
+        const AscendC::LocalTensor<MmDataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
+        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
-        int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
-        if (!needNdDma_) {
+        int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<X3Type>(curAivN);
+        if (contiguous) {
+            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        } else if (!needNdDma_) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
-            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
-            uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));
+            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(X3Type));
+            uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type));
             uint32_t dstSrtide =
-                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
+                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(X3Type) / UB_ALIGN_SIZE) : 0;
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
-            AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+            AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
             // x3Gm -> x3local
             AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
         } else {
             // NDdma
             int64_t curBatch = stageSize / curAivNAlign / curAivM;
-            AscendC::MultiCopyParams<DataTypeIn, DIM_SIZE_THREE> ndDmaParams;
+            AscendC::MultiCopyParams<X3Type, DIM_SIZE_THREE> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[FIRST_DIM] = 1;
             ndDmaParams.loopInfo.loopSrcStride[SECOND_DIM] = static_cast<uint32_t>(strideN);
             ndDmaParams.loopInfo.loopSrcStride[THIRD_DIM] = 0;
@@ -118,8 +137,16 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-        // yLocal + x3Local -> outputLocal
-        AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
+        if constexpr (highPrecision) {
+            // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
+            AscendC::Cast(castedInputLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(outputLocal, castedInputLocal_, srcLocal, stageSize);
+        } else {
+            // yLocal + x3Local -> outputLocal
+            AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
+        }
+
         AscendC::PipeBarrier<PIPE_V>();
     }
 
