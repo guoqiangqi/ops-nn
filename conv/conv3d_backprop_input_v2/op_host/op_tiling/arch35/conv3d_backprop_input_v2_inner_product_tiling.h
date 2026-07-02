@@ -17,6 +17,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
+#include <vector>
 #include "op_host/tiling_base.h"
 #include "conv3d_backprop_input_v2_common.h"
 #include "../common/conv_backprop_input_tuning_tiling.h"
@@ -190,6 +191,7 @@ protected:
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
     TilingRunInfo tilingRunInfo_;
+    std::vector<int32_t> dBoundaries_;
 private:
     bool CheckC04Enable();
     bool CheckBasicSplitKCondition();

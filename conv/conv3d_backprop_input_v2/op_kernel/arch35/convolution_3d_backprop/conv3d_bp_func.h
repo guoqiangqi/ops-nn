@@ -20,6 +20,9 @@
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
 
+template <class Intf>
+static __aicore__ inline void InitFirstIterState(Intf *self);
+
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
