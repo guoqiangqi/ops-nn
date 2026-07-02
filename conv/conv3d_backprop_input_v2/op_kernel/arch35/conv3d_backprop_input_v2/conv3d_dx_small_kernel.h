@@ -19,13 +19,13 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = CFG_COLUMN_MAJOR;
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
-constexpr event_t EVENT_ID_FIX_M = 4;
-constexpr event_t EVENT_ID_MTE2_FIX = 3;
-constexpr event_t EVENT_ID_M_FIX = 5;
-constexpr event_t EVENT_ID_MTE2_MTE1 = 2;
-constexpr event_t EVENT_ID_MTE1_MTE2 = 6;
-constexpr event_t EVENT_ID_M_MTE1_0 = 0;
-constexpr event_t EVENT_ID_M_MTE1_1 = 1;
+constexpr uint8_t EVENT_ID_FIX_M = 4;
+constexpr uint8_t EVENT_ID_MTE2_FIX = 3;
+constexpr uint8_t EVENT_ID_M_FIX = 5;
+constexpr uint8_t EVENT_ID_MTE2_MTE1 = 2;
+constexpr uint8_t EVENT_ID_MTE1_MTE2 = 6;
+constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
+constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
