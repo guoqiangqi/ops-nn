@@ -99,8 +99,8 @@ inline static bool CheckWeightNzDtypeValid(
        (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT)) {
         OP_LOGE( 
             ACLNN_ERR_PARAM_INVALID, 
-            "Float32 weight NZ is unsupported by the current NpuArch [%s], now self is %s, mat2 is %s .", 
-            op::ToString(curArch).GetString(), op::ToString(self->GetDataType()).GetString(), 
+            "Float32 weight NZ is unsupported by the current SOC version [%s], now self is %s, mat2 is %s .", 
+            op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(), 
             op::ToString(mat2->GetDataType()).GetString()); 
         return false; 
     }
