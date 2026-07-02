@@ -25,6 +25,9 @@ namespace Conv {
 namespace Conv2dToConv2dV2Fusion {
 const std::string FUSION_NAME = "Conv2dToConv2dV2FusionPass";
 
+const ge::AscendString CONV2DV2 = "Conv2DV2";
+const ge::AscendString TRANSPOSE_OP = "Transpose";
+
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
     {"MC62CM12A", NpuArch::DAV_5102}
@@ -50,12 +53,15 @@ public:
     explicit Conv2dToConv2dV2FusionPass(const std::vector<ge::AscendString> &opTypes)
         : DecomposePass(opTypes) {}
 
+    ge::Status Run(ge::GraphPtr &graph, ge::CustomPassContext &pass_context) override;
+
 protected:
     bool MeetRequirements(const ge::GNode &convNode) override;
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) override;
 
 private:
     void InitMember();
+    bool AdjustLayout(const ge::GraphPtr &graph, ge::GNode &convNode);
 
     NpuArch npuArch = NpuArch::DAV_RESV;
     ConvFusionUtils::ConvDescInfo convDescInfo = {};

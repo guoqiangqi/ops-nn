@@ -467,6 +467,26 @@ struct AddConfig : public NodeConfig {
     }
 };
 
+struct TransposeConfig : public NodeConfig {
+    TransposeConfig() {
+        name = "Transpose";
+    }
+
+    static TransposeConfig Basic(const std::string &nodeName, DataType dataType,
+        Format inFormat, Format outFormat, const std::vector<int64_t> &shape) {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, inFormat, shape, nodeName + "_x")
+            .AddOutput(dataType, outFormat, shape, nodeName + "_y");
+        if (inFormat == FORMAT_NCHW && outFormat == FORMAT_NHWC) {
+            config.SetAttr("perm", std::vector<int64_t>{0, 2, 3, 1});
+        } else if (inFormat == FORMAT_NHWC && outFormat == FORMAT_NCHW) {
+            config.SetAttr("perm", std::vector<int64_t>{0, 3, 1, 2});
+        }
+        return config;
+    }
+};
+
 // ============================================================================
 // 待处理节点信息
 // ============================================================================
@@ -516,6 +536,17 @@ public:
     TestGraph& SetSocMC62CM12A() {
         SetSoc(SocConfig::MC62());
         
+        return *this;
+    }
+
+    // Set SoC to DAV_5102 (MC62CM12A) without the SetSocVersion side effect.
+    // SetSocMC62CM12A() uses SocConfig("MC62", "Ascend950PR_9589") whose socVersion
+    // "Ascend950PR_9589" causes PlatformInfoManager to derive shortSocVersion="Ascend950"
+    // (prefix extraction), overriding the intended "MC62" -> npuArch=DAV_3510 instead of DAV_5102.
+    // SetSocDAV5102 uses matching shortSoc/socVersion to avoid this override.
+    // Use this method when tests need npuArch=DAV_5102 for SoC-dependent logic.
+    TestGraph& SetSocDAV5102(const std::string& shortSoc = "MC62CM12A") {
+        SetSoc(SocConfig(shortSoc, shortSoc));
         return *this;
     }
 
@@ -933,6 +964,24 @@ public:
         nodeInfo.inputDefs = {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
                               {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}};
         nodeInfo.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+        pendingNodes.push_back(nodeInfo);
+        return *this;
+    }
+
+    TestGraph &AddTranspose(const TransposeConfig &transposeConfig, bool autoInput = false)
+    {
+        PendingNodeInfo nodeInfo;
+        if (autoInput) {
+            auto x = CreateGraphInput(transposeConfig.inputs[0]);
+            pendingConnections.push_back({"", 0, transposeConfig.name, 0, x});
+        }
+        nodeInfo.inputDesc[0] = transposeConfig.inputs[0].tensorDesc;
+        nodeInfo.outputDesc[0] = transposeConfig.outputs[0].tensorDesc;
+        nodeInfo.nodeName = transposeConfig.name;
+        nodeInfo.opType = "Transpose";
+        nodeInfo.inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        nodeInfo.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+        nodeInfo.listIntAttrs = transposeConfig.listIntAttrs;
         pendingNodes.push_back(nodeInfo);
         return *this;
     }
