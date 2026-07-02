@@ -55,7 +55,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *index, const
   OP_CHECK_DTYPE_NOT_SAME(self, out, return false);
 
   if (self->GetViewShape().GetDimNum() > MAX_INPUT_DIM_NUM) {
-    OP_LOGW("self dim num is %zu, greater than %lu, may cause performance issue."
+    OP_LOGW("self dim num is %zu, greater than %lu, may cause performance issue.",
       self->GetViewShape().GetDimNum(), MAX_INPUT_DIM_NUM);
   }
 
