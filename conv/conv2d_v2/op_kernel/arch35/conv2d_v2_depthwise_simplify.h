@@ -85,7 +85,7 @@ class DepthwiseConv2dSimplifiedKernel {
     static constexpr bool BL1_PINGPONG = (CONV_CFG::l1PingPong == 2 || CONV_CFG::l1PingPong == 3);
 
     using L0cT = float;
-    using IndexT = typename std::conditional<sizeof(DTYPE) == 2, uint16_t, uint32_t>::type;
+    using IndexT = typename std::conditional<sizeof(DTYPE) == sizeof(half), uint16_t, uint32_t>::type;
 
 public:
     __aicore__ inline DepthwiseConv2dSimplifiedKernel() : tiling_(nullptr) {}
