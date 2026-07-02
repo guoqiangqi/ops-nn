@@ -12,9 +12,11 @@
  * \file apply_adagrad_v2d_infershape.cpp
  * \brief ApplyAdagradV2d 形状推导
  *
- * lr/epsilon 为标量 Tensor 输入（input 2/3），不影响输出 shape。
- * 输出 shape = var shape（inplace 语义，1 输出）：
- *   var.shape = input var.shape
+ * lr 为标量 Tensor 输入（input 2），不影响输出 shape。
+ * epsilon 为 REQUIRED_ATTR(Float)，不影响输出 shape。
+ * 输出 shape：
+ *   var.shape   = input var.shape
+ *   accum.shape = input accum.shape
  */
 
 #include "register/op_impl_registry.h"
@@ -26,12 +28,14 @@ using namespace ge;
 
 namespace ops {
 
-// 输入数量: var, accum, lr, epsilon, grad
-constexpr uint32_t INPUT_COUNT = 5;
+// 输入数量: var, accum, lr, grad
+constexpr uint32_t INPUT_COUNT = 4;
+// 输出数量: var, accum
+constexpr uint32_t OUTPUT_COUNT = 2;
 
 static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* context)
 {
-    // Format 校验 — 仅支持 ND format（检查全部输入: var, accum, lr, epsilon, grad）
+    // Format 校验 — 仅支持 ND format（检查全部输入: var, accum, lr, grad）
     for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
@@ -43,21 +47,28 @@ static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* conte
         }
     }
 
-    // var shape → output var shape（inplace，1 输出）
+    // var shape → output var shape
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-
     gert::Shape* outVarShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outVarShape);
     *outVarShape = *varShape;
 
+    // accum shape → output accum shape
+    const gert::Shape* accumShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
+    gert::Shape* outAccumShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outAccumShape);
+    *outAccumShape = *accumShape;
+
     return ge::GRAPH_SUCCESS;
 }
 
-// 输出 dtype 跟随输入 var (input 0)
+// 输出 dtype 跟随输入：var(0)→output var(0)，accum(1)→output accum(1)
 static ge::graphStatus InferDataType4ApplyAdagradV2d(gert::InferDataTypeContext* context)
 {
     context->SetOutputDataType(0, context->GetInputDataType(0));
+    context->SetOutputDataType(1, context->GetInputDataType(1));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -45,18 +45,19 @@ TEST_F(ApplyAdagradV2dInferShapeTest, infershape_1d_fp32_test) {
 
   gert::Shape var_shape = {128};
   gert::Shape out_var_shape = {};
+  gert::Shape out_accum_shape = {};
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(5, 1)
-                    .IrInstanceNum({1, 1, 1, 1, 1})
-                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape, &var_shape})
-                    .OutputShapes({&out_var_shape})
+                    .NodeIoNum(4, 2)
+                    .IrInstanceNum({1, 1, 1, 1})
+                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape})
+                    .OutputShapes({&out_var_shape, &out_accum_shape})
                     .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -68,18 +69,19 @@ TEST_F(ApplyAdagradV2dInferShapeTest, infershape_2d_fp16_test) {
 
   gert::Shape var_shape = {8, 16};
   gert::Shape out_var_shape = {};
+  gert::Shape out_accum_shape = {};
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(5, 1)
-                    .IrInstanceNum({1, 1, 1, 1, 1})
-                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape, &var_shape})
-                    .OutputShapes({&out_var_shape})
+                    .NodeIoNum(4, 2)
+                    .IrInstanceNum({1, 1, 1, 1})
+                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape})
+                    .OutputShapes({&out_var_shape, &out_accum_shape})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -91,18 +93,19 @@ TEST_F(ApplyAdagradV2dInferShapeTest, infershape_3d_bf16_test) {
 
   gert::Shape var_shape = {4, 3, 4};
   gert::Shape out_var_shape = {};
+  gert::Shape out_accum_shape = {};
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(5, 1)
-                    .IrInstanceNum({1, 1, 1, 1, 1})
-                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape, &var_shape})
-                    .OutputShapes({&out_var_shape})
+                    .NodeIoNum(4, 2)
+                    .IrInstanceNum({1, 1, 1, 1})
+                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape})
+                    .OutputShapes({&out_var_shape, &out_accum_shape})
                     .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -114,18 +117,19 @@ TEST_F(ApplyAdagradV2dInferShapeTest, infershape_scalar_test) {
 
   gert::Shape var_shape = {};
   gert::Shape out_var_shape = {};
+  gert::Shape out_accum_shape = {};
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(5, 1)
-                    .IrInstanceNum({1, 1, 1, 1, 1})
-                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape, &var_shape})
-                    .OutputShapes({&out_var_shape})
+                    .NodeIoNum(4, 2)
+                    .IrInstanceNum({1, 1, 1, 1})
+                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape})
+                    .OutputShapes({&out_var_shape, &out_accum_shape})
                     .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -137,18 +141,19 @@ TEST_F(ApplyAdagradV2dInferShapeTest, infershape_high_rank_test) {
 
   gert::Shape var_shape = {2, 3, 4, 5, 6};
   gert::Shape out_var_shape = {};
+  gert::Shape out_accum_shape = {};
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(5, 1)
-                    .IrInstanceNum({1, 1, 1, 1, 1})
-                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape, &var_shape})
-                    .OutputShapes({&out_var_shape})
+                    .NodeIoNum(4, 2)
+                    .IrInstanceNum({1, 1, 1, 1})
+                    .InputShapes({&var_shape, &var_shape, &var_shape, &var_shape})
+                    .OutputShapes({&out_var_shape, &out_accum_shape})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .Build();
 
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

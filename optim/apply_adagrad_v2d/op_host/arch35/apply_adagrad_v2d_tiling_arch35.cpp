@@ -12,14 +12,16 @@
  * \file apply_adagrad_v2d_tiling_arch35.cpp
  * \brief ApplyAdagradV2d Host 侧 Tiling 计算（arch35 / DAV_3510）
  *
- * CACHE-SAFE DESIGN: TilingData only contains shape-related fields.
- * lr/epsilon are scalar Tensor inputs (not attributes), read by kernel
- * from GM_ADDR at runtime. update_slots is a bool attribute encoded
- * in TilingKey (no cache collision for discrete bool).
+ * lr is a scalar Tensor input, read by kernel from GM_ADDR at runtime
+ * (not stored in TilingData). epsilon is a REQUIRED_ATTR(Float), stored
+ * in TilingData. update_slots is a bool attribute encoded in TilingKey
+ * (no cache collision for discrete bool).
+ *
+ * 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1), use_locking(2)
  *
  * Tiling 计算流程：
  *   1. 获取平台信息（ubSize, coreNum）
- *   2. 获取 shape 信息（dim0, dtype）+ update_slots 属性
+ *   2. 获取 shape 信息（dim0, dtype）+ epsilon/update_slots 属性
  *   3. 空 Tensor 短路
  *   4. 多核切分（blockFormer, blockNum）
  *   5. UB 切分（ubFormer, ubLoop*, ubTail*）
@@ -69,10 +71,10 @@ static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* ctx, uint64_t* ubCa
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取 shape 和 update_slots 属性（CACHE-SAFE: 不读 lr/epsilon）
+// 获取 shape 和 epsilon/update_slots 属性（CACHE-SAFE: 不读 lr，lr 由 kernel 从 GM_ADDR 读）
 static ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context,
-    int64_t* dim0, ge::DataType* dataType, bool* updateSlots)
+    int64_t* dim0, ge::DataType* dataType, float* epsilonVal, bool* updateSlots)
 {
     // 获取 var shape（展平为 dim0）
     auto inputVar = context->GetInputShape(0);
@@ -81,12 +83,12 @@ static ge::graphStatus GetShapeAttrsInfo(
     *dim0 = varShape.GetShapeSize();
 
     // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
-    // 输入顺序：var(0), accum(1), lr(2), epsilon(3), grad(4)
+    // 输入顺序：var(0), accum(1), lr(2), grad(3)
     auto inputAccum = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
     auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
 
-    auto inputGrad = context->GetInputShape(4);
+    auto inputGrad = context->GetInputShape(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = NormalizeScalarShape(inputGrad->GetStorageShape());
 
@@ -106,26 +108,27 @@ static ge::graphStatus GetShapeAttrsInfo(
                 OP_LOGE(context, "ApplyAdagradV2d: unsupported dtype"),
                 return ge::GRAPH_FAILED);
 
-    // 校验标量输入为 1-element (lr=2, epsilon=3)
-    constexpr uint32_t SCALAR_INPUT_START = 2;
-    constexpr uint32_t SCALAR_INPUT_END = 4;   // exclusive: lr(2), epsilon(3)
-    for (uint32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
-        auto scalarInput = context->GetInputShape(i);
+    // 校验标量输入 lr 为 1-element (lr=2)
+    {
+        auto scalarInput = context->GetInputShape(2);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = scalarInput->GetStorageShape();
         OP_CHECK_IF(
             scalarShape.GetShapeSize() != 1,
-            OP_LOGE(context, "ApplyAdagradV2d: input[%u] must be 1-element scalar, got shape_size=%ld",
-                    i, scalarShape.GetShapeSize()),
+            OP_LOGE(context, "ApplyAdagradV2d: input[2] (lr) must be 1-element scalar, got shape_size=%ld",
+                    scalarShape.GetShapeSize()),
             return ge::GRAPH_FAILED);
     }
 
-    // 获取 update_slots 属性（lr/epsilon 为 Tensor 输入，不在属性中）
+    // 获取属性（属性顺序：epsilon(0), update_slots(1), use_locking(2)）
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        const bool* usPtr = attrs->GetBool(0);
+        const float* epsPtr = attrs->GetFloat(0);
+        if (epsPtr != nullptr) { *epsilonVal = *epsPtr; } else { *epsilonVal = 1e-10f; }
+        const bool* usPtr = attrs->GetBool(1);
         if (usPtr != nullptr) { *updateSlots = *usPtr; } else { *updateSlots = true; }
     } else {
+        *epsilonVal = 1e-10f;
         *updateSlots = true;
     }
 
@@ -179,7 +182,7 @@ static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
     int64_t ubLoopOfTailBlock = CeilDiv(blockTail, ubFormer);
     int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
 
-    // 写入 TilingData 分区字段（CACHE-SAFE: 只存 shape 字段，不存 lr/epsilon）
+    // 写入 TilingData 分区字段（lr 不存入 TilingData，kernel 从 GM_ADDR 读取）
     tiling->coreNum = static_cast<int32_t>(coreNum);
     tiling->blockFormer = blockFormer;
     tiling->blockNum = blockNum;
@@ -190,9 +193,9 @@ static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
     tiling->ubTailOfTailBlock = ubTailOfTailBlock;
 }
 
-// Fill TilingData: memset + empty-tensor short-circuit + multi-core partition.
+// Fill TilingData: memset + empty-tensor short-circuit + multi-core partition + epsilon.
 static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t dim0,
-                                      ge::DataType dataType, bool updateSlots,
+                                      ge::DataType dataType, float epsilonVal, bool updateSlots,
                                       int64_t availableCoreNum, uint64_t ubSize)
 {
     ApplyAdagradV2dTilingData* tiling = context->GetTilingData<ApplyAdagradV2dTilingData>();
@@ -201,6 +204,9 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t dim0
         memset_s(tiling, sizeof(ApplyAdagradV2dTilingData), 0, sizeof(ApplyAdagradV2dTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
+
+    // epsilon 从 REQUIRED_ATTR(Float) 读取，存入 TilingData
+    tiling->epsilon = epsilonVal;
 
     if (dim0 == 0) {
         context->SetBlockDim(1);
@@ -232,12 +238,13 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "QueryV2dPlatInfo error"),
         return ge::GRAPH_FAILED);
 
-    // 2. 获取 shape/属性信息（CACHE-SAFE: 不读 lr/epsilon）
+    // 2. 获取 shape/属性信息（CACHE-SAFE: 不读 lr；epsilon 从 Attr 读）
     int64_t dim0;
     ge::DataType dataType;
+    float epsilonVal;
     bool updateSlots;
     OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &dim0, &dataType, &updateSlots) != ge::GRAPH_SUCCESS,
+        GetShapeAttrsInfo(context, &dim0, &dataType, &epsilonVal, &updateSlots) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"),
         return ge::GRAPH_FAILED);
 
@@ -248,7 +255,7 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     // 4. 填充 TilingData + 多核切分
-    return FillTilingData(context, dim0, dataType, updateSlots, availableCoreNum, ubSize);
+    return FillTilingData(context, dim0, dataType, epsilonVal, updateSlots, availableCoreNum, ubSize);
 }
 
 static ge::graphStatus TilingParseForApplyAdagradV2d([[maybe_unused]] gert::TilingParseContext* context)

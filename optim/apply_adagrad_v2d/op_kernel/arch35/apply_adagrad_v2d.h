@@ -12,9 +12,9 @@
  * \file apply_adagrad_v2d.h
  * \brief ApplyAdagradV2dKernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
- * 对齐 CANNDEV ApplyAdagradV2：inplace 语义，1 输出（var）。
- * lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
- * 运行时读取（DataCopyPad + GetValue），不存入 TilingData。
+ * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum）。
+ * lr 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取（DataCopyPad + GetValue），
+ * 不存入 TilingData。epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
  * 模板参数：
  *   - T: 数据类型（float / half / bfloat16_t）
@@ -24,7 +24,7 @@
  *   accum_new = (accum + grad²) if updateSlots else accum
  *   var_new   = var - lr * grad / (sqrt(accum_new) + epsilon)
  *
- * DUAL-WRITE: kernel 同时写回输出地址（var_out）和输入地址（var、accum），
+ * DUAL-WRITE: kernel 同时写回输出地址（var_out, accum_out）和输入地址（var、accum），
  * 保证 inplace 语义下输入地址被正确更新。
  *
  * Buffer 规划：
@@ -60,8 +60,8 @@ public:
     __aicore__ inline ApplyAdagradV2dKernel() {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum,
-                                GM_ADDR lr, GM_ADDR epsilon,
-                                GM_ADDR grad, GM_ADDR var_out,
+                                GM_ADDR lr, GM_ADDR grad,
+                                GM_ADDR var_out, GM_ADDR accum_out,
                                 const ApplyAdagradV2dTilingData* tilingData);
     __aicore__ inline void Process();
 
@@ -99,13 +99,14 @@ private:
     GlobalTensor<T> varGM;
     GlobalTensor<T> accumGM;
     GlobalTensor<T> gradGM;
-    // 输出地址（var_out）
+    // 输出地址（var_out, accum_out）
     GlobalTensor<T> varOutGM;
+    GlobalTensor<T> accumOutGM;
     // DUAL-WRITE: 同时写回输入地址，保证 inplace 语义
     GlobalTensor<T> varInGM;
     GlobalTensor<T> accumInGM;
 
-    // TilingData 缓存（不含 lr/epsilon，CACHE-SAFE）
+    // TilingData 缓存（不含 lr，CACHE-SAFE）
     int64_t blockFormer_ = 0;
     int64_t blockNum_ = 0;
     int64_t ubFormer_ = 0;
@@ -113,8 +114,9 @@ private:
     int64_t ubTailOfFormerBlock_ = 0;
     int64_t ubLoopOfTailBlock_ = 0;
     int64_t ubTailOfTailBlock_ = 0;
-    // lr/epsilon: 从 GM_ADDR 读取（CACHE-SAFE，不存入 TilingData）
+    // lr: 从 GM_ADDR 读取（CACHE-SAFE，不存入 TilingData）
     float lr_ = 0.0f;
+    // epsilon: 从 TilingData 读取（REQUIRED_ATTR(Float)，存入 TilingData）
     float epsilon_ = 0.0f;
     // updateSlots: 编译期模板参数 UPDATE_SLOTS
 };
@@ -125,11 +127,11 @@ private:
 template <typename T, bool UPDATE_SLOTS>
 __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     GM_ADDR var, GM_ADDR accum,
-    GM_ADDR lr, GM_ADDR epsilon,
-    GM_ADDR grad, GM_ADDR var_out,
+    GM_ADDR lr, GM_ADDR grad,
+    GM_ADDR var_out, GM_ADDR accum_out,
     const ApplyAdagradV2dTilingData* tilingData)
 {
-    // 缓存 TilingData（CACHE-SAFE: 不含 lr/epsilon）
+    // 缓存 TilingData（lr 不存入 TilingData，CACHE-SAFE；epsilon 存入 TilingData）
     blockFormer_ = tilingData->blockFormer;
     blockNum_ = tilingData->blockNum;
     ubFormer_ = tilingData->ubFormer;
@@ -137,10 +139,11 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     ubTailOfFormerBlock_ = tilingData->ubTailOfFormerBlock;
     ubLoopOfTailBlock_ = tilingData->ubLoopOfTailBlock;
     ubTailOfTailBlock_ = tilingData->ubTailOfTailBlock;
+    epsilon_ = tilingData->epsilon;
 
-    // === CACHE-SAFE: 从 GM_ADDR 读取 lr/epsilon 标量 ===
-    // lr/epsilon 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
-    // 不存入 TilingData。
+    // === CACHE-SAFE: 从 GM_ADDR 读取 lr 标量 ===
+    // lr 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
+    // 不存入 TilingData。epsilon 从 TilingData 读取（REQUIRED_ATTR）。
     pipe.InitBuffer(queSc, 1, 64);
 
     DataCopyExtParams cpSc;
@@ -161,19 +164,6 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
         lr_ = scBuf.GetValue(0);
         queSc.FreeTensor(scBuf);
     }
-
-    // Read epsilon (float scalar tensor)
-    {
-        LocalTensor<float> scBuf = queSc.template AllocTensor<float>();
-        GlobalTensor<float> epsGM;
-        epsGM.SetGlobalBuffer((__gm__ float*)epsilon, 1);
-        DataCopyPad(scBuf, epsGM[0], cpSc, {false, 0, 0, 0});
-        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(evtMte2S);
-        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
-        epsilon_ = scBuf.GetValue(0);
-        queSc.FreeTensor(scBuf);
-    }
     // updateSlots 使用编译期模板参数 UPDATE_SLOTS
 
     // 计算当前核处理的元素范围
@@ -187,6 +177,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     gradGM.SetGlobalBuffer((__gm__ T*)grad + blockFormer_ * blockIdx, blockLength);
     // 输出地址
     varOutGM.SetGlobalBuffer((__gm__ T*)var_out + blockFormer_ * blockIdx, blockLength);
+    accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockFormer_ * blockIdx, blockLength);
     // DUAL-WRITE: 同时写回输入地址，保证 inplace 语义
     varInGM.SetGlobalBuffer((__gm__ T*)var + blockFormer_ * blockIdx, blockLength);
     accumInGM.SetGlobalBuffer((__gm__ T*)accum + blockFormer_ * blockIdx, blockLength);
@@ -291,7 +282,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ComputeFP32(int64
 
     AscendC::LocalTensor<T> outVarLocal = outVarQueue.template AllocTensor<T>();
 
-    // CACHE-SAFE: lr/epsilon 从 GM_ADDR 读取（不存入 TilingData）
+    // lr 从 GM_ADDR 读取（CACHE-SAFE），epsilon 从 TilingData 读取（REQUIRED_ATTR）
     // Step 1: workBuf = grad²
     AscendC::Mul(outVarLocal, gradLocal, gradLocal, tileSize);
 
@@ -336,6 +327,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyOut(int64_t o
     copyParams.dstStride = 0;
 
     DataCopyPad(varOutGM[offset], outVarLocal, copyParams);
+    DataCopyPad(accumOutGM[offset], outAccumLocal, copyParams);
     // DUAL-WRITE: 同时写回输入地址，保证 inplace 语义
     DataCopyPad(varInGM[offset], outVarLocal, copyParams);
 
@@ -474,11 +466,12 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyOutHalf(int64
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    // 始终写回 accum 输入地址（inplace，ComputeHalf 已将正确值入队 accumOutQueue）：
+    // 写回 accum：输出地址 + 输入地址（inplace，ComputeHalf 已将正确值入队 accumOutQueue）：
     //   UPDATE_SLOTS=true  → accum_new = accum + grad²
     //   UPDATE_SLOTS=false → accum 原值
     {
         LocalTensor<T> accumOutHalf = accumOutQueue.template DeQue<T>();
+        AscendC::DataCopyPad(accumOutGM[offset], accumOutHalf, copyParams);
         AscendC::DataCopyPad(accumInGM[offset], accumOutHalf, copyParams);
         accumOutQueue.FreeTensor(accumOutHalf);
     }

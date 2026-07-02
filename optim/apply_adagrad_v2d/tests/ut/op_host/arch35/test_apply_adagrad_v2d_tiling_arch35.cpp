@@ -60,21 +60,23 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
     auto wsSize = reinterpret_cast<gert::ContinuousVector *>(wsHolder.get());
     ge::Format fmt = ge::FORMAT_ND;
 
-    // V2D: 5 inputs (var/accum/grad = varDtype, lr/epsilon = DT_FLOAT), 1 output (var, inplace)
-    // 输入顺序对齐 CANNDEV：var(0), accum(1), lr(2), epsilon(3), grad(4)
+    // V2D: 4 inputs (var/accum/grad = varDtype, lr = DT_FLOAT), 2 outputs (var, accum)
+    // 输入顺序对齐 CANNDEV ApplyAdagradV2D：var(0), accum(1), lr(2), grad(3)
+    // 属性顺序：epsilon(0), update_slots(1), use_locking(2)
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(5, 1)
-                      .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &varShape, &scalarShape, &scalarShape, &varShape})
-                      .OutputShapes({&varShape})
+                      .NodeIoNum(4, 2)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&varShape, &varShape, &scalarShape, &varShape})
+                      .OutputShapes({&varShape, &varShape})
                       .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
                       .NodeInputTd(0, varDtype, fmt, fmt)
                       .NodeInputTd(1, varDtype, fmt, fmt)
                       .NodeInputTd(2, ge::DT_FLOAT, fmt, fmt)
-                      .NodeInputTd(3, ge::DT_FLOAT, fmt, fmt)
-                      .NodeInputTd(4, varDtype, fmt, fmt)
+                      .NodeInputTd(3, varDtype, fmt, fmt)
                       .NodeOutputTd(0, varDtype, fmt, fmt)
-                      .NodeAttrs({{"update_slots", Ops::NN::AnyValue::CreateFrom<bool>(updateSlots)}})
+                      .NodeOutputTd(1, varDtype, fmt, fmt)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-10f)},
+                                  {"update_slots", Ops::NN::AnyValue::CreateFrom<bool>(updateSlots)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();

@@ -12,12 +12,13 @@
  * \file apply_adagrad_v2d_def.cpp
  * \brief ApplyAdagradV2d 算子定义（输入输出、dtype、format 配置）
  *
- * 对齐 CANNDEV ApplyAdagradV2：inplace 语义，1 输出（var）。
- * lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取（CACHE-SAFE）。
+ * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum）。
+ * lr 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取（CACHE-SAFE）。
+ * epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
- * 输入：var, accum, lr, epsilon, grad（lr/epsilon 为标量 Tensor, shape=[]）
- * 输出：var（inplace，shape/dtype 与输入 var 一致）
- * 属性：update_slots(bool), use_locking(bool)
+ * 输入：var, accum, lr, grad（lr 为标量 Tensor, shape=[]）
+ * 输出：var, accum（shape/dtype 与输入一致）
+ * 属性：epsilon(float), update_slots(bool), use_locking(bool)
  */
 
 #include "register/op_def_registry.h"
@@ -49,14 +50,6 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // epsilon: 标量 Tensor (shape=[])，CACHE-SAFE 设计：kernel 从 GM_ADDR 读取
-        this->Input("epsilon")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-
         this->Input("grad")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
@@ -64,7 +57,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 输出：var（inplace 语义，与输入 var 同名）
+        // 输出：var（shape/dtype 与输入 var 一致）
         this->Output("var")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
@@ -72,6 +65,16 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
+        // 输出：accum（shape/dtype 与输入 accum 一致）
+        this->Output("accum")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1), use_locking(2)
+        this->Attr("epsilon").Float();
         this->Attr("update_slots").Bool(true);
         this->Attr("use_locking").Bool(false);
 

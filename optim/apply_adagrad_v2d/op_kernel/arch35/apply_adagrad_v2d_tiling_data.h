@@ -12,9 +12,9 @@
  * \file apply_adagrad_v2d_tiling_data.h
  * \brief TilingData 结构体定义（RegBase 标准 C++ struct）
  *
- * CACHE-SAFE DESIGN: Only shape-related fields are stored here.
- * Scalar values (lr, epsilon) are read directly from GM_ADDR (device memory)
+ * lr is a scalar Tensor input, read directly from GM_ADDR (device memory)
  * by the kernel at runtime, avoiding tiling data cache issues.
+ * epsilon is a REQUIRED_ATTR(Float), stored in TilingData.
  * update_slots is a bool attribute encoded in TilingKey (no cache collision
  * for discrete bool values).
  */
@@ -36,7 +36,9 @@ struct ApplyAdagradV2dTilingData {
     int64_t ubLoopOfTailBlock = 0;   // 尾 block UB 循环次数
     int64_t ubTailOfTailBlock = 0;   // 尾 block 尾部元素数
 
-    // lr/epsilon 不存入 TilingData（CACHE-SAFE: kernel 从 GM_ADDR 读取）
+    // epsilon: 从 REQUIRED_ATTR(Float) 读取，存入 TilingData
+    float epsilon = 0.0f;
+    // lr 不存入 TilingData（CACHE-SAFE: kernel 从 GM_ADDR 读取）
     // update_slots 不存入 TilingData（编译期模板参数 UPDATE_SLOTS，编码到 TilingKey）
 };
 

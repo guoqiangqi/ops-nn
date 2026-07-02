@@ -12,8 +12,9 @@
  * \file apply_adagrad_v2d.cpp
  * \brief ApplyAdagradV2d 算子 Kernel 入口（arch35 / DAV_3510 架构）
  *
- * 对齐 CANNDEV ApplyAdagradV2：inplace 语义，1 输出（var）。
- * lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取，不存入 TilingData。
+ * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum）。
+ * lr 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取，不存入 TilingData。
+ * epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
  * 模板参数：
  *   - D_T_X: 数据类型（float / half / bfloat16_t）
@@ -27,8 +28,8 @@
 
 // 提取参数列表为宏，避免双入口签名重复
 #define APPLY_ADAGRAD_V2D_PARAMS                                                  \
-    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR epsilon,                     \
-    GM_ADDR grad, GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling
+    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR grad,                        \
+    GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR workspace, GM_ADDR tiling
 
 // NPU 入口：template + D_T_X 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_X, bool UPDATE_SLOTS>
@@ -37,7 +38,7 @@ __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
     REGISTER_TILING_DEFAULT(ApplyAdagradV2dTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
     NsApplyAdagradV2d::ApplyAdagradV2dKernel<D_T_X, UPDATE_SLOTS> op;
-    op.Init(var, accum, lr, epsilon, grad, var_out, &tilingData);
+    op.Init(var, accum, lr, grad, var_out, accum_out, &tilingData);
     op.Process();
 }
 
