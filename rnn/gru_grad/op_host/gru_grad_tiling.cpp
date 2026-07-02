@@ -250,13 +250,20 @@ ge::graphStatus GruGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 ge::graphStatus GruGradTiling::GetWorkspaceSize()
 {
     // workspace 布局(FP32, 与 kernel InitGlobalBuffers 一一对应):
+<<<<<<< HEAD
     //   R1 dGiAll [T*B, 3H]    : dwIhMM B + dxMM A
     //   R2 dghAll [TB, 3H]      : dgateMM A + dwHhMM B + db_hh src
     //   R3 dhp    [B, H]        : dgateMM C
+=======
+    //   R1 dGiAll [T*B, 3H]  : dwIhMM 的 B + dxMM 的 A
+    //   R2 dgh    [B, 3H]     : dgateMM 的 A + dwHhMM 的 B
+    //   R3 dhp    [B, H]      : dgateMM 的 C
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     int64_t TB = params_.timeStep * params_.batch;
     int64_t H = params_.hiddenSize;
     int64_t I = params_.inputSize;
     int64_t r1 = TB * GATES_NUM * H;               // dGiAll
+<<<<<<< HEAD
     int64_t r2 = TB * GATES_NUM * H;                // dghAll (all time steps)
     int64_t r3 = TB * H;                            // hPrevAll (all time steps)
     int64_t r4 = TB * params_.inputSize;            // xRevAll (all time steps)
@@ -271,6 +278,18 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     std::cout << "[GruGradTiling]   dGiAll=" << r1
               << " dghAll=" << r2 << " hPrevAll=" << r3
               << " dhpStep=" << r4 << " (floats)" << std::endl;
+=======
+    int64_t r2 = params_.batch * GATES_NUM * H;     // dghStep
+    int64_t r3 = params_.batch * H;                 // dhpStep
+    int64_t ws1 = (r1 + r2 + r3) * FP32_BYTES;
+
+    size_t *ws = context_->GetWorkspaceSizes(1);
+    ws[0] = ws1 + compileInfo_->sysWorkspaceSize;
+    std::cout << "[GruGradTiling] workspace=" << ws[0]
+              << " (user=" << ws1 << ", sys=" << compileInfo_->sysWorkspaceSize << ")" << std::endl;
+    std::cout << "[GruGradTiling]   dGiAll=" << r1
+              << " dghStep=" << r2 << " dhpStep=" << r3 << " (floats)" << std::endl;
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     return ge::GRAPH_SUCCESS;
 }
 
@@ -387,7 +406,12 @@ void GruGradTiling::GetMatmulTiling()
         auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetAType fail."), return);
+<<<<<<< HEAD
         ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+=======
+        // B = w_hh_T [3H,H] pre-transposed in workspace, no transpose needed
+        ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBType fail."), return);
         ret = dgateMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
@@ -435,7 +459,11 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetDim fail."), return);
         ret = dwIhMM.SetOrgShape(params_.inputSize, params_.hiddenSize * GATES_NUM,
+<<<<<<< HEAD
                                params_.batch * params_.timeStep);  // M=I, N=3H, K=T*B
+=======
+                               params_.batch * params_.timeStep);
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetOrgShape fail."), return);
         ret = dwIhMM.SetShape(params_.inputSize, params_.hiddenSize * GATES_NUM,
@@ -448,18 +476,25 @@ void GruGradTiling::GetMatmulTiling()
         ret = dwIhMM.GetTiling(tilingData_.dwIhMMParam);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
+<<<<<<< HEAD
         std::cout << "[GruGradTiling] dwIhMM from GetTiling: M=" << tilingData_.dwIhMMParam.get_M()
                   << " N=" << tilingData_.dwIhMMParam.get_N()
                   << " Ka=" << tilingData_.dwIhMMParam.get_Ka()
                   << " Kb=" << tilingData_.dwIhMMParam.get_Kb()
                   << " sM=" << tilingData_.dwIhMMParam.get_singleCoreM()
                   << " sN=" << tilingData_.dwIhMMParam.get_singleCoreN() << std::endl;
+=======
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh  [H,T*B]×[T*B,3H]=[H,3H] ==========
     {
         matmul_tiling::MultiCoreMatmulTiling dwHhMM;
+<<<<<<< HEAD
         auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+=======
+        auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);  // h pre-transposed
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetAType fail."), return);
         ret = dwHhMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
@@ -472,11 +507,19 @@ void GruGradTiling::GetMatmulTiling()
         ret = dwHhMM.SetDim(params_.sysAivCoreNum);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetDim fail."), return);
+<<<<<<< HEAD
         ret = dwHhMM.SetOrgShape(params_.hiddenSize * GATES_NUM, params_.hiddenSize,
                                params_.batch * params_.timeStep);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
         ret = dwHhMM.SetShape(params_.hiddenSize * GATES_NUM, params_.hiddenSize,
+=======
+        ret = dwHhMM.SetOrgShape(params_.hiddenSize, params_.hiddenSize * GATES_NUM,
+                               params_.batch * params_.timeStep);
+        OP_TILING_CHECK(ret == -1,
+            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
+        ret = dwHhMM.SetShape(params_.hiddenSize, params_.hiddenSize * GATES_NUM,
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
                             params_.batch * params_.timeStep);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetShape fail."), return);
@@ -497,7 +540,11 @@ void GruGradTiling::GetMatmulTiling()
         auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetAType fail."), return);
+<<<<<<< HEAD
         ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+=======
+        ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);  // w_ih pre-transposed
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBType fail."), return);
         ret = dxMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
@@ -524,12 +571,15 @@ void GruGradTiling::GetMatmulTiling()
         ret = dxMM.GetTiling(tilingData_.dxMMParam);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM GetTiling fail."), return);
+<<<<<<< HEAD
         std::cout << "[GruGradTiling] dxMM from GetTiling: M=" << tilingData_.dxMMParam.get_M()
                   << " N=" << tilingData_.dxMMParam.get_N()
                   << " Ka=" << tilingData_.dxMMParam.get_Ka()
                   << " Kb=" << tilingData_.dxMMParam.get_Kb()
                   << " sM=" << tilingData_.dxMMParam.get_singleCoreM()
                   << " sN=" << tilingData_.dxMMParam.get_singleCoreN() << std::endl;
+=======
+>>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     std::cout << "[GruGradTiling] ===== Matmul Tiling =====" << std::endl;
