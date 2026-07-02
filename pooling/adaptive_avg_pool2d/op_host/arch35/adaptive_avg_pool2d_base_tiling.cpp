@@ -238,4 +238,26 @@ ge::graphStatus AdaptivePool2dBaseTiling::PostTiling() { return ge::GRAPH_SUCCES
 uint64_t AdaptivePool2dBaseTiling::GetTilingKey() const { return 0; }
 
 void AdaptivePool2dBaseTiling::DumpTilingInfo() { return; }
+
+// Shared by the 5 vectorized templates: derive the nc/ho split and per-core
+// block factors from the current ncFactor/hoFactor. Byte-identical to the
+// former per-template implementations.
+void AdaptivePool2dVecTilingBase::CalUbBlockFactor()
+{
+    computeInfo_.ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo_.ncFactor);
+    computeInfo_.ncTail = input_.nIn * input_.cIn - (computeInfo_.ncOuter - 1) * computeInfo_.ncFactor;
+    computeInfo_.hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo_.hoFactor);
+    computeInfo_.hoTail = input_.hOut - (computeInfo_.hoOuter - 1) * computeInfo_.hoFactor;
+
+    computeInfo_.totalOuter = computeInfo_.ncOuter * computeInfo_.hoOuter;
+    computeInfo_.blockFactor = Ops::Base::CeilDiv(computeInfo_.totalOuter, input_.coreNum);
+    computeInfo_.useCoreNum = Ops::Base::CeilDiv(computeInfo_.totalOuter, computeInfo_.blockFactor);
+    computeInfo_.blockTail = computeInfo_.totalOuter - (computeInfo_.useCoreNum - 1) * computeInfo_.blockFactor;
+}
+
+ge::graphStatus AdaptivePool2dVecTilingBase::PostTiling()
+{
+    context_->SetBlockDim(computeInfo_.useCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace optiling
