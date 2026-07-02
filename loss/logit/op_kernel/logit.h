@@ -253,7 +253,7 @@ public:
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Compute(int32_t progress);
+    //__aicore__ inline void Compute(int32_t progress);
     __aicore__ inline void CastOne(int32_t progress);
     __aicore__ inline void ComputeTwo(int32_t progress);
     __aicore__ inline void CastThree(int32_t progress);
@@ -333,23 +333,23 @@ __aicore__ inline void KernelLogit<T>::CopyOut(int32_t progress)
     outQueueY.FreeTensor(outLocal);
 }
 
-template <typename T>
-__aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
-{
-    AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
-    AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
-    AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
-    AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
-    AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+// template <typename T>
+// __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
+// {
+//     AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
+//     AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
+//     AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
+//     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+//     AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
 
-    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-    AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
-    CastOne(progress);
-    ComputeTwo(progress);
-    CastThree(progress);
-    outQueueY.EnQue<T>(outLocal);
-    inQueueX.FreeTensor(xLocal);
-}
+//     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+//     AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
+//     CastOne(progress);
+//     ComputeTwo(progress);
+//     CastThree(progress);
+//     outQueueY.EnQue<T>(outLocal);
+//     inQueueX.FreeTensor(xLocal);
+// }
 template <typename T>
 __aicore__ inline void KernelLogit<T>::CastOne(int32_t progress) {
     if constexpr (std::is_same_v<T, int16_t>) {
@@ -403,12 +403,36 @@ __aicore__ inline void KernelLogit<T>::Process()
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount - 1; i++) {
         CopyIn(i);
-        Compute(i);
+        AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
+        AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
+        AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
+        AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+
+        AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+        AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
+        CastOne(progress);
+        ComputeTwo(progress);
+        CastThree(progress);
+        outQueueY.EnQue<T>(outLocal);
+        inQueueX.FreeTensor(xLocal);
         CopyOut(i);
     }
     this->processDataNum = this->tailDataNum;
     CopyIn(loopCount - 1);
-    Compute(loopCount - 1);
+    AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
+    AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
+    AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
+    AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+    AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+
+    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+    AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
+    CastOne(progress);
+    ComputeTwo(progress);
+    CastThree(progress);
+    outQueueY.EnQue<T>(outLocal);
+    inQueueX.FreeTensor(xLocal);
     CopyOut(loopCount - 1);
 }
 
