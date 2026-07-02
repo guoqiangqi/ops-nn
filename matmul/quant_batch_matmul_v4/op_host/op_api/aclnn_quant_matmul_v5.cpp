@@ -717,7 +717,7 @@ static inline bool CheckA8W4KDim(const TupleInput& inputTensors, const TupleQuan
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(kDim).c_str(),
                                                   "The value of k must be aligned to 8 for MX quantization");
             return false;
-        }    
+        }
     } else {
         if (kDim % SUPPORTED_K_ALIGN_NUM != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", SUPPORTED_K_ALIGN_NUM, kDim);
