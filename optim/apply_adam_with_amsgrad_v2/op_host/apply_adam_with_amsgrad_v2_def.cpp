@@ -15,7 +15,8 @@
  * \brief ApplyAdamWithAmsgradV2 算子定义（OpDef 注册）
  *
  * 输入输出契约：
- *   11 个输入（var/m/v/vhat 为 state；6 标量；grad）+ 4 个输出（inplace var/m/v/vhat）+ 0 属性。
+ *   11 个输入（var/m/v/vhat 为 state；6 标量；grad）+ 4 个输出（inplace var/m/v/vhat）
+ *   + 1 属性（use_locking，语义占位，不参与计算）。
  *
  * var/m/v/vhat/grad 与 4 输出仅支持 fp32；6 标量恒 fp32（host const）
  *   + ValueDepend(REQUIRED, TILING) 让 host Tiling 阶段可读取标量值。
@@ -128,6 +129,9 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
+
+        // ---- 属性（use_locking，语义占位，与 proto REG_OP 一致；不参与计算） ----
+        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
 
         // ---- AICore 配置：仅 ascend950（arch35 / DAV_3510） ----
         OpAICoreConfig aiCoreConfig;

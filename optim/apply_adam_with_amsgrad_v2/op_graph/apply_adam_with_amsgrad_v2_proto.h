@@ -14,8 +14,8 @@
  *
  * 输入输出契约：
  * - 输入 11 个：var/m/v/vhat（state）+ beta1_power/beta2_power/lr/beta1/beta2/epsilon（标量）+ grad
- * - 输出 4 个：var_out/m_out/v_out/vhat_out（与 var/m/v/vhat inplace）
- * - 属性 0 个（use_locking 固定 false，不参与计算）
+ * - 输出 4 个：var/m/v/vhat（与输入 var/m/v/vhat inplace 同名）
+ * - 属性 1 个（use_locking，语义占位，默认 false，不参与计算）
  */
 #ifndef OPS_OP_PROTO_INC_APPLY_ADAM_WITH_AMSGRAD_V2_H_
 #define OPS_OP_PROTO_INC_APPLY_ADAM_WITH_AMSGRAD_V2_H_
