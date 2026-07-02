@@ -10,20 +10,20 @@
 
 /* !
  * \file qbmm_mx_mmad_split.h
- * \brief Blaze tensor API entry for MX MMAD split-M kernels.
+ * \brief Blaze tensor API entry for MX L0C ping-pong kernels.
  */
 #pragma once
 #include "quant_batch_matmul_v3_tiling_data.h"
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_empty.h"
-#include "blaze/gemm/block/block_mmad_qbmm_mx_split_m.h"
+#include "blaze/gemm/block/block_mmad_qbmm_l0c_pingpong.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
 
 using namespace Blaze::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QbmmMxSplitMBasicApiKernel(
+__aicore__ inline void QbmmMxL0CPingpongBasicApiKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
     using AType = A_TYPE;
@@ -36,7 +36,7 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
     using BlockScheduler =
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMxSplitM<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
@@ -44,10 +44,8 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
-    DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
-    uint32_t curMmadM = matmulTiling.mmadM == 0 ? matmulTiling.baseM / 2 : matmulTiling.mmadM;
-    uint32_t curMmadN = matmulTiling.mmadN == 0 ? matmulTiling.baseN : matmulTiling.mmadN;
+    const DequantBmm::BasicAPICubeTiling& matmulTiling = quantBmmTilingData_->matmulTiling;
+    const DequantBmm::SlidingWindowParams& slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{
         quantBmmTilingData_->params.batchA1,
@@ -71,8 +69,7 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale},
-        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum,
-         curMmadM, curMmadN},
+        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
@@ -83,7 +80,7 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
 
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QbmmMxSplitMWithoutBatchTensorApiKernel(
+__aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
     using AType = A_TYPE;
@@ -96,7 +93,7 @@ __aicore__ inline void QbmmMxSplitMWithoutBatchTensorApiKernel(
     using BlockScheduler =
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMxSplitM<FULL_LOAD_MODE, false, KernelMmadWithScaleMxWithoutBatch>;
+    using DispatchPolicy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false, KernelMmadWithScaleMxWithoutBatch>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
@@ -104,14 +101,12 @@ __aicore__ inline void QbmmMxSplitMWithoutBatchTensorApiKernel(
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData& quantBmmTilingData =
         *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(tilingData);
-    uint16_t curMmadM = quantBmmTilingData.mmadM == 0 ? quantBmmTilingData.baseM / 2 : quantBmmTilingData.mmadM;
-    uint16_t curMmadN = quantBmmTilingData.mmadN == 0 ? quantBmmTilingData.baseN : quantBmmTilingData.mmadN;
 
     MatmulKernel{}(Params{
         {quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
         {aGM, bGM, cGM, bias, perTokenScale, scale},
         {static_cast<uint32_t>(quantBmmTilingData.stepKb) * quantBmmTilingData.baseK, quantBmmTilingData.scaleKL1,
-         quantBmmTilingData.nBufferNum, curMmadM, curMmadN},
+         quantBmmTilingData.nBufferNum},
         {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
          quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
          quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
