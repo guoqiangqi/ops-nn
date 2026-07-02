@@ -39,8 +39,6 @@ protected:
 
 private:
     void UpdateAswDepth();
-    bool NeedLimitWorkspaceFusedTile(const std::string& opType, int64_t innerPrecise) const;
-    void LimitWorkspaceFusedTile();
 };
 } // namespace fused_matmul
 } // namespace optiling

@@ -122,16 +122,21 @@ public:
     // 带 padding 的 workspace 加载：N>blockShapeN 时，每行在 UB 中对齐到 32B 边界，
     // 使后续 x3 的非连续路径（!needNdDma_ / NDdma）能正确按 stride 搬运。
     __aicore__ inline void LoadCFromWorkspacePadded(
-        int64_t wsBase, int64_t rowCount, int64_t rowLen, int64_t workspaceRowStride)
+        int64_t wsBase, int64_t rowCount, int64_t rowLen, int64_t workspaceRowStride, int64_t blockShapeNAlign)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-        // AIC writes the workspace densely with useContiguousStride=true. Keep the UB row stride padded
-        // with dstStride=1 so it matches blockShapeNAlign used by the vector epilogue.
+        // GM stride is byte-based; UB stride is counted in 32B datablocks after DataCopyPad's row alignment.
+        int64_t validRowBytes = rowLen * static_cast<int64_t>(sizeof(DataTypeIn));
+        int64_t alignedValidRowBytes = CeilAlign(validRowBytes, static_cast<int64_t>(UB_ALIGN_SIZE));
+        int64_t paddedRowBytes = blockShapeNAlign * static_cast<int64_t>(sizeof(DataTypeIn));
+        uint32_t dstStride = static_cast<uint32_t>(
+            paddedRowBytes > alignedValidRowBytes ? (paddedRowBytes - alignedValidRowBytes) / UB_ALIGN_SIZE : 0);
         AscendC::DataCopyExtParams loadParams{
             static_cast<uint16_t>(rowCount),
             static_cast<uint32_t>(rowLen * sizeof(DataTypeIn)),
-            static_cast<uint32_t>((workspaceRowStride - rowLen) * sizeof(DataTypeIn)), 1, 0};
+            static_cast<uint32_t>((workspaceRowStride - rowLen) * sizeof(DataTypeIn)),
+            dstStride, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
         AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
@@ -188,7 +193,8 @@ public:
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             int64_t rowOffset = stageOffset / blockShapeNAlign;
             int64_t rowCount = stageSize / blockShapeNAlign;
-            LoadCFromWorkspacePadded(wsBase + rowOffset * workspaceRowStride, rowCount, blockShapeN, workspaceRowStride);
+            LoadCFromWorkspacePadded(
+                wsBase + rowOffset * workspaceRowStride, rowCount, blockShapeN, workspaceRowStride, blockShapeNAlign);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 cLocal_.template ReinterpretCast<DataTypeOut>();
@@ -217,7 +223,7 @@ public:
         int64_t dstOffset, int64_t N, int64_t flagId)
     {
         int64_t fullM = Get<0>(blockShape);
-        int64_t workspaceRowStride = blockShapeN;
+        int64_t workspaceRowStride = workspaceSlotN_;
 
         int64_t wsSlotBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * workspaceSlotM_ * workspaceSlotN_;
         int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * workspaceRowStride;
