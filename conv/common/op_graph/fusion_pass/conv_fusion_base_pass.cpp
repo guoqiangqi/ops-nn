@@ -10,6 +10,7 @@
 
 #include "conv_fusion_base_pass.h"
 
+#include <set>
 #include "log/log.h"
 #include "es_nn_ops.h"
 #include "ge/fusion/graph_rewriter.h"
@@ -63,8 +64,43 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
             OP_LOGE(fusionName, "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
             return FAILED);
 
+        // Collect nodesBeforeFuse before Replace: the original nodes being replaced.
+        std::vector<GNode> nodesBeforeFuse = GetNodesBeforeFuse(node);
+        // Save existing node names to identify new nodes after Replace.
+        std::set<std::string> existingNames;
+        for (auto &graphNode : graph->GetDirectNode()) {
+            AscendString name;
+            if (graphNode.GetName(name) == GRAPH_SUCCESS) {
+                existingNames.insert(name.GetString());
+            }
+        }
+
         FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
             OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()), return FAILED);
+
+        // Collect nodesAfterFuse after Replace: new nodes in the main graph.
+        std::vector<GNode> nodesAfterFuse;
+        for (auto &graphNode : graph->GetDirectNode()) {
+            AscendString name;
+            AscendString type;
+            if (graphNode.GetName(name) != GRAPH_SUCCESS || graphNode.GetType(type) != GRAPH_SUCCESS) {
+                continue;
+            }
+            if (type == "Data" || type == "NetOutput") {
+                continue;
+            }
+            if (existingNames.find(name.GetString()) == existingNames.end()) {
+                nodesAfterFuse.emplace_back(graphNode);
+            }
+        }
+
+        // Report fusion result: marks pass name on new nodes and records fusion statistics.
+        if (GraphFuseInspectorUtils::ReportFuse != nullptr) {
+            if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, pass_context) != SUCCESS) {
+                OP_LOGW(fusionName, "ReportFuse for %s failed.", convDescInfo.nodeNameStr.c_str());
+            }
+        }
+
         PrintGraphStructure();
 
         effectTimes++;
