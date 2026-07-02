@@ -40,7 +40,7 @@ TILING_DATA_FIELD_DEF(float, beta2);
 TILING_DATA_FIELD_DEF(float, eps);
 TILING_DATA_FIELD_DEF(float, emaDecay);
 TILING_DATA_FIELD_DEF(float, weightDecay);
-TILING_DATA_FIELD_DEF(uint64_t, mode);
+TILING_DATA_FIELD_DEF(int64_t, mode);
 TILING_DATA_FIELD_DEF(uint64_t, biasCorrection);
 
 TILING_DATA_FIELD_DEF(uint64_t, frontCoreNum);
