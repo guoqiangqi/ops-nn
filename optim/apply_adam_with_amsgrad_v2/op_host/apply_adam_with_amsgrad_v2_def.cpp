@@ -14,7 +14,7 @@
  * \file apply_adam_with_amsgrad_v2_def.cpp
  * \brief ApplyAdamWithAmsgradV2 算子定义（OpDef 注册）
  *
- * 与 spec.yaml inputs/outputs/attributes、DESIGN.md §2.1 对齐：
+ * 输入输出契约：
  *   11 个输入（var/m/v/vhat 为 state；6 标量；grad）+ 4 个输出（inplace var/m/v/vhat）+ 0 属性。
  *
  * var/m/v/vhat/grad 与 4 输出仅支持 fp32；6 标量恒 fp32（host const）

@@ -12,7 +12,7 @@
  * \file apply_adam_with_amsgrad_v2_infershape.cpp
  * \brief ApplyAdamWithAmsgradV2 算子 InferShape 实现
  *
- * 与 spec.yaml outputs[].shape_rule = "out.shape = in.shape" 一致：
+ * 输出 shape 与对应输入一致（out.shape = in.shape）：
  *   var_out.shape == var.shape, m_out == m, v_out == v, vhat_out == vhat
  */
 #include "register/op_impl_registry.h"

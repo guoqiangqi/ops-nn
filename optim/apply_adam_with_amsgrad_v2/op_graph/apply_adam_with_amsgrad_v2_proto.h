@@ -12,10 +12,10 @@
  * \file apply_adam_with_amsgrad_v2_proto.h
  * \brief ApplyAdamWithAmsgradV2 GE IR REG_OP 定义
  *
- * 与 spec.yaml / DESIGN.md §2.1 对齐：
+ * 输入输出契约：
  * - 输入 11 个：var/m/v/vhat（state）+ beta1_power/beta2_power/lr/beta1/beta2/epsilon（标量）+ grad
  * - 输出 4 个：var_out/m_out/v_out/vhat_out（与 var/m/v/vhat inplace）
- * - 属性 0 个（spec.attributes 为空；use_locking 固定 false，不参与计算）
+ * - 属性 0 个（use_locking 固定 false，不参与计算）
  */
 #ifndef OPS_OP_PROTO_INC_APPLY_ADAM_WITH_AMSGRAD_V2_H_
 #define OPS_OP_PROTO_INC_APPLY_ADAM_WITH_AMSGRAD_V2_H_
