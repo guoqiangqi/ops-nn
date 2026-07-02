@@ -47,11 +47,11 @@ public:
         divMode = tilingData->divMode != 0;
 
         // Read optional input flags from tiling data
-        hasBeta_ = tilingData->hasBeta;
-        hasScales2_ = tilingData->hasScales2;
-        hasZeroPoints1_ = tilingData->hasZeroPoints1;
-        hasZeroPoints2_ = tilingData->hasZeroPoints2;
-        hasResOut_ = tilingData->hasResOut;
+        hasBeta_ = (tilingData->hasBeta != 0);
+        hasScales2_ = (tilingData->hasScales2 != 0);
+        hasZeroPoints1_ = (tilingData->hasZeroPoints1 != 0);
+        hasZeroPoints2_ = (tilingData->hasZeroPoints2 != 0);
+        hasResOut_ = (tilingData->hasResOut != 0);
         hasY2_ = hasScales2_ || hasZeroPoints2_;
 
         // dtype size
@@ -448,12 +448,12 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
         __local_mem__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __local_mem__ T_SCALES* scales2Addr;
-        __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
-        __local_mem__ T_ZEROPOINTS* zeroPoints2Addr;
-        __local_mem__ T_X* betaAddr;
+        __local_mem__ T_SCALES* scales2Addr = nullptr;
+        __local_mem__ T_ZEROPOINTS* zeroPoints1Addr = nullptr;
+        __local_mem__ T_ZEROPOINTS* zeroPoints2Addr = nullptr;
+        __local_mem__ T_X* betaAddr = nullptr;
         __local_mem__ T_Y* y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
-        __local_mem__ T_Y* y2Addr;
+        __local_mem__ T_Y* y2Addr = nullptr;
 
         if (hasScales2_) {
             scales2Addr = (__ubuf__ T_SCALES*)scales2Local.GetPhyAddr();
