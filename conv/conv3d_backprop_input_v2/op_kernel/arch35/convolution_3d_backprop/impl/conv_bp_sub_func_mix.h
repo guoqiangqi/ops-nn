@@ -645,7 +645,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
             MicroAPI::RegTensor<ReDstT> src1;
             MicroAPI::RegTensor<ReDstT> dst0;
             MicroAPI::RegTensor<ReDstT> dst1;
-            ReDstT scalarValue = 0;
+            ReDstT scalarValue = self->ctx.hasBias_ ? static_cast<ReDstT>(1) : static_cast<ReDstT>(0);
             for (uint16_t i = 0; i < repeatTimes; i++) {
                 MicroAPI::DataCopy(src0, src0Ptr + i * vfLen);
                 MicroAPI::Duplicate(src1, scalarValue);
