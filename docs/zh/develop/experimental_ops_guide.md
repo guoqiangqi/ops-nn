@@ -45,8 +45,7 @@ experimental/index/<算子名>/
 ├── op_host/                         # Host 侧代码
 │   ├── <算子名>_def.cpp             # 算子定义（信息库）
 │   ├── <算子名>_infershape.cpp      # 形状推导
-│   ├── <算子名>_tiling.cpp          # Tiling 切分逻辑
-│   └── CMakeLists.txt               # Host 侧构建配置
+│   └── <算子名>_tiling.cpp          # Tiling 切分逻辑
 ├── op_kernel/                       # Device 侧 Kernel 代码
 │   ├── <算子名>.cpp                 # 核函数入口
 │   ├── <算子名>.h                   # Kernel 类实现
@@ -98,9 +97,7 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 ### 注意事项
 
-1. **add_modules_sources 的位置**：必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/CMakeLists.txt` 下。原因是框架的 `add_op_subdirectory` 函数在检测到 `op_host/CMakeLists.txt` 存在时，会跳过算子根目录的 CMake，导致 op_api 和 op_kernel 代码不被编译。理解框架的 CMake 调度逻辑比照搬模板更重要。
-
-2. **cmake 执行目录**：cmake 必须在项目根目录下执行。如果在非根目录使用相对路径（如 `cmake ../..`），`CMAKE_SOURCE_DIR` 会被错误设置，导致 `func.cmake` 等关键配置无法正确解析。正确做法是先进入项目根目录，再创建 build 目录并执行 cmake。
+**add_modules_sources 的位置**：必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/CMakeLists.txt` 下。原因是框架的 `add_op_subdirectory` 函数在检测到 `op_host/CMakeLists.txt` 存在时，会跳过算子根目录的 CMake，导致 op_api 和 op_kernel 代码不被编译。
 
 ## 第四步：op_api 层接入
 
