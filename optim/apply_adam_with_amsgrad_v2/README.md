@@ -51,30 +51,30 @@
       <th>数据格式</th>
     </tr></thead>
   <tbody>
-    <tr><td>var</td><td>计算输入/计算输出</td><td>待更新权重，原地更新到var_out</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>m</td><td>计算输入/计算输出</td><td>一阶矩估计，原地更新到m_out</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>v</td><td>计算输入/计算输出</td><td>二阶矩估计，原地更新到v_out</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>vhat</td><td>计算输入/计算输出</td><td>二阶矩历史最大值，原地更新到vhat_out</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
+    <tr><td>var</td><td>计算输入/计算输出</td><td>待更新权重，原地更新到var_out</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>m</td><td>计算输入/计算输出</td><td>一阶矩估计，原地更新到m_out</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>v</td><td>计算输入/计算输出</td><td>二阶矩估计，原地更新到v_out</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>vhat</td><td>计算输入/计算输出</td><td>二阶矩历史最大值，原地更新到vhat_out</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>beta1_power</td><td>计算输入</td><td>β1的t次幂，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>beta2_power</td><td>计算输入</td><td>β2的t次幂，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>lr</td><td>计算输入</td><td>学习率，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>beta1</td><td>计算输入</td><td>一阶矩衰减系数，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>beta2</td><td>计算输入</td><td>二阶矩衰减系数，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
     <tr><td>epsilon</td><td>计算输入</td><td>防止除零，标量 (1,)</td><td>FLOAT32</td><td>ND</td></tr>
-    <tr><td>grad</td><td>计算输入</td><td>梯度，与var同shape/dtype</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>var_out</td><td>计算输出</td><td>更新后权重，inplace var</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>m_out</td><td>计算输出</td><td>更新后一阶矩，inplace m</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>v_out</td><td>计算输出</td><td>更新后二阶矩，inplace v</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
-    <tr><td>vhat_out</td><td>计算输出</td><td>更新后历史最大值，inplace vhat</td><td>FLOAT16、BFLOAT16、FLOAT32</td><td>ND</td></tr>
+    <tr><td>grad</td><td>计算输入</td><td>梯度，与var同shape，FLOAT32</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>var_out</td><td>计算输出</td><td>更新后权重，inplace var</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>m_out</td><td>计算输出</td><td>更新后一阶矩，inplace m</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>v_out</td><td>计算输出</td><td>更新后二阶矩，inplace v</td><td>FLOAT32</td><td>ND</td></tr>
+    <tr><td>vhat_out</td><td>计算输出</td><td>更新后历史最大值，inplace vhat</td><td>FLOAT32</td><td>ND</td></tr>
   </tbody></table>
 
 ## 约束说明
 
-- var/m/v/vhat/grad 数据类型须一致，支持FLOAT16、BFLOAT16、FLOAT32；标量输入固定FLOAT32。
+- var/m/v/vhat/grad 数据类型须一致，仅支持FLOAT32；标量输入固定FLOAT32。
 - beta1_power、beta2_power、lr、beta1、beta2、epsilon 的shape须为 (1,)。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式(GE IR)调用 | [test_geir_apply_adam_with_amsgrad_v2](./examples/arch35/test_geir_apply_adam_with_amsgrad_v2.cpp) | 通过 GE IR 图模式方式调用ApplyAdamWithAmsgradV2 算子。 |
+| 图模式调用 | [test_geir_apply_adam_with_amsgrad_v2](./examples/arch35/test_geir_apply_adam_with_amsgrad_v2.cpp) | 通过图模式方式调用ApplyAdamWithAmsgradV2 算子。 |
