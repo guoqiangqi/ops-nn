@@ -97,6 +97,7 @@ inline static bool CheckWeightNzDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     bool bf16flag = CheckNpuArchIsSupportBf16();
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto dtypeList = bf16flag ? DTYPE_SUPPORT_LIST : DTYPE_SUPPORT_LIST_WITHOUT_BF16;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
