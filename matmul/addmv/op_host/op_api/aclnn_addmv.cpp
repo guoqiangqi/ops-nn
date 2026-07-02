@@ -231,14 +231,27 @@ static inline const aclTensor* AddOrLogOrCalculation(
                                         l0op::Add(lTensor, rTensor, executor);
 }
 
-static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult,
-    DataType outDtype, aclOpExecutor* executor)
+// 确定计算dtype：
+// - bool输入：torch.addmv不支持bool，标杆将bool提升到out dtype计算
+// - 其他输入：torch.addmv在输入dtype下计算（int类型有溢出回绕），alpha/beta转换为输入dtype
+static inline DataType GetComputeDtype(const aclTensor* mat, const aclTensor* out)
 {
-    // 使用out dtype作为计算类型，与ATK标杆行为一致（标杆将所有输入提升到out dtype后计算）
-    auto promoteType = outDtype;
+    if (mat->GetDataType() == DataType::DT_BOOL) {
+        return out->GetDataType();
+    }
+    return mat->GetDataType();
+}
+
+static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult,
+    DataType computeDtype, aclOpExecutor* executor)
+{
+    // 使用computeDtype作为计算类型
+    // 对于int类型：在输入dtype下计算（与torch.addmv行为一致，有溢出回绕）
+    // 对于bool：提升到out dtype计算（torch.addmv不支持bool）
+    auto promoteType = computeDtype;
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
-    // 将输入vecResult的数据类型转换成out dtype
+    // 将输入vecResult的数据类型转换成computeDtype
     auto vecResultCast = l0op::Cast(vecResult, promoteType, executor);
     CHECK_RET(vecResultCast != nullptr, nullptr);
     auto vecFinalResult = MulOrLogAndCalculation(vecResultCast, alphaTensor, promoteType, executor);
@@ -247,7 +260,7 @@ static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor
 
 const aclTensor* GetMatMulResult(
     const aclTensor* mat, const aclTensor* vec, int8_t cubeMathType, const aclScalar* alpha,
-    DataType outDtype, aclOpExecutor* executor)
+    aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -280,9 +293,9 @@ const aclTensor* GetMatMulResult(
     // 将矩阵乘结果转换为vec
     auto vecResult = l0op::SqueezeNd(matMulOut, vecToMatShape, executor);
     CHECK_RET(vecResult != nullptr, nullptr);
-    // 当alpha!=1 需要做一个乘法
+    // 当alpha!=1 需要做一个乘法，使用matmul结果的dtype（与torch行为一致）
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
-        vecResult = MulScalar(alpha, vecResult, outDtype, executor);
+        vecResult = MulScalar(alpha, vecResult, vecResult->GetDataType(), executor);
         CHECK_RET(vecResult != nullptr, nullptr);
     }
     return vecResult;
@@ -290,7 +303,7 @@ const aclTensor* GetMatMulResult(
 
 const aclTensor* GetMulResult(
     const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha,
-    DataType outDtype, aclOpExecutor* executor)
+    DataType computeDtype, aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -300,19 +313,20 @@ const aclTensor* GetMulResult(
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
 
-    // 使用out dtype作为计算类型，与ATK标杆行为一致（标杆将所有输入提升到out dtype后计算）
-    // 这样可以避免PromoteType将int64结果截断到fp16等更窄类型导致的溢出
-    auto promoteType = outDtype;
+    // 使用computeDtype作为计算类型：
+    // - int类型：在输入dtype下计算（与torch.addmv行为一致，有溢出回绕）
+    // - bool：提升到out dtype计算（torch.addmv不支持bool）
+    auto promoteType = computeDtype;
 
-    // 将输入mat的数据类型转换成out dtype
+    // 将输入mat的数据类型转换成computeDtype
     auto matCasted = l0op::Cast(matContiguous, promoteType, executor);
     CHECK_RET(matCasted != nullptr, nullptr);
 
-    // 将输入vec的数据类型转换成out dtype
+    // 将输入vec的数据类型转换成computeDtype
     auto vecCasted = l0op::Cast(vecContiguous, promoteType, executor);
     CHECK_RET(vecCasted != nullptr, nullptr);
 
-    // 调用接口进行乘法运算（bool out使用LogicalAnd，非bool out使用Mul做数值乘法）
+    // 调用接口进行乘法运算（bool使用LogicalAnd，非bool使用Mul做数值乘法）
     auto matMulOut = MulOrLogAndCalculation(matCasted, vecCasted, promoteType, executor);
     CHECK_RET(matMulOut != nullptr, nullptr);
     // 将矩阵乘结果转换为vec
@@ -328,7 +342,7 @@ const aclTensor* GetMulResult(
 
     CHECK_RET(vecResult != nullptr, nullptr);
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
-        vecResult = MulScalar(alpha, vecResult, outDtype, executor);
+        vecResult = MulScalar(alpha, vecResult, computeDtype, executor);
     }
     OP_CHECK_NULL(vecResult, return nullptr);
     return vecResult;
@@ -366,13 +380,18 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    // 确定计算dtype：
+    // - bool输入：torch.addmv不支持bool，标杆将bool提升到out dtype计算
+    // - 其他输入：torch.addmv在输入dtype下计算（int类型有溢出回绕），alpha/beta转换为输入dtype
+    auto computeDtype = GetComputeDtype(mat, out);
+
     const aclTensor* matMulRet = nullptr;
     if (std::abs(alpha->ToFloat() - 0.0f) > std::numeric_limits<float>::epsilon() &&
         (!(mat->IsEmpty() || vec->IsEmpty()))) {
         if (IsMatMulSupportDtype(mat, vec)) {
-            matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, out->GetDataType(), uniqueExecutor.get());
+            matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, uniqueExecutor.get());
         } else {
-            matMulRet = GetMulResult(mat, vec, alpha, out->GetDataType(), uniqueExecutor.get());
+            matMulRet = GetMulResult(mat, vec, alpha, computeDtype, uniqueExecutor.get());
         }
         CHECK_RET(matMulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -384,18 +403,18 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         if (std::abs(beta->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
             mulRet = selfContiguous;
         } else {
-            mulRet = MulScalar(beta, selfContiguous, out->GetDataType(), uniqueExecutor.get());
+            mulRet = MulScalar(beta, selfContiguous, computeDtype, uniqueExecutor.get());
         }
     }
 
     const aclTensor* vecResultFinal = nullptr;
     if (mulRet != nullptr && matMulRet != nullptr) {
-        // 使用out dtype作为加法计算类型，与ATK标杆行为一致
-        auto promoteType3 = out->GetDataType();
-        // 将第一项的数据类型转换成out dtype
+        // 使用computeDtype作为加法计算类型（与torch.addmv行为一致）
+        auto promoteType3 = computeDtype;
+        // 将第一项的数据类型转换成computeDtype
         auto mulRetCasted = l0op::Cast(mulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(mulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 将第二项的数据类型转换成out dtype
+        // 将第二项的数据类型转换成computeDtype
         auto matMulRetCasted = l0op::Cast(matMulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(matMulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 调用加法进行计算
