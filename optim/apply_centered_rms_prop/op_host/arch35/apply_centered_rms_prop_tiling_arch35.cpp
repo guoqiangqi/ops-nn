@@ -26,7 +26,6 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/tensor.h"
 #include "../../op_kernel/arch35/apply_centered_rms_prop_tiling_data.h"
-#include "../../op_kernel/arch35/apply_centered_rms_prop_tiling_key.h"
 
 namespace optiling {
 
@@ -180,7 +179,6 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     // Empty tensor: return early
     if (totalIdx == 0) {
         context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
         return ge::GRAPH_SUCCESS;
     }
 
@@ -205,8 +203,6 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
     context->SetBlockDim(usedCoreNum);
 
-    // 7. Set TilingKey
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
     return ge::GRAPH_SUCCESS;
 }
 
