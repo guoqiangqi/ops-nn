@@ -121,8 +121,6 @@ def customize_inputs(x, weight, antiquant_scale, antiquant_offset=None, quant_sc
         weight_dtype_str = _dtype_to_str(weight.dtype)
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         weight = _nz_to_nd(weight, weight_dtype_str, ori_shape)
-    if antiquant_offset is not None and weight.dtype.name in ("int8", "int4"):
-        antiquant_offset = _adjust_antiquant_offset_range(antiquant_offset, weight.dtype.name)
     return x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias
 
 
