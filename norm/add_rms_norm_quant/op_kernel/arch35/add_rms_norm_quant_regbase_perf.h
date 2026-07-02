@@ -21,7 +21,7 @@
 
 namespace AddRmsNormQuant {
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, typename TilingData>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS>
 class KernelAddRmsNormQuantRegbasePerf {
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbasePerf(TPipe* pipe)
@@ -32,7 +32,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-        const TilingData* tilingData)
+        const AddRmsNormQuantRegbaseTilingData* tilingData)
     {
         numM = tilingData->numM;
         numN = tilingData->numN;
