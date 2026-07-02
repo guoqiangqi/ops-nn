@@ -26,11 +26,13 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
-template <typename DataTypeOut_, typename DataTypeIn_>
+// DataTypeOut_ = MmDataTypeIn_ + X3Type_
+template <typename DataTypeOut_, typename MmDataTypeIn_, typename X3Type_ = MmDataTypeIn_>
 class FusionAdd {
 public:
     using DataTypeOut = DataTypeOut_;
-    using DataTypeIn = DataTypeIn_;
+    using MmDataTypeIn = MmDataTypeIn_;
+    using X3Type = X3Type_;
     __aicore__ inline FusionAdd(){};
 
     struct Arguments {
@@ -44,6 +46,9 @@ public:
     };
 
     static constexpr uint16_t ZERO_FLAG = 0;
+    static const int32_t FIRST_DIM = 0;
+    static const int32_t SECOND_DIM = 1;
+    static const int32_t THIRD_DIM = 2;
     AscendC::LocalTensor<DataTypeIn> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<DataTypeIn> inputGlobal_; // add的输入x3Gm
     int64_t stageSize_ = 0;
@@ -61,11 +66,12 @@ public:
         Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
         int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
     {
-        static constexpr int64_t stageNum = 2;
-        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr)); // get x3 from gm
-        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
+        static constexpr int64_t stageNum = highPrecision ? 3 : 2;
+        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr)); // get x3 from gm
+        int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(MmDataTypeIn);
         stageSize_ = AscendC::Std::min(
-            static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
+            static_cast<int64_t>(lastUBSize / stageNum / sizeof(MmDataTypeIn) / ubCalcN * ubCalcN),
+            ubCalcM * ubCalcN);
         needNdDma_ = needNdDma;
         x3BatchBroadcast_ = params.x3BatchBroadcast;
         x3M_ = params.x3M;
@@ -82,26 +88,68 @@ public:
         if (m > 0) {
             fixp1v2_ = true;
         }
-        inputLocal_ = ubTensor[ubOffset]; // get y from ub
+        inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<X3Type>(); // get y from ub
         ubOffset += stageSize_;
+        
+        if constexpr (highPrecision) {
+            castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();;
+            ubOffset += stageSize_;
+        }
+
         stageSize = stageSize_;
     }
 
     __aicore__ inline void operator()(
-        const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
-        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
+        const AscendC::LocalTensor<MmDataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
+        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
-        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(
-            inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
-            x3BatchBroadcast_, x3M_, false);
-        if (!copyOk) {
-            return;
+        int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
+        if (!needNdDma_) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
+            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
+            uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));
+            uint32_t dstSrtide =
+                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
+            AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
+            AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+            // x3Gm -> x3local
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        } else {
+            // NDdma
+            int64_t curBatch = stageSize / curAivNAlign / curAivM;
+            AscendC::MultiCopyParams<DataTypeIn, DIM_SIZE_THREE> ndDmaParams;
+            ndDmaParams.loopInfo.loopSrcStride[FIRST_DIM] = 1;
+            ndDmaParams.loopInfo.loopSrcStride[SECOND_DIM] = static_cast<uint32_t>(strideN);
+            ndDmaParams.loopInfo.loopSrcStride[THIRD_DIM] = 0;
+            ndDmaParams.loopInfo.loopDstStride[FIRST_DIM] = 1;
+            ndDmaParams.loopInfo.loopDstStride[SECOND_DIM] = static_cast<uint32_t>(curAivNAlign);
+            ndDmaParams.loopInfo.loopDstStride[THIRD_DIM] = static_cast<uint32_t>(curAivNAlign * curAivM);
+            ndDmaParams.loopInfo.loopSize[FIRST_DIM] = static_cast<uint32_t>(strideN);
+            ndDmaParams.loopInfo.loopSize[SECOND_DIM] = static_cast<uint32_t>(curAivM);
+            ndDmaParams.loopInfo.loopSize[THIRD_DIM] = static_cast<uint32_t>(curBatch);
+            ndDmaParams.loopInfo.loopLpSize[FIRST_DIM] = 0;
+            ndDmaParams.loopInfo.loopLpSize[SECOND_DIM] = 0;
+            ndDmaParams.loopInfo.loopLpSize[THIRD_DIM] = 0;
+            ndDmaParams.loopInfo.loopRpSize[FIRST_DIM] = static_cast<uint8_t>(curAivNAlign - strideN);
+            ndDmaParams.loopInfo.loopRpSize[SECOND_DIM] = 0;
+            ndDmaParams.loopInfo.loopRpSize[THIRD_DIM] = 0;
+            AscendC::DataCopy(inputLocal_, inputGlobal_, ndDmaParams);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-        // yLocal + x3Local -> outputLocal
-        AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
+        if constexpr (highPrecision) {
+            // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
+            AscendC::Cast(castedInputLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(outputLocal, castedInputLocal_, srcLocal, stageSize);
+        } else {
+            // yLocal + x3Local -> outputLocal
+            AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
+        }
+
         AscendC::PipeBarrier<PIPE_V>();
     }
 
