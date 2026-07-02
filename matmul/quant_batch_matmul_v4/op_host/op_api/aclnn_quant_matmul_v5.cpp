@@ -1059,16 +1059,28 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *reformatedX2 = x2;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
-        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        // A8W4 MSD kernel reads x1 in ND format from GM (AIV pre-processing handles
-        // int8→int4 split internally). 310P does not support int8 TransData to
-        // FRACTAL_NZ (per 310p-porting-skill data-copy-nd2nz.md: int8 only via
-        // GM→UB path, not GM→L1). Skip x1 TransData for A8W4; keep it for other modes.
-        if (!isA8W4 && x1Scale != nullptr && !x1Scale->IsEmpty()){
-            OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
-            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (isA8W4) {
+            // A8W4 on 310P: skip TransData to FRACTAL_NZ entirely. 310P does not
+            // support int8/int4 TransData to FRACTAL_NZ (per 310p-porting-skill
+            // data-copy-nd2nz.md: int8 only via GM->UB, not GM->L1; int4 packed
+            // as int8 in storage triggers the same missing binary). The v200 MSD
+            // kernel reads both x1 and x2 in ND format and handles format
+            // conversion internally via AIV pre-processing.
+            reformatedX2 = SetTensorToNDFormat(reformatedX2);
+            if (!transposeX2) {
+                auto perm = GetPerm(reformatedX2->GetViewShape().GetDimNum(), executor);
+                reformatedX2 = l0op::Transpose(reformatedX2, perm, executor);
+                CHECK_RET(reformatedX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                transposeX2 = !transposeX2;
+            }
+        } else {
+            ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+                OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
+                reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+                CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
         }
     } else {
         if (!isA8W4F) {
