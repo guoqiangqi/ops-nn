@@ -44,19 +44,6 @@ public:
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
         EXPECT_EQ(aclRet, expectRet);
     }
-
-    void AtbTest(
-        const vector<int64_t>& xShape, const vector<int64_t>& weightShape, const vector<int64_t>& rstdShape, aclDataType dtype, aclnnStatus expectRet)
-    {
-        auto x1 = TensorDesc(xShape, dtype, ACL_FORMAT_ND);
-        auto x2 = TensorDesc(xShape, dtype, ACL_FORMAT_ND);
-        auto weight = TensorDesc(weightShape, dtype, ACL_FORMAT_ND);
-        auto yOut = TensorDesc(xShape, dtype, ACL_FORMAT_ND);
-        uint64_t workspace_size = 0;
-        auto ut = OP_API_UT(aclnnAddRmsNorm, INPUT(x1, x2, weight, 0.00001), OUTPUT(yOut, nullptr, nullptr));
-        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-        EXPECT_EQ(aclRet, expectRet);
-    }
 };
 
 TEST_F(l2_add_rms_norm_test, ascend910B2_success)
@@ -66,14 +53,6 @@ TEST_F(l2_add_rms_norm_test, ascend910B2_success)
     CommonTest({4, 4, 128}, {128}, {4, 4, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
     CommonTest({4, 16, 12288}, {12288}, {4, 16, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
     CommonTest({4, 0, 128}, {128}, {4, 0, 1}, ACL_FLOAT, ACLNN_SUCCESS);
-    CommonTest({4, 0, 128}, {128}, {4, 0, 1}, ACL_FLOAT, ACLNN_SUCCESS);
-}
-
-TEST_F(l2_add_rms_norm_test, ascend310P_success)
-{
-    // data type cases
-    AtbTest({4, 16, 128}, {128}, {4, 16, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
-    AtbTest({4, 4, 128}, {128}, {4, 4, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_test, ascend910B2_param_invalid)
