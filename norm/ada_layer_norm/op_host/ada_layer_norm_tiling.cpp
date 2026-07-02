@@ -102,7 +102,7 @@ ge::graphStatus AdaLayerNormTiling::Init(uint8_t theCode = 0)
         hasSmooth = (smoothTensor != nullptr);
     }
 
-    // 获取输入的数据类型，输入Tensor的数据类型保持一致
+    // 获取输入的数据类型，输入Tensor的数据类型保持一
     for (int i = 0; i < INPUT_TENSOR_NUM; i++) {
         auto temp = tilingContext->GetInputDesc(i);
         if (dataType == ge::DT_UNDEFINED) {
