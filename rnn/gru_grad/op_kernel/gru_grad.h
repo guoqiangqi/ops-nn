@@ -83,14 +83,6 @@ public:
     }
 
     __aicore__ inline void Process() {
-<<<<<<< HEAD
-=======
-        if (GetBlockIdx() == 0) {
-            DumpTensor(this->inputGm.xGm,         190, 8);  // x
-            DumpTensor(this->inputGm.wInputGm,    191, 8);  // w_ih
-            DumpTensor(this->inputGm.wHiddenGm,   192, 8);  // w_hh
-        }
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         for (int64_t tIdx = this->tiling->timeStep - 1; tIdx >= 0; tIdx--) {
             SyncAll();
             this->ProcessVector(tIdx);
@@ -110,7 +102,6 @@ public:
             DumpTensor(this->outputGm.dhPrevGm, 704, 10);
         }
         SyncAll();
-<<<<<<< HEAD
         if (GetBlockIdx() == 0) {
             int64_t TB = this->tiling->timeStep * this->tiling->batch;
             int64_t I = this->tiling->inputSize;
@@ -124,45 +115,38 @@ public:
         this->ProcessDwIhMM();
 
         this->ProcessDwHhMM();
-=======
-        this->ProcessDwIhMM();
-        // skip ProcessDwHhMM for now
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         SyncAll();
         this->ProcessDxMM();
         SyncAll();
         if (true && GetBlockIdx() == 0) {
             DumpTensor(this->outputGm.dxGm, 803, 8);
         }
-<<<<<<< HEAD
         SyncAll();
         int64_t TB = this->tiling->timeStep * this->tiling->batch;
         int64_t cols = this->tiling->hiddenSize * GRU_GATE_SIZE;
         this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
         SyncAll();
         this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
-=======
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     TPipe pipe;
 
     // ====== matmul 对象声明 ======
-<<<<<<< HEAD
-    // IS_TRANS=true: 存为 [K,M] 或 [N,K]; false: 存为 [M,K] 或 [K,N]
-    // dgateMM: A=d_gh[M,K], B=w_hh 存 [H,3H]=[N,K] IS_TRANS_B=true
+    // IS_TRANS: 描述 STORED layout, 必须匹配 runtime SetTensorA/B(isTrans)
+    //   true: A存[K,M]或B存[N,K]; false: A存[M,K]或B存[K,N]
+    // dgateMM: A=d_gh[M,K] false, B=w_hh存[N,K]=[H,3H] IS_TRANS_B=true
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dgateMM;
 
-    // dwIhMM: A=xRev 存 [TB,I]=[K,M] IS_TRANS_A=true, B=dgi[K,N]
+    // dwIhMM: A=xRev存[K,M]=[TB,I] IS_TRANS_A=true, B=dgi[K,N] false
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dwIhMM;
 
-    // dwHhMM: A=hPrev 存 [TB,H]=[K,M] IS_TRANS_A=true, B=dgh[K,N]
+    // dwHhMM: A=hPrev存[K,M]=[TB,H] IS_TRANS_A=true, B=dgh[K,N] false
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
@@ -187,41 +171,10 @@ public:
         }
     }
 
-    // MM3: dx = dgi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
-    // A=dgi[M,K], B=w_ih 存 [I,3H]=[N,K] IS_TRANS_B=true
+    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]
+    // A=dgi[M,K] false, B=w_ih存[N,K]=[I,3H] IS_TRANS_B=true
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
-=======
-    // 模板参数顺序: AType, BType, CType, BiasType (位置/格式/dtype)
-    // C 恒为 float (与前向一致), matmul 不带 bias(bias 梯度走 reduce)
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dgateMM;
-
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dwIhMM;
-
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dwHhMM;
-
-    // MM2b: dw_hh = h^T × d_gh  [H,TB]×[TB,3H]=[H,3H]  (gru.py:94)
-    __aicore__ inline void ProcessDwHhMM() {
-        if (GetBlockIdx() >= this->dwHhMMTiling.usedCoreNum) { return; }
-        this->dwHhMM.SetTensorA(this->inputGm.initHGm[this->dwHhOffsets.AOffset]);
-        this->dwHhMM.SetTensorB(this->workGm.dGhGm[this->dwHhOffsets.BOffset]);
-        this->ApplyTail(this->dwHhMM, this->dwHhMMTiling, this->dwHhTail);
-        this->dwHhMM.IterateAll(this->outputGm.dwHiddenGm[this->dwHhOffsets.COffset], false);
-    }
-
-    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]  -> 直接写回 dx 输出
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dxMM;
 
@@ -246,7 +199,6 @@ private:
         GlobalTensor<DTYPE> dhPrevGm;
         GlobalTensor<DTYPE> dwInputGm;
         GlobalTensor<DTYPE> dwHiddenGm;
-<<<<<<< HEAD
         GlobalTensor<DTYPE> dbInputGm;
         GlobalTensor<DTYPE> dbHiddenGm;
     };
@@ -256,13 +208,6 @@ private:
         GlobalTensor<float> dGiGm;      // [TB,3H]    dwIhMM B, dxMM A, db_ih src
         GlobalTensor<float> hPrevWsGm;  // [TB,H]     h_prev for dwHhMM B
         GlobalTensor<float> xRevWsGm;   // [TB,I]     x in [t2,t1,t0] order for dwIhMM B
-=======
-    };
-    struct WorkGm {
-        __aicore__ inline WorkGm() = default;
-        GlobalTensor<float> dGhGm;      // [B,3H]     dgateMM A, dwHhMM B
-        GlobalTensor<float> dGiGm;      // [T*B,3H]  dwIhMM B, dxMM A
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         GlobalTensor<float> dhPrevWsGm; // [B,H]      dgateMM C
             };
 
@@ -306,14 +251,9 @@ private:
         t.nCoreLoop = static_cast<int32_t>(this->Ceil(param.N, param.singleCoreN));
 
         int64_t blockIdx = GetBlockIdx();
-<<<<<<< HEAD
         // K-split cores: clamp to valid M/N range
         t.mCoreIndx = (t.mCoreLoop <= 1) ? 0 : (blockIdx / t.nCoreLoop);
         t.nCoreIndx = (t.nCoreLoop <= 1) ? 0 : (blockIdx % t.nCoreLoop);
-=======
-        t.mCoreIndx = blockIdx / t.nCoreLoop;
-        t.nCoreIndx = blockIdx % t.nCoreLoop;
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
 
         t.tailSingleCoreM = param.M - (t.mCoreLoop - 1) * param.singleCoreM;
         t.tailSingleCoreN = param.N - (t.nCoreLoop - 1) * param.singleCoreN;
@@ -326,10 +266,9 @@ private:
     }
 
     // 设置当前核的尾块大小(4 种 M/N 是否为尾的组合)
-    __aicore__ inline void ApplyTail(matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
-                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>>& mm,
+    // template 避免 IS_TRANS 参数组合差异导致类型不匹配
+    template <class MM>
+    __aicore__ inline void ApplyTail(MM& mm,
                                      TCubeTiling& param, GRnnTail& t) {
         if (t.nCoreIndx == t.notTailNCoreCount && t.mCoreIndx == t.notTailMCoreCount) {
             mm.SetTail(t.tailSingleCoreM, t.tailSingleCoreN);              // M,N 都尾
@@ -354,13 +293,8 @@ private:
 
         // 三个 matmul 的分块偏移(K 维: dgate 用 3H, dw 用 B*T, dx 用 3H)
         this->CalcGMOffset(this->dgateMMTiling, this->dgateOffsets, this->dgateTail, H * GRU_GATE_SIZE);
-<<<<<<< HEAD
-        this->CalcGMOffset(this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, H * GRU_GATE_SIZE);  // dGiGm [TB,3H]
+        this->CalcGMOffset(this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, I);  // xRev [TB,I] row stride
         this->CalcGMOffset(this->dwHhMMTiling, this->dwHhOffsets, this->dwHhTail, H * GRU_GATE_SIZE);  // d_gh [TB,3H]
-=======
-        this->CalcGMOffset(this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, B * T);
-        this->CalcGMOffset(this->dwHhMMTiling, this->dwHhOffsets, this->dwHhTail, B * T);
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         this->CalcGMOffset(this->dxMMTiling, this->dxOffsets, this->dxTail, H * GRU_GATE_SIZE);
 
         // 输入
@@ -381,7 +315,6 @@ private:
         this->outputGm.dhPrevGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dh_prev), B * H);
         this->outputGm.dwInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dw_input), I * H * GRU_GATE_SIZE);
         this->outputGm.dwHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dw_hidden), H * H * GRU_GATE_SIZE);
-<<<<<<< HEAD
         this->outputGm.dbInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(db_input), I * H * GRU_GATE_SIZE);
         this->outputGm.dbHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(db_hidden), H * H * GRU_GATE_SIZE);
         (void)batch_sizes;
@@ -400,19 +333,6 @@ private:
         this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TB * H);                  off += TB * H;                  // R3
         this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TB * I);                   off += TB * I;                  // R4
         this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);                                                      // R5
-=======
-        (void)batch_sizes; (void)db_input; (void)db_hidden;
-
-        // workspace 分区(与 host GetWorkspaceSize 完全一致)
-        //   R1 dGiAll [T*B,3H]  -> dGiGm
-        //   R2 dgh    [B,3H]    -> dGhGm
-        //   R3 dhp    [B,H]     -> dhPrevWsGm
-        auto ws = reinterpret_cast<__gm__ float*>(workspace);
-        int64_t off = 0;
-        this->workGm.dGiGm.SetGlobalBuffer(ws + off, T * B * H * GRU_GATE_SIZE); off += T * B * H * GRU_GATE_SIZE;   // R1
-        this->workGm.dGhGm.SetGlobalBuffer(ws + off, B * H * GRU_GATE_SIZE);      off += B * H * GRU_GATE_SIZE;        // R2
-        this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);                                                      // R3
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     // MM1: grad_h_prev = d_gh × w_hh  [B,3H]×[3H,H]=[B,H]
@@ -422,99 +342,33 @@ private:
             return;
         }
 
-<<<<<<< HEAD
         // A = d_gh [B,3H] at time step tIdx in dGhGm [TB,3H] (workspace in [t2,t1,t0] order)
         int64_t revT = this->tiling->timeStep - 1 - tIdx;
         int64_t tAOff = revT * this->tiling->batch * this->tiling->hiddenSize * GRU_GATE_SIZE;
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
         this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], true);
-=======
-        // A = d_gh [B,3H]
-        this->dgateMM.SetTensorA(this->workGm.dGhGm[this->dgateOffsets.AOffset]);
-        this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset]);
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         this->ApplyTail(this->dgateMM, this->dgateMMTiling, this->dgateTail);
 
         // C = 逐步 grad_h_prev [B,H] -> workspace R5
         this->dgateMM.IterateAll(this->workGm.dhPrevWsGm[this->dgateOffsets.COffset], false);
     }
 
-<<<<<<< HEAD
     // MM2a: dw_ih = x^T @ d_gi  [I,TB]×[TB,3H]=[I,3H]
-=======
-    // MM2a: dw_ih = x^T × d_gi  [I,TB]×[TB,3H]=[I,3H]  (gru.py:93)
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     __aicore__ inline void ProcessDwIhMM() {
         if (GetBlockIdx() >= this->dwIhMMTiling.usedCoreNum) { return; }
         if (GetBlockIdx() == 0) {
             int64_t TB = this->tiling->timeStep * this->tiling->batch;
-<<<<<<< HEAD
             int64_t H = this->tiling->hiddenSize;
             DumpTensor(this->workGm.xRevWsGm, 920, TB * H * GRU_GATE_SIZE);
             DumpTensor(this->workGm.dGiGm, 921, TB * H);
         }
-        this->dwIhMM.SetTensorA(this->workGm.dGiGm[this->dwIhOffsets.AOffset], true);
-        this->dwIhMM.SetTensorB(this->workGm.xRevWsGm[this->dwIhOffsets.BOffset], false);
+        this->dwIhMM.SetTensorA(this->workGm.xRevWsGm[this->dwIhOffsets.AOffset], true);
+        this->dwIhMM.SetTensorB(this->workGm.dGiGm[this->dwIhOffsets.BOffset], false);
         this->ApplyTail(this->dwIhMM, this->dwIhMMTiling, this->dwIhTail);
         this->dwIhMM.IterateAll(this->outputGm.dwInputGm[this->dwIhOffsets.COffset], false);
         if (GetBlockIdx() == 0) {
             int64_t H = this->tiling->hiddenSize;
             DumpTensor(this->outputGm.dwInputGm, 922, H * H * GRU_GATE_SIZE);
-=======
-            int64_t I = this->tiling->inputSize;
-            int64_t H = this->tiling->hiddenSize;
-            AscendC::printf("=== dwIhMM Tiling ===\n");
-            AscendC::printf("  T=%lld B=%lld I=%lld H=%lld TB=%lld\n",
-                this->tiling->timeStep, this->tiling->batch, I, H, TB);
-            AscendC::printf("  M=%d N=%d Ka=%d Kb=%d\n",
-                this->dwIhMMTiling.M, this->dwIhMMTiling.N,
-                this->dwIhMMTiling.Ka, this->dwIhMMTiling.Kb);
-            AscendC::printf("  singleCoreM=%d singleCoreN=%d singleCoreK=%d\n",
-                this->dwIhMMTiling.singleCoreM, this->dwIhMMTiling.singleCoreN,
-                this->dwIhMMTiling.singleCoreK);
-            AscendC::printf("  baseM=%d baseN=%d baseK=%d\n",
-                this->dwIhMMTiling.baseM, this->dwIhMMTiling.baseN, this->dwIhMMTiling.baseK);
-            AscendC::printf("  usedCoreNum=%d isBias=%d shareMode=%d\n",
-                this->dwIhMMTiling.usedCoreNum, this->dwIhMMTiling.isBias,
-                this->dwIhMMTiling.shareMode);
-            AscendC::printf("  transLength=%d iterateOrder=%d\n",
-                this->dwIhMMTiling.transLength, this->dwIhMMTiling.iterateOrder);
-            AscendC::printf("  stepM=%d stepN=%d stepKa=%d stepKb=%d\n",
-                this->dwIhMMTiling.stepM, this->dwIhMMTiling.stepN,
-                this->dwIhMMTiling.stepKa, this->dwIhMMTiling.stepKb);
-            AscendC::printf("  ALayout: B=%d S=%d N=%d G=%d D=%d\n",
-                this->dwIhMMTiling.ALayoutInfoB, this->dwIhMMTiling.ALayoutInfoS,
-                this->dwIhMMTiling.ALayoutInfoN, this->dwIhMMTiling.ALayoutInfoG,
-                this->dwIhMMTiling.ALayoutInfoD);
-            AscendC::printf("  BLayout: B=%d S=%d N=%d G=%d D=%d\n",
-                this->dwIhMMTiling.BLayoutInfoB, this->dwIhMMTiling.BLayoutInfoS,
-                this->dwIhMMTiling.BLayoutInfoN, this->dwIhMMTiling.BLayoutInfoG,
-                this->dwIhMMTiling.BLayoutInfoD);
-            AscendC::printf("  CLayout: B=%d S1=%d N=%d G=%d S2=%d\n",
-                this->dwIhMMTiling.CLayoutInfoB, this->dwIhMMTiling.CLayoutInfoS1,
-                this->dwIhMMTiling.CLayoutInfoN, this->dwIhMMTiling.CLayoutInfoG,
-                this->dwIhMMTiling.CLayoutInfoS2);
-            AscendC::printf("=== dwIhMM Offset ===\n");
-            AscendC::printf("  AOffset=%lld BOffset=%lld COffset=%lld\n",
-                this->dwIhOffsets.AOffset, this->dwIhOffsets.BOffset, this->dwIhOffsets.COffset);
-            AscendC::printf("  Tail: M=%lld N=%lld notTailM=%lld notTailN=%lld mLoop=%d nLoop=%d mIdx=%lld nIdx=%lld\n",
-                this->dwIhTail.tailSingleCoreM, this->dwIhTail.tailSingleCoreN,
-                this->dwIhTail.notTailMCoreCount, this->dwIhTail.notTailNCoreCount,
-                this->dwIhTail.mCoreLoop, this->dwIhTail.nCoreLoop,
-                this->dwIhTail.mCoreIndx, this->dwIhTail.nCoreIndx);
-            AscendC::printf("=== dwIhMM Input Dump ===\n");
-            DumpTensor(this->inputGm.xGm, 800, TB * I);            // A input: x [TB,I]
-            DumpTensor(this->workGm.dGiGm, 810, TB * H * 3);       // B input: d_gi [TB,3H]
-        }
-        this->dwIhMM.SetTensorA(this->inputGm.xGm[this->dwIhOffsets.AOffset]);
-        this->dwIhMM.SetTensorB(this->workGm.dGiGm[this->dwIhOffsets.BOffset]);
-        this->ApplyTail(this->dwIhMM, this->dwIhMMTiling, this->dwIhTail);
-        this->dwIhMM.IterateAll(this->outputGm.dwInputGm[this->dwIhOffsets.COffset], false);
-        if (GetBlockIdx() == 0) {
-            int64_t I = this->tiling->inputSize;
-            int64_t H = this->tiling->hiddenSize;
-            DumpTensor(this->outputGm.dwInputGm, 801, I * H * 3);  // C output: dw_ih [I,3H]
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         }
     }
 
@@ -584,7 +438,6 @@ private:
                                        int64_t gmOffset, int64_t ubOffset,
                                        int64_t rows, int64_t length,
                                        int64_t gmStride, int64_t ubRowStride) {
-<<<<<<< HEAD
         // srcStride: gap between UB rows in bytes. UB rows at 0, ubRowStride, 2*ubRowStride (elements).
         // gap = (ubRowStride - length) * sizeof(T), but never exceed next 32B boundary.
         // DataCopyPad srcStride unit: 32B blocks. If gap < 32B, srcStride=0 (single 32B block per row).
@@ -594,13 +447,6 @@ private:
             static_cast<uint32_t>(0),  // srcStride=0: UB is 32B-block aligned, consecutive blocks
             static_cast<uint32_t>(gmStride),
             static_cast<uint32_t>(ubOffset * sizeof(T)));
-=======
-        
-        DataCopyExtParams cp(rows,
-            static_cast<uint32_t>(length * sizeof(T)),
-            static_cast<uint32_t>(0),
-            static_cast<uint32_t>(gmStride), 0);
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
         DataCopyPad(gm[gmOffset], ub, cp);
     }
 
@@ -683,14 +529,9 @@ private:
         Duplicate(this->ubGate, 1.0f, blkAligned);
 
         int64_t gmRowStrideGate = H * 2 * (int64_t)sizeof(float);
-<<<<<<< HEAD
         int64_t revT = this->tiling->timeStep - 1 - tIdx;
         int64_t gmOffGi = revT * B * H * GRU_GATE_SIZE + mStart * H * GRU_GATE_SIZE;
         int64_t gmOffGh = revT * B * H * GRU_GATE_SIZE + mStart * H * GRU_GATE_SIZE;
-=======
-        int64_t gmOffGi = tIdx * B * H * GRU_GATE_SIZE + mStart * H * GRU_GATE_SIZE;
-        int64_t gmOffGh = mStart * H * GRU_GATE_SIZE;
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
 
         // ==== 1) d_i_new (gru.py:31) ====
         Sub(this->ubTmp, this->ubGate, this->ubUpdate, blkAligned);
@@ -754,7 +595,6 @@ private:
         Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkAligned);
         PipeBarrier<PIPE_ALL>();
 
-<<<<<<< HEAD
         int64_t I_aligned = ((I + 7) / 8) * 8;
         // Write h_prev to hPrevWsGm for dwHhMM (accumulate across time steps)
         // Zero ubTmp2 first: previous (1-z) computation left residues in padding area
@@ -776,23 +616,19 @@ private:
         PipeBarrier<PIPE_MTE3>();
         // Also write x[tIdx] to xRevWsGm in reversed order for dwIhMM
         int64_t xGmOff = tIdx * B * I + mStart * I;
-        Duplicate(this->ubTmp2, 0.0f, blkAligned);
-        PipeBarrier<PIPE_V>();
+        if (GetBlockIdx() == 0) {
+            AscendC::printf("xRev: tIdx=%lld revT=%lld xGmOff=%lld mCnt=%lld I=%d\n",
+                tIdx, revT, xGmOff, mCnt, (int)I);
+            DumpTensor(this->inputGm.xGm, 950, 30);  // full xGm
+            DumpTensor(this->workGm.xRevWsGm, 951, 30); // trigger before
+        }
         CopyInRow(this->inputGm.xGm, this->ubTmp2, xGmOff, 0, mCnt, I, I_aligned, 0);
         PipeBarrier<PIPE_MTE2>();
-        if (GetBlockIdx() == 0) {
-            AscendC::printf("xRev after CopyIn tIdx=%lld: ubTmp2[0]=%f ubTmp2[4]=%f\n",
-                tIdx, this->ubTmp2.GetValue(0), this->ubTmp2.GetValue(4));
-        }
         CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, revT * B * I + mStart * I, 0, mCnt, I, 0, I_aligned);
         PipeBarrier<PIPE_MTE3>();
         if (GetBlockIdx() == 0 ) {
             DumpTensor(this->workGm.xRevWsGm, 952, 30); // trigger after
         }
-=======
-        // dwIhMM uses xGm directly (x is [T,B,I] = [TB,I] in row-major)
-        // dwHhMM uses initHGm for T=1 (h_prev = init_h), needs hWsGm for T>1
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     // grad_h_prev = dgateMM_result + dh_prev_from_h (gru.py:42)
@@ -840,7 +676,6 @@ private:
     }
 
 
-<<<<<<< HEAD
     // MM3: dx = d_gi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
     __aicore__ inline void ProcessDxMM() {
         if (GetBlockIdx() >= this->dxMMTiling.usedCoreNum) { return; }
@@ -891,15 +726,6 @@ private:
         // Write result to output
         CopyOutRow(dstGm, this->ubTmp, nStart, 0, 1, nCnt, 0, nAligned);
         PipeBarrier<PIPE_MTE3>();
-=======
-    // MM3: dx = d_gi × w_input^T  [TB,3H]×[3H,I]=[TB,I]  (gru.py:89)
-    __aicore__ inline void ProcessDxMM() {
-        if (GetBlockIdx() >= this->dxMMTiling.usedCoreNum) { return; }
-        this->dxMM.SetTensorA(this->workGm.dGiGm[this->dxOffsets.AOffset]);
-        this->dxMM.SetTensorB(this->inputGm.wInputGm[this->dxOffsets.BOffset]);
-        this->ApplyTail(this->dxMM, this->dxMMTiling, this->dxTail);
-        this->dxMM.IterateAll(this->outputGm.dxGm[this->dxOffsets.COffset], false);
->>>>>>> ac1a6b337 (gru_grad: implement GRU backward operator, vector phase correct, matmul transpose broken)
     }
 
     // 注意: dwMM 输出为 gate-major [3H(rows), I+H(cols)]; 输出存储为 feature-major (I,3H)/(H,3H),
