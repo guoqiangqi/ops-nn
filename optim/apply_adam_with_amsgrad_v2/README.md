@@ -35,6 +35,8 @@
 
   其中 `beta1_power`、`beta2_power`为$\beta_{1}^{t}$、$\beta_{2}^{t}$标量；epsilon加法顺序锁定为$\sqrt{\hat{v}_{t}}+\epsilon$。
 
+## 参数说明
+
 <table style="undefined;table-layout: fixed; width: 1305px"><colgroup>
   <col style="width: 171px">
   <col style="width: 115px">
