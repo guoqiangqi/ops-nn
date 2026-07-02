@@ -23,17 +23,6 @@ static constexpr const char* OP_NAME = "MaskedScatter";
 static ge::graphStatus InferShapeMaskedScatter(gert::InferShapeContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    const auto* xDesc = context->GetInputDesc(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    const auto* yDesc = context->GetOutputDesc(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
-
-    // 这里不改 dtype，只做输入输出一致性校验
-    if (xDesc->GetDataType() != yDesc->GetDataType()) {
-        OP_LOGE(OP_NAME, "x and y must have the same dtype");
-        return GRAPH_FAILED;
-    }
-
     OP_LOGD(OP_NAME, "Begin to do InferShapeMaskedScatter");
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -44,5 +33,15 @@ static ge::graphStatus InferShapeMaskedScatter(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaskedScatter).InferShape(InferShapeMaskedScatter);
+static ge::graphStatus InferDataTypeMaskedScatter(gert::InferDataTypeContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    OP_LOGD(OP_NAME, "Begin to do InferDataTypeMaskedScatter");
+    const auto inputDataType = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, inputDataType);
+    OP_LOGD(OP_NAME, "End to do InferDataTypeMaskedScatter");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(MaskedScatter).InferShape(InferShapeMaskedScatter).InferDataType(InferDataTypeMaskedScatter);
 } // namespace ops
