@@ -26,8 +26,9 @@
 #endif
 
 #pragma pack(push, 8)
+constexpr uint32_t ALIGNMENT_8 = 8;
 // 8 means 8 bytes aligned
-struct alignas(8) MultiBatchInfo{
+struct alignas(ALIGNMENT_8) MultiBatchInfo{
   uint32_t batchUsedCoreNum;
   uint32_t aBatchDimAll;
   uint32_t bBatchDimAll;
@@ -54,7 +55,7 @@ struct alignas(8) MultiBatchInfo{
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) VectorTilingInfo {
+struct alignas(ALIGNMENT_8) VectorTilingInfo {
   uint64_t coreNumber;
   uint64_t coreData;
   uint64_t copyLoop;
@@ -73,7 +74,7 @@ struct alignas(8) VectorTilingInfo {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) BatchMatmulTilingData{
+struct alignas(ALIGNMENT_8) BatchMatmulTilingData{
   MatmulTilingData matmulTiling;
   MultiBatchInfo multiBatchInfo;
   VectorTilingInfo vectorTilingInfo;

@@ -412,19 +412,25 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
-    constexpr int64_t kThirdLastDim = 3;
-    int64_t thirdLastIdx = dimNum - kThirdLastDim;
+    constexpr int64_t kThirdLastDimOffset = 3;
+    constexpr int64_t kFourthLastDimOffset = 4;
+    if (dimNum < kThirdLastDimOffset) {
+        return true;
+    }
+    int64_t thirdLastIdx = dimNum - kThirdLastDimOffset;
     int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(thirdLastIdx);
     if (mxScaleTensor->GetViewStrides()[static_cast<size_t>(thirdLastIdx)] == lastDim &&
         mxScaleTensor->GetViewStrides()[static_cast<size_t>(dimNum - PENULTIMATE_DIM)] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
-        for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
-            if (mxScaleTensor->GetViewStrides()[static_cast<size_t>(batchDim)] != tmpNxD) {
-                transposeFlag = false;
-                break;
+        if (dimNum >= kFourthLastDimOffset) {
+            for (int64_t batchDim = dimNum - kFourthLastDimOffset; batchDim >= 0; batchDim--) {
+                if (mxScaleTensor->GetViewStrides()[static_cast<size_t>(batchDim)] != tmpNxD) {
+                    transposeFlag = false;
+                    break;
+                }
+                tmpNxD *= mxScaleTensor->GetViewShape().GetDim(batchDim);
             }
-            tmpNxD *= mxScaleTensor->GetViewShape().GetDim(batchDim);
         }
         if (lastSecondDim == 1 && lastThirdDim == 1) {
             transposeFlag = false;
@@ -433,7 +439,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - kThirdLastDim, lastSecondDim);
+        swapedShape.SetDim(dimNum - kThirdLastDimOffset, lastSecondDim);
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -655,7 +661,8 @@ static inline bool InferGroupSize(QBMMInplaceAdd::QuantBatchMatmulInplaceAddPara
     return true;
 }
 
-static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose, bool isSpecialCase = true)
+static bool QBMMIAGetTransposeAttrValue(
+    const aclTensor*& tensor, bool transpose, aclOpExecutor* executor, bool isSpecialCase = true)
 {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
@@ -668,7 +675,9 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
     if (tensor->GetViewStrides()[dim2] == 1 &&
         (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
         OP_LOGD("QuantBatchMatmulInplaceAdd GetTransposeAttrValue, find tensor is not contiguous.");
-        const_cast<aclTensor*>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
+        if (executor != nullptr) {
+            tensor = executor->CreateView(tensor, SwapLastTwoDimValue(tensor->GetViewShape()), tensor->GetViewOffset());
+        }
         // 如果不需要校验特殊case，则直接返回
         if (!isSpecialCase) {
             return !transpose;
@@ -696,17 +705,19 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     // 固定写法，参数检查
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
-    bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
+    const aclTensor* x1 = params.x1;
+    const aclTensor* x2 = params.x2;
+    bool transposeX1 = QBMMIAGetTransposeAttrValue(x1, params.transposeX1, executor, true);
+    bool transposeX2 = QBMMIAGetTransposeAttrValue(x2, params.transposeX2, executor, true);
     // 空tensor校验
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        auto x1DimNum = params.x1->GetViewShape().GetDimNum();
-        auto inputSizeM = transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                        params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-        auto x2DimNum = params.x2->GetViewShape().GetDimNum();
-        auto inputSizeN = transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                        params.x2->GetViewShape().GetDim(x2DimNum - 1);
-        if (static_cast<ge::Format>(ge::GetPrimaryFormat(params.x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
+        auto x1DimNum = x1->GetViewShape().GetDimNum();
+        auto inputSizeM = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
+                                        x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
+        auto x2DimNum = x2->GetViewShape().GetDimNum();
+        auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                                        x2->GetViewShape().GetDim(x2DimNum - 1);
+        if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
             if (inputSizeM == 0) {
                 OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nz m=0");
                 return ACLNN_SUCCESS;
@@ -720,7 +731,7 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     }
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.
     auto result = l0op::QuantBatchMatmulInplaceAdd(
-        params.x1, params.x2, params.x2Scale, params.yRef, params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
+        x1, x2, params.x2Scale, params.yRef, params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
         executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(result, params.yRef, executor);

@@ -45,6 +45,8 @@ constexpr uint32_t FORMAT_BIT_COUNT = 1;
 constexpr uint32_t COMPUTE_TYPE_BIT_COUNT = 3;
 constexpr uint32_t MAX_ATTRS_NUM = 4;
 constexpr uint32_t EN_SHUFFFLE_IDX_ATB = 7;
+constexpr uint64_t K0_DEFAULT = 512;
+constexpr uint64_t TILING_N_DEFAULT = 8;
 }
 
 namespace optiling {
@@ -120,8 +122,7 @@ void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P)
         opShape.k0 = k0Max < CUBE_BLOCK_SIZE ? k0Max / BLOCK_SIZE * BLOCK_SIZE : \
             k0Max / CUBE_BLOCK_SIZE * CUBE_BLOCK_SIZE; // k0Max less than 256, matrix 16
     }
-        // 删除
-        opShape.k0 = 512;
+        opShape.k0 = K0_DEFAULT;
         kLoop = CeilDiv(opShape.k, opShape.k0);
 }
 
@@ -155,10 +156,10 @@ bool PpMatMulDefault::GetMatMulTilingData()
     OpShape opShape = ppMatmulDefaultTilingData_.opShape;
     if (opShape.m < opShape.n) {
         TilingFunc<false, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(opShape,
-            ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_, true, 8);
+            ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_, true, TILING_N_DEFAULT);
     } else {
         TilingFunc<true, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(opShape,
-            ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_, true, 8);
+            ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_, true, TILING_N_DEFAULT);
     }
     Swizzl<PpMatmulDefaultTilingData>(ppMatmulDefaultTilingData_);
     ppMatmulDefaultTilingData_.End(matMulInfo_, hardwareInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P);

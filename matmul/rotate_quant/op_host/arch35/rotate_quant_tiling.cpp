@@ -533,7 +533,7 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
     context_->SetScheduleMode(SCHEDULE_MODE_STATIC);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
+        static_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

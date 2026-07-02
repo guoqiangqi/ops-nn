@@ -170,8 +170,10 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* x1, const aclTensor*
 
 inline static const aclTensor* TensorReformat(const aclTensor* x, const op::Format& format, aclOpExecutor* executor)
 {
-    auto formatTensor = executor == nullptr ? const_cast<aclTensor*>(x) :
-                                              executor->CreateView(x, x->GetViewShape(), x->GetViewOffset());
+    if (executor == nullptr) {
+        return x;
+    }
+    auto formatTensor = executor->CreateView(x, x->GetViewShape(), x->GetViewOffset());
     formatTensor->SetViewFormat(format);
     formatTensor->SetOriginalFormat(format);
     formatTensor->SetStorageFormat(format);

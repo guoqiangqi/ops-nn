@@ -205,7 +205,7 @@ bool TransposeBatchMatMulEinsumTiling::GetMatMulInfo()
     auto attrs = context_->GetAttrs();
     bPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(1);
 
-    const int64_t* perm_x2 = reinterpret_cast<const int64_t*>(bPermList_->GetData());
+    const int64_t* perm_x2 = static_cast<const int64_t*>(bPermList_->GetData());
     // 2 是 permList 的字典序, 2 -> [1,0,2]
     matMulInfo_.transA = 2;
     matMulInfo_.transB = PermDecode(perm_x2, bPermList_->GetSize()) == 123L ? 0 : 1;
