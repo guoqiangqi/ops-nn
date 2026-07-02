@@ -497,6 +497,11 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf *self, const Loca
     if (GetSubBlockIdx() > 0) {
         return;
     }
+    bool isKernel1x1BiasSkip = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 &&
+        self->ctx.hasBias_ && (self->ctx.rearrangeWIndex_ != 0 || self->ctx.rearrangeHIndex_ != 0);
+    if (unlikely(isKernel1x1BiasSkip)) {
+        return;
+    }
     constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
     CalcCutInWIndex<Intf>(self, crossBlockNum);
 
@@ -608,7 +613,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
-    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && !self->ctx.hasBias_);
+    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
     auto src0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[0].GetPhyAddr();
     auto src1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
     auto dst0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
@@ -681,7 +686,7 @@ __aicore__ inline void LoadWorkSpaceDataToUb(Intf *self, const int64_t hwSize,
     mte2Param.srcStride = 0;
     mte2Param.dstStride = 0;
     LoadWorkSpaceDataToUbInner(self, srcOffset, 0, mte2Param);
-    if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.hasBias_) {
+    if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1) {
         srcOffset += hwSize * self->ctx.baseUseN_;
         int64_t dstOffset = hwSize * curUseN;
         LoadWorkSpaceDataToUbInner(self, srcOffset, dstOffset, mte2Param);

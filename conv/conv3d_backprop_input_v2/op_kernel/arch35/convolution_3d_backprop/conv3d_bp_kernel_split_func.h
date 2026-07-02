@@ -410,7 +410,7 @@ struct IterateAllForKernelSplit {
                 }
                 if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {
                     CrossCoreVWaitCForKS<Intf>(self);
-                    if (self->ctx.needComputeFlag_) {
+                    if (self->ctx.needComputeFlag_ && (!isKernel1x1 || self->ctx.rearrangeHIndex_ == 0)) {
                         self->template VecPostProcess<sync>(output, enAtomic);
                     }
                     CrossCoreVSeitCForKS<Intf>(self);
