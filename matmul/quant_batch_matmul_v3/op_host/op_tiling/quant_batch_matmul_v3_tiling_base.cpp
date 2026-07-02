@@ -715,6 +715,34 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShap
     if (pertokenShapeLen < 2 || scaleShapeLen < 2) { // scaleLen < 2 means invalid input, leave it to the checher behind.
         return true;
     }
+    if (IsMicroScaling()) {
+        const size_t mxScaleNonBatchDimNum = 3;
+        const uint64_t microScalingAlign = 2;
+        if (pertokenShapeLen < mxScaleNonBatchDimNum || scaleShapeLen < mxScaleNonBatchDimNum) {
+            return true;
+        }
+        size_t pertokenBatchDimNum = pertokenShapeLen - mxScaleNonBatchDimNum;
+        size_t scaleBatchDimNum = scaleShapeLen - mxScaleNonBatchDimNum;
+        uint64_t mxPertokenMSize =
+            static_cast<uint64_t>(pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 1 : 0)));
+        if (!ReCalcGroupSize(inputParams_.groupSizeM, inputParams_.mSize, mxPertokenMSize, "m")) {
+            return false;
+        }
+        uint64_t mxPertokenKSize =
+            static_cast<uint64_t>(pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 0 : 1))) *
+            microScalingAlign;
+        if (!ReCalcGroupSize(inputParams_.groupSizeK, inputParams_.kSize, mxPertokenKSize, "k")) {
+            return false;
+        }
+        uint64_t mxScaleNSize =
+            static_cast<uint64_t>(scaleShape.GetDim(scaleBatchDimNum + (inputParams_.transB ? 0 : 1)));
+        if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, mxScaleNSize, "n")) {
+            return false;
+        }
+        OP_LOGD(inputParams_.opName, "Infer mx groupSize success. groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.",
+                inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK);
+        return true;
+    }
     auto pertokenInner = pertoken.GetDim(1);
     auto pertokenOuter = pertoken.GetDim(0);
     uint64_t pertokenMSize = static_cast<uint64_t>(inputParams_.transA ? pertokenInner : pertokenOuter);
