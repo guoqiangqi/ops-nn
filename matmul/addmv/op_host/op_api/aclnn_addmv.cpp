@@ -231,17 +231,14 @@ static inline const aclTensor* AddOrLogOrCalculation(
                                         l0op::Add(lTensor, rTensor, executor);
 }
 
-static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult, aclOpExecutor* executor)
+static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult,
+    DataType outDtype, aclOpExecutor* executor)
 {
-    // 当alpha!=1 需要做一个乘法
-    auto promoteType = PromoteType(alpha->GetDataType(), vecResult->GetDataType());
-    // 整型提升到int64，避免乘法溢出（与PyTorch整型提升行为一致）
-    if (IsIntegralType(promoteType, false) && promoteType != DataType::DT_INT64) {
-        promoteType = DataType::DT_INT64;
-    }
+    // 使用out dtype作为计算类型，与ATK标杆行为一致（标杆将所有输入提升到out dtype后计算）
+    auto promoteType = outDtype;
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
-    // 将输入vecResult的数据类型转换成隐式数据类型，根据具体算子语义按需调用
+    // 将输入vecResult的数据类型转换成out dtype
     auto vecResultCast = l0op::Cast(vecResult, promoteType, executor);
     CHECK_RET(vecResultCast != nullptr, nullptr);
     auto vecFinalResult = MulOrLogAndCalculation(vecResultCast, alphaTensor, promoteType, executor);
@@ -249,7 +246,8 @@ static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor
 }
 
 const aclTensor* GetMatMulResult(
-    const aclTensor* mat, const aclTensor* vec, int8_t cubeMathType, const aclScalar* alpha, aclOpExecutor* executor)
+    const aclTensor* mat, const aclTensor* vec, int8_t cubeMathType, const aclScalar* alpha,
+    DataType outDtype, aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -284,14 +282,15 @@ const aclTensor* GetMatMulResult(
     CHECK_RET(vecResult != nullptr, nullptr);
     // 当alpha!=1 需要做一个乘法
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
-        vecResult = MulScalar(alpha, vecResult, executor);
+        vecResult = MulScalar(alpha, vecResult, outDtype, executor);
         CHECK_RET(vecResult != nullptr, nullptr);
     }
     return vecResult;
 }
 
 const aclTensor* GetMulResult(
-    const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, aclOpExecutor* executor)
+    const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha,
+    DataType outDtype, aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -301,22 +300,19 @@ const aclTensor* GetMulResult(
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
 
-    // 调用matmul之前需要对mat和vec做数据类型转换，以满足运算条件
-    auto promoteType = PromoteType(matContiguous->GetDataType(), vecContiguous->GetDataType());
-    // 整型提升到int64，避免Mul和ReduceSum溢出（与PyTorch整型matmul提升行为一致）
-    if (IsIntegralType(promoteType, false) && promoteType != DataType::DT_INT64) {
-        promoteType = DataType::DT_INT64;
-    }
+    // 使用out dtype作为计算类型，与ATK标杆行为一致（标杆将所有输入提升到out dtype后计算）
+    // 这样可以避免PromoteType将int64结果截断到fp16等更窄类型导致的溢出
+    auto promoteType = outDtype;
 
-    // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
+    // 将输入mat的数据类型转换成out dtype
     auto matCasted = l0op::Cast(matContiguous, promoteType, executor);
     CHECK_RET(matCasted != nullptr, nullptr);
 
-    // 将输入other的数据类型转换成隐式数据类型，根据具体算子语义按需调用
+    // 将输入vec的数据类型转换成out dtype
     auto vecCasted = l0op::Cast(vecContiguous, promoteType, executor);
     CHECK_RET(vecCasted != nullptr, nullptr);
 
-    // 调用接口进行乘法运算
+    // 调用接口进行乘法运算（bool out使用LogicalAnd，非bool out使用Mul做数值乘法）
     auto matMulOut = MulOrLogAndCalculation(matCasted, vecCasted, promoteType, executor);
     CHECK_RET(matMulOut != nullptr, nullptr);
     // 将矩阵乘结果转换为vec
@@ -332,7 +328,7 @@ const aclTensor* GetMulResult(
 
     CHECK_RET(vecResult != nullptr, nullptr);
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
-        vecResult = MulScalar(alpha, vecResult, executor);
+        vecResult = MulScalar(alpha, vecResult, outDtype, executor);
     }
     OP_CHECK_NULL(vecResult, return nullptr);
     return vecResult;
@@ -374,9 +370,9 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
     if (std::abs(alpha->ToFloat() - 0.0f) > std::numeric_limits<float>::epsilon() &&
         (!(mat->IsEmpty() || vec->IsEmpty()))) {
         if (IsMatMulSupportDtype(mat, vec)) {
-            matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, uniqueExecutor.get());
+            matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, out->GetDataType(), uniqueExecutor.get());
         } else {
-            matMulRet = GetMulResult(mat, vec, alpha, uniqueExecutor.get());
+            matMulRet = GetMulResult(mat, vec, alpha, out->GetDataType(), uniqueExecutor.get());
         }
         CHECK_RET(matMulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -388,18 +384,18 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         if (std::abs(beta->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
             mulRet = selfContiguous;
         } else {
-            mulRet = MulScalar(beta, selfContiguous, uniqueExecutor.get());
+            mulRet = MulScalar(beta, selfContiguous, out->GetDataType(), uniqueExecutor.get());
         }
     }
 
     const aclTensor* vecResultFinal = nullptr;
     if (mulRet != nullptr && matMulRet != nullptr) {
-        // Add算子需要对self和other两个输入做隐式数据类型转换，根据具体算子语义按需调用
-        auto promoteType3 = PromoteType(mulRet->GetDataType(), matMulRet->GetDataType());
-        // 将第一项的数据类型转换成推导后的数据类型
+        // 使用out dtype作为加法计算类型，与ATK标杆行为一致
+        auto promoteType3 = out->GetDataType();
+        // 将第一项的数据类型转换成out dtype
         auto mulRetCasted = l0op::Cast(mulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(mulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 将第二项的数据类型转换成推导后的数据类型
+        // 将第二项的数据类型转换成out dtype
         auto matMulRetCasted = l0op::Cast(matMulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(matMulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 调用加法进行计算
