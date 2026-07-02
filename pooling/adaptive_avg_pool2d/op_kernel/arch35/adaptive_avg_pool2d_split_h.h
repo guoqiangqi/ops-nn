@@ -708,9 +708,25 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
     uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(rowNum), SH_TRANS_ADDR_LEN);
 
     LocalTensor<float> srcLocal = outBuf_.Get<float>();
-    LocalTensor<float> dstLocal = resQue1_.AllocTensor<float>();
-    TransposeB32<float>(dstLocal, srcLocal, rowNumAlign, vlNum_);
-    resQue1_.EnQue(dstLocal);
+    if constexpr (IsSameType<T, float>::value) {
+        LocalTensor<float> dstLocal = resQue1_.AllocTensor<float>();
+        TransposeB32<float>(dstLocal, srcLocal, rowNumAlign, vlNum_);
+        resQue1_.EnQue(dstLocal);
+    } else {
+        // bf16/fp16: cast fp32->T before transpose, then use B16 transpose so the
+        // low-bitwidth data is moved. Numerically bit-equivalent to casting after
+        // TransposeB32 (same per-element rounding, relocated ahead of transpose).
+        LocalTensor<T> castLocal = resQue2_.AllocTensor<T>();
+        if constexpr (IsSameType<T, half>::value) {
+            Cast(castLocal, srcLocal, RoundMode::CAST_NONE, rowNumAlign * vlNum_);
+        } else {
+            Cast(castLocal, srcLocal, RoundMode::CAST_RINT, rowNumAlign * vlNum_);
+        }
+        LocalTensor<T> resLocal = resQue1_.AllocTensor<T>();
+        TransposeB16(resLocal, castLocal, rowNumAlign, vlNum_);
+        resQue1_.EnQue(resLocal);
+        resQue2_.FreeTensor(castLocal);
+    }
 }
 
 // =============================================================================
@@ -724,7 +740,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
         static_cast<uint64_t>(hoNum * wOutAlign_), static_cast<uint64_t>(SH_TRANS_ADDR_LEN));
     int64_t ncBase = ncIdx * tilingData_->ncFactor;
 
-    LocalTensor<float> resOutLocal = resQue1_.DeQue<float>();
+    LocalTensor<T> resOutLocal = resQue1_.DeQue<T>();
 
     DataCopyExtParams valueParams;
     valueParams.blockCount = 1;
@@ -749,22 +765,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
         }
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     } else {
-        LocalTensor<T> castOutLocal = resQue2_.AllocTensor<T>();
-        if constexpr (IsSameType<T, half>::value) {
-            Cast(castOutLocal, resOutLocal, RoundMode::CAST_NONE, ncNum * hwOutStride);
-        } else {
-            Cast(castOutLocal, resOutLocal, RoundMode::CAST_RINT, ncNum * hwOutStride);
-        }
-        resQue2_.EnQue(castOutLocal);
-        castOutLocal = resQue2_.DeQue<T>();
+        // bf16/fp16: cast already done in TransOut before the B16 transpose, so
+        // resQue1_ already holds T data. Copy it straight out, no cast here.
         SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
         for (int64_t ho = 0; ho < hoNum; ho++) {
             int64_t yOff = ncBase * outHW_ + (hoGlobal + ho) * tilingData_->wOut;
             uint64_t srcOff = static_cast<uint64_t>(ho) * wOutAlign_;
-            DataCopyPad(yGm_[yOff], castOutLocal[srcOff], valueParams);
+            DataCopyPad(yGm_[yOff], resOutLocal[srcOff], valueParams);
         }
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-        resQue2_.FreeTensor(castOutLocal);
     }
     resQue1_.FreeTensor(resOutLocal);
 }
