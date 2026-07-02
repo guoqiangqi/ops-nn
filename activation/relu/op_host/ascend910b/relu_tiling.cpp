@@ -107,8 +107,6 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
             targetCoreNum = std::min<int64_t>(4, coreNum);
         } else {
             // 每core ~800元素，最大化并行度
-            // 实测对比：40 blocks(832元素/core) → 59.6us
-            //          16 blocks(2048元素/core) → 69.1us
             int64_t minElementsPerCore = 800;
             int64_t optimalCoreNum = (totalLength + minElementsPerCore - 1) / minElementsPerCore;
             targetCoreNum = std::min<int64_t>(optimalCoreNum, coreNum);
@@ -140,9 +138,9 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     } else if (dataType == ge::DT_INT8) {
         bufferCoefficient = 4;
     } else if (dataType == ge::DT_INT64) {
-        // INT64 全向量化方案: Cast(int64→int32) + Maxs(int32,0) + Cast(int32→int64)
-        // UB消耗: inQueue(2×8B=16B) + outQueue(2×8B=16B) + tmpInt32Buf(4B) = 36B/element
-        bufferCoefficient = 36;
+        // INT64 全向量化方案（Gather提取展开+ShiftRight+Not+And，全程int16同视图）
+        // UB消耗: inQueue(2×8B=16B) + outQueue(2×8B=16B) + tempBuf(4×2B=8B) + expandIdxBuf(4×4B=16B) = 56B/element
+        bufferCoefficient = 56;
     }
 
     int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;

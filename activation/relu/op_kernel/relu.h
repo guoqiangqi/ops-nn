@@ -175,11 +175,13 @@ private:
 template <typename T>
 class KernelReluVectorInt64 {
     static_assert(std::is_same_v<T, int64_t>, "Only support int64_t");
+    using Int16 = int16_t;
     using Int32 = int32_t;
     using Int64 = int64_t;
 
     #define SCAST static_cast
-    
+    #define VCAST(Type, vec) vec.template ReinterpretCast<Type>()
+
     // 小shape阈值：低于此值使用标量降级
     static constexpr int64_t SCALAR_THRESHOLD = 256;
 
@@ -191,10 +193,22 @@ public:
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, BUFFER_NUM, tileLength_ * sizeof(T));
-        
-        // 【全向量化方案】Cast(int64→int32) + Max(int32,0) + Cast(int32→int64)
-        // 中间int32缓冲区：N * 4B/element
-        pipe_.InitBuffer(tmpInt32Buf_, tileLength_ * sizeof(Int32));
+
+        // 掩码scratch缓冲区：4N个Int16（每个int64视为4个int16）
+        pipe_.InitBuffer(tempBuf_, tileLength_ * sizeof(T));
+        // Gather提取+展开索引：4N个uint32_t（与数据无关，仅依赖位置）
+        pipe_.InitBuffer(expandIdxBuf_, tileLength_ * 4 * sizeof(uint32_t));
+        // 索引生成长度：取 tile 容量与实际数据量的较小值，避免小shape下
+        // 按满 tile 容量生成索引而做大量无用向量运算（Compute的curTileLength永远≤此）。
+        int64_t idxLenInt64 = (blockLength_ < tileLength_) ? blockLength_ : tileLength_;
+        int64_t lenInt16 = idxLenInt64 * 4;
+        // 向量化生成展开索引，替代逐元素SetValue标量循环。
+        // 目标：expandIdx[k] = ((k>>2)*4+3)*sizeof(int16) = (k>>2)*8 + 6
+        // 此处生成 (k>>2)*8，剩余的 +6 由Gather的srcBaseAddr(=6字节)吸收。
+        LocalTensor<Int32> idxI32 = expandIdxBuf_.Get<Int32>();
+        CreateVecIndex(idxI32, SCAST<Int32>(0), SCAST<uint32_t>(lenInt16));  // 0,1,2,...
+        ShiftRight(idxI32, idxI32, SCAST<Int32>(2), lenInt16);               // k>>2
+        ShiftLeft(idxI32, idxI32, SCAST<Int32>(3), lenInt16);                // (k>>2)*8
     }
 
     __aicore__ inline void Process()
@@ -217,21 +231,21 @@ public:
         Compute(tailTileLength);
         CopyOut(tileNum - 1, tailTileLength);
     }
-    
+
     // 标量降级处理：小shape场景
     __aicore__ inline void ProcessScalar()
     {
         int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        
+
         for (int64_t tileIdx = 0; tileIdx < tileNum; ++tileIdx) {
-            int64_t curTileLength = (tileIdx == tileNum - 1) ? 
+            int64_t curTileLength = (tileIdx == tileNum - 1) ?
                                    (blockLength_ - tileIdx * tileLength_) : tileLength_;
-            
+
             LocalTensor<Int64> xLocal = inQueueX_.AllocTensor<Int64>();
             DataCopyExtParams copyInParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
             DataCopyPadExtParams<Int64> padParams{false, 0, 0, 0};
             DataCopyPad(xLocal, xGm_[tileIdx * tileLength_], copyInParams, padParams);
-            
+
             int64_t i = 0;
             for (; i + 3 < curTileLength; i += 4) {
                 Int64 val0 = xLocal.GetValue(i);
@@ -247,7 +261,7 @@ public:
                 Int64 val = xLocal.GetValue(i);
                 xLocal.SetValue(i, (val > 0) ? val : SCAST<Int64>(0));
             }
-            
+
             DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
             DataCopyPad(yGm_[tileIdx * tileLength_], xLocal, copyOutParams);
             inQueueX_.FreeTensor(xLocal);
@@ -263,24 +277,29 @@ public:
     {
         LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY_.AllocTensor<T>();
-        LocalTensor<Int32> tmpInt32 = tmpInt32Buf_.Get<Int32>();
-        
-        // 【全向量化INT64 ReLU】三步完成，零标量循环！
-        // !!! 精度约束 !!!：本路径仅适用于输入值落在 int32 表示范围内的场景，
-        // 即 x ∈ [INT32_MIN, INT32_MAX]（约 ±2.1e9）。当 |x| 超过 INT32_MAX 时，
-        // 步骤1的 int64→int32 窄化会发生溢出饱和截断，导致结果与真实 ReLU 不一致。
-        // 如需支持完整 int64 值域，请改用上方标量比较路径（val > 0 ? val : 0）。
-        // 该约束需在算子资料/规格说明中明确告知调用方。
-        // 步骤1: Cast int64→int32（向量化窄化，超出int32范围将溢出饱和，存在精度损失）
-        Cast(tmpInt32, xLocal, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
-        
-        // 步骤2: Max(int32, 0) — 向量化ReLU
-        // 负值→0，非负值保持不变（包括INT32_MIN饱和的负int64也正确归零）
-        Maxs(tmpInt32, tmpInt32, SCAST<Int32>(0), SCAST<uint32_t>(curTileLengthInt64));
-        
-        // 步骤3: Cast int32→int64（向量化扩展，此步本身无损；整体精度受步骤1窄化限制）
-        Cast(yLocal, tmpInt32, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
-    
+
+        int64_t curLenInt16 = curTileLengthInt64 * 4;
+        auto xInt16 = VCAST(Int16, xLocal);
+        auto yInt16 = VCAST(Int16, yLocal);
+
+        LocalTensor<Int16> rawMask = tempBuf_.Get<Int16>();
+        LocalTensor<uint32_t> expandIdx = expandIdxBuf_.Get<uint32_t>();
+
+        // 步骤1: Gather提取+展开合一。每个输出int16取其所属int64的最高int16
+        //   （含bit15=int64真符号），得到4N个符号值。全程int16同视图，无跨视图hazard。
+        //   srcBaseAddr=6字节：吸收索引中 +3个int16偏移（见Init）。
+        Gather(rawMask, xInt16, expandIdx, 6U, SCAST<uint32_t>(curLenInt16));
+
+        // 步骤2: 算术右移15位提取符号（正数→0x0000，负数→0xFFFF）。
+        ShiftRight(rawMask, rawMask, SCAST<Int16>(15), curLenInt16);
+
+        // 步骤3: 取反（正数→0xFFFF全一掩码，负数→0x0000全零掩码），int16 unary in-place安全。
+        Not(rawMask, rawMask, curLenInt16);
+
+        // 步骤4: 位与。dst=yInt16、src1=xInt16、src2=rawMask 三者互不相同。
+        //   正数：x & 0xFFFF... = x（保留原值）；负数：x & 0x0000... = 0（归零）。
+        And(yInt16, xInt16, rawMask, curLenInt16);
+
         outQueueY_.EnQue<T>(yLocal);
         inQueueX_.FreeTensor(xLocal);
     }
@@ -294,13 +313,15 @@ private:
     TPipe pipe_;
     TQue<TPosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<TPosition::VECOUT, BUFFER_NUM> outQueueY_;
-    TBuf<TPosition::VECCALC> tmpInt32Buf_;  // Cast中间缓冲区：N个int32
+    TBuf<TPosition::VECCALC> tempBuf_;        // 掩码scratch缓冲区：4N个Int16
+    TBuf<TPosition::VECCALC> expandIdxBuf_;   // Gather提取+展开索引：4N个uint32_t
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
     int64_t blockLength_ = 0;
     int64_t tileLength_ = 0;
 
     #undef SCAST
+    #undef VCAST
 };
 
 }  // namespace NsRelu
