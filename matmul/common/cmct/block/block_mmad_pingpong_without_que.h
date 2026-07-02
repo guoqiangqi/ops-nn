@@ -423,23 +423,20 @@ public:
 
     __aicore__ inline void CopyOutForFixedPoint(
         const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
-        uint64_t baseN, bool useContiguousStride = false, uint64_t contiguousStride = 0)
+        uint64_t baseN)
     {
-        uint64_t dstStride = contiguousStride > 0 ? contiguousStride : baseN;
-        uint64_t copyNAlign = Cmct::Gemm::Align(baseN, AscendC::BLOCK_CUBE);
-        uint64_t copyN = useContiguousStride ? (copyNAlign <= dstStride ? copyNAlign : dstStride) : baseN;
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
-        fixpipeParams.nSize = static_cast<uint16_t>(copyN);
+        fixpipeParams.nSize = static_cast<uint16_t>(baseN);
         fixpipeParams.mSize = static_cast<uint16_t>(baseM);
-        fixpipeParams.dstStride = useContiguousStride ? dstStride : n_;
+        fixpipeParams.dstStride = n_;
         fixpipeParams.srcStride = CeilAlign(baseM, BLOCK_CUBE);
-        fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(copyN)};
+        fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
         fixpipeParams.quantPre = QuantMode_t::DEQF16;
         const float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
         const uint64_t quantScalar =
             static_cast<const uint64_t>(*reinterpret_cast<const int32_t*>(&FIX_VAL_RECIPROCAL));
         fixpipeParams.deqScalar = quantScalar;
-        fixpipeParams.unitFlag = (enableL0cPingPong_ || useContiguousStride) ? 0 : FINAL_ACCUMULATION; // 3 unitflag
+        fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
         fixpipeParams.params.dstNdStride = 1;
@@ -496,7 +493,7 @@ public:
         uint64_t baseN, bool useContiguousStride = false, uint64_t contiguousStride = 0)
     {
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-        CopyOutForFixedPoint(cGlobal, c1Local, baseM, baseN, useContiguousStride, contiguousStride);
+        CopyOutForFixedPoint(cGlobal, c1Local, baseM, baseN);
 #else
         CopyOutForOther(cGlobal, c1Local, baseM, baseN, useContiguousStride, contiguousStride);
 #endif
