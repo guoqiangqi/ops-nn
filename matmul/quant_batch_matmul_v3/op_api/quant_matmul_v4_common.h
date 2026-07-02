@@ -152,6 +152,15 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+    if (x1Scale == nullptr) {
+        return false;
+    }
+    if (x2Scale == nullptr) {
+        return false;
+    }
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
 static inline bool IsTCG(const aclTensor *x1Scale, const aclTensor *x2Scale) {
