@@ -42,9 +42,8 @@ class BNInferGradContiguous {
 public:
     __aicore__ inline BNInferGradContiguous() {}
 
-    __aicore__ inline void Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
-                                 GM_ADDR xBackprop, GM_ADDR workspace,
-                                 const BNInferGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance, GM_ADDR xBackprop,
+                                GM_ADDR workspace, const BNInferGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -52,12 +51,10 @@ private:
     __aicore__ inline void Compute(int64_t tileIdx);
     __aicore__ inline void CopyOut(int64_t tileIdx);
     __aicore__ inline void ExpandInvStd(int64_t tileStart, int64_t tileLen);
-    __aicore__ inline void ExpandInvStdNCHW(int64_t tileStart, int64_t curTileLen,
-                                             LocalTensor<float>& invStdLocal,
-                                             LocalTensor<float>& invStdExpanded);
-    __aicore__ inline void ExpandInvStdNHWC(int64_t tileStart, int64_t curTileLen,
-                                             LocalTensor<float>& invStdLocal,
-                                             LocalTensor<float>& invStdExpanded);
+    __aicore__ inline void ExpandInvStdNCHW(int64_t tileStart, int64_t curTileLen, LocalTensor<float>& invStdLocal,
+                                            LocalTensor<float>& invStdExpanded);
+    __aicore__ inline void ExpandInvStdNHWC(int64_t tileStart, int64_t curTileLen, LocalTensor<float>& invStdLocal,
+                                            LocalTensor<float>& invStdExpanded);
     __aicore__ inline void ComputeInvStd();
 
 private:
@@ -68,8 +65,8 @@ private:
     TQue<QuePosition::VECOUT, 2> outQueueResult;
     TBuf<QuePosition::VECCALC> invStdBuf;
     TBuf<QuePosition::VECCALC> invStdExpandBuf;
-    TBuf<QuePosition::VECCALC> scaleBuf;        // scale 数据
-    TBuf<QuePosition::VECCALC> varianceBuf;     // batch_variance 数据
+    TBuf<QuePosition::VECCALC> scaleBuf;    // scale 数据
+    TBuf<QuePosition::VECCALC> varianceBuf; // batch_variance 数据
     // 以下仅在混合精度路径（fp16/bf16）中使用
     TBuf<QuePosition::VECCALC> castBuf;
     TBuf<QuePosition::VECCALC> resultFp32Buf;
@@ -97,8 +94,8 @@ private:
 
 template <typename T>
 __aicore__ inline void BNInferGradContiguous<T>::Init(GM_ADDR grads, GM_ADDR scale, GM_ADDR batchVariance,
-                                                       GM_ADDR xBackprop, GM_ADDR workspace,
-                                                       const BNInferGradTilingData* tilingData)
+                                                      GM_ADDR xBackprop, GM_ADDR workspace,
+                                                      const BNInferGradTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     channelSize_ = tilingData->channelSize;
@@ -201,8 +198,8 @@ __aicore__ inline void BNInferGradContiguous<T>::ComputeInvStd()
 
 template <typename T>
 __aicore__ inline void BNInferGradContiguous<T>::ExpandInvStdNCHW(int64_t tileStart, int64_t curTileLen,
-                                                                   LocalTensor<float>& invStdLocal,
-                                                                   LocalTensor<float>& invStdExpanded)
+                                                                  LocalTensor<float>& invStdLocal,
+                                                                  LocalTensor<float>& invStdExpanded)
 {
     constexpr int64_t ALIGN_ELEMS = 8;
 
@@ -239,8 +236,8 @@ __aicore__ inline void BNInferGradContiguous<T>::ExpandInvStdNCHW(int64_t tileSt
 
 template <typename T>
 __aicore__ inline void BNInferGradContiguous<T>::ExpandInvStdNHWC(int64_t tileStart, int64_t curTileLen,
-                                                                   LocalTensor<float>& invStdLocal,
-                                                                   LocalTensor<float>& invStdExpanded)
+                                                                  LocalTensor<float>& invStdLocal,
+                                                                  LocalTensor<float>& invStdExpanded)
 {
     constexpr int64_t ALIGN_ELEMS = 8;
 

@@ -26,12 +26,12 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 namespace Conv2DPostCubeToExtendConv2DFusion {
-using ge::Status;
 using ge::AscendString;
 using ge::DataType;
-using ge::GNodePtr;
-using ge::GNode;
 using ge::Format;
+using ge::GNode;
+using ge::GNodePtr;
+using ge::Status;
 
 const AscendString ASCEND_REQUANT = "AscendRequant";
 const AscendString DUAL_OUTPUT = "dual_output";
@@ -46,10 +46,7 @@ const AscendString SCALE_1 = "scale1";
 const AscendString RELU_WEIGHT_0 = "relu_weight0";
 const AscendString RELU_WEIGHT_1 = "relu_weight1";
 
-const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
-    {"Ascend950", NpuArch::DAV_3510},
-    {"MC62", NpuArch::DAV_5102}
-};
+const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}, {"MC62", NpuArch::DAV_5102}};
 
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_0_INDEX = 4;
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_1_INDEX = 7;
@@ -66,30 +63,25 @@ const std::vector<std::vector<DataType>> CONV_SUPPORT_DTYPES = {
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT32},
     {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_INT32, DataType::DT_FLOAT16},
     {DataType::DT_FLOAT16, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT32},
-    {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16}
-};
+    {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16}};
 
 // Fmap Filter Output
 const std::vector<std::vector<Format>> CONV_SUPPORT_FORMATS_DAV_3510 = {
-    {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW},
-    {ge::FORMAT_NHWC, ge::FORMAT_HWCN, ge::FORMAT_NHWC}
-};
+    {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW}, {ge::FORMAT_NHWC, ge::FORMAT_HWCN, ge::FORMAT_NHWC}};
 
 // Fmap Filter Output
 const std::vector<std::vector<Format>> CONV_SUPPORT_FORMATS_DAV_5102 = {
     {ge::FORMAT_NCHW, ge::FORMAT_FRACTAL_Z, ge::FORMAT_NCHW},
     {ge::FORMAT_NCHW, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_NCHW},
     {ge::FORMAT_NHWC, ge::FORMAT_FRACTAL_Z, ge::FORMAT_NHWC},
-    {ge::FORMAT_NHWC, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_NHWC}
-};
+    {ge::FORMAT_NHWC, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_NHWC}};
 
 // Fmap Filter PostCubeIn PostCubeOut
 const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_3510 = {
     {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16},
     {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_INT8},
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_FLOAT16},
-    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT8}
-};
+    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT8}};
 
 // Fmap Filter PostCubeIn PostCubeOut
 const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_5102 = {
@@ -98,55 +90,46 @@ const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_510
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_FLOAT16},
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT8},
     {DataType::DT_FLOAT16, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_FLOAT16},
-    {DataType::DT_FLOAT16, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT8}
-};
+    {DataType::DT_FLOAT16, DataType::DT_INT8, DataType::DT_INT32, DataType::DT_INT8}};
 
-const std::vector<AscendString> SUPPORTED_NODE_TYPES = {
-    "Conv2D", "AscendDequant", "AscendRequant", "AscendQuant", "Relu", "LeakyRelu"
-};
-const std::vector<AscendString> POST_CUBE_NODE_TYPES = {
-    "AscendDequant", "AscendRequant", "AscendQuant", "Relu", "LeakyRelu"
-};
-enum class OutputCase : std::uint8_t {
-    SINGLE,
-    DUAL_POST_CUBE,
-    POST_CUBE_OTHER,
-    OTHER_POST_CUBE
-};
+const std::vector<AscendString> SUPPORTED_NODE_TYPES = {"Conv2D",      "AscendDequant", "AscendRequant",
+                                                        "AscendQuant", "Relu",          "LeakyRelu"};
+const std::vector<AscendString> POST_CUBE_NODE_TYPES = {"AscendDequant", "AscendRequant", "AscendQuant", "Relu",
+                                                        "LeakyRelu"};
+enum class OutputCase : std::uint8_t { SINGLE, DUAL_POST_CUBE, POST_CUBE_OTHER, OTHER_POST_CUBE };
 } // namespace Conv2DPostCubeToExtendConv2DFusion
 
 class __attribute__((visibility("default"))) Conv2DPostCubeToExtendConv2DFusionPass : public ConvFusionBasePass {
 protected:
-    std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode &convNode) override;
-    bool PostCubeFusionImpl(
-        ge::GraphPtr &graph, ge::GNode &convNode, const ge::CustomPassContext &pass_context) override;
+    std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode) override;
+    bool PostCubeFusionImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                            const ge::CustomPassContext& pass_context) override;
     void InitMember() override;
-    bool MeetRequirements(const ge::GNode &convNode) override;
+    bool MeetRequirements(const ge::GNode& convNode) override;
     ge::AscendString GetNodeType() const override;
     std::map<std::string, NpuArch> GetSocSupportList() const override;
     void PrintGraphStructure() const override;
-    ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) override;
 
 private:
-    bool AddScaleReluToBoundAry(std::unique_ptr<ge::fusion::SubgraphBoundary> &boundary);
+    bool AddScaleReluToBoundAry(std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary);
     bool CheckConvPostCubeDtype(const ge::GNodePtr postCubeNode) const;
     bool CheckDescInfo();
     bool CheckSupportPostCubeCase(const ge::GNodePtr postCubeNode);
-    bool GetPostCubeNodes(const ge::GNode &convNode);
-    bool IsReluEnable(const std::vector<ge::AscendString> &postCubeFusionOp,
-        const ge::AscendString &opType = "default") const;
-    bool IsScaleEnable(const std::vector<ge::AscendString> &postCubeFusionOp) const;
-    void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo> &matchLists) const;
-    bool UpdateExtendConv2DDesc(ge::GNode *extendConv2D) const;
-    bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode *extendConv2D,
-        const int32_t getIndex, const int32_t updateIndex, const ge::AscendString &name) const;
+    bool GetPostCubeNodes(const ge::GNode& convNode);
+    bool IsReluEnable(const std::vector<ge::AscendString>& postCubeFusionOp,
+                      const ge::AscendString& opType = "default") const;
+    bool IsScaleEnable(const std::vector<ge::AscendString>& postCubeFusionOp) const;
+    void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchLists) const;
+    bool UpdateExtendConv2DDesc(ge::GNode* extendConv2D) const;
+    bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
+                             const int32_t updateIndex, const ge::AscendString& name) const;
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
     std::vector<std::pair<ge::GNodePtr, int32_t>> otherNodes = {};
 
-    Conv2DPostCubeToExtendConv2DFusion::OutputCase outputCase =
-        Conv2DPostCubeToExtendConv2DFusion::OutputCase::SINGLE;
+    Conv2DPostCubeToExtendConv2DFusion::OutputCase outputCase = Conv2DPostCubeToExtendConv2DFusion::OutputCase::SINGLE;
 
     bool hasScale0 = false;
     bool hasScale1 = false;

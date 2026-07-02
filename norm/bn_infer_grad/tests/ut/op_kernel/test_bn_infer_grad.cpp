@@ -26,14 +26,11 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void bn_infer_grad(GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance,
-                                                     GM_ADDR x_backprop, GM_ADDR workspace, GM_ADDR tiling);
+                                                    GM_ADDR x_backprop, GM_ADDR workspace, GM_ADDR tiling);
 
 class bn_infer_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "bn_infer_grad_test SetUp\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "bn_infer_grad_test SetUp\n" << endl; }
     static void TearDownTestCase()
     {
         cout << "bn_infer_grad_test TearDown\n" << endl;
@@ -43,7 +40,7 @@ protected:
 
 // 通用 tiling 填充：CONTIGUOUS 分支（NCHW/NHWC）
 static void FillTilingContiguous(BNInferGradTilingData* tilingData, int64_t N, int64_t C, int64_t HW,
-                                  int64_t formatMode, float epsilon)
+                                 int64_t formatMode, float epsilon)
 {
     int64_t totalElements = N * C * HW;
     int64_t alignedC = (C + 7) / 8 * 8;
@@ -75,8 +72,8 @@ static void FillTilingContiguous(BNInferGradTilingData* tilingData, int64_t N, i
 }
 
 // 通用 tiling 填充：NC1HWC0 分支
-static void FillTilingNc1hwc0(BNInferGradTilingData* tilingData, int64_t N, int64_t C1, int64_t HW,
-                               int64_t C0, float epsilon)
+static void FillTilingNc1hwc0(BNInferGradTilingData* tilingData, int64_t N, int64_t C1, int64_t HW, int64_t C0,
+                              float epsilon)
 {
     int64_t C = C1 * C0;
     int64_t totalElements = N * C1 * HW * C0;
@@ -139,8 +136,8 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp32)
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
-                                 GM_ADDR workspace, GM_ADDR tiling) {
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop, GM_ADDR workspace,
+                                GM_ADDR tiling) {
         ::bn_infer_grad<float, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
@@ -184,8 +181,8 @@ TEST_F(bn_infer_grad_test, test_case_nchw_fp16)
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
-                                 GM_ADDR workspace, GM_ADDR tiling) {
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop, GM_ADDR workspace,
+                                GM_ADDR tiling) {
         ::bn_infer_grad<half, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
@@ -229,8 +226,8 @@ TEST_F(bn_infer_grad_test, test_case_nhwc_fp32)
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
-                                 GM_ADDR workspace, GM_ADDR tiling) {
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop, GM_ADDR workspace,
+                                GM_ADDR tiling) {
         ::bn_infer_grad<float, 0>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
@@ -274,8 +271,8 @@ TEST_F(bn_infer_grad_test, test_case_nc1hwc0_fp32)
     ReadFile(path + "/bn_infer_grad_data/input_scale.bin", scaleByteSize, scale, scaleByteSize);
     ReadFile(path + "/bn_infer_grad_data/input_variance.bin", scaleByteSize, variance, scaleByteSize);
 
-    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop,
-                                 GM_ADDR workspace, GM_ADDR tiling) {
+    auto KernelBNInferGrad = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR x_backprop, GM_ADDR workspace,
+                                GM_ADDR tiling) {
         ::bn_infer_grad<float, 1>(grads, scale, variance, x_backprop, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(1);

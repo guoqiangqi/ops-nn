@@ -39,7 +39,6 @@ EXCLUDE_DIRS=(
     "build_out/"
     "third_party/"
     ".git/"
-    "experimental/"
 )
 
 FIND_EXPR=()

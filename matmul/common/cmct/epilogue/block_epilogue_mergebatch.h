@@ -62,8 +62,8 @@ public:
     };
 
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
-    AscendC::LocalTensor<DataTypeIn> fusionUbLocal_{
-        AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
+    AscendC::LocalTensor<DataTypeIn> fusionUbLocal_{AscendC::TPosition::VECIN, 0,
+                                                    AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
     FusionOp fusionOp_;
     uint64_t m_{0};
     uint64_t n_{0};
@@ -100,16 +100,17 @@ public:
     }
 
     __aicore__ inline void CopyY(AscendC::LocalTensor<DataTypeIn> yLocal, int64_t curRows, int64_t curOffset,
-        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
+                                 int64_t nAlign, uint32_t dstStride,
+                                 const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
-        AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), 0, dstStride, 0};
+        AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
+                                              static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), 0, dstStride, 0};
         AscendC::DataCopyPad(yLocal, outputGlobal_[curOffset], copyParams, padParams);
     }
 
-    __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal,
-        AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
-        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
+    __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<DataTypeIn> x3Local,
+                                      int64_t curRows, int64_t curOffset, int64_t localRowOffset, int64_t nAlign,
+                                      uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
         CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
         fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset, nAlign, static_cast<int64_t>(n_));
@@ -148,17 +149,17 @@ public:
         return state;
     }
 
-    __aicore__ inline void ApplyAndCopyOut(
-        AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount,
-        int64_t curRows, int64_t curOffset, uint32_t dstStride)
+    __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
+                                           AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount, int64_t curRows,
+                                           int64_t curOffset, uint32_t dstStride)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
         fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
-        AscendC::DataCopyExtParams outParams{
-            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
+        AscendC::DataCopyExtParams outParams{static_cast<uint16_t>(curRows),
+                                             static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
         AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], yLocal, outParams);
     }
 
@@ -187,14 +188,14 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
             }
             bool usePrefetch = prefetchState.valid && rowOffset == 0 && prefetchState.curRows == curRows &&
-                prefetchState.curOffset == curOffset && prefetchState.localRowOffset == range.rowBegin &&
-                prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
-                prefetchState.dstStride == dstStride;
+                               prefetchState.curOffset == curOffset && prefetchState.localRowOffset == range.rowBegin &&
+                               prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
+                               prefetchState.dstStride == dstStride;
             if (usePrefetch) {
                 CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
             } else {
                 CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
-                    padParams);
+                           padParams);
             }
             ApplyAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }

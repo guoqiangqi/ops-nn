@@ -49,7 +49,7 @@ struct QuantBatchMatmulV3DataParams {
     uint32_t needUbBuffer = 0;
     uint32_t realSingleCoreM = 0;
     uint32_t realSingleCoreN = 0;
-    uint32_t biasDtype = 0; //代替原来的isBiasBf16
+    uint32_t biasDtype = 0; // 代替原来的isBiasBf16
     uint32_t ubSize = 0;
     uint32_t isMClash = 0;
     uint32_t isNClash = 0;
@@ -173,4 +173,3 @@ struct QuantBatchMatmulV4TilingDataParams {
 };
 #pragma pack(pop)
 } // namespace qbmmv4_tiling
-

@@ -49,8 +49,8 @@ namespace optiling {
 
 using Ops::NN::MathUtil;
 
-BaseBlockCalculator::BaseBlockCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
+BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
+                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
     : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
 {}
 
@@ -79,10 +79,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     return ValidateBaseBlock();
 }
 
-const BaseBlockRes& BaseBlockCalculator::GetOutput() const
-{
-    return baseBlockRes_;
-}
+const BaseBlockRes& BaseBlockCalculator::GetOutput() const { return baseBlockRes_; }
 
 bool BaseBlockCalculator::ValidateInput() const
 {
@@ -109,13 +106,12 @@ bool BaseBlockCalculator::ValidateInput() const
 
 bool BaseBlockCalculator::ValidateBaseBlock() const
 {
-    OP_TILING_CHECK(
-        baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL || baseBlockRes_.baseK == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu.",
-            baseBlockRes_.baseM, baseBlockRes_.baseN, baseBlockRes_.baseK),
-        return false);
+    OP_TILING_CHECK(baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL || baseBlockRes_.baseK == 0UL,
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu.",
+                        baseBlockRes_.baseM, baseBlockRes_.baseN, baseBlockRes_.baseK),
+                    return false);
     return true;
 }
 
@@ -155,11 +151,9 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
     if (baseBlockRes_.baseN != 0UL && compileInfo_.l0bSize / DB_SIZE / baseBlockRes_.baseN >= BASIC_BLOCK_SIZE_256) {
         basicBlockSizeB = BASIC_BLOCK_SIZE_256;
     }
-    uint64_t minBaseK = std::min(
-        std::min(
-            GetShapeWithDataType(basicBlockSizeA, inputParams_.aDtype),
-            GetShapeWithDataType(basicBlockSizeB, inputParams_.bDtype)),
-        inputParams_.kSize);
+    uint64_t minBaseK = std::min(std::min(GetShapeWithDataType(basicBlockSizeA, inputParams_.aDtype),
+                                          GetShapeWithDataType(basicBlockSizeB, inputParams_.bDtype)),
+                                 inputParams_.kSize);
     uint64_t maxAlignSize = std::max(GetBaseKAlignSize(), GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.bDtype));
     baseBlockRes_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
 }
@@ -192,17 +186,18 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);
         default:
-            OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
+            OP_LOGE(inputParams_.opName,
+                    "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
             return false;
     }
 }
 
 bool BaseBlockCalculator::AdjustBaseBlockDefault()
 {
-    uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-    uint64_t baseNAlignNum =
-        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
+    uint64_t baseMAlignNum = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) :
+                                                   CUBE_BLOCK;
+    uint64_t baseNAlignNum = inputParams_.transB ? CUBE_BLOCK :
+                                                   GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
@@ -257,8 +252,8 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
     }
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
-    uint64_t kValueMax =
-        GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) / std::max(tempBaseM, tempBaseN);
+    uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
+                         std::max(tempBaseM, tempBaseN);
     if (kValueMax >= baseKAlignNum) {
         baseBlockRes_.baseM = tempBaseM;
         baseBlockRes_.baseN = tempBaseN;
@@ -277,15 +272,15 @@ bool BaseBlockCalculator::AdjustBaseBlockPerblock()
     uint64_t coreNumMN = compileInfo_.aicNum / batchCoreCnt_;
     if (inputParams_.groupSizeM == 1UL) {
         return AdjustBaseBlockPertile(coreNumMN);
-    } else if (
-        baseBlockRes_.baseM == PER_BLOCK_BASE_SIZE_256 &&
-        ops::CeilDiv(inputParams_.mSize, PER_BLOCK_SIZE) * ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN) <=
-            coreNumMN) {
+    } else if (baseBlockRes_.baseM == PER_BLOCK_BASE_SIZE_256 &&
+               ops::CeilDiv(inputParams_.mSize, PER_BLOCK_SIZE) *
+                       ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN) <=
+                   coreNumMN) {
         baseBlockRes_.baseM = PER_BLOCK_SIZE;
-    } else if (
-        baseBlockRes_.baseN == PER_BLOCK_BASE_SIZE_256 &&
-        ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) * ops::CeilDiv(inputParams_.nSize, PER_BLOCK_SIZE) <=
-            coreNumMN) {
+    } else if (baseBlockRes_.baseN == PER_BLOCK_BASE_SIZE_256 &&
+               ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) *
+                       ops::CeilDiv(inputParams_.nSize, PER_BLOCK_SIZE) <=
+                   coreNumMN) {
         baseBlockRes_.baseN = PER_BLOCK_SIZE;
     }
     return true;
@@ -293,10 +288,10 @@ bool BaseBlockCalculator::AdjustBaseBlockPerblock()
 
 bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
 {
-    uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-    uint64_t baseNAlignNum =
-        !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
+    uint64_t baseMAlignNum = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) :
+                                                   CUBE_BLOCK;
+    uint64_t baseNAlignNum = !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) :
+                                                    CUBE_BLOCK;
     uint64_t adjustBaseM = baseBlockRes_.baseM;
     uint64_t adjustBaseN = baseBlockRes_.baseN;
     uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
@@ -339,8 +334,8 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
 
 bool BaseBlockCalculator::AdjustBaseBlockMmadS8S4(uint64_t oriBlock)
 {
-    uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
+    uint64_t baseMAlignNum = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) :
+                                                   CUBE_BLOCK;
     uint64_t baseNAlignNum = L2_ALIGN_SIZE;
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
@@ -364,46 +359,42 @@ bool BaseBlockCalculator::AdjustBaseBlockMmadS8S4(uint64_t oriBlock)
         return true;
     }
     if (mMaxtile == 1UL || nMaxtile == 1UL) {
-        tempBaseM =
-            mMaxtile == 1UL ?
-                baseMAlignNum :
-                std::max(
-                    baseMAlignNum, ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, coreNumMN), baseMAlignNum));
-        tempBaseN =
-            nMaxtile == 1UL ?
-                baseNAlignNum :
-                std::max(
-                    baseNAlignNum, ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, coreNumMN), baseNAlignNum));
+        tempBaseM = mMaxtile == 1UL ?
+                        baseMAlignNum :
+                        std::max(baseMAlignNum,
+                                 ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, coreNumMN), baseMAlignNum));
+        tempBaseN = nMaxtile == 1UL ?
+                        baseNAlignNum :
+                        std::max(baseNAlignNum,
+                                 ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, coreNumMN), baseNAlignNum));
         optimalFound = true;
     } else {
         optimalFound = CalculateOptimalSplit(tempBaseM, tempBaseN, baseMAlignNum, baseNAlignNum, baseKAlignNum);
     }
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
-    uint64_t kValueMax =
-        GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) / std::max(tempBaseM, tempBaseN);
+    uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
+                         std::max(tempBaseM, tempBaseN);
     if (kValueMax >= baseKAlignNum && optimalFound) {
         baseBlockRes_.baseM = tempBaseM;
         baseBlockRes_.baseN = tempBaseN;
         kValueMax = ops::FloorAlign(kValueMax, baseKAlignNum);
         baseBlockRes_.baseK = std::min(kValueAlign, kValueMax);
         baseBlockRes_.baseK = baseBlockRes_.baseK > BASEK_LIMIT ? baseBlockRes_.baseK / NUM_HALF : baseBlockRes_.baseK;
-        uint64_t maxAlignSize = std::max(
-            GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype),
-            GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.bDtype));
-        OP_TILING_CHECK(
-            maxAlignSize == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Invalid MMAD S8S4 K alignment: maxAlignSize(%lu) should be greater than 0.",
-                maxAlignSize),
-            return false);
+        uint64_t maxAlignSize = std::max(GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype),
+                                         GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.bDtype));
+        OP_TILING_CHECK(maxAlignSize == 0UL,
+                        CUBE_INNER_ERR_REPORT(
+                            inputParams_.opName,
+                            "Invalid MMAD S8S4 K alignment: maxAlignSize(%lu) should be greater than 0.", maxAlignSize),
+                        return false);
         baseBlockRes_.baseK = ops::CeilAlign(baseBlockRes_.baseK, maxAlignSize);
         baseBlockRes_.useTailWinLogic = false;
     }
     return true;
 }
 
-bool BaseBlockCalculator::CalculateOptimalSplit(
-    uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const
+bool BaseBlockCalculator::CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum,
+                                                uint64_t baseNAlignNum, uint64_t baseKAlignNum) const
 {
     uint64_t mMaxtile = MathUtil::CeilDivision(inputParams_.mSize, baseMAlignNum);
     uint64_t nMaxtile = MathUtil::CeilDivision(inputParams_.nSize, baseNAlignNum);

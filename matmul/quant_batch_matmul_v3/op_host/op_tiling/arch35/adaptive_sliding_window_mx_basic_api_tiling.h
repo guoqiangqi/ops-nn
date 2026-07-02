@@ -22,8 +22,8 @@ namespace optiling {
 class AdaptiveSlidingWindowMXBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowMXBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+    AdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context,
+                                          DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowMXBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;

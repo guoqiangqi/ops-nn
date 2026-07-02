@@ -54,25 +54,25 @@ struct BatchNormGradRARFullLoadTilingData {
     int64_t formerUbDim;         // 一次完整的UB内，循环执行A轴的次数
     int64_t ubLoopOfFormerBlock; // 整核进行UB循环的次数，formerBlockDim/formerUbDim 向上取整
     int64_t ubTailOfFormerBlock; // 整核最后一轮UB循环，处理的A轴个数
-    int64_t ubLoopOfTailBlock; // 尾核进行UB循环的次数，tailBlockDim/formerUbDim 向上取整
-    int64_t ubTailOfTailBlock; // 尾核最后一轮UB循环，处理的A轴个数
+    int64_t ubLoopOfTailBlock;   // 尾核进行UB循环的次数，tailBlockDim/formerUbDim 向上取整
+    int64_t ubTailOfTailBlock;   // 尾核最后一轮UB循环，处理的A轴个数
 };
 
 struct BatchNormGradRARRecomputeTilingData {
     BatchNormGradBaseTilingData baseTilingData;
     BatchNormGradBinaryAddTilingData generalBinAddTilingData; // 整块的二分累加参数
-    BatchNormGradBinaryAddTilingData tailBinAddTilingData; // 整块+尾块的二分累加参数
-    int64_t ubRDimFactor;              // 一次完整的UB内，循环执行R轴的个数
-    int64_t ubRDimFactorAlign;         // 一次完整的UB内，循环对齐到block的R轴大小
-    int64_t ubRDimLoopNum;             // 核内R轴UB循环的次数
-    int64_t ubRDimTail;                // R轴尾块大小，R - ubRDimFactor * ubRDimLoopNum
-    int64_t ubRDimTailFactor;          // R轴尾块一次循环处理的R轴个数
-    int64_t ubRDimTailFactorAlign;     // R轴尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailLoopNum;         // R轴尾块循环次数
-    int64_t ubRDimTailTail;            // R轴尾块的尾块的个数
-    int64_t ubRDimTailTailFactor;      // R轴尾块的尾块一次循环处理的R轴个数
-    int64_t ubRDimTailTailFactorAlign; // R轴尾块的尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailTailLoopNum;     // R轴尾块的尾块的循环次数
+    BatchNormGradBinaryAddTilingData tailBinAddTilingData;    // 整块+尾块的二分累加参数
+    int64_t ubRDimFactor;                                     // 一次完整的UB内，循环执行R轴的个数
+    int64_t ubRDimFactorAlign;                                // 一次完整的UB内，循环对齐到block的R轴大小
+    int64_t ubRDimLoopNum;                                    // 核内R轴UB循环的次数
+    int64_t ubRDimTail;                                       // R轴尾块大小，R - ubRDimFactor * ubRDimLoopNum
+    int64_t ubRDimTailFactor;                                 // R轴尾块一次循环处理的R轴个数
+    int64_t ubRDimTailFactorAlign;                            // R轴尾块一次循环对齐到block的R轴大小
+    int64_t ubRDimTailLoopNum;                                // R轴尾块循环次数
+    int64_t ubRDimTailTail;                                   // R轴尾块的尾块的个数
+    int64_t ubRDimTailTailFactor;                             // R轴尾块的尾块一次循环处理的R轴个数
+    int64_t ubRDimTailTailFactorAlign;                        // R轴尾块的尾块一次循环对齐到block的R轴大小
+    int64_t ubRDimTailTailLoopNum;                            // R轴尾块的尾块的循环次数
 };
 
 struct BatchNormGradRAFullLoadTilingData {
@@ -205,22 +205,22 @@ struct BatchNormGradInferDxTilingData {
 struct BatchNormGradInferTilingData {
     BatchNormGradInferDxTilingData baseTilingData;
     BatchNormGradBinaryAddTilingData generalBinAddTilingData; // 整块的二分累加参数
-    BatchNormGradBinaryAddTilingData tailBinAddTilingData; // 整块+尾块的二分累加参数
-    int64_t blockNum;       // 参与计算的所有核数
-    int64_t tailBlockNum;   // 尾核的个数
-    int64_t formerBlockDim; // 整核分配的A轴个数，aDim/blockNum 向下取整
-    int64_t tailBlockDim;   // 尾核分配的A轴个数，aDim/blockNum 向上取整
-    int64_t ubRDimFactor;              // 一次完整的UB内，循环执行R轴的个数
-    int64_t ubRDimFactorAlign;         // 一次完整的UB内，循环对齐到block的R轴大小
-    int64_t ubRDimLoopNum;             // 核内R轴UB循环的次数
-    int64_t ubRDimTail;                // R轴尾块大小，R - ubRDimFactor * ubRDimLoopNum
-    int64_t ubRDimTailFactor;          // R轴尾块一次循环处理的R轴个数
-    int64_t ubRDimTailFactorAlign;     // R轴尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailLoopNum;         // R轴尾块循环次数
-    int64_t ubRDimTailTail;            // R轴尾块的尾块的个数
-    int64_t ubRDimTailTailFactor;      // R轴尾块的尾块一次循环处理的R轴个数
-    int64_t ubRDimTailTailFactorAlign; // R轴尾块的尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailTailLoopNum;     // R轴尾块的尾块的循环次数
+    BatchNormGradBinaryAddTilingData tailBinAddTilingData;    // 整块+尾块的二分累加参数
+    int64_t blockNum;                                         // 参与计算的所有核数
+    int64_t tailBlockNum;                                     // 尾核的个数
+    int64_t formerBlockDim;                                   // 整核分配的A轴个数，aDim/blockNum 向下取整
+    int64_t tailBlockDim;                                     // 尾核分配的A轴个数，aDim/blockNum 向上取整
+    int64_t ubRDimFactor;                                     // 一次完整的UB内，循环执行R轴的个数
+    int64_t ubRDimFactorAlign;                                // 一次完整的UB内，循环对齐到block的R轴大小
+    int64_t ubRDimLoopNum;                                    // 核内R轴UB循环的次数
+    int64_t ubRDimTail;                                       // R轴尾块大小，R - ubRDimFactor * ubRDimLoopNum
+    int64_t ubRDimTailFactor;                                 // R轴尾块一次循环处理的R轴个数
+    int64_t ubRDimTailFactorAlign;                            // R轴尾块一次循环对齐到block的R轴大小
+    int64_t ubRDimTailLoopNum;                                // R轴尾块循环次数
+    int64_t ubRDimTailTail;                                   // R轴尾块的尾块的个数
+    int64_t ubRDimTailTailFactor;                             // R轴尾块的尾块一次循环处理的R轴个数
+    int64_t ubRDimTailTailFactorAlign;                        // R轴尾块的尾块一次循环对齐到block的R轴大小
+    int64_t ubRDimTailTailLoopNum;                            // R轴尾块的尾块的循环次数
     int32_t enableDx;
     int32_t enableDgamma;
     int32_t enableDbeta;

@@ -29,7 +29,7 @@ namespace optiling {
 namespace fused_matmul {
 class FusedMatMulTiling {
 public:
-    explicit FusedMatMulTiling(gert::TilingContext* context) : context_(context){};
+    explicit FusedMatMulTiling(gert::TilingContext* context) : context_(context) {};
     ~FusedMatMulTiling() = default;
     ge::graphStatus DoTiling();
 
@@ -47,4 +47,3 @@ private:
 };
 } // namespace fused_matmul
 } // namespace optiling
-

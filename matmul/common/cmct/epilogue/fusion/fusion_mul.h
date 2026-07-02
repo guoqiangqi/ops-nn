@@ -92,9 +92,9 @@ public:
                                       AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int strideN, int64_t stageSize)
     {
-        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(
-            inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
-            x3BatchBroadcast_, x3M_, true);
+        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(inputLocal_, inputGlobal_, offset, curAivM, curAivN,
+                                                                    strideN, stageSize, needNdDma_, fixp1v2_,
+                                                                    x3BatchBroadcast_, x3M_, true);
         if (!copyOk) {
             return;
         }
@@ -113,4 +113,3 @@ public:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

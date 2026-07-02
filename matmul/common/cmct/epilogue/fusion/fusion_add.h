@@ -57,9 +57,8 @@ public:
     int64_t x3M_{0};
 
     template <class LocalTensor>
-    __aicore__ inline void Init(
-        Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
-        int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
+    __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
+                                int64_t& ubOffset, int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
     {
         static constexpr int64_t stageNum = 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr)); // get x3 from gm
@@ -87,13 +86,13 @@ public:
         stageSize = stageSize_;
     }
 
-    __aicore__ inline void operator()(
-        const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
-        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
+    __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
+                                      AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
+                                      int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
-        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(
-            inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
-            x3BatchBroadcast_, x3M_, false);
+        bool copyOk = Detail::CopyFusionX3<DataTypeIn, DataTypeOut>(inputLocal_, inputGlobal_, offset, curAivM, curAivN,
+                                                                    strideN, stageSize, needNdDma_, fixp1v2_,
+                                                                    x3BatchBroadcast_, x3M_, false);
         if (!copyOk) {
             return;
         }
@@ -113,4 +112,3 @@ public:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

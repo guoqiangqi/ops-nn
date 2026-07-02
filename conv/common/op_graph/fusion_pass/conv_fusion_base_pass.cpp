@@ -21,13 +21,13 @@ using namespace ConvFusionUtils;
 using namespace ge;
 using namespace fusion;
 
-Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
+Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
 {
     std::string fusionName = "ConvFusionBasePass";
     OP_LOGD(fusionName, "Begin to do %s.", fusionName.c_str());
 
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::CheckSocSupport(GetSocSupportList(), npuArch),
-        return GRAPH_NOT_CHANGED);
+                            return GRAPH_NOT_CHANGED);
 
     std::vector<GNode> matchedNodes = {};
 
@@ -35,7 +35,7 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
     FUSION_PASS_CHECK(matchedNodes.empty(), OP_LOGD(fusionName, "No matched node, exit."), return GRAPH_NOT_CHANGED);
 
     int32_t effectTimes = 0;
-    for (auto &node : matchedNodes) {
+    for (auto& node : matchedNodes) {
         FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(node, convDescInfo), return FAILED);
 
         // Check fusion conditions.
@@ -55,16 +55,17 @@ Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
         // Create sup graph boundary to be replaced.
         auto boundary = ConstructBoundary(node);
         FUSION_PASS_CHECK(boundary == nullptr,
-            OP_LOGE(fusionName, "Construct boundary for %s failed.", convDescInfo.nodeNameStr.c_str()),
-            return FAILED);
+                          OP_LOGE(fusionName, "Construct boundary for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                          return FAILED);
 
         auto replacement = Replacement(node);
         FUSION_PASS_CHECK(replacement == nullptr,
-            OP_LOGE(fusionName, "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
-            return FAILED);
+                          OP_LOGE(fusionName, "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                          return FAILED);
 
         FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
-            OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()), return FAILED);
+                          OP_LOGE(fusionName, "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                          return FAILED);
         PrintGraphStructure();
 
         effectTimes++;
