@@ -150,7 +150,8 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_zero_lambd)
 TEST_F(SoftShrinkGradKernelTest, test_fp32_non_aligned)
 {
     constexpr size_t numElements = 17;
-    size_t dataSize = numElements * sizeof(float);
+    constexpr size_t ubFormer = 64; // 256B / sizeof(float) = 64, must >= numElements
+    size_t dataSize = ubFormer * sizeof(float);
     size_t tilingSize = sizeof(SoftShrinkGradTilingData);
     uint32_t blockDim = 1;
 
@@ -162,6 +163,8 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_non_aligned)
 
     float* gradPtr = reinterpret_cast<float*>(gradBuf);
     float* xPtr = reinterpret_cast<float*>(xBuf);
+    memset(gradPtr, 0, dataSize);
+    memset(xPtr, 0, dataSize);
     for (size_t i = 0; i < numElements; i++) {
         gradPtr[i] = static_cast<float>(i) * 0.3f - 2.5f;
         xPtr[i] = static_cast<float>(i) * 0.6f - 5.0f;
@@ -172,7 +175,7 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_non_aligned)
     td->coreNum = 1;
     td->blockFormer = numElements;
     td->blockNum = 1;
-    td->ubFormer = numElements;
+    td->ubFormer = ubFormer;
     td->lambd = 0.5f;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
