@@ -16,7 +16,7 @@
 #include <cstdint>
 #include "adaptive_avg_pool2d_split_h_tiling.h"
 
-// SplitH benefits any genuine H-downsampling (hOut<hIn): vector Add count equals MultiW's,
+// SplitH benefits any genuine H-downsampling (hOut<hIn): vector Add count is the same,
 // but outBuf read-modify-write drops O(hIn)->O(hOut). Small kernelH is in fact SplitH's best
 // form (one batch per Ho window, isFirst always true, single outBuf write per Ho). So we only
 // require kernelHMax>=2 (== genuine downsampling, since hOut<hIn implies some window has 2 rows).
@@ -53,16 +53,15 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     computeInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
     computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
-    // SplitH targets W-upsampling cases (wOut>wIn, MultiW's domain) where the H direction is
-    // a LARGE-kernel downsampling (hOut<=hIn, kernelHMax>=32). MultiW handles these with hi-outer
-    // row-reuse which, for H downsampling, RMWs outBuf O(hIn) times -> slow. SplitH instead does a
-    // ho-driven in-register reduction of each Ho window's covered rows, writing outBuf once per
-    // (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor). Registered before MultiW
-    // (priority 0) so it wins these overlapping cases; MultiW keeps everything else unchanged.
+    // SplitH targets W-upsampling cases (wOut>wIn) where the H direction is
+    // a LARGE-kernel downsampling (hOut<=hIn, kernelHMax>=32). The naive approach
+    // does hi-outer row-reuse which, for H downsampling, RMWs outBuf O(hIn) times -> slow.
+    // SplitH instead does a ho-driven in-register reduction of each Ho window's covered rows,
+    // writing outBuf once per (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor).
     bool isWSmall = (input_.wIn <= SPLIT_H_WIN_THRESHOLD);
     bool isWUpsampling = (input_.wOut > input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_H_DOUBLE);
-    // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut like MultiW.
+    // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
     // Yield extreme-large-hIn/hOut ratio cases where RMW overhead still dominates even with
     // hi-batching (benchmark max hIn/hOut=284). Also yield hOut=1 where the ratio test can't
@@ -235,7 +234,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::SetTilingData()
 {
-    AdaptivePool2dMultiWTilingData* tilingData = context_->GetTilingData<AdaptivePool2dMultiWTilingData>();
+    AdaptivePool2dSplitHTilingData* tilingData = context_->GetTilingData<AdaptivePool2dSplitHTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
 
     tilingData->hIn = static_cast<int64_t>(input_.hIn);
