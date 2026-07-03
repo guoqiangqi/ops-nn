@@ -44,6 +44,7 @@ protected:
     const void* GetTilingData() const override;
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
+    void OptimizeBaseBlock();
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
