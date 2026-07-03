@@ -295,7 +295,7 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     uint64_t leftL1SizeAfterFullB = leftL1Size_ - alignedSingleCoreBSize;
     l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
     l1TilingData_.stepKa_ =
-            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
+        l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
     return true;
 }
 
@@ -316,7 +316,7 @@ bool L1TilingDataCalculator::ComputeL1TilingStreamK()
     bool needKAxisTailMte2Align = HasKAxisTailMte2AlignRequirement(inputParams_);
     for (uint32_t alignPass = 0U; alignPass < DB_SIZE; ++alignPass) {
         bool requireKAxisTailMte2Align = needKAxisTailMte2Align && alignPass == 0U;
-        for (uint64_t stepK = stepKMax; stepK >= 1UL; --stepK) {
+        for (uint64_t stepK = stepKMax; stepK > 0UL; --stepK) {
             uint64_t kL1 = std::min(stepK * baseK_, targetK);
             if (requireKAxisTailMte2Align && !IsKAxisTailMte2Aligned(kL1, inputParams_)) {
                 continue;

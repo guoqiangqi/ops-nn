@@ -160,6 +160,7 @@ struct QuantBatchMatmulV3StreamKBasicAPITilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     StreamKBasicAPIParams streamKTiling;
+    // Reserved for BasicAPI tiling layout compatibility. StreamK kernel does not consume ASW tail/window fields.
     SlidingWindowParams adaptiveSlidingWin;
 };
 static_assert(sizeof(QuantBatchMatmulV3StreamKBasicAPITilingData) % 8U == 0U,

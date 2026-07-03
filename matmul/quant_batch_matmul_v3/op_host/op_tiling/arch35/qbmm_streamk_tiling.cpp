@@ -30,11 +30,11 @@ using namespace QuantBatchMatmulV3Arch35TilingKey;
 namespace {
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
-constexpr uint64_t RPC_WORKSIZE = 16UL;
+constexpr uint64_t STREAMK_RPC_WORKSPACE_MB = 16UL;
 constexpr uint32_t DATA_SIZE_L0C = 4U;
 constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
-constexpr uint32_t NUM_THREE = 3U;
+constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
 constexpr uint32_t L1_TWO_BUFFER = 2U;
 constexpr uint32_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
@@ -46,6 +46,11 @@ constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
+// Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
+// values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
+// safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
+// The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
+constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t BENEFIT_TA0TB1_MIN_MN_THRESHOLD = 32UL;
 constexpr uint64_t BENEFIT_TA0TB1_MIN_K_THRESHOLD = 8192UL;
@@ -290,10 +295,10 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
     }
 
     if (mnCnt <= coreNum / NUM_HALF) {
-        if (mCnt > coreNum / NUM_THREE && mCnt < coreNum / NUM_HALF) {
+        if (mCnt > coreNum / SMALL_MN_EXPAND_RATIO && mCnt < coreNum / NUM_HALF) {
             mCnt = coreNum / NUM_HALF;
         }
-        if (nCnt > coreNum / NUM_THREE && nCnt < coreNum / NUM_HALF) {
+        if (nCnt > coreNum / SMALL_MN_EXPAND_RATIO && nCnt < coreNum / NUM_HALF) {
             nCnt = coreNum / NUM_HALF;
         }
         baseM = ops::CeilAlign(SafeCeilDiv(inputParams.mSize, mCnt), baseMAlign);
@@ -323,6 +328,7 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
     if (kValueMax < baseKAlign) {
         return false;
     }
+    streamKCnt = SafeCeilDiv(inputParams.kSize, singleCoreK);
 
     if (!BuildBenefitCandidate(inputParams, compileInfo, baseM, baseN, candidate)) {
         return false;
@@ -545,6 +551,31 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
     return eval;
 }
+
+void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo& inputParams,
+                        const BenefitGateEval& benefitGate)
+{
+    OP_LOGI(opName,
+            "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+            "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
+            "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
+            "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
+            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
+            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
+            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
+            "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
+            benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
+            inputParams.kSize, inputParams.transA, inputParams.transB, benefitGate.aswtUtilPermille,
+            benefitGate.skUtilPermille, benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
+            benefitGate.aswtMCnt, benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad),
+            benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
+            benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
+            benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
+            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
+            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
+            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
+            benefitGate.requiredSavedTimeNs);
+}
 } // namespace
 
 namespace optiling {
@@ -643,27 +674,7 @@ bool QBMMV3StreamKTiling::IsCapable()
         return false;
     }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
-    const char* gateStatus = benefitGate.admit ? "ADMIT" : "REJECT";
-    OP_LOGI(inputParams_.opName,
-            "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
-            "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-            "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
-            "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
-            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
-            "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
-            gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
-            inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
-            benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
-            benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad), benefitGate.skBaseM,
-            benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
-            benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
-            benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
-            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
-            benefitGate.requiredSavedTimeNs);
+    LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate result: %s reason=%s.",
             benefitGate.admit ? "admit" : "reject", benefitGate.reason);
     return benefitGate.admit;
@@ -693,7 +704,8 @@ bool QBMMV3StreamKTiling::CalcBaseBlock()
     basicTiling_.dbL0c =
         basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize ? DB_SIZE : 1U;
     OP_LOGI(inputParams_.opName,
-            "QBMM StreamK CalcBaseBlock: usedCore=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u mCnt=%lu nCnt=%lu mnCnt=%lu streamKCnt=%lu dbL0c=%u.",
+            "QBMM StreamK CalcBaseBlock: usedCore=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u "
+            "mCnt=%lu nCnt=%lu mnCnt=%lu streamKCnt=%lu dbL0c=%u.",
             basicTiling_.usedCoreNum, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK,
             basicTiling_.singleCoreK, mCnt_, nCnt_, mnCnt_, streamKCnt_, basicTiling_.dbL0c);
     return true;
@@ -790,6 +802,8 @@ void QBMMV3StreamKTiling::SetTilingData()
         basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX ?
             static_cast<uint16_t>(basicTiling_.scaleFactorB) :
             static_cast<uint16_t>(SCALER_FACTOR_MIN);
+    // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
+    // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
     CalculateNBufferNum4MX();
     tilingData_.adaptiveSlidingWin.mTailTile = 1U;
     tilingData_.adaptiveSlidingWin.nTailTile = 1U;
@@ -834,7 +848,7 @@ ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize +
                      aicoreParams_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_L0C +
-                     RPC_WORKSIZE * MB_SIZE;
+                     STREAMK_RPC_WORKSPACE_SIZE;
     OP_LOGI(inputParams_.opName, "QBMM StreamK workspace size is %zu.", workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }

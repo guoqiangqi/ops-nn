@@ -63,6 +63,8 @@ private:
     bool ComputeL1TilingMmadS8S4LUT();
     bool ComputeL1TilingStreamK();
     bool CalStepKs();
+    // targetK == 0 keeps the ASWT behavior and uses the full K size. StreamK passes singleCoreK so scale reuse is
+    // bounded inside one split-K slice.
     bool CalScaleFactors(
         uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize,
         uint64_t targetK = 0UL);

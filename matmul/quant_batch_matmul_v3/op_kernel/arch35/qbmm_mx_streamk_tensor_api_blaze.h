@@ -51,10 +51,11 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(
     typename MatmulKernel::QBMMStreamKParams qbmmParams{
         matmulTiling.scaleKL1,
         static_cast<uint32_t>(matmulTiling.dbL0C)};
+    GM_ADDR biasGm = matmulTiling.isBias == 0U ? nullptr : bias;
 
     Params params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
-        {aGM, bGM, cGM, bias, perTokenScale, scale},
+        {aGM, bGM, cGM, biasGm, perTokenScale, scale},
         {cGM, workspaceGm},
         {quantBmmTilingData_->streamKTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          quantBmmTilingData_->streamKTiling.singleCoreK, quantBmmTilingData_->streamKTiling.kL1},
