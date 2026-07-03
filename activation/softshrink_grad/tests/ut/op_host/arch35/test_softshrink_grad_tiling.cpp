@@ -22,13 +22,13 @@
 #include "test_cube_util.h"
 #include "atvoss/elewise/elewise_tiling.h"
 
+#define IMPL_OP_OPTILING(x) static gert::OpImplRegisterV2 VAR_UNUSED skip_register_##x = gert::OpImplRegisterV2(#x)
+#include "../../../../op_host/arch35/softshrink_grad_tiling_arch35.cpp"
+#undef IMPL_OP_OPTILING
+
 using namespace ut_util;
 using namespace std;
 using namespace ge;
-
-namespace optiling {
-struct SoftShrinkGradCompileInfo {};
-}
 
 class SoftShrinkGradTilingTest : public testing::Test {
 protected:
@@ -66,9 +66,6 @@ static void DoTilingTest(
     optiling::SoftShrinkGradCompileInfo compile_info;
 
     std::string op_type("SoftshrinkGrad");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tiling_parse
     auto kernel_holder =
@@ -90,7 +87,8 @@ static void DoTilingTest(
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(optiling::TilingParseForSoftShrinkGrad(
+        kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
 
     // tiling_func
     auto param = gert::TilingData::CreateCap(4096);
@@ -121,7 +119,7 @@ static void DoTilingTest(
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), expect_status);
+    EXPECT_EQ(optiling::SoftShrinkGradTilingFunc(tiling_context), expect_status);
     if (expect_status != ge::GRAPH_SUCCESS) {
         return;
     }
