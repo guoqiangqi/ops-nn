@@ -67,7 +67,7 @@ constexpr float SCALE_F32 = 1.0507009873554804934193349852946f;
 // int8 路径使用预乘常量：SCALE_ALPHA_PRODUCT = SCALE * ALPHA
 constexpr float SCALE_ALPHA_PRODUCT = 1.75809934085f;
 // int8 正分支乘数：SCALE 的 fp16 表示（=1.05078125）提升为 fp32；fp32 乘后 CAST_TRUNC 回 fp16，
-// 复刻 A2 TBE 的 fp16 vmuls 向零截断语义（A5 硬件 fp16 Muls 是 RNE，会在 x=59/98/118 多 1）
+// 实现 fp16 乘法向零截断（A5 硬件 fp16 Muls 是 RNE，若直乘会在 x=59/98/118 多 1）
 constexpr float SCALE_F16_AS_F32 = 1.05078125f;
 
 // Compute type trait: 所有 dtype 统一用 fp32 作为中间计算类型
@@ -271,10 +271,11 @@ __aicore__ inline void Selu<T>::ComputeCastFp32(LocalTensor<SrcT>& xLocal,
 //   1. 中间计算类型为 half (float16)，不是 float32
 //   2. 负分支结果做 ceil（向正无穷取整），仅 int8
 //   3. half -> int8 直跳（不经 float32 中转）
-// 说明: 对齐 A2 TBE 的 fp16 语义——
-//   1. 正分支乘法：A2 fp16 vmuls 向零截断；A5 硬件 fp16 Muls 是 RNE，故正分支走
-//      fp32 精确乘 + CAST_TRUNC 回 fp16 复刻 A2（否则 x=59/98/118 会多 1）
-//   2. 最终 half->int8：CAST_TRUNC（TBE cast_to 在 f162s8z 平台 emit elewise_single_trunc）
+// 说明:
+//   1. 正分支乘法：需 fp16 向零截断；A5 硬件 fp16 Muls 是 RNE，故走
+//      fp32 精确乘 + CAST_TRUNC 回 fp16（否则 x=59/98/118 会多 1）
+//   2. 最终 half->int8：溢出回绕（numpy astype(int8) 语义）——
+//      先 trunc 取整再 t-256*(t>=128) 手工回绕（硬件 cast 是饱和的，需手工回绕）
 // =============================================================================
 template <typename T>
 __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
@@ -285,7 +286,7 @@ __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
     LocalTensor<half> xHalf = tmpBuf1_.template Get<half>();
     Cast(xHalf, xLocal, RoundMode::CAST_NONE, alignedNum);
 
-    // 正分支: max(x, 0) * SCALE —— fp32 乘 + CAST_TRUNC 回 fp16（复刻 A2 TBE 的 fp16 向零截断）
+    // 正分支: max(x, 0) * SCALE —— fp32 乘 + CAST_TRUNC 回 fp16（fp16 向零截断）
     LocalTensor<float> posF32 = tmpBuf2_.template Get<float>();
     Cast(posF32, xHalf, RoundMode::CAST_NONE, alignedNum);     // fp16 x -> fp32
     Maxs(posF32, posF32, 0.0f, alignedNum);                    // max(x, 0)
@@ -306,13 +307,24 @@ __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
     // 合并正负分支
     Add(xHalf, xHalf, posRes, alignedNum);
 
-    // half -> int8（向零截断 + 饱和，对齐 TBE cast_to(res,"int8") 的 trunc 语义）
-    Cast(yLocal, xHalf, RoundMode::CAST_TRUNC, alignedNum);
+    // half -> int8：溢出回绕（numpy astype(int8) 语义）。
+    // 硬件 fp16->int8 是饱和的，故先 trunc 取整再做 t - 256*(t>=128) 手工回绕：
+    LocalTensor<int32_t> ti32 = tmpBuf2_.template Get<int32_t>();
+    Cast(ti32, xHalf, RoundMode::CAST_TRUNC, alignedNum);       // val -> trunc(int32)
+    LocalTensor<half> tHalf = tmpBuf3_.template Get<half>();
+    Cast(tHalf, ti32, RoundMode::CAST_NONE, alignedNum);        // int32 -> fp16(整数值)
+    LocalTensor<half> mask = tmpBuf2_.template Get<half>();
+    Adds(mask, tHalf, static_cast<half>(-127), alignedNum);
+    Maxs(mask, mask, static_cast<half>(0), alignedNum);
+    Mins(mask, mask, static_cast<half>(1), alignedNum);         // mask = (t>=128)?1:0
+    Muls(mask, mask, static_cast<half>(-256), alignedNum);
+    Add(tHalf, tHalf, mask, alignedNum);                        // t - 256*(t>=128)
+    Cast(yLocal, tHalf, RoundMode::CAST_TRUNC, alignedNum);     // -> int8（已在范围内，不饱和）
 }
 
 // =============================================================================
 // Compute - dispatch by T
-// float: direct fp32; int8: TBE-compliant half path; others: cast-to-fp32
+// float: direct fp32; int8: half path; others: cast-to-fp32
 // =============================================================================
 template <typename T>
 __aicore__ inline void Selu<T>::Compute(int64_t currentNum)
@@ -329,7 +341,7 @@ __aicore__ inline void Selu<T>::Compute(int64_t currentNum)
     if constexpr (std::is_same_v<T, float>) {
         ComputeFloat32(xLocal, yLocal, alignedNum);
     } else if constexpr (std::is_same_v<T, int8_t>) {
-        // int8 严格走 TBE selu.py 路径
+        // int8 走 half 计算路径
         ComputeInt8(xLocal, yLocal, alignedNum);
     } else {
         // half / bfloat16_t / int32_t 走 cast-to-fp32 路径
