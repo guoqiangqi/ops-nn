@@ -19,7 +19,6 @@
 #include "arch35/adaptive_avg_pool2d_split_c.h"
 #include "arch35/adaptive_avg_pool2d_split_h.h"
 #include "arch35/adaptive_avg_pool2d_split_w.h"
-#include "arch35/adaptive_avg_pool2d_multi_w.h"
 #include "arch35/adaptive_avg_pool2d_upsample_h.h"
 #include "arch35/adaptive_avg_pool2d_struct.h" 
 
@@ -63,19 +62,6 @@ __global__ __aicore__ void adaptive_avg_pool2d(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         AdaptiveAvgPool2dBigKernel<DTYPE_X, BIG_KERNEL_COPY_MODE> op(tilingData, pipe);
         op.Init(x, y);
         op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_MULTI_W_KERNEL) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dMultiWTilingData, tilingData, tiling);
-        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
-            AdaptivePool2dMultiWNamespace::AdaptiveAvgPool2dMultiW<DTYPE_X, int32_t, NC_FACTOR> op(
-                &tilingData, &pipe);
-            op.Init(x, y);
-            op.Process();
-        } else {
-            AdaptivePool2dMultiWNamespace::AdaptiveAvgPool2dMultiW<DTYPE_X, int64_t, NC_FACTOR> op(
-                &tilingData, &pipe);
-            op.Init(x, y);
-            op.Process();
-        }
     } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_W_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dSplitWTilingData, tilingData, tiling);
         if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
