@@ -64,11 +64,11 @@ static inline bool CheckNotNull(AclnnAddmmTensor& addmmTensor)
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
+static const std::vector<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
+static const std::vector<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
+static const std::vector<op::DataType> dtypeSupportListMat1AndMat2 = {
  	op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
@@ -83,10 +83,10 @@ static inline bool CheckWeightNzDtypeValid(
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
     auto dtypeListMat1AndMat2 = bf16flag ? dtypeSupportListMat1AndMat2 : dtypeSupportListWithoutBf16;
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeListMat1AndMat2, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeListMat1AndMat2, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(self, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(mat1, dtypeListMat1AndMat2, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(mat2, dtypeListMat1AndMat2, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, dtypeList, return false);
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat1->GetDataType() == op::DataType::DT_BF16 ||
                       mat2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(

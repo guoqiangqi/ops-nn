@@ -45,9 +45,9 @@ static const int32_t SELF_MAX = 2;
 static const int32_t SELF_MIN = 0;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
+static const std::vector<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
+static const std::vector<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline bool CheckInputNotNull(
@@ -81,10 +81,10 @@ static inline bool CheckDtypeValid(
     bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(batch1, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(batch2, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(self, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(batch1, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(batch2, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_MATCH(self, out->GetDataType(), return false);
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || batch1->GetDataType() == op::DataType::DT_BF16 ||
                       batch2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
