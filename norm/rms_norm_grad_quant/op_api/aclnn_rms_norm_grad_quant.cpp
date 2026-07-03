@@ -62,7 +62,7 @@ static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor*
 aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
     const aclTensor* scalesX, const aclTensor* offsetXOptional,
-    char* quantMode, bool divMode,
+    const char* quantMode, bool divMode,
     aclTensor* dxOut, aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
@@ -119,9 +119,9 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
     CHECK_RET(dxCompute != nullptr && dgammaCompute != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // ViewCopy results to output tensors
-    auto viewCopyDx = l0op::ViewCopy(dxCompute, const_cast<aclTensor*>(dxOut), uniqueExecutor.get());
+    auto viewCopyDx = l0op::ViewCopy(dxCompute, dxOut, uniqueExecutor.get());
     CHECK_RET(viewCopyDx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyDgamma = l0op::ViewCopy(dgammaCompute, const_cast<aclTensor*>(dgammaOut), uniqueExecutor.get());
+    auto viewCopyDgamma = l0op::ViewCopy(dgammaCompute, dgammaOut, uniqueExecutor.get());
     CHECK_RET(viewCopyDgamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

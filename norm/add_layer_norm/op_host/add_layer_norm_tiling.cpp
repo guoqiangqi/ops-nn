@@ -551,8 +551,16 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
         !CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
         return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
-    float eps = *context->GetAttrs()->GetFloat(0);
-    auto enableAdditionalOutput = *context->GetAttrs()->GetBool(1);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+
+    const float* epsPtr = attrs->GetFloat(0);
+    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    float eps = *epsPtr;
+
+    const bool* enableAdditionalOutputPtr = attrs->GetBool(1);
+    OP_CHECK_IF(nullptr == enableAdditionalOutputPtr, OP_LOGE(context, "Get required attr enableAdditionalOutputPtr failed. "), return false);
+    auto enableAdditionalOutput = *enableAdditionalOutputPtr;
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
@@ -632,7 +640,10 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     int64_t colMoveCnt = CEIL_DIV(numCol, colPerTime);
     int64_t colTail =
         (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
-    OP_CHECK_IF(dataTypeSize == 0, OP_LOGE(context, "dataTypeSize is zero."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dataTypeSize == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dataType),
+                                                      "The dtype size of x1 must be greater than 0."),
+                return ge::GRAPH_FAILED);
     auto blockElementNum = BLOCK_SIZE / dataTypeSize;
     if (is310P) {
         if (((numCol % blockElementNum) != 0) &&
