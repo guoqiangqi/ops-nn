@@ -20,7 +20,7 @@ namespace gemmv3 {
 using namespace matmul_v3_advanced;
 class GemmV3Tiling : public MatMulV3Tiling {
 public:
-    explicit GemmV3Tiling(gert::TilingContext* context) : MatMulV3Tiling(context){};
+    explicit GemmV3Tiling(gert::TilingContext* context) : MatMulV3Tiling(context) {};
 
     ~GemmV3Tiling() override = default;
 
@@ -39,4 +39,3 @@ protected:
 };
 } // namespace gemmv3
 } // namespace optiling
-

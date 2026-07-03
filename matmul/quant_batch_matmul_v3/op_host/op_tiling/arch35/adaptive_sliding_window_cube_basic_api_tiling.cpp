@@ -34,8 +34,8 @@ constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 
-const std::vector<int32_t> supportedNpuArch = {
-    static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_RESV)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
 } // namespace
 
@@ -72,8 +72,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         return inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
                inputParams_.bFormat == ge::FORMAT_ND;
     }
-    isSupportS4S4_ =
-        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
+                     !compileInfo_.supportMmadS8S4;
     const auto originADtype = inputParams_.aDtype;
     const auto originBDtype = inputParams_.bDtype;
     if (isSupportS4S4_) {
@@ -82,10 +82,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
     }
     bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool capable =
-        !isFp8OrHif8TTBiasMix &&
-        ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
-         IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
+    bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
+                                             IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
@@ -105,15 +103,9 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const
-{
-    return inputParams_.batchC;
-}
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
-const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
-{
-    return &tilingData_;
-}
+const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const { return &tilingData_; }
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
@@ -151,11 +143,11 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kSize;
 
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c =
-        ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize) &&
-         CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
-            DB_SIZE :
-            1U;
+    basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <=
+                           aicoreParams_.l0cSize) &&
+                          CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
+                             DB_SIZE :
+                             1U;
 
     L1TilingMode mode = L1TilingMode::DEFAULT;
     if (isAFullLoad_) {
@@ -165,8 +157,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
     } else if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         mode = L1TilingMode::PASS_OPTIMIZED;
     }
-    L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
+                                        basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
     }
@@ -310,6 +302,6 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
 
-REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, AdaptiveSlidingWindowCubeBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowCubeBasicAPITiling, supportedNpuArch,
+                                   TILING_PRIORITY);
 } // namespace optiling

@@ -59,12 +59,12 @@ struct DynamicMxQuant4OptimizeTilingData {
     int64_t mAlignBlockCount{0}; // 量化轴对齐blockSize之后block的个数，实际上等于blockSizeNumInAxis
     int64_t nAlignBlockCount{0}; // 融合尾轴对齐32,64,128之后block的个数
     int64_t mAlignGroupCount{0}; // 量化轴对齐blockSize*2（一个Group）之后Group的个数
-    int64_t quantAxisIsOdd{0}; // 量化轴是否是奇数，如果是奇数，则有些group会有一个全0的dummy block
-    int64_t totalGroupNum{0};   // 当前shape总共需要多少个Group才能计算完
-    int64_t groupPerUb{0};      // 每个UB可以放下多少个Group
-    int64_t totalBlockNum{0};   // 总共处理的block数量，此处为对齐成group之后的block数量
-    int64_t blockNumPerTask{0}; // 每个任务处理多少个blcok
-    int64_t totalTaskNum{0};    // 总任务数量，用总共处理的block数量除以每个任务处理多少个block
+    int64_t quantAxisIsOdd{0};   // 量化轴是否是奇数，如果是奇数，则有些group会有一个全0的dummy block
+    int64_t totalGroupNum{0};    // 当前shape总共需要多少个Group才能计算完
+    int64_t groupPerUb{0};       // 每个UB可以放下多少个Group
+    int64_t totalBlockNum{0};    // 总共处理的block数量，此处为对齐成group之后的block数量
+    int64_t blockNumPerTask{0};  // 每个任务处理多少个blcok
+    int64_t totalTaskNum{0};     // 总任务数量，用总共处理的block数量除以每个任务处理多少个block
     int64_t loopNumPerHeadCore{0};
     int64_t loopNumPerTailCore{0};
     int64_t needPadPostAxis{0}; // 融合尾轴是否需要对齐
