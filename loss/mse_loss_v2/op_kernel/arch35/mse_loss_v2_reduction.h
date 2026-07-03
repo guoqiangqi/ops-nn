@@ -663,6 +663,8 @@ __aicore__ inline void MseLossV2Reduction<DType>::PostElewiseAndCopyOut(int64_t 
 
     const uint16_t repeatTime = static_cast<uint16_t>((laneN + kRepF32U - 1) / kRepF32U);
 
+    const float scaleVal = invRTotal_;
+
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> f32Reg;
@@ -676,7 +678,7 @@ __aicore__ inline void MseLossV2Reduction<DType>::PostElewiseAndCopyOut(int64_t 
 
             // post_op：×invRTotal（数据驱动，sum 时 invRTotal=1.0=identity，mean 时 invRTotal=1/N）
             // ⚠ 禁止 VF 内运行时 if（VF 硬约束），改用数据驱动无条件执行 Muls
-            AscendC::Reg::Muls<float>(f32Reg, f32Reg, invRTotal_, mask);
+            AscendC::Reg::Muls<float>(f32Reg, f32Reg, scaleVal, mask);
 
             if constexpr (kIsFp32) {
                 AscendC::Reg::StoreAlign(outPtr + off, f32Reg, mask);
@@ -943,6 +945,8 @@ __aicore__ inline void MseLossV2Reduction<DType>::ProcessPhase2()
     __ubuf__ D_T* outPtr = reinterpret_cast<__ubuf__ D_T*>(outLocal.GetPhyAddr());
 
     const uint16_t repeatTime = static_cast<uint16_t>((laneN + kRepF32U - 1) / kRepF32U);
+    const float scaleVal = invRTotal_;
+
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> f32Reg;
@@ -953,7 +957,7 @@ __aicore__ inline void MseLossV2Reduction<DType>::ProcessPhase2()
             mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::LoadAlign(f32Reg, resPtr + off);
             // post_op：×invRTotal（数据驱动，sum 时 invRTotal=1.0=identity）
-            AscendC::Reg::Muls<float>(f32Reg, f32Reg, invRTotal_, mask);
+            AscendC::Reg::Muls<float>(f32Reg, f32Reg, scaleVal, mask);
             if constexpr (kIsFp32) {
                 AscendC::Reg::StoreAlign(outPtr + off, f32Reg, mask);
             } else {

@@ -194,10 +194,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2
 
     // N = ∏dᵢ
     ctx.totalElems = selfS.GetShapeSize();
-    if (selfS.GetDimNum() == 0 && ctx.totalElems == 1) {
-        // scalar (0-D) 归一为 [1]
-        ctx.totalElems = 1;
-    }
 
     // dtype 校验
     auto selfDesc = context->GetInputDesc(kInputSelfIdx);

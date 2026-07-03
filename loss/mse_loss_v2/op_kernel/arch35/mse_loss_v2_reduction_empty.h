@@ -111,12 +111,14 @@ __aicore__ inline void MseLossV2ReductionEmpty<DType>::Process()
     // ⚠ 避免 static_cast<D_T>(NaN)（后端不支持 float→bf16 NaN 标量转换）；
     //    寄存器 Cast 经 PostElewise 验证可用，NaN 经 IEEE754 传播保持 NaN。
     const uint16_t repeatTime = static_cast<uint16_t>((count + kEmpRepF32U - 1) / kEmpRepF32U);
+    const float emptyVal = emptyROutputValue_;
+
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> f32Reg;
         AscendC::Reg::MaskReg mask;
         uint32_t remaining = count;
-        AscendC::Reg::Duplicate(f32Reg, emptyROutputValue_);
+        AscendC::Reg::Duplicate(f32Reg, emptyVal);
         for (uint16_t i = 0; i < repeatTime; ++i) {
             mask = AscendC::Reg::UpdateMask<float>(remaining);
             if constexpr (kIsFp32) {
