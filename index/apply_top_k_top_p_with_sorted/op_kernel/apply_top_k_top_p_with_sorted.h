@@ -185,6 +185,10 @@ private:
     uint32_t loopInner_ = 0;
     uint32_t loopInnerOnlyP_ = 0;
     int64_t baseGmIdx_ = 0;
+    uint32_t numGroups_ = 0;
+    uint32_t remBatches_ = 0;
+    uint32_t remOffset_ = 0;
+    uint32_t outOffset_ = 0;
 
     GlobalTensor<inputT> mGmSortedValue_;
     GlobalTensor<int32_t> mGmSortedIndices_;
@@ -248,16 +252,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitTilin
     calUbSize_ = tilingData.calUbSize;
     blockIdx_ = GetBlockIdx();
 
-    if (blockIdx_ < tailBatch_)
-    {
-        loopBatch_ = batchPerCore_ + 1;
-        batchOffset_ = blockIdx_ * loopBatch_;
-    }
-    else
-    {
-        loopBatch_ = batchPerCore_;
-        batchOffset_ = blockIdx_ * batchPerCore_ + tailBatch_;
-    }
+    constexpr uint32_t GROUP_SIZE = 8;
+    numGroups_ = batchSize_ / GROUP_SIZE;
+    remBatches_ = batchSize_ % GROUP_SIZE;
+    remOffset_ = numGroups_ * GROUP_SIZE;
+    uint32_t groupsPerCore = numGroups_ / blockNum_;
+    uint32_t extraGroups = numGroups_ % blockNum_;
+    uint32_t groupsOnCore = groupsPerCore + (blockIdx_ < extraGroups ? 1 : 0);
+    batchOffset_ = (blockIdx_ * groupsPerCore + (blockIdx_ < extraGroups ? blockIdx_ : extraGroups)) * GROUP_SIZE;
+    loopBatch_ = groupsOnCore * GROUP_SIZE;
     loopInner_ = (vocabSize_ - dataNumInit_ + ubFactorElementAligned_ - 1) / ubFactorElementAligned_;
     loopInnerOnlyP_ = (vocabSize_ + ubFactorElementAligned_ - 1) / ubFactorElementAligned_;
     mGmSortedValue_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT *>(sorted_value));
@@ -276,7 +279,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitBuffe
     pipe_->InitBuffer(sortedIndicesInQueue_, BUFFER_NUM, sizeof(int32_t) * (ubFactorElementAligned_ + K_MAX));
     pipe_->InitBuffer(pInQueue_, BUFFER_NUM, BLOCK_BYTES);
     pipe_->InitBuffer(kInQueue_, BUFFER_NUM, BLOCK_BYTES);
-    pipe_->InitBuffer(outQueue_, BUFFER_NUM, sizeof(outputT) * ubFactorElementAligned_);
+    pipe_->InitBuffer(outQueue_, BUFFER_NUM, sizeof(outputT) * 8 * dataNumInit_);
     pipe_->InitBuffer(calBuf_, calUbSize_);
     if constexpr (!IsSameType<inputT, float>::value) {
         sortedValueLocalFp32 = calBuf_.GetWithOffset<float>(ubFactorElementAligned_ + K_MAX, bufOffsetLoop);
@@ -333,27 +336,68 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
         static_cast<float>(outTensor.GetValue(9)));
     DumpTensor(outTensor, 0, dataNumInit_);
     VToSSync();
-    for (uint32_t loopBatch = 0; loopBatch < loopBatch_; loopBatch++) {
-        baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
-        hadGreaterKFirstLoop = false;
-        hadGreaterK = false;
-        hadGreaterCumsumP = false;
-        InitProcess(loopBatch);
-        printf("Batch %u: calFp32[0]=%f kth=%f\n",
-            loopBatch, calLocalFp32.GetValue(ubFactorElementAligned_), kthValue);
-        if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
-            ProcessKLtKMax(loopBatch);
+    for (uint32_t g = 0; g < loopBatch_; g += 8) {
+        if constexpr (IsSameType<inputT, float>::value) {
+            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, 8 * dataNumInit_);
         } else {
-            ProcessRemain(loopBatch);
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, 8 * dataNumInit_);
         }
-    }
-    for (uint32_t b = 0; b < loopBatch_; b++) {
-        printf("gtIdx-PRESYNC core%d b%d idx=%d val=%d\n",
-            (int)blockIdx_, (int)b, (int)((batchOffset_ + b) * DATA_PER_BLOCK_B32),
-            (int)mGmCumsumGTIndex.GetValue((batchOffset_ + b) * DATA_PER_BLOCK_B32));
+        VToSSync();
+        uint32_t groupStartBatch = batchOffset_ + g;
+        for (uint32_t b = 0; b < 8; b++) {
+            outOffset_ = b * dataNumInit_;
+            baseGmIdx_ = (groupStartBatch + b) * vocabSize_;
+            hadGreaterKFirstLoop = false;
+            hadGreaterK = false;
+            hadGreaterCumsumP = false;
+            uint32_t loopBatch = g + b;
+            InitProcess(loopBatch);
+            if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
+                ProcessKLtKMax(loopBatch);
+            } else {
+                ProcessRemain(loopBatch);
+            }
+        }
+        SToMTE3Sync();
+        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, 8 * dataNumInit_);
+        MTE3ToVSync();
     }
     SyncAll();
-    ProcessScatter();
+    if (blockIdx_ == 0 && remBatches_ > 0) {
+        if constexpr (IsSameType<inputT, float>::value) {
+            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, 8 * dataNumInit_);
+        } else {
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, 8 * dataNumInit_);
+        }
+        VToSSync();
+        for (uint32_t b = 0; b < remBatches_; b++) {
+            outOffset_ = b * dataNumInit_;
+            baseGmIdx_ = (remOffset_ + b) * vocabSize_;
+            hadGreaterKFirstLoop = false;
+            hadGreaterK = false;
+            hadGreaterCumsumP = false;
+            uint32_t loopBatch = remOffset_ + b - batchOffset_;
+            InitProcess(loopBatch);
+            if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
+                ProcessKLtKMax(loopBatch);
+            } else {
+                ProcessRemain(loopBatch);
+            }
+        }
+        uint32_t remTotal = remBatches_ * dataNumInit_;
+        uint32_t aligned = (remTotal / 8) * 8;
+        SToMTE3Sync();
+        DataCopy(mGmOut_[remOffset_ * vocabSize_], outTensor, aligned);
+        MTE3ToSSync();
+        for (uint32_t i = aligned; i < remTotal; i++) {
+            mGmOut_.SetValue(remOffset_ * vocabSize_ + i, outTensor.GetValue(i));
+        }
+        DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+    }
     kInQueue_.FreeTensor(kLocal);
     pInQueue_.FreeTensor(pLocal);
     sortedValueInQueue_.FreeTensor(sortedValueLocal);
@@ -560,7 +604,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     int32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    outTensor.SetValue(gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
+    outTensor.SetValue(outOffset_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     loopProb = loopProb - 1;
     for (; loopProb >= 0; loopProb--) {
         float cumsumData = cumSumRes.GetValue(loopProb);
@@ -569,19 +613,8 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
         }
         scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
         gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-        outTensor.SetValue(gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
+        outTensor.SetValue(outOffset_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
-    SToMTE3Sync();
-    DataCopy(mGmOut_[baseGmIdx_], outTensor, dataNumInit_);
-    MTE3ToVSync();
-    if constexpr (IsSameType<inputT, float>::value) {
-        Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, ubFactorElementAligned_);
-    } else if constexpr (IsSameType<inputT, half>::value) {
-        Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, ubFactorElementAligned_);
-    } else {
-        Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, ubFactorElementAligned_);
-    }
-    VToSSync();
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -594,7 +627,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
         }
         scatterTensor.SetValue(0, sortedValueLocal[offset].GetValue(loopProb));
         int32_t gmIndex = sortedIndicesLocal[offset].GetValue(loopProb);
-        outTensor.SetValue(gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
+        outTensor.SetValue(outOffset_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
 }
 
@@ -660,23 +693,12 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     uint32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    outTensor.SetValue(gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
+    outTensor.SetValue(outOffset_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     if (!hadGreaterCumsumP) {
         CumSumWithAddsAndExpImpl(ubFactorElementAligned_, dataNumInit_, dataNumInitAligned_, cumsumData);
         VToSSync();
         ScatterCumtomImpl(loopBatch, dataNumInit_ - 1, ubFactorElementAligned_);
     }
-    SToMTE3Sync();
-    DataCopy(mGmOut_[baseGmIdx_], outTensor, dataNumInit_);
-    MTE3ToVSync();
-    if constexpr (IsSameType<inputT, float>::value) {
-        Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, ubFactorElementAligned_);
-    } else if constexpr (IsSameType<inputT, half>::value) {
-        Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, ubFactorElementAligned_);
-    } else {
-        Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, ubFactorElementAligned_);
-    }
-    VToSSync();
 }
 
 template <typename inputT, typename calT, typename outputT>
