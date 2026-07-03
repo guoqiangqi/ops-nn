@@ -25,7 +25,6 @@
 namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
-constexpr uint64_t GELU_WORKSPACE_SMALL_N_LIMIT = 16UL;
 
 template <uint64_t OpType, class OutType>
 struct GeluFusionOpSelector;
@@ -43,7 +42,7 @@ struct GeluFusionOpSelector<OP_TYPE_GELU_TANH, OutType> {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t GELU_OP_TYPE>
 __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM,
     const MatMulV3BasicTilingData& matMulTilingData, int64_t batch = 0)
 {
     static_assert(
@@ -73,9 +72,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         {matMulTilingData.m, matMulTilingData.n, matMulTilingData.k, batch},
         {aGM, bGM, yGM, biasGM},
         {yGM, {nullptr}},
-        {&matMulTilingData},
-        workspaceGM,
-        matMulTilingData.n < GELU_WORKSPACE_SMALL_N_LIMIT};
+        {&matMulTilingData}};
     MatmulKernel mm;
     mm(params);
 }
