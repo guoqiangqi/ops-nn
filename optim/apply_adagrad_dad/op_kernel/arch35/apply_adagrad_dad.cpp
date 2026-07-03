@@ -137,7 +137,7 @@ private:
         queSc_.FreeTensor(scBuf);
     }
 
-    // fp16/bf16: read as T, cast to float
+    // fp16: read as T, cast to float
     __aicore__ inline void ReadScalarsHalf(DataCopyExtParams cpSc)
     {
         TQue<QuePosition::VECOUT, 1> queScFloat;
@@ -237,7 +237,7 @@ private:
         pipe_.InitBuffer(varOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
         pipe_.InitBuffer(gAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
         pipe_.InitBuffer(ggAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
-        // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标）
+        // FP16 路径：独立 FP32 TBuf（Cast 目标）
         if constexpr (!std::is_same_v<T, float>) {
             pipe_.InitBuffer(gAccF32Buf_, chunkSize_ * sizeof(float));
             pipe_.InitBuffer(ggAccF32Buf_, chunkSize_ * sizeof(float));
@@ -287,7 +287,7 @@ private:
             ComputeCore(currentChunk, gAccLocal, ggAccLocal, gradLocal,
                         varOutLocal, gAccOutLocal, ggAccOutLocal);
         } else {
-            // FP16/BF16：Cast→独立 TBuf→计算→Cast 回
+            // FP16：Cast→独立 TBuf→计算→Cast 回
             LocalTensor<float> gAccF32 = gAccF32Buf_.template Get<float>();
             LocalTensor<float> ggAccF32 = ggAccF32Buf_.template Get<float>();
             LocalTensor<float> gradF32 = gradF32Buf_.template Get<float>();
@@ -340,9 +340,9 @@ private:
         Adds(varOut, varOut, l2Tlr_, n);     // varOut(temp) = denom
 
         if (l1IsZero_) {
-            // l1 == 0: tmp_val = g_acc_out
-            Muls(gAccOut, gAccOut, -lrVal_, n);  // gAccOut = -lr * g_acc_out
-            Div(varOut, gAccOut, varOut, n);      // varOut = -lr * g_acc_out / denom
+            // l1 == 0: tmp_val = g_acc_out，gAccOut 为 g_acc 输出需保留，用 grad 做临时
+            Muls(grad, gAccOut, -lrVal_, n);      // grad(temp) = -lr * g_acc_out
+            Div(varOut, grad, varOut, n);         // varOut = -lr * g_acc_out / denom
         } else {
             // l1 > 0: Relu-based sign replacement
             // tmp = sign(g_acc_out) * max(|g_acc_out| - l1*T, 0)
@@ -378,9 +378,9 @@ private:
         Adds(varOutF32, varOutF32, l2Tlr_, n);     // varOutF32(temp) = denom
 
         if (l1IsZero_) {
-            // l1 == 0: tmp_val = g_acc_out
-            Muls(gAccOutF32, gAccOutF32, -lrVal_, n);
-            Div(varOutF32, gAccOutF32, varOutF32, n);
+            // l1 == 0: tmp_val = g_acc_out，gAccOutF32 为 g_acc 输出需保留，用 scratch 做临时
+            Muls(scratch, gAccOutF32, -lrVal_, n);   // scratch = -lr * g_acc_out
+            Div(varOutF32, scratch, varOutF32, n);   // varOutF32 = -lr * g_acc_out / denom
         } else {
             // l1 > 0: Relu-based sign replacement
             // 用 scratch 和 gradF32 做临时（gradF32 在 Mul 后不再需要）
@@ -453,7 +453,7 @@ private:
     // 输出 Queue（VECOUT，存原始 dtype T，EnQue/DeQue 自动 V_MTE3 同步）
     TQue<QuePosition::VECOUT, BUFFER_NUM> varOutQue_, gAccOutQue_, ggAccOutQue_;
 
-    // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标）
+    // FP16 路径：独立 FP32 TBuf（Cast 目标）
     TBuf<TPosition::VECCALC> gAccF32Buf_, ggAccF32Buf_, gradF32Buf_, varOutF32Buf_;
     TBuf<TPosition::VECCALC> scratchBuf_;  // FP16 路径中间计算 scratch
 
