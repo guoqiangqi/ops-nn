@@ -20,7 +20,7 @@ cd ops-nn
 git remote add upstream https://gitcode.com/cann/ops-nn.git
 
 # 4. 创建特性分支
-git checkout -b experimental/masked_scatter
+git checkout -b experimental/<算子名>
 ```
 
 **注意事项**：GitCode 的 fork 操作默认只 fork master 分支。如需基于其他分支开发，fork 时须手动勾选"全部分支"。此外，GitCode 要求先绑定邮箱再提交代码，否则 CLA 签署会失效。
@@ -30,7 +30,7 @@ git checkout -b experimental/masked_scatter
 ops-nn 的 `build.sh --genop` 命令可以快速生成标准算子目录骨架，但生成的目录结构默认不包含 op_api 层。对于 experimental 算子，推荐使用以下目录结构：
 
 ```
-experimental/index/<算子名>/
+experimental/<分类>/<算子名>/
 ├── CMakeLists.txt                   # 核心构建配置文件
 ├── README.md                        # 算子说明
 ├── docs/                            # 接口说明文档
@@ -55,32 +55,32 @@ experimental/index/<算子名>/
     └── .gitkeep
 ```
 
-**关于目录命名**：`experimental/index/<算子名>/` 中的 `index` 是算子分类目录。如果算子属于某个已有分类（如 activation、normalization），应放在对应分类下。全新分类需要在 `cmake/variables.cmake` 的 `OP_CATEGORY_LIST` 中注册。
+**关于目录命名**：`experimental/<分类>/<算子名>/` 中的 `<分类>` 是算子分类目录（如 `index`、`activation`、`norm` 等）。如果算子属于某个已有分类，应放在对应分类下。全新分类需要在 `cmake/variables.cmake` 的 `OP_CATEGORY_LIST` 中注册。
 
 ## 第三步：CMakeLists.txt 配置
 
-这是开发流程中需要特别注意的环节。ops-nn 框架对 CMakeLists.txt 的**位置**和**内容**有隐式约定，需理解框架的调度逻辑才能正确配置。
+ops-nn 框架通过 `cmake/func.cmake` 中的 `add_category_subdirectory` 和 `add_op_subdirectory` 两个宏来调度算子编译。理解其逻辑对正确配置 CMakeLists.txt 至关重要。
 
-### 核心问题：add_modules_sources 的放置位置
+### 框架调度逻辑
 
-ops-nn 框架的 `cmake/func.cmake` 中有一个函数叫 `add_op_subdirectory`。它的逻辑是：
+`add_category_subdirectory` 遍历每个分类目录下的算子子目录，对每个算子执行以下判断：
 
-1. 检查算子目录下是否有 `op_host/CMakeLists.txt`
-2. 如果有 → 只处理 `op_host/` 子目录（调用 `add_subdirectory(op_host)`）
-3. 如果没有 → 处理算子根目录（调用 `add_subdirectory(算子根目录)`）
+1. **如果算子根目录存在 `CMakeLists.txt`**：读取其内容，若不含 `add_sources(`，则调用 `add_op_subdirectory` 宏处理该算子
+2. **如果算子根目录不存在 `CMakeLists.txt`**：检查 `op_host/CMakeLists.txt` 是否存在，若存在则直接 `add_subdirectory(op_host)`
 
-因此，**如果 `op_host/` 下存在 CMakeLists.txt，框架只会编译 op_host 中的内容，op_api 和 op_kernel 会被忽略。**
+`add_op_subdirectory` 宏的逻辑是：
 
-experimental 算子的正确做法是：
-- 不要在 `op_host/` 下创建 CMakeLists.txt
-- 将 `add_modules_sources` 放在算子根目录的 CMakeLists.txt 中
+1. 如果 `op_host/CMakeLists.txt` **不存在** → 执行 `add_subdirectory(算子根目录)`，即处理根目录的 CMakeLists.txt
+2. 然后遍历所有子目录，对每个有 `CMakeLists.txt` 的子目录执行 `add_subdirectory`
+
+**关键结论**：对于包含 op_api 层的算子，推荐在算子根目录的 `CMakeLists.txt` 中放置 `add_modules_sources`，且不要在 `op_host/` 下创建 `CMakeLists.txt`。这样框架会执行根目录的 CMakeLists.txt，统一注册 op_host、op_kernel 和 op_api 的所有源码。
 
 ### CMakeLists.txt 模板
 
 算子根目录的 `CMakeLists.txt` 示例：
 
 ```cmake
-# 放在 experimental/index/<算子名>/CMakeLists.txt
+# 放在 experimental/<分类>/<算子名>/CMakeLists.txt
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE <算子名> ACLNNTYPE aclnn)
 ```
@@ -93,11 +93,18 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 | `MODE` | 编译模式 | `PRIVATE` 表示私有依赖 |
 | `DIR` | 源码搜索根目录 | 设为 `${CMAKE_CURRENT_SOURCE_DIR}`，即算子根目录 |
 | `OPTYPE` | 算子类型名 | 与算子目录名一致 |
-| `ACLNNTYPE` | API 库类型 | `aclnn` = 独立动态库；`aclnn_exclude` = OBJECT 库（手动管理 op_api） |
+| `ACLNNTYPE` | API 库类型 | 见下方说明 |
+
+### ACLNNTYPE 说明
+
+`ACLNNTYPE` 控制 op_api 层的编译方式：
+
+- **`aclnn`**：编译为独立的 `.so` 动态库。适用于手动编写了完整 op_api 接口（有自己的 `aclnn_*.cpp` 文件）的算子。仓内示例可参考 `experimental/index/gather_elements_v3/`。
+- **`aclnn_exclude`**：编译为 OBJECT 库，不生成独立 `.so`。适用于由框架自动生成 aclnn 接口的算子。仓内示例可参考 `index/masked_scatter/`。
 
 ### 注意事项
 
-**add_modules_sources 的位置**：必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/CMakeLists.txt` 下。原因是框架的 `add_op_subdirectory` 函数在检测到 `op_host/CMakeLists.txt` 存在时，会跳过算子根目录的 CMake，导致 op_api 和 op_kernel 代码不被编译。
+**add_modules_sources 的位置**：如果算子包含 op_api 层，`add_modules_sources` 必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/CMakeLists.txt` 下。因为当 `op_host/CMakeLists.txt` 存在时，`add_op_subdirectory` 不会执行根目录的 CMakeLists.txt，导致 op_api 代码不被编译。
 
 ## 第四步：op_api 层接入
 
@@ -116,7 +123,7 @@ op_api/
 ### aclnn 接口示例
 
 ```cpp
-// aclnn_masked_scatter.h
+// aclnn_<算子名>.h
 #pragma once
 #include "aclnn/acl_cnn_base.h"
 
@@ -124,12 +131,12 @@ op_api/
 extern "C" {
 #endif
 
-aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
+aclnnStatus aclnn<OpName>GetWorkspaceSize(
     const aclTensor* x, const aclTensor* mask,
     const aclTensor* updates, const aclTensor* out,
     uint64_t* workspaceSize, aclOpExecutor* executor);
 
-aclnnStatus aclnnMaskedScatter(
+aclnnStatus aclnn<OpName>(
     void* workspace, uint64_t workspaceSize,
     aclOpExecutor* executor, aclrtStream stream);
 
@@ -142,9 +149,6 @@ aclnnStatus aclnnMaskedScatter(
 
 1. **输入校验**：`GetWorkspaceSize` 中必须对输入张量做空指针检查。NPU 环境下传入 nullptr 会导致段错误而非友好报错。
 2. **Workspace 计算**：根据 tiling 参数计算所需 workspace 大小。即使算子不需要额外 workspace，也要返回 0 而非不做处理。
-3. **ACLNNTYPE 设置**：
-   - 手动完整实现 op_api（有自己的 `aclnn_*.cpp`）时，CMakeLists.txt 中设置 `ACLNNTYPE aclnn`
-   - 使用框架自动生成 aclnn 接口时，设置 `ACLNNTYPE aclnn_exclude`（op_api 编译为 OBJECT 库）
 
 ## 第五步：编译与安装
 
@@ -157,7 +161,7 @@ ops-nn 提供了统一的 `build.sh` 脚本入口，推荐使用它来编译 exp
 # --experimental: 启用 experimental 目录编译
 # --soc: 指定目标芯片型号
 # --ops: 指定要编译的算子名（可选，不指定则编译所有）
-bash build.sh --experimental --soc=ascend910b --ops=masked_scatter
+bash build.sh --experimental --soc=ascend910b --ops=<算子名>
 ```
 
 ### 常用参数
@@ -175,7 +179,7 @@ bash build.sh --experimental --soc=ascend910b --ops=masked_scatter
 
 ```bash
 # 编译并打包为自定义算子包
-bash build.sh --pkg --experimental --soc=ascend910b --ops=masked_scatter
+bash build.sh --pkg --experimental --soc=ascend910b --ops=<算子名>
 
 # 安装自定义算子包
 ./build_out/cann-ops-nn-custom_linux-<arch>.run
@@ -185,7 +189,7 @@ bash build.sh --pkg --experimental --soc=ascend910b --ops=masked_scatter
 
 ### 编译产物
 
-编译成功后，在 `build/experimental/index/<算子名>/` 下会生成：
+编译成功后，在 `build/experimental/<分类>/<算子名>/` 下会生成：
 - `lib<算子名>_host.a` — Host 侧静态库
 - `libkernel_ascend910b.so` — Device 侧动态库
 - `lib<算子名>_api.so` — op_api 动态库（如果 ACLNNTYPE=aclnn）
@@ -194,31 +198,24 @@ bash build.sh --pkg --experimental --soc=ascend910b --ops=masked_scatter
 
 **错误1：`fatal error: 'kernel_operator_layout.h' file not found`**
 
-原因：CCE 编译器的 sysroot 路径没有正确配置。在 CANN 8.5 中，`kernel_operator_layout.h` 需要的 `utils/std/tuple.h` 位于 `ascend/cann-8.5.0/aarch64-linux/asc/include/utils/std/tuple.h`。
+原因：CCE 编译器的 sysroot 路径没有正确配置。
 
 解决：检查 `ASCEND_HOME_PATH` 和 `ASCEND_TOOLKIT_HOME` 环境变量是否正确指向 CANN 安装目录。
 
 **错误2：`error: 'AscendC' is not a namespace-name`**
 
-原因：CANN 8.5 中 Ascend C API 全部在 `AscendC` 命名空间下。在 Kernel 头文件中需要添加 `using namespace AscendC;`。
+原因：Ascend C API 全部在 `AscendC` 命名空间下。在 Kernel 头文件中需要添加 `using namespace AscendC;`。
 
 **错误3：CCE 编译器报 `--npu-soc` 参数无效**
 
-CCE 编译器对 NPU 型号的命名和 CMake 中的 `ASCEND_COMPUTE_UNIT` 不完全一致：
-
-| 硬件平台 | build.sh `--soc` 参数 | CCE `--npu-soc` 参数 |
-|---------|-----------|---------------------|
-| Ascend 910B | `ascend910b` | `Ascend910B3` |
-| Ascend 950 | `ascend950` | 请参考 `ccec --help` 输出 |
-
-正确的做法是先运行 `ccec --help` 查看当前版本编译器支持的 soc 列表。
+CCE 编译器对 NPU 型号的命名和 CMake 中的 `ASCEND_COMPUTE_UNIT` 不完全一致。正确的做法是先运行 `ccec --help` 查看当前版本编译器支持的 soc 列表。
 
 ## 第六步：PR 提交流程
 
 ```bash
 # 1. 提交所有改动
 git add .
-git commit -m "Add <算子名> to experimental/index directory
+git commit -m "Add <算子名> to experimental/<分类> directory
 
 - op_host: operator definition, infershape, tiling
 - op_kernel: Ascend C kernel implementation
@@ -253,22 +250,22 @@ git push origin experimental/<算子名>
 pip3 install -r tests/requirements.txt
 
 # 编译并执行指定算子和对应功能的 UT 测试
-bash build.sh -u --ophost --ops=masked_scatter --experimental
-bash build.sh -u --opkernel --ops=masked_scatter --experimental
-bash build.sh -u --opapi --ops=masked_scatter --experimental
+bash build.sh -u --ophost --ops=<算子名> --experimental
+bash build.sh -u --opkernel --ops=<算子名> --experimental
+bash build.sh -u --opapi --ops=<算子名> --experimental
 
 # 也可只编译不执行
-# bash build.sh -u --noexec --ophost --ops=masked_scatter --experimental
+# bash build.sh -u --noexec --ophost --ops=<算子名> --experimental
 ```
 
-更多 UT 测试用法详见 [编译与本地验证文档](../../zh/install/compile.md#本地验证)。
+更多 UT 测试用法详见 [编译与本地验证文档](../install/compile.md#本地验证)。
 
 ### aclnn 调用测试
 
 通过 `build.sh --run_example` 编译并执行示例代码：
 
 ```bash
-bash build.sh --run_example masked_scatter eager cust --experimental
+bash build.sh --run_example <算子名> eager cust --experimental
 ```
 
 ### 测试用例设计要点
@@ -277,7 +274,3 @@ bash build.sh --run_example masked_scatter eager cust --experimental
 2. **边界情况**：空张量、全零掩码、全一掩码
 3. **数据类型覆盖**：算子信息库中声明的所有 dtype
 4. **功能类算子**：验证核心功能即可，无需与 CPU 对比；**计算类算子**：需要与 CPU 进行计算结果和精度对比
-
----
-
-*关于 MaskedScatter 算子的完整实现，可参考 `experimental/index/masked_scatter/` 目录。该算子基于 CANN 8.5.0 开发，在 Atlas A2 训练系列产品上验证通过。*

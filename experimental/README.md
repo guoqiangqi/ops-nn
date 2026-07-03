@@ -15,7 +15,7 @@ experimental/
 ├── foreach/                     # 循环类算子
 ├── index/                       # 索引类算子
 │   ├── gather_elements_v3/      # GatherElements V3 算子
-│   └── masked_scatter/          # MaskedScatter 算子
+│   └── scatterupdate_v2/        # ScatterUpdate V2 算子
 ├── loss/                        # 损失函数类算子
 ├── matmul/                      # 矩阵乘法类算子
 ├── norm/                        # 归一化类算子
@@ -31,22 +31,22 @@ experimental/
 | 算子名称 | 功能描述 | 状态 |
 |---------|---------|------|
 | gather_elements_v3 | 对输入张量指定维度进行数据聚集 | ✅ 已完成 |
-| masked_scatter | 根据 mask 将 updates 填充到输出张量 | ✅ 已完成 |
+| scatterupdate_v2 | 根据 index 更新输入张量的指定位置 | ✅ 已完成 |
 
 ## 贡献新算子
 
 整体流程分为四步，详细说明请参考 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)，上库要求请参考 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
-1. **Fork 仓库并创建分支**  
+1. **Fork 仓库并创建分支**
    在 GitCode 上 fork `cann/ops-nn`，克隆到本地，创建 `experimental/<分类>/<算子名>/` 目录。
 
-2. **编写算子代码**  
+2. **编写算子代码**
    按照 ops-nn 框架要求，完成 op_host（算子定义/Tiling/形状推导）、op_kernel（Ascend C 核函数）和 op_api（ACLNN 接口）三层实现。详细开发指南见 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)。
 
-3. **配置 CMakeLists.txt**  
+3. **配置 CMakeLists.txt**
    核心规则：**`add_modules_sources` 必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/` 子目录下**。因为 ops-nn 框架的 `add_op_subdirectory` 函数会在 `op_host/CMakeLists.txt` 存在时跳过根目录的 CMake。完整配置模板和参数说明见 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)。
 
-4. **提交 PR**  
+4. **提交 PR**
    推送到个人仓库后在 GitCode 网页创建 PR，base 设为 `cann/ops-nn master`。首次贡献需要签署 CLA。提交流程详见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
 ### 快速编译
@@ -58,7 +58,7 @@ bash build.sh --experimental --soc=ascend910b --ops=<算子名>
 
 ## 环境要求
 
-- CANN 8.5.0+
+- CANN 2.0
 - Atlas A2 训练系列产品 / Atlas A2 推理系列产品（ascend910b）
 - Atlas A3 训练系列产品 / Atlas A3 推理系列产品（ascend910_93）
 - Ascend 950PR / Ascend 950DT（ascend950）
