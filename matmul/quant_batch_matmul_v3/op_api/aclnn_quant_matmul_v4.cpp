@@ -1968,14 +1968,15 @@ static const aclTensor *ExecuteWorkspaceMatmulV4(const QuantMatmulV4WorkspaceCon
 static aclnnStatus PostWorkspaceMatmulV4(const aclTensor *matmulRet, TupleTensor mandatoryTensors,
                                          bool isPpMatmul, aclOpExecutor *executor)
 {
-    auto ret = ACLNN_SUCCESS;
     if (isPpMatmul) {
         CHECK_RET(matmulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor *matmulNdRet = nullptr;
         matmulNdRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
-        CHECK_RET(PostMatmulCalcProcess(matmulNdRet, mandatoryTensors, executor) == ACLNN_SUCCESS, ret);
+        auto ret = PostMatmulCalcProcess(matmulNdRet, mandatoryTensors, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     } else {
-        CHECK_RET(PostMatmulCalcProcess(matmulRet, mandatoryTensors, executor) == ACLNN_SUCCESS, ret);
+        auto ret = PostMatmulCalcProcess(matmulRet, mandatoryTensors, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
     return ACLNN_SUCCESS;
 }

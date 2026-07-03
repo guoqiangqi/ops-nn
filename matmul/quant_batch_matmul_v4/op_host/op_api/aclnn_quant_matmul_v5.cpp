@@ -1213,8 +1213,8 @@ static aclnnStatus PostWorkspaceMatmulV5(const aclTensor *matmulRet, const aclTe
         OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
         matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
     }
-    auto ret = ACLNN_SUCCESS;
-    CHECK_RET(PostMatmulCalcProcess(matmulRet, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
+    auto ret = PostMatmulCalcProcess(matmulRet, x1, x2, out, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;
 }
 
