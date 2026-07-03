@@ -42,8 +42,20 @@ protected:
     uint64_t GetBatchCoreCnt() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
     const void* GetTilingData() const override;
+    struct BaseBlockCandidate {
+        uint64_t baseM{0UL};
+        uint64_t baseN{0UL};
+        uint64_t baseK{0UL};
+        uint64_t score{0UL};
+    };
+
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
+    uint64_t GetOptimizeBaseKAlign() const;
+    uint64_t CalcBaseBlockScore(uint64_t baseM, uint64_t baseN, uint64_t targetBlockCnt) const;
+    uint64_t CalcCandidateBaseK(uint64_t baseM, uint64_t baseN, uint64_t baseKAlign) const;
+    void UpdateBaseBlockCandidate(
+        uint64_t candM, uint64_t candN, uint64_t baseKAlign, uint64_t targetBlockCnt, BaseBlockCandidate& best) const;
     void OptimizeBaseBlock();
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;

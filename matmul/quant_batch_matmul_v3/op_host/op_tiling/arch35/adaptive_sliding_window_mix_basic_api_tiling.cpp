@@ -143,113 +143,107 @@ uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseNAlignSize() const
     return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
 }
 
-void AdaptiveSlidingWindowMixBasicAPITiling::OptimizeBaseBlock()
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetOptimizeBaseKAlign() const
 {
-    const uint64_t baseMAlign =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-    const uint64_t baseNAlign =
-        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     uint64_t baseKAlign = (inputParams_.transA && !inputParams_.transB) ?
                               GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                               GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
     if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB)) {
         baseKAlign = GetShapeWithDataType(MIXFP_DIVISOR_SIZE, inputParams_.aDtype);
     }
-    if (baseMAlign == 0UL || baseNAlign == 0UL || baseKAlign == 0UL || adaptiveWin_.baseM == 0UL ||
-        adaptiveWin_.baseN == 0UL) {
+    return baseKAlign;
+}
+
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::CalcBaseBlockScore(
+    uint64_t baseM, uint64_t baseN, uint64_t targetBlockCnt) const
+{
+    const uint64_t mCore = ops::CeilDiv(inputParams_.mSize, baseM);
+    const uint64_t nCore = ops::CeilDiv(inputParams_.nSize, baseN);
+    const uint64_t coveredMN = mCore * nCore * baseM * baseN;
+    const uint64_t usefulMN = inputParams_.mSize * inputParams_.nSize;
+    const uint64_t wasteScore = coveredMN > usefulMN ? coveredMN - usefulMN : 0UL;
+    const uint64_t batchCoreCnt = std::max(1UL, GetBatchCoreCnt());
+    const uint64_t blockCnt = mCore * nCore;
+    const uint64_t underSplitScore = blockCnt < targetBlockCnt ?
+                                         (targetBlockCnt - blockCnt) * baseM * baseN :
+                                         0UL;
+    const uint64_t overSplitScore = blockCnt > targetBlockCnt ?
+                                        (blockCnt - targetBlockCnt) * baseM * baseN / batchCoreCnt :
+                                        0UL;
+    const uint64_t balanceScore =
+        (baseN >= baseM * BASEM_BASEN_RATIO || baseM >= baseN * BASEM_BASEN_RATIO) ? baseM * baseN : 0UL;
+    return wasteScore + underSplitScore + overSplitScore + balanceScore;
+}
+
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::CalcCandidateBaseK(
+    uint64_t baseM, uint64_t baseN, uint64_t baseKAlign) const
+{
+    uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
+                         std::max(baseM, baseN);
+    if (kValueMax < baseKAlign) {
+        return 0UL;
+    }
+    kValueMax = ops::FloorAlign(kValueMax, baseKAlign);
+    uint64_t baseK = std::min(ops::CeilAlign(inputParams_.kSize, baseKAlign), kValueMax);
+    return baseK > BASEK_LIMIT ? ops::CeilAlign(baseK / NUM_HALF, baseKAlign) : baseK;
+}
+
+void AdaptiveSlidingWindowMixBasicAPITiling::UpdateBaseBlockCandidate(
+    uint64_t candM, uint64_t candN, uint64_t baseKAlign, uint64_t targetBlockCnt, BaseBlockCandidate& best) const
+{
+    if (candM == 0UL || candN == 0UL || candM * candN * DATA_SIZE_L0C > aicoreParams_.l0cSize ||
+        !CheckBiasAndScale(candN, 1UL)) {
         return;
     }
+    const uint64_t candK = CalcCandidateBaseK(candM, candN, baseKAlign);
+    if (candK == 0UL) {
+        return;
+    }
+    const uint64_t score = CalcBaseBlockScore(candM, candN, targetBlockCnt);
+    if (score < best.score) {
+        best.baseM = candM;
+        best.baseN = candN;
+        best.baseK = candK;
+        best.score = score;
+    }
+}
+
+void AdaptiveSlidingWindowMixBasicAPITiling::OptimizeBaseBlock()
+{
+    const uint64_t baseMAlign = GetBaseMAlignSize();
+    const uint64_t baseNAlign = GetBaseNAlignSize();
+    const uint64_t baseKAlign = GetOptimizeBaseKAlign();
+    if (baseMAlign == 0UL || baseNAlign == 0UL || baseKAlign == 0UL || adaptiveWin_.baseM == 0UL ||
+        adaptiveWin_.baseN == 0UL || GetBatchCoreCnt() == 0UL) {
+        return;
+    }
+
     const uint64_t mCore = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     const uint64_t nCore = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    const uint64_t batchCoreCnt = std::max(1UL, GetBatchCoreCnt());
-    const uint64_t coreNumMN = std::max(1UL, static_cast<uint64_t>(compileInfo_.aicNum) / batchCoreCnt);
-    const uint64_t blockCnt = mCore * nCore;
+    const uint64_t coreNumMN = std::max(1UL, static_cast<uint64_t>(compileInfo_.aicNum) / GetBatchCoreCnt());
+    const uint64_t targetBlockCnt = std::max(mCore * nCore, coreNumMN);
+    BaseBlockCandidate best{adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK,
+                            CalcBaseBlockScore(adaptiveWin_.baseM, adaptiveWin_.baseN, targetBlockCnt)};
+
     const uint64_t mTail = inputParams_.mSize % adaptiveWin_.baseM;
+    if (inputParams_.mSize > adaptiveWin_.baseM && mTail > 0UL && mTail * NUM_HALF < adaptiveWin_.baseM) {
+        UpdateBaseBlockCandidate(
+            ops::CeilAlign(ops::CeilDiv(inputParams_.mSize, mCore), baseMAlign), adaptiveWin_.baseN, baseKAlign,
+            targetBlockCnt, best);
+    }
     const uint64_t nTail = inputParams_.nSize % adaptiveWin_.baseN;
-    const bool hasSmallMTail =
-        inputParams_.mSize > adaptiveWin_.baseM && mTail > 0UL && mTail * NUM_HALF < adaptiveWin_.baseM;
-    const bool hasSmallNTail =
-        inputParams_.nSize > adaptiveWin_.baseN && nTail > 0UL && nTail * NUM_HALF < adaptiveWin_.baseN;
-    if (!hasSmallMTail && !hasSmallNTail && blockCnt >= coreNumMN) {
-        return;
+    if (inputParams_.nSize > adaptiveWin_.baseN && nTail > 0UL && nTail * NUM_HALF < adaptiveWin_.baseN) {
+        UpdateBaseBlockCandidate(
+            adaptiveWin_.baseM, ops::FloorAlign(adaptiveWin_.baseN * 5UL / 8UL, baseNAlign), baseKAlign,
+            targetBlockCnt, best);
+        UpdateBaseBlockCandidate(
+            adaptiveWin_.baseM, ops::FloorAlign(adaptiveWin_.baseN * 3UL / 8UL, baseNAlign), baseKAlign,
+            targetBlockCnt, best);
     }
 
-    uint64_t bestBaseM = adaptiveWin_.baseM;
-    uint64_t bestBaseN = adaptiveWin_.baseN;
-    uint64_t bestBaseK = adaptiveWin_.baseK;
-    uint64_t bestScore = static_cast<uint64_t>(-1);
-    const uint64_t targetBlockCnt = std::max(blockCnt, coreNumMN);
-
-    auto calcScore = [&](uint64_t baseM, uint64_t baseN) -> uint64_t {
-        const uint64_t curMCore = ops::CeilDiv(inputParams_.mSize, baseM);
-        const uint64_t curNCore = ops::CeilDiv(inputParams_.nSize, baseN);
-        const uint64_t curBlockCnt = curMCore * curNCore;
-        const uint64_t coveredMN = curBlockCnt * baseM * baseN;
-        const uint64_t usefulMN = inputParams_.mSize * inputParams_.nSize;
-        const uint64_t wasteScore = coveredMN > usefulMN ? coveredMN - usefulMN : 0UL;
-        const uint64_t coreScore =
-            curBlockCnt < targetBlockCnt ? (targetBlockCnt - curBlockCnt) * baseM * baseN : 0UL;
-        const uint64_t balanceScore =
-            (baseN >= baseM * BASEM_BASEN_RATIO || baseM >= baseN * BASEM_BASEN_RATIO) ? baseM * baseN : 0UL;
-        return wasteScore + coreScore + balanceScore;
-    };
-
-    auto tryCandidate = [&](uint64_t candMCore, uint64_t candNCore) {
-        if (candMCore == 0UL || candNCore == 0UL) {
-            return;
-        }
-        uint64_t candBaseM = ops::CeilAlign(ops::CeilDiv(inputParams_.mSize, candMCore), baseMAlign);
-        uint64_t candBaseN = ops::CeilAlign(ops::CeilDiv(inputParams_.nSize, candNCore), baseNAlign);
-        if (candBaseM == 0UL || candBaseN == 0UL || candBaseM > inputParams_.mSize ||
-            candBaseN > inputParams_.nSize) {
-            return;
-        }
-        if (candBaseM * candBaseN * DATA_SIZE_L0C > aicoreParams_.l0cSize || !CheckBiasAndScale(candBaseN, 1UL)) {
-            return;
-        }
-        uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
-                             std::max(candBaseM, candBaseN);
-        if (kValueMax < baseKAlign) {
-            return;
-        }
-        kValueMax = ops::FloorAlign(kValueMax, baseKAlign);
-        uint64_t candBaseK = adaptiveWin_.baseK;
-        if (candBaseK == 0UL || candBaseK > kValueMax || candBaseK % baseKAlign != 0UL) {
-            const uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlign);
-            candBaseK = std::min(kValueAlign, kValueMax);
-            candBaseK = candBaseK > BASEK_LIMIT ? ops::CeilAlign(candBaseK / NUM_HALF, baseKAlign) : candBaseK;
-        }
-        if (candBaseK == 0UL || candBaseK > kValueMax || candBaseK % baseKAlign != 0UL) {
-            return;
-        }
-        const uint64_t score = calcScore(candBaseM, candBaseN);
-        if (score < bestScore) {
-            bestScore = score;
-            bestBaseM = candBaseM;
-            bestBaseN = candBaseN;
-            bestBaseK = candBaseK;
-        }
-    };
-
-    tryCandidate(mCore, nCore);
-    if (hasSmallMTail) {
-        tryCandidate(mCore + 1UL, nCore);
-    }
-    if (hasSmallNTail) {
-        tryCandidate(mCore, nCore + 1UL);
-    }
-    if (blockCnt < coreNumMN) {
-        const uint64_t mCoreMax = std::min(ops::CeilDiv(inputParams_.mSize, baseMAlign), coreNumMN);
-        const uint64_t nCoreMax = ops::CeilDiv(inputParams_.nSize, baseNAlign);
-        for (uint64_t candMCore = 1UL; candMCore <= mCoreMax; ++candMCore) {
-            uint64_t candNCore = std::min(nCoreMax, std::max(1UL, coreNumMN / candMCore));
-            tryCandidate(candMCore, candNCore);
-        }
-    }
-
-    adaptiveWin_.baseM = bestBaseM;
-    adaptiveWin_.baseN = bestBaseN;
-    adaptiveWin_.baseK = bestBaseK;
+    adaptiveWin_.baseM = best.baseM;
+    adaptiveWin_.baseN = best.baseN;
+    adaptiveWin_.baseK = best.baseK;
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
