@@ -102,7 +102,12 @@ public:
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
             hasCopyOutLogits = false;
-            
+            __asm__ __volatile__("" ::: "memory");
+            uint32_t globalRowId = this->startTaskId + rowId;
+            bool isDebugRow = (globalRowId == 146 || globalRowId == 486);
+            printf("[DBG] row=%d k=%d fp32P=%.4f inLogits=%d doTopK=%d doTopP=%d needSmp=%d hasMinP=%d\n",
+                globalRowId, this->k, fp32P, this->inputIsLogits ? 1 : 0, doTopKSample ? 1 : 0,
+                doTopPSample ? 1 : 0, this->isNeedSampleResult ? 1 : 0, hasMinP ? 1 : 0);
             if (doTopKSample || fp32P <= 0) {
                 kCount = this->k;
                 if (fp32P <= 0) {
@@ -113,6 +118,13 @@ public:
                 TopKLoopProcess(rowId, kCount, logitsGlobal);       // 排序且取前k个，logits类型转换成float32，存在了localValueRs（buf0）和localIndexRs（buf1）中
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
+                if (isDebugRow) {
+                    printf(">>> [TopKLoopProcess] row=%d kCount=%d\n", globalRowId, kCount);
+                    printf("localValueRs:\n");
+                    DumpTensor(localValueRs, 0, 64);
+                    printf("localIndexRs:\n");
+                    DumpTensor(localIndexRs, 0, 64);
+                }
                 maxValue = localValueRs.GetValue(static_cast<uint32_t>(0));
                 maxIndex = localIndexRs.GetValue(static_cast<uint32_t>(0));
                 oriMaxValue = maxValue;
@@ -124,6 +136,11 @@ public:
             if (this->inputIsLogits) {
                 if (doTopKSample || fp32P <= 0) {
                     SoftMaxCompute(kCount, localValueRs, maxValue); // softmax后结果保存在sampleLogitsLocal（buf3）
+                    if (isDebugRow) {
+                        printf(">>> [SoftMaxCompute] row=%d kCount=%d maxValue=%.6f\n", globalRowId, kCount, maxValue);
+                        printf("sampleLogitsLocal after SoftMax:\n");
+                        DumpTensor(sampleLogitsLocal, 0, 64);
+                    }
                     maxValue = sampleLogitsLocal.GetValue(static_cast<uint32_t>(0));
                 } else if(!doTopPSample) {
                     // 从logitsGlobal copyin进来，cast完后，SoftMax一整行，存放在logitsGlobalUser里
@@ -150,6 +167,11 @@ public:
                     PipeBarrier<PIPE_V>();
                     DataCopy(sampleLogitsLocal, localValueRs, this->k_pad);
                     PipeBarrier<PIPE_V>();
+                    if (isDebugRow) {
+                        printf(">>> [DataCopy->sampleLogitsLocal] row=%d k_pad=%d\n", globalRowId, this->k_pad);
+                        printf("sampleLogitsLocal:\n");
+                        DumpTensor(sampleLogitsLocal, 0, 64);
+                    }
                 } else {
                     // 从logitsGlobal copyin进来，cast完后copyout到logitsGlobalUser里
                     LogitsCast(rowId);
@@ -158,6 +180,11 @@ public:
 
             if (doTopKSample && doTopPSample) {  //做topktopp
                 TopPCompute(sampleLogitsLocal, kCount, fp32P);  //拿到toppNum,方便后续sample
+                if (isDebugRow) {
+                    printf(">>> [TopPCompute] row=%d topPNum=%d kCount=%d fp32P=%.6f\n", globalRowId, this->topPNum, kCount, fp32P);
+                    printf("sampleLogitsLocal after TopPCompute:\n");
+                    DumpTensor(sampleLogitsLocal, 0, 64);
+                }
                 maxValue = sampleLogitsLocal.GetValue(0);  
                 maxIndex = localIndexRs.GetValue(0); 
                 isInLocalTensor = true;
@@ -241,6 +268,13 @@ public:
                 if (isInLocalTensor) {
                     // 从samplelogitsLocal取出value，localIndexRs取出index，用gathermask取出有效logits，存回samplelogitsLocal和localIndexRs
                     minPComputeLocal(sampleLogitsLocal, localIndexRs, minPThd);
+                    if (isDebugRow) {
+                        printf(">>> [minPComputeLocal] row=%d topPNum=%d minPThd=%.6f\n", globalRowId, this->topPNum, minPThd);
+                        printf("sampleLogitsLocal after minP:\n");
+                        DumpTensor(sampleLogitsLocal, 0, 64);
+                        printf("localIndexRs after minP:\n");
+                        DumpTensor(localIndexRs, 0, 64);
+                    }
                 } else {
                     // 从logitsGlobalUser取出value，srcIndexGlobalUser取出index，用gathermask取出有效logits，存回logitsGlobalUser和srcIndexGlobalUser
                     minPComputeGloabal(rowId, logitsGlobalUser, srcIndexGlobalUser, minPThd);
@@ -249,6 +283,9 @@ public:
             }
 
             if (this->isNeedLogits) {
+                if (isDebugRow) {
+                    printf(">>> [isNeedLogits] row=%d topPNum=%d isInLocalTensor=%d\n", globalRowId, this->topPNum, isInLocalTensor ? 1 : 0);
+                }
                 if (isInLocalTensor) {
                     // 根据localIndevRs和toppnum，logitsGlobal cast成float后 copyout
                     CopyOutLogits(rowId, this->topPNum);
@@ -262,18 +299,43 @@ public:
 
             if (this->isNeedSampleResult) {
                 /* 将logitsGlobalUser/samplelogitslocal srcIndexGlobalUser/localIndexRs数据写回GM */
+                if (isDebugRow) {
+                    printf(">>> [CopyOutMiddle] row=%d topPNum=%d isInLocalTensor=%d\n", globalRowId, this->topPNum, isInLocalTensor ? 1 : 0);
+                }
                 CopyOutMiddle(rowId, this->topPNum, isInLocalTensor);
             } else if (!this->ifQSampleCompute) {
                 // 使用maxIndex作为输出，copyout
+                if (isDebugRow) {
+                    printf(">>> [CopyOutIndex-noQ] row=%d maxIndex=%d\n", globalRowId, maxIndex);
+                }
                 CopyOutIndex(rowId, maxIndex);
             } else if (this->ifQSampleCompute) {
                 if (isInLocalTensor) {
                     QSampleCompute(rowId, Align(this->topPNum, SIZEOF_FP32), this->topPNum);
+                    if (isDebugRow) {
+                        printf(">>> [QSampleCompute] row=%d topPNum=%d\n", globalRowId, this->topPNum);
+                        printf("sampleLogitsLocal after QSample:\n");
+                        DumpTensor(sampleLogitsLocal, 0, 64);
+                    }
                     ArgMaxAndGather(this->topPNum, maxIndex);
+                    if (isDebugRow) {
+                        printf(">>> [ArgMaxAndGather] row=%d maxIndex=%d\n", globalRowId, maxIndex);
+                    }
                 } else {
                     QSampleGlobal(rowId, maxIndex);
                 }
+                if (isDebugRow) {
+                    printf(">>> [CopyOutIndex] row=%d maxIndex=%d\n", globalRowId, maxIndex);
+                }
                 CopyOutIndex(rowId, maxIndex);
+            }
+            if (isDebugRow) {
+                printf(">>> [EndOfRow] row=%d maxValue=%.6f maxIndex=%d topPNum=%d oriMaxValue=%.6f\n",
+                    globalRowId, maxValue, maxIndex, this->topPNum, oriMaxValue);
+                printf("sampleLogitsLocal final:\n");
+                DumpTensor(sampleLogitsLocal, 0, 64);
+                printf("localValueRs final:\n");
+                DumpTensor(localValueRs, 0, 64);
             }
         }
     }
