@@ -52,55 +52,55 @@
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
     <td>待更新的权重参数，对应公式中的var。Kernel内inplace 更新，GE IR单输出视图与输入var共享Device内存。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>gradient_accumulator</td>
     <td>输入 (inplace 更新)</td>
     <td>梯度累加器，对应公式中的g_acc。shape/dtype 必须与var一致；Kernel内显式写回输入GM地址。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>gradient_squared_accumulator</td>
     <td>输入 (inplace 更新)</td>
     <td>梯度平方累加器，对应公式中的gg_acc。shape/dtype 必须与var一致；Kernel内显式写回输入GM地址。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>grad</td>
     <td>输入</td>
     <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>输入</td>
     <td>学习率，对应公式中的lr。shape={1} 的 1 元素scalar Tensor，dtype必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l1</td>
     <td>输入</td>
     <td>L1 正则化系数，对应公式中的l1。shape={1} 的 1 元素scalar Tensor，dtype必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l2</td>
     <td>输入</td>
     <td>L2 正则化系数，对应公式中的l2。shape={1} 的 1 元素scalar Tensor，dtype必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>global_step</td>
     <td>输入</td>
-    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。float32 时为 INT32，float16/bfloat16 时为 INT64。</td>
+    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。float32 时为 INT32，float16 时为 INT64。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
   </tr>
@@ -115,21 +115,21 @@
     <td>var (output)</td>
     <td>输出</td>
     <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>gradient_accumulator (output)</td>
     <td>输出</td>
     <td>更新后的梯度累加器 Tensor，与输入gradient_accumulator共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>gradient_squared_accumulator (output)</td>
     <td>输出</td>
     <td>更新后的梯度平方累加器 Tensor，与输入gradient_squared_accumulator共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
 </tbody></table>

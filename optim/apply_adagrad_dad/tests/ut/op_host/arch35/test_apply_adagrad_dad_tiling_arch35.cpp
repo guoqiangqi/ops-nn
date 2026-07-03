@@ -105,10 +105,10 @@ TEST_F(ApplyAdagradDADTilingTest, tiling_fp16_int64_2d) {
     DoTilingTest(ge::DT_FLOAT16, ge::DT_INT64, varShape, scalarShape, false);
 }
 
-TEST_F(ApplyAdagradDADTilingTest, tiling_bf16_int64_3d) {
+TEST_F(ApplyAdagradDADTilingTest, tiling_fp16_int32_3d) {
     gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
     gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_BF16, ge::DT_INT64, varShape, scalarShape, false);
+    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT32, varShape, scalarShape, false);
 }
 
 TEST_F(ApplyAdagradDADTilingTest, tiling_fp32_use_locking) {

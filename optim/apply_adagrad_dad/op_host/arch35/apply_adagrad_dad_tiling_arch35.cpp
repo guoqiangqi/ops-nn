@@ -54,7 +54,7 @@ constexpr uint32_t GLOBAL_STEP_INPUT_INDEX = 7;
 //   FP32: 3 VECIN + 3 VECOUT = 6 × chunkSize × 4B
 //   FP16: 3 VECIN(2B) + 3 VECOUT(2B) + 4 TBuf(4B) + 1 scratch(4B) = 32B/elem
 constexpr uint32_t CHUNK_SIZE_FP32 = 7680U;      // 6 * 7680 * 4 = 184320 B (< 192KB)
-constexpr uint32_t CHUNK_SIZE_FP16_BF16 = 5632U;  // (6*2 + 5*4) * 5632 = 180224 B (< 192KB)
+constexpr uint32_t CHUNK_SIZE_FP16 = 5632U;  // (6*2 + 5*4) * 5632 = 180224 B (< 192KB)
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -99,7 +99,7 @@ static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType,
     if (dataType == ge::DT_FLOAT) {
         *chunkSize = CHUNK_SIZE_FP32;
     } else {
-        *chunkSize = CHUNK_SIZE_FP16_BF16;
+        *chunkSize = CHUNK_SIZE_FP16;
     }
 
     // Multi-core partitioning
@@ -151,7 +151,7 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     *dataType = varDesc->GetDataType();
 
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
                 OP_LOGE(context, "ApplyAdagradDAD: unsupported dtype %d", static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);

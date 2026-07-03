@@ -63,8 +63,6 @@ uint32_t GetDataTypeSize(DataType dt)
         return FLOAT_BYTES;
     } else if (dt == ge::DT_FLOAT16) {
         return FLOAT16_BYTES;
-    } else if (dt == ge::DT_BF16) {
-        return FLOAT16_BYTES;
     } else if (dt == ge::DT_INT32) {
         return INT32_BYTES;
     } else if (dt == ge::DT_INT64) {
