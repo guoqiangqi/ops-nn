@@ -79,8 +79,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  const int64_t batchSize = 8;
-  const int64_t vocabSize = 4104;
+  const int64_t batchSize = 64;
+  const int64_t vocabSize = 4106;
   std::vector<int64_t> logitsShape = {batchSize, vocabSize};
   std::vector<int64_t> pShape = {batchSize};
   std::vector<int64_t> kShape = {batchSize};

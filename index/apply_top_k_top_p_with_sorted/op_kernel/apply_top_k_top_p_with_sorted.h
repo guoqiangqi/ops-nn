@@ -52,6 +52,7 @@ private:
     __aicore__ inline void ProcessRemain(uint32_t loopBatch);
     __aicore__ inline void ProcessLargeVocab();
     __aicore__ inline void ProcessOneBatchLarge(uint32_t batchIdx);
+    __aicore__ inline void ProcessRemainderPass();
     __aicore__ inline void GetKthResult(uint32_t loopBatch, uint32_t offset, uint8_t repeatTimes);
     __aicore__ inline void GetFirstKLoop(uint32_t loopBatch, int32_t &firstKLoop);
     __aicore__ inline void ScatterFromFirstKLoop(uint32_t loopBatch, int32_t firstKLoop, float &cumsumData);
@@ -185,6 +186,7 @@ private:
     GlobalTensor<int32_t> mGmK_;
     GlobalTensor<outputT> mGmOut_;
     GlobalTensor<int32_t> mGmCumsumGTIndex;
+    GlobalTensor<outputT> mGmRemVals;
 
     LocalTensor<int32_t> kLocal;
     LocalTensor<inputT> pLocal;
@@ -267,6 +269,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitTilin
     mGmK_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(k));
     mGmOut_.SetGlobalBuffer(reinterpret_cast<__gm__ outputT *>(out));
     mGmCumsumGTIndex.SetGlobalBuffer((__gm__ int32_t*)workSpace, batchSize_ * DATA_PER_BLOCK_B32);
+    mGmRemVals.SetGlobalBuffer(reinterpret_cast<__gm__ outputT*>(reinterpret_cast<__gm__ int32_t*>(workSpace) + batchSize_ * DATA_PER_BLOCK_B32), batchSize_ * DATA_PER_BLOCK_B32);
 }
 
 // init used buffer
@@ -392,6 +395,12 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
     }
     } else {
         ProcessLargeVocab();
+        if (vocabSize_ % DATA_PER_BLOCK_B32 != 0) {
+            SyncAll();
+            if (blockIdx_ == 0) {
+                ProcessRemainderPass();
+            }
+        }
     }
     kInQueue_.FreeTensor(kLocal);
     pInQueue_.FreeTensor(pLocal);
@@ -446,7 +455,27 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
         DataCopy(mGmOut_[baseGmIdx_ + numOutChunks * ubFactorElementAligned_],
                  outTensor[numOutChunks * ubFactorElementAligned_], tailAligned);
     }
+    uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+    if (remainder > 0) {
+        uint32_t tailEnd = vocabSize_ - remainder;
+        DataCopy(mGmRemVals[batchIdx * DATA_PER_BLOCK_B32], outTensor[tailEnd], DATA_PER_BLOCK_B32);
+    }
     MTE3ToVSync();
+}
+
+template <typename inputT, typename calT, typename outputT>
+__aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRemainderPass() {
+    uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+    uint32_t tailEnd = vocabSize_ - remainder;
+    for (uint32_t b = 0; b < batchSize_; b++) {
+        int64_t baseGm = static_cast<int64_t>(b) * vocabSize_;
+        DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+        for (uint32_t i = 0; i < remainder; i++) {
+            outputT v = mGmRemVals.GetValue(b * DATA_PER_BLOCK_B32 + i);
+            mGmOut_.SetValue(baseGm + tailEnd + i, v);
+        }
+        DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+    }
 }
 
 template <typename inputT, typename calT, typename outputT>
