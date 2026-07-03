@@ -295,6 +295,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         while (kRemaining > 0) {
             uint32_t curK = (kRemaining > kTileSize_) ? kTileSize_ : kRemaining;
 
+            /* Wait for previous Mmad to finish reading L0A before overwriting.
+             * Skip first iteration (no prior Mmad). Without this, MTE1 LoadData
+             * writes L0A while M pipe is still reading from the previous Mmad. */
+            if (!initC) {
+                WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+            }
+
             /* GM → L1 (one K-chunk at a time) */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
@@ -319,6 +326,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks */
             Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, curK, initC, false, false));
+
+            /* Signal M→MTE1 so next iteration can wait before overwriting L0A */
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
+
             initC = false;
             kChunkOff += curK;
             kRemaining -= curK;
