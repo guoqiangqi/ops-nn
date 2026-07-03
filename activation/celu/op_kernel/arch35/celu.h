@@ -60,6 +60,7 @@ private:
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
+    uint32_t alignedCount_ = 0;  // 256B 对齐后的元素数（Compare/Duplicate 需对齐 count，UB 按此分配防越界）
 
     float alpha1_ = 0.0f;
     float alpha2_ = 0.0f;
@@ -91,11 +92,17 @@ __aicore__ inline void Celu<T>::Init(GM_ADDR x, GM_ADDR y, const CeluTilingData*
     inputGM.SetGlobalBuffer((__gm__ T*)x + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
     outputGM.SetGlobalBuffer((__gm__ T*)y + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
 
-    pipe.InitBuffer(inputQueue, 1, ubLength_ * sizeof(T));
-    pipe.InitBuffer(outputQueue, 1, ubLength_ * sizeof(T));
+    // Compute 用 Compare(count=alignedCount)，alignedCount 为 256B 对齐后的元素数
+    // （fp16 小 shape 下 alignedCount 可远大于 ubLength_）。若 UB 仅按 ubLength_ 分配，
+    // Compare/Duplicate 会读写越界 → 触发 fp16 507035 向量核异常。故按对齐尺寸分配。
+    uint32_t elemPer256B = 256 / sizeof(T);
+    alignedCount_ = ((ubLength_ * sizeof(T) + 255) / 256) * elemPer256B;
     int64_t maskAlignedSize = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
     int64_t maskAreaInT = (maskAlignedSize + sizeof(T) - 1) / sizeof(T);
-    pipe.InitBuffer(calcBuf, (2 * ubLength_ + maskAreaInT) * sizeof(T));
+    pipe.InitBuffer(inputQueue, 1, alignedCount_ * sizeof(T));
+    pipe.InitBuffer(outputQueue, 1, alignedCount_ * sizeof(T));
+    // calcBuf 布局(单位 T): [0, aC) negResult | [aC, 2aC) zeros | [2aC, 3aC) cmpSrc | mask
+    pipe.InitBuffer(calcBuf, (3 * alignedCount_ + maskAreaInT) * sizeof(T));
 }
 
 template <typename T>
@@ -130,8 +137,9 @@ __aicore__ inline void Celu<T>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> inputLocal = inputQueue.template DeQue<T>();
     AscendC::LocalTensor<T> fullBuf = calcBuf.Get<T>();
     AscendC::LocalTensor<T> negResult = fullBuf[0];
-    AscendC::LocalTensor<T> zerosBuf = fullBuf[ubLength_];
-    AscendC::LocalTensor<uint8_t> maskBuf = fullBuf[2 * ubLength_].template ReinterpretCast<uint8_t>();
+    AscendC::LocalTensor<T> zerosBuf = fullBuf[alignedCount_];
+    AscendC::LocalTensor<T> cmpSrc = fullBuf[2 * alignedCount_];
+    AscendC::LocalTensor<uint8_t> maskBuf = fullBuf[3 * alignedCount_].template ReinterpretCast<uint8_t>();
     AscendC::LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
 
     AscendC::Divs(negResult, inputLocal, static_cast<T>(alpha2_), currentNum);
@@ -139,11 +147,17 @@ __aicore__ inline void Celu<T>::Compute(int64_t currentNum)
     AscendC::Exp(outputLocal, negResult, currentNum);
     AscendC::Adds(outputLocal, outputLocal, static_cast<T>(-1), currentNum);
     AscendC::Muls(negResult, outputLocal, static_cast<T>(alpha1_), currentNum);
-    AscendC::Duplicate(outputLocal, static_cast<T>(alpha3_ * 3.0f), currentNum);
+    // Positive region: y = alpha3 * x (aligns with TBE celu.py actual compute alpha3*max(x,0)
+    // and ONNX Celu identity when alpha3=1), not the constant alpha3*3 from the misleading docstring.
+    AscendC::Muls(outputLocal, inputLocal, static_cast<T>(alpha3_), currentNum);
     // Compare requires 256-byte aligned element count
     uint32_t alignedCount = ((currentNum * sizeof(T) + 255) / 256) * (256 / sizeof(T));
     AscendC::Duplicate(zerosBuf, static_cast<T>(0), alignedCount);
-    AscendC::Compare(maskBuf, inputLocal, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
+    // cmpSrc：整块置 0 后拷入前 currentNum 个有效 x，尾区保持 0，供 Compare 做 256B 对齐读，
+    // 避免直接用 inputLocal 做对齐读时越界（fp16 小 shape 507035）。
+    AscendC::Duplicate(cmpSrc, static_cast<T>(0), alignedCount);
+    AscendC::Adds(cmpSrc, inputLocal, static_cast<T>(0), currentNum);
+    AscendC::Compare(maskBuf, cmpSrc, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
     AscendC::Select(outputLocal, maskBuf, outputLocal, negResult,
         AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(currentNum));
 
