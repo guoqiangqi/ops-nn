@@ -416,13 +416,8 @@ static bool indicesOutNeedsCast(int64_t k, bool sorted, bool isHasCasted)
  * @return 是否先排序
  */
 static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::DataType xDataType) {
-    // 如果不是950,不走该逻辑
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-      return false;
-    }
-    // 如果不需要排序，不走先排序后取前K个数
-    if (!sorted) {
-      return false;
+    if (!Ops::NN::AclnnUtil::IsRegbase() || !sorted) {
+        return false;
     }
     
     // int64数据类型，针对尾轴做如下处理： 
@@ -430,11 +425,11 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     // 2. 尾轴小于22 走aicpu性能更优
     // 3. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT64 || xDataType == op::DataType::DT_UINT64) && 
-         sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
+        sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
         OP_LOGD("int64 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
-
+    
     // int32数据类型，1. sortAndTopk在小于1024的情况下性能较优
     // 2. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT32 || xDataType == op::DataType::DT_UINT32) && 
@@ -444,15 +439,15 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     }  
     
     // int16数据类型，1. sortAndTopk在小于192的情况下性能较优
-    if ((xDataType == op::DataType::DT_INT16 || xDataType == op::DataType::DT_UINT16) && 
-         sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD) {
+    if ((xDataType == op::DataType::DT_INT16 || xDataType == op::DataType::DT_UINT16) &&
+        sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD) {
         OP_LOGD("int16/uint16 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
-
+    
     // int8数据类型，sortAndTopk在小于128的情况下性能较优
     if ((xDataType == op::DataType::DT_UINT8 || xDataType == op::DataType::DT_INT8) && 
-         sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD) {
+        sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD) {
         OP_LOGD("int8/uint8 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
@@ -472,12 +467,8 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
         return true;
     }
 
-    // 如果k / n 小于0.5，不走先排序后取前K个数
-    if (k < SORT_AND_TOP_K_THRESHOLD * sortDimValue) {
-      return false;
-    }
-    // 如果K小于等于2000，不走先排序后取前K个数
-    return k > SORT_WITH_INDEX_THRESHOLD;
+    // 其他情况：k/n >= 0.5 且 k > 2000
+    return k >= SORT_AND_TOP_K_THRESHOLD * sortDimValue && k > SORT_WITH_INDEX_THRESHOLD;
 }
 
 /**
