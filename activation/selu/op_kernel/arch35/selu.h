@@ -274,7 +274,8 @@ __aicore__ inline void Selu<T>::ComputeCastFp32(LocalTensor<SrcT>& xLocal,
 // 说明: 对齐 A2 TBE 的 fp16 语义——
 //   1. 正分支乘法：A2 fp16 vmuls 向零截断；A5 硬件 fp16 Muls 是 RNE，故正分支走
 //      fp32 精确乘 + CAST_TRUNC 回 fp16 复刻 A2（否则 x=59/98/118 会多 1）
-//   2. 最终 half->int8：CAST_TRUNC（TBE cast_to 在 f162s8z 平台 emit elewise_single_trunc）
+//   2. 最终 half->int8：溢出回绕（numpy astype(int8) 语义）——
+//      先 trunc 取整再 t-256*(t>=128) 手工回绕（硬件 cast 是饱和的，需手工回绕）
 // =============================================================================
 template <typename T>
 __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
@@ -306,8 +307,19 @@ __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
     // 合并正负分支
     Add(xHalf, xHalf, posRes, alignedNum);
 
-    // half -> int8（向零截断 + 饱和，对齐 TBE cast_to(res,"int8") 的 trunc 语义）
-    Cast(yLocal, xHalf, RoundMode::CAST_TRUNC, alignedNum);
+    // half -> int8：溢出回绕（numpy astype(int8) 语义）。
+    // 硬件 fp16->int8 是饱和的，故先 trunc 取整再做 t - 256*(t>=128) 手工回绕：
+    LocalTensor<int32_t> ti32 = tmpBuf2_.template Get<int32_t>();
+    Cast(ti32, xHalf, RoundMode::CAST_TRUNC, alignedNum);       // val -> trunc(int32)
+    LocalTensor<half> tHalf = tmpBuf3_.template Get<half>();
+    Cast(tHalf, ti32, RoundMode::CAST_NONE, alignedNum);        // int32 -> fp16(整数值)
+    LocalTensor<half> mask = tmpBuf2_.template Get<half>();
+    Adds(mask, tHalf, static_cast<half>(-127), alignedNum);
+    Maxs(mask, mask, static_cast<half>(0), alignedNum);
+    Mins(mask, mask, static_cast<half>(1), alignedNum);         // mask = (t>=128)?1:0
+    Muls(mask, mask, static_cast<half>(-256), alignedNum);
+    Add(tHalf, tHalf, mask, alignedNum);                        // t - 256*(t>=128)
+    Cast(yLocal, tHalf, RoundMode::CAST_TRUNC, alignedNum);     // -> int8（已在范围内，不饱和）
 }
 
 // =============================================================================
