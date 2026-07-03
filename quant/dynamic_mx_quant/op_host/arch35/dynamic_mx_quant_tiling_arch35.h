@@ -125,7 +125,7 @@ enum class RoundModeList
 class DynamicMxQuantOptimzieTiling {
 public:
     explicit DynamicMxQuantOptimzieTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData{}
+        : context_(context), tilingParam_(tilingParam)
     {}
     ~DynamicMxQuantOptimzieTiling()
     {}
@@ -134,21 +134,20 @@ public:
 private:
     ge::graphStatus SetTilingParam();
     ge::graphStatus SetCalcMode();
-    ge::graphStatus SetTilingData();
+    ge::graphStatus SetTilingData() const;
     void SetTilingKey();
-    void PrintTilingData();
+    void PrintTilingData() const;
     void SplitCore();
 
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuantTilingParam tilingParam_;
-    DynamicMxQuant4OptimizeTilingData tilingData{};
 };
 
 class DynamicMxQuantTailAxisTiling {
 public:
     explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData_{}
+        : context_(context), tilingParam_(tilingParam)
     {}
     ~DynamicMxQuantTailAxisTiling()
     {}
@@ -160,13 +159,12 @@ private:
     void CalcAxisSize(const gert::Shape& xShape);
     ge::graphStatus AutoTiling();
     std::set<int64_t> FindSplitCombo(int64_t usedCoreNum) const;
-    ge::graphStatus SetTilingDataForTailAxis();
-    void PrintTilingDataForTailAxis();
+    ge::graphStatus SetTilingDataForTailAxis() const;
+    void PrintTilingDataForTailAxis() const;
 
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuantTilingParam tilingParam_;
-    DynamicMxQuantTailAxisTilingData tilingData_{};
 };
 
 } // namespace optiling
