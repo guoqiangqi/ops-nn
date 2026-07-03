@@ -107,7 +107,6 @@ protected:
     TBuf<TPosition::VECCALC> dKerSizeBuf;
     TBuf<TPosition::VECCALC> hKerSizeBuf;
     TBuf<TPosition::VECCALC> wKerSizeBuf;
-    TBuf<TPosition::VECCALC> reduceCastBuf;
     GlobalTensor<T> xGm, yGm;
 
     int64_t inDHW_ = 1;
@@ -162,10 +161,6 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Init(GM_ADDR x, GM_AD
     pipe_.InitBuffer(dKerSizeBuf, dBufSize);
     pipe_.InitBuffer(hKerSizeBuf, hBufSize);
     pipe_.InitBuffer(wKerSizeBuf, wBufSize);
-    if constexpr (!IsSameType<T, float>::value) {
-        pipe_.InitBuffer(reduceCastBuf, vlNum_ * sizeof(float));
-    }
-
     pipe_.InitBuffer(inputQue, 1, tilingData_.maxInputSize * sizeof(T));
     pipe_.InitBuffer(avgQue, 1, tilingData_.maxInputSize * sizeof(float));
     pipe_.InitBuffer(avgTransQue, 1, tilingData_.maxInputSize * sizeof(float));
@@ -396,12 +391,14 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::ReduceMeanCompute(
     int64_t doIdxGlobal, int64_t hoIdxGlobal, int64_t woIdxGlobal,
     uint32_t hiDataLen, uint32_t wiDataAlign)
 {
-    /* DeQue transposed input data from avgQue */
     LocalTensor<T> xTransLocal = avgQue.DeQue<T>();
-    /* Alloc result buffer from avgTransQue, layout: [doNum*hoNum*woNumAlign, vlNum_] */
     LocalTensor<float> resultLocal = avgTransQue.AllocTensor<float>();
 
+    __ubuf__ T* transAddr = (__ubuf__ T*)xTransLocal.GetPhyAddr() + ncTransOffset;
+    __ubuf__ float* resultAddr = (__ubuf__ float*)resultLocal.GetPhyAddr();
+
     uint32_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
+    uint32_t vfLenFp32 = platform::GetVRegSize() / sizeof(float);
 
     for (int64_t doI = 0; doI < doNum; doI++) {
         int64_t globalDoIdx = doIdxGlobal + doI;
@@ -412,7 +409,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::ReduceMeanCompute(
         for (int64_t hoI = 0; hoI < hoNum; hoI++) {
             int64_t globalHoIdx = hoIdxGlobal + hoI;
             int64_t hstartLocal = (globalHoIdx * tilingData_.hIn) / tilingData_.hOut - blockPara_.kerHStartIdx;
-            int64_t hendLocal = Ceil((globalHoIdx + 1) * tilingData_.hIn, tilingData_.hOut) - blockPara_.kerHStartIdx;
+            int64_t hendLocal =
+                Ceil((globalHoIdx + 1) * tilingData_.hIn, tilingData_.hOut) - blockPara_.kerHStartIdx;
             int64_t hKerSize = hendLocal - hstartLocal;
 
             for (int64_t woI = 0; woI < woNum; woI++) {
@@ -427,37 +425,66 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::ReduceMeanCompute(
                 uint32_t outOffset =
                     static_cast<uint32_t>(doI * hoNum * woNumAlign + hoI * woNumAlign + woI) * vlNum_;
 
-                /* Initialize sum to 0 */
-                Duplicate(resultLocal[outOffset], 0.0f, vlNum_);
+                uint16_t dStart = static_cast<uint16_t>(dstartLocal);
+                uint16_t dEnd = static_cast<uint16_t>(dendLocal);
+                uint16_t hStart = static_cast<uint16_t>(hstartLocal);
+                uint16_t hEnd = static_cast<uint16_t>(hendLocal);
+                uint16_t wStart = static_cast<uint16_t>(wstartLocal);
+                uint16_t wEnd = static_cast<uint16_t>(wendLocal);
 
-                /* Accumulate all kernel elements */
-                for (int64_t d = dstartLocal; d < dendLocal; d++) {
-                    for (int64_t h = hstartLocal; h < hendLocal; h++) {
-                        for (int64_t w = wstartLocal; w < wendLocal; w++) {
-                            uint32_t inOffset = ncTransOffset +
-                                static_cast<uint32_t>(d * hiDataLen * wiDataAlign + h * wiDataAlign + w) * vlNum_;
-                            if constexpr (IsSameType<T, float>::value) {
-                                Add(resultLocal[outOffset], resultLocal[outOffset],
-                                    xTransLocal[inOffset], vlNum_);
-                            } else {
-                                LocalTensor<float> castLocal = reduceCastBuf.Get<float>();
-                                Cast(castLocal, xTransLocal[inOffset], RoundMode::CAST_NONE, vlNum_);
-                                Add(resultLocal[outOffset], resultLocal[outOffset], castLocal, vlNum_);
+                __VEC_SCOPE__
+                {
+                    MicroAPI::RegTensor<float> sumReg;
+                    MicroAPI::RegTensor<float> inputReg;
+                    MicroAPI::RegTensor<float> factorReg;
+                    MicroAPI::MaskReg calMask =
+                        MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+                    /* Low half (or full pass for T=float) */
+                    MicroAPI::Duplicate(sumReg, 0.0f);
+                    for (uint16_t d = dStart; d < dEnd; d++) {
+                        for (uint16_t h = hStart; h < hEnd; h++) {
+                            for (uint16_t w = wStart; w < wEnd; w++) {
+                                uint32_t inOffset =
+                                    (static_cast<uint32_t>(d) * hiDataLen * wiDataAlign +
+                                     static_cast<uint32_t>(h) * wiDataAlign +
+                                     static_cast<uint32_t>(w)) * vlNum_;
+                                ops::LoadOneTensorForDtypeT<T>(
+                                    transAddr, inputReg, calMask, inOffset);
+                                MicroAPI::Add(sumReg, sumReg, inputReg, calMask);
                             }
                         }
                     }
-                }
+                    MicroAPI::Duplicate(factorReg, factor);
+                    MicroAPI::Mul(sumReg, sumReg, factorReg, calMask);
+                    MicroAPI::DataCopy(resultAddr + outOffset, sumReg, calMask);
 
-                /* Divide by kernel_size */
-                Muls(resultLocal[outOffset], resultLocal[outOffset], factor, vlNum_);
+                    /* High half for T != float (half/bf16: vlNum_=128, 2 passes of 64) */
+                    if constexpr (!IsSameType<T, float>::value) {
+                        MicroAPI::Duplicate(sumReg, 0.0f);
+                        for (uint16_t d = dStart; d < dEnd; d++) {
+                            for (uint16_t h = hStart; h < hEnd; h++) {
+                                for (uint16_t w = wStart; w < wEnd; w++) {
+                                    uint32_t inOffset =
+                                        (static_cast<uint32_t>(d) * hiDataLen * wiDataAlign +
+                                         static_cast<uint32_t>(h) * wiDataAlign +
+                                         static_cast<uint32_t>(w)) * vlNum_ + vfLenFp32;
+                                    ops::LoadOneTensorForDtypeT<T>(
+                                        transAddr, inputReg, calMask, inOffset);
+                                    MicroAPI::Add(sumReg, sumReg, inputReg, calMask);
+                                }
+                            }
+                        }
+                        MicroAPI::Mul(sumReg, sumReg, factorReg, calMask);
+                        MicroAPI::DataCopy(
+                            resultAddr + outOffset + vfLenFp32, sumReg, calMask);
+                    }
+                }
             }
         }
     }
 
-    /* EnQue result for AccumTransOut to consume */
     avgTransQue.EnQue(resultLocal);
-
-    /* Free and re-enqueue avgQue as workspace for AccumTransOut */
     avgQue.FreeTensor(xTransLocal);
     LocalTensor<float> avgWorkLocal = avgQue.AllocTensor<float>();
     avgQue.EnQue(avgWorkLocal);
