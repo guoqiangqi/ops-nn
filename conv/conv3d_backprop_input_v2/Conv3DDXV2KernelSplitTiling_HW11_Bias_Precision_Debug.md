@@ -270,6 +270,34 @@ if (self->ctx.needComputeFlag_ && (!isKernel1x1 || self->ctx.rearrangeHIndex_ ==
 | 偶数位置恢复为 `52` | 第二个 W block 的 Fixpipe 写入是破坏第一路结果的必要条件，继续根据打印范围检查硬件实际 stride/写长 |
 | 偶数位置仍为 `1` | 第二个 W block 的 Fixpipe 写入不是必要条件，应直接观察第一路 Fixpipe 输出值 |
 
+首次地址日志为：
+
+```text
+h=0 w=0 wsBegin=0     wsEnd=49136
+h=0 w=1 wsBegin=50160 wsEnd=99296
+h=1 w=0 wsBegin=0     wsEnd=49136
+h=1 w=1 wsBegin=50160 wsEnd=99296
+```
+
+由 `50160 / 1520 = 33` 可知运行时 `baseUseN_ = 33`，不是 tiling 上限 `baseN = 48`。同一个 H 子 kernel 内两路逻辑区间相隔 `1024` 个元素，参数层面没有直接重叠。`h=0/1` 复用相同 workspace 属于分阶段复用，需结合 CrossCore 时序另行判断。
+
+为直接观察第二路写入前的第一路结果，在跳过 `w=1` Fixpipe 前增加 `PIPE_FIX` barrier，并对 FP32 打印：
+
+```text
+[KS_FIX_VAL] din, n, m, h, lane0Offset, lane0Value
+```
+
+其中 `h=0, m=1, lane0Offset=0` 原计划作为关键观察值，但隔离第二路 Fixpipe 的版本运行卡死，只得到 `[KS_FIX]` 地址日志，未形成有效精度结果。后续增加的 `PipeBarrier<PIPE_FIX>() + GlobalTensor::GetValue()` 同样会进一步改变流水，不能用于该路径。
+
+现已同时撤销：
+
+1. 跳过 `rearrangeWIndex_ != 0` Fixpipe 的提前返回；
+2. AIC 侧同步读取 workspace 的 barrier/GetValue。
+
+复核提交 `5c29dc4be` 和 `2d8bda0fd` 后确认，两次卡死运行都仍包含“`w=1` 提前返回、跳过第二路 Fixpipe”的改动，因此不能把卡死归因于 printf。日志按 `din=0/32/64/96/128` 持续输出，只能说明 AIC 在一段时间内仍可推进；更可能的卡死原因是少执行一次 Fixpipe 后，`PIPE_FIX` 上的 CrossCore 信号与 AIV 消费节奏失配。
+
+当前工作树已删除全部 `[KS_FIX]` 日志，同时恢复第二路 Fixpipe，不含提前返回、barrier 或同步读取。需要重新运行这个恢复版本，才能确认卡死是否随第二路 Fixpipe 的恢复而消失。
+
 ## 9. 验证纪律
 
 每个诊断版本只改变一个流水边界，并使用单一目的的本地提交。运行前清理生成的 kernel、build 和缓存，确保“结果不变”可以作为有效证据。每次至少记录目标偶数位置、相邻奇数位置，以及第一个 M 基本块是否发生变化。
