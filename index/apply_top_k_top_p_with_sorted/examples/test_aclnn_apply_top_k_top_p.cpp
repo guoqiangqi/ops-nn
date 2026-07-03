@@ -98,9 +98,10 @@ int main() {
   if (useRandomAsc) {
       srand(42);
       for (int64_t b = 0; b < batchSize; b++) {
+          float base = static_cast<float>(rand()) / RAND_MAX * 10.0f;
           std::vector<float> row(vocabSize);
           for (int64_t v = 0; v < vocabSize; v++) {
-              row[v] = static_cast<float>(rand()) / RAND_MAX * 100.0f;
+              row[v] = base + static_cast<float>(rand()) / RAND_MAX;
           }
           std::sort(row.begin(), row.end());
           for (int64_t v = 0; v < vocabSize; v++) {
