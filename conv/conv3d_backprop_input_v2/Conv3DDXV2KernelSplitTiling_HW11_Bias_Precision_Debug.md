@@ -189,19 +189,86 @@ MicroAPI::Duplicate(src1, scalarValue);
 
 ## 8. 后续二分计划
 
-如果下一步实验得到 `52`：
+### 8.1 “只搬第一路”实验结果
 
-1. 恢复第二路 workspace-to-UB 搬运。
-2. Interleave 第二输入继续使用零。
-3. 如果结果重新变为 `1`，重点检查 `DataCopyExtParams`、第二路 `dstOffset` 以及两块 UB 源区是否重叠。
-4. 如果结果仍为 `52`，恢复真实双源 Interleave，重点检查 UB 源/目的区别名、最后一个 vector 的 mask，以及按紧凑 `2 * dataLen` 写回的假设。
+实测结果：
 
-如果下一步实验仍得到 `1`：
+- 奇数位置均为 `0`，符合只搬第一路并用零寄存器交叉的预期；
+- `[0, 0, 1, 0, 2048]` 仍为 `1`，没有恢复为 `52`。
 
-1. 不再修改 Interleave。
-2. 对比 `curMIdx = 1` 时 `rearrangeWIndex = 0/1` 使用的 workspace 地址。
-3. 验证即使 AIV 不读取第二路，第二次 Fixpipe 写入是否仍会改变第一路数据。
-4. 检查分片身份和迭代状态，不再只调整数值 stride。
+因此可以排除第二路 workspace-to-UB 搬运、真实双源 Interleave 和最终奇偶交叉是该位置变成 `1` 的必要条件。错误已经发生在第一路进入 Interleave 之前。
+
+按本用例参数计算，尾 M 块的 `hwSize = 496`、固定 `hwStride = 1520`、`baseUseN = 48`，第二路 workspace 起点为 `1520 * 48 = 72960`，与第一路各通道的有效读写区间不直接重叠。下一步优先验证第一路 Fixpipe 与随后 bias-only MMAD 之间是否缺少 `FIX -> M` 同步，而不是继续修改 workspace 数值 stride。
+
+### 8.2 下一步实验：串行第一路 Fixpipe 与 bias-only MMAD
+
+保留第 7 节的 AIV 诊断改动，在 `ProcessKernelSplitIteration` 的 `1x1 + bias` 分支中、执行 bias-only `Compute` 前增加：
+
+```cpp
+if ASCEND_IS_AIC_SCALAR {
+    SetFlag<HardEvent::FIX_M>(EVENT_ID2);
+    WaitFlag<HardEvent::FIX_M>(EVENT_ID2);
+}
+```
+
+只观察相同的有效偶数位置：
+
+| 结果 | 解释 | 后续动作 |
+| --- | --- | --- |
+| 偶数位置恢复为 `52` | 第一路 Fixpipe 与后续 MMAD 存在流水资源复用/完成时序问题 | 将临时全串行收敛为按 L0C ping/pong buffer 管理的 `M_FIX/FIX_M` 事件 |
+| 偶数位置仍为 `1` | 不是第一路 Fixpipe 与 bias-only MMAD 的时序问题 | 检查尾 M 块第一路 Compute 的 `needComputeFlag_`、L0C 出队身份及 Fixpipe 前的实际值 |
+
+### 8.3 `FIX -> M` 实验结果及下一步
+
+增加 `FIX_M` 同步后，目标偶数位置没有恢复，仍为 `1`。因此撤销该同步，排除第一路 Fixpipe 与紧随其后的 bias-only MMAD 之间缺少完成事件是当前问题的必要条件。
+
+提交 `ca64f61f4` 恢复 `52` 时同时包含两个诊断变量：
+
+1. 跳过 `rearrangeWIndex_ != 0 || rearrangeHIndex_ != 0` 的额外 Fixpipe 写入；
+2. 仅在 `rearrangeHIndex_ == 0` 时执行 `VecPostProcess`。
+
+当前版本已经通过“只搬第一路”隔离了 W 第二路，但仍会对后续 H 子 kernel 执行 `VecPostProcess`。下一步只增加第二项门禁，AIC 侧各子 kernel 的 Compute、L0C 出队和 Fixpipe 写入保持不变：
+
+```cpp
+if (self->ctx.needComputeFlag_ && (!isKernel1x1 || self->ctx.rearrangeHIndex_ == 0)) {
+    self->template VecPostProcess<sync>(output, enAtomic);
+}
+```
+
+| 结果 | 解释 | 后续动作 |
+| --- | --- | --- |
+| 偶数位置恢复为 `52` | 后续 H 子 kernel 的 AIV 重排/写回覆盖或别名到了当前尾块 | 检查 `rearrangeHIndex_ > 0` 时 `dstOffset`、`mUseSize` 和 `curSkipMSize` |
+| 偶数位置仍为 `1` | 第一个 H/W 有效子 kernel 写入 workspace 时已经只剩 bias | 将检查点前移到第一路 L0C 与第一次 Fixpipe 输出 |
+
+### 8.4 跳过后续 H 子 kernel VecPostProcess 的结果
+
+该版本运行卡死，已撤销 `rearrangeHIndex_ == 0` 的 `VecPostProcess` 门禁。
+
+`VecPostProcess` 不只是最终数值写回，还包含 workspace-to-UB、Vector 重排、UB-to-GM 以及 MTE2/V/MTE3 核内事件链。直接跳过整个调用会破坏流水事件序列，因此卡死不能用于判断后续 H 子 kernel 是否覆盖目标位置。
+
+后续实验必须完整保留 `VecPostProcess` 及其事件配对，只在事件链内部增加数据观察点，或在保持 MTE3 搬运的前提下隔离目标写回，不能再从外层跳过整个后处理。
+
+### 8.5 隔离第二个 W block 的 Fixpipe 输出
+
+按“第二个 block 的 Fixpipe 输出覆盖第一个”的假设，本轮只跳过 `rearrangeWIndex_ != 0` 的 L0C-to-workspace Fixpipe：
+
+- 第二个 W block 仍完成 bias-only Compute、L0C EnQue/DeQue 和 FreeTensor；
+- AIV 仍只搬 workspace 第一路，并使用零寄存器作为 Interleave 第二输入；
+- 完整保留 `VecPostProcess`、CrossCore 和核内 MTE2/V/MTE3 事件链；
+- `rearrangeHIndex_` 不参与跳过条件，保证每个 H 子 kernel 的第一路仍会刷新 workspace。
+
+同时仅对 `AIC block 0 && curMIdx_ == 1 && 1x1 + bias` 打印：
+
+```text
+[KS_FIX] m, h, w, baseM, hw, store, wsBegin, wsEnd
+```
+
+重点比较同一个 `h` 下 `w=0/1` 的 `[wsBegin, wsEnd)`：
+
+| 结果 | 解释 |
+| --- | --- |
+| 偶数位置恢复为 `52` | 第二个 W block 的 Fixpipe 写入是破坏第一路结果的必要条件，继续根据打印范围检查硬件实际 stride/写长 |
+| 偶数位置仍为 `1` | 第二个 W block 的 Fixpipe 写入不是必要条件，应直接观察第一路 Fixpipe 输出值 |
 
 ## 9. 验证纪律
 
