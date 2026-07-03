@@ -25,7 +25,7 @@ namespace MatmulV3Advanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
-__aicore__ inline void MatMulAl1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
+__aicore__ inline void MatMulAL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
                                                int64_t batch = 0)
 {
@@ -43,11 +43,11 @@ __aicore__ inline void MatMulAl1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
-    static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
+    static constexpr bool IS_FP32 = (AscendC::Std::is_same_v<BType, float>);
+    static constexpr bool IS_ND_FORMAT = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
     // 定义scheduler类型
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
-                                                                         isNDFormat>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, IS_FP32,
+                                                                         IS_ND_FORMAT>;
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockAFullLoad<FULL_LOAD_MODE, FUSED_OP_TYPE,
