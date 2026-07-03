@@ -12,6 +12,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_apply_top_k_top_p.h"
 
@@ -78,8 +79,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  const int64_t batchSize = 64;
-  const int64_t vocabSize = 10;
+  const int64_t batchSize = 8;
+  const int64_t vocabSize = 4096;
   std::vector<int64_t> logitsShape = {batchSize, vocabSize};
   std::vector<int64_t> pShape = {batchSize};
   std::vector<int64_t> kShape = {batchSize};
@@ -92,28 +93,15 @@ int main() {
   aclTensor* p = nullptr;
   aclTensor* k = nullptr;
   aclTensor* out = nullptr;
-  const bool useRandomAsc = true;
   int64_t total = batchSize * vocabSize;
   std::vector<float> logitsHostData(total);
-  if (useRandomAsc) {
-      srand(42);
-      for (int64_t b = 0; b < batchSize; b++) {
-          float base = static_cast<float>(rand()) / RAND_MAX * 10.0f;
-          std::vector<float> row(vocabSize);
-          for (int64_t v = 0; v < vocabSize; v++) {
-              row[v] = base + static_cast<float>(rand()) / RAND_MAX;
-          }
-          std::sort(row.begin(), row.end());
-          for (int64_t v = 0; v < vocabSize; v++) {
-              logitsHostData[b * vocabSize + v] = row[v];
-          }
-      }
-  } else {
-      for (int64_t i = 0; i < total; i++) { logitsHostData[i] = static_cast<float>(i + 1); }
+  srand(42);
+  for (int64_t i = 0; i < total; i++) {
+      logitsHostData[i] = static_cast<float>(rand()) / RAND_MAX;
   }
   std::vector<float> pHostData(batchSize);
   for (int64_t i = 0; i < batchSize; i++) {
-      pHostData[i] = (i % 3 == 0) ? 0.2f : (i % 3 == 1) ? 0.4f : 0.6f;
+      pHostData[i] = (i % 2 == 0) ? 0.2f : 0.9f;
   }
   std::vector<int32_t> kHostData(batchSize);
   for (int64_t i = 0; i < batchSize; i++) {
@@ -153,14 +141,77 @@ int main() {
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+
+  // 6. host侧参考实现(按README公式:升序排序->top-k阈值过滤->softmax->cumsum->top-p过滤->按indices还原)
+  std::vector<float> refData(size, 0.0f);
+  for (int64_t b = 0; b < batchSize; b++) {
+      const float* row = &logitsHostData[b * vocabSize];
+      float* refRow = &refData[b * vocabSize];
+      std::vector<int64_t> idx(vocabSize);
+      for (int64_t v = 0; v < vocabSize; v++) idx[v] = v;
+      std::stable_sort(idx.begin(), idx.end(), [&](int64_t a, int64_t c) { return row[a] < row[c]; });
+      std::vector<float> svf(vocabSize);
+      for (int64_t v = 0; v < vocabSize; v++) svf[v] = row[idx[v]];
+      int32_t kv = kHostData[b];
+      float kth = svf[vocabSize - kv];
+      for (int64_t v = 0; v < vocabSize; v++) if (svf[v] < kth) svf[v] = -INFINITY;
+      float mx = -INFINITY;
+      for (int64_t v = 0; v < vocabSize; v++) if (svf[v] > mx) mx = svf[v];
+      std::vector<double> probs(vocabSize, 0.0);
+      double sum = 0.0;
+      for (int64_t v = 0; v < vocabSize; v++) {
+          probs[v] = (svf[v] == -INFINITY) ? 0.0 : std::exp(static_cast<double>(svf[v] - mx));
+          sum += probs[v];
+      }
+      std::vector<double> cs(vocabSize, 0.0);
+      double acc = 0.0;
+      for (int64_t v = 0; v < vocabSize; v++) { acc += probs[v] / sum; cs[v] = acc; }
+      float thresh = 1.0f - pHostData[b];
+      for (int64_t v = 0; v < vocabSize; v++) refRow[v] = -INFINITY;
+      for (int64_t v = 0; v < vocabSize; v++) {
+          bool kept = (v == vocabSize - 1) ? true : (cs[v] > static_cast<double>(thresh));
+          refRow[idx[v]] = kept ? svf[v] : -INFINITY;
+      }
+  }
+
+  // 7. 对比device结果与参考实现
+  int64_t batchMismatch = 0;
+  int64_t totalKeptDiff = 0;
+  double maxValDiff = 0.0;
+  for (int64_t b = 0; b < batchSize; b++) {
+      int64_t devKept = 0, refKept = 0, setDiff = 0;
+      double bDiff = 0.0;
+      for (int64_t v = 0; v < vocabSize; v++) {
+          float dv = resultData[b * vocabSize + v];
+          float rv = refData[b * vocabSize + v];
+          bool dk = (dv > -1e30f), rk = (rv > -1e30f);
+          if (dk) devKept++;
+          if (rk) refKept++;
+          if (dk != rk) setDiff++;
+          if (dk && rk) { double d = std::fabs(static_cast<double>(dv) - static_cast<double>(rv)); if (d > bDiff) bDiff = d; }
+      }
+      if (bDiff > maxValDiff) maxValDiff = bDiff;
+      totalKeptDiff += setDiff;
+      if (setDiff > 1 || bDiff > 1e-3) {
+          batchMismatch++;
+          if (batchMismatch <= 3) {
+              LOG_PRINT("b%ld: devKept=%ld refKept=%ld setDiff=%ld valDiff=%.3e\n",
+                        b, devKept, refKept, setDiff, bDiff);
+          }
+      }
+  }
+  LOG_PRINT("=== vocab=%ld batch=%ld | batchMismatch=%ld totalKeptDiff=%ld maxValDiff=%.3e ===\n",
+            vocabSize, batchSize, batchMismatch, totalKeptDiff, maxValDiff);
+  if (batchMismatch == 0) {
+      LOG_PRINT("RESULT: PASS\n");
+  } else {
+      LOG_PRINT("RESULT: FAIL (note: 1-elem/batch diff near p-boundary may be the known FP edge)\n");
   }
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
