@@ -480,14 +480,13 @@ private:
     GM_ADDR var_out, GM_ADDR gradient_accumulator_out,                     \
     GM_ADDR gradient_squared_accumulator_out, GM_ADDR workspace, GM_ADDR tiling
 
-// NPU 入口：template + D_T_VAR 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
-template <typename D_T_VAR>
-__global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
+// NPU 入口：extern "C" + DTYPE_VAR，由构建系统按 opFile 路径自动注入 dtype 并实例化多 binary。
+extern "C" __global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
 {
     REGISTER_TILING_DEFAULT(ApplyAdagradDADTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
 
-    ApplyAdagradDADKernel<D_T_VAR> kernel;
+    ApplyAdagradDADKernel<DTYPE_VAR> kernel;
     kernel.Init(var, gradient_accumulator, gradient_squared_accumulator, grad,
                 lr, l1, l2, global_step,
                 var_out, gradient_accumulator_out, gradient_squared_accumulator_out,

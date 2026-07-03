@@ -171,8 +171,6 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 
     if (totalElements == 0) {
         context->SetBlockDim(1);
-        uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeVar);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -189,8 +187,6 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
     tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeVar);
     return ge::GRAPH_SUCCESS;
 }
 

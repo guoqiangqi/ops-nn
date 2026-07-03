@@ -90,7 +90,8 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "apply_adagrad_v2d");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

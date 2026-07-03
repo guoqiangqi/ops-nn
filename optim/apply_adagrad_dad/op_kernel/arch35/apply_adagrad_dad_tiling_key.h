@@ -16,35 +16,13 @@
 
 /*!
  * \file apply_adagrad_dad_tiling_key.h
- * \brief TilingKey template parameter definitions for ApplyAdagradDAD (arch35)
+ * \brief TilingKey 定义（arch35）
  *
- * TilingKey mapping (based on var dtype):
- *   Key 0: float32  -> native fp32 compute path
- *   Key 1: float16  -> fp16->fp32->fp16 precision path
- *   Key 2: bfloat16 -> bf16->fp32->bf16 precision path
- *
- * Uses ASCENDC_TPL_SEL_PARAM template programming (TILING_KEY_IS macro is forbidden).
+ * DTYPE_VAR 由 opFile 路径驱动，框架按 def.cpp 的 dtype 列表自动注入并
+ * 实例化多个 kernel binary，不进 TilingKey。
  */
 
 #ifndef APPLY_ADAGRAD_DAD_TILING_KEY_H
 #define APPLY_ADAGRAD_DAD_TILING_KEY_H
-
-#include "ascendc/host_api/tiling/template_argument.h"
-
-ASCENDC_TPL_ARGS_DECL(ApplyAdagradDAD,
-    ASCENDC_TPL_DATATYPE_DECL(D_T_VAR, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0))
-);
-
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT)
-    ),
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT16)
-    ),
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_BF16)
-    ),
-);
 
 #endif // APPLY_ADAGRAD_DAD_TILING_KEY_H
