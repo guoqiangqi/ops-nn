@@ -56,10 +56,10 @@ public:
     {
         LocalTensor<float> concatLocal;
         Concat(concatLocal, srcData, sortTemp, dataLen / SIXTEEN);
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         Sort<float, true>(
             sortedLocal, concatLocal, srcIndex.ReinterpretCast<uint32_t>(), sortTemp, dataLen / THIRTY_TWO);
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void SortSPartAll(
@@ -94,7 +94,7 @@ public:
             DataCopyPad(localValueCast, srcPos, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
             CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), (int32_t)(indexOffset), innerCopyLen);
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
 
             if (innerCopyLen > countLen) {
                 SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
@@ -145,9 +145,9 @@ public:
         uint16_t elementLengths[MRG_PER_MAX_NUM] = {mrgInnerLen, mrgInnerLen, mrgInnerLen, mrgInnerLen};
         MrgSort4Info localParams = {elementLengths, true, valueBits[queNum], 1};
         MrgSort<float>(mrgRsLocal, {srcSortLocal[NUM_ZERO], srcSortLocal[NUM_ONE], srcSortLocal[NUM_TWO], srcSortLocal[NUM_THREE]}, localParams);
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         GetMrgSortResult(mrgLen[NUM_ZERO], mrgLen[NUM_ONE], mrgLen[NUM_TWO], mrgLen[NUM_THREE]);
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CumsumAndOut(
@@ -172,17 +172,17 @@ public:
 
         //softmax
         if (params.inputIsLogits) {
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             Adds(mrgRsValLocal, mrgRsValLocal, -params.rowMax, rsvdCnt);
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             Exp(mrgRsValLocal, mrgRsValLocal, rsvdCnt);
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             Duplicate(params.tensor1, params.reduceSumMax, rsvdCnt);
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             Div(mrgRsValLocal, mrgRsValLocal, params.tensor1, rsvdCnt); // softmax计算结果存储在valueLocalCast中
         }
 
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         ReduceSum(mrgRsLocal, mrgRsValLocal, mrgRsLocal, partTotalMrg); // 基础API
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
