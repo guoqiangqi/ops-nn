@@ -154,6 +154,11 @@ uint64_t AdaptiveAvgPool3dParaPoolTiling::CalOccupySize()
         Ops::Base::CeilAlign(avgComptuteInfo_.doFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
         Ops::Base::CeilAlign(avgComptuteInfo_.hoFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
         Ops::Base::CeilAlign(avgComptuteInfo_.woFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock);
+    /* reduceCastBuf: used for T->float casting in ReduceMean when T != float */
+    if (ge::GetSizeByDataType(input_.xDtype) != ge::GetSizeByDataType(ge::DT_FLOAT)) {
+        occupySize += Ops::Base::CeilAlign(
+            avgComptuteInfo_.vfLen * ge::GetSizeByDataType(ge::DT_FLOAT), dataBlock);
+    }
     return occupySize;
 }
 
