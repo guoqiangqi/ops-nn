@@ -97,7 +97,7 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
   // pad >= 0
   OP_CHECK(params_.pad >= 0,
            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
-           std::to_string(params_.pad).c_str(), "the value of pad must be greater or equal to 0"),return false);
+           std::to_string(params_.pad).c_str(), "the value of pad must be greater than or equal to 0"),return false);
   // self 与input, weight shape 必须满足约束
   // 约束1：self shape必须与conv_tbc计算出的output match： self(T+2*pad+1-L,B,C0)
   auto t = inputTensor_.input->GetViewShape().GetDim(0) + 2 * params_.pad + 1 - inputTensor_.weight->GetViewShape().GetDim(0);
@@ -124,13 +124,20 @@ bool ConvTbcBackwardChecker::CheckTbcShape() {
 }
 
 bool ConvTbcBackwardChecker::CheckTbcCubeMathType() {
-  // 计算promote dtype
   auto gradOutputDtype = inputTensor_.self->GetDataType();
   auto inputDtype = inputTensor_.input->GetDataType();
   auto weightDtype = inputTensor_.weight->GetDataType();
   auto promoteType1 = op::PromoteType(gradOutputDtype, inputDtype);
   auto promoteTypeFinal = op::PromoteType(promoteType1, weightDtype);
-  return CheckCubeMathType(promoteTypeFinal, params_.cubeMathType);
+  if (params_.cubeMathType <= USE_HF32 && params_.cubeMathType >= 0) {
+      return CheckCubeMathType(promoteTypeFinal, params_.cubeMathType);
+  } 
+  OP_LOGE(
+      ACLNN_ERR_PARAM_INVALID,
+      "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
+      "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
+      params_.cubeMathType);
+  return false;
 }
 
 aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {

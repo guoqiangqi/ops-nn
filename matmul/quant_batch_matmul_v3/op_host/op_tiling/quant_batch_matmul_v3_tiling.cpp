@@ -538,6 +538,29 @@ bool QuantBatchMatmulV3Tiling::CheckDtype() const
     return true;
 }
 
+bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
+{
+    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8) {
+        return false;
+    }
+
+    if (inputParams_.scaleDtype != ge::DT_FLOAT && inputParams_.scaleDtype != ge::DT_BF16) {
+        return false;
+    }
+    auto scaleShape = context_->GetInputShape(SCALE_INDEX)->GetOriginShape();
+    auto pertokenShape = context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX);
+
+    if (pertokenShape == nullptr) {
+        return false;
+    }
+
+    if (scaleShape.GetDimNum() != 1 || pertokenShape->GetStorageShape().GetDimNum() != 1) {
+        return false;
+    }
+    
+    return true;
+}
+
 bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const
 {
     int64_t mul = 1;
@@ -545,9 +568,10 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
+    bool inputSupport = CheckInputInBoundary();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-        if (npuArch != NpuArch::DAV_2201) {
+        if (!(npuArch == NpuArch::DAV_2201 && inputSupport)) {
             OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                                 "Last dimension of %s should not be larger than 65535 \
@@ -1235,10 +1259,11 @@ int32_t QuantBatchMatmulV3Tiling::CalcND2NZSpace() const {
 
 void QuantBatchMatmulV3Tiling::PrintTilingData()
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OP_LOGD(inputParams_.opName, "%ld", PrintTilingDataImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTilingDataImpl()
+{
     auto &tiling = tilingData_.matmulTiling;
     std::stringstream ss;
     ss << " usedCoreNum: " << tiling.usedCoreNum << " M: " << tiling.M << " N: " << tiling.N
@@ -1256,14 +1281,16 @@ void QuantBatchMatmulV3Tiling::PrintTilingData()
        << " usedUBSize: " << tiling.shareUbSize << " batchM: " << tiling.batchM
        << " batchN: " << tiling.batchN << " singleBatchM: " << tiling.singleBatchM
        << " singleBatchN: " << tiling.singleBatchN;
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::PrintTbeTiling()
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OP_LOGD(inputParams_.opName, "%ld", PrintTbeTilingImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTbeTilingImpl()
+{
     optiling::CacheTilingData &tiling = tbeTiling_;
     std::stringstream ss;
     ss << "tiling_id: " << tiling.tiling_id << " n_cub: " << tiling.n_cub << " db_cub: " << tiling.db_cub
@@ -1291,14 +1318,16 @@ void QuantBatchMatmulV3Tiling::PrintTbeTiling()
        << " al1_full_load: " << tiling.al1_full_load << " bl1_full_load: " << tiling.bl1_full_load
        << " hf32_flag: " << tiling.hf32_flag << " zero_flag: " << tiling.zero_flag
        << " datatype_bf16: " << tiling.datatype_bf16 << " deq_scale_var: " << tiling.deq_scale_var;
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::PrintTilingParams() const
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OPS_LOG_D(inputParams_.opName, "%ld", PrintTilingParamsImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTilingParamsImpl() const
+{
     QuantBatchMatmulV3Params& params = tilingData_.params;
     std::stringstream ss;
     ss << " batchA: " << params.batchA << " batchB: " << params.batchB << " batchC: " << params.batchC
@@ -1309,6 +1338,7 @@ void QuantBatchMatmulV3Tiling::PrintTilingParams() const
         << " realSingleCoreN: " << params.realSingleCoreN << " biasDtype: " << params.biasDtype
         << " ubSize: " << params.ubSize;
     OPS_LOG_D(inputParams_.opName, "QuantBatchMatmulV3Params params: %s", ss.str().c_str());
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::SpiltSingleCore(int32_t &singleCoreM, int32_t &singleCoreN)

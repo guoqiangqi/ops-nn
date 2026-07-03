@@ -19,6 +19,7 @@
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel.h"
+#include "../conv2d_v2/arch35/conv2d_small_kernel_parallelism.h"
 
 using namespace AscendC;
 
@@ -116,12 +117,28 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #endif
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
-    if constexpr (SmallKernel == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+    if constexpr (SmallKernel == 1 && weightFormat == ConvFormat::FRACTAL_Z &&
+        OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
         fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW &&
         (AscendC::IsSameType<DTYPE_X, half>::value || AscendC::IsSameType<DTYPE_X, int8_t>::value)) {
-        Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type> op;
-        op.Init(tilingData);
-        op.Process(x, filter, bias, y0, &extendParams);
+        const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
+        uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
+        bool isParallelism = false;
+        if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+            isParallelism = true;
+        } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+            isParallelism = true;
+        }
+
+        if (isParallelism) {
+            Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type> op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y0, &extendParams);
+        } else {
+            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type> op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y0, &extendParams);
+        }
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
