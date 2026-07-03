@@ -136,6 +136,7 @@ public:
             pipe_->InitBuffer(outQueueResOut, DOUBLE_BUFFER_NUM, XQueueSize);
         }
         pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
+        pipe_->InitBuffer(mul2Buf_, baseM * xGammaAlign * sizeof(float));
         // reduceTmpBuffer
         int64_t reduceTmpBufferSize = baseM * CeilDiv(CeilDiv(powerSplit, static_cast<int64_t>(vectorLenB32)), static_cast<int64_t>(blockSizeB32)) * blockSizeB32;
         pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
@@ -429,7 +430,185 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         }
     }
 
-    // template <bool HAS_ZEROPOINTS2, bool HAS_ZEROPOINTS1, bool HAS_SCALE2, bool DIV_MODE>
+    template <bool HAS_ZP1, bool HAS_BETA, bool HAS_RESOUT>
+    __aicore__ inline void CalculateQuantY1Impl(
+        __local_mem__ float* xAddr, __local_mem__ float* rstdAddr,
+        __local_mem__ T_X* gammaAddr, __local_mem__ T_X* betaAddr,
+        __local_mem__ T_SCALES* scales1Addr, __local_mem__ T_ZEROPOINTS* zeroPoints1Addr,
+        __local_mem__ T_X* resOutAddr, __local_mem__ T_Y* y1Addr,
+        __local_mem__ float* mul2Buf,
+        uint16_t loopsA, uint16_t loopsR, uint32_t sregxGammaAlign, uint32_t sregyAlign,
+        uint32_t sregElewiseNum, bool divMode)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
+            RegTensor<float> scales1Reg, zeroPoints1Reg;
+            RegTensor<float> mul1Reg, mul2Reg, scales1ResultReg;
+            for (uint16_t i = 0; i < loopsA; i++) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+                for (uint16_t j = 0; j < loopsR; j++) {
+                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
+                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
+                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
+                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
+                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
+                    if constexpr (HAS_RESOUT) {
+                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
+                    }
+                    if constexpr (HAS_BETA) {
+                        LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
+                        Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
+                    }
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(mul2Buf + (i * sregxGammaAlign + j * vectorLenB32), mul2Reg, pregCurLoop);
+                    LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
+                    if (divMode) {
+                        Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                    } else {
+                        Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                    }
+                    if constexpr (HAS_ZP1) {
+                        LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
+                        Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
+                    }
+                    StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
+                }
+            }
+        }
+    }
+
+    template <bool HAS_SCALES2, bool HAS_ZP2, bool HAS_BETA, bool HAS_RESOUT>
+    __aicore__ inline void CalculateQuantY2Impl(
+        __local_mem__ float* xAddr, __local_mem__ float* rstdAddr,
+        __local_mem__ T_X* gammaAddr, __local_mem__ T_X* betaAddr,
+        __local_mem__ T_SCALES* scales2Addr, __local_mem__ T_ZEROPOINTS* zeroPoints2Addr,
+        __local_mem__ T_Y* y2Addr, __local_mem__ float* mul2Buf,
+        uint16_t loopsA, uint16_t loopsR, uint32_t sregxGammaAlign, uint32_t sregyAlign,
+        uint32_t sregElewiseNum, bool divMode)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gammaReg, betaReg;
+            RegTensor<float> scales2Reg, zeroPoints2Reg;
+            RegTensor<float> mul2Reg, scales2ResultReg;
+            for (uint16_t i = 0; i < loopsA; i++) {
+                for (uint16_t j = 0; j < loopsR; j++) {
+                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
+                    DataCopy<float, LoadDist::DIST_NORM>(mul2Reg, mul2Buf + (i * sregxGammaAlign + j * vectorLenB32));
+                    if constexpr (HAS_BETA) {
+                        LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
+                        Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
+                    }
+                    if constexpr (HAS_SCALES2) {
+                        LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
+                        if (divMode) {
+                            Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                        } else {
+                            Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                        }
+                    } else {
+                        Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);
+                    }
+                    if constexpr (HAS_ZP2) {
+                        LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
+                        Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
+                    }
+                    StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
+                }
+            }
+        }
+    }
+
+#define DISPATCH_Y1()                                                                          \
+    do {                                                                                       \
+        if (hasZeroPoints1_ && hasBeta_ && hasResOut_) {                                       \
+            CalculateQuantY1Impl<true, true, true>(                                            \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasZeroPoints1_ && hasBeta_ && !hasResOut_) {                               \
+            CalculateQuantY1Impl<true, true, false>(                                           \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasZeroPoints1_ && !hasBeta_ && hasResOut_) {                               \
+            CalculateQuantY1Impl<true, false, true>(                                           \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasZeroPoints1_ && !hasBeta_ && !hasResOut_) {                              \
+            CalculateQuantY1Impl<true, false, false>(                                          \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasZeroPoints1_ && hasBeta_ && hasResOut_) {                               \
+            CalculateQuantY1Impl<false, true, true>(                                           \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasZeroPoints1_ && hasBeta_ && !hasResOut_) {                              \
+            CalculateQuantY1Impl<false, true, false>(                                          \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasZeroPoints1_ && !hasBeta_ && hasResOut_) {                              \
+            CalculateQuantY1Impl<false, false, true>(                                          \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        } else {                                                                               \
+            CalculateQuantY1Impl<false, false, false>(                                         \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, zeroPoints1Addr,           \
+                resOutAddr, y1Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,     \
+                sregElewiseNum, divMode);                                                      \
+        }                                                                                      \
+    } while (0)
+
+#define DISPATCH_Y2()                                                                          \
+    do {                                                                                       \
+        if (hasScales2_ && hasZeroPoints2_ && hasBeta_) {                                     \
+            CalculateQuantY2Impl<true, true, true, false>(                                     \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasScales2_ && hasZeroPoints2_ && !hasBeta_) {                              \
+            CalculateQuantY2Impl<true, true, false, false>(                                    \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasScales2_ && !hasZeroPoints2_ && hasBeta_) {                              \
+            CalculateQuantY2Impl<true, false, true, false>(                                    \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (hasScales2_ && !hasZeroPoints2_ && !hasBeta_) {                             \
+            CalculateQuantY2Impl<true, false, false, false>(                                   \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasScales2_ && hasZeroPoints2_ && hasBeta_) {                              \
+            CalculateQuantY2Impl<false, true, true, false>(                                    \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasScales2_ && hasZeroPoints2_ && !hasBeta_) {                             \
+            CalculateQuantY2Impl<false, true, false, false>(                                   \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else if (!hasScales2_ && !hasZeroPoints2_ && hasBeta_) {                             \
+            CalculateQuantY2Impl<false, false, true, false>(                                   \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        } else {                                                                               \
+            CalculateQuantY2Impl<false, false, false, false>(                                  \
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales2Addr, zeroPoints2Addr,           \
+                y2Addr, mul2Buf, loopsA, loopsR, sregxGammaAlign, sregyAlign,                 \
+                sregElewiseNum, divMode);                                                      \
+        }                                                                                      \
+    } while (0)
+
     __aicore__ inline void CalculateQuant(LocalTensor<float> xLocal, LocalTensor<float> rstdLocal,
         LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal,
         LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local,
@@ -441,9 +620,9 @@ __aicore__ inline void StoreTensorForDtypeTOut(
     {
         uint16_t loopsA = static_cast<uint16_t>(realM);
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(baseN), vectorLenB32));
-        uint32_t sregR = static_cast<uint16_t>(baseN);
         uint32_t sregxGammaAlign = static_cast<uint16_t>(xGammaAlign);
         uint32_t sregyAlign = static_cast<uint16_t>(yAlign);
+        uint32_t sregElewiseNum = static_cast<uint16_t>(baseN);
         __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
@@ -470,64 +649,13 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         if (hasY2_) {
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
-        // y = cast((x * rstd * gamma) */ scales + zeropints)
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
-            RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
-            RegTensor<float> mul1Reg, mul2Reg;
-            RegTensor<float> scales1ResultReg, scales2ResultReg;
-            // ld scales and zeropoints
-            for (uint16_t i = 0; i < loopsA; i++) {
-                // ld rstd
-                uint32_t sregElewiseNum = baseN;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
-                for (uint16_t j = 0; j < loopsR; j++) {
-                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
-                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
-                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
-                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                    if (hasResOut_) {
-                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
-                    }
-                    if (hasBeta_) {
-                        LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
-                        Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
-                    }
-                    LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-                    if (divMode) {
-                        Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                    } else {
-                        Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                    }
 
-                    if (hasZeroPoints1_) {
-                        LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                        Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                    }
+        LocalTensor<float> mul2Tensor = mul2Buf_.Get<float>();
+        __local_mem__ float* mul2Buf = (__ubuf__ float*)mul2Tensor.GetPhyAddr();
 
-                    StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
-
-                    if (hasY2_) {
-                        if (hasScales2_) {
-                            LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                            if (divMode) {
-                                Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                            } else {
-                                Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                            }
-                        }else {
-                            Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);
-                        }
-                        if (hasZeroPoints2_) {
-                            LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
-                            Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                        }
-                        StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
-                    }
-                }
-            }
+        DISPATCH_Y1();
+        if (hasY2_) {
+            DISPATCH_Y2();
         }
     }
 
@@ -557,6 +685,7 @@ private:
     TBuf<TPosition::VECCALC> rstdBuf;
     TBuf<TPosition::VECCALC> reduceTmpBuf;
     TBuf<TPosition::VECCALC> xOutTmpBuf;
+    TBuf<TPosition::VECCALC> mul2Buf_;
 
     LocalTensor<T_X> gammaLocal;
     LocalTensor<T_X> betaLocal;
