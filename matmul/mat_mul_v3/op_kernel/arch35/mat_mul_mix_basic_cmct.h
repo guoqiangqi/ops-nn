@@ -23,28 +23,38 @@ namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
-template<uint64_t OpType, class OutType>
+template<uint64_t OpType, class MmOutType, class X3Type = MmOutType>
 struct FusionOpSelector;
 
-template<class OutType>
-struct FusionOpSelector<OP_TYPE_MUL, OutType> {
-    using type = Block::FusionMul<OutType, OutType>;
+template<class MmOutType, class X3Type>
+struct FusionOpSelector<OP_TYPE_MUL, MmOutType, X3Type> {
+    using type = Block::FusionMul<MmOutType, MmOutType, X3Type>;
 };
 
-template<class OutType>
-struct FusionOpSelector<OP_TYPE_ADD, OutType> {
-    using type = Block::FusionAdd<OutType, OutType>;
+template<class MmOutType, class X3Type>
+struct FusionOpSelector<OP_TYPE_ADD, MmOutType, X3Type> {
+    using type = Block::FusionAdd<MmOutType, MmOutType, X3Type>;
 };
 
-template<class OutType>
-struct FusionOpSelector<0, OutType> {
-    using type = Block::DefaultFusion<OutType, OutType>;
+template<class MmOutType, class X3Type>
+struct FusionOpSelector<0, MmOutType, X3Type> {
+    using type = Block::DefaultFusion<MmOutType, MmOutType>;
+};
+
+// 仅当 INNER_PRECISE=HIGH_PRECISION(0) 且融合类型为 add/mul 时，MM 走 float 累加；其余场景直接用输出类型 C_TYPE。
+template<int8_t InnerPrecise, uint64_t FusedOpType, class C_TYPE>
+struct MmOutTypeSelector {
+    static constexpr bool useFloat =
+        (InnerPrecise == 0) && (FusedOpType == OP_TYPE_ADD || FusedOpType == OP_TYPE_MUL);
+    using type = AscendC::Std::conditional_t<useFloat, float, C_TYPE>;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
-          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
+          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
+          int8_t INNER_PRECISE = 0>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0, int64_t batchX3 = 1)
+    GM_ADDR yGM, GM_ADDR x3GM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
+    int64_t batch = 0, int64_t batchX3 = 1)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -55,6 +65,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+    using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, FUSED_OP_TYPE, C_TYPE>::type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
@@ -66,14 +77,16 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     // 定义MMAD类型
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        AType, LayoutA, BType, LayoutB, MmOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
-    // 定义Fusion类型
-    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
+    // 定义Fusion类型（XType=C_TYPE：x3 在 GM 上始终是低精度）
+    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, MmOutType, C_TYPE>::type;
 
-    // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
+    // 定义BlockEpilogue类型：
+    //   DataTypeOut = OutType   (=C_TYPE，GM 输出精度，与 x3 一致)
+    //   DataTypeIn  = MmOutType (cube → UB 的精度，升精度时是 float)
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmOutType, FusionOp>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
@@ -84,16 +97,18 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using EpilogueParams = typename BlockEpilogue::Params;
     EpilogueParams epilogueParams;
     epilogueParams.outGmAddr = yGM;
+    epilogueParams.workspaceGmAddr = workspaceGM;
     epilogueParams.fusionParams.inputGmAddr = x3GM;
     epilogueParams.fusionParams.x3BatchBroadcast = (x3GM != nullptr && batch > 1 && batchX3 == 1);
     epilogueParams.fusionParams.x3M = tilingData.m;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, yGM, biasGM},                           // gm addr
+        {aGM, bGM, yGM, biasGM, nullptr, workspaceGM},     // gm addr
         epilogueParams,                                    // epilogue args
         {&tilingData}};
 
     MatmulKernel mm;
     mm(params);
 }
-}
+
+} // namespace MatmulV3Advanced
