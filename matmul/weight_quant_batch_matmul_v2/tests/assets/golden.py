@@ -27,16 +27,6 @@ __golden__ = {
     }
 }
 
-_FRACTAL_DIMS = {
-    "float16":   (16, 16),
-    "bfloat16":  (16, 16),
-    "float32":   (16, 8),
-    "int8":      (16, 32),
-    "int4":      (16, 32),
-    "float4_e2m1": (16, 32),
-}
-
-
 # 参数命名与算子定义的对应关系:
 #   x                → 算子入参0 x (左矩阵/激活)            dtype: float16/bfloat16
 #   weight           → 算子入参1 weight (右矩阵/权重)        dtype: int8/int4/int32/float8_e4m3fn/hifloat8/float4_e2m1
@@ -53,7 +43,7 @@ _FRACTAL_DIMS = {
 #   G  = PerGroup    ── antiquantScale.shape[0]>1, antiquantGroupSize>0
 #   MX = mxFP微缩放  ── antiquantScale.dtype==float8_e8m0 (weight=float4_e2m1)
 #
-# 计算流程总览 (参考mat_mul.py):
+# 计算流程总览:
 #   y = x @ ANTIQUANT(weight) + bias
 #   ANTIQUANT(weight) = (weight + antiquantOffset) * antiquantScale
 #   ── fp16路径: 反量化在fp16精度下计算(模拟NPU逻辑)

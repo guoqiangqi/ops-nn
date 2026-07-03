@@ -28,16 +28,6 @@ __golden__ = {
     }
 }
 
-_FRACTAL_DIMS = {
-    "float16":   (16, 16),
-    "bfloat16":  (16, 16),
-    "float32":   (16, 8),
-    "int8":      (16, 32),
-    "int4":      (16, 32),
-    "float4_e2m1": (16, 32),
-}
-
-
 # 参数命名与算子定义的对应关系:
 #   x1          → 算子入参0 x1 (左矩阵/激活)         dtype: float8_e4m3fn/int8/int4
 #   x2          → 算子入参1 x2 (右矩阵/权重)         dtype: float4_e2m1/int8/int4
@@ -56,7 +46,7 @@ _FRACTAL_DIMS = {
 #                        x2反量化(scale×32广播+vcvt), matmul后乘yScale(fixpipe)
 #   K_C  = INT×INT    ── x1/x2∈{int8,int4}, matmul(int32)后乘x1Scale*x2Scale
 #
-# 计算流程参考: mat_mul.py::_quant_batch_matmul_v4
+# 计算流程参考:
 #   转置在所有路径中先于scale应用 (修复原golden的轴错误)
 #   3D scale需先reshape为2D再转置
 #   T_CG路径vcvt使用x1的dtype而非硬编码fp8_e4m3
