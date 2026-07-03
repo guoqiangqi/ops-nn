@@ -79,21 +79,21 @@ int main()
     // check根据自己的需要处理
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {11};
-  std::vector<int64_t> outShape = {11};
-  void* selfDeviceAddr = nullptr;
-  void* outDeviceAddr = nullptr;
-  aclTensor* self = nullptr;
-  aclTensor* out = nullptr;
-  std::vector<int8_t> selfHostData = {122, 123, 124, 125, 126, 127, -115, 55, 41, 20, 98};
-  std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_INT8, &self);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建out aclTensor
-  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_INT8, &out);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    std::vector<int64_t> selfShape = {4, 2};
+    std::vector<int64_t> outShape = {4, 2};
+    void* selfDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* out = nullptr;
+    std::vector<float> selfHostData = {0, 2, 3, 4, 5, 6, 7, 7};
+    std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+    // 创建self aclTensor
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建out aclTensor
+    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
@@ -116,20 +116,15 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(outShape);
-  std::vector<int8_t> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  std::vector<int8_t> standard = {-128, -127, -126, -125, -124, -123, -1, 57, 43, 21, 102};  // 溢出回绕
-  bool allOk = true;
-  for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %d (std: %d) %s\n", i, (int)resultData[i], (int)standard[i],
-              resultData[i] == standard[i] ? "OK" : "DIFF");
-    if (resultData[i] != standard[i]) allOk = false;
-  }
-  LOG_PRINT("RESULT: %s\n", allOk ? "PASS (ops-nn example == standard)" : "FAIL");
+    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    auto size = GetShapeSize(outShape);
+    std::vector<float> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    }
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(self);

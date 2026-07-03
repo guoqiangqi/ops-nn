@@ -146,7 +146,9 @@ __aicore__ inline void Selu<T>::Init(GM_ADDR x, GM_ADDR y, const SeluTilingData*
     pipe.InitBuffer(outputQueue, 1, ubFactor_ * sizeof(T));
     pipe.InitBuffer(tmpBuf1_, ubFactor_ * computeTSize);
     pipe.InitBuffer(tmpBuf2_, ubFactor_ * computeTSize);
-    pipe.InitBuffer(tmpBuf3_, ubFactor_ * computeTSize);
+    if constexpr (std::is_same_v<T, int8_t>) {
+        pipe.InitBuffer(tmpBuf3_, ubFactor_ * computeTSize);  // int8 正分支/溢出回绕专用第 3 buffer
+    }
 }
 
 // =============================================================================
