@@ -266,8 +266,8 @@ __aicore__ inline void Selu<T>::ComputeCastFp32(LocalTensor<SrcT>& xLocal,
 //   1. 中间计算类型为 half (float16)，不是 float32
 //   2. 负分支结果做 ceil（向正无穷取整），仅 int8
 //   3. half -> int8 直跳（不经 float32 中转）
-// 说明: 最终 half->int8 用 CAST_RINT（四舍五入到最近偶数），
-//       若用 CAST_TRUNC 会在 SCALE*x 小数≥0.5 时少 1（如 x=10/11/.../117 共 60 个正值）
+// 说明: 最终 half->int8 用 CAST_TRUNC（向零截断），对齐 TBE cast_to(res,"int8")；
+//       TBE 在 A2/A5 均支持 f162s8z intrinsic，其 cast_to 实际 emit elewise_single_trunc（截断）
 // =============================================================================
 template <typename T>
 __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
@@ -296,8 +296,8 @@ __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
     // 合并正负分支
     Add(xHalf, xHalf, posRes, alignedNum);
 
-    // half -> int8（四舍五入到最近偶数 + 饱和，对齐 TBE cast_to 语义）
-    Cast(yLocal, xHalf, RoundMode::CAST_RINT, alignedNum);
+    // half -> int8（向零截断 + 饱和，对齐 TBE cast_to(res,"int8") 的 trunc 语义）
+    Cast(yLocal, xHalf, RoundMode::CAST_TRUNC, alignedNum);
 }
 
 // =============================================================================
