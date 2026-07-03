@@ -18,10 +18,7 @@
 
 #include "../../common/arch35/conv_util.h"
 
-namespace conv2d {
 using namespace AscendC;
 using namespace conv;
-
-} // namespace conv2d
 
 #endif // CONV2D_V2_UTIL_H
