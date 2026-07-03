@@ -189,6 +189,7 @@ private:
     uint32_t remBatches_ = 0;
     uint32_t remOffset_ = 0;
     uint32_t outOffset_ = 0;
+    uint32_t lastGroupCore_ = 0;
 
     GlobalTensor<inputT> mGmSortedValue_;
     GlobalTensor<int32_t> mGmSortedIndices_;
@@ -261,6 +262,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitTilin
     uint32_t groupsOnCore = groupsPerCore + (blockIdx_ < extraGroups ? 1 : 0);
     batchOffset_ = (blockIdx_ * groupsPerCore + (blockIdx_ < extraGroups ? blockIdx_ : extraGroups)) * GROUP_SIZE;
     loopBatch_ = groupsOnCore * GROUP_SIZE;
+    lastGroupCore_ = 0;
+    if (numGroups_ > 0) {
+        uint32_t acc = 0;
+        for (uint32_t c = 0; c < blockNum_; c++) {
+            uint32_t goc = groupsPerCore + (c < extraGroups ? 1 : 0);
+            if (goc > 0 && acc + goc >= numGroups_) { lastGroupCore_ = c; break; }
+            acc += goc;
+        }
+    }
     loopInner_ = (vocabSize_ - dataNumInit_ + ubFactorElementAligned_ - 1) / ubFactorElementAligned_;
     loopInnerOnlyP_ = (vocabSize_ + ubFactorElementAligned_ - 1) / ubFactorElementAligned_;
     mGmSortedValue_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT *>(sorted_value));
@@ -364,8 +374,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
         DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, 8 * dataNumInit_);
         MTE3ToVSync();
     }
-    SyncAll();
-    if (blockIdx_ == 0 && remBatches_ > 0) {
+    if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
         if constexpr (IsSameType<inputT, float>::value) {
             Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
         } else if constexpr (IsSameType<inputT, half>::value) {
