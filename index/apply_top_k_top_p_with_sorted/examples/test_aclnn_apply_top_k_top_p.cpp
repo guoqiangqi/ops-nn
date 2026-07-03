@@ -76,10 +76,12 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> logitsShape = {8, 10};
-  std::vector<int64_t> pShape = {8};
-  std::vector<int64_t> kShape = {8};
-  std::vector<int64_t> outShape = {8, 10};
+  const int64_t batchSize = 64;
+  const int64_t vocabSize = 10;
+  std::vector<int64_t> logitsShape = {batchSize, vocabSize};
+  std::vector<int64_t> pShape = {batchSize};
+  std::vector<int64_t> kShape = {batchSize};
+  std::vector<int64_t> outShape = {batchSize, vocabSize};
   void* logitsDeviceAddr = nullptr;
   void* pDeviceAddr = nullptr;
   void* kDeviceAddr = nullptr;
@@ -88,11 +90,18 @@ int main() {
   aclTensor* p = nullptr;
   aclTensor* k = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> logitsHostData(80);
-  for (int i = 0; i < 80; i++) { logitsHostData[i] = static_cast<float>(i + 1); }
-  std::vector<float> pHostData = {0.2, 0.4, 0.6, 0.2, 0.4, 0.6, 0.2, 0.4};
-  std::vector<int32_t> kHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-  std::vector<float> outHostData(80, 0);
+  int64_t total = batchSize * vocabSize;
+  std::vector<float> logitsHostData(total);
+  for (int64_t i = 0; i < total; i++) { logitsHostData[i] = static_cast<float>(i + 1); }
+  std::vector<float> pHostData(batchSize);
+  for (int64_t i = 0; i < batchSize; i++) {
+      pHostData[i] = (i % 3 == 0) ? 0.2f : (i % 3 == 1) ? 0.4f : 0.6f;
+  }
+  std::vector<int32_t> kHostData(batchSize);
+  for (int64_t i = 0; i < batchSize; i++) {
+      kHostData[i] = static_cast<int32_t>((i % vocabSize) + 1);
+  }
+  std::vector<float> outHostData(total, 0);
   // 创建logits aclTensor
   ret = CreateAclTensor(logitsHostData, logitsShape, &logitsDeviceAddr, aclDataType::ACL_FLOAT, &logits);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
