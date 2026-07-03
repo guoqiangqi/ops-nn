@@ -105,7 +105,10 @@ protected:
             conv3d_knowledge.padBottom= j["padBottom"];
             conv3d_knowledge.padLeft= j["padLeft"];
             conv3d_knowledge.padRight= j["padRight"];
-        } catch (std::exception & e) {
+        } catch (const nlohmann::json::parse_error& e) {
+            std::cerr << "[ERROR] JSON parse error: " << e.what() 
+                    << " | byte position: " << e.byte 
+                    << " | raw data: " << param.tiling_data << std::endl;
             return;
         }
     }
@@ -140,7 +143,10 @@ protected:
             conv3d_knowledge.bl1FullLoad = j["bl1FullLoad"];
             conv3d_knowledge.al1FullLoad = j["al1FullLoad"];
             conv3d_knowledge.bl1BypassFlag = j["bl1BypassFlag"];
-        } catch (std::exception & e) {
+        } catch (const nlohmann::json::parse_error& e) {
+            std::cerr << "[ERROR] JSON parse error: " << e.what() 
+                    << " | byte position: " << e.byte 
+                    << " | raw data: " << param.tiling_data << std::endl;
             return;
         }
     }
@@ -182,7 +188,10 @@ protected:
             conv3d_info_dict.padLeft = j["padLeft"];
             conv3d_info_dict.padRight = j["padRight"];
             conv3d_info_dict.biasFlag = j["biasFlag"];
-        } catch (std::exception & e) {
+        } catch (const nlohmann::json::parse_error& e) {
+            std::cerr << "[ERROR] JSON parse error: " << e.what() 
+                    << " | byte position: " << e.byte 
+                    << " | raw data: " << param.info_dict << std::endl;
             return;
         }
     }

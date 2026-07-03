@@ -82,7 +82,10 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
           }
         }
       }
-  } catch (std::exception & e) {
+  } catch (const nlohmann::json::parse_error& e) {
+      std::cerr << "[ERROR] JSON parse error: " << e.what() 
+            << " | byte position: " << e.byte 
+            << " | raw data: " << compile_info_str << std::endl;
       return;
   }
 }
@@ -119,7 +122,10 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         std::cout << "the npu arch default value is: " << npuArch << std::endl;
       }
       version["NpuArch"] = npuArch;
-  } catch (std::exception & e) {
+  } catch (const nlohmann::json::parse_error& e) {
+      std::cerr << "[ERROR] JSON parse error: " << e.what() 
+            << " | byte position: " << e.byte 
+            << " | raw data: " << compile_info_str << std::endl;
       return;
   }
 }
