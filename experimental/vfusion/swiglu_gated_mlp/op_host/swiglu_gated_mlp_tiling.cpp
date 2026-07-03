@@ -179,13 +179,8 @@ static void FillTilingData(gert::TilingContext* context, const SgmTilingParams& 
 
     context->SetBlockDim(static_cast<uint32_t>(p.coreNum));
 
-    uint64_t key = SGM_TILING_KEY_FP16;
-    if (p.xDtype == ge::DT_BF16) {
-        key = SGM_TILING_KEY_BF16;
-    } else if (p.xDtype == ge::DT_FLOAT) {
-        key = SGM_TILING_KEY_FP32;
-    }
-    context->SetTilingKey(key);
+    // 数据类型由 kernel 侧编译期 DTYPE_X 决定, 各 dtype 为独立二进制, 无需按 dtype 设不同 TilingKey。
+    context->SetTilingKey(0);
 }
 
 static ge::graphStatus SwigluGatedMlpTilingFunc(gert::TilingContext* context)
