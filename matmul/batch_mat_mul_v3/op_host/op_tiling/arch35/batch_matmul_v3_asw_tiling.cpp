@@ -60,16 +60,14 @@ void BatchMatMulV3AswTiling::CheckTensorApiSupport()
         isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL :
-                                                                   MatMulV3ApiLevel::HIGH_LEVEL;
-    // offset_x约定特殊值时强制使用基础API
-    if (args_.isForceBasicApi) {
-        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-    }
+    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK && !args_.isAvoidTensorApi) ?
+                    MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::HIGH_LEVEL;
     // 1952当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::HIGH_LEVEL;
     }
+    batchModel_ = (apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL) ? MatMulV3BatchModel::BROADCAST_BATCH_MODEL :
+                                                                  MatMulV3BatchModel::BATCH_MODEL;
 }
 
 uint64_t BatchMatMulV3AswTiling::GetTilingKey() const
@@ -82,6 +80,7 @@ uint64_t BatchMatMulV3AswTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
+        .SetBatchModel(batchModel_)
         .SetApiLevel(apiLevel_)
         .GetTilingKey();
 }
