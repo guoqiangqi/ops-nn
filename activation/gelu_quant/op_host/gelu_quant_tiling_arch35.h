@@ -21,8 +21,7 @@
 namespace optiling {
 namespace geluquantregbase {
 
-enum class RoundMode : int
-{
+enum class RoundMode : int {
     MODE_NONE = 0,
     MODE_RINT = 1,
     MODE_FLOOR = 2,

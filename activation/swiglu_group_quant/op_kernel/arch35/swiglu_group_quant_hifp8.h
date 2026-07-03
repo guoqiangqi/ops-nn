@@ -34,8 +34,8 @@ public:
     __aicore__ inline SwigluGroupQuantHifp8Kernel() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
-                                GM_ADDR yOrigin, GM_ADDR workspace,
-                                const SwigluGroupQuantHifp8TilingData* tilingData, TPipe* pipe);
+                                GM_ADDR yOrigin, GM_ADDR workspace, const SwigluGroupQuantHifp8TilingData* tilingData,
+                                TPipe* pipe);
     __aicore__ inline void Process();
 
 private:
@@ -48,10 +48,10 @@ private:
     __aicore__ inline void CopyIn(int64_t tokenIdx, int64_t curTileTokens);
     __aicore__ inline void ComputeSwiGLU(LocalTensor<float>& xFloatLocalTensor, int64_t curTileTokens);
     __aicore__ inline void ComputeTileMax(LocalTensor<float>& reduceMaxLocalTensor,
-                                          LocalTensor<float>& xFloatLocalTensor,
-                                          int64_t tileIdx, int64_t curTileTokens);
-    __aicore__ inline void QuantizeOut(LocalTensor<float>& xFloatLocalTensor, int64_t tokenStart,
-                                       int64_t curTileTokens, float divScale);
+                                          LocalTensor<float>& xFloatLocalTensor, int64_t tileIdx,
+                                          int64_t curTileTokens);
+    __aicore__ inline void QuantizeOut(LocalTensor<float>& xFloatLocalTensor, int64_t tokenStart, int64_t curTileTokens,
+                                       float divScale);
     __aicore__ inline void CopyOutOrigin(LocalTensor<float>& xFloatLocalTensor, int64_t tokenIdx,
                                          int64_t curTileTokens);
     __aicore__ inline void CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor, GlobalTensor<float> coreMaxGm);
@@ -83,9 +83,10 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(
-    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin,
-    GM_ADDR workspace, const SwigluGroupQuantHifp8TilingData* tilingData, TPipe* pipe)
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
+                                                            GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace,
+                                                            const SwigluGroupQuantHifp8TilingData* tilingData,
+                                                            TPipe* pipe)
 {
     tilingData_ = tilingData;
     pipe_ = pipe;
@@ -157,8 +158,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupOut()
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64_t tokenStart,
-    int64_t tokenEnd)
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64_t tokenStart, int64_t tokenEnd)
 {
     int64_t tokenIdx = tokenStart, tileIdx = 0;
     while (tokenIdx < tokenEnd) {
@@ -177,8 +177,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupQuant(int64_t tokenStart,
-    int64_t tokenEnd)
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupQuant(int64_t tokenStart, int64_t tokenEnd)
 {
     ProcessCoreMax(tokenStart, tokenEnd, coreMaxGm_[blockIdx_]);
     SyncAll();
@@ -190,8 +189,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupQuant(int6
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t tokenStart,
-    int64_t tokenEnd, GlobalTensor<float> coreMaxGm)
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t tokenStart, int64_t tokenEnd,
+                                                                      GlobalTensor<float> coreMaxGm)
 {
     LocalTensor<float> reduceMaxLocalTensor = reduceMaxQueue_.AllocTensor<float>();
     int64_t tokenIdx = tokenStart, tileIdx = 0;
@@ -221,8 +220,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t to
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(int64_t tokenStart,
-    int64_t tokenEnd)
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(int64_t tokenStart, int64_t tokenEnd)
 {
     int64_t tokenIdx = tokenStart, tileIdx = 0;
     while (tokenIdx < tokenEnd) {
@@ -291,8 +289,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::FillYZero(int64_t tokenSt
     LocalTensor<float> zeroFloatLocalTensor = xQueue_.AllocTensor<float>();
     Duplicate(zeroFloatLocalTensor, 0.0f, static_cast<uint32_t>(tileLength_));
     PipeBarrier<PIPE_V>();
-    LocalTensor<hifloat8_t> zeroHif8LocalTensor =
-        zeroFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
+    LocalTensor<hifloat8_t> zeroHif8LocalTensor = zeroFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX]
+                                                      .template ReinterpretCast<hifloat8_t>();
     Cast(zeroHif8LocalTensor, zeroFloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(tileLength_));
     event_t vToMte3 = AllocAndWaitVToMte3Event();
 
@@ -314,7 +312,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
     LocalTensor<T> xTLocalTensor = xQueue_.AllocTensor<T>();
     int64_t copySize = curTileTokens * dimH_;
     DataCopyParams copyParams(static_cast<uint32_t>(curTileTokens), static_cast<uint32_t>(dimH_) * sizeof(T),
-        static_cast<uint32_t>(dim2H_ - dimH_) * sizeof(T), 0);
+                              static_cast<uint32_t>(dim2H_ - dimH_) * sizeof(T), 0);
     DataCopyPadParams padParams{false, 0, 0, 0};
     int64_t x0GmOffset = tokenIdx * dim2H_;
     int64_t x1GmOffset = tokenIdx * dim2H_ + dimH_;
@@ -330,7 +328,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
         xTLocalTensor = xQueue_.DeQue<T>();
         LocalTensor<float> xFloatLocalTensor = xTLocalTensor.template ReinterpretCast<float>();
         Cast(xFloatLocalTensor, xTLocalTensor[fp16Base], RoundMode::CAST_NONE, static_cast<uint32_t>(copySize));
-        Cast(xFloatLocalTensor[tileLength_], xTLocalTensor[fp16Base + copySize], RoundMode::CAST_NONE, static_cast<uint32_t>(copySize));
+        Cast(xFloatLocalTensor[tileLength_], xTLocalTensor[fp16Base + copySize], RoundMode::CAST_NONE,
+             static_cast<uint32_t>(copySize));
         PipeBarrier<PIPE_V>();
         xQueue_.EnQue<float>(xFloatLocalTensor);
     }
@@ -346,7 +345,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeSwiGLU(LocalTensor<float>& xFloatLocalTensor,
-    int64_t curTileTokens)
+                                                                     int64_t curTileTokens)
 {
     int64_t computeSize = curTileTokens * dimH_;
 
@@ -387,7 +386,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeSwiGLU(LocalTensor
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeTileMax(LocalTensor<float>& reduceMaxLocalTensor,
-    LocalTensor<float>& xFloatLocalTensor, int64_t tileIdx, int64_t curTileTokens)
+                                                                      LocalTensor<float>& xFloatLocalTensor,
+                                                                      int64_t tileIdx, int64_t curTileTokens)
 {
     int64_t computeSize = curTileTokens * dimH_;
     LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
@@ -405,7 +405,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeTileMax(LocalTenso
     }
 
     if (tileIdx == numTiles_ - 1) {
-        uint32_t reduceCount = (numTiles_ > 1) ? static_cast<uint32_t>(tileLength_) : static_cast<uint32_t>(computeSize);
+        uint32_t reduceCount = (numTiles_ > 1) ? static_cast<uint32_t>(tileLength_) :
+                                                 static_cast<uint32_t>(computeSize);
         ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, reduceCount, false);
         PipeBarrier<PIPE_V>();
     }
@@ -413,7 +414,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeTileMax(LocalTenso
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor,
-    GlobalTensor<float> coreMaxGm)
+                                                                      GlobalTensor<float> coreMaxGm)
 {
     event_t vToMte3 = AllocAndWaitVToMte3Event();
     DataCopyParams copyParams(1, sizeof(float), 0, 0);
@@ -432,7 +433,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
         DataCopyPad(reduceMaxLocalTensor, coreMaxGm_, coreMaxCopyParams, padParams);
         reduceMaxQueue_.EnQue<float>(reduceMaxLocalTensor);
         reduceMaxLocalTensor = reduceMaxQueue_.DeQue<float>();
-        ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, static_cast<uint32_t>(usedCoreNum_), false);
+        ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor,
+                         static_cast<uint32_t>(usedCoreNum_), false);
         PipeBarrier<PIPE_V>();
         Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMax_, 1);
         event_t vToMte3 = AllocAndWaitVToMte3Event();
@@ -446,14 +448,15 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::QuantizeOut(LocalTensor<float>& xFloatLocalTensor,
-    int64_t tokenIdx, int64_t curTileTokens, float divScale)
+                                                                   int64_t tokenIdx, int64_t curTileTokens,
+                                                                   float divScale)
 {
     int64_t computeSize = curTileTokens * dimH_;
     Muls(xFloatLocalTensor, xFloatLocalTensor, divScale, static_cast<uint32_t>(computeSize));
     PipeBarrier<PIPE_V>();
     LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
-    LocalTensor<hifloat8_t> x0TLocalTensor =
-        xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
+    LocalTensor<hifloat8_t> x0TLocalTensor = xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX]
+                                                 .template ReinterpretCast<hifloat8_t>();
     Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(computeSize));
     event_t vToMte3 = AllocAndWaitVToMte3Event();
     int64_t gmOffset = tokenIdx * dimH_;
@@ -464,7 +467,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::QuantizeOut(LocalTensor<f
 
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor<float>& xFloatLocalTensor,
-    int64_t tokenIdx, int64_t curTileTokens)
+                                                                     int64_t tokenIdx, int64_t curTileTokens)
 {
     int64_t gmOffset = tokenIdx * dimH_;
     int64_t copySize = curTileTokens * dimH_;
@@ -475,8 +478,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor
     if constexpr (std::is_same_v<T, float>) {
         DataCopyPad(yOriginGm_[gmOffset], x0FloatLocalTensor, outCopyParams);
     } else {
-        LocalTensor<T> x0TLocalTensor =
-            xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<T>();
+        LocalTensor<T> x0TLocalTensor = xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<T>();
         Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_RINT, static_cast<uint32_t>(copySize));
         SetFlag<HardEvent::V_MTE3>(vToMte3);
         WaitFlag<HardEvent::V_MTE3>(vToMte3);
@@ -507,8 +509,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcMinLoadCoreIdx()
     int64_t minCoreIdx = 0;
     for (int64_t core = 0; core < usedCoreNum_; core++) {
         int64_t coreLoad = 0;
-        for (int64_t gg = coreGroupStartArr_[core];
-             gg < coreGroupStartArr_[core] + coreGroupCountArr_[core]; gg++) {
+        for (int64_t gg = coreGroupStartArr_[core]; gg < coreGroupStartArr_[core] + coreGroupCountArr_[core]; gg++) {
             coreLoad += groupIndexGm_.GetValue(gg);
         }
         if (coreLoad < minLoad) {
