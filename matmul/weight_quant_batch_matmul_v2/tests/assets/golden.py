@@ -345,25 +345,22 @@ def _determine_antiquant_mode(antiquant_scale_dtype, antiquant_scale, weight_dty
     # 量化模式命名遵循量化介绍.md:
     #   T = PerTensor, C = PerChannel, G = PerGroup, MX = mxFP微缩放(float8_e8m0)
     #
-    # 优先级从高到低, 互斥:
+    # 优先级与算子tiling一致(op_tiling/...tiling.cpp ConfigureAntiQuant):
     #   1. MX   ── antiquantScale==float8_e8m0
-    #   2. G    ── antiquantScale.shape[0]>1 (pergroup, group_size∈[32,k-1]且32倍数)
-    #   3. C    ── antiquantScale.shape==(1,n) or (n,)
-    #   4. T    ── antiquantScale.shape==(1,) or (1,1)
+    #   2. T    ── antiquantScale.size==1
+    #   3. G    ── antiquant_group_size>0
+    #   4. C    ── 其他(scaleSize>1且groupSize==0)
     if antiquant_scale_dtype == "float8_e8m0":
         return "MX"
 
     shape = antiquant_scale.shape if hasattr(antiquant_scale, 'shape') else ()
+    shape_size = int(np.prod(shape)) if shape else 0
 
-    if len(shape) >= 2 and shape[0] > 1 and shape[1] > 1 and antiquant_group_size > 0:
+    if shape_size <= 1:
+        return "T"
+    if antiquant_group_size > 0:
         return "G"
-
-    if len(shape) == 1 and shape[0] > 1:
-        return "C"
-    if len(shape) == 2 and (shape[0] == 1 or shape[1] == 1) and shape[0] * shape[1] > 1:
-        return "C"
-
-    return "T"
+    return "C"
 
 
 def _adjust_antiquant_offset_range(offset, weight_dtype_name):

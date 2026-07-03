@@ -40,16 +40,21 @@ __golden__ = {
 #   y_offset    → 算子入参8 yOffset (optional)
 #   x2_table    → 算子入参9 x2Table (optional)
 #
-# 量化模式命名:
-#   MX   = mxFP微缩放 ── x1Scale==float8_e8m0 && x2Scale==float8_e8m0, x1/x2预乘scale后matmul
-#   T_CG = FP8×FP4    ── x1==float8_e4m3fn && x2==float4_e2m1 && yScale==uint64
-#                        x2反量化(scale×32广播+vcvt), matmul后乘yScale(fixpipe)
-#   K_C  = INT×INT    ── x1/x2∈{int8,int4}, matmul(int32)后乘x1Scale*x2Scale
+# 量化模式命名 (对齐 tiling AnalyzeQuantType + AnalyzeX2ScaleShape 决策树):
+#   MX            ── x1Scale或x2Scale为float8_e8m0, x1/x2预乘scale后matmul
+#   PER_GROUP     ── groupSize>0 (非MX); fp8×fp4: K轴repeat反量化+vcvt+yScale后乘
+#   PER_TENSOR    ── x2Scale.size==1 (非MX, 非PER_GROUP)
+#   PER_CHANNEL   ── x2Scale.size==nSize (非MX, 非PER_GROUP)
+# 计算路径由 mode+dtype 组合分发:
+#   MX                    → _compute_mx (e8m0 scale预乘)
+#   PER_GROUP+fp8×fp4     → _compute_t_cg (pergroup K轴repeat + vcvt + yScale后乘)
+#   PER_TENSOR/CHANNEL+int8×int8 → _compute_k_c (int32 matmul + scale后乘 + bias位置)
+#   PER_TENSOR/CHANNEL+fp8×fp4   → _compute_tc (标量/per-channel反量化 + vcvt + yScale后乘)
 #
 # 计算流程参考:
 #   转置在所有路径中先于scale应用 (修复原golden的轴错误)
 #   3D scale需先reshape为2D再转置
-#   T_CG路径vcvt使用x1的dtype而非硬编码fp8_e4m3
+#   PER_GROUP/T_C路径vcvt使用x1的dtype而非硬编码fp8_e4m3
 
 def quant_batch_matmul_v4_golden(x1, x2, bias=None, x1_scale=None, x2_scale=None,
                                   y_scale=None, x1_offset=None, x2_offset=None,
@@ -65,17 +70,23 @@ def quant_batch_matmul_v4_golden(x1, x2, bias=None, x1_scale=None, x2_scale=None
     output_dtypes = kwargs.get('output_dtypes', ['float16'])
     out_dtype_str = output_dtypes[0]
 
-    quant_mode = _determine_quant_mode(x1, x2, x1_scale, x2_scale, y_scale)
+    quant_mode = _determine_quant_mode(x1, x2, x1_scale, x2_scale, y_scale, group_size)
+    x1_dtype = _dtype_to_str(x1.dtype)
+    x2_dtype = _dtype_to_str(x2.dtype)
 
     if quant_mode == "MX":
         out = _compute_mx(x1, x2, x1_scale, x2_scale, bias,
                           transpose_x1, transpose_x2, group_size, out_dtype_str)
-    elif quant_mode == "T_CG":
+    elif quant_mode == "PER_GROUP":
         out = _compute_t_cg(x1, x2, x2_scale, y_scale, bias,
                             transpose_x1, transpose_x2, group_size, out_dtype_str)
-    elif quant_mode == "K_C":
-        out = _compute_k_c(x1, x2, x1_scale, x2_scale, bias,
-                           transpose_x1, transpose_x2, out_dtype_str)
+    elif quant_mode in ("PER_TENSOR", "PER_CHANNEL"):
+        if x1_dtype in ("int8", "int4") and x2_dtype in ("int8", "int4"):
+            out = _compute_k_c(x1, x2, x1_scale, x2_scale, bias,
+                               transpose_x1, transpose_x2, out_dtype_str)
+        else:
+            out = _compute_tc(x1, x2, x2_scale, y_scale, bias,
+                              transpose_x1, transpose_x2, out_dtype_str)
     else:
         raise ValueError(f"Unsupported quant mode: {quant_mode}")
     return [out]
@@ -234,6 +245,50 @@ def _compute_t_cg(x1, x2, x2_scale, y_scale, bias,
     return _cast_output_dtype(out, out_dtype_str)
 
 
+def _compute_tc(x1, x2, x2_scale, y_scale, bias,
+                transpose_x1, transpose_x2, out_dtype_str):
+    # PerTensor/PerChannel(fp8×fp4) 计算流程:
+    # 1. x2(float4_e2m1)转fp32, x2_scale(bf16/fp16/fp32)转fp32
+    # 2. 转置x2 (若transpose_x2)
+    # 3. 反量化: x2_deq = x2 * x2_scale (标量广播 或 per-N-channel, 不做K轴repeat)
+    # 4. vcvt模拟: x2_deq → bfloat16 → fp32 → x1_dtype → fp32
+    # 5. 转置x1 (若transpose_x1)
+    # 6. matmul(x1, x2_deq)
+    # 7. y_scale后乘(fixpipe): _u64_to_deq_scale解码uint64→float32
+    # 8. +bias(FP32 opt)
+    # 9. cast到out_dtype
+    x1_f = x1.astype(np.float32)
+    x2_f = x2.astype(np.float32)
+    x2_scale_f = x2_scale.astype(np.float32)
+
+    if transpose_x2:
+        axes = _gen_axes_for_transpose(len(x2_f.shape) - 2, [1, 0])
+        x2_f = np.transpose(x2_f, axes)
+
+    if x2_scale_f.size > 1:
+        x2_deq = x2_f * x2_scale_f.reshape(1, -1)
+    else:
+        x2_deq = x2_f * x2_scale_f.reshape(-1)[0]
+
+    x2_deq = x2_deq.astype(np_bfloat16).astype(np.float32).astype(x1.dtype).astype(np.float32)
+
+    if transpose_x1:
+        axes = _gen_axes_for_transpose(len(x1_f.shape) - 2, [1, 0])
+        x1_f = np.transpose(x1_f, axes)
+
+    out = np.matmul(x1_f, x2_deq)
+
+    if y_scale is not None:
+        deq_scale = _u64_to_deq_scale(y_scale)
+        deq_scale_br = deq_scale.reshape(1, -1)[:, :out.shape[-1]]
+        out = out * deq_scale_br
+
+    if bias is not None:
+        out = out + bias.astype(np.float32)
+
+    return _cast_output_dtype(out, out_dtype_str)
+
+
 def _compute_k_c(x1, x2, x1_scale, x2_scale, bias,
                  transpose_x1, transpose_x2, out_dtype_str):
     # K_C(INT×INT) 计算流程:
@@ -284,23 +339,25 @@ def _compute_k_c(x1, x2, x1_scale, x2_scale, bias,
 # 辅助函数
 # ----------------------------------------------------------------------------
 
-def _determine_quant_mode(x1, x2, x1_scale, x2_scale, y_scale):
-    x1_dtype = _dtype_to_str(x1.dtype)
-    x2_dtype = _dtype_to_str(x2.dtype)
+def _determine_quant_mode(x1, x2, x1_scale, x2_scale, y_scale, group_size):
+    # 对齐 tiling AnalyzeQuantType + AnalyzeX2ScaleShape 决策树:
+    #   1. MX            ── x1Scale或x2Scale为float8_e8m0
+    #   2. PER_GROUP     ── groupSize > 0 (非MX)
+    #   3. PER_TENSOR    ── x2Scale.size == 1 (非MX, 非PER_GROUP)
+    #   4. PER_CHANNEL   ── 其他 (非MX, 非PER_GROUP, scaleSize == nSize)
+    if x1_scale is not None and _dtype_to_str(x1_scale.dtype) == "float8_e8m0":
+        return "MX"
+    if x2_scale is not None and _dtype_to_str(x2_scale.dtype) == "float8_e8m0":
+        return "MX"
 
-    if x1_scale is not None and x2_scale is not None:
-        if _dtype_to_str(x1_scale.dtype) == "float8_e8m0" and _dtype_to_str(x2_scale.dtype) == "float8_e8m0":
-            return "MX"
+    if group_size > 0:
+        return "PER_GROUP"
 
-    if x1_dtype == "float8_e4m3fn" and x2_dtype == "float4_e2m1":
-        if y_scale is not None and _dtype_to_str(y_scale.dtype) == "uint64":
-            return "T_CG"
+    x2_scale_size = int(np.prod(x2_scale.shape)) if x2_scale is not None else 0
+    if x2_scale_size <= 1:
+        return "PER_TENSOR"
 
-    if x1_dtype in ("int8", "int4") and x2_dtype in ("int8", "int4"):
-        if x1_scale is not None and x2_scale is not None:
-            return "K_C"
-
-    raise ValueError(f"Cannot determine quant mode: x1={x1_dtype}, x2={x2_dtype}")
+    return "PER_CHANNEL"
 
 
 def _get_effective_group_size(group_size):
