@@ -25,6 +25,7 @@ namespace SwigluGroupGradOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
+
 constexpr int64_t FP32_ALIGN = 8;
 constexpr int64_t FP32_BYTES = sizeof(float);
 constexpr uint32_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
@@ -745,6 +746,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 {
     DataCopyPadExtParams<float> padP = {false, 0, 0, 0.0f};
 
+
     for (int64_t r = bOff_; r < bOff_ + effLen; r++) {
         float mrVal = GetMrVal(r, realBs);
 
@@ -855,38 +857,53 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             weightQ_.FreeTensor(tkF);
             PipeBarrier<PIPE_V>();
 
-            __ubuf__ float* dwAccumAddr = (__ubuf__ float*)dwAccumLocal.GetPhyAddr();
+            __ubuf__ float* reduceDwAccumAddr = (__ubuf__ float*)dwAccumLocal.GetPhyAddr();
             LocalTensor<float> dwOutLocal = dwOutQ_.AllocTensor<float>();
             __ubuf__ float* dwOutAddr = (__ubuf__ float*)dwOutLocal.GetPhyAddr();
 
-            __VEC_SCOPE__
-            {
-                MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                MaskReg pregVL1 = CreateMask<float, MaskPattern::VL1>();
-                RegTensor<float> vregResult;
-                Duplicate(vregResult, float(0.0), pregAll);
 
-                uint32_t remainChunks = static_cast<uint32_t>(validChunkCount);
-                uint32_t chunkOffset = 0;
-                while (remainChunks > 0) {
-                    uint32_t curCount = (remainChunks > VL_FP32) ? VL_FP32 : remainChunks;
-                    MaskReg preg = UpdateMask<float>(curCount);
-                    RegTensor<float> vregChunks;
-                    LoadAlign(vregChunks, dwAccumAddr + chunkOffset);
-                    RegTensor<float> vregPart;
-                    ReduceSum(vregPart, vregChunks, preg);
-                    Add(vregResult, vregResult, vregPart, pregVL1);
-                    chunkOffset += VL_FP32;
-                    remainChunks -= curCount;
+            if (validChunkCount == 1) {
+                __VEC_SCOPE__
+                {
+                    MaskReg pregVL1 = CreateMask<float, MaskPattern::VL1>();
+                    RegTensor<float> vregResult;
+                    LoadAlign(vregResult, reduceDwAccumAddr);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dwOutAddr, vregResult, pregVL1);
                 }
+            } else {
+                __VEC_SCOPE__
+                {
+                    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+                    MaskReg pregVL1 = CreateMask<float, MaskPattern::VL1>();
+                    RegTensor<float> vregResult;
+                    Duplicate(vregResult, float(0.0), pregAll);
 
-                UnalignReg uregGW;
-                DataCopyUnAlign<float>(dwOutAddr, vregResult, uregGW, 1);
+                    uint32_t remainChunks = static_cast<uint32_t>(validChunkCount);
+                    uint32_t chunkOffset = 0;
+                    while (remainChunks > 0) {
+                        uint32_t curCount = (remainChunks > VL_FP32) ? VL_FP32 : remainChunks;
+                        MaskReg preg = UpdateMask<float>(curCount);
+                        RegTensor<float> vregChunks;
+                        LoadAlign(vregChunks, reduceDwAccumAddr + chunkOffset);
+                        RegTensor<float> vregPart;
+                        ReduceSum(vregPart, vregChunks, preg);
+                        Add(vregResult, vregResult, vregPart, pregVL1);
+                        chunkOffset += VL_FP32;
+                        remainChunks -= curCount;
+                    }
+
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dwOutAddr, vregResult, pregVL1);
+                }
             }
 
             dwOutQ_.EnQue(dwOutLocal);
             LocalTensor<float> dwOutFinal = dwOutQ_.DeQue<float>();
-            DataCopyExtParams dwP = {1, static_cast<uint32_t>(FP32_BYTES), 0, 0, 0};
+
+            uint32_t dwBytes = static_cast<uint32_t>(FP32_BYTES);
+            DataCopyExtParams dwP = {1, dwBytes, 0, 0, 0};
+
+            // UB(LocalTensor) -> GM(GlobalTensor) only has the 3-argument DataCopyPad overload.
+            // Padding parameters are only valid for GM -> UB copies.
             DataCopyPad(gradWeightOutGm_[r], dwOutFinal, dwP);
             dwOutQ_.FreeTensor(dwOutFinal);
         }
