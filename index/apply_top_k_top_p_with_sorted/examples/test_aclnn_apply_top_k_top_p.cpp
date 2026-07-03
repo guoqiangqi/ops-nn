@@ -80,7 +80,7 @@ int main() {
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   const int64_t batchSize = 8;
-  const int64_t vocabSize = 4096;
+  const int64_t vocabSize = 4104;
   std::vector<int64_t> logitsShape = {batchSize, vocabSize};
   std::vector<int64_t> pShape = {batchSize};
   std::vector<int64_t> kShape = {batchSize};
