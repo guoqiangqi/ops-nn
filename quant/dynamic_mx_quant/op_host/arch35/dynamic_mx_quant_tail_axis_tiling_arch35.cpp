@@ -37,50 +37,47 @@ constexpr float LOAD_BALANCE_THRESHOLD = 0.75; // 负载均衡的阈值
 
 ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis()
 {
-    tilingData_.tilingKey = tilingParam_.tilingKey;
-    tilingData_.ubSize = tilingParam_.ubSize;
-    tilingData_.roundMode = tilingParam_.roundMode;
-    tilingData_.blockSize = tilingParam_.blockSize;
-    tilingData_.totalCoreNum = tilingParam_.totalCoreNum;
-    tilingData_.usedCoreNum = tilingParam_.usedCoreNum;
-    tilingData_.rowTileNum = tilingParam_.rowTileNum;
-    tilingData_.colTileNum = tilingParam_.colTileNum;
-    tilingData_.rowNum = tilingParam_.rowNum;
-    tilingData_.colNum = tilingParam_.colNum;
-    tilingData_.colNormalBlockNum = tilingParam_.colNormalBlockNum;
-    tilingData_.colTailLen = tilingParam_.colTailLen;
-    tilingData_.rowNormalBlockNum = tilingParam_.rowNormalBlockNum;
-    tilingData_.rowTailLen = tilingParam_.rowTailLen;
-    tilingData_.maxUbBlockNum = tilingParam_.maxUbBlockNum;
-    tilingData_.dstTypeMax = tilingParam_.dstTypeMax;
-    tilingData_.invDstTypeMax = tilingParam_.invDstTypeMax;
-    tilingData_.maxLowBound = tilingParam_.maxLowBound;
+    auto* tilingData = context_->GetTilingData<DynamicMxQuantTailAxisTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
 
-    uint64_t tilingDataSize = sizeof(tilingData_);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    auto rawTilingData = context_->GetRawTilingData();
-    errno_t ret = memcpy_s(
-        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData_), tilingDataSize);
-    if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret = %d", ret);
-        return ge::GRAPH_FAILED;
-    }
-    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
+    tilingData->tilingKey = tilingParam_.tilingKey;
+    tilingData->ubSize = tilingParam_.ubSize;
+    tilingData->roundMode = tilingParam_.roundMode;
+    tilingData->blockSize = tilingParam_.blockSize;
+    tilingData->totalCoreNum = tilingParam_.totalCoreNum;
+    tilingData->usedCoreNum = tilingParam_.usedCoreNum;
+    tilingData->rowTileNum = tilingParam_.rowTileNum;
+    tilingData->colTileNum = tilingParam_.colTileNum;
+    tilingData->rowNum = tilingParam_.rowNum;
+    tilingData->colNum = tilingParam_.colNum;
+    tilingData->colNormalBlockNum = tilingParam_.colNormalBlockNum;
+    tilingData->colTailLen = tilingParam_.colTailLen;
+    tilingData->rowNormalBlockNum = tilingParam_.rowNormalBlockNum;
+    tilingData->rowTailLen = tilingParam_.rowTailLen;
+    tilingData->maxUbBlockNum = tilingParam_.maxUbBlockNum;
+    tilingData->dstTypeMax = tilingParam_.dstTypeMax;
+    tilingData->invDstTypeMax = tilingParam_.invDstTypeMax;
+    tilingData->maxLowBound = tilingParam_.maxLowBound;
+
     return ge::GRAPH_SUCCESS;
 }
 
 void DynamicMxQuantTailAxisTiling::PrintTilingDataForTailAxis()
 {
+    auto* tilingData = context_->GetTilingData<DynamicMxQuantTailAxisTilingData>();
+    if (tilingData == nullptr) {
+        return;
+    }
     OP_LOGI(
         context_->GetNodeName(), "tilingData is tilingKey:%ld, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
         totalCoreNum:%ld, usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, \
         rowNum:%ld, colNum:%ld, colNormalBlockNum:%ld, colTailLen:%ld, \
         rowNormalBlockNum:%ld, rowTailLen:%ld, maxUbBlockNum:%ld, dstTypeMax:%f, invDstTypeMax:%f, maxLowBound:%f.",
-        tilingData_.tilingKey, tilingData_.ubSize, tilingData_.roundMode, tilingData_.blockSize,
-        tilingData_.totalCoreNum, tilingData_.usedCoreNum, tilingData_.rowTileNum, tilingData_.colTileNum,
-        tilingData_.rowNum, tilingData_.colNum, tilingData_.colNormalBlockNum, tilingData_.colTailLen,
-        tilingData_.rowNormalBlockNum, tilingData_.rowTailLen, tilingData_.maxUbBlockNum, tilingData_.dstTypeMax,
-        tilingData_.invDstTypeMax, tilingData_.maxLowBound);
+        tilingData->tilingKey, tilingData->ubSize, tilingData->roundMode, tilingData->blockSize,
+        tilingData->totalCoreNum, tilingData->usedCoreNum, tilingData->rowTileNum, tilingData->colTileNum,
+        tilingData->rowNum, tilingData->colNum, tilingData->colNormalBlockNum, tilingData->colTailLen,
+        tilingData->rowNormalBlockNum, tilingData->rowTailLen, tilingData->maxUbBlockNum, tilingData->dstTypeMax,
+        tilingData->invDstTypeMax, tilingData->maxLowBound);
 }
 
 std::set<int64_t> DynamicMxQuantTailAxisTiling::FindSplitCombo(int64_t usedCoreNum) const
