@@ -12,6 +12,7 @@
 import numpy as np
 import en_dtypes
 import ml_dtypes
+
 np_fp4_e2m1 = en_dtypes.float4_e2m1
 np_fp4_e1m2 = en_dtypes.float4_e1m2
 np_hif8 = en_dtypes.hifloat8
@@ -22,9 +23,7 @@ np_fp8_e5m2 = ml_dtypes.float8_e5m2
 np_int4 = ml_dtypes.int4
 
 __golden__ = {
-    "kernel": {
-        "weight_quant_batch_matmul_v2": "weight_quant_batch_matmul_v2_golden"
-    }
+    "kernel": {"weight_quant_batch_matmul_v2": "weight_quant_batch_matmul_v2_golden"}
 }
 
 # 参数命名与算子定义的对应关系:
@@ -54,16 +53,40 @@ __golden__ = {
 #
 # 注: int8输出requant路径暂未实现(binary config无int8输出用例), 输出仅支持float16/bfloat16
 
-def weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_offset=None,
-                                        quant_scale=None, quant_offset=None, bias=None, *,
-                                        transpose_x: bool = False, transpose_weight: bool = False,
-                                        antiquant_group_size: int = 0, dtype: int = -1, **kwargs):
-    x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias = customize_inputs(
-        x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias,
-        transpose_x=transpose_x, transpose_weight=transpose_weight,
-        antiquant_group_size=antiquant_group_size, dtype=dtype, **kwargs)
 
-    out_dtype_str = kwargs.get('output_dtypes', ['float16'])[0]
+def weight_quant_batch_matmul_v2_golden(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset=None,
+    quant_scale=None,
+    quant_offset=None,
+    bias=None,
+    *,
+    transpose_x: bool = False,
+    transpose_weight: bool = False,
+    antiquant_group_size: int = 0,
+    dtype: int = -1,
+    **kwargs,
+):
+    x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias = (
+        customize_inputs(
+            x,
+            weight,
+            antiquant_scale,
+            antiquant_offset,
+            quant_scale,
+            quant_offset,
+            bias,
+            transpose_x=transpose_x,
+            transpose_weight=transpose_weight,
+            antiquant_group_size=antiquant_group_size,
+            dtype=dtype,
+            **kwargs,
+        )
+    )
+
+    out_dtype_str = kwargs.get("output_dtypes", ["float16"])[0]
     weight_dtype = _dtype_to_str(weight.dtype)
     antiquant_scale_dtype = _dtype_to_str(antiquant_scale.dtype)
     x_dtype_str = _dtype_to_str(x.dtype)
@@ -73,24 +96,63 @@ def weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_of
     is_packed_scale = antiquant_scale_dtype in ("uint64", "int64")
 
     antiquant_mode = _determine_antiquant_mode(
-        antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size)
+        antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size
+    )
 
     if is_packed_scale:
-        y = _compute_packed_scale(x, weight, antiquant_scale, antiquant_offset, bias,
-                                  inter_dtype, transpose_x, transpose_weight,
-                                  x_dtype_str, out_dtype_str)
+        y = _compute_packed_scale(
+            x,
+            weight,
+            antiquant_scale,
+            antiquant_offset,
+            bias,
+            inter_dtype,
+            transpose_x,
+            transpose_weight,
+            x_dtype_str,
+            out_dtype_str,
+        )
     elif antiquant_mode == "MX":
-        y = _compute_mx(x, weight, antiquant_scale, bias,
-                        inter_dtype, transpose_x, transpose_weight,
-                        x_dtype_str, out_dtype_str)
+        y = _compute_mx(
+            x,
+            weight,
+            antiquant_scale,
+            bias,
+            inter_dtype,
+            transpose_x,
+            transpose_weight,
+            x_dtype_str,
+            out_dtype_str,
+        )
     elif antiquant_mode == "G":
-        y = _compute_pergroup(x, weight, antiquant_scale, antiquant_offset, bias,
-                              inter_dtype, is_f8_weight, transpose_x, transpose_weight,
-                              antiquant_group_size, x_dtype_str, out_dtype_str)
+        y = _compute_pergroup(
+            x,
+            weight,
+            antiquant_scale,
+            antiquant_offset,
+            bias,
+            inter_dtype,
+            is_f8_weight,
+            transpose_x,
+            transpose_weight,
+            antiquant_group_size,
+            x_dtype_str,
+            out_dtype_str,
+        )
     else:
-        y = _compute_tc(x, weight, antiquant_scale, antiquant_offset, bias,
-                        inter_dtype, is_f8_weight, transpose_x, transpose_weight,
-                        x_dtype_str, out_dtype_str)
+        y = _compute_tc(
+            x,
+            weight,
+            antiquant_scale,
+            antiquant_offset,
+            bias,
+            inter_dtype,
+            is_f8_weight,
+            transpose_x,
+            transpose_weight,
+            x_dtype_str,
+            out_dtype_str,
+        )
     return [y]
 
 
@@ -100,14 +162,26 @@ def weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_of
 #   weight 在 index 1, antiquant_scale 在 index 2
 # ----------------------------------------------------------------------------
 
-def customize_inputs(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None,
-                     quant_offset=None, bias=None, *, transpose_x: bool = False,
-                     transpose_weight: bool = False, antiquant_group_size: int = 0,
-                     dtype: int = -1, **kwargs):
-    input_formats = kwargs.get('input_formats', ())
-    input_ori_shapes = kwargs.get('input_ori_shapes', ())
-    weight_format = input_formats[1] if len(input_formats) > 1 else 'ND'
-    if weight_format == 'FRACTAL_NZ':
+
+def customize_inputs(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset=None,
+    quant_scale=None,
+    quant_offset=None,
+    bias=None,
+    *,
+    transpose_x: bool = False,
+    transpose_weight: bool = False,
+    antiquant_group_size: int = 0,
+    dtype: int = -1,
+    **kwargs,
+):
+    input_formats = kwargs.get("input_formats", ())
+    input_ori_shapes = kwargs.get("input_ori_shapes", ())
+    weight_format = input_formats[1] if len(input_formats) > 1 else "ND"
+    if weight_format == "FRACTAL_NZ":
         weight_dtype_str = _dtype_to_str(weight.dtype)
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         weight = _nz_to_nd(weight, weight_dtype_str, ori_shape)
@@ -119,7 +193,6 @@ def pre_compare(*outputs, **kwargs):
 
 
 class WeightQuantBatchMatmulV2Assets:
-
     golden = weight_quant_batch_matmul_v2_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare
@@ -127,18 +200,27 @@ class WeightQuantBatchMatmulV2Assets:
     tolerance = {
         "float32": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 5.0, "rmse_rtol": 2.0,
-            "small_value": 1e-6, "small_value_atol": 1e-9,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 5.0,
+            "rmse_rtol": 2.0,
+            "small_value": 1e-6,
+            "small_value_atol": 1e-9,
         },
         "float16": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
-            "small_value": 0.001, "small_value_atol": 1e-5,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
         },
         "bfloat16": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
-            "small_value": 0.001, "small_value_atol": 1e-5,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
         },
         "int32": {"standard": "BinaryMatch"},
         "int8": {"standard": "IsClose", "rtol": 0, "atol": 1},
@@ -149,9 +231,20 @@ class WeightQuantBatchMatmulV2Assets:
 # 量化模式计算函数 — 每种反量化类型一个函数, 函数前注释给出计算基础流程
 # ----------------------------------------------------------------------------
 
-def _compute_tc(x, weight, antiquant_scale, antiquant_offset, bias,
-                inter_dtype, is_f8_weight, transpose_x, transpose_weight,
-                x_dtype_str, out_dtype_str):
+
+def _compute_tc(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset,
+    bias,
+    inter_dtype,
+    is_f8_weight,
+    transpose_x,
+    transpose_weight,
+    x_dtype_str,
+    out_dtype_str,
+):
     # T/C(PerTensor/PerChannel) 计算流程:
     # 1. weight转fp32, 经inter_dtype截断(模拟硬件中间精度); f8+bf16路径经bf16截断
     # 2. transpose weight (若transpose_weight)
@@ -166,14 +259,17 @@ def _compute_tc(x, weight, antiquant_scale, antiquant_offset, bias,
     if is_f8_weight and inter_dtype == np_bfloat16:
         antiquant_scale_f = antiquant_scale_f.astype(np_bfloat16).astype(np.float32)
     if transpose_weight and antiquant_scale_f.ndim >= 2:
-        antiquant_scale_f = np.transpose(antiquant_scale_f,
-            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]))
+        antiquant_scale_f = np.transpose(
+            antiquant_scale_f,
+            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]),
+        )
 
     if antiquant_offset is not None:
         offset_f = _truncate(antiquant_offset.astype(np.float32), inter_dtype)
         if transpose_weight and offset_f.ndim >= 2:
-            offset_f = np.transpose(offset_f,
-                _gen_axes_for_transpose(len(offset_f.shape) - 2, [1, 0]))
+            offset_f = np.transpose(
+                offset_f, _gen_axes_for_transpose(len(offset_f.shape) - 2, [1, 0])
+            )
         weight_f = _truncate(weight_f + offset_f, inter_dtype)
         weight_f = _truncate(weight_f * antiquant_scale_f, inter_dtype)
     else:
@@ -188,9 +284,20 @@ def _compute_tc(x, weight, antiquant_scale, antiquant_offset, bias,
     return _finalize(out, bias, x_dtype_str, out_dtype_str)
 
 
-def _compute_pergroup(x, weight, antiquant_scale, antiquant_offset, bias,
-                      inter_dtype, is_f8_weight, transpose_x, transpose_weight,
-                      antiquant_group_size, x_dtype_str, out_dtype_str):
+def _compute_pergroup(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset,
+    bias,
+    inter_dtype,
+    is_f8_weight,
+    transpose_x,
+    transpose_weight,
+    antiquant_group_size,
+    x_dtype_str,
+    out_dtype_str,
+):
     # G(PerGroup) 计算流程:
     # 1. weight转fp32, 经inter_dtype截断; f8+bf16路径经bf16截断
     # 2. transpose weight (若transpose_weight); 2D scale/offset同步转置
@@ -205,16 +312,20 @@ def _compute_pergroup(x, weight, antiquant_scale, antiquant_offset, bias,
     if is_f8_weight and inter_dtype == np_bfloat16:
         antiquant_scale_f = antiquant_scale_f.astype(np_bfloat16).astype(np.float32)
     if transpose_weight and antiquant_scale_f.ndim >= 2:
-        antiquant_scale_f = np.transpose(antiquant_scale_f,
-            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]))
+        antiquant_scale_f = np.transpose(
+            antiquant_scale_f,
+            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]),
+        )
 
     weight_f = weight_f.copy()
     antiquant_offset_f = None
     if antiquant_offset is not None:
         antiquant_offset_f = _truncate(antiquant_offset.astype(np.float32), inter_dtype)
         if transpose_weight and antiquant_offset_f.ndim >= 2:
-            antiquant_offset_f = np.transpose(antiquant_offset_f,
-                _gen_axes_for_transpose(len(antiquant_offset_f.shape) - 2, [1, 0]))
+            antiquant_offset_f = np.transpose(
+                antiquant_offset_f,
+                _gen_axes_for_transpose(len(antiquant_offset_f.shape) - 2, [1, 0]),
+            )
     k_size = weight_f.shape[-2]
     num_groups = _ceil_div(k_size, antiquant_group_size)
     for g_idx in range(num_groups):
@@ -222,13 +333,19 @@ def _compute_pergroup(x, weight, antiquant_scale, antiquant_offset, bias,
         k_end = min((g_idx + 1) * antiquant_group_size, k_size)
         if antiquant_offset_f is not None:
             add_result = _truncate(
-                weight_f[..., k_start:k_end, :] + antiquant_offset_f[g_idx:g_idx + 1, :], inter_dtype)
-            weight_f[..., k_start:k_end, :] = \
-                _truncate(add_result * antiquant_scale_f[g_idx:g_idx + 1, :], inter_dtype)
+                weight_f[..., k_start:k_end, :]
+                + antiquant_offset_f[g_idx : g_idx + 1, :],
+                inter_dtype,
+            )
+            weight_f[..., k_start:k_end, :] = _truncate(
+                add_result * antiquant_scale_f[g_idx : g_idx + 1, :], inter_dtype
+            )
         else:
-            weight_f[..., k_start:k_end, :] = \
-                _truncate(
-                    weight_f[..., k_start:k_end, :] * antiquant_scale_f[g_idx:g_idx + 1, :], inter_dtype)
+            weight_f[..., k_start:k_end, :] = _truncate(
+                weight_f[..., k_start:k_end, :]
+                * antiquant_scale_f[g_idx : g_idx + 1, :],
+                inter_dtype,
+            )
 
     if transpose_x:
         x_f = np.transpose(x_f, _gen_axes_for_transpose(len(x_f.shape) - 2, [1, 0]))
@@ -239,9 +356,17 @@ def _compute_pergroup(x, weight, antiquant_scale, antiquant_offset, bias,
     return _finalize(out, bias, x_dtype_str, out_dtype_str)
 
 
-def _compute_mx(x, weight, antiquant_scale, bias,
-                inter_dtype, transpose_x, transpose_weight,
-                x_dtype_str, out_dtype_str):
+def _compute_mx(
+    x,
+    weight,
+    antiquant_scale,
+    bias,
+    inter_dtype,
+    transpose_x,
+    transpose_weight,
+    x_dtype_str,
+    out_dtype_str,
+):
     # MX(mxFP, e8m0 scale) 计算流程:
     # 1. weight(float4_e2m1)转fp32, 经inter_dtype截断(fp16路径经fp16, bf16路径不截断)
     # 2. transpose weight (若transpose_weight)
@@ -258,8 +383,10 @@ def _compute_mx(x, weight, antiquant_scale, bias,
     if inter_dtype == np.float16:
         antiquant_scale_f = antiquant_scale_f.astype(np.float16).astype(np.float32)
     if transpose_weight and antiquant_scale_f.ndim >= 2:
-        antiquant_scale_f = np.transpose(antiquant_scale_f,
-            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]))
+        antiquant_scale_f = np.transpose(
+            antiquant_scale_f,
+            _gen_axes_for_transpose(len(antiquant_scale_f.shape) - 2, [1, 0]),
+        )
 
     antiquant_scale_br = np.repeat(antiquant_scale_f, 32, axis=-2)
     k_dim = weight_f.shape[-2]
@@ -268,9 +395,12 @@ def _compute_mx(x, weight, antiquant_scale, bias,
     weight_dims = len(weight_f.shape)
     weight_pad_len = antiquant_scale_br.shape[-2] - weight_f.shape[-2]
     if weight_pad_len > 0:
-        weight_f = np.pad(weight_f,
-                          [(0, 0)] * (weight_dims - 2) + [(0, weight_pad_len)] + [(0, 0)],
-                          mode='constant', constant_values=0)
+        weight_f = np.pad(
+            weight_f,
+            [(0, 0)] * (weight_dims - 2) + [(0, weight_pad_len)] + [(0, 0)],
+            mode="constant",
+            constant_values=0,
+        )
     weight_f = _truncate(weight_f * antiquant_scale_br, inter_dtype)
 
     if transpose_x:
@@ -282,9 +412,18 @@ def _compute_mx(x, weight, antiquant_scale, bias,
     return _finalize(out, bias, x_dtype_str, out_dtype_str)
 
 
-def _compute_packed_scale(x, weight, antiquant_scale, antiquant_offset, bias,
-                          inter_dtype, transpose_x, transpose_weight,
-                          x_dtype_str, out_dtype_str):
+def _compute_packed_scale(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset,
+    bias,
+    inter_dtype,
+    transpose_x,
+    transpose_weight,
+    x_dtype_str,
+    out_dtype_str,
+):
     # PackedScale(uint64/int64 fixpipe) 计算流程:
     # 1. weight转fp32, 经inter_dtype截断
     # 2. transpose weight (若transpose_weight)
@@ -312,7 +451,7 @@ def _compute_packed_scale(x, weight, antiquant_scale, antiquant_offset, bias,
 
     deq_scale_f = _u64_to_deq_scale(antiquant_scale)
     deq_scale_f = deq_scale_f.astype(np.float16).astype(np.float32)
-    deq_scale_br = deq_scale_f.reshape(1, -1)[:, :out.shape[-1]]
+    deq_scale_br = deq_scale_f.reshape(1, -1)[:, : out.shape[-1]]
     out = out * deq_scale_br
 
     return _finalize(out, bias, x_dtype_str, out_dtype_str)
@@ -322,6 +461,7 @@ def _compute_packed_scale(x, weight, antiquant_scale, antiquant_offset, bias,
 # 共享辅助函数
 # ----------------------------------------------------------------------------
 
+
 def _prepare_weight(weight, inter_dtype, is_f8_weight, transpose_weight):
     weight_f = weight.astype(np.float32)
     if inter_dtype == np.float16:
@@ -329,7 +469,9 @@ def _prepare_weight(weight, inter_dtype, is_f8_weight, transpose_weight):
     elif inter_dtype == np_bfloat16 and is_f8_weight:
         weight_f = weight_f.astype(np_bfloat16).astype(np.float32)
     if transpose_weight:
-        weight_f = np.transpose(weight_f, _gen_axes_for_transpose(len(weight_f.shape) - 2, [1, 0]))
+        weight_f = np.transpose(
+            weight_f, _gen_axes_for_transpose(len(weight_f.shape) - 2, [1, 0])
+        )
     return weight_f
 
 
@@ -341,7 +483,9 @@ def _finalize(out, bias, x_dtype_str, out_dtype_str):
     return _cast_output_dtype(out, out_dtype_str)
 
 
-def _determine_antiquant_mode(antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size):
+def _determine_antiquant_mode(
+    antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size
+):
     # 量化模式命名遵循量化介绍.md:
     #   T = PerTensor, C = PerChannel, G = PerGroup, MX = mxFP微缩放(float8_e8m0)
     #
@@ -353,7 +497,7 @@ def _determine_antiquant_mode(antiquant_scale_dtype, antiquant_scale, weight_dty
     if antiquant_scale_dtype == "float8_e8m0":
         return "MX"
 
-    shape = antiquant_scale.shape if hasattr(antiquant_scale, 'shape') else ()
+    shape = antiquant_scale.shape if hasattr(antiquant_scale, "shape") else ()
     shape_size = int(np.prod(shape)) if shape else 0
 
     if shape_size <= 1:
@@ -404,9 +548,13 @@ def _gen_axes_for_transpose(offset, base):
 
 def _cast_output_dtype(arr, dtype_name):
     dtype_map = {
-        "float16": np.float16, "float32": np.float32, "int32": np.int32,
-        "int8": np.int8, "bfloat16": np_bfloat16,
-        "hifloat8": np_hif8, "float8_e4m3fn": np_fp8_e4m3,
+        "float16": np.float16,
+        "float32": np.float32,
+        "int32": np.int32,
+        "int8": np.int8,
+        "bfloat16": np_bfloat16,
+        "hifloat8": np_hif8,
+        "float8_e4m3fn": np_fp8_e4m3,
         "float8_e5m2": np_fp8_e5m2,
     }
     target = dtype_map.get(dtype_name)
@@ -417,12 +565,20 @@ def _cast_output_dtype(arr, dtype_name):
 
 def _dtype_to_str(dtype):
     dtype_map = {
-        np.float16: "float16", np.float32: "float32", np.float64: "float64",
-        np.int8: "int8", np.int32: "int32", np.uint64: "uint64",
-        np_bfloat16: "bfloat16", np_int4: "int4",
-        np_fp8_e4m3: "float8_e4m3fn", np_fp8_e5m2: "float8_e5m2",
-        np_hif8: "hifloat8", np_mx_scale: "float8_e8m0",
-        np_fp4_e2m1: "float4_e2m1", np_fp4_e1m2: "float4_e1m2",
+        np.float16: "float16",
+        np.float32: "float32",
+        np.float64: "float64",
+        np.int8: "int8",
+        np.int32: "int32",
+        np.uint64: "uint64",
+        np_bfloat16: "bfloat16",
+        np_int4: "int4",
+        np_fp8_e4m3: "float8_e4m3fn",
+        np_fp8_e5m2: "float8_e5m2",
+        np_hif8: "hifloat8",
+        np_mx_scale: "float8_e8m0",
+        np_fp4_e2m1: "float4_e2m1",
+        np_fp4_e1m2: "float4_e1m2",
     }
     return dtype_map.get(dtype, str(dtype))
 
@@ -430,7 +586,12 @@ def _dtype_to_str(dtype):
 def _nz_to_nd(data, dtype_str, ori_shape=None):
     shape = data.shape
     batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 1,
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     m1 = shape[batch_dims + 1]
     m0_actual = shape[batch_dims + 2]

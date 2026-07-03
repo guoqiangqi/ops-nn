@@ -9,11 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-__input__ = {
-    "kernel": {
-        "quant_batch_matmul_v4": "quant_batch_matmul_v4_inputs"
-    }
-}
+__input__ = {"kernel": {"quant_batch_matmul_v4": "quant_batch_matmul_v4_inputs"}}
 
 import numpy as np
 import warnings
@@ -34,7 +30,9 @@ def _check_and_fix_unsigned_dtype_nan(tensor, input_index, input_ranges, testcas
     orig_range = None
     if input_ranges is not None:
         try:
-            orig_range = input_ranges[input_index] if input_index < len(input_ranges) else None
+            orig_range = (
+                input_ranges[input_index] if input_index < len(input_ranges) else None
+            )
         except (TypeError, IndexError):
             pass
     orig_low, orig_high = -10, 10
@@ -52,16 +50,33 @@ def _check_and_fix_unsigned_dtype_nan(tensor, input_index, input_ranges, testcas
     return new_data.astype(tensor.dtype)
 
 
-def quant_batch_matmul_v4_inputs(x1, x2, bias=None, x1_scale=None, x2_scale=None, y_scale=None,
-                                 x1_offset=None, x2_offset=None, y_offset=None, x2_table=None,
-                                 dtype: int = -1, compute_type: int = -1,
-                                 transpose_x1: bool = False, transpose_x2: bool = False,
-                                 group_size: int = -1, **kwargs):
-    testcase_name = kwargs.get('testcase_name', 'unknown')
-    input_ranges = kwargs.get('input_ranges', None)
+def quant_batch_matmul_v4_inputs(
+    x1,
+    x2,
+    bias=None,
+    x1_scale=None,
+    x2_scale=None,
+    y_scale=None,
+    x1_offset=None,
+    x2_offset=None,
+    y_offset=None,
+    x2_table=None,
+    dtype: int = -1,
+    compute_type: int = -1,
+    transpose_x1: bool = False,
+    transpose_x2: bool = False,
+    group_size: int = -1,
+    **kwargs,
+):
+    testcase_name = kwargs.get("testcase_name", "unknown")
+    input_ranges = kwargs.get("input_ranges", None)
 
-    x1_scale = _check_and_fix_unsigned_dtype_nan(x1_scale, 3, input_ranges, testcase_name)
-    x2_scale = _check_and_fix_unsigned_dtype_nan(x2_scale, 4, input_ranges, testcase_name)
+    x1_scale = _check_and_fix_unsigned_dtype_nan(
+        x1_scale, 3, input_ranges, testcase_name
+    )
+    x2_scale = _check_and_fix_unsigned_dtype_nan(
+        x2_scale, 4, input_ranges, testcase_name
+    )
 
     if y_scale is not None and y_scale.dtype.name == "uint64":
         y_scale = _generate_u64_scale(y_scale.shape)
@@ -69,7 +84,18 @@ def quant_batch_matmul_v4_inputs(x1, x2, bias=None, x1_scale=None, x2_scale=None
     if x2_scale is not None and x2_scale.dtype.name == "uint64":
         x2_scale = _generate_u64_scale(x2_scale.shape)
 
-    return x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table
+    return (
+        x1,
+        x2,
+        bias,
+        x1_scale,
+        x2_scale,
+        y_scale,
+        x1_offset,
+        x2_offset,
+        y_offset,
+        x2_table,
+    )
 
 
 def _generate_u64_scale(shape):
