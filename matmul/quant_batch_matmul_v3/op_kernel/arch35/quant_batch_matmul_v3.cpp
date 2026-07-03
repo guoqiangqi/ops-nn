@@ -283,17 +283,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } 
         }
-        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-            if constexpr (TPL_BTRANS == 0) {
-                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_BTRANS == 1) {
-                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE);
-            }
-        }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH) {
             if constexpr (TPL_BTRANS == 0) {
                 QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(
