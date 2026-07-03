@@ -516,8 +516,10 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
     if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
+    int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
     // Split small cases through common MatMul/BMM graph builders.
-    if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
+    if (innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE && IsNpuArch3510Series() &&
+        IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
         int64_t selfDimNum = x->GetViewShape().GetDimNum();
         int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
         const auto& selfShape = x->GetViewShape();
