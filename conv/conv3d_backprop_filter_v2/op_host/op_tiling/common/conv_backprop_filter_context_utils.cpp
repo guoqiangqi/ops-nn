@@ -263,9 +263,8 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     // using GetAttrNum() - 1 to avoid hard-coded index dependency on runtime-injected attrs
     const size_t outputPaddingIndex = attrs->GetAttrNum() - 1;
     const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(outputPaddingIndex);
-    OP_CHECK_IF(outputPadding == nullptr, OP_LOGE(op_name, "get output_padding from context fail."), return false);
-    if (outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
-        OP_LOGD(op_name, "output_padding length = %zu, not 5, use default value 0", outputPadding->GetSize());
+    if (outputPadding == nullptr || outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
+        OP_LOGD(op_name, "output_padding not found or invalid, use default value 0");
         runInfoV2.output_padding.output_padding_d = 0;
         runInfoV2.output_padding.output_padding_h = 0;
         runInfoV2.output_padding.output_padding_w = 0;
@@ -273,6 +272,15 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     }
 
     const int64_t* outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
+    for (size_t i = 0; i < outputPadding->GetSize(); i++) {
+        if (outputPaddingData[i] < 0 || outputPaddingData[i] > 255) {
+            OP_LOGD(op_name, "output_padding[%zu]=%ld out of valid range [0,255], use default value 0", i, outputPaddingData[i]);
+            runInfoV2.output_padding.output_padding_d = 0;
+            runInfoV2.output_padding.output_padding_h = 0;
+            runInfoV2.output_padding.output_padding_w = 0;
+            return true;
+        }
+    }
     std::vector<int64_t> normalized_output_padding(outputPadding->GetSize(), 0);
     const ge::Format inputFormat = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
     OP_CHECK_IF(!GetNCDHWShape(outputPaddingData, normalized_output_padding.data(), inputFormat),
