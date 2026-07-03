@@ -184,6 +184,11 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
+        // Does the original ncFactor=vfLen config actually fit UB? computeInfo_ still holds
+        // the orig factors here, so IsMeetUbSize() evaluates the orig config. On chips whose
+        // runtime UB is smaller than compile-time, ncFactor=vfLen may overflow; in that case
+        // we must NOT revert to it even if the reduced ncFactor gave no Ho benefit.
+        bool origFits = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen / UPSAMPLE_H_DOUBLE;
         computeInfo_.hoFactor = 1;
         computeInfo_.hiFactor = computeInfo_.kernelHMax;
@@ -207,8 +212,10 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
             }
             computeInfo_.hoFactor = best;
         }
-        // Revert if reduced ncFactor did not help process more Ho
-        if (computeInfo_.hoFactor <= origHoFactor) {
+        // Revert only if the reduced ncFactor gave no Ho benefit AND the original ncFactor=vfLen
+        // config actually fits UB. If the original overflowed UB, keep the reduced ncFactor
+        // (correctness), otherwise the final-config FATAL check below would fail.
+        if (computeInfo_.hoFactor <= origHoFactor && origFits) {
             computeInfo_.ncFactor = origNcFactor;
             computeInfo_.hiFactor = origHiFactor;
             computeInfo_.hoFactor = origHoFactor;
