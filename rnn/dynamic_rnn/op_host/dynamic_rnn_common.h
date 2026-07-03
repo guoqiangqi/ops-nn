@@ -47,13 +47,8 @@ namespace optiling {
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
-  try {
-      std::unique_ptr<nlohmann::json> parsed_object_cinfo = std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
-      return parsed_object_cinfo;
-  } catch (const nlohmann::json::parse_error&) {
-      OP_LOGE("dynamic_rnn", "JSON parse error");
-      return nullptr;
-  }
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo = std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+  return parsed_object_cinfo;
 }
 
 template <typename T>

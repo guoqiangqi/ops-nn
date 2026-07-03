@@ -16,7 +16,6 @@
 #include "reverse_v2_tiling_arch35.h"
 #include "op_host/tiling_util.h"
 #include "op_api/op_util.h"
-#include "error_util.h"
 
 namespace optiling {
 static constexpr int64_t THRESHOLD_64 = 64;
@@ -71,13 +70,8 @@ bool GetAxisToReverseRunInfo(const gert::TilingContext* context, const gert::Sha
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
-  try {
-      std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
-      return parsed_object_cinfo;
-  } catch (const nlohmann::json::parse_error&) {
-      OP_LOGE("reverse_v2", "JSON parse error");
-      return nullptr;
-  }
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
+  return parsed_object_cinfo;
 }
 
 bool GetTilingCoreNum(const gert::TilingParseContext* context, uint32_t& core_num) {

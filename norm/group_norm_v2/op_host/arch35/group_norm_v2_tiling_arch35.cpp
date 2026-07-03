@@ -47,14 +47,9 @@ static const float DEFAULT_EPS = 1e-5;
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  try {
-        std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-            std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
-        return parsed_object_cinfo;
-  } catch (const nlohmann::json::parse_error&) {
-        OP_LOGE("group_norm_v2", "JSON parse error");
-        return nullptr;
-  }
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+      std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+  return parsed_object_cinfo;
 }
 
 struct WelfordTilingInitResult {

@@ -16,7 +16,6 @@
 #include "softmax_grad_ext_tiling.h"
 #include <nlohmann/json.hpp>
 #include "atvoss/broadcast/broadcast_tiling.h"
-#include "error_util.h"
 
 using namespace AscendC;
 using namespace Ops::NN::OpTiling;
@@ -27,14 +26,9 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
 {
     auto json_str = context->GetCompiledJson();
     OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-    try {
-        std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-            std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
-        return parsed_object_cinfo;
-    } catch (const nlohmann::json::parse_error&) {
-        OP_LOGE("softmax_grad_ext", "JSON parse error");
-        return nullptr;
-    }
+    std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+        std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+    return parsed_object_cinfo;
 }
 
 std::string SoftmaxGradExtTilingBase::VectorToString(const std::vector<int64_t>& s)

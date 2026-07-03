@@ -176,14 +176,9 @@ using namespace avgPool3DTilingCompileInfo;
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  try {
-        std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-            std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
-        return parsed_object_cinfo;
-  } catch (const nlohmann::json::parse_error&) {
-        OP_LOGE("avg_pool3_d", "JSON parse error");
-        return nullptr;
-  }
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+      std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
+  return parsed_object_cinfo;
 }
 
 ge::graphStatus Tiling4AvgPool3DNNRegBase(gert::TilingContext* context)
