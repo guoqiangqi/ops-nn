@@ -270,6 +270,25 @@ if (self->ctx.needComputeFlag_ && (!isKernel1x1 || self->ctx.rearrangeHIndex_ ==
 | 偶数位置恢复为 `52` | 第二个 W block 的 Fixpipe 写入是破坏第一路结果的必要条件，继续根据打印范围检查硬件实际 stride/写长 |
 | 偶数位置仍为 `1` | 第二个 W block 的 Fixpipe 写入不是必要条件，应直接观察第一路 Fixpipe 输出值 |
 
+首次地址日志为：
+
+```text
+h=0 w=0 wsBegin=0     wsEnd=49136
+h=0 w=1 wsBegin=50160 wsEnd=99296
+h=1 w=0 wsBegin=0     wsEnd=49136
+h=1 w=1 wsBegin=50160 wsEnd=99296
+```
+
+由 `50160 / 1520 = 33` 可知运行时 `baseUseN_ = 33`，不是 tiling 上限 `baseN = 48`。同一个 H 子 kernel 内两路逻辑区间相隔 `1024` 个元素，参数层面没有直接重叠。`h=0/1` 复用相同 workspace 属于分阶段复用，需结合 CrossCore 时序另行判断。
+
+为直接观察第二路写入前的第一路结果，在跳过 `w=1` Fixpipe 前增加 `PIPE_FIX` barrier，并对 FP32 打印：
+
+```text
+[KS_FIX_VAL] din, n, m, h, lane0Offset, lane0Value
+```
+
+其中 `h=0, m=1, lane0Offset=0` 的 `lane0Value` 是本轮最关键观察值：若为 `52`，说明第一路 Fixpipe 本身正确；若已经为 `1`，第二路尚未写入就已经出错。
+
 ## 9. 验证纪律
 
 每个诊断版本只改变一个流水边界，并使用单一目的的本地提交。运行前清理生成的 kernel、build 和缓存，确保“结果不变”可以作为有效证据。每次至少记录目标偶数位置、相邻奇数位置，以及第一个 M 基本块是否发生变化。

@@ -348,12 +348,23 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     if (unlikely(isKernel1x1Bias && GetAicBlockIdx() == 0 && self->ctx.curMIdx_ == 1)) {
         uint64_t wsEndOffset = wsDstOffset +
             static_cast<uint64_t>(self->ctx.baseUseN_ - 1) * storeHwSize + hwSize;
-        AscendC::printf("[KS_FIX] m=%u h=%u w=%u baseM=%u hw=%u store=%u wsBegin=%u wsEnd=%u\n",
-            self->ctx.curMIdx_, self->ctx.rearrangeHIndex_, self->ctx.rearrangeWIndex_, self->ctx.baseUseM_,
+        AscendC::printf("[KS_FIX] din=%u n=%u m=%u h=%u w=%u baseM=%u hw=%u store=%u wsBegin=%u wsEnd=%u\n",
+            self->ctx.curDinIdx_, self->ctx.curNIdx_, self->ctx.curMIdx_, self->ctx.rearrangeHIndex_,
+            self->ctx.rearrangeWIndex_, self->ctx.baseUseM_,
             static_cast<uint32_t>(hwSize), static_cast<uint32_t>(storeHwSize),
             static_cast<uint32_t>(wsDstOffset), static_cast<uint32_t>(wsEndOffset));
     }
     if (unlikely(isKernel1x1Bias && self->ctx.rearrangeWIndex_ != 0)) {
+        if constexpr (std::is_same<typename Intf::DstT, float>::value) {
+            if (GetAicBlockIdx() == 0 && self->ctx.curMIdx_ == 1) {
+                PipeBarrier<PIPE_FIX>();
+                uint64_t firstLaneOffset = wsDstOffset - storeHwSize * self->ctx.baseUseN_;
+                float firstLaneValue = self->ctx.l0cOutWorkspace_.GetValue(firstLaneOffset);
+                AscendC::printf("[KS_FIX_VAL] din=%u n=%u m=%u h=%u lane0Offset=%u lane0Value=%f\n",
+                    self->ctx.curDinIdx_, self->ctx.curNIdx_, self->ctx.curMIdx_, self->ctx.rearrangeHIndex_,
+                    static_cast<uint32_t>(firstLaneOffset), firstLaneValue);
+            }
+        }
         return;
     }
 
