@@ -713,5 +713,4 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       Finalize(deviceId, stream);
       return 0;
   }
-  ```
-  
+
