@@ -24,6 +24,7 @@ namespace RepeatInterleave {
 using namespace AscendC;
 
 constexpr uint64_t MIN_CP_SIZE_THRESHOLD = 128;
+constexpr uint64_t GATHER_CP_THRESHOLD = 32; // cp * sizeof(T) < 32 bytes → use Gather path
 
 template <typename T>
 __simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(
@@ -76,6 +77,87 @@ __simd_vf__ inline void CopyXToOutScalarVf(
     }
 }
 
+// ===== Gather-based repeat copy (for cp * sizeof(T) < 32 bytes) =====
+// Uses DataCopyGather to batch-copy multiple source elements with repeat,
+// instead of per-element DataCopyUnAlign. Index pattern: each source offset
+// repeated repeatsScalarValue times, e.g. repeats=4 → [0,0,0,0, s,s,s,s, ...].
+// Index constructed entirely in registers (no UB buffer needed).
+template <typename T>
+__aicore__ inline void CopyCpToRepeatOutGatherAicore(
+    __ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
+    uint32_t cpSize, uint16_t cpNum, uint16_t repeatsScalarValue)
+{
+    uint32_t dtypeSize = sizeof(T);
+    uint32_t vRegBytes = static_cast<uint32_t>(Ops::Base::GetVRegSize());
+    uint32_t elementsPerReg = vRegBytes / dtypeSize;
+    uint32_t totalOutElems = cpNum * repeatsScalarValue;
+    uint16_t fullIters = static_cast<uint16_t>(totalOutElems / elementsPerReg);
+    uint32_t tailElems = totalOutElems - fullIters * elementsPerReg;
+    int32_t cpByteStep = static_cast<int32_t>(cpSize * dtypeSize);
+    float repeatFloat = static_cast<float>(repeatsScalarValue);
+    float sregStart = 0.0f;
+
+    constexpr static AscendC::MicroAPI::CastTrait castFloor = {
+        AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_FLOOR};
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::MaskReg maskFull =
+            AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg maskTail = AscendC::MicroAPI::UpdateMask<T>(tailElems);
+        AscendC::MicroAPI::UnalignReg uOut;
+        AscendC::MicroAPI::RegTensor<T> vDstReg;
+
+        AscendC::MicroAPI::RegTensor<float> arangeReg;
+        AscendC::MicroAPI::RegTensor<float> divReg;
+        AscendC::MicroAPI::RegTensor<int32_t> groupIdxI;
+        AscendC::MicroAPI::RegTensor<int32_t> byteOffsetReg;
+        AscendC::MicroAPI::RegTensor<uint32_t> gatherIdx;
+        AscendC::MicroAPI::RegTensor<int32_t> offsetAdjReg;
+
+        AscendC::MicroAPI::Arange(arangeReg, sregStart);
+        AscendC::MicroAPI::Duplicate(divReg, repeatFloat, maskFull);
+        AscendC::MicroAPI::Div(arangeReg, arangeReg, divReg, maskFull);
+        AscendC::MicroAPI::Cast<int32_t, float, castFloor>(groupIdxI, arangeReg, maskFull);
+        AscendC::MicroAPI::Muls(byteOffsetReg, groupIdxI, cpByteStep, maskFull);
+
+        int32_t offsetStep = static_cast<int32_t>(elementsPerReg * cpByteStep / repeatsScalarValue);
+
+        if constexpr (sizeof(T) <= 2) {
+            AscendC::MicroAPI::RegTensor<uint16_t> gatherIdx;
+            AscendC::MicroAPI::Pack<uint16_t, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(gatherIdx, byteOffsetReg);
+            for (uint16_t iter = 0; iter < fullIters; iter++) {
+                AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr, gatherIdx, maskFull);
+                AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    xOutLocalPtr, vDstReg, uOut, elementsPerReg);
+                AscendC::MicroAPI::Adds(byteOffsetReg, byteOffsetReg, offsetStep, maskFull);
+                AscendC::MicroAPI::Pack<uint16_t, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(gatherIdx, byteOffsetReg);
+            }
+            if (tailElems > 0) {
+                AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr, gatherIdx, maskTail);
+                AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    xOutLocalPtr, vDstReg, uOut, tailElems);
+            }
+        } else {
+            for (uint16_t iter = 0; iter < fullIters; iter++) {
+                AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr,
+                    (AscendC::MicroAPI::RegTensor<uint32_t>&)byteOffsetReg, maskFull);
+                AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    xOutLocalPtr, vDstReg, uOut, elementsPerReg);
+                AscendC::MicroAPI::Adds(byteOffsetReg, byteOffsetReg, offsetStep, maskFull);
+            }
+            if (tailElems > 0) {
+                AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr,
+                    (AscendC::MicroAPI::RegTensor<uint32_t>&)byteOffsetReg, maskTail);
+                AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    xOutLocalPtr, vDstReg, uOut, tailElems);
+            }
+        }
+        AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
+    }
+}
+
 template <typename T, typename U>
 class RepeatInterleaveScalarImpl {
 public:
@@ -89,9 +171,11 @@ public:
     __aicore__ inline void CopyOneCpToRepeatOutLarge(
         const LocalTensor<T> xInLocal, int64_t cpIdx, uint16_t repeatTimes);
     __aicore__ inline void CopyXToMatchOut(int64_t startCpIdx, int64_t cpNum);
+    __aicore__ inline void CopyXToMatchOutGather(int64_t startCpIdx, int64_t cpNum);
     __aicore__ inline void CopyOutY(int64_t repeatDimIdx, int64_t loopIdx, int64_t dataCount);
     __aicore__ inline void CopyMatchOutToY(int64_t cpOfset, int64_t cpNum);
     __aicore__ inline void ProcessCpMatchToUb(int64_t startCpIdx, int64_t handleCpCount);
+    __aicore__ inline void ProcessCpMatchToUbGather(int64_t startCpIdx, int64_t handleCpCount);
     __aicore__ inline void ProcessWholeCp();
     __aicore__ inline void ProcessSplitCp();
     __aicore__ inline void Process();
@@ -313,6 +397,49 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOutY(
 }
 
 template <typename T, typename U>
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyXToMatchOutGather(int64_t startCpIdx, int64_t cpNum)
+{
+    LocalTensor<T> xInLocal = xInQueue_.DeQue<T>();
+    LocalTensor<T> xOutLocal = xOutQueue_.AllocTensor<T>();
+    xOutQueue_.EnQue(xOutLocal);
+
+    __ubuf__ T* xInLocalPtr = (__ubuf__ T*)xInLocal.GetPhyAddr();
+    __ubuf__ T* xOutLocalPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+
+    uint32_t cpSize = static_cast<uint32_t>(tilingData_.mergedDims[2]);
+    CopyCpToRepeatOutGatherAicore<T>(xInLocalPtr, xOutLocalPtr, cpSize,
+                                 static_cast<uint16_t>(cpNum),
+                                 static_cast<uint16_t>(repeatsScalarValue_));
+
+    xInQueue_.FreeTensor(xInLocal);
+}
+
+template <typename T, typename U>
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessCpMatchToUbGather(
+    int64_t startCpIdx, int64_t handleCpCount)
+{
+    int64_t loopSize = (handleCpCount + cpCountInUbFactor_ - 1) / cpCountInUbFactor_;
+    int64_t mainCpNum = cpCountInUbFactor_;
+    int64_t tailCpNum = handleCpCount - cpCountInUbFactor_ * (loopSize - 1);
+
+    int64_t mainCpCnt = mainCpNum * tilingData_.mergedDims[2];
+    int64_t tailCpCnt = tailCpNum * tilingData_.mergedDims[2];
+
+    int64_t handleStartCpIdx = startCpIdx;
+    int64_t stepOfset = mainCpCnt * repeatsScalarValue_;
+    for (int64_t loopIdx = 0; loopIdx < (loopSize - 1); loopIdx++) {
+        CopyInX(handleStartCpIdx, 0, mainCpCnt);
+        CopyXToMatchOutGather(handleStartCpIdx, mainCpNum);
+        CopyMatchOutToY(0, mainCpNum * repeatsScalarValue_);
+        handleStartCpIdx += mainCpNum;
+        outStartOffset_ += stepOfset;
+    }
+    CopyInX(handleStartCpIdx, 0, tailCpCnt);
+    CopyXToMatchOutGather(handleStartCpIdx, tailCpNum);
+    CopyMatchOutToY(0, tailCpNum * repeatsScalarValue_);
+}
+
+template <typename T, typename U>
 __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessCpMatchToUb(int64_t startCpIdx, int64_t handleCpCount)
 {
     int64_t loopSize = (handleCpCount + cpCountInUbFactor_ - 1) / cpCountInUbFactor_;
@@ -343,8 +470,13 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessWholeCp()
     }
     curCoreCpCount *= tilingData_.mergedDims[1];
     int64_t startCpIdx = GetBlockIdx() * tilingData_.eachCoreBatchCount * tilingData_.mergedDims[1];
+    if constexpr (sizeof(T) > 1) {
+        if (tilingData_.mergedDims[2] * sizeof(T) < GATHER_CP_THRESHOLD) {
+            ProcessCpMatchToUbGather(startCpIdx, curCoreCpCount);
+            return;
+        }
+    }
     if (tilingData_.mergedDims[2] * sizeof(T) < MIN_CP_SIZE_THRESHOLD) {
-        /* 从每个核要复制的起始轴开始依次处理,不需要对cp轴分loop */
         ProcessCpMatchToUb(startCpIdx, curCoreCpCount);
         return;
     }
