@@ -237,20 +237,20 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
 __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type>::
     CalcKL0()
-{
-    // kL0 is the largest factor of kL1OverK0 other than itself.
-    uint32_t kL1OverK0 = cinL1_ * this->tiling_->kernelHxkernelW / this->GK0;
-    uint32_t kL0 = this->GK0;
-    for (uint32_t i = 1; i <= kL1OverK0 / 2; ++i) {
-        if (kL1OverK0 % i == 0) {
-            uint32_t candidate = i * this->GK0;
-            if (candidate <= this->tiling_->kL0 && candidate > kL0) {
-                kL0 = candidate;
+    {
+        // kL0 is the largest factor of kL1OverK0 other than itself.
+        uint32_t kL1OverK0 = cinL1_ * this->tiling_->kernelHxkernelW / this->GK0;
+        uint32_t maxFactor = kL1OverK0 / 2;
+        uint32_t maxAllowedFactor = this->tiling_->kL0 / this->GK0;
+        uint32_t upperBound = (maxFactor < maxAllowedFactor) ? maxFactor : maxAllowedFactor;
+
+        for (uint32_t i = upperBound; i > 0; --i) {
+            if (kL1OverK0 % i == 0) {
+                return i * this->GK0;
             }
         }
+        return this->GK0;
     }
-    return kL0;
-}
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type>::
