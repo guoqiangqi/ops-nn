@@ -34,7 +34,8 @@ constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
-constexpr uint64_t MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
+constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
+constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
 
 uint64_t GetDataSizeByDtype(uint64_t shape, ge::DataType dtype)
 {
@@ -114,9 +115,12 @@ bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
     uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
+    bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    uint64_t innerAxisAlignSize =
+        isMxfp4Input ? MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE : MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
     bool isInnerAxisAligned =
-        GetDataSizeByDtype(aInnerAxis, inputParams.aDtype) % MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE == 0UL &&
-        GetDataSizeByDtype(bInnerAxis, inputParams.bDtype) % MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE == 0UL;
+        GetDataSizeByDtype(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
+        GetDataSizeByDtype(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
            isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsCubeBound(inputParams);
 }
