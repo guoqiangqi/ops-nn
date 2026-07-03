@@ -47,6 +47,8 @@ constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
+constexpr uint64_t BENEFIT_TA0TB1_MIN_MN_THRESHOLD = 32UL;
+constexpr uint64_t BENEFIT_TA0TB1_MIN_K_THRESHOLD = 8192UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 300UL;
 constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
@@ -402,6 +404,13 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     uint64_t baseNAlign = GetBenefitBaseNAlign(inputParams);
     if (coreNum == 0UL || baseMAlign == 0UL || baseNAlign == 0UL) {
         eval.reason = "invalid_basic_param";
+        return eval;
+    }
+    if (!inputParams.transA && inputParams.transB &&
+        (inputParams.mSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
+         inputParams.nSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
+         inputParams.kSize <= BENEFIT_TA0TB1_MIN_K_THRESHOLD)) {
+        eval.reason = "ta0tb1_small_shape";
         return eval;
     }
 
