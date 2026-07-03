@@ -46,17 +46,6 @@ uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint6
     return ops::CeilAlign(splitBase, alignSize);
 }
 
-uint32_t AdjustScaleFactorForL0CPingpong(uint32_t scaleFactor, uint32_t step, uint32_t baseK)
-{
-    uint64_t scaleKUnit = static_cast<uint64_t>(step) * baseK;
-    if (scaleKUnit == 0UL) {
-        return scaleFactor;
-    }
-    uint64_t adjustedScaleFactor = std::max<uint64_t>(
-        qmmv3_tiling_const::SCALER_FACTOR_MIN, MX_L0C_PINGPONG_SCALE_KL1_TARGET / scaleKUnit);
-    return static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
-}
-
 } // namespace
 
 namespace optiling {
@@ -93,7 +82,22 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
     return IsTensorapiCapable() && inputParams_.batchC == 1UL;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
+void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(
+    uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const
+{
+    uint64_t scaleKUnit = static_cast<uint64_t>(step) * baseK;
+    if (scaleKUnit == 0UL) {
+        return;
+    }
+    uint64_t adjustedScaleFactor = std::max<uint64_t>(
+        qmmv3_tiling_const::SCALER_FACTOR_MIN, MX_L0C_PINGPONG_SCALE_KL1_TARGET / scaleKUnit);
+    scaleFactor = static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
+{
+    return IsMxBasicApiCapable(inputParams_);
+}
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
@@ -178,10 +182,8 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
     if (IsMxL0CPingpongCapable(inputParams_) && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
         scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
-        basicTiling_.scaleFactorA = AdjustScaleFactorForL0CPingpong(
-            basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.baseK);
-        basicTiling_.scaleFactorB = AdjustScaleFactorForL0CPingpong(
-            basicTiling_.scaleFactorB, basicTiling_.stepKb, basicTiling_.baseK);
+        AdjustScaleFactorForL0CPingpong(basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.baseK);
+        AdjustScaleFactorForL0CPingpong(basicTiling_.scaleFactorB, basicTiling_.stepKb, basicTiling_.baseK);
         scaleKL1 = std::min(
             static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.stepKa * basicTiling_.baseK,
             static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.stepKb * basicTiling_.baseK);
