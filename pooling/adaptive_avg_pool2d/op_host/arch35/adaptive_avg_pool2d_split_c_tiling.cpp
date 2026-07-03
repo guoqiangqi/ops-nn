@@ -21,6 +21,10 @@ constexpr uint64_t SPLIT_C_DOUBLE = 2;
 constexpr uint64_t SPLIT_C_TRANS_ADDR_LEN = 16;
 constexpr uint64_t SPLIT_C_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
+// When wIn is extremely large, SplitC's wi-chunk splitting yields many tiny chunks with
+// heavy per-chunk overhead and loses to the generic BigKernel/SIMT path (benchmark max
+// wIn=7526). Yield such cases to the fallback templates. Threshold gives margin over 7526.
+constexpr uint64_t SPLIT_C_MAX_WIN = 10000;
 
 namespace optiling {
 
@@ -53,9 +57,12 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_C_DOUBLE);
+    // Yield extreme-large-wIn cases to the generic path (BigKernel/SIMT), where SplitC's
+    // wi-chunk overhead dominates. benchmark max wIn=7526, so this never affects targets.
+    bool isWinBounded = (input_.wIn <= SPLIT_C_MAX_WIN);
     // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
     // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && IsMeetUbSize();
+    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isWinBounded && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
