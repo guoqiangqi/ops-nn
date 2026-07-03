@@ -17,6 +17,8 @@
 
 #include "kernel_operator.h"
 
+#define bfloat16_t int16_t
+
 using namespace AscendC;
 namespace ApplyTopKTopPWithSortedOp {
 constexpr uint32_t BUFFER_NUM = 1;
