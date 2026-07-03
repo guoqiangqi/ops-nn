@@ -193,19 +193,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLar
 }
 
 // 这里进行二分累加，实际是按y线程数量按照 inner逐列累加，按 0与(numY/2)处依次累加
-__simt_callee__ __aicore__ inline float BinaryAdd(float value, uint32_t threadNumY, bool valid, uint32_t smallThreadIdxY,
+__simt_callee__ __aicore__ inline float BinaryAdd(float value, uint32_t threadNumY, bool valid, uint32_t smallThreadIdxZ, uint32_t smallThreadIdxY,
                                   uint32_t smallThreadIdxX, uint32_t threadNumX, __local_mem__ float* tmpLocal)
 {
     // Binary add in the thread_y
     for (uint32_t k = threadNumY / 2; k > 0; k /= 2) {
         if (valid && smallThreadIdxY < 2 * k) {
-            tmpLocal[smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
+            tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
         }
         asc_syncthreads();
 
         if (valid && smallThreadIdxY < k) {
-            value += tmpLocal[(smallThreadIdxY + k) * threadNumX + smallThreadIdxX];
-            tmpLocal[(smallThreadIdxY + k) * threadNumX + smallThreadIdxX] = 0;
+            value += tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + (smallThreadIdxY + k) * threadNumX + smallThreadIdxX];
+            tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + (smallThreadIdxY + k) * threadNumX + smallThreadIdxX] = 0.0f;
+            if (k == 1) {
+                tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
+            }
         }
         asc_syncthreads();
     }
@@ -216,14 +219,15 @@ template <typename X_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUT
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSmallInnerComputer(uint32_t indicesBase, uint32_t curCoreIndices, uint32_t threadNumY, INNER_T innerSize,
                                                                                                 SEGMENTIDS_T segmentNum, uint32_t threadNumX, __local_mem__ float* tmpLocal, __gm__ X_T* x, 
                                                                                                 __gm__ volatile X_T* y, __gm__ OUTTER_T* indices_offset, __gm__ SEGMENTIDS_T* segmentIds,
-                                                                                                __gm__ LOCATION_T* location, __gm__ float* weight, uint32_t outputDim0)
+                                                                                                __gm__ LOCATION_T* location, __gm__ float* weight, uint32_t outputDim0, uint32_t blockIdx_)
 {
-    if (threadIdx.x + threadIdx.y == 0) {
+    if (threadIdx.x + threadIdx.y + threadIdx.z == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
     asc_syncthreads();
     uint32_t smallThreadIdxY = threadIdx.y;
     uint32_t smallThreadIdxX = threadIdx.x;
+    uint32_t smallThreadIdxZ = threadIdx.z;
     bool xValid = (smallThreadIdxX < innerSize);
     for (uint32_t index = 0; index < curCoreIndices; index += 1) {
         uint32_t globalIndex = indicesBase + index;
@@ -232,29 +236,49 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
         }
         OUTTER_T begin = static_cast<OUTTER_T>(indices_offset[globalIndex]);
         OUTTER_T end = static_cast<OUTTER_T>(indices_offset[globalIndex + 1]);
+        // if (index > 0) {
+        //     continue;
+        // }
         float res = 0;
-        for (OUTTER_T yOffset = begin; yOffset < end; yOffset += threadNumY) {
-            OUTTER_T locaOffset = yOffset + smallThreadIdxY;
-            bool yValid = (locaOffset < end);
-            SEGMENTIDS_T seg = yValid ? segmentIds[location[locaOffset]] : 0;
+        // todo：应该是这里进行下一轮的时候开始使用多倍线程
+        for (OUTTER_T yOffset = smallThreadIdxZ * threadNumY + smallThreadIdxY + begin; yOffset < end; yOffset += (blockDim.z * threadNumY)) {
+            // OUTTER_T locaOffset = yOffset + smallThreadIdxY;
+            // bool yValid = (locaOffset < end);
+            SEGMENTIDS_T seg = segmentIds[location[yOffset]];
             bool segValid = (seg >= 0) && (seg < segmentNum);
             int64_t inputIdx = seg * static_cast<int64_t>(innerSize) + static_cast<int64_t>(smallThreadIdxX);
-            bool valid = xValid && yValid && segValid;
+            bool valid = xValid && segValid;
             float value = valid ? static_cast<float>(x[inputIdx]) * weight[seg] : float(0);
 
-            value = BinaryAdd(value, threadNumY, valid, smallThreadIdxY, smallThreadIdxX, threadNumX, tmpLocal);
+            value = BinaryAdd(value, threadNumY, valid, smallThreadIdxZ, smallThreadIdxY, smallThreadIdxX, threadNumX, tmpLocal);
 
+            // todo：这里考虑二分类加必须多个加完，然后顺序累加到res上。
             // thready_0 is the reduce sum
-            if (smallThreadIdxY == 0 && xValid) {
-                res += value;
+            // todo：这里如果只用y线程为0进行累加，就会乱序吧。
+            // todo：可以先试试。不行就用tempLocal中的值进行累加。第一轮所有的templocal值累加到z=0上。完后templocal要清0。
+            if (smallThreadIdxZ == 0 && smallThreadIdxY == 0 && xValid) {
+                for (int z = 0; z < blockDim.z; z++) {
+                    res += tmpLocal[z * threadNumY * threadNumX + smallThreadIdxX];
+                    tmpLocal[z * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = 0.0f;
+                }
+                // AscendC::Simt::printf("=============xd=====, blockIdx_:%u, threadz:%u, thready:%u, threadx:%u, res:%f\n", blockIdx_, smallThreadIdxZ, smallThreadIdxY, smallThreadIdxX, res);
             }
+            asc_syncthreads();
+            // if (smallThreadIdxY == 0 && xValid) {
+            //     res += value;
+            // }
         }
-        if (smallThreadIdxY == 0 && xValid) {
+        // todo：插同步是为了确认问题，这里不需要同步，后续问题确认后删除
+        asc_syncthreads();
+        if (smallThreadIdxZ == 0 && smallThreadIdxY == 0 && xValid) {
             bool empty = (begin >= end);
             res = empty ? 0 : res;
             int64_t outputIdx = static_cast<int64_t>(globalIndex) * static_cast<int64_t>(innerSize) + static_cast<int64_t>(smallThreadIdxX);
+            
             y[outputIdx] = static_cast<X_T>(res);
         }
+        // todo：插同步是为了确认问题，这里不需要同步，后续问题确认后删除
+        asc_syncthreads();
     }
 }
 
