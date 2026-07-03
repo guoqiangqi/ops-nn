@@ -19,8 +19,6 @@
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 
-using namespace Blaze::Gemm;
-
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxStreamKBasicApiKernel(
@@ -35,13 +33,15 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelQbmmMultiBlockStreamK>;
-    using EpilogueDispatchPolicy = MatmulMultiBlockWithStreamK<>;
-    using BlockEpilogue = Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType, EpilogueDispatchPolicy>;
-    using BlockScheduler = Block::BlockSchedulerMatmulStreamK<ProblemShape>;
-    using BlockMmad =
-        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
-    using MatmulKernel = Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelQbmmMultiBlockStreamK>;
+    using EpilogueDispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithStreamK<>;
+    using BlockEpilogue =
+        Blaze::Gemm::Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType, EpilogueDispatchPolicy>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<
+        DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
     const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData* quantBmmTilingData_;

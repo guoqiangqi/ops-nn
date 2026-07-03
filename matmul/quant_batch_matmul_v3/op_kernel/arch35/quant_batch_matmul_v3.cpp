@@ -188,11 +188,12 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                           \
     } while (0)
 
-#define QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                     \
+#define QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                    \
     do {                                                                                                     \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);    \
-        QbmmMxStreamKBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(    \
-            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                      \
+        GET_TILING_DATA_WITH_STRUCT(                                                                        \
+            DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);                    \
+        QbmmMxStreamKBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(   \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                     \
     } while (0)
 #elif defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \

@@ -15,7 +15,6 @@
 #include "qbmm_streamk_tiling.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <vector>
 
 #include "base_block_calculator.h"
@@ -30,8 +29,6 @@ using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 namespace {
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
-constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
-constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t RPC_WORKSIZE = 16UL;
 constexpr uint32_t DATA_SIZE_L0C = 4U;
@@ -177,19 +174,17 @@ struct AswtShadowInfo {
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    uint64_t dtypeABytes = GetDtypeBytes(inputParams.aDtype);
-    uint64_t dtypeBBytes = GetDtypeBytes(inputParams.bDtype);
     uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
     uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
-    if (dtypeABytes == 0UL || dtypeBBytes == 0UL || scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+    if (scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
         return 0UL;
     }
 
-    uint64_t scaleK = SafeCeilDiv(inputParams.kSize, MX_GROUP_SIZE) * DB_SIZE;
-    uint64_t aDataBytes = nCnt * inputParams.mSize * inputParams.kSize * dtypeABytes;
-    uint64_t bDataBytes = mCnt * inputParams.nSize * inputParams.kSize * dtypeBBytes;
-    uint64_t aScaleBytes = nCnt * inputParams.mSize * scaleK * pertokenScaleBytes;
-    uint64_t bScaleBytes = mCnt * inputParams.nSize * scaleK * scaleBytes;
+    uint64_t scaleK = SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE) * DB_SIZE;
+    uint64_t aDataBytes = nCnt * GetSizeWithDataTypeLocal(inputParams.mSize * inputParams.kSize, inputParams.aDtype);
+    uint64_t bDataBytes = mCnt * GetSizeWithDataTypeLocal(inputParams.nSize * inputParams.kSize, inputParams.bDtype);
+    uint64_t aScaleBytes = nCnt * GetSizeWithDataTypeLocal(inputParams.mSize * scaleK, inputParams.perTokenScaleDtype);
+    uint64_t bScaleBytes = mCnt * GetSizeWithDataTypeLocal(inputParams.nSize * scaleK, inputParams.scaleDtype);
     return aDataBytes + bDataBytes + aScaleBytes + bScaleBytes;
 }
 
@@ -356,7 +351,7 @@ BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
     BenefitExtraCost cost;
     uint64_t streamKTailMnCnt = GetStreamKTailMnCnt(candidate.mnCnt, coreNum);
     uint64_t workspaceTileBytes = candidate.baseM * candidate.baseN * DATA_SIZE_L0C;
-    uint64_t outputTileBytes = candidate.baseM * candidate.baseN * GetDtypeBytes(inputParams.cDtype);
+    uint64_t outputTileBytes = GetSizeWithDataTypeLocal(candidate.baseM * candidate.baseN, inputParams.cDtype);
     cost.workspaceReadBytes = streamKTailMnCnt * candidate.splitK * workspaceTileBytes;
     cost.outputWriteBytes = streamKTailMnCnt * outputTileBytes;
     cost.totalBytes = cost.workspaceReadBytes + cost.outputWriteBytes;
@@ -382,7 +377,7 @@ struct BenefitGateEval {
     uint64_t extraBytes = 0UL;
     uint64_t workspaceExtraBytes = 0UL;
     uint64_t reduceExtraBytes = 0UL;
-    uint64_t syncExtraBytes = 0UL;
+    uint64_t fixedOverheadNs = 0UL;
     uint64_t transposeExtraBytes = 0UL;
     uint64_t requiredSavedBytes = 0UL;
     uint64_t savedMte2Permille = 0UL;
@@ -478,7 +473,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.extraBytes = extraCost.totalBytes;
         eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
         eval.reduceExtraBytes = extraCost.outputWriteBytes;
-        eval.syncExtraBytes = extraCost.fixedOverheadNs;
+        eval.fixedOverheadNs = extraCost.fixedOverheadNs;
         eval.transposeExtraBytes = 0UL;
         eval.extraCostTimeNs = extraCost.totalTimeNs;
         eval.skUtilPermille = std::min(actualSk.mnCnt * actualSk.splitK, coreNum) * 1000UL / coreNum;
@@ -610,32 +605,6 @@ bool QBMMV3StreamKTiling::IsMxInput() const
     return isMxfp8 || isMxfp4;
 }
 
-bool QBMMV3StreamKTiling::CheckStreamKSKTiling() const
-{
-    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
-    if (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2) {
-        dtypeSize = 1UL;
-    }
-    OP_TILING_CHECK(dtypeSize == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK dtype size."),
-                    return false);
-    uint64_t kThreshold = std::max(STREAM_K_MIN_K_THRESHOLD, aicoreParams_.aicNum * BASIC_BLOCK_K_256_BYTE) / dtypeSize;
-    if (ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_256) < kThreshold) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK SK reject: kSize=%lu threshold=%lu.", inputParams_.kSize, kThreshold);
-        return false;
-    }
-    uint64_t mCnt = ops::CeilDiv(inputParams_.mSize, BASIC_BLOCK_SIZE_256);
-    uint64_t nCnt = ops::CeilDiv(inputParams_.nSize, BASIC_BLOCK_SIZE_256);
-    uint64_t totalMNCnt = inputParams_.batchC * mCnt * nCnt;
-    if (totalMNCnt > aicoreParams_.aicNum / DB_SIZE) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK SK reject: totalMNCnt=%lu coreHalf=%lu.", totalMNCnt,
-                aicoreParams_.aicNum / DB_SIZE);
-        return false;
-    }
-    OP_LOGI(inputParams_.opName, "QBMM StreamK SK capable: mCnt=%lu nCnt=%lu batch=%lu totalMNCnt=%lu k=%lu.",
-            mCnt, nCnt, inputParams_.batchC, totalMNCnt, inputParams_.kSize);
-    return true;
-}
-
 bool QBMMV3StreamKTiling::IsCapable()
 {
     if (!IsMxInput()) {
@@ -644,6 +613,10 @@ bool QBMMV3StreamKTiling::IsCapable()
     }
     if (!IsTensorapiCapable()) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
+        return false;
+    }
+    if (inputParams_.batchC != 1UL) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
         return false;
     }
     if (context_ != nullptr && context_->GetDeterministic() == 1) {
@@ -662,13 +635,13 @@ bool QBMMV3StreamKTiling::IsCapable()
     }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     const char* gateStatus = benefitGate.admit ? "ADMIT" : "REJECT";
-    OP_LOGW(inputParams_.opName,
+    OP_LOGI(inputParams_.opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-            "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
+            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
             "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
             "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
             gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
@@ -678,31 +651,10 @@ bool QBMMV3StreamKTiling::IsCapable()
             benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
             benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-            benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
+            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
             benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
             benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
             benefitGate.requiredSavedTimeNs);
-    std::fprintf(stderr,
-                 "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
-                 "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-                 "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
-                 "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-                 "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-                 "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
-                 "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
-                 "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu\n",
-                 gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
-                 inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
-                 benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
-                 benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad), benefitGate.skBaseM,
-                 benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
-                 benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
-                 benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-                 benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
-                 benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-                 benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
-                 benefitGate.requiredSavedTimeNs);
-    std::fflush(stderr);
     OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate result: %s reason=%s.",
             benefitGate.admit ? "admit" : "reject", benefitGate.reason);
     return benefitGate.admit;
@@ -855,7 +807,7 @@ ge::graphStatus QBMMV3StreamKTiling::DoLibApiTiling()
 
 uint64_t QBMMV3StreamKTiling::GetBiasMode() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetBiasMode(inputParams_);
+    return TPL_EXCLUDE_FROM_TEMPLATE;
 }
 
 uint64_t QBMMV3StreamKTiling::GetKernelType() const
