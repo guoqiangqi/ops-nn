@@ -30,9 +30,11 @@ public:
                                 GM_ADDR yOrigin, GM_ADDR workspace,
                                 const SwigluGroupQuantHifp8TilingData* tilingData, TPipe* pipe);
 
-protected:
+public:
     __aicore__ inline void ProcessGroupQuant();
     __aicore__ inline void ProcessNonGroupQuant();
+
+protected:
     __aicore__ inline void ProcessTokensWithScale(int64_t tokenStart, int64_t tokenEnd, float invScale);
 
     GlobalTensor<float> scaleGm_;
@@ -111,14 +113,14 @@ __aicore__ inline void SwigluGroupQuantStaticHifp8Kernel<T>::ProcessTokensWithSc
         int64_t curTileTokens = tileEnd - tokenIdx;
 
         this->CopyIn(tokenIdx, curTileTokens);
-        LocalTensor<float> xFloatLocalTensor = this->xQueue_.DeQue<float>();
+        LocalTensor<float> xFloatLocalTensor = this->xQueue_.template DeQue<float>();
         this->ComputeSwiGLU(xFloatLocalTensor, curTileTokens);
         if (this->outputOrigin_) {
             this->CopyOutOrigin(xFloatLocalTensor, tokenIdx, curTileTokens);
             PipeBarrier<PIPE_MTE3>();
         }
         this->QuantizeOut(xFloatLocalTensor, tokenIdx, curTileTokens, invScale);
-        this->xQueue_.FreeTensor<float>(xFloatLocalTensor);
+        this->xQueue_.template FreeTensor<float>(xFloatLocalTensor);
         tokenIdx += curTileTokens;
     }
 }
