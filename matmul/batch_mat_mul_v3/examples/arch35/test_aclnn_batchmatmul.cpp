@@ -58,9 +58,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请Device侧内存
@@ -78,9 +77,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -91,7 +89,7 @@ float bf16_to_float(uint16_t bf16)
     uint16_t exp = (bf16 >> 7) & 0xFF; // 8 位指数
     uint16_t mant = bf16 & 0x7F;
 
-    //特殊值处理
+    // 特殊值处理
     if (exp == 0) {
         if (mant == 0) {
             return sign ? -0.0f : 0.0f;
@@ -100,14 +98,14 @@ float bf16_to_float(uint16_t bf16)
             return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7) / std::ldexp(1.0, 126));
         }
     } else if (exp == 255) {
-        //无穷大或 NaN
+        // 无穷大或 NaN
         if (mant == 0) {
             return sign ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
         } else {
             return std::numeric_limits<float>::quiet_NaN();
         }
     } else {
-        //规格化数
+        // 规格化数
         float f_exp = (float)(exp - 127);      // 偏移 127
         float f_mant = (float)mant / (1 << 7); // 7 位小数
         float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
@@ -115,7 +113,8 @@ float bf16_to_float(uint16_t bf16)
     }
 }
 
-void Finalize(int32_t deviceId, aclrtStream stream) {
+void Finalize(int32_t deviceId, aclrtStream stream)
+{
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
@@ -184,9 +183,8 @@ int AclnnBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<uint16_t> resultData(size, 0);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     float resultDataF16 = 0;
     for (int64_t i = 0; i < size; i++) {

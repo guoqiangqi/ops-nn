@@ -49,7 +49,7 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
     // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
     bool is4BitInput = (dtype == ge::DT_INT2 || dtype == ge::DT_UINT1);
     bool is8BitInput = dtype == ge::DT_INT4;
-    
+
     if (is4BitInput) {
         return (shape + 1) >> 1;
     } else if (is8BitInput) {
@@ -62,14 +62,10 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
 
 namespace optiling {
 
-L1TilingDataCalculator::L1TilingDataCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-    uint64_t baseN, uint64_t baseK)
-    : inputParams_(inputParams),
-      compileInfo_(compileInfo),
-      baseM_(baseM),
-      baseN_(baseN),
-      baseK_(baseK)
+L1TilingDataCalculator::L1TilingDataCalculator(const QuantBatchMatmulInfo& inputParams,
+                                               const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+                                               uint64_t baseN, uint64_t baseK)
+    : inputParams_(inputParams), compileInfo_(compileInfo), baseM_(baseM), baseN_(baseN), baseK_(baseK)
 {}
 
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
@@ -109,20 +105,16 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
     }
 }
 
-const L1TilingData& L1TilingDataCalculator::GetOutput() const
-{
-    return l1TilingData_;
-}
+const L1TilingData& L1TilingDataCalculator::GetOutput() const { return l1TilingData_; }
 
 bool L1TilingDataCalculator::ValidateInput() const
 {
-    OP_TILING_CHECK(
-        baseM_ == 0UL || baseN_ == 0UL || baseK_ == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu.", baseM_, baseN_,
-            baseK_),
-        return false);
+    OP_TILING_CHECK(baseM_ == 0UL || baseN_ == 0UL || baseK_ == 0UL,
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu.",
+                        baseM_, baseN_, baseK_),
+                    return false);
     return true;
 }
 
@@ -137,17 +129,15 @@ bool L1TilingDataCalculator::InitLeftL1Size()
     uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize : 0UL;
     OP_TILING_CHECK(
         compileInfo_.l1Size < singleCoreBiasSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - singleCoreBiasSize(%lu).", compileInfo_.l1Size,
-            singleCoreBiasSize),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: l1Size(%lu) - singleCoreBiasSize(%lu).",
+                              compileInfo_.l1Size, singleCoreBiasSize),
         return false);
     uint64_t leftL1SizeAfterBias = compileInfo_.l1Size - singleCoreBiasSize;
-    OP_TILING_CHECK(
-        leftL1SizeAfterBias < singleCoreScaleSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1SizeAfterBias(%lu) - singleCoreScaleSize(%lu).",
-            leftL1SizeAfterBias, singleCoreScaleSize),
-        return false);
+    OP_TILING_CHECK(leftL1SizeAfterBias < singleCoreScaleSize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "Subtraction underflow: leftL1SizeAfterBias(%lu) - singleCoreScaleSize(%lu).",
+                                          leftL1SizeAfterBias, singleCoreScaleSize),
+                    return false);
     leftL1Size_ = leftL1SizeAfterBias - singleCoreScaleSize;
     return true;
 }
@@ -163,15 +153,15 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
         uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
         OP_TILING_CHECK(
             baseL1Size == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Invalid MX L1 divisor: baseL1Size(%lu) should be greater than 0.", baseL1Size),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                  "Invalid MX L1 divisor: baseL1Size(%lu) should be greater than 0.", baseL1Size),
             return false);
         uint64_t depthInit = GetDepthA1B1(leftL1Size_, baseL1Size, 1UL);
         OP_TILING_CHECK(
             baseL1Size > leftL1Size_ / depthInit,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - depthInit(%lu) * baseL1Size(%lu).",
-                leftL1Size_, depthInit, baseL1Size),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                  "Subtraction underflow: leftL1Size(%lu) - depthInit(%lu) * baseL1Size(%lu).",
+                                  leftL1Size_, depthInit, baseL1Size),
             return false);
         uint64_t usedL1SizeByDepthInit = depthInit * baseL1Size;
         uint64_t leftL1SizeByDepthInit = leftL1Size_ - usedL1SizeByDepthInit;
@@ -193,10 +183,9 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
         uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
         OP_TILING_CHECK(
             baseASize == 0UL || baseBSize == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName,
-                "Invalid L1 base size: baseASize(%lu) and baseBSize(%lu) should be greater than 0.", baseASize,
-                baseBSize),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                  "Invalid L1 base size: baseASize(%lu) and baseBSize(%lu) should be greater than 0.",
+                                  baseASize, baseBSize),
             return false);
         l1TilingData_.depthKa_ = leftL1Size_ / NUM_HALF / baseASize;
         l1TilingData_.depthKb_ = leftL1Size_ / NUM_HALF / baseBSize;
@@ -213,12 +202,11 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
     l1TilingData_.depthKa_ = l1TilingData_.stepKa_;
 
     uint64_t alignedSingleCoreASize = GetSingleCoreAFullLoadSize();
-    OP_TILING_CHECK(
-        leftL1Size_ < alignedSingleCoreASize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreASize(%lu).", leftL1Size_,
-            alignedSingleCoreASize),
-        return false);
+    OP_TILING_CHECK(leftL1Size_ < alignedSingleCoreASize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreASize(%lu).",
+                                          leftL1Size_, alignedSingleCoreASize),
+                    return false);
     uint64_t leftL1SizeAfterFullA = leftL1Size_ - alignedSingleCoreASize;
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
     if (inputParams_.isMxPerGroup) {
@@ -228,29 +216,27 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
             inputParams_.perTokenScaleDtype);
         uint64_t alignedSingleCoreScaleASize = ops::CeilAlign(singleCoreScaleASize, L1_ALIGN_SIZE);
         l1TilingData_.scaleFactorA_ = 1UL;
-        OP_TILING_CHECK(
-            leftL1SizeAfterFullA < alignedSingleCoreScaleASize,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName,
-                "Subtraction underflow: leftL1SizeAfterFullA(%lu) - alignedSingleCoreScaleASize(%lu).",
-                leftL1SizeAfterFullA, alignedSingleCoreScaleASize),
-            return false);
+        OP_TILING_CHECK(leftL1SizeAfterFullA < alignedSingleCoreScaleASize,
+                        CUBE_INNER_ERR_REPORT(
+                            inputParams_.opName,
+                            "Subtraction underflow: leftL1SizeAfterFullA(%lu) - alignedSingleCoreScaleASize(%lu).",
+                            leftL1SizeAfterFullA, alignedSingleCoreScaleASize),
+                        return false);
         leftL1SizeAfterFullA -= alignedSingleCoreScaleASize;
         l1TilingData_.depthKb_ = GetDepthB1AfullLoad(leftL1SizeAfterFullA);
-        l1TilingData_.stepKb_ =
-            l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ : l1TilingData_.depthKb_ / DB_SIZE;
+        l1TilingData_.stepKb_ = l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ :
+                                                                l1TilingData_.depthKb_ / DB_SIZE;
         uint64_t alignedBSize = ops::CeilAlign(l1TilingData_.depthKb_ * baseBSize, L1_ALIGN_SIZE);
-        OP_TILING_CHECK(
-            leftL1SizeAfterFullA < alignedBSize,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Subtraction underflow: leftL1SizeAfterFullA(%lu) - alignedBSize(%lu).",
-                leftL1SizeAfterFullA, alignedBSize),
-            return false);
+        OP_TILING_CHECK(leftL1SizeAfterFullA < alignedBSize,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "Subtraction underflow: leftL1SizeAfterFullA(%lu) - alignedBSize(%lu).",
+                                              leftL1SizeAfterFullA, alignedBSize),
+                        return false);
         l1TilingData_.scaleFactorB_ = GetScaleFactorBAfullLoad(leftL1SizeAfterFullA - alignedBSize);
     } else {
         l1TilingData_.depthKb_ = GetDepthB1AfullLoad(leftL1SizeAfterFullA);
-        l1TilingData_.stepKb_ =
-            l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ : l1TilingData_.depthKb_ / DB_SIZE;
+        l1TilingData_.stepKb_ = l1TilingData_.depthKb_ == 1UL ? l1TilingData_.depthKb_ :
+                                                                l1TilingData_.depthKb_ / DB_SIZE;
     }
     return true;
 }
@@ -261,16 +247,14 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     l1TilingData_.depthKb_ = l1TilingData_.stepKb_;
 
     uint64_t alignedSingleCoreBSize = GetSingleCoreBFullLoadSize();
-    OP_TILING_CHECK(
-        leftL1Size_ < alignedSingleCoreBSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreBSize(%lu).",
-            leftL1Size_, alignedSingleCoreBSize),
-        return false);
+    OP_TILING_CHECK(leftL1Size_ < alignedSingleCoreBSize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreBSize(%lu).",
+                                          leftL1Size_, alignedSingleCoreBSize),
+                    return false);
     uint64_t leftL1SizeAfterFullB = leftL1Size_ - alignedSingleCoreBSize;
     l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
-    l1TilingData_.stepKa_ =
-            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
+    l1TilingData_.stepKa_ = l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
     return true;
 }
 
@@ -285,13 +269,12 @@ bool L1TilingDataCalculator::CalStepKs()
     if (l1TilingData_.stepKb_ * baseK_ > inputParams_.kSize) {
         l1TilingData_.stepKb_ = ops::CeilDiv(inputParams_.kSize, baseK_);
     }
-    OP_TILING_CHECK(
-        l1TilingData_.stepKa_ == 0UL || l1TilingData_.stepKb_ == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid stepK before alignment: stepKa(%lu), stepKb(%lu), depthKa(%lu), depthKb(%lu).",
-            l1TilingData_.stepKa_, l1TilingData_.stepKb_, l1TilingData_.depthKa_, l1TilingData_.depthKb_),
-        return false);
+    OP_TILING_CHECK(l1TilingData_.stepKa_ == 0UL || l1TilingData_.stepKb_ == 0UL,
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "Invalid stepK before alignment: stepKa(%lu), stepKb(%lu), depthKa(%lu), depthKb(%lu).",
+                        l1TilingData_.stepKa_, l1TilingData_.stepKb_, l1TilingData_.depthKa_, l1TilingData_.depthKb_),
+                    return false);
     if (l1TilingData_.stepKa_ > l1TilingData_.stepKb_) {
         l1TilingData_.stepKa_ = l1TilingData_.stepKa_ / l1TilingData_.stepKb_ * l1TilingData_.stepKb_;
     }
@@ -312,8 +295,8 @@ bool L1TilingDataCalculator::CalStepKs()
     return true;
 }
 
-bool L1TilingDataCalculator::CalScaleFactors(
-    uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize)
+bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize,
+                                             uint64_t baseScaleBSize)
 {
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
     uint64_t baseBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
@@ -338,24 +321,21 @@ bool L1TilingDataCalculator::CalScaleFactors(
     // Then apply the L1 size constraint.
     uint64_t usedASize = l1TilingData_.depthKa_ * baseASize;
     uint64_t usedBSize = l1TilingData_.depthKb_ * baseBSize;
-    OP_TILING_CHECK(
-        compileInfo_.l1Size < usedASize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - usedASize(%lu).", compileInfo_.l1Size,
-            usedASize),
-        return false);
+    OP_TILING_CHECK(compileInfo_.l1Size < usedASize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: l1Size(%lu) - usedASize(%lu).",
+                                          compileInfo_.l1Size, usedASize),
+                    return false);
     uint64_t leftL1Size = compileInfo_.l1Size - usedASize;
     OP_TILING_CHECK(
         leftL1Size < usedBSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - usedBSize(%lu).", leftL1Size, usedBSize),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - usedBSize(%lu).",
+                              leftL1Size, usedBSize),
         return false);
     leftL1Size -= usedBSize;
     OP_TILING_CHECK(
         leftL1Size < baseBiasSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - baseBiasSize(%lu).", leftL1Size,
-            baseBiasSize),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - baseBiasSize(%lu).",
+                              leftL1Size, baseBiasSize),
         return false);
     leftL1Size -= baseBiasSize;
     uint64_t scaleADivisor = l1TilingData_.depthKa_ * baseScaleASize;
@@ -371,8 +351,8 @@ bool L1TilingDataCalculator::CalScaleFactors(
         leftL1Size -= usedScaleBSize;
         l1TilingData_.scaleFactorA_ = std::min(leftL1Size / scaleADivisor, l1TilingData_.scaleFactorA_);
     } else if (l1TilingData_.scaleFactorA_ > scaleInit && l1TilingData_.scaleFactorB_ > scaleInit) {
-        uint64_t usedScaleInitSize =
-            scaleInit * l1TilingData_.depthKb_ * baseScaleBSize + scaleInit * l1TilingData_.depthKa_ * baseScaleASize;
+        uint64_t usedScaleInitSize = scaleInit * l1TilingData_.depthKb_ * baseScaleBSize +
+                                     scaleInit * l1TilingData_.depthKa_ * baseScaleASize;
         leftL1Size -= usedScaleInitSize;
         uint64_t scaleASec = std::min(leftL1Size / scaleADivisor, l1TilingData_.scaleFactorA_ - scaleInit);
         uint64_t scaleBSec = std::min(leftL1Size / scaleBDivisor, l1TilingData_.scaleFactorB_ - scaleInit);
@@ -429,8 +409,9 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
     }
 
     // Keep single-copy size at least 32KB without exceeding L1.
-    uint64_t scaleBBaseK =
-        inputParams_.isMxPerGroup ? ops::CeilAlign(ops::CeilDiv(baseK_, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE) : 0UL;
+    uint64_t scaleBBaseK = inputParams_.isMxPerGroup ?
+                               ops::CeilAlign(ops::CeilDiv(baseK_, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE) :
+                               0UL;
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * (baseK_ + scaleBBaseK) * stepKbBase, inputParams_.bDtype);
     if (baseBSize == 0UL) {
         return DB_SIZE;
@@ -503,8 +484,8 @@ uint64_t L1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) con
     scaleFactorBMaxFromK = std::max(static_cast<uint64_t>(SCALER_FACTOR_MIN), scaleFactorBMaxFromK);
 
     uint64_t scaleFactorB = 1UL;
-    uint64_t scaleFactorBMax =
-        std::min(MTE2_MIN_LOAD_SIZE * DB_SIZE, leftSize) / (baseScaleBSize * l1TilingData_.depthKb_);
+    uint64_t scaleFactorBMax = std::min(MTE2_MIN_LOAD_SIZE * DB_SIZE, leftSize) /
+                               (baseScaleBSize * l1TilingData_.depthKb_);
     if (scaleFactorBMax != 0UL) {
         if (scaleFactorBBase <= scaleFactorBMaxFromK && scaleFactorBMax >= scaleFactorBBase) {
             // Keep 128B inner-axis alignment while meeting 32KB copy size and L1 limits.
@@ -560,8 +541,8 @@ bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4LUT()
                                               "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreASize(%lu).",
                                               leftL1Size_, GetSingleCoreAFullLoadSize()),
                         return false);
-        l1TilingData_.depthKb_ =
-            std::min(ops::FloorDiv(leftL1Size_ - GetSingleCoreAFullLoadSize(), oneBaseBDataSize), maxDepth);
+        l1TilingData_.depthKb_ = std::min(ops::FloorDiv(leftL1Size_ - GetSingleCoreAFullLoadSize(), oneBaseBDataSize),
+                                          maxDepth);
     } else {
         l1TilingData_.depthKa_ = std::min(ops::FloorDiv(leftL1Size_, oneBaseADataSize + oneBaseBDataSize), maxDepth);
         l1TilingData_.depthKb_ = l1TilingData_.depthKa_;
@@ -598,8 +579,8 @@ bool L1TilingDataCalculator::CheckL1Size(uint64_t leftL1Size, uint64_t tempStepK
     return leftL1Size >= singleCoreASize + singleCoreBSize;
 }
 
-void L1TilingDataCalculator::AdjustStepK(
-    uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb, bool isStepKa) const
+void L1TilingDataCalculator::AdjustStepK(uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb,
+                                         bool isStepKa) const
 {
     uint64_t oneBaseADataSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) * DB_SIZE;
     uint64_t oneBaseBDataSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype) * DB_SIZE;
@@ -687,10 +668,10 @@ void L1TilingDataCalculator::BalanceStepKPass(uint64_t leftL1Size)
     l1TilingData_.stepKb_ = tempStepKb;
 }
 
-void L1TilingDataCalculator::L1FullLoadCacheLinePass(
-    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
+void L1TilingDataCalculator::L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine,
+                                                     uint64_t bCacheLine)
 {
-    if(aCacheLine == 0 || bCacheLine == 0) {
+    if (aCacheLine == 0 || bCacheLine == 0) {
         OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
         return;
     }
@@ -714,10 +695,10 @@ void L1TilingDataCalculator::L1FullLoadCacheLinePass(
     }
 }
 
-void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(
-    uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
+void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine,
+                                                        uint64_t bCacheLine)
 {
-    if(aCacheLine == 0 || bCacheLine == 0) {
+    if (aCacheLine == 0 || bCacheLine == 0) {
         OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
         return;
     }
