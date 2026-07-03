@@ -43,9 +43,8 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
         OP_LOGE(name.GetString(), "change output format failed.");
         return FAILED;
       }
-    } catch (const json::parse_error& e) {
-        std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte << std::endl;
+    } catch (const json::parse_error&) {
+        std::cerr << "[ERROR] JSON parse error" << std::endl;
         return FAILED;
     }
     return SUCCESS;

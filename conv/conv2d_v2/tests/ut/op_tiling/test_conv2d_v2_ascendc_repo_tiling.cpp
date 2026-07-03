@@ -130,9 +130,8 @@ protected:
             conv2d_knowledge.nDim = j["nDim"];
             conv2d_knowledge.groupDim = j["groupDim"];
             conv2d_knowledge.mMode = j["mMode"];
-        } catch (const nlohmann::json::parse_error& e) {
-            std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte << std::endl;
+        } catch (const nlohmann::json::parse_error&) {
+            std::cerr << "[ERROR] JSON parse error" << std::endl;
             return;
         }
     }
@@ -167,9 +166,8 @@ protected:
             conv2d_info_dict.padRight = j["padRight"];
             conv2d_info_dict.biasFlag = j["biasFlag"];
             conv2d_info_dict.hf32Flag = j["hf32Flag"];
-        } catch (const nlohmann::json::parse_error& e) {
-            std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte << std::endl;
+        } catch (const nlohmann::json::parse_error&) {
+            std::cerr << "[ERROR] JSON parse error" << std::endl;
             return;
         }
     }

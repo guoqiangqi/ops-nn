@@ -232,9 +232,8 @@ static void GetPlatFormInfos(const char* compileInfoStr, map<string, string>& so
                 }
             }
         }
-    } catch (const nlohmann::json::parse_error& e) {
-        std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte << std::endl;
+    } catch (const nlohmann::json::parse_error&) {
+        std::cerr << "[ERROR] JSON parse error" << std::endl;
         return;
     }
 }
