@@ -161,7 +161,7 @@ def process_quant_inf_nan(input_range_left, input_range_right, low, high):
         input_range_right = low
     elif ("inf" in str(input_range_right)):
         input_range_right = high
-    elif ("nan" in str(input_range_left)):
+    elif ("nan" in str(input_range_right)):
         input_range_right = 0
 
     return input_range_left, input_range_right
