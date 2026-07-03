@@ -33,6 +33,7 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -58,9 +59,9 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
     const size_t dimNum = xShape->GetDimNum();
 
     // unknown rank 透传
-    if (xShape->IsUnknownRank()) {
-        output_sum_shape->SetUnknownRank();
-        output_square_sum_shape->SetUnknownRank();
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*output_sum_shape);
+        Ops::Base::SetUnknownRank(*output_square_sum_shape);
         OP_LOGD(context->GetNodeName(), "Unknown rank detected, passing through");
         return ge::GRAPH_SUCCESS;
     }
