@@ -59,8 +59,13 @@ private:
     __aicore__ inline void FillYZero(int64_t tokenStart, int64_t tokenEnd);
     __aicore__ inline void CalcCoreGroupDistribution();
     __aicore__ inline void CalcMinLoadCoreIdx();
-    __aicore__ inline event_t AllocAndWaitVToMte3Event();
-    __aicore__ inline void ReleaseVToMte3Event(event_t event);
+    __aicore__ inline void WaitVToMte3();
+    __aicore__ inline void WaitVToS();
+    __aicore__ inline void WaitSToV();
+    __aicore__ inline void WaitMte2ToS();
+    __aicore__ inline void WaitSToMte3();
+    __aicore__ inline void WaitMte3ToS();
+    __aicore__ inline void WaitMte3ToMte2();
     __aicore__ inline static int64_t CeilDiv(int64_t x, int64_t y) { return y == 0 ? 0 : (x + y - 1) / y; }
 
     GlobalTensor<T> xGm_, yOriginGm_;
@@ -212,9 +217,10 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessCoreMax(int
         tileIdx += 1;
     }
     if (isGroup_) {
+        WaitVToS();
         globalScale_ = AscendC::Std::max(reduceMaxLocalTensor.GetValue(0), EPS_NON_GROUP);
         reduceMaxLocalTensor.SetValue(0, globalScale_ / dstTypeMax_);
-        PipeBarrier<PIPE_V>();
+        WaitSToMte3();
     }
     CopyOutCoreMax(reduceMaxLocalTensor, coreMaxGm);
     reduceMaxQueue_.FreeTensor<float>(reduceMaxLocalTensor);
@@ -294,7 +300,7 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::FillYZero(int64_t 
     LocalTensor<hifloat8_t> zeroHif8LocalTensor =
         zeroFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
     Cast(zeroHif8LocalTensor, zeroFloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(tileLength_));
-    event_t vToMte3 = AllocAndWaitVToMte3Event();
+    WaitVToMte3();
 
     int64_t tokenIdx = tokenStart;
     while (tokenIdx < tokenEnd) {
@@ -304,7 +310,7 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::FillYZero(int64_t 
         DataCopyPad(yGm_[tokenIdx * dimH_], zeroHif8LocalTensor, outCopyParams);
         tokenIdx = tileEnd;
     }
-    ReleaseVToMte3Event(vToMte3);
+    WaitMte3ToMte2();
     xQueue_.FreeTensor<float>(zeroFloatLocalTensor);
 }
 
@@ -376,8 +382,10 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeSwiGLU(Loca
 
     if (hasWeight_) {
         LocalTensor<float> weightLocalTensor = weightQueue_.DeQue<float>();
+        WaitMte2ToS();
         for (int64_t t = 0; t < curTileTokens; t++) {
             float weightVal = weightLocalTensor.GetValue(static_cast<uint32_t>(t));
+            WaitSToV();
             Muls(x0FloatLocalTensor[t * dimH_], x0FloatLocalTensor[t * dimH_], weightVal, static_cast<uint32_t>(dimH_));
             PipeBarrier<PIPE_V>();
         }
@@ -415,10 +423,10 @@ template <typename T>
 __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor,
     GlobalTensor<float> coreMaxGm)
 {
-    event_t vToMte3 = AllocAndWaitVToMte3Event();
+    WaitVToMte3();
     DataCopyParams copyParams(1, sizeof(float), 0, 0);
     DataCopyPad(coreMaxGm, reduceMaxLocalTensor, copyParams);
-    ReleaseVToMte3Event(vToMte3);
+    WaitMte3ToS();
 }
 
 template <typename T>
@@ -435,10 +443,10 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeGlobalMax()
         ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, static_cast<uint32_t>(usedCoreNum_), false);
         PipeBarrier<PIPE_V>();
         Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMax_, 1);
-        event_t vToMte3 = AllocAndWaitVToMte3Event();
+        WaitVToMte3();
         DataCopyParams yScaleCopyOutParams(1, sizeof(float), 0, 0);
         DataCopyPad(yScaleGm_, reduceMaxLocalTensor, yScaleCopyOutParams);
-        ReleaseVToMte3Event(vToMte3);
+        WaitMte3ToS();
         reduceMaxQueue_.FreeTensor<float>(reduceMaxLocalTensor);
         xQueue_.FreeTensor<float>(tmpLocalTensor);
     }
@@ -449,17 +457,18 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::QuantizeOut(LocalT
     int64_t tokenIdx, int64_t curTileTokens, float divScale)
 {
     int64_t computeSize = curTileTokens * dimH_;
+    WaitSToV();
     Muls(xFloatLocalTensor, xFloatLocalTensor, divScale, static_cast<uint32_t>(computeSize));
     PipeBarrier<PIPE_V>();
     LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
     LocalTensor<hifloat8_t> x0TLocalTensor =
         xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
     Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(computeSize));
-    event_t vToMte3 = AllocAndWaitVToMte3Event();
+    WaitVToMte3();
     int64_t gmOffset = tokenIdx * dimH_;
     DataCopyParams outCopyParams(1, static_cast<uint32_t>(computeSize) * sizeof(hifloat8_t), 0, 0);
     DataCopyPad(yGm_[gmOffset], x0TLocalTensor, outCopyParams);
-    ReleaseVToMte3Event(vToMte3);
+    WaitMte3ToMte2();
 }
 
 template <typename T>
@@ -469,35 +478,82 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::CopyOutOrigin(Loca
     int64_t gmOffset = tokenIdx * dimH_;
     int64_t copySize = curTileTokens * dimH_;
     DataCopyParams outCopyParams(1, static_cast<uint32_t>(copySize) * sizeof(T), 0, 0);
-    event_t vToMte3 = AllocAndWaitVToMte3Event();
     LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
 
     if constexpr (std::is_same_v<T, float>) {
+        WaitVToMte3();
         DataCopyPad(yOriginGm_[gmOffset], x0FloatLocalTensor, outCopyParams);
     } else {
         LocalTensor<T> x0TLocalTensor =
             xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<T>();
         Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_RINT, static_cast<uint32_t>(copySize));
-        SetFlag<HardEvent::V_MTE3>(vToMte3);
-        WaitFlag<HardEvent::V_MTE3>(vToMte3);
+        WaitVToMte3();
         DataCopyPad(yOriginGm_[gmOffset], x0TLocalTensor, outCopyParams);
     }
-    ReleaseVToMte3Event(vToMte3);
+    WaitMte3ToMte2();
 }
 
 template <typename T>
-__aicore__ inline event_t SwigluGroupQuantDynamicHifp8Kernel<T>::AllocAndWaitVToMte3Event()
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitVToMte3()
 {
     event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
     SetFlag<HardEvent::V_MTE3>(event);
     WaitFlag<HardEvent::V_MTE3>(event);
-    return event;
+    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(event);
 }
 
 template <typename T>
-__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ReleaseVToMte3Event(event_t event)
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitVToS()
 {
-    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(event);
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_S>());
+    SetFlag<HardEvent::V_S>(event);
+    WaitFlag<HardEvent::V_S>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::V_S>(event);
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitSToV()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::S_V>());
+    SetFlag<HardEvent::S_V>(event);
+    WaitFlag<HardEvent::S_V>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::S_V>(event);
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitMte2ToS()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE2_S>());
+    SetFlag<HardEvent::MTE2_S>(event);
+    WaitFlag<HardEvent::MTE2_S>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_S>(event);
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitSToMte3()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::S_MTE3>());
+    SetFlag<HardEvent::S_MTE3>(event);
+    WaitFlag<HardEvent::S_MTE3>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::S_MTE3>(event);
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitMte3ToS()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE3_S>());
+    SetFlag<HardEvent::MTE3_S>(event);
+    WaitFlag<HardEvent::MTE3_S>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::MTE3_S>(event);
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitMte3ToMte2()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE3_MTE2>());
+    SetFlag<HardEvent::MTE3_MTE2>(event);
+    WaitFlag<HardEvent::MTE3_MTE2>(event);
+    pipe_->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(event);
 }
 
 template <typename T>
