@@ -25,7 +25,7 @@ class FunctionApi(BaseApi):
         input_x = input_data.kwargs['x']
 
         if input_x.dtype == 'int8':
-            # 严格遵循 TBE selu.py int8 路径：int8 -> float16 -> compute -> ceil negative -> int8
+            # int8 路径：int8 -> float16 -> compute -> ceil negative -> int8
             import numpy as np
             SCALE_ALPHA = 1.75809934085
             SCALE = 1.05070098736
