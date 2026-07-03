@@ -167,8 +167,8 @@ REGISTER_TILING_DATA_CLASS(BatchNormGradV3_50000000, BatchNormGradV3RASplitRTili
 
 // inference - channel last format tiling data (NHWC format)
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferChannelLastTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalTiles);        // total tile count for grad
-TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);      // tiles per core for grad
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);   // total tile count for grad
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore); // tiles per core for grad
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);
 TILING_DATA_FIELD_DEF(int64_t, aOuter);
@@ -185,8 +185,8 @@ REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900000, BatchNormGradV3InferChannelLa
 
 // BatchNormGradV3 inference tiling data for NCHW/NCDHW format
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalTiles);        // grad total tile count
-TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);      // grad tiles per core
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);   // grad total tile count
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore); // grad tiles per core
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
 TILING_DATA_FIELD_DEF(int64_t, totalB0Len);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);

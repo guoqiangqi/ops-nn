@@ -120,8 +120,8 @@ ge::graphStatus HeavisideTiling::RunBigKernelTiling()
     tilingData.set_valuesType(valuesType);
     tilingData.set_needCoreNum(needCoreNum);
 
-    tilingData.SaveToBuffer(
-        tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
+    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                            tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     tilingContext->SetBlockDim(needCoreNum);

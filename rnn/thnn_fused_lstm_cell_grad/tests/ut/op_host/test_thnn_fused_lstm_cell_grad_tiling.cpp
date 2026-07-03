@@ -39,20 +39,12 @@ struct ThnnFusedLstmCellGradCompileInfo {
 
 class ThnnFusedLstmCellGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ThnnFusedLstmCellGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ThnnFusedLstmCellGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ThnnFusedLstmCellGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ThnnFusedLstmCellGradTiling TearDown" << std::endl; }
 };
 
-void TestThnnFusedLstmCellGradTiling(
-    int64_t batch, int64_t hiddenSize, ge::DataType dataType,
-    uint64_t expectTilingKey)
+void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape hShape = {{batch, hiddenSize}, {batch, hiddenSize}};
