@@ -111,8 +111,7 @@
             bank_key_json = nlohmann::json::parse(bank_key_json_str.GetString());               \
             auto op_ky = std::static_pointer_cast<bank_key>(in_args);                           \
             *op_ky = bank_key_json.get<bank_key>();                                             \
-        } catch (const nlohmann::json::parse_error&) {    
-            printf("[ERROR] JSON parse error\n");                                                      \
+        } catch (std::exception & e) {                                                          \
             return false;                                                                       \
         }                                                                                       \
         return true;                                                                            \
