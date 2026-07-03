@@ -236,7 +236,7 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
     }
 
     // Directly launch kernel with user output tensors (no intermediate allocation, no ViewCopy)
-    auto ret = l0op::SwigluGroupGrad(
+    ret = l0op::SwigluGroupGrad(
         contiguousGradOutput, contiguousX, contiguousWeight, contiguousYOrigin, contiguousGroupIndex, clampLimit,
         hasClamp, const_cast<aclTensor*>(gradXOut), const_cast<aclTensor*>(gradWeightOutOptional),
         uniqueExecutor.get());
