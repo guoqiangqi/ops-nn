@@ -446,14 +446,14 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     // int16数据类型，1. sortAndTopk在小于192的情况下性能较优
     if ((xDataType == op::DataType::DT_INT16 || xDataType == op::DataType::DT_UINT16) && 
          sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD) {
-        OP_LOGD("int16/int8 type sat branch, sortDimValue=%d.", sortDimValue);
+        OP_LOGD("int16 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
     // int8数据类型，sortAndTopk在小于128的情况下性能较优
     if ((xDataType == op::DataType::DT_UINT8 || xDataType == op::DataType::DT_INT8) && 
          sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD) {
-        OP_LOGD("int16/int8 type sat branch, sortDimValue=%d.", sortDimValue);
+        OP_LOGD("int8 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
