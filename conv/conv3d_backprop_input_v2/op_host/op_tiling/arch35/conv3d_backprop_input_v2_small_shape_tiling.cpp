@@ -63,6 +63,10 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         return false;
     }
 
+    // small kernel准入优先级最搞
+    if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
+        return true;
+    }
     // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
