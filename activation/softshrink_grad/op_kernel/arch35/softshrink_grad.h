@@ -113,7 +113,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::CopyIn(int64_t progress, 
     LocalTensor<T> gradLocal = inputQueueGrad.template AllocTensor<T>();
     LocalTensor<T> xLocal = inputQueueX.template AllocTensor<T>();
 
-    DataCopyParams copyParams;
+    DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = currentNum * sizeof(T);
     copyParams.srcStride = 0;
@@ -131,7 +131,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::CopyOut(int64_t progress,
 {
     LocalTensor<T> outLocal = outputQueue.template DeQue<T>();
 
-    DataCopyParams copyParams;
+    DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = currentNum * sizeof(T);
     copyParams.srcStride = 0;

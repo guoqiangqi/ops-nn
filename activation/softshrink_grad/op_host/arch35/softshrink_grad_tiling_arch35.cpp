@@ -53,12 +53,16 @@ constexpr int64_t SELECT_MODE1_RESERVE = 8192;    // 8KB reserved for Select mod
 // Double buffer threshold
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
-// Buffer counts per TilingKey (single buffer mode):
-// FP32: inputGrad(FP32) + inputX(FP32) + output(FP32) + absX(FP32) + cmpMask(1/8)
-//     = 4 * sizeof(float) + 1/8 = 16.125 bytes/elem
-// FP16: inputGrad(FP16) + inputX(FP16) + output(FP16) + gradFP32 + xFP32 + absX(FP32) + outFP32 + cmpMask
-//     = 3 * sizeof(half) + 4 * sizeof(float) + 1/8 = 6 + 16 + 0.125 = 22.125 bytes/elem
-// BF16: same as FP16
+// Bits per byte / per element constants
+constexpr int64_t BITS_PER_BYTE = 8;
+constexpr int64_t FP32_BITS = 32;
+constexpr int64_t FP16_BITS = 16;
+constexpr int64_t MASK_BITS_PER_ELEM = 2;         // cmpMask + nanMask, each 1 bit/elem
+
+// Queued buffer counts
+constexpr int64_t QUEUED_BUF_COUNT = 3;            // inputGrad + inputX + output
+constexpr int64_t FP32_CALC_BUF_COUNT = 1;         // absX
+constexpr int64_t PROMOTE_CALC_BUF_COUNT = 4;      // gradFP32 + xFP32 + absX + outFP32
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -148,12 +152,11 @@ static int64_t GetInputElemBytes(ge::DataType dataType)
 // 2 mask buffers (cmpMask + nanMask) = 2 bits/elem
 static int64_t CalcBufferDivisorBits(ge::DataType dataType, bool doubleBuffer)
 {
+    int64_t queuedMul = doubleBuffer ? (QUEUED_BUF_COUNT * 2) : QUEUED_BUF_COUNT;
     if (dataType == ge::DT_FLOAT) {
-        // single: 3 queued*4B + 1 calc*4B + 2 masks = 130; double: 6 queued*4B + 1 calc*4B + 2 = 226
-        return doubleBuffer ? (6 * 32 + 1 * 32 + 2) : (4 * 32 + 2);
+        return queuedMul * FP32_BITS + FP32_CALC_BUF_COUNT * FP32_BITS + MASK_BITS_PER_ELEM;
     }
-    // FP16/BF16: single: 3 queued*2B + 4 calc*4B + 2 = 178; double: 6 queued*2B + 4 calc*4B + 2 = 226
-    return doubleBuffer ? (6 * 16 + 4 * 32 + 2) : (3 * 16 + 4 * 32 + 2);
+    return queuedMul * FP16_BITS + PROMOTE_CALC_BUF_COUNT * FP32_BITS + MASK_BITS_PER_ELEM;
 }
 
 static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataType dataType,
