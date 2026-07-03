@@ -24,9 +24,9 @@
  *   ⛔ 禁止 REGISTER_TILING_DEFAULT / REGISTER_TILING_FOR_TILINGKEY，且不可混用
  *   ⛔ 禁止 GET_TILING_DATA（必须用 WITH_STRUCT）
  *
- * 入参顺序 = 算子原型定义顺序（self, target, out）+ 末尾固定 workspace + tiling。
+ * 入参顺序 = 算子原型定义顺序（input, target, output）+ 末尾固定 workspace + tiling。
  * Reducer 非模板参数，每个流直接写死（reduction 从 TilingData 字段读取，运行时分支）。
- * dtype 走 DTYPE_SELF 编译期实例化（REG_OP 首个输入 self 自动生成）。
+ * dtype 走 DTYPE_INPUT 编译期实例化（REG_OP 首个输入 input 自动生成）。
  *
  * 迭代 2：TPL_SEL 扩展为完整 5 组合（Key 0/1/2/3/4），× 3 dtype = 15 binary 全覆盖。
  */
@@ -36,7 +36,7 @@
 #include "mse_loss_v2_reduction_empty.h"
 
 template <bool flowSel, bool isEmptyTensor, bool templateType>
-__global__ __aicore__ void mse_loss_v2(GM_ADDR self, GM_ADDR target, GM_ADDR out,
+__global__ __aicore__ void mse_loss_v2(GM_ADDR input, GM_ADDR target, GM_ADDR output,
                                        GM_ADDR workspace, GM_ADDR tiling)
 {
     // ⛔ 未注册自定义 TilingData（每流 struct 不同），禁止 REGISTER_TILING_DEFAULT
@@ -47,8 +47,8 @@ __global__ __aicore__ void mse_loss_v2(GM_ADDR self, GM_ADDR target, GM_ADDR out
         GET_TILING_DATA_WITH_STRUCT(MseLossV2ElewiseTilingData, tilingData, tiling);
         // Key 0（normal）/ Key 1（empty）共用同一 kernel class
         //   empty 时 host 设 coreNum=0，kernel 内 if (blockIdx >= usedCoreNum_) return; 早退
-        NsMseLossV2::MseLossV2Elewise<DTYPE_SELF> op;
-        op.Init(self, target, out, &tilingData);
+        NsMseLossV2::MseLossV2Elewise<DTYPE_INPUT> op;
+        op.Init(input, target, output, &tilingData);
         op.Process();
         (void)workspace;
     } else if constexpr (flowSel == 1) {
@@ -56,19 +56,19 @@ __global__ __aicore__ void mse_loss_v2(GM_ADDR self, GM_ADDR target, GM_ADDR out
         GET_TILING_DATA_WITH_STRUCT(MseLossV2ReductionTilingData, tilingData, tiling);
         if constexpr (isEmptyTensor) {
             // Key 4：reduction empty（N=0）
-            NsMseLossV2::MseLossV2ReductionEmpty<DTYPE_SELF> op;
-            op.Init(self, target, out, &tilingData);
+            NsMseLossV2::MseLossV2ReductionEmpty<DTYPE_INPUT> op;
+            op.Init(input, target, output, &tilingData);
             op.Process();
             (void)workspace;
         } else if constexpr (templateType) {
             // Key 3：reduction group（A×R 2D 分核 + workspace 二次归约 + SyncAll）
-            NsMseLossV2::MseLossV2Reduction<DTYPE_SELF> op;
-            op.InitGroup(self, target, workspace, out, &tilingData);
+            NsMseLossV2::MseLossV2Reduction<DTYPE_INPUT> op;
+            op.InitGroup(input, target, workspace, output, &tilingData);
             op.ProcessGroup();
         } else {
             // Key 2：reduction normal
-            NsMseLossV2::MseLossV2Reduction<DTYPE_SELF> op;
-            op.Init(self, target, out, &tilingData);
+            NsMseLossV2::MseLossV2Reduction<DTYPE_INPUT> op;
+            op.Init(input, target, output, &tilingData);
             op.Process();
             (void)workspace;
         }

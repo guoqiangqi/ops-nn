@@ -10,10 +10,11 @@
 
 add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93 ascend310p
-    AUTO_SYNC false
+    AUTO_SYNC true
 )
 add_kernel_sources(
     KERNEL_SRC arch35/mse_loss_v2.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
 )

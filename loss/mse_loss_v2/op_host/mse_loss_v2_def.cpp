@@ -48,7 +48,8 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false);
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig950);
 
         OpAICoreConfig config_310p;

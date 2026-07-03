@@ -207,14 +207,23 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2
                 return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.selfDtype));
 
-    // reduction attr（int64，默认 1=mean）
+    // reduction attr（string，默认 "mean"）
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* attrReduction = attrs->GetAttrPointer<int64_t>(kAttrReductionIdx);
-    ctx.reduction = (attrReduction == nullptr) ? kReductionMean : (*attrReduction);
-    OP_CHECK_IF(ctx.reduction < kReductionNone || ctx.reduction > kReductionSum,
-                OP_LOGE(context, "invalid reduction=%ld (expect 0=none/1=mean/2=sum)", ctx.reduction),
-                return ge::GRAPH_FAILED);
+    const ge::char_t* attrReductionStr = attrs->GetStr(kAttrReductionIdx);
+    std::string reductionStr = (attrReductionStr == nullptr) ? "mean" : std::string(attrReductionStr);
+    
+    // 字符串转整数
+    if (reductionStr == "none") {
+        ctx.reduction = kReductionNone;
+    } else if (reductionStr == "mean") {
+        ctx.reduction = kReductionMean;
+    } else if (reductionStr == "sum") {
+        ctx.reduction = kReductionSum;
+    } else {
+        OP_LOGE(context, "invalid reduction=%s (expect none/mean/sum)", reductionStr.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
