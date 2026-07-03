@@ -166,9 +166,11 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    // 放宽 -2 轴约束：原要求 secondLastDim % 64 == 0，现允许任意正整数。
+    // 不对齐场景（M % 64 != 0）由 rowMode=1 (NOT_ALIGNED) 兜底切分模板处理。
     int64_t secondLastDim = xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO);
-    OP_CHECK_IF(secondLastDim % (BLOCK_SIZE * DIGIT_TWO) != 0,
-        OP_LOGE(context->GetNodeName(), "The -2 dim[%ld] must be multiple of 64.", secondLastDim),
+    OP_CHECK_IF(secondLastDim <= 0,
+        OP_LOGE(context->GetNodeName(), "The -2 dim[%ld] must be positive.", secondLastDim),
         return ge::GRAPH_FAILED);
 
     auto mxScaleShapePtr = context->GetInputShape(1);
@@ -385,18 +387,76 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, MxToBlockMxQ
     tilingParam.rowBlockNum = tilingParam.rowBlockNumPerBatch * tilingParam.batchNum;
     tilingParam.colBlockNum = CeilDiv(tilingParam.colNum, SPLIT_N);
 
-    tilingParam.rowScaleNum = CeilDiv(tilingParam.rowNum, BLOCK_SIZE);
     tilingParam.colScaleNum = mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1) *
         mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 2);
+
+    // 原模板（ALIGNED）显式置 rowMode=0，供 SetTilingKeyParam 路由。
+    tilingParam.rowMode = 0; // TPL_ROW_ALIGNED
 
     return ge::GRAPH_SUCCESS;
 }
 
-inline static ge::graphStatus SetTilingKeyParam(gert::TilingContext* context)
+// 兜底切分模板（rowMode=1, NOT_ALIGNED）：-2 轴非 64 倍数场景。
+// 独立从 xShape 取 M/B/K，不复用 CalcAxisSize 合并的 rowNum（CL-07）。
+// 分核策略：totalBlockNum = B * CeilDiv(M,64) * CeilDiv(K,512)；former/tail 模式，前 usedCoreNum-1 个头核各处理 floor(total/N) 块，1 个尾核处理剩余。
+static ge::graphStatus DoTilingFallback(const gert::TilingContext* context,
+    MxToBlockMxQuantTilingParam& tilingParam)
 {
-    uint64_t mode = 0;
+    OP_LOGD(context->GetNodeName(), "DoTilingFallback begin (rowMode=NOT_ALIGNED).");
+
+    auto xShapePtr = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    auto xShape = xShapePtr->GetStorageShape();
+    auto mxscaleShapePtr = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShapePtr);
+    auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
+
+    // 独立取 M/B/K，不复用 CalcAxisSize 的合并 rowNum（CL-07）。
+    int64_t M = xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO); // 单 batch 行数
+    int64_t B = (xShape.GetDimNum() == DIM_OFFSET_3) ? xShape.GetDim(xShape.GetDimNum() - DIM_OFFSET_3) : 1;
+    int64_t K = xShape.GetDim(xShape.GetDimNum() - DIGIT_ONE); // 列数
+
+    // 基本块切分（每 batch 独立 Ceil，不跨 batch 合并行）。
+    int64_t rowBlockNumPerBatch = CeilDiv(M, SPLIT_M);
+    int64_t colBlockNumPerBatch = CeilDiv(K, SPLIT_N);
+    // 尾块长度：M%64==0 时为 64，K%512==0 时为 512（CL-02 同构 colTailLen）。
+    int64_t rowTailLenPerBatch = M - (rowBlockNumPerBatch - DIGIT_ONE) * SPLIT_M;
+    int64_t colTailLenPerBatch = K - (colBlockNumPerBatch - DIGIT_ONE) * SPLIT_N;
+
+    int64_t totalBlockNum = B * rowBlockNumPerBatch * colBlockNumPerBatch;
+
+    int64_t usedCoreNum = std::min(tilingParam.totalCoreNum, totalBlockNum);
+    usedCoreNum = (usedCoreNum == 0) ? 1 : usedCoreNum;
+    int64_t headCoreBlockNum = CeilDiv(totalBlockNum, usedCoreNum);                                  // 每个头核块数（floor，前重）
+    int64_t tailCoreBlockNum = totalBlockNum - headCoreBlockNum * (usedCoreNum - DIGIT_ONE); // 尾核块数（承担余数，后轻，恒 >= 1）
+
+    tilingParam.batchNum = B;
+    tilingParam.rowNum = M;          // 兜底模板 rowNum 为单 batch 行数（非合并）
+    tilingParam.colNum = K;
+    tilingParam.usedCoreNum = usedCoreNum;
+
+    // 兜底模板专用字段。
+    tilingParam.rowMode = 1; // TPL_ROW_NOT_ALIGNED
+    tilingParam.rowBlockNumPerBatch = rowBlockNumPerBatch;
+    tilingParam.colBlockNumPerBatch = colBlockNumPerBatch;
+    tilingParam.rowTailLenPerBatch = rowTailLenPerBatch;
+    tilingParam.colTailLenPerBatch = colTailLenPerBatch;
+    tilingParam.totalBlockNum = totalBlockNum;
+    tilingParam.headCoreBlockNum = headCoreBlockNum;
+    tilingParam.tailCoreBlockNum = tailCoreBlockNum;
+
+    tilingParam.colScaleNum = mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1) *
+        mxscaleShape.GetDim(mxscaleShape.GetDimNum() - DIGIT_TWO);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+inline static ge::graphStatus SetTilingKeyParam(gert::TilingContext* context,
+    const MxToBlockMxQuantTilingParam& tilingParam)
+{
+    uint64_t mode = static_cast<uint64_t>(tilingParam.rowMode);
     int64_t tilingKey = GET_TPL_TILING_KEY(mode);
-    OP_LOGD(context->GetNodeName(), "mode is %ld", mode);
+    OP_LOGD(context->GetNodeName(), "mode is %lu", mode);
     context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
@@ -420,9 +480,18 @@ inline static ge::graphStatus SetTilingData(const MxToBlockMxQuantTilingParam& t
     tilingData.rowBlockNumPerBatch = tilingParam.rowBlockNumPerBatch;
     tilingData.rowBlockNum = tilingParam.rowBlockNum;
     tilingData.colBlockNum = tilingParam.colBlockNum;
-    tilingData.rowScaleNum = tilingParam.rowScaleNum;
     tilingData.colScaleNum = tilingParam.colScaleNum;
     tilingData.scaleMaxUbBlockNum = tilingParam.scaleMaxUbBlockNum;
+
+    // 兜底模板字段填充（两套模板共用此函数；rowMode=0 时这些字段为默认 0，不影响原模板 kernel 消费）。
+    // 注：rowBlockNumPerBatch 已在上方赋值（与原模板共用同名字段），此处不重复赋值。
+    tilingData.rowMode = tilingParam.rowMode;
+    tilingData.colBlockNumPerBatch = tilingParam.colBlockNumPerBatch;
+    tilingData.rowTailLenPerBatch = tilingParam.rowTailLenPerBatch;
+    tilingData.colTailLenPerBatch = tilingParam.colTailLenPerBatch;
+    tilingData.totalBlockNum = tilingParam.totalBlockNum;
+    tilingData.headCoreBlockNum = tilingParam.headCoreBlockNum;
+    tilingData.tailCoreBlockNum = tilingParam.tailCoreBlockNum;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -434,12 +503,18 @@ inline static void PrintTilingData(const gert::TilingContext* context,
         "rowTileNum:%ld, colTileNum:%ld, batchNum:%ld, rowNum:%ld, colNum:%ld, "
         "colNormalBlockNum:%ld, colTailLen:%ld, rowNormalBlockNum:%ld, rowTailLen:%ld, "
         "rowBlockNumPerBatch:%ld, rowBlockNum:%ld, colBlockNum:%ld, "
-        "rowScaleNum:%ld, colScaleNum:%ld, scaleMaxUbBlockNum:%ld.",
+        "colScaleNum:%ld, scaleMaxUbBlockNum:%ld, "
+        "rowMode:%ld, "
+        "colBlockNumPerBatch:%ld, rowTailLenPerBatch:%ld, colTailLenPerBatch:%ld, "
+        "totalBlockNum:%ld, headCoreBlockNum:%ld, tailCoreBlockNum:%ld.",
         tilingData.ubSize, tilingData.dstType, tilingData.totalCoreNum, tilingData.usedCoreNum,
         tilingData.rowTileNum, tilingData.colTileNum, tilingData.batchNum, tilingData.rowNum, tilingData.colNum,
         tilingData.colNormalBlockNum, tilingData.colTailLen, tilingData.rowNormalBlockNum, tilingData.rowTailLen,
         tilingData.rowBlockNumPerBatch, tilingData.rowBlockNum, tilingData.colBlockNum,
-        tilingData.rowScaleNum, tilingData.colScaleNum, tilingData.scaleMaxUbBlockNum);
+        tilingData.colScaleNum, tilingData.scaleMaxUbBlockNum,
+        tilingData.rowMode,
+        tilingData.colBlockNumPerBatch, tilingData.rowTailLenPerBatch, tilingData.colTailLenPerBatch,
+        tilingData.totalBlockNum, tilingData.headCoreBlockNum, tilingData.tailCoreBlockNum);
 }
 
 ge::graphStatus Tiling4MxToBlockMxQuant(gert::TilingContext* context)
@@ -461,10 +536,24 @@ ge::graphStatus Tiling4MxToBlockMxQuant(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
 
     MxToBlockMxQuantTilingData tilingData = {};
-    OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
 
-    SetTilingKeyParam(context);
+    // mode 判定：用单 batch M=xShape[-2]（3D/2D 一致，CL-06）。
+    // M % 64 == 0 → rowMode=0 走原 DoTiling（行为完全不变）；否则 rowMode=1 走 DoTilingFallback。
+    auto xShapePtrForMode = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtrForMode);
+    auto xShapeForMode = xShapePtrForMode->GetStorageShape();
+    int64_t MForMode = xShapeForMode.GetDim(xShapeForMode.GetDimNum() - DIGIT_TWO);
+    if (MForMode % (BLOCK_SIZE * DIGIT_TWO) == 0) {
+        // 原模板：M 是 64 倍数，DoTiling 逻辑完全不动。
+        OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
+            OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
+    } else {
+        // 兜底模板：M 非 64 倍数。
+        OP_CHECK_IF(DoTilingFallback(context, tilingParam) != ge::GRAPH_SUCCESS,
+            OP_LOGE(context->GetNodeName(), "DoTilingFallback failed."), return ge::GRAPH_FAILED);
+    }
+
+    SetTilingKeyParam(context, tilingParam);
     SetTilingData(tilingParam, tilingData);
     OP_CHECK_IF(MxToBlockMxQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "MxToBlockMxQuantSetTilingData set tiling data fail."),

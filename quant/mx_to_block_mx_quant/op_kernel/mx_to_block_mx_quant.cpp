@@ -19,7 +19,9 @@
  *   combination, matching the entries in mx_to_block_mx_quant_binary.json.
  */
 
+#include "arch35/mx_to_block_mx_quant_common.h"
 #include "arch35/mx_to_block_mx_quant.h"
+#include "arch35/mx_to_block_mx_quant_fallback.h"
 #include "arch35/mx_to_block_mx_quant_struct.h"
 #include "arch35/mx_to_block_mx_quant_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -46,9 +48,17 @@ __global__ __aicore__ void mx_to_block_mx_quant(
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-    MxToBlockMxQuant<DTYPE_X, DTYPE_Y, rowMode> op;
-    op.Init(x, mxScale, y, scale1, scale2, &tilingData);
-    op.Process();
+    if constexpr (rowMode == TPL_ROW_NOT_ALIGNED) {
+        // rowMode=1 兜底模板：-2 轴非 64 整数倍场景，实例化独立兜底 class。
+        // 设计见 docs/MxToBlockMxQuant_rowMode_fallback_revision.md（K1=A pad / K2=A 全流水 / K3=B 独立 class）。
+        MxToBlockMxQuantFallback<DTYPE_X, DTYPE_Y> op;
+        op.Init(x, mxScale, y, scale1, scale2, &tilingData);
+        op.Process();
+    } else if constexpr (rowMode == TPL_ROW_ALIGNED) {
+        MxToBlockMxQuant<DTYPE_X, DTYPE_Y, rowMode> op;
+        op.Init(x, mxScale, y, scale1, scale2, &tilingData);
+        op.Process();
+    }
 
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);

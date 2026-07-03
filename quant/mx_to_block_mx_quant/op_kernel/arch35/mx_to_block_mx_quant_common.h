@@ -46,6 +46,9 @@ __aicore__ inline constexpr bool IsFp8Type()
     return IsSame<T, fp8_e4m3fn_t>::value || IsSame<T, fp8_e5m2_t>::value;
 }
 
+constexpr uint64_t TPL_ROW_ALIGNED = 0;
+constexpr uint64_t TPL_ROW_NOT_ALIGNED = 1;
+
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;

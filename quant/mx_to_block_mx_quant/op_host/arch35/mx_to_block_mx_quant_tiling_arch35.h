@@ -46,13 +46,23 @@ struct MxToBlockMxQuantTilingParam {
     int64_t rowBlockNumPerBatch{1};
     int64_t rowBlockNum{1};
     int64_t colBlockNum{1};
-    int64_t rowScaleNum{1};
     int64_t colScaleNum{1};
     int64_t colNormalBlockNum{1};
     int64_t rowTailLen{0};
     int64_t colTailLen{0};
     int64_t scaleMaxUbBlockNum{1};
     int64_t tilingKey{0};
+
+    // ===== 兜底切分模板（rowMode=1, NOT_ALIGNED）专用字段 =====
+    // 原 rowMode=0 (ALIGNED) 模板不消费以下字段；与 TilingData 同名字段一一对应。
+    // 注：rowBlockNumPerBatch 复用上方原字段（语义一致：单batch行方向基本块数），不重复声明。
+    int64_t rowMode{0};                 // 行切分模式：0=ALIGNED 1=NOT_ALIGNED
+    int64_t colBlockNumPerBatch{0};     // 单batch列方向基本块数 CeilDiv(K,512)
+    int64_t rowTailLenPerBatch{0};      // 单batch行尾块行数
+    int64_t colTailLenPerBatch{0};      // 单batch列尾块列数
+    int64_t totalBlockNum{0};           // 总块数 B*rowBlockNumPerBatch*colBlockNumPerBatch
+    int64_t headCoreBlockNum{0};        // 头核处理块数（floor(total/usedCoreNum)）
+    int64_t tailCoreBlockNum{0};        // 尾核处理块数（total - headCoreBlockNum*(usedCoreNum-1)，仅1个尾核）
 };
 
 } // namespace optiling

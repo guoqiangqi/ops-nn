@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "description": "SubAgent 直接判定的澄清结论（无需用户决策），重新调度时与 answers.json 合并后统一 apply",
+  "op_name": "MxToBlockMxQuant",
+  "preset_clarifications": {
+    "CL-01": {
+      "clar_id": "CL-01",
+      "header": "TilingData 扩展方式：追加字段 vs 独立 struct",
+      "conclusion": "追加字段到现有 MxToBlockMxQuantTilingData，保持单 REGISTER_TILING_DEFAULT 注册。device 侧注册不变，kernel 入口 GET_TILING_DATA_WITH_STRUCT 不变。rowMode=0 模板会多读几个未使用字段（无副作用）。",
+      "reason": "技术上唯一合理选择：独立 struct 方式需要双注册 + kernel 入口按 tilingKey 分支解析，复杂度远高于追加方式，且违背'保留原行为完全不变'原则。Stage 2 主 SKILL 已明确倾向，技术事实强一致。"
+    },
+    "CL-03": {
+      "clar_id": "CL-03",
+      "header": "2D 输入 batchNum=1 的不跨 batch 语义",
+      "conclusion": "2D 输入 [M,K] 时 batchNum=1，退化为整体按 64×512 切：totalBlockNum = 1 × Ceil(M,64) × Ceil(K,512)。尾行块 rowTailLenPerBatch = M % 64（若 M%64==0 则无尾行块，rowTailLenPerBatch=64 表示满块）。不跨 batch 约束在 batchNum=1 时自然满足。",
+      "reason": "数学等价：batchNum=1 时，'每 batch 独立 Ceil(M,64)' 与'整体 Ceil(M,64)' 结果相同，无需用户决策。"
+    },
+    "CL-04": {
+      "clar_id": "CL-04",
+      "header": "kernel 兜底入口预留程度",
+      "conclusion": "选项 B：tilingKey 路由分支 + 占位 return + TODO 注释，可加一条提示日志。即 `if constexpr (rowMode == TPL_ROW_NOT_ALIGNED) { /* TODO: 兜底 kernel 计算，本阶段不实现 */ return; }`。不实现兜底 kernel 计算逻辑。",
+      "reason": "用户已在主 SKILL prompt 中明确'预留入口不实现'。选项 B 是选项 A（空函数体）与选项 C（预留函数调用点）的平衡：保留路由分支骨架 + 明确的 TODO 标记，便于后续迭代定位。需在文档中强警示：rowMode=1 二进制本阶段不产出任何输出（y/scale1/scale2 为未初始化内存），不可用于生产。"
+    }
+  }
+}

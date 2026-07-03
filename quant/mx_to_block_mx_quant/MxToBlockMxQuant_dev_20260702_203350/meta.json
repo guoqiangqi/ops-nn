@@ -1,0 +1,43 @@
+{
+  "op_name": "MxToBlockMxQuant",
+  "created_at": "2026-07-02 20:33:50",
+  "updated_at": "2026-07-03 16:59:07",
+  "dev_mode": "存量改造",
+  "code_path": "/home/p00940163/MxToBlockMxQuant/ops-nn/quant/mx_to_block_mx_quant",
+  "chip_model": "Ascend950DT",
+  "chip_code": "A5",
+  "programming_model": "A5 Regbase",
+  "ub_size": 253952,
+  "core_num": 32,
+  "compile_cmd": "待 Stage 5 确认",
+  "design_doc": "/home/p00940163/MxToBlockMxQuant/MxToBlockMxQuant算子需求分析与设计说明书/MxToBlockMxQuant算子需求分析与设计说明书.md",
+  "ref_op": "",
+  "golden_ref": "",
+  "vf_ref_dir": "",
+  "interaction_mode": "",
+  "kernel_steps": [
+    "A",
+    "B1",
+    "B2.1",
+    "B2.2",
+    "B2.3",
+    "C.0",
+    "C.1",
+    "E",
+    "F"
+  ],
+  "current_stage": 4,
+  "vt": 1.0,
+  "et": 0,
+  "retries": {
+    "stage5_compile": {
+      "used": 1,
+      "limit": 6
+    },
+    "stage4_selfcheck": {
+      "used": 0,
+      "limit": 4
+    }
+  },
+  "last_gate": "-"
+}
