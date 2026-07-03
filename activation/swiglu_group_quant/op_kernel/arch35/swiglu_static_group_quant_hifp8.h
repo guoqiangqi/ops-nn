@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_group_quant_static_hifp8.h
+ * \file swiglu_static_group_quant_hifp8.h
  * \brief
  */
 
-#ifndef SWIGLU_GROUP_QUANT_STATIC_HIFP8_H
-#define SWIGLU_GROUP_QUANT_STATIC_HIFP8_H
+#ifndef SWIGLU_STATIC_GROUP_QUANT_HIFP8_H
+#define SWIGLU_STATIC_GROUP_QUANT_HIFP8_H
 
 #include "swiglu_group_quant_hifp8_base.h"
 
@@ -124,4 +124,4 @@ __aicore__ inline void SwigluGroupQuantStaticHifp8Kernel<T>::ProcessTokensWithSc
 }
 
 } // namespace SwigluGroupQuantStaticHifp8Ops
-#endif // SWIGLU_GROUP_QUANT_STATIC_HIFP8_H
+#endif // SWIGLU_STATIC_GROUP_QUANT_HIFP8_H

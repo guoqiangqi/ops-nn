@@ -16,8 +16,8 @@
 #include "arch35/swiglu_group_quant_perf.h"
 #include "arch35/swiglu_mx_quant_perf.h"
 #include "arch35/swiglu_mxfp4_quant_perf.h"
-#include "arch35/swiglu_group_quant_dynamic_hifp8.h"
-#include "arch35/swiglu_group_quant_static_hifp8.h"
+#include "arch35/swiglu_dynamic_group_quant_hifp8.h"
+#include "arch35/swiglu_static_group_quant_hifp8.h"
 #define BLOCK_QUANT_TILING_KEY 1000
 #define BLOCK_QUANT_YORIGIN_TILING_KEY 1100
 #define MX_QUANT_TILING_KEY 2000

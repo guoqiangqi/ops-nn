@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_group_quant_dynamic_hifp8.h
+ * \file swiglu_dynamic_group_quant_hifp8.h
  * \brief
  */
 
-#ifndef SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
-#define SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
+#ifndef SWIGLU_DYNAMIC_GROUP_QUANT_HIFP8_H
+#define SWIGLU_DYNAMIC_GROUP_QUANT_HIFP8_H
 
 #include "swiglu_group_quant_hifp8_base.h"
 
@@ -282,4 +282,4 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::WaitMte3ToS()
 }
 
 } // namespace SwigluGroupQuantDynamicHifp8Ops
-#endif // SWIGLU_GROUP_QUANT_DYNAMIC_HIFP8_H
+#endif // SWIGLU_DYNAMIC_GROUP_QUANT_HIFP8_H
