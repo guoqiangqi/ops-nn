@@ -217,8 +217,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(const gert::TilingPars
         return parsed_object_cinfo;
   } catch (const nlohmann::json::parse_error& e) {
         std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte 
-            << " | raw data: " << json_str << std::endl;
+            << " | byte position: " << e.byte << std::endl;
         return nullptr;
   }
 }

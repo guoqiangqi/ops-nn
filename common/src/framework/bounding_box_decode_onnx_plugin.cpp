@@ -66,8 +66,7 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
     op_dest.SetAttr("stds", stds);
   } catch (const json::parse_error& e) {
       std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte 
-            << " | raw data: " << attrs_string.GetString() << std::endl;
+            << " | byte position: " << e.byte << std::endl;
       return FAILED;
   }
 

@@ -107,8 +107,7 @@ protected:
             conv3d_knowledge.padRight= j["padRight"];
         } catch (const nlohmann::json::parse_error& e) {
             std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte 
-                    << " | raw data: " << param.tiling_data << std::endl;
+                    << " | byte position: " << e.byte << std::endl;
             return;
         }
     }
@@ -145,8 +144,7 @@ protected:
             conv3d_knowledge.bl1BypassFlag = j["bl1BypassFlag"];
         } catch (const nlohmann::json::parse_error& e) {
             std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte 
-                    << " | raw data: " << param.tiling_data << std::endl;
+                    << " | byte position: " << e.byte << std::endl;
             return;
         }
     }
@@ -190,8 +188,7 @@ protected:
             conv3d_info_dict.biasFlag = j["biasFlag"];
         } catch (const nlohmann::json::parse_error& e) {
             std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte 
-                    << " | raw data: " << param.info_dict << std::endl;
+                    << " | byte position: " << e.byte << std::endl;
             return;
         }
     }

@@ -84,8 +84,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
       }
   } catch (const nlohmann::json::parse_error& e) {
       std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte 
-            << " | raw data: " << compile_info_str << std::endl;
+            << " | byte position: " << e.byte << std::endl;
       return;
   }
 }
@@ -124,8 +123,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
       version["NpuArch"] = npuArch;
   } catch (const nlohmann::json::parse_error& e) {
       std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte 
-            << " | raw data: " << compile_info_str << std::endl;
+            << " | byte position: " << e.byte << std::endl;
       return;
   }
 }

@@ -113,8 +113,7 @@
             *op_ky = bank_key_json.get<bank_key>();                                             \
         } catch (const nlohmann::json::parse_error& e) {    
             std::cerr << "[ERROR] JSON parse error: " << e.what() 
-                    << " | byte position: " << e.byte 
-                    << " | raw data: " << bank_key_json_str.GetString() << std::endl;                                                      \
+                    << " | byte position: " << e.byte << std::endl;                                                      \
             return false;                                                                       \
         }                                                                                       \
         return true;                                                                            \

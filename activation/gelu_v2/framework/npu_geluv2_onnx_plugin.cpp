@@ -34,8 +34,7 @@ Status ParseParamsNpuGeluV2(const ge::Operator& op_src, ge::Operator& op_dest) {
         op_dest.SetAttr("approximate", approximateMode);
     } catch (const json::parse_error& e) {
         std::cerr << "[ERROR] JSON parse error: " << e.what() 
-            << " | byte position: " << e.byte 
-            << " | raw data: " << attrsString.GetString() << std::endl;
+            << " | byte position: " << e.byte << std::endl;
         return FAILED;
     }
 
