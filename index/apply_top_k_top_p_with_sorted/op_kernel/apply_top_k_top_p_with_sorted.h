@@ -463,6 +463,12 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
         DataCopy(mGmOut_[baseGmIdx_ + c * ubFactorElementAligned_],
                  outTensor[c * ubFactorElementAligned_], ubFactorElementAligned_);
     }
+    uint32_t tailCount = vocabSize_ - numOutChunks * ubFactorElementAligned_;
+    uint32_t tailAligned = (tailCount / DATA_PER_BLOCK_B32) * DATA_PER_BLOCK_B32;
+    if (tailAligned > 0) {
+        DataCopy(mGmOut_[baseGmIdx_ + numOutChunks * ubFactorElementAligned_],
+                 outTensor[numOutChunks * ubFactorElementAligned_], tailAligned);
+    }
     MTE3ToVSync();
 }
 
