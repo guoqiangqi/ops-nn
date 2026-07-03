@@ -71,7 +71,6 @@ public:
     template <typename U>
     __aicore__ inline void TransposeB32(
         LocalTensor<U> xLocalTrans, LocalTensor<U> xLocal, uint32_t rowNum, uint32_t colNum);
-    __aicore__ inline void TransInput(uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen);
     __aicore__ inline void CalKernelSize(
         int64_t kernelIdx, int32_t kernelNum, int64_t dimIn, int64_t dimOut, LocalTensor<int32_t> startIdxLocal,
         LocalTensor<int32_t> kernelSizeLocal);
@@ -80,7 +79,8 @@ public:
         LocalTensor<U> inputLocal, LocalTensor<float> outLocal, uint16_t repeatTimes, uint16_t kernelSize,
         uint16_t srcStride);
     __aicore__ inline void AvgPoolOnW(
-        uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, uint32_t woNum);
+        uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, uint32_t woNum,
+        uint32_t ncTransOffset);
     __aicore__ inline void AvgPoolOnH(
         uint32_t diDataLen, uint32_t hiDataLen, uint32_t woNum, int64_t hoIdx, uint32_t hoNum);
     __aicore__ inline void AvgPoolOnD(
@@ -88,6 +88,10 @@ public:
     __aicore__ inline void CalAvg(int64_t doNum, int64_t hoNum, int64_t woNum);
     __aicore__ inline void TransOut(int64_t doNum, int64_t hoNum, int64_t woNum);
     __aicore__ inline void CopyOut(int64_t ncNum, int64_t doNum, int64_t hoNum, int64_t woNum, int64_t yGmOffset);
+    __aicore__ inline void AccumTransOut(
+        LocalTensor<T> accumLocal, uint32_t ncLoopIdx, int64_t doNum, int64_t hoNum, int64_t woNum);
+    __aicore__ inline void CopyOutAll(
+        LocalTensor<T> accumLocal, int64_t ncNum, int64_t doNum, int64_t hoNum, int64_t woNum, int64_t yGmOffset);
     __aicore__ inline void Process();
 
 protected:
@@ -323,22 +327,6 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::TransposeB32(
 }
 
 template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::TransInput(
-    uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen)
-{
-    uint32_t wiDataAlign = ops::CeilAlign(wiDataLen, ubAlignNum_);
-    LocalTensor<T> xLocal = inputQue.DeQue<T>();
-    LocalTensor<T> xLocalTransVL = avgQue.AllocTensor<T>();
-    if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(xLocalTransVL, xLocal, vlNum_, diDataLen * hiDataLen * wiDataAlign);
-    } else {
-        TransposeB16(xLocalTransVL, xLocal, vlNum_, diDataLen * hiDataLen * wiDataAlign);
-    }
-    inputQue.FreeTensor(xLocal);
-    avgQue.EnQue(xLocalTransVL);
-}
-
-template <typename T, typename ID_T>
 __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalKernelSize(
     int64_t kernelIdx, int32_t kernelNum, int64_t dimIn, int64_t dimOut, LocalTensor<int32_t> startIdxLocal,
     LocalTensor<int32_t> kernelSizeLocal)
@@ -438,7 +426,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CustomSelect(
 
 template <typename T, typename ID_T>
 __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::AvgPoolOnW(
-    uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, uint32_t woNum)
+    uint32_t diDataLen, uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, uint32_t woNum,
+    uint32_t ncTransOffset)
 {
     LocalTensor<T> xTransLocal = avgQue.DeQue<T>();
     LocalTensor<float> avgOutLocal = avgTransQue.AllocTensor<float>();
@@ -455,7 +444,7 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::AvgPoolOnW(
     for (int32_t kernelIdx = 0; kernelIdx < woNum; kernelIdx++) {
         auto kernelSize = kernelSizeLocal(kernelIdx);
         auto kerWOffset = startIdxLocal(kernelIdx);
-        auto inputOffset = kerWOffset * vlNum_;
+        auto inputOffset = ncTransOffset + kerWOffset * vlNum_;
         auto avgBufferOffset = kernelIdx * repeat * vlNum_;
         CustomSelect<T>(xTransLocal[inputOffset], avgOutLocal[avgBufferOffset], repeat, kernelSize, wiDataAlign);
     }
@@ -628,6 +617,71 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CopyOut(
 }
 
 template <typename T, typename ID_T>
+__aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::AccumTransOut(
+    LocalTensor<T> accumLocal, uint32_t ncLoopIdx, int64_t doNum, int64_t hoNum, int64_t woNum)
+{
+    uint32_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
+    int64_t rowNum = doNum * hoNum * woNumAlign;
+    auto rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(rowNum), TRANS_ADDR_LEN);
+    auto dhwInStride = ops::CeilAlign(static_cast<uint64_t>(doNum * hoNum * woNumAlign), TRANS_ADDR_LEN);
+
+    LocalTensor<float> dTransLocal = avgTransQue.DeQue<float>();
+    LocalTensor<float> avgOutLocal = avgQue.DeQue<float>();
+
+    /* Transpose [vl, doNum*hoNum*woNumAlign] -> [doNum*hoNum*woNumAlign, vl] */
+    TransposeB32<float>(avgOutLocal, dTransLocal, rowNumAlign, vlNum_);
+    avgTransQue.FreeTensor(dTransLocal);
+
+    /* Cast and copy to accumulation buffer at nc-chunk offset */
+    uint32_t accumOffset = ncLoopIdx * vlNum_ * dhwInStride;
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy(accumLocal[accumOffset], avgOutLocal, vlNum_ * dhwInStride);
+    } else {
+        LocalTensor<T> castLocal = avgTransQue.AllocTensor<T>();
+        if constexpr (IsSameType<T, half>::value) {
+            Cast(castLocal, avgOutLocal, RoundMode::CAST_NONE, vlNum_ * dhwInStride);
+        } else {
+            Cast(castLocal, avgOutLocal, RoundMode::CAST_RINT, vlNum_ * dhwInStride);
+        }
+        DataCopy(accumLocal[accumOffset], castLocal, vlNum_ * dhwInStride);
+        avgTransQue.FreeTensor(castLocal);
+    }
+    avgQue.FreeTensor(avgOutLocal);
+}
+
+template <typename T, typename ID_T>
+__aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CopyOutAll(
+    LocalTensor<T> accumLocal, int64_t ncNum, int64_t doNum, int64_t hoNum, int64_t woNum, int64_t yGmOffset)
+{
+    uint32_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
+    auto dhwInStride = ops::CeilAlign(static_cast<uint64_t>(doNum * hoNum * woNumAlign), TRANS_ADDR_LEN);
+
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = hoNum;
+    valueParams.blockLen = woNum * sizeof(T);
+    valueParams.srcStride = 0;
+    valueParams.dstStride = (tilingData_.wOut - woNum) * sizeof(T);
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = doNum;
+    loopModeParams.loop2Size = ncNum;
+    loopModeParams.loop1SrcStride = hoNum * woNumAlign * sizeof(T);
+    loopModeParams.loop2SrcStride = dhwInStride * sizeof(T);
+    loopModeParams.loop1DstStride = outHW_ * sizeof(T);
+    loopModeParams.loop2DstStride = outDHW_ * sizeof(T);
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+
+    /* V→MTE3 sync: accumLocal was written by Vector pipe, ensure data is visible to MTE3 */
+    event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+
+    DataCopyPad(yGm[yGmOffset], accumLocal, valueParams);
+
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+}
+
+template <typename T, typename ID_T>
 __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Process()
 {
     if (GetBlockIdx() >= tilingData_.useCoreNum) {
@@ -636,65 +690,60 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Process()
     if (startBlockIdx_ >= endBlockIdx_) {
         return;
     }
-    CalInputBlockPara(startBlockIdx_, blockPara_);
-    CopyInput(blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen,
-              blockPara_.wiDataLen, blockPara_.xOffset);
-    for (auto curIdx = startBlockIdx_; curIdx < endBlockIdx_ - 1; curIdx++) {
-        auto ncIdx = blockPara_.ncIdx;
-        auto doIdx = blockPara_.doIdx;
-        auto hoIdx = blockPara_.hoIdx;
-        auto woIdx = blockPara_.woIdx;
-        auto ncNum = blockPara_.ncNum;
-        auto doNum = blockPara_.doNum;
-        auto hoNum = blockPara_.hoNum;
-        auto woNum = blockPara_.woNum;
-
-        auto kerDStartIdx = blockPara_.kerDStartIdx;
-        auto kerHStartIdx = blockPara_.kerHStartIdx;
-        auto kerWStartIdx = blockPara_.kerWStartIdx;
-
-        auto diDataLen = blockPara_.diDataLen;
-        auto hiDataLen = blockPara_.hiDataLen;
-        auto wiDataLen = blockPara_.wiDataLen;
-        auto xOffset = blockPara_.xOffset;
-
-        TransInput(diDataLen, hiDataLen, wiDataLen);
-
-        CalInputBlockPara(curIdx + 1, blockPara_);
+    for (auto curIdx = startBlockIdx_; curIdx < endBlockIdx_; curIdx++) {
+        CalInputBlockPara(curIdx, blockPara_);
         CopyInput(blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen,
                   blockPara_.wiDataLen, blockPara_.xOffset);
+        LocalTensor<T> xLocal = inputQue.DeQue<T>();
+        uint32_t ncLoopNum = (blockPara_.ncNum + vlNum_ - 1) / vlNum_;
+        uint32_t wiDataAlign = ops::CeilAlign(static_cast<uint32_t>(blockPara_.wiDataLen), ubAlignNum_);
+        uint32_t dhwAligned = static_cast<uint32_t>(blockPara_.diDataLen) *
+                              static_cast<uint32_t>(blockPara_.hiDataLen) * wiDataAlign;
+        uint32_t chunkStride = ops::CeilAlign(dhwAligned, static_cast<uint32_t>(TRANS_ADDR_LEN));
 
-        /* outshape: [woNum, hiDataLen, diDataLen, vl] */
-        AvgPoolOnW(diDataLen, hiDataLen, wiDataLen, woIdx, woNum);
+        /* Phase 1: Transpose all NC chunks into avgQue */
+        LocalTensor<T> transAllLocal = avgQue.AllocTensor<T>();
+        for (uint32_t ncLoopIdx = 0; ncLoopIdx < ncLoopNum; ncLoopIdx++) {
+            uint32_t srcOffset = ncLoopIdx * vlNum_ * dhwAligned;
+            uint32_t dstOffset = ncLoopIdx * vlNum_ * chunkStride;
+            if constexpr (IsSameType<T, float>::value) {
+                TransposeB32<T>(transAllLocal[dstOffset], xLocal[srcOffset], vlNum_, dhwAligned);
+            } else {
+                TransposeB16(transAllLocal[dstOffset], xLocal[srcOffset], vlNum_, dhwAligned);
+            }
+        }
+        inputQue.FreeTensor(xLocal);
+        avgQue.EnQue(transAllLocal);
 
-        /* outshape: [hoNum, woNumAlign, diDataLen, vl] */
-        AvgPoolOnH(diDataLen, hiDataLen, woNum, hoIdx, hoNum);
+        /* Phase 2: Compute all NC chunks, accumulate results in inputQue buffer */
+        LocalTensor<T> accumLocal = inputQue.AllocTensor<T>();
+        for (uint32_t ncLoopIdx = 0; ncLoopIdx < ncLoopNum; ncLoopIdx++) {
+            uint32_t ncTransOffset = ncLoopIdx * vlNum_ * chunkStride;
+            /* outshape: [woNum, hiDataLen, diDataLen, vl] */
+            AvgPoolOnW(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.wiDataLen, blockPara_.woIdx,
+                       blockPara_.woNum, ncTransOffset);
+            /* outshape: [hoNum, woNumAlign, diDataLen, vl] */
+            AvgPoolOnH(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.woNum, blockPara_.hoIdx,
+                       blockPara_.hoNum);
+            /* outshape: [doNum, hoNum, woNumAlign, vl] */
+            AvgPoolOnD(blockPara_.diDataLen, blockPara_.hoNum, blockPara_.woNum, blockPara_.doIdx, blockPara_.doNum);
+            CalAvg(blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
+            AccumTransOut(accumLocal, ncLoopIdx, blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
+            /* Re-enqueue avgQue buffer for next NC iteration (transposed data at higher offsets preserved) */
+            if (ncLoopIdx < ncLoopNum - 1) {
+                LocalTensor<T> reEnqueLocal = avgQue.AllocTensor<T>();
+                avgQue.EnQue(reEnqueLocal);
+            }
+        }
 
-        /* outshape: [doNum, hoNum, woNumAlign, vl] */
-        AvgPoolOnD(diDataLen, hoNum, woNum, doIdx, doNum);
-
-        int64_t yOffset = ncIdx * tilingData_.ncFactor * outDHW_ + doIdx * tilingData_.doFactor * outHW_ +
-                          hoIdx * tilingData_.hoFactor * tilingData_.wOut + woIdx * tilingData_.woFactor;
-
-        CalAvg(doNum, hoNum, woNum);
-        TransOut(doNum, hoNum, woNum);
-        CopyOut(ncNum, doNum, hoNum, woNum, yOffset);
+        /* Phase 3: CopyOut all NC chunks at once */
+        int64_t yOffset =
+            blockPara_.ncIdx * tilingData_.ncFactor * outDHW_ +
+            blockPara_.doIdx * tilingData_.doFactor * outHW_ +
+            blockPara_.hoIdx * tilingData_.hoFactor * tilingData_.wOut + blockPara_.woIdx * tilingData_.woFactor;
+        CopyOutAll(accumLocal, blockPara_.ncNum, blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum, yOffset);
+        inputQue.FreeTensor(accumLocal);
     }
-    /* 单独处理最后一个block */
-    TransInput(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.wiDataLen);
-    /* outshape: [woNum, hiDataLen, diDataLen, vl] */
-    AvgPoolOnW(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.wiDataLen, blockPara_.woIdx, blockPara_.woNum);
-    /* outshape: [hoNum, woNumAlign, diDataLen, vl] */
-    AvgPoolOnH(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.woNum, blockPara_.hoIdx, blockPara_.hoNum);
-    /* outshape: [doNum, hoNum, woNumAlign, vl] */
-    AvgPoolOnD(blockPara_.diDataLen, blockPara_.hoNum, blockPara_.woNum, blockPara_.doIdx, blockPara_.doNum);
-    int64_t yOffset = blockPara_.ncIdx * tilingData_.ncFactor * outDHW_ +
-                      blockPara_.doIdx * tilingData_.doFactor * outHW_ +
-                      blockPara_.hoIdx * tilingData_.hoFactor * tilingData_.wOut +
-                      blockPara_.woIdx * tilingData_.woFactor;
-    CalAvg(blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
-    TransOut(blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
-    CopyOut(blockPara_.ncNum, blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum, yOffset);
 }
 } // namespace AdaptivePool3d
 #endif // ADAPTIVE_AVG_POOL3D_PARALL_POOL_H_
