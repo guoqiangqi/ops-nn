@@ -131,6 +131,7 @@ private:
     uint32_t nSize_, mSize_, kSize_, baseM_, baseN_;
     uint32_t subBlockIdx_, coreIdx_;
     uint32_t groupSize_, groupNum_;
+    uint32_t kTileSize_;  // K dimension per Mmad: groupSize_ for K_G, min(kSize_,4064) for K_C
     uint32_t blockDimN_, blockDimM_;
     uint32_t cubeCount_ = 0, vecCount_ = 0;
     uint32_t workSpaceOffset_ = 0;
@@ -165,16 +166,21 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     matmulTiling_ = &(tilingData->matmulTiling);
     baseM_        = matmulTiling_->baseM;
     baseN_        = matmulTiling_->baseN;
-
-    if constexpr (quantType == QuantType::K_G) {
-        groupSize_ = tilingData_->groupSize;
-        groupNum_  = tilingData_->kSize / groupSize_;
-    }
-    subBlockIdx_ = GetSubBlockIdx();
-    coreIdx_     = GetBlockIdx();
     nSize_       = tilingData_->nSize;
     kSize_       = tilingData_->kSize;
     mSize_       = tilingData_->mSize;
+
+    if constexpr (quantType == QuantType::K_G) {
+        groupSize_ = tilingData_->groupSize;
+        groupNum_  = kSize_ / groupSize_;
+        kTileSize_ = groupSize_;
+    } else {
+        // K_C: 310P Mmad K register is 12 bits (max 4064, 32-aligned).
+        // Split K into chunks when kSize_ exceeds the hardware limit.
+        kTileSize_ = (kSize_ > 4064) ? 4064 : kSize_;
+    }
+    subBlockIdx_ = GetSubBlockIdx();
+    coreIdx_     = GetBlockIdx();
     pipe_        = tPipe;
 
     InitUbBuffer();
@@ -207,11 +213,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     /* VDEQ16 scale buffer: baseN_ uint64 values */
     pipe_->InitBuffer(scaleU64Buf_, baseN_ * sizeof(uint64_t));
 
-    /* L1 / L0A / L0B / L0C buffers */
-    pipe_->InitBuffer(x1L1Buf_, baseM_ * kSize_ * sizeof(int4b_t));
-    pipe_->InitBuffer(x2L1Buf_, baseN_ * kSize_ * sizeof(int4b_t));
-    pipe_->InitBuffer(l0aBuf_,  baseM_ * kSize_ * sizeof(int4b_t));
-    pipe_->InitBuffer(l0bBuf_,  baseN_ * kSize_ * sizeof(int4b_t));
+    /* L1 / L0A / L0B / L0C buffers — allocated per K-tile, not full K.
+     * A2/A3 MatmulImpl manages L0A/L0B internally; v200 raw Mmad needs
+     * explicit allocation sized to kTileSize_ (groupSize for K_G,
+     * K-split chunk for K_C) to avoid overflowing 64KB L0A/L0B. */
+    pipe_->InitBuffer(x1L1Buf_, baseM_ * kTileSize_ * sizeof(int4b_t));
+    pipe_->InitBuffer(x2L1Buf_, baseN_ * kTileSize_ * sizeof(int4b_t));
+    pipe_->InitBuffer(l0aBuf_,  baseM_ * kTileSize_ * sizeof(int4b_t));
+    pipe_->InitBuffer(l0bBuf_,  baseN_ * kTileSize_ * sizeof(int4b_t));
     pipe_->InitBuffer(l0cBuf_,  baseM_ * baseN_ * sizeof(int32_t));
 }
 
@@ -279,28 +288,41 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     LocalTensor<int32_t> l0c = l0cBuf_.Get<int32_t>();
 
     if constexpr (quantType == QuantType::K_C) {
-        /* ═══ K_C: single Mmad over full K ═══ */
+        /* ═══ K_C: K-split loop (310P Mmad K ≤ 4064) ═══ */
+        uint32_t kRemaining = kSize_;
+        uint32_t kChunkOff  = 0;
+        bool initC = true;
+        while (kRemaining > 0) {
+            uint32_t curK = (kRemaining > kTileSize_) ? kTileSize_ : kRemaining;
 
-        /* GM → L1 */
-        LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
-        LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
-        DataCopyExtParams x1Dc{1, static_cast<uint32_t>(curSingleM * kSize_ * sizeof(int4b_t)), 0, 0, 0};
-        DataCopyExtParams x2Dc{1, static_cast<uint32_t>(curSingleN * kSize_ * sizeof(int4b_t)), 0, 0, 0};
-        DcPadFallback(x1L1, x1Global_[x1Offset], x1Dc);
-        DcPadFallback(x2L1, x2Global_[x2Offset], x2Dc);
-        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            /* GM → L1 (one K-chunk at a time) */
+            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
+            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
+            DataCopyExtParams x1Dc{1, static_cast<uint32_t>(curSingleM * curK * sizeof(int4b_t)), 0, 0, 0};
+            DataCopyExtParams x2Dc{1, static_cast<uint32_t>(curSingleN * curK * sizeof(int4b_t)), 0, 0, 0};
+            DcPadFallback(x1L1, x1Global_[x1Offset + kChunkOff], x1Dc);
+            if constexpr (bTrans) {
+                DcPadFallback(x2L1, x2Global_[x2Offset + kChunkOff], x2Dc);
+            } else {
+                DcPadFallback(x2L1, x2Global_[x2Offset + kChunkOff * nSize_], x2Dc);
+            }
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-        /* L1 → L0A / L0B */
-        LoadData2DParams ldp{};
-        ldp.repeatTimes = 1;
-        LoadData(l0a, x1L1, ldp);
-        LoadData(l0b, x2L1, ldp);
-        SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            /* L1 → L0A / L0B */
+            LoadData2DParams ldp{};
+            ldp.repeatTimes = 1;
+            LoadData(l0a, x1L1, ldp);
+            LoadData(l0b, x2L1, ldp);
+            SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
 
-        /* Mmad: int4 × int4 → int32 in L0C */
-        Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, kSize_, true, false, false));
+            /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks */
+            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, curK, initC, false, false));
+            initC = false;
+            kChunkOff += curK;
+            kRemaining -= curK;
+        }
 
         /* intra-core sync M→V (replaces CrossCoreSetFlag<PIPE_FIX>) */
         SetFlag<HardEvent::M_V>(EVENT_ID0);
