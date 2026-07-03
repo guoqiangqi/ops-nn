@@ -1065,14 +1065,9 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
             // data-copy-nd2nz.md: int8 only via GM->UB, not GM->L1; int4 packed
             // as int8 in storage triggers the same missing binary). The v200 MSD
             // kernel reads both x1 and x2 in ND format and handles format
-            // conversion internally via AIV pre-processing.
+            // conversion internally via AIV pre-processing. MSD tiling requires
+            // transposeX2=false, so no transpose either.
             reformatedX2 = SetTensorToNDFormat(reformatedX2);
-            if (!transposeX2) {
-                auto perm = GetPerm(reformatedX2->GetViewShape().GetDimNum(), executor);
-                reformatedX2 = l0op::Transpose(reformatedX2, perm, executor);
-                CHECK_RET(reformatedX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                transposeX2 = !transposeX2;
-            }
         } else {
             ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
