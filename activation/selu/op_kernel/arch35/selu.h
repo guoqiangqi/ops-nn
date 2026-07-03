@@ -66,6 +66,9 @@ constexpr float ALPHA_F32 = 1.6732632423543772848170429916717f;
 constexpr float SCALE_F32 = 1.0507009873554804934193349852946f;
 // int8 路径使用预乘常量：SCALE_ALPHA_PRODUCT = SCALE * ALPHA
 constexpr float SCALE_ALPHA_PRODUCT = 1.75809934085f;
+// int8 正分支乘数：SCALE 的 fp16 表示（=1.05078125）提升为 fp32；fp32 乘后 CAST_TRUNC 回 fp16，
+// 复刻 A2 TBE 的 fp16 vmuls 向零截断语义（A5 硬件 fp16 Muls 是 RNE，会在 x=59/98/118 多 1）
+constexpr float SCALE_F16_AS_F32 = 1.05078125f;
 
 // Compute type trait: 所有 dtype 统一用 fp32 作为中间计算类型
 template <typename T>
@@ -107,6 +110,7 @@ private:
     TQue<QuePosition::VECOUT, 1> outputQueue;
     TBuf<QuePosition::VECCALC> tmpBuf1_;  // exp/cast intermediate (fp32)
     TBuf<QuePosition::VECCALC> tmpBuf2_;  // max(0,x)/calc workspace (fp32)
+    TBuf<QuePosition::VECCALC> tmpBuf3_;  // int8 正分支 RTZ 后的 fp16 结果
 
     GlobalTensor<T> xGM_;
     GlobalTensor<T> yGM_;
@@ -148,6 +152,7 @@ __aicore__ inline void Selu<T>::Init(GM_ADDR x, GM_ADDR y, const SeluTilingData*
     pipe.InitBuffer(outputQueue, 1, ubFactor_ * sizeof(T));
     pipe.InitBuffer(tmpBuf1_, ubFactor_ * computeTSize);
     pipe.InitBuffer(tmpBuf2_, ubFactor_ * computeTSize);
+    pipe.InitBuffer(tmpBuf3_, ubFactor_ * computeTSize);
 }
 
 // =============================================================================
@@ -266,8 +271,10 @@ __aicore__ inline void Selu<T>::ComputeCastFp32(LocalTensor<SrcT>& xLocal,
 //   1. 中间计算类型为 half (float16)，不是 float32
 //   2. 负分支结果做 ceil（向正无穷取整），仅 int8
 //   3. half -> int8 直跳（不经 float32 中转）
-// 说明: 最终 half->int8 用 CAST_TRUNC（向零截断），对齐 TBE cast_to(res,"int8")；
-//       TBE 在 A2/A5 均支持 f162s8z intrinsic，其 cast_to 实际 emit elewise_single_trunc（截断）
+// 说明: 对齐 A2 TBE 的 fp16 语义——
+//   1. 正分支乘法：A2 fp16 vmuls 向零截断；A5 硬件 fp16 Muls 是 RNE，故正分支走
+//      fp32 精确乘 + CAST_TRUNC 回 fp16 复刻 A2（否则 x=59/98/118 会多 1）
+//   2. 最终 half->int8：CAST_TRUNC（TBE cast_to 在 f162s8z 平台 emit elewise_single_trunc）
 // =============================================================================
 template <typename T>
 __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
@@ -278,10 +285,13 @@ __aicore__ inline void Selu<T>::ComputeInt8(LocalTensor<int8_t>& xLocal,
     LocalTensor<half> xHalf = tmpBuf1_.template Get<half>();
     Cast(xHalf, xLocal, RoundMode::CAST_NONE, alignedNum);
 
-    // 正分支: max(x, 0) * SCALE
-    LocalTensor<half> posRes = tmpBuf2_.template Get<half>();
-    Maxs(posRes, xHalf, static_cast<half>(0), alignedNum);
-    Muls(posRes, posRes, static_cast<half>(SCALE_F32), alignedNum);
+    // 正分支: max(x, 0) * SCALE —— fp32 乘 + CAST_TRUNC 回 fp16（复刻 A2 TBE 的 fp16 向零截断）
+    LocalTensor<float> posF32 = tmpBuf2_.template Get<float>();
+    Cast(posF32, xHalf, RoundMode::CAST_NONE, alignedNum);     // fp16 x -> fp32
+    Maxs(posF32, posF32, 0.0f, alignedNum);                    // max(x, 0)
+    Muls(posF32, posF32, SCALE_F16_AS_F32, alignedNum);        // * fp16(SCALE)，fp32 精确乘积
+    LocalTensor<half> posRes = tmpBuf3_.template Get<half>();
+    Cast(posRes, posF32, RoundMode::CAST_TRUNC, alignedNum);   // fp32 -> fp16 向零截断(RTZ)
 
     // 负分支: (exp(min(x, 0)) - 1) * SCALE_ALPHA_PRODUCT
     Mins(xHalf, xHalf, static_cast<half>(0), alignedNum);
