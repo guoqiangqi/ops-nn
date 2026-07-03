@@ -402,13 +402,13 @@ int main() {
 
   // 释放 aclTensor
   aclDestroyTensor(x);
-  aclDestroyTensor(wi);
-  aclDestroyTensor(wh);
-  aclDestroyTensor(bi);
-  aclDestroyTensor(bh);
+  // aclDestroyTensor(wi);
+  // aclDestroyTensor(wh);
+  // aclDestroyTensor(bi);
+  // aclDestroyTensor(bh);
   aclDestroyTensor(y);
-  aclDestroyTensor(initH);
-  aclDestroyTensor(initC);
+  // aclDestroyTensor(initH);
+  // aclDestroyTensor(initC);
   aclDestroyTensor(h);
   aclDestroyTensor(c);
   aclDestroyTensor(dy);
@@ -419,10 +419,10 @@ int main() {
   aclDestroyTensor(f);
   aclDestroyTensor(o);
   aclDestroyTensor(tanhCt);
-  aclDestroyTensor(dwi);
-  aclDestroyTensor(dwh);
-  aclDestroyTensor(dbi);
-  aclDestroyTensor(dbh);
+  // aclDestroyTensor(dwi);
+  // aclDestroyTensor(dwh);
+  // aclDestroyTensor(dbi);
+  // aclDestroyTensor(dbh);
   aclDestroyTensor(dx);
   aclDestroyTensor(dhPrev);
   aclDestroyTensor(dcPrev);
