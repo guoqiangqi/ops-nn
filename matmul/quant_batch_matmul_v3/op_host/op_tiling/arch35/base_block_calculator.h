@@ -27,18 +27,12 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode
-{
-    DEFAULT = 0,
-    PERBLOCK,
-    MMAD_S8S4
-};
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4 };
 
 class BaseBlockCalculator {
 public:
-    BaseBlockCalculator(
-        const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-        uint64_t batchCoreCnt = 1UL);
+    BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                        uint64_t batchCoreCnt = 1UL);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
@@ -58,8 +52,8 @@ private:
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
     bool AdjustBaseBlockMmadS8S4(uint64_t oriBlock);
-    bool CalculateOptimalSplit(
-        uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const;
+    bool CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
+                               uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
 
     const QuantBatchMatmulInfo& inputParams_;
