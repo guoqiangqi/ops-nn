@@ -34,7 +34,7 @@ constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
-constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_ALIGN_SIZE = 128UL;
+constexpr uint64_t MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 
 uint64_t GetDataSizeByDtype(uint64_t shape, ge::DataType dtype)
 {
@@ -112,10 +112,13 @@ bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
         (inputParams.bDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
          inputParams.bDtype == ge::DT_FLOAT8_E5M2);
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
-    uint64_t outputNBytes = inputParams.nSize * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.cDtype));
-    bool isOutputNAligned = outputNBytes % MX_L0C_PINGPONG_OUTPUT_ALIGN_SIZE == 0UL;
+    uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
+    uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
+    bool isInnerAxisAligned =
+        GetDataSizeByDtype(aInnerAxis, inputParams.aDtype) % MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE == 0UL &&
+        GetDataSizeByDtype(bInnerAxis, inputParams.bDtype) % MX_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isOutputNAligned && IsCubeBound(inputParams);
+           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsCubeBound(inputParams);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
