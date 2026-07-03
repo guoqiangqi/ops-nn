@@ -132,8 +132,12 @@ private:
         if (tailCount > 0) {
             VToSSync();
             for (uint32_t i = 0; i < tailCount; i++) {
-                gmDst.SetValue(alignedCount + i, ubSrc.GetValue(alignedCount + i));
-                printf("COG-tail[%u]: wrote=%f readback=%f\n",
+                DataCopyPad(gmDst[alignedCount + i], ubSrc[alignedCount + i],
+                    {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+            }
+            MTE3ToSSync();
+            for (uint32_t i = 0; i < tailCount; i++) {
+                printf("COG-tail[%u]: wrote=%f readback=%f (DataCopyPad)\n",
                     alignedCount + i,
                     static_cast<float>(ubSrc.GetValue(alignedCount + i)),
                     static_cast<float>(gmDst.GetValue(alignedCount + i)));
