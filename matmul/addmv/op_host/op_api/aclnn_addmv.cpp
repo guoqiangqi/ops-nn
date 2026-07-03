@@ -231,23 +231,17 @@ static inline const aclTensor* AddOrLogOrCalculation(
                                         l0op::Add(lTensor, rTensor, executor);
 }
 
-// 确定计算dtype：
-// - bool输入：torch.addmv不支持bool，标杆将bool提升到out dtype计算
-// - 其他输入：torch.addmv在输入dtype下计算（int类型有溢出回绕），alpha/beta转换为输入dtype
+// 确定计算dtype：使用输出dtype进行计算
+// 标杆(torch.addmv)由测试框架将输入提升到输出dtype后计算，因此aclnn也应在输出dtype下计算
 static inline DataType GetComputeDtype(const aclTensor* mat, const aclTensor* out)
 {
-    if (mat->GetDataType() == DataType::DT_BOOL) {
-        return out->GetDataType();
-    }
-    return mat->GetDataType();
+    return out->GetDataType();
 }
 
 static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult,
     DataType computeDtype, aclOpExecutor* executor)
 {
-    // 使用computeDtype作为计算类型
-    // 对于int类型：在输入dtype下计算（与torch.addmv行为一致，有溢出回绕）
-    // 对于bool：提升到out dtype计算（torch.addmv不支持bool）
+    // 使用computeDtype(=输出dtype)作为计算类型，与标杆行为一致
     auto promoteType = computeDtype;
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
@@ -313,9 +307,7 @@ const aclTensor* GetMulResult(
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
 
-    // 使用computeDtype作为计算类型：
-    // - int类型：在输入dtype下计算（与torch.addmv行为一致，有溢出回绕）
-    // - bool：提升到out dtype计算（torch.addmv不支持bool）
+    // 使用computeDtype(=输出dtype)作为计算类型，与标杆行为一致
     auto promoteType = computeDtype;
 
     // 将输入mat的数据类型转换成computeDtype
@@ -380,9 +372,7 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    // 确定计算dtype：
-    // - bool输入：torch.addmv不支持bool，标杆将bool提升到out dtype计算
-    // - 其他输入：torch.addmv在输入dtype下计算（int类型有溢出回绕），alpha/beta转换为输入dtype
+    // 确定计算dtype：使用输出dtype，与标杆(torch.addmv)行为一致
     auto computeDtype = GetComputeDtype(mat, out);
 
     const aclTensor* matMulRet = nullptr;
@@ -409,7 +399,7 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
 
     const aclTensor* vecResultFinal = nullptr;
     if (mulRet != nullptr && matMulRet != nullptr) {
-        // 使用computeDtype作为加法计算类型（与torch.addmv行为一致）
+        // 使用computeDtype(=输出dtype)作为加法计算类型
         auto promoteType3 = computeDtype;
         // 将第一项的数据类型转换成computeDtype
         auto mulRetCasted = l0op::Cast(mulRet, promoteType3, uniqueExecutor.get());
