@@ -131,7 +131,7 @@ protected:
             conv2d_knowledge.groupDim = j["groupDim"];
             conv2d_knowledge.mMode = j["mMode"];
         } catch (const nlohmann::json::parse_error&) {
-            std::cerr << "[ERROR] JSON parse error" << std::endl;
+            printf("[ERROR] JSON parse error\n");
             return;
         }
     }
@@ -167,7 +167,7 @@ protected:
             conv2d_info_dict.biasFlag = j["biasFlag"];
             conv2d_info_dict.hf32Flag = j["hf32Flag"];
         } catch (const nlohmann::json::parse_error&) {
-            std::cerr << "[ERROR] JSON parse error" << std::endl;
+            printf("[ERROR] JSON parse error\n");
             return;
         }
     }

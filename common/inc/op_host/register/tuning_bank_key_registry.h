@@ -112,7 +112,7 @@
             auto op_ky = std::static_pointer_cast<bank_key>(in_args);                           \
             *op_ky = bank_key_json.get<bank_key>();                                             \
         } catch (const nlohmann::json::parse_error&) {    
-            std::cerr << "[ERROR] JSON parse error" << std::endl;                                                      \
+            printf("[ERROR] JSON parse error\n");                                                      \
             return false;                                                                       \
         }                                                                                       \
         return true;                                                                            \

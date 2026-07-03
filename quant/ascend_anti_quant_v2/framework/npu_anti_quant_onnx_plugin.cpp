@@ -44,7 +44,7 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
         return FAILED;
       }
     } catch (const json::parse_error&) {
-        std::cerr << "[ERROR] JSON parse error" << std::endl;
+        printf("[ERROR] JSON parse error\n");
         return FAILED;
     }
     return SUCCESS;

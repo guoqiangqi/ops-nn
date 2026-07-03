@@ -66,7 +66,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         }
       }
   } catch (const nlohmann::json::parse_error&) {
-      std::cerr << "[ERROR] JSON parse error" << std::endl;
+      printf("[ERROR] JSON parse error\n");
       return;
   }
 }
@@ -92,7 +92,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         }
       }
   } catch (const nlohmann::json::parse_error&) {
-      std::cerr << "[ERROR] JSON parse error" << std::endl;
+      printf("[ERROR] JSON parse error\n");
       return;
   }
 }

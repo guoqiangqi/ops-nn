@@ -36,7 +36,7 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
         op_dest.SetAttr("num_groups", num_groups);
         op_dest.SetAttr("eps", eps);
     } catch (const json::parse_error&) {
-        std::cerr << "[ERROR] JSON parse error" << std::endl;
+        printf("[ERROR] JSON parse error\n");
         return FAILED;
     }
     return SUCCESS;

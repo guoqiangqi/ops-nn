@@ -74,7 +74,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
       std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
       return parsed_object_cinfo;
   } catch (const nlohmann::json::parse_error&) {
-      std::cerr << "[ERROR] JSON parse error" << std::endl;
+      printf("[ERROR] JSON parse error\n");
       return nullptr;
   }
 }
