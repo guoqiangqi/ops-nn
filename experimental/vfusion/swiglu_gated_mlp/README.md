@@ -1,69 +1,92 @@
-# SwigluGatedMlp（方案三 · 零拷贝真融合）
+# SwigluGatedMlp
 
-融合算子：`gate_proj + up_proj + SiLU + Mul`（SwiGLU 门控 MLP 前向）。
+## 产品支持情况
 
-```
-[gate | up] = x @ weight (+ bias)     # x:[M,K], weight:[K,2N]
-y = SiLU(gate) * up                    # [M,N], SiLU(g)=g*sigmoid(g)
-```
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
-本目录是**方案三**实现：gate / up 两路 matmul 的输出块在 `L0C→UB` 内**同块驻留**并就地完成 SwiGLU，**不把 `[M,2N]` 中间结果落回 HBM**。相对方案一（GM 暂存 `[M,2N]` + 向量二次读写）省去一次 HBM 往返，是性能目标实现。
+## 功能说明
 
-## 目录结构
+- 算子功能：将门控投影（gate_proj/up_proj）的 MatMul 与 SwiGLU 激活融合为单算子，用于大模型 FFN/MLP 前向。gate、up 两路共享同一激活 `x`，权重以 `[K, 2N]` 打包（前 N 列 gate、后 N 列 up）。
+- 计算公式：
 
-```
-swiglu_gated_mlp/
-├── op_host/
-│   ├── swiglu_gated_mlp_def.cpp          # 原型定义 (x, weight, bias?, attr transpose_weight)
-│   ├── swiglu_gated_mlp_infershape.cpp   # y=[M,N], N=2N/2
-│   ├── swiglu_gated_mlp_tiling.h         # TilingData: 块尺寸 baseM/baseN + 单边 TCubeTiling
-│   ├── swiglu_gated_mlp_tiling.cpp       # 单边[M,N,K] matmul tiling + N 轴分块, workspace 仅系统
-│   └── config/ascend910b/swiglu_gated_mlp_binary.json
-├── op_kernel/
-│   ├── swiglu_gated_mlp.cpp              # 入口: 双 matmul 对象注册 + 按 TilingKey 分发
-│   └── swiglu_gated_mlp_impl.hpp         # 双 matmul (mmGate/mmUp) + GetTensorC->UB + SwiGLU
-├── op_graph/swiglu_gated_mlp_proto.h
-├── examples/test_aclnn_swiglu_gated_mlp.cpp
-├── docs/aclnnSwigluGatedMlp.md
-└── tests/                                # UT + numpy golden (与打包GEMM+SwiGlu基线对齐)
-```
+$$
+[gate \mid up] = x @ weight (+ bias), \quad y = SiLU(gate) \ast up, \quad SiLU(a) = a \ast sigmoid(a)
+$$
 
-## 方案三实现要点
+其中：
+- x：输入激活，形状 `[M, K]`。
+- weight：打包权重，形状 `[K, 2N]`（`transpose_weight=true` 时为 `[2N, K]`）。
+- bias：可选偏置，形状 `[2N]`。
+- y：输出，形状 `[M, N]`，`N = 2N / 2`。
 
-1. **双 matmul 对象**：`mmGate`、`mmUp` 共享激活 `A=x`，分别取 `weight` 的 gate 列段 `[0,N)` 与 up 列段 `[N,2N)`。通过 `REGIST_MATMUL_OBJ(..., op.mmGate, &mmTiling, op.mmUp, &mmTiling)` 一次注册两路（仓内 `rnn/dynamic_rnn` 的 LSTM 即用双 matmul 对象）。
-2. **打包权重寻址**：`SetOrgShape(M, 2N, K, K, N)` —— 第 2 参给 B 的列 stride `2N`，第 5 参给 C 的列 stride `N`，二者解耦后即可在同一 `[K,2N]` 缓冲上分别寻址 gate/up 子块（`SetTensorB(wGm[nOff])` 与 `SetTensorB(wGm[N+nOff])`）。
-3. **N 轴分块 + 同块驻留**：按输出块 `[baseM × baseN]` 遍历，每块对 gate/up 各 `Iterate()` 一次，`GetTensorC` 把 L0C 结果搬到 UB 的 `gateUb`/`upUb`（两路同块同时在 UB），就地 `Sigmoid→Mul→Mul` 得 `SiLU(gate)*up`，再直接 `DataCopyPad` 写 `y`（目的行间隔 N）。
-4. **无 `[M,2N]` 中间**：workspace 仅 `GetLibApiWorkSpaceSize()`。
-5. **块到核映射**：`totalBlockCnt = ceil(M/baseM)*ceil(N/baseN)`，在 cube 核间按 `b % usedCoreNum == blockIdx` 轮转。
+中间结果 `[M, 2N]` 在片上（L0C→UB）就地完成 SwiGLU，不落回 GM。
 
-## 编译 / 安装 / 测试
+## 参数说明
 
-放入 ops-nn 仓（建议 `matmul/swiglu_gated_mlp/`），然后：
+<table style="table-layout: auto; width: 100%">
+<thead>
+    <tr>
+    <th style="white-space: nowrap">参数名</th>
+    <th style="white-space: nowrap">输入/输出/属性</th>
+    <th style="white-space: nowrap">描述</th>
+    <th style="white-space: nowrap">数据类型</th>
+    <th style="white-space: nowrap">数据格式</th>
+    </tr>
+</thead>
+<tbody>
+    <tr>
+    <td>x</td>
+    <td>输入</td>
+    <td>激活张量，形状 `[M, K]`，M 为前置维之积。</td>
+    <td>FLOAT16、BFLOAT16、FLOAT32</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>weight</td>
+    <td>输入</td>
+    <td>打包权重，形状 `[K, 2N]`（前 N 列 gate，后 N 列 up）；`transpose_weight=true` 时为 `[2N, K]`。类型同 x。</td>
+    <td>FLOAT16、BFLOAT16、FLOAT32</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>bias</td>
+    <td>输入（可选）</td>
+    <td>偏置，形状 `[2N]`。固定为 FLOAT32（在 cube 内以 fp32 累加，不随 x 变化）。自动生成的 aclnn 接口会对其做非空校验，无偏置时传全 0 张量。</td>
+    <td>FLOAT32</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>transpose_weight</td>
+    <td>属性</td>
+    <td>weight 是否转置，默认 false。true 时 weight 形状为 `[2N, K]`。</td>
+    <td>BOOL</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>y</td>
+    <td>输出</td>
+    <td>结果张量，形状 `[M, N]`，`N = 2N / 2`。类型同 x。</td>
+    <td>FLOAT16、BFLOAT16、FLOAT32</td>
+    <td>ND</td>
+    </tr>
+</tbody></table>
 
-```bash
-cd <ops-nn>
-rm -rf build output build_out
-bash build.sh --pkg --soc=ascend910b --ops=swiglu_gated_mlp
-cd build && make package
-<...>/build_out/cann-ops-nn-custom-linux.aarch64.run     # 安装自定义包
-# UT
-pip3 install -r tests/requirements.txt
-bash build.sh -u --ops=swiglu_gated_mlp
-```
+## 约束说明
 
-精度基准：用「打包权重一次 `aclnnMatmul` + `aclnnSwiGlu(dim=-1)`」产出 golden 与本算子对齐。`tests/assets_golden.py` 的 numpy 参考已自检与该基线 max abs err = 0。
+- x 的 rank ≥ 2，weight 的 rank == 2，且 weight 的 2N 维必须为偶数。
+- weight 的 K 维需与 x 的 K 维一致。
+- bias 固定为 FLOAT32，且不能传 nullptr（自动生成的 aclnn 接口会做非空校验），无偏置时传形状为 `[2N]` 的全 0 张量。
+- x、weight、y 的数据类型需一致。
 
-## 需要在真机环境核对/调优的点（方案三特有）
+## 调用说明
 
-1. **L0/L1 预算**：双 matmul 对象会占用两份 L0A/L0B/L1。若 `mmGate`+`mmUp` 同时驻留超出 L0/L1，需调小 `baseN`/`baseK` 或用 `SetFixSplit`，必要时改为「单对象顺序算 gate 再算 up + 一块 UB 暂存 gate」的折中。
-2. **UB 预算**：epilogue 每块需 `gate+up+sig`(3×fp32) + `y`(xType) = `(12+sizeof(xType))*baseM*baseN`，必须 ≤ UB。tiling 里已对超限打 `OP_LOGW`，真机据此收缩 `baseN`。
-3. **`SetOrgShape` 第 5 参语义**：不同 CANN 版本 `SetOrgShape` 的重载/第 5 参（C 的 orgN）行为需以头文件为准；若该重载不可用，改为「gate/up 各用一份独立 `[K,N]` 连续权重」或自定义 B 的 `layout`。
-4. **`GetTensorC`→UB 同步**：`GetTensorC(localUb)` 后到 `Sigmoid` 之间的 cube→vector 依赖，确认是否需要显式 `SetFlag/WaitFlag`（高阶 API 通常已处理）。
-5. **尾块 UB 行 stride**：`GetTensorC` 写入 UB 时尾块（`curN<baseN`）是否按 `curN` 紧密排布或按 `baseN` 对齐，决定 epilogue 是否要按行 stride 处理；本参考按紧密排布处理。
-6. **fp32 路径**：fp32 matmul 需确认 `cubeMathType`（如 `KEEP_DTYPE`/`MATMUL_PRECISION`）及对应精度模式。
-7. **`REGIST_MATMUL_OBJ` 双对象签名 / 最后一参 `&`**：按目标 CANN 版本报错调整（`&tilingData.mmTiling` 或值传递）。
-8. **`*_binary.json` 的 `bin_filename`**：示例为占位名，按编译产物或交由 build 流程生成。
-
-## 与方案一的关系
-
-方案一（GM 暂存 `[M,2N]` + `SyncAll` + 向量二次处理）实现更稳、最易跑通，建议先用方案一产出精度基线，再切到本方案三对齐精度与性能。仓内 `matmul/fused_quant_mat_mul` 的 `fused_quant_matmul_swiglu` 是「matmul+swiglu」融合（量化版）的现成参考，`matmul/mat_mul_v3` 的 `MatmulBaseKernel`（`Iterate()`+`GetTensorC`）是 L0C→UB epilogue 的范式来源。
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn接口  | [test_aclnn_swiglu_gated_mlp.cpp](examples/test_aclnn_swiglu_gated_mlp.cpp) | 通过 [aclnnSwigluGatedMlp](docs/aclnnSwigluGatedMlp.md) 接口方式调用 SwigluGatedMlp 算子。 |
