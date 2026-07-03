@@ -14,7 +14,7 @@
  *        large H kernel (H downsampling). Ho-outer loop: each Ho window's covered
  *        input rows are reduced in-register and written back to outBuf only once
  *        (or once per straddled hiBatch), cutting outBuf read-modify-write from
- *        O(hIn) down to O(hIn/hiFactor). Reuses MultiW's CopyIn/Transpose/W-kernel
+ *        O(hIn) down to O(hIn/hiFactor). Reuses CopyIn/Transpose/W-kernel
  *        machinery; only the accumulation loop structure differs.
  */
 
@@ -55,7 +55,7 @@ struct SplitHBlockParam {
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitH {
 public:
-    __aicore__ inline AdaptiveAvgPool2dSplitH(const AdaptivePool2dMultiWTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline AdaptiveAvgPool2dSplitH(const AdaptivePool2dSplitHTilingData* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
@@ -104,7 +104,7 @@ private:
     uint32_t wInAlign_;
     uint32_t wOutAlign_;
 
-    const AdaptivePool2dMultiWTilingData* tilingData_;
+    const AdaptivePool2dSplitHTilingData* tilingData_;
     using IndexRegType = typename std::conditional<IsSameType<ID_T, int64_t>::value,
                          typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
                          typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
@@ -177,7 +177,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalBlockPara
 
 // =============================================================================
 // CopyIn: load a batch of hiBatch contiguous H-rows for VL NC channels.
-// UB layout [VL, hiBatch, wInAlign] in T. (Identical to MultiW.)
+// UB layout [VL, hiBatch, wInAlign] in T.
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyInputBatch(
@@ -210,7 +210,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyInputBat
 }
 
 // =============================================================================
-// Transpose helpers (identical to MultiW)
+// Transpose helpers
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 template <typename U>
@@ -301,7 +301,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransposeB16
 }
 
 // =============================================================================
-// TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL] (identical to MultiW)
+// TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL]
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransInputBatch(int64_t hiBatch)
@@ -319,7 +319,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransInputBa
 
 // =============================================================================
 // CalWKernelInfo: compute W-direction window start/size for all wOut outputs
-//   (identical to MultiW)
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWKernelInfo()
@@ -445,7 +444,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInf
 
 // =============================================================================
 // ClearOutBuf: zero the accumulator region of outBuf [hoNum*wOutAlign, VL] float.
-//   (identical to MultiW)
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ClearOutBuf()
@@ -654,7 +652,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 
 // =============================================================================
 // CalAvgOneHo: in-place divide outBuf segment hoLocal by (kernelH * kernelW[wo]).
-//   (identical to MultiW)
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(int64_t kernelH, int64_t hoLocal)
@@ -732,7 +729,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
 }
 
 // =============================================================================
-// CopyOut: write [VL, hoNum*wOutAlign] from resQue1_ to GM (identical to MultiW)
+// CopyOut: write [VL, hoNum*wOutAlign] from resQue1_ to GM
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
