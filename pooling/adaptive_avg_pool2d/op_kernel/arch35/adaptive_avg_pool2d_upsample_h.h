@@ -217,7 +217,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CopyInput
 }
 
 // =============================================================================
-// Transpose helpers (identical to MultiW/SplitH)
+// Transpose helpers (identical to SplitH)
 // =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 template <typename U>

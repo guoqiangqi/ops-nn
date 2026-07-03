@@ -90,7 +90,7 @@ __global__ __aicore__ void adaptive_avg_pool2d(
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_H_KERNEL) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dMultiWTilingData, tilingData, tiling);
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dSplitHTilingData, tilingData, tiling);
         if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
             AdaptivePool2dSplitHNamespace::AdaptiveAvgPool2dSplitH<DTYPE_X, int32_t, NC_FACTOR> op(
                 &tilingData, &pipe);
