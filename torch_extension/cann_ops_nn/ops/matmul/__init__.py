@@ -8,5 +8,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .fused_mat_mul import fused_mat_mul
 from .mat_mul_v3 import mat_mul_v3
