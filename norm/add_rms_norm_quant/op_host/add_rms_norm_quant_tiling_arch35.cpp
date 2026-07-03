@@ -607,6 +607,7 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
     int64_t resOutNum = tilingParams.hasResOut ? CONST_ONE : CONST_ZERO;
     int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
                          baseNDtypeAlign * sizeof(float) +                                     // xoutTmp
+                         baseNDtypeAlign * sizeof(float) +                                     // mul2Buf (perf kernel Y1->Y2)
                          DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
                          DOUBLE_BUFFER * resOutNum * baseNDtypeAlign * tilingParams.xDtypeSize + // resOut
                          sizeof(float) +                                                       // rstd
