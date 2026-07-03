@@ -1096,7 +1096,7 @@ static aclnnStatus FormatInputsV5(const aclTensor *x1, const aclTensor *x2, cons
         auto ret = TransposeAndTransDataForInputs(ctx.reformatedX1, ctx.reformatedX2, transposeX1, transposeX2,
                                                   executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+        if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
             OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
             ctx.reformatedX1 = l0op::TransData(ctx.reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
             CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
