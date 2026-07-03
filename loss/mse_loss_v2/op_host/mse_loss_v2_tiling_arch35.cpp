@@ -16,7 +16,7 @@
  *
  * 承接 reduce-tiling-process.md 流程骨架，针对 MseLossV2 特化：
  *   - reduction 走 attr（int64：0=none / 1=mean / 2=sum），非 axes 张量，无 InputsDataDependency
- *   - 双输入 self/target（无广播，shape 完全相同）
+ *   - 双输入 input/target（无广播，shape 完全相同）
  *   - All Reduce：所有轴都是 R 轴，合轴后 axisNum=2，pattern=AR（tail-R），axisShape=[aTotal=1, rTotal=N]
  *   - 双输入 UB 预算：bytesPerRElem = (DB×N_pre_reuse + N_pre_parallel) × sizeof(D_T) + tmpBufCopies × sizeof(fp32)
  *   - Reducer 可变：mean（invRTotal post_op）/ sum（identity），由 reduction attr 决定
@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "register/op_def_registry.h"
+#include "op_host/tiling_util.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -61,7 +62,7 @@ static constexpr int64_t kCacheBufBytes = 16 * 1024; // cacheBuf 固定 16 KB
 static constexpr int64_t kFp32Bytes = 4;             // ComputeT = fp32
 static constexpr int64_t kDbFactor = 2;              // 主链路 DB（target 复用槽）
 static constexpr int64_t kNPreReuse = 1;             // target 复用槽
-static constexpr int64_t kNPreParallel = 1;          // self 并行槽
+static constexpr int64_t kNPreParallel = 1;          // input 并行槽
 static constexpr int64_t kNOut = 1;                  // All Reduce 0-d 标量，单输出
 static constexpr int64_t kTmpBufCopies = 2;          // 主+尾共 2 份 fp32（isReuseSource=true）
 
@@ -170,8 +171,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, MseLossV2Ct
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 2) shape / dtype / reduction attr 收集
-//   - self.shape == target.shape（spec broadcast.kind: none，不支持广播）
-//   - self.dtype == target.dtype == out.dtype（spec dtype_policy.promotion: same_as_first_input）
+//   - input.shape == target.shape（spec broadcast.kind: none，不支持广播）
+//   - input.dtype == target.dtype == out.dtype（spec dtype_policy.promotion: same_as_first_input）
 //   - reduction ∈ {0, 1, 2}，其他报 attribute_value_out_of_range
 // ─────────────────────────────────────────────────────────────────────────────
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2Ctx& ctx)
@@ -181,13 +182,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2
     auto targetShapePtr = context->GetInputShape(kInputTargetIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShapePtr);
 
-    const gert::Shape& selfS = selfShapePtr->GetStorageShape();
-    const gert::Shape& targetS = targetShapePtr->GetStorageShape();
+    const gert::Shape& selfS = Ops::NN::OpTiling::EnsureNotScalar(selfShapePtr->GetStorageShape());
+    const gert::Shape& targetS = Ops::NN::OpTiling::EnsureNotScalar(targetShapePtr->GetStorageShape());
 
     // shape 校验：self.shape == target.shape（严格点对点，无广播）
-    OP_CHECK_IF(selfS.GetShapeSize() != targetS.GetShapeSize(),
-                OP_LOGE(context, "MseLossV2 shape mismatch: selfSize=%ld, targetSize=%ld (broadcast not supported)",
-                        selfS.GetShapeSize(), targetS.GetShapeSize()),
+    OP_CHECK_IF(selfS != targetS,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "input, target",
+                    Ops::Base::ToString(selfS) + ", " + Ops::Base::ToString(targetS),
+                    "The shapes of input and target must be the same"),
                 return ge::GRAPH_FAILED);
 
     // N = ∏dᵢ
@@ -203,9 +205,19 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2
     ctx.selfDtype = selfDesc->GetDataType();
     const std::set<ge::DataType> kSupported = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     OP_CHECK_IF(kSupported.count(ctx.selfDtype) == 0,
-                OP_LOGE(context, "unsupported self dtype %d (expect fp32/fp16/bf16)", static_cast<int>(ctx.selfDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input",
+                    Ops::Base::ToString(ctx.selfDtype).c_str(), "float, float16 and bfloat16"),
                 return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.selfDtype));
+
+    auto targetDesc = context->GetInputDesc(kInputTargetIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetDesc);
+    const ge::DataType targetDtype = targetDesc->GetDataType();
+    OP_CHECK_IF(targetDtype != ctx.selfDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "input, target",
+                    Ops::Base::ToString(ctx.selfDtype) + ", " + Ops::Base::ToString(targetDtype),
+                    "The dtypes of input and target must be the same"),
+                return ge::GRAPH_FAILED);
 
     // reduction attr（string，默认 "mean"）
     auto attrs = context->GetAttrs();
@@ -221,7 +233,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, MseLossV2
     } else if (reductionStr == "sum") {
         ctx.reduction = kReductionSum;
     } else {
-        OP_LOGE(context, "invalid reduction=%s (expect none/mean/sum)", reductionStr.c_str());
+        OP_LOGE_WITH_INVALID_ATTR(context->GetNodeName(), "reduction",
+            reductionStr.c_str(), "'none', 'mean' or 'sum'");
         return ge::GRAPH_FAILED;
     }
 
@@ -499,6 +512,101 @@ static ge::graphStatus FillEmptyRTilingData(gert::TilingContext* context, const 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// reduction=none（Elementwise）路径
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus TilingElewiseNone(gert::TilingContext* context, const MseLossV2Ctx& ctx)
+{
+    // 空 tensor（N=0）→ Key 1（elewise empty）：coreNum=0，全核早退，输出同 shape 空 tensor
+    if (ctx.totalElems == 0) {
+        MseLossV2ElewiseTilingData* td = context->GetTilingData<MseLossV2ElewiseTilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, td);
+        OP_CHECK_IF(memset_s(td, sizeof(MseLossV2ElewiseTilingData), 0, sizeof(MseLossV2ElewiseTilingData)) != EOK,
+                    OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
+        td->dim0 = 0;
+        td->coreNum = 0;
+        context->SetBlockDim(1);
+        const uint64_t tilingKey = GET_TPL_TILING_KEY(0U, 1U, 0U);
+        context->SetTilingKey(tilingKey);
+        size_t* ws = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+        ws[0] = 0;
+        OP_LOGI(context, "MseLossV2 Key1 elewise empty: dim0=0 early-exit");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // Key 0（elewise normal）：多核切分 + UB 切分
+    const int64_t dim0 = ctx.totalElems;
+    const int64_t minDtypeBits = ctx.dtypeSize * 8;
+    int64_t coreNum = (dim0 * minDtypeBits + kMinTilingBits - 1) / kMinTilingBits;
+    coreNum = std::min(coreNum, ctx.coreNum);
+    coreNum = std::max<int64_t>(coreNum, 1);
+
+    const int64_t blockFormer = ((dim0 + coreNum - 1) / coreNum + kElemAlignFactor - 1) / kElemAlignFactor *
+                                kElemAlignFactor;
+    const int64_t blockNum = (dim0 + blockFormer - 1) / blockFormer;
+
+    const int64_t bufferDivisor = kEleDb * kEleBufferNum * ctx.dtypeSize;
+    const int64_t maxElemNum = ctx.ubSize / bufferDivisor;
+    const int64_t alignFactor = kAlign256 / ctx.dtypeSize;
+    OP_CHECK_IF(
+        maxElemNum <= 0 || alignFactor <= 0,
+        OP_LOGE(context, "elewise UB budget invalid: maxElemNum=%ld alignFactor=%ld", maxElemNum, alignFactor),
+        return ge::GRAPH_FAILED);
+    int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
+    ubFormer = std::max<int64_t>(ubFormer, alignFactor);
+
+    const int64_t ubLoopOfFormerBlock = (blockFormer + ubFormer - 1) / ubFormer;
+    const int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer;
+    const int64_t blockTail = dim0 - (blockNum - 1) * blockFormer;
+    const int64_t ubLoopOfTailBlock = (blockTail + ubFormer - 1) / ubFormer;
+    const int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
+
+    MseLossV2ElewiseTilingData* td = context->GetTilingData<MseLossV2ElewiseTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+    OP_CHECK_IF(memset_s(td, sizeof(MseLossV2ElewiseTilingData), 0, sizeof(MseLossV2ElewiseTilingData)) != EOK,
+                OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
+    td->dim0 = dim0;
+    td->coreNum = static_cast<int32_t>(coreNum);
+    td->blockFormer = blockFormer;
+    td->blockNum = blockNum;
+    td->ubFormer = ubFormer;
+    td->ubLoopOfFormerBlock = ubLoopOfFormerBlock;
+    td->ubTailOfFormerBlock = ubTailOfFormerBlock;
+    td->ubLoopOfTailBlock = ubLoopOfTailBlock;
+    td->ubTailOfTailBlock = ubTailOfTailBlock;
+
+    OP_LOGI(context,
+            "MseLossV2 Key0 elewise normal: dim0=%ld coreNum=%ld blockFormer=%ld blockNum=%ld "
+            "ubFormer=%ld bufDiv=%ld",
+            dim0, coreNum, blockFormer, blockNum, ubFormer, bufferDivisor);
+
+    context->SetBlockDim(static_cast<uint32_t>(coreNum));
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(0U, 0U, 0U);
+    context->SetTilingKey(tilingKey);
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// reduction∈{mean,sum} 空 tensor 短路（EMPTY_R）
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus TilingEmptyReduce(gert::TilingContext* context, MseLossV2Ctx& ctx)
+{
+    ctx.emptyKind = MseLossV2EmptyKind::EMPTY_R;
+    OP_CHECK_IF(FillEmptyRTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U), static_cast<uint64_t>(1U),
+                                                  static_cast<uint64_t>(0U));
+    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(1);
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Tiling 主入口
 // ─────────────────────────────────────────────────────────────────────────────
 ge::graphStatus Tiling4MSELossV2Arch35(gert::TilingContext* context)
@@ -509,121 +617,30 @@ ge::graphStatus Tiling4MSELossV2Arch35(gert::TilingContext* context)
     OP_CHECK_IF(GetPlatformInfo(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetShapeAttrsInfo(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    // ─── reduction=0（none）路径：Elementwise 展平 1D 线性处理 ───
     if (ctx.reduction == kReductionNone) {
-        // 空 tensor（N=0）→ Key 1（elewise empty）：coreNum=0，全核早退，输出同 shape 空 tensor
-        if (ctx.totalElems == 0) {
-            MseLossV2ElewiseTilingData* td = context->GetTilingData<MseLossV2ElewiseTilingData>();
-            OP_CHECK_NULL_WITH_CONTEXT(context, td);
-            OP_CHECK_IF(memset_s(td, sizeof(MseLossV2ElewiseTilingData), 0, sizeof(MseLossV2ElewiseTilingData)) != EOK,
-                        OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
-            td->dim0 = 0;
-            td->coreNum = 0; // 全核早退
-            context->SetBlockDim(1);
-            const uint64_t tilingKey = GET_TPL_TILING_KEY(0U, 1U, 0U); // flowSel=0, isEmpty=1, template=0 (Key 1)
-            context->SetTilingKey(tilingKey);
-            size_t* ws = context->GetWorkspaceSizes(1);
-            OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-            ws[0] = 0;
-            OP_LOGI(context, "MseLossV2 Key1 elewise empty: dim0=0 early-exit");
-            return ge::GRAPH_SUCCESS;
-        }
-
-        // Key 0（elewise normal）：多核切分 + UB 切分（elewise/tiling.md §一/§二）
-        const int64_t dim0 = ctx.totalElems;
-        const int64_t minDtypeBits = ctx.dtypeSize * 8; // fp32=32, fp16/bf16=16
-        // 多核切分：每核至少 4KB 数据
-        int64_t coreNum = (dim0 * minDtypeBits + kMinTilingBits - 1) / kMinTilingBits;
-        coreNum = std::min(coreNum, ctx.coreNum);
-        coreNum = std::max<int64_t>(coreNum, 1);
-
-        const int64_t blockFormer = ((dim0 + coreNum - 1) / coreNum + kElemAlignFactor - 1) / kElemAlignFactor *
-                                    kElemAlignFactor;
-        const int64_t blockNum = (dim0 + blockFormer - 1) / blockFormer;
-
-        // UB 切分：bufferDivisor = DB × bufferNum × elemBytes（寄存器级 Cast 无 tmpBuf）
-        const int64_t bufferDivisor = kEleDb * kEleBufferNum * ctx.dtypeSize;
-        const int64_t maxElemNum = ctx.ubSize / bufferDivisor;
-        const int64_t alignFactor = kAlign256 / ctx.dtypeSize; // UB 256B 对齐（元素数）
-        OP_CHECK_IF(
-            maxElemNum <= 0 || alignFactor <= 0,
-            OP_LOGE(context, "elewise UB budget invalid: maxElemNum=%ld alignFactor=%ld", maxElemNum, alignFactor),
-            return ge::GRAPH_FAILED);
-        int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
-        ubFormer = std::max<int64_t>(ubFormer, alignFactor);
-
-        const int64_t ubLoopOfFormerBlock = (blockFormer + ubFormer - 1) / ubFormer;
-        const int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer;
-        const int64_t blockTail = dim0 - (blockNum - 1) * blockFormer;
-        const int64_t ubLoopOfTailBlock = (blockTail + ubFormer - 1) / ubFormer;
-        const int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
-
-        MseLossV2ElewiseTilingData* td = context->GetTilingData<MseLossV2ElewiseTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, td);
-        OP_CHECK_IF(memset_s(td, sizeof(MseLossV2ElewiseTilingData), 0, sizeof(MseLossV2ElewiseTilingData)) != EOK,
-                    OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
-        td->dim0 = dim0;
-        td->coreNum = static_cast<int32_t>(coreNum);
-        td->blockFormer = blockFormer;
-        td->blockNum = blockNum;
-        td->ubFormer = ubFormer;
-        td->ubLoopOfFormerBlock = ubLoopOfFormerBlock;
-        td->ubTailOfFormerBlock = ubTailOfFormerBlock;
-        td->ubLoopOfTailBlock = ubLoopOfTailBlock;
-        td->ubTailOfTailBlock = ubTailOfTailBlock;
-
-        OP_LOGI(context,
-                "MseLossV2 Key0 elewise normal: dim0=%ld coreNum=%ld blockFormer=%ld blockNum=%ld "
-                "ubFormer=%ld bufDiv=%ld",
-                dim0, coreNum, blockFormer, blockNum, ubFormer, bufferDivisor);
-
-        context->SetBlockDim(static_cast<uint32_t>(coreNum));
-        const uint64_t tilingKey = GET_TPL_TILING_KEY(0U, 0U, 0U); // flowSel=0, isEmpty=0, template=0 (Key 0)
-        context->SetTilingKey(tilingKey);
-        size_t* ws = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-        ws[0] = 0;
-        return ge::GRAPH_SUCCESS;
+        return TilingElewiseNone(context, ctx);
     }
 
-    // ─── reduction∈{1,2}（mean/sum）路径：reduction All Reduce ───
-
-    // post_op scale Host 端预算（kernel 无条件执行 Muls，纯数据驱动）：
-    //   mean → invRTotal = 1/N（N=0 时 EMPTY_R 走 Duplicate 早退，invRTotal 不读）
-    //   sum  → invRTotal = 1.0（×1.0 = identity，保证 sum 输出不除 N）
-    // ⚠ 禁止在 kernel __VEC_SCOPE__ 内用运行时 if 区分 mean/sum（VF 硬约束），
-    //    改由 Host 端 CPU 代码设置正确的 scale 值，kernel 无条件 Muls。
+    // reduction∈{mean,sum}：All Reduce 路径
     if (ctx.reduction == kReductionSum) {
-        ctx.invRTotal = 1.0f; // sum: identity
+        ctx.invRTotal = 1.0f;
     } else if (ctx.reduction == kReductionMean) {
         if (ctx.totalElems > 0) {
-            ctx.invRTotal = 1.0f / static_cast<float>(ctx.totalElems); // mean: 1/N
+            ctx.invRTotal = 1.0f / static_cast<float>(ctx.totalElems);
         }
     }
 
-    // ─── N=0 空 tensor 短路（EMPTY_R） ───
     if (ctx.totalElems == 0) {
-        ctx.emptyKind = MseLossV2EmptyKind::EMPTY_R;
-        OP_CHECK_IF(FillEmptyRTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-        // TilingKey：flowSel=1, isEmptyTensor=1, templateType=0（Key 4）
-        const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U), static_cast<uint64_t>(1U),
-                                                      static_cast<uint64_t>(0U));
-        context->SetTilingKey(tilingKey);
-        context->SetBlockDim(1);
-        size_t* ws = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-        ws[0] = 0;
-        return ge::GRAPH_SUCCESS;
+        return TilingEmptyReduce(context, ctx);
     }
 
-    // ─── N>0 normal/group 路径 ───
+    // N>0 normal/group 路径
     PreprocessAllReducePattern(ctx);
     OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     ComputeFusedALoopSplit(ctx);
     ComputeRLoopCnt(ctx);
 
-    // Group 触发判定
     if (ShouldUseGroup(ctx)) {
         ComputeGroupSplit(ctx);
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
@@ -633,7 +650,6 @@ ge::graphStatus Tiling4MSELossV2Arch35(gert::TilingContext* context)
 
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    // TilingKey：flowSel=1, isEmptyTensor=0, templateType=isGroup?1:0（Key 2 或 Key 3）
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U), static_cast<uint64_t>(0U),
                                                   static_cast<uint64_t>(ctx.isGroup ? 1U : 0U));
     context->SetTilingKey(tilingKey);
