@@ -1840,16 +1840,16 @@ struct QuantMatmulV4WorkspaceContext {
     bool isPpMatmul = false;
 };
 
-static bool IsDav3510EmptyInputV4(const aclTensor *x1, const aclTensor *x2, bool transposeX1, bool transposeX2,
-                                  bool isPseudoQuant)
+static bool IsDav3510EmptyInputV4(const aclTensor *x1, const aclTensor *x2, bool transposeX1,
+                                  bool transposeX2, bool isPseudoQuant)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 || isPseudoQuant) {
         return false;
     }
     auto x1DimNum = x1->GetViewShape().GetDimNum();
+    auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto inputSizeM = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
                                     x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-    auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
                                     x2->GetViewShape().GetDim(x2DimNum - 1);
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {

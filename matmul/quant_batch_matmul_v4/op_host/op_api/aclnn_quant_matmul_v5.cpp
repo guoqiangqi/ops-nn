@@ -1062,8 +1062,8 @@ struct QuantMatmulV5WorkspaceContext {
     bool isA4W4PergroupNonSymmetric = false;
 };
 
-static bool IsDav3510EmptyInputV5(const aclTensor *x1, const aclTensor *x2, bool transposeX1, bool transposeX2,
-                                  bool isPseudoQuant)
+static bool IsDav3510EmptyInputV5(const aclTensor *x1, const aclTensor *x2,
+                                  bool transposeX1, bool transposeX2, bool isPseudoQuant)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 || isPseudoQuant) {
         return false;
