@@ -329,23 +329,20 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf *self, const Lo
     }
 
     uint32_t hi = DivCeil(self->ctx.tiling_->baseM, self->ctx.splitWi_);
-    uint64_t hwStride = static_cast<uint64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi;
-    uint64_t hwAlign = hwStride * self->ctx.tiling_->baseN;
+    uint64_t hwAlign = static_cast<uint64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     uint32_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
     uint32_t realHeadWi = (self->ctx.headWi_ >> crossBlockNum);
     uint32_t realTailWi = (self->ctx.tailWi_ >> crossBlockNum);
     uint32_t alignMidWi = AlignUpByDtype(srcWi, align32Byte);
     uint64_t hwSize = AlignUpByDtype(realHeadWi, align32Byte) + static_cast<uint64_t>(self->ctx.midHi_) * alignMidWi +
         AlignUpByDtype(realTailWi, align32Byte);
-    bool useFixedHwStride = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.hasBias_;
-    uint64_t storeHwSize = useFixedHwStride ? hwStride : hwSize;
     // 将每个kernel拆分的小块L0C的结果暂存在UB上，直到有完整一个W的数据
-    uint64_t wsDstOffset = storeHwSize * self->ctx.baseUseN_ * self->ctx.rearrangeWIndex_ +
+    uint64_t wsDstOffset = hwSize * self->ctx.baseUseN_ * self->ctx.rearrangeWIndex_ +
         GetAicBlockIdx() * (hwAlign << crossBlockNum);
     uint64_t srcOffset = 0;
 
     // loop2_dst_stride, element, c
-    fixPipeParams.dstStride = storeHwSize; // dst N stride, loop2_dst_stride (unit: element)
+    fixPipeParams.dstStride = hwSize; // dst N stride, loop2_dst_stride (unit: element)
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
     if (self->ctx.headWi_ != 0) { // 需要首块
         uint32_t alignHeadWi = AlignUpByDtype(realHeadWi, align32Byte);
@@ -611,7 +608,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
-    bool kernelFlag1 = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1;
+    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
     auto src0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[0].GetPhyAddr();
     auto src1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
     auto dst0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
@@ -675,23 +672,17 @@ __aicore__ inline void LoadWorkSpaceDataToUbInner(Intf *self, int64_t srcOffset,
 
 template <class Intf>
 __aicore__ inline void LoadWorkSpaceDataToUb(Intf *self, const int64_t hwSize,
-    const uint32_t curUseN, int64_t srcOffset, const int64_t srcNStride)
+    const uint32_t curUseN, int64_t srcOffset)
 {
     self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     DataCopyExtParams mte2Param;
-    if (srcNStride == hwSize) {
-        mte2Param.blockCount = 1;
-        mte2Param.blockLen = curUseN * hwSize * sizeof(typename Intf::DstT);
-        mte2Param.srcStride = 0;
-    } else {
-        mte2Param.blockCount = curUseN;
-        mte2Param.blockLen = hwSize * sizeof(typename Intf::DstT);
-        mte2Param.srcStride = (srcNStride - hwSize) * sizeof(typename Intf::DstT);
-    }
+    mte2Param.blockCount = 1;
+    mte2Param.blockLen = curUseN * hwSize * sizeof(typename Intf::DstT);
+    mte2Param.srcStride = 0;
     mte2Param.dstStride = 0;
     LoadWorkSpaceDataToUbInner(self, srcOffset, 0, mte2Param);
-    if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1) {
-        srcOffset += srcNStride * self->ctx.baseUseN_;
+    if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1) { // kernel=1*1 只需要搬一块
+        srcOffset += hwSize * self->ctx.baseUseN_;
         int64_t dstOffset = hwSize * curUseN;
         LoadWorkSpaceDataToUbInner(self, srcOffset, dstOffset, mte2Param);
     }
@@ -711,10 +702,7 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
     int64_t baseDataLen = baseUseN * hwSize;
     int64_t tailDataLen = tailUseN * hwSize;
     int32_t hi = DivCeil(self->ctx.tiling_->baseM, self->ctx.splitWi_);
-    int64_t hwStride = static_cast<int64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi;
-    int64_t hwAlign = hwStride * self->ctx.tiling_->baseN;
-    bool useFixedHwStride = self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.hasBias_;
-    int64_t srcNStride = useFixedHwStride ? hwStride : hwSize;
+    int64_t hwAlign = static_cast<int64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     int64_t srcNOffset = GetAicBlockIdx() * hwAlign << crossBlockNum;
     int64_t dstNOffset = 0;
 
@@ -726,7 +714,7 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
         }
         int64_t curDataLen = (i == loopIter - 1) ? tailDataLen : baseDataLen;
         int32_t curUseN = (i == loopIter - 1) ? tailUseN : baseUseN;
-        LoadWorkSpaceDataToUb(self, hwSize, curUseN, srcNOffset, srcNStride);
+        LoadWorkSpaceDataToUb(self, hwSize, curUseN, srcNOffset);
         if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
             std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
             std::is_same<typename Intf::DstT, int8_t>::value) {
@@ -738,7 +726,7 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         LoadUbToGmForKernelSplit(self, output, curUseN, hwSize, dstNOffset, crossBlockNum);
-        srcNOffset += baseUseN * srcNStride;
+        srcNOffset += baseUseN * hwSize;
         dstNOffset += baseUseN * self->ctx.diHiWi_;
         if (likely(i != loopIter - 1)) {
             SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
