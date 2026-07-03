@@ -117,7 +117,7 @@ int main() {
   }
   std::vector<int32_t> kHostData(batchSize);
   for (int64_t i = 0; i < batchSize; i++) {
-      kHostData[i] = static_cast<int32_t>((i % vocabSize) + 1);
+      kHostData[i] = static_cast<int32_t>(vocabSize);
   }
   std::vector<float> outHostData(total, 0);
   // 创建logits aclTensor
