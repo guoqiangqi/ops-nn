@@ -10,6 +10,7 @@
 
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
+#include "error_util.h"
 
 using namespace ge;
 using json = nlohmann::json;
@@ -44,7 +45,7 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
         return FAILED;
       }
     } catch (const json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("ascend_anti_quant_v2", "JSON parse error");
         return FAILED;
     }
     return SUCCESS;

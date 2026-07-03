@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 #include "platform/platform_infos_def.h"
 #include "base/registry/op_impl_space_registry_v2.h"
+#include "error_util.h"
 
 #define STR_IMPL(x) #x
 #define STR(x) STR_IMPL(x)
@@ -233,7 +234,7 @@ static void GetPlatFormInfos(const char* compileInfoStr, map<string, string>& so
             }
         }
     } catch (const nlohmann::json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("apply_adam_d", "JSON parse error");
         return;
     }
 }

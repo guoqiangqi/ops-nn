@@ -10,6 +10,7 @@
 
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
+#include "error_util.h"
 
 using namespace ge;
 using json = nlohmann::json;
@@ -36,7 +37,7 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
         op_dest.SetAttr("num_groups", num_groups);
         op_dest.SetAttr("eps", eps);
     } catch (const json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("group_normal_relu", "JSON parse error");
         return FAILED;
     }
     return SUCCESS;

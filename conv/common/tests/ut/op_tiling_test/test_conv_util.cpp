@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include "test_conv_util.h"
+#include "error_util.h"
 
 namespace testConvBp {
 void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_infos, map<string, string> &aicore_spec,
@@ -66,7 +67,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         }
       }
   } catch (const nlohmann::json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("conv_util", "JSON parse error");
       return;
   }
 }
@@ -92,7 +93,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         }
       }
   } catch (const nlohmann::json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("conv_util", "JSON parse error");
       return;
   }
 }

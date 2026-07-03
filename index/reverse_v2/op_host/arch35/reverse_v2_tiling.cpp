@@ -16,6 +16,7 @@
 #include "reverse_v2_tiling_arch35.h"
 #include "op_host/tiling_util.h"
 #include "op_api/op_util.h"
+#include "error_util.h"
 
 namespace optiling {
 static constexpr int64_t THRESHOLD_64 = 64;
@@ -74,7 +75,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
       std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
       return parsed_object_cinfo;
   } catch (const nlohmann::json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("reverse_v2", "JSON parse error");
       return nullptr;
   }
 }

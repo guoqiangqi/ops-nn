@@ -35,6 +35,7 @@
 #include "../../../op_host/op_tiling/arch35/conv2d_v2_base_tiling.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
+#include "error_util.h"
 
 using namespace std;
 using namespace ge;
@@ -131,7 +132,7 @@ protected:
             conv2d_knowledge.groupDim = j["groupDim"];
             conv2d_knowledge.mMode = j["mMode"];
         } catch (const nlohmann::json::parse_error&) {
-            printf("[ERROR] JSON parse error\n");
+            OP_LOGE("conv2d_v2", "JSON parse error");
             return;
         }
     }
@@ -167,7 +168,7 @@ protected:
             conv2d_info_dict.biasFlag = j["biasFlag"];
             conv2d_info_dict.hf32Flag = j["hf32Flag"];
         } catch (const nlohmann::json::parse_error&) {
-            printf("[ERROR] JSON parse error\n");
+            OP_LOGE("conv2d_v2", "JSON parse error");
             return;
         }
     }

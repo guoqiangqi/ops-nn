@@ -20,6 +20,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include <nlohmann/json.hpp>
+#include "error_util.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -216,7 +217,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(const gert::TilingPars
             std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
         return parsed_object_cinfo;
   } catch (const nlohmann::json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("sigmoid", "JSON parse error");
         return nullptr;
   }
 }

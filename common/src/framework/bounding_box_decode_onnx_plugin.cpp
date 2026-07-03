@@ -10,6 +10,7 @@
  
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
+#include "error_util.h"
 
 using json = nlohmann::json;
 namespace domi {
@@ -65,7 +66,7 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
     op_dest.SetAttr("means", means);
     op_dest.SetAttr("stds", stds);
   } catch (const json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("bounding_box_decode", "JSON parse error");
       return FAILED;
   }
 

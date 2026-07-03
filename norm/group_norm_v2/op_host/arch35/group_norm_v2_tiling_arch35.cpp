@@ -52,7 +52,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
             std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
         return parsed_object_cinfo;
   } catch (const nlohmann::json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("group_norm_v2", "JSON parse error");
         return nullptr;
   }
 }

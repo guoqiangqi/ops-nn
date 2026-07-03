@@ -16,6 +16,7 @@
 #include <climits>
 #include <map>
 #include "test_cube_util.h"
+#include "error_util.h"
 
 const std::map<std::string, std::string> g_socToNpuArchMap = {
   {"Ascend910",     "1001"},
@@ -83,7 +84,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
         }
       }
   } catch (const nlohmann::json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("cube_util", "JSON parse error");
       return;
   }
 }
@@ -121,7 +122,7 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
       }
       version["NpuArch"] = npuArch;
   } catch (const nlohmann::json::parse_error&) {
-      printf("[ERROR] JSON parse error\n");
+      OP_LOGE("cube_util", "JSON parse error");
       return;
   }
 }

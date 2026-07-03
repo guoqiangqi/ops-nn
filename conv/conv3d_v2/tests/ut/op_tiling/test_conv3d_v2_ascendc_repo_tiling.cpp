@@ -33,6 +33,7 @@
 #include "../../../op_host/op_tiling/arch35/conv3d_v2_tuning_tiling.h"
 #include "../../../op_host/op_tiling/arch35/conv3d_v2_base_tiling.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
+#include "error_util.h"
 
 using namespace ut_util;
 using namespace std;
@@ -106,7 +107,7 @@ protected:
             conv3d_knowledge.padLeft= j["padLeft"];
             conv3d_knowledge.padRight= j["padRight"];
         } catch (const nlohmann::json::parse_error&) {
-            printf("[ERROR] JSON parse error\n");
+            OP_LOGE("conv3d_v2", "JSON parse error");
             return;
         }
     }
@@ -142,7 +143,7 @@ protected:
             conv3d_knowledge.al1FullLoad = j["al1FullLoad"];
             conv3d_knowledge.bl1BypassFlag = j["bl1BypassFlag"];
         } catch (const nlohmann::json::parse_error&) {
-            printf("[ERROR] JSON parse error\n");
+            OP_LOGE("conv3d_v2", "JSON parse error");
             return;
         }
     }
@@ -185,7 +186,7 @@ protected:
             conv3d_info_dict.padRight = j["padRight"];
             conv3d_info_dict.biasFlag = j["biasFlag"];
         } catch (const nlohmann::json::parse_error&) {
-            printf("[ERROR] JSON parse error\n");
+            OP_LOGE("conv3d_v2", "JSON parse error");
             return;
         }
     }

@@ -10,6 +10,7 @@
 
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
+#include "error_util.h"
 
 using namespace ge;
 using json = nlohmann::json;
@@ -33,7 +34,7 @@ Status ParseParamsNpuGeluV2(const ge::Operator& op_src, ge::Operator& op_dest) {
     
         op_dest.SetAttr("approximate", approximateMode);
     } catch (const json::parse_error&) {
-        printf("[ERROR] JSON parse error\n");
+        OP_LOGE("gelu_v2", "JSON parse error");
         return FAILED;
     }
 
