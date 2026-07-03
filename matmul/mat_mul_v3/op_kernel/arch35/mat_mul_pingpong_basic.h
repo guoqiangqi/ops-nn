@@ -12,8 +12,7 @@
  * \file mat_mul_pingpong_basic.h
  * \brief
  */
-#ifndef MAT_MUL_PINGPONG_BASIC_H
-#define MAT_MUL_PINGPONG_BASIC_H
+#pragma once
 
 #include "blaze/gemm/kernel/kernel_matmul_basic.h"
 #include "blaze/gemm/block/block_mmad.h"
