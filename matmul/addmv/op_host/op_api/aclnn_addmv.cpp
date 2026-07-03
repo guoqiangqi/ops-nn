@@ -231,17 +231,24 @@ static inline const aclTensor* AddOrLogOrCalculation(
                                         l0op::Add(lTensor, rTensor, executor);
 }
 
-// 确定计算dtype：使用输出dtype进行计算
-// 标杆(torch.addmv)由测试框架将输入提升到输出dtype后计算，因此aclnn也应在输出dtype下计算
-static inline DataType GetComputeDtype(const aclTensor* mat, const aclTensor* out)
+// 判断是否存在bool类型输入
+static inline bool HasBoolInput(const aclTensor* self, const aclTensor* mat, const aclTensor* vec)
 {
-    return out->GetDataType();
+    return self->GetDataType() == DataType::DT_BOOL ||
+           mat->GetDataType() == DataType::DT_BOOL ||
+           vec->GetDataType() == DataType::DT_BOOL;
 }
 
+// 标杆(torch.addmv)的计算dtype规则:
+// 1. mat@vec 部分在 PromoteType(mat, vec) 下计算(有溢出), alpha是标量不提升dtype
+// 2. beta*self 部分在 self.dtype 下计算(有溢出), beta是标量不提升dtype
+// 3. 加法在 PromoteType(matVecDtype, selfDtype) 下计算
+// 4. 最后转 out.dtype
+// 对于bool输入(torch.addmv不支持bool), 标杆会将输入提升到out.dtype计算
 static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor* vecResult,
     DataType computeDtype, aclOpExecutor* executor)
 {
-    // 使用computeDtype(=输出dtype)作为计算类型，与标杆行为一致
+    // 使用computeDtype作为计算类型
     auto promoteType = computeDtype;
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
@@ -297,7 +304,7 @@ const aclTensor* GetMatMulResult(
 
 const aclTensor* GetMulResult(
     const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha,
-    DataType computeDtype, aclOpExecutor* executor)
+    DataType matVecDtype, aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -307,14 +314,14 @@ const aclTensor* GetMulResult(
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
 
-    // 使用computeDtype(=输出dtype)作为计算类型，与标杆行为一致
-    auto promoteType = computeDtype;
+    // mat@vec部分在matVecDtype下计算(与标杆一致, 整数有溢出)
+    auto promoteType = matVecDtype;
 
-    // 将输入mat的数据类型转换成computeDtype
+    // 将输入mat的数据类型转换成matVecDtype
     auto matCasted = l0op::Cast(matContiguous, promoteType, executor);
     CHECK_RET(matCasted != nullptr, nullptr);
 
-    // 将输入vec的数据类型转换成computeDtype
+    // 将输入vec的数据类型转换成matVecDtype
     auto vecCasted = l0op::Cast(vecContiguous, promoteType, executor);
     CHECK_RET(vecCasted != nullptr, nullptr);
 
@@ -333,8 +340,9 @@ const aclTensor* GetMulResult(
     }
 
     CHECK_RET(vecResult != nullptr, nullptr);
+    // alpha是标量, 不提升dtype, 在matVecDtype下计算
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
-        vecResult = MulScalar(alpha, vecResult, computeDtype, executor);
+        vecResult = MulScalar(alpha, vecResult, matVecDtype, executor);
     }
     OP_CHECK_NULL(vecResult, return nullptr);
     return vecResult;
@@ -372,8 +380,18 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    // 确定计算dtype：使用输出dtype，与标杆(torch.addmv)行为一致
-    auto computeDtype = GetComputeDtype(mat, out);
+    // 确定计算dtype: 与标杆(torch.addmv)行为一致
+    // 标杆计算规则: mat@vec在PromoteType(mat,vec)下计算, beta*self在self.dtype下计算
+    // 对于bool输入(torch.addmv不支持), 标杆会将输入提升到out.dtype计算
+    DataType matVecDtype;
+    DataType selfDtype;
+    if (HasBoolInput(self, mat, vec)) {
+        matVecDtype = out->GetDataType();
+        selfDtype = out->GetDataType();
+    } else {
+        matVecDtype = PromoteType(mat->GetDataType(), vec->GetDataType());
+        selfDtype = self->GetDataType();
+    }
 
     const aclTensor* matMulRet = nullptr;
     if (std::abs(alpha->ToFloat() - 0.0f) > std::numeric_limits<float>::epsilon() &&
@@ -381,7 +399,7 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         if (IsMatMulSupportDtype(mat, vec)) {
             matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, uniqueExecutor.get());
         } else {
-            matMulRet = GetMulResult(mat, vec, alpha, computeDtype, uniqueExecutor.get());
+            matMulRet = GetMulResult(mat, vec, alpha, matVecDtype, uniqueExecutor.get());
         }
         CHECK_RET(matMulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -393,18 +411,19 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         if (std::abs(beta->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
             mulRet = selfContiguous;
         } else {
-            mulRet = MulScalar(beta, selfContiguous, computeDtype, uniqueExecutor.get());
+            // beta*self在selfDtype下计算(beta是标量, 不提升dtype)
+            mulRet = MulScalar(beta, selfContiguous, selfDtype, uniqueExecutor.get());
         }
     }
 
     const aclTensor* vecResultFinal = nullptr;
     if (mulRet != nullptr && matMulRet != nullptr) {
-        // 使用computeDtype(=输出dtype)作为加法计算类型
-        auto promoteType3 = computeDtype;
-        // 将第一项的数据类型转换成computeDtype
+        // 加法在PromoteType(matMulRet.dtype, mulRet.dtype)下计算
+        auto promoteType3 = PromoteType(matMulRet->GetDataType(), mulRet->GetDataType());
+        // 将第一项的数据类型转换成promoteType3
         auto mulRetCasted = l0op::Cast(mulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(mulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 将第二项的数据类型转换成computeDtype
+        // 将第二项的数据类型转换成promoteType3
         auto matMulRetCasted = l0op::Cast(matMulRet, promoteType3, uniqueExecutor.get());
         CHECK_RET(matMulRetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 调用加法进行计算
