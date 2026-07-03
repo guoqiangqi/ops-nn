@@ -35,6 +35,7 @@ public:
 public:
     __aicore__ inline void ProcessGroupQuant();
     __aicore__ inline void ProcessNonGroupQuant();
+    __aicore__ inline void ProcessGroup(int64_t groupIdx, int64_t tokenStart, int64_t tokenEnd);
 
 protected:
     __aicore__ inline void ProcessNonGroupQuantAndScale(int64_t tokenStart, int64_t tokenEnd);
@@ -73,19 +74,10 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::Init(
 template <typename T>
 __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessNonGroupQuant()
 {
-    int64_t tokensPerCore = this->tilingData_->tokensPerCore;
-    int64_t remainder = this->totalTokens_ - tokensPerCore * this->usedCoreNum_;
-    int64_t tokenStart, tokenEnd;
-    if (this->blockIdx_ < remainder) {
-        tokenStart = static_cast<int64_t>(this->blockIdx_) * (tokensPerCore + 1);
-        tokenEnd = tokenStart + tokensPerCore + 1;
-    } else {
-        tokenStart = remainder * (tokensPerCore + 1) + (static_cast<int64_t>(this->blockIdx_) - remainder) * tokensPerCore;
-        tokenEnd = tokenStart + tokensPerCore;
-    }
-    this->numTiles_ = this->CeilDiv(tokenEnd - tokenStart, this->tileTokens_);
+    this->CalcNonGroupTokenRange();
+    this->numTiles_ = this->CeilDiv(this->tokenEnd_ - this->tokenStart_, this->tileTokens_);
 
-    ProcessNonGroupQuantAndScale(tokenStart, tokenEnd);
+    ProcessNonGroupQuantAndScale(this->tokenStart_, this->tokenEnd_);
 }
 
 template <typename T>
@@ -160,41 +152,21 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessSwigluQuant
 template <typename T>
 __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessGroupQuant()
 {
-    if (this->blockIdx_ >= this->usedCoreNum_) {
-        return;
-    }
+    this->ForEachGroup();
+    this->FillRemainingTokens();
+}
 
-    int64_t groupStart = this->coreGroupStartArr_[this->blockIdx_];
-    int64_t groupCount = this->coreGroupCountArr_[this->blockIdx_];
-    if (groupCount > 0) {
-        int64_t tokenStart = 0;
-        for (int64_t g = 0; g < groupStart; g++) {
-            tokenStart += this->groupIndexGm_.GetValue(g);
-        }
-
-        for (int64_t g = 0; g < groupCount; g++) {
-            int64_t groupIdx = groupStart + g;
-            int64_t tokensInGroup = this->groupIndexGm_.GetValue(groupIdx);
-            if (tokensInGroup == 0) {
-                continue;
-            }
-            int64_t tokenEnd = tokenStart + tokensInGroup;
-            this->numTiles_ = this->CeilDiv(tokensInGroup, this->tileTokens_);
-            ProcessCoreMax(tokenStart, tokenEnd, yScaleGm_[groupIdx]);
-            if (this->outputOrigin_) {
-                PipeBarrier<PIPE_MTE3>();
-            }
-            ProcessSwigluQuant(tokenStart, tokenEnd);
-            tokenStart = tokenEnd;
-        }
+template <typename T>
+__aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ProcessGroup(int64_t groupIdx, int64_t tokenStart,
+    int64_t tokenEnd)
+{
+    int64_t tokensInGroup = tokenEnd - tokenStart;
+    this->numTiles_ = this->CeilDiv(tokensInGroup, this->tileTokens_);
+    ProcessCoreMax(tokenStart, tokenEnd, yScaleGm_[groupIdx]);
+    if (this->outputOrigin_) {
+        PipeBarrier<PIPE_MTE3>();
     }
-
-    if (this->blockIdx_ == this->minLoadCoreIdx_ && this->groupTokensSum_ < this->totalTokens_) {
-        this->FillYZero(this->groupTokensSum_, this->totalTokens_);
-        if (this->outputOrigin_) {
-            this->ProcessOutputOrigin(this->groupTokensSum_, this->totalTokens_);
-        }
-    }
+    ProcessSwigluQuant(tokenStart, tokenEnd);
 }
 
 template <typename T>

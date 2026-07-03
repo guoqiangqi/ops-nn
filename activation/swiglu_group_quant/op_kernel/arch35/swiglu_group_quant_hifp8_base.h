@@ -40,6 +40,7 @@ public:
 protected:
     __aicore__ inline void CalcCoreGroupDistribution();
     __aicore__ inline void CalcMinLoadCoreIdx();
+    __aicore__ inline void CalcNonGroupTokenRange();
     __aicore__ inline void WaitVToMte3();
     __aicore__ inline void WaitMte2ToS();
     __aicore__ inline void WaitSToV();
@@ -54,6 +55,8 @@ protected:
                                          int64_t curTileTokens);
     __aicore__ inline void FillYZero(int64_t tokenStart, int64_t tokenEnd);
     __aicore__ inline void ProcessOutputOrigin(int64_t tokenStart, int64_t tokenEnd);
+    __aicore__ inline void ForEachGroup();
+    __aicore__ inline void FillRemainingTokens();
 
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yOriginGm_;
@@ -81,6 +84,8 @@ protected:
     uint32_t hasClamp_ = 0;
     uint32_t blockIdx_ = 0;
     float clampLimit_ = -1.0f;
+    int64_t tokenStart_ = 0;
+    int64_t tokenEnd_ = 0;
     int64_t coreGroupStartArr_[MAX_CORE_COUNT] = {0};
     int64_t coreGroupCountArr_[MAX_CORE_COUNT] = {0};
     const SwigluGroupQuantHifp8TilingData* tilingData_ = nullptr;
@@ -139,6 +144,60 @@ __aicore__ inline void SwigluGroupQuantHifp8KernelBase<Derived, T>::CalcMinLoadC
         }
     }
     minLoadCoreIdx_ = minCoreIdx;
+}
+
+template <typename Derived, typename T>
+__aicore__ inline void SwigluGroupQuantHifp8KernelBase<Derived, T>::CalcNonGroupTokenRange()
+{
+    int64_t tokensPerCore = tilingData_->tokensPerCore;
+    int64_t remainder = totalTokens_ - tokensPerCore * usedCoreNum_;
+    if (blockIdx_ < remainder) {
+        tokenStart_ = static_cast<int64_t>(blockIdx_) * (tokensPerCore + 1);
+        tokenEnd_ = tokenStart_ + tokensPerCore + 1;
+    } else {
+        tokenStart_ = remainder * (tokensPerCore + 1) + (static_cast<int64_t>(blockIdx_) - remainder) * tokensPerCore;
+        tokenEnd_ = tokenStart_ + tokensPerCore;
+    }
+}
+
+template <typename Derived, typename T>
+__aicore__ inline void SwigluGroupQuantHifp8KernelBase<Derived, T>::ForEachGroup()
+{
+    if (blockIdx_ >= usedCoreNum_) {
+        return;
+    }
+
+    int64_t groupStart = coreGroupStartArr_[blockIdx_];
+    int64_t groupCount = coreGroupCountArr_[blockIdx_];
+    if (groupCount > 0) {
+        int64_t tokenStart = 0;
+        for (int64_t g = 0; g < groupStart; g++) {
+            tokenStart += groupIndexGm_.GetValue(g);
+        }
+
+        for (int64_t g = 0; g < groupCount; g++) {
+            int64_t groupIdx = groupStart + g;
+            int64_t tokensInGroup = groupIndexGm_.GetValue(groupIdx);
+            if (tokensInGroup == 0) {
+                continue;
+            }
+            int64_t tokenEnd = tokenStart + tokensInGroup;
+            auto* derived = static_cast<Derived*>(this);
+            derived->ProcessGroup(groupIdx, tokenStart, tokenEnd);
+            tokenStart = tokenEnd;
+        }
+    }
+}
+
+template <typename Derived, typename T>
+__aicore__ inline void SwigluGroupQuantHifp8KernelBase<Derived, T>::FillRemainingTokens()
+{
+    if (blockIdx_ == minLoadCoreIdx_ && groupTokensSum_ < totalTokens_) {
+        FillYZero(groupTokensSum_, totalTokens_);
+        if (outputOrigin_) {
+            ProcessOutputOrigin(groupTokensSum_, totalTokens_);
+        }
+    }
 }
 
 template <typename Derived, typename T>
