@@ -17,7 +17,7 @@
 
 
 #include "register/tilingdata_base.h"
-#include "op_host/tiling_base_util.h"
+#include "op_host/tiling_base.h"
 #include "../op_kernel/fused_sgd_tiling_data.h"
 
 namespace optiling {
