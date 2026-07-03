@@ -125,7 +125,7 @@ enum class RoundModeList
 class DynamicMxQuantOptimzieTiling {
 public:
     explicit DynamicMxQuantOptimzieTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData{}
+        : context_(context), tilingParam_(tilingParam)
     {}
     ~DynamicMxQuantOptimzieTiling()
     {}
@@ -142,7 +142,6 @@ private:
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuantTilingParam tilingParam_;
-    DynamicMxQuant4OptimizeTilingData tilingData{};
 };
 
 class DynamicMxQuantTailAxisTiling {
