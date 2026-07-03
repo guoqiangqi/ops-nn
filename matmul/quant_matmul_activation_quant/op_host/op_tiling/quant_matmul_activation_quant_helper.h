@@ -23,8 +23,8 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
-#include "../../op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
-#include "../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../../op_host/op_tiling/quant_matmul_activation_quant_tiling_base.h"
+#include "../../op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
@@ -72,7 +72,7 @@ template <typename BaseT>
 ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    return QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo();
 }
 
 template <typename BaseT>
@@ -415,8 +415,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = true;
 
-    this->inputParams_.hasBias = 0;
-    this->inputParams_.batchBias = 1;
+    auto biasShapePtr = QuantMatmulActivationQuantTilingBase::GetBiasShape(BIAS_INDEX);
+    this->inputParams_.hasBias = (biasShapePtr != nullptr);
+    this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantMatmulActivationQuantTilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
 
     // 调用 InitMatmulSize初始化矩阵shape
     if (!InitMatmulSize(x1Shape, x2Shape)) {

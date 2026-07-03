@@ -80,7 +80,7 @@ $$
   </tbody>
   </table>
 
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：gradOutput、self、和out的数据类型支持FLOAT、FLOAT16、DOUBLE。negativeSlope的数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT8、BOOL、INT16、UINT8。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：gradOutput、self和out的数据类型支持FLOAT、FLOAT16、DOUBLE。negativeSlope的数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT8、BOOL、INT16、UINT8。
 
 ## 约束说明
 

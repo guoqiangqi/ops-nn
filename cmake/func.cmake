@@ -40,6 +40,7 @@ function(add_opbase_modules)
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/elewise/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/broadcast/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/reduce/*.cpp
+    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/tiling_util.cpp
   )
 
   file(GLOB_RECURSE OPS_BASE_UTIL_SRC
@@ -329,6 +330,7 @@ function(add_graph_plugin_modules)
     endif()
     target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
       ${OP_PROTO_INCLUDE}
+      ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
       ${PROJECT_SOURCE_DIR}/common/graph_fusion
       ${ASCEND_DIR}/include
