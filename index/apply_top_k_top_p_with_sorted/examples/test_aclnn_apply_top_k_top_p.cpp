@@ -10,6 +10,8 @@
 
 #include <iostream>
 #include <vector>
+#include <algorithm>
+#include <cstdlib>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_apply_top_k_top_p.h"
 
@@ -90,9 +92,24 @@ int main() {
   aclTensor* p = nullptr;
   aclTensor* k = nullptr;
   aclTensor* out = nullptr;
+  const bool useRandomAsc = true;
   int64_t total = batchSize * vocabSize;
   std::vector<float> logitsHostData(total);
-  for (int64_t i = 0; i < total; i++) { logitsHostData[i] = static_cast<float>(i + 1); }
+  if (useRandomAsc) {
+      srand(42);
+      for (int64_t b = 0; b < batchSize; b++) {
+          std::vector<float> row(vocabSize);
+          for (int64_t v = 0; v < vocabSize; v++) {
+              row[v] = static_cast<float>(rand()) / RAND_MAX * 100.0f;
+          }
+          std::sort(row.begin(), row.end());
+          for (int64_t v = 0; v < vocabSize; v++) {
+              logitsHostData[b * vocabSize + v] = row[v];
+          }
+      }
+  } else {
+      for (int64_t i = 0; i < total; i++) { logitsHostData[i] = static_cast<float>(i + 1); }
+  }
   std::vector<float> pHostData(batchSize);
   for (int64_t i = 0; i < batchSize; i++) {
       pHostData[i] = (i % 3 == 0) ? 0.2f : (i % 3 == 1) ? 0.4f : 0.6f;
