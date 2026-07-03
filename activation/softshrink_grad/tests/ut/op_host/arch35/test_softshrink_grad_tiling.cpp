@@ -28,7 +28,10 @@ using namespace ge;
 
 namespace optiling {
 struct SoftShrinkGradCompileInfo {};
+extern gert::OpImplRegisterV2 op_impl_register_optiling_SoftshrinkGrad;
 }
+static auto& force_link_softshrink_grad_tiling __attribute__((used)) =
+    optiling::op_impl_register_optiling_SoftshrinkGrad;
 
 class SoftShrinkGradTilingTest : public testing::Test {
 protected:
