@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — bufCnt=3, tilingKey 2/3
+ * \brief A5 (ascend950) tiling logic — bufCnt=5, tilingKey 10000
  */
 
 #include "log/log.h"
@@ -23,8 +23,7 @@
 using namespace std;
 
 namespace {
-const int32_t FLOAT16_TILING_KEY = 2;
-const int32_t BF16_TILING_KEY = 3;
+const int32_t SORTED_TILING_KEY = 10000;
 
 const int32_t SIZE_OF_FP16 = 2;
 const int32_t SIZE_OF_BF16 = 2;
@@ -197,11 +196,7 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
         OP_LOGE(tilingContext, "shape size cannot equal 0.");
         return ge::GRAPH_FAILED;
     }
-    if (ge::DT_FLOAT16 == inputDtype) {
-        tilingKey = FLOAT16_TILING_KEY;
-    } else if (ge::DT_BF16 == inputDtype) {
-        tilingKey = BF16_TILING_KEY;
-    }
+    tilingKey = SORTED_TILING_KEY;
     processFirstDimTilingData();
     TilingDataSet();
     OP_LOGD(tilingContext, "Tiling end.");

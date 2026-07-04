@@ -12,11 +12,10 @@
  * \file inplace_index_add_with_sorted_apt.cpp
  * \brief A5 (ascend950) kernel entry — TILING_KEY_IS runtime dispatch
  */
-#include "arch35/inplace_index_add_with_sorted_struct.h"
-#include "arch35/inplace_index_add_with_sorted_fix.h"
+#include "inplace_index_add_with_sorted_struct.h"
+#include "inplace_index_add_with_sorted_fix.h"
 
-#define TILING_KEY_FIX_F16   2
-#define TILING_KEY_FIX_BF16  3
+#define SORTED_TILING_KEY 10000
 
 extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
     GM_ADDR var, GM_ADDR value, GM_ADDR sorted_indices, GM_ADDR pos,
@@ -26,16 +25,9 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_NONE_TILING;
 
-    if (TILING_KEY_IS(TILING_KEY_FIX_F16)) {
+    if (TILING_KEY_IS(SORTED_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
-        InplaceIndexAddWithSortedFix<half> op(&pipe, &tilingData);
-        op.Init(var, value, sorted_indices, pos, alpha);
-        op.Process();
-    }
-
-    if (TILING_KEY_IS(TILING_KEY_FIX_BF16)) {
-        GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
-        InplaceIndexAddWithSortedFix<bfloat16_t> op(&pipe, &tilingData);
+        InplaceIndexAddWithSortedFix<DTYPE_VAR> op(&pipe, &tilingData);
         op.Init(var, value, sorted_indices, pos, alpha);
         op.Process();
     }
