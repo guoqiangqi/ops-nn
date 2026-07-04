@@ -12,18 +12,11 @@
  
 /**
  * SoftplusV2Grad Kernel — SoftplusV2GradKernel<T, RANK>
- * 基于设计文档 DESIGN.md §3.4 Kernel 侧计算方案
- * Broadcast RegBase 路线, DAV_3510 架构
  */
 #pragma once
 #include "kernel_operator.h"
 #include "softplus_v2_grad_tiling_struct.h"
 #include "softplus_v2_grad_struct.h"
-
-// ============================================================
-// Kernel 侧辅助函数 (int64_t* 版本, 无 std::vector)
-// 来源: 参考实现 adam_apply_one_assign_kernel.h, 仅改算子名
-// ============================================================
 
 __aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail,
     int64_t& start, int64_t& end)
@@ -58,7 +51,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     return true;
 }
 
-// input/output 偏移计算逻辑一致（Σ eff_coord[d]*strides[d]），合并为一个函数
+// input/output 偏移计算逻辑一致（Σ eff_coord[d]*strides[d]）
 // 返回元素个数，用作 gmIn_[]/gmOut_[] 的 index
 __aicore__ inline int64_t CalcOffset(
     const int64_t* eff_coord, const int64_t* strides, int64_t rank)
@@ -69,7 +62,7 @@ __aicore__ inline int64_t CalcOffset(
     return offset;
 }
 
-// input/output 搬运元素数计算逻辑一致，合并为一个函数
+// input/output 搬运元素数计算逻辑一致
 __aicore__ inline int64_t CalcTransferCount(
     const int64_t* normal_shape, int64_t rank, int64_t split_axis, int64_t a_i_seg)
 {
@@ -80,11 +73,6 @@ __aicore__ inline int64_t CalcTransferCount(
     return split_elems * inner_elems;
 }
 
-// ============================================================
-// SoftplusV2GradVF — Broadcast VF 融合链
-// 链长 7: Mul→Neg→Exp→Adds→Div→Compare→Select（全 RegBase 指令）
-// 数据类型: 调用方已统一为 fp32（Cast 不参与 VF 融合）
-// ============================================================
 template <typename T>
 __simd_vf__ inline void SoftplusV2GradVF(
     __ubuf__ T* dst, __ubuf__ T* src0, __ubuf__ T* src1,
@@ -145,8 +133,8 @@ __simd_vf__ inline void SoftplusV2GradVF(
 // ============================================================
 template <typename T, int64_t RANK>
 class SoftplusV2GradKernel {
-    // NDDMA 维度数 (最大5), RANK>5 时外层走 Flat loop
-    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
+    // NDDMA 维度数 (最大 kMaxNdDmaDims), RANK 超出时外层走 Flat loop
+    static constexpr int64_t ND = (RANK <= kMaxNdDmaDims) ? RANK : kMaxNdDmaDims;
     static constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
 
     AscendC::TPipe pipe_;
@@ -224,7 +212,7 @@ public:
         for (int64_t d = td_->split.axis + 1; d < RANK; d++)
             inner_count *= td_->max_bro_shape[d];
 
-        int64_t coord[8] = {};
+        int64_t coord[RANK] = {};
 
         if constexpr (std::is_same_v<T, float>) {
             ProcessFP32(start, end, inner_count, coord,
@@ -374,7 +362,7 @@ private:
         static constexpr AscendC::NdDmaConfig cfg = { false, AscendC::NdDmaConfig::unsetPad,
                                                        AscendC::NdDmaConfig::unsetPad, false };
 
-        if constexpr (RANK <= 5) {
+        if constexpr (RANK <= kMaxNdDmaDims) {
             AscendC::DataCopy<T, ND, cfg>(
                 buf_[slot].Get<T>(), gmIn_[inputIdx][off], params);
         } else {

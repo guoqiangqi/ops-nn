@@ -37,6 +37,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         // 标量属性（均为 OPTIONAL，有默认值）
+        // 注意：默认值须与 op_kernel/arch35/softplus_v2_grad_tiling_struct.h 中
+        //       kDefaultBeta / kDefaultThreshold 保持一致（tiling 侧的运行期兜底默认）。
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("threshold").AttrType(OPTIONAL).Float(20.0f);
 

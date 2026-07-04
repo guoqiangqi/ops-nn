@@ -21,6 +21,17 @@ constexpr int64_t kMaxOutputSlots = 1;
 // 物理存活节点 P = 4 (覆盖 fp16/bf16 含 Cast 路径)
 constexpr int64_t kPhysNodes      = 4;
 
+// UB 对齐粒度: TBuf 硬件要求 32B 对齐
+constexpr int64_t kUbAlignBytes   = 32;
+// NDDMA 最大维数: 超出该维数的外层走 Flat loop
+constexpr int64_t kMaxNdDmaDims   = 5;
+// 默认标量属性: 必须与 op_host/softplus_v2_grad_def.cpp 中 Attr 注册的默认值保持一致
+constexpr float   kDefaultBeta      = 1.0f;
+constexpr float   kDefaultThreshold = 20.0f;
+// attr 索引: 与 def.cpp 中 Attr 注册顺序一致 (0=beta, 1=threshold)
+constexpr int64_t kAttrIdxBeta      = 0;
+constexpr int64_t kAttrIdxThreshold = 1;
+
 struct SplitResult {
     int64_t axis;
     int64_t a_i;
