@@ -55,6 +55,29 @@ constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 } // namespace qmmv3_tiling_const
 
+inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
+{
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        return size + size;
+    }
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
+
+inline uint64_t GetL1BaseMAligned(uint64_t baseM, bool transA, ge::DataType aDtype)
+{
+    uint64_t alignNum = transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, aDtype) :
+                                 qmmv3_tiling_const::CUBE_BLOCK;
+    return ops::CeilAlign(baseM, alignNum);
+}
+
+inline uint64_t GetL1BaseNAligned(uint64_t baseN, bool transB, ge::DataType bDtype)
+{
+    uint64_t alignNum = transB ? qmmv3_tiling_const::CUBE_BLOCK :
+                                 GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, bDtype);
+    return ops::CeilAlign(baseN, alignNum);
+}
+
 struct BasicRunInfoTiling {
     uint32_t usedCoreNum = 1;
     uint32_t singleCoreM = 1;
