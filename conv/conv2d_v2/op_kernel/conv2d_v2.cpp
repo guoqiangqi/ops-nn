@@ -115,8 +115,9 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 #endif
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
-    if constexpr (SmallKernel == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+    if constexpr (SmallKernel == 1 &&
         fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW) {
+        constexpr bool isHwMode = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z &&
             AscendC::IsSameType<DTYPE_X, half>::value) {
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
@@ -129,16 +130,16 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             }
 
             if (isParallelism) {
-                Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
+                Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isHwMode> op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);
             } else {
-                Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
+                Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, weightFormat, isHwMode> op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);
             }
         } else {
-            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, weightFormat> op;
+            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, weightFormat, isHwMode> op;
             op.Init(tilingData);
             op.Process(x, filter, bias, y, nullptr);
         }
