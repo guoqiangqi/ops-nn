@@ -96,7 +96,6 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_950.ExtendCfgInfo("opFile.value", "inplace_index_add_with_sorted_apt");
         this->AICore().AddConfig("ascend950", config_950);
     }
 
