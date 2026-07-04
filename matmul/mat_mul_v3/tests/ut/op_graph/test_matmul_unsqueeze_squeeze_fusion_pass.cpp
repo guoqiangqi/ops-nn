@@ -30,6 +30,28 @@ using namespace fe;
 using namespace ops;
 
 namespace {
+bool gIsDav3510 = true;
+}
+
+extern "C" {
+
+int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
+{
+    if (label == nullptr || key == nullptr || val == nullptr) {
+        return 1;
+    }
+    if (strcmp(label, "version") == 0 && strcmp(key, "NpuArch") == 0) {
+        const char* arch = gIsDav3510 ? "3510" : "1001";
+        if (strlen(arch) >= maxLen) {
+            return 1;
+        }
+        strncpy(val, arch, maxLen);
+    }
+    return 0;
+}
+}
+
+namespace {
 
 constexpr char kPassName[] = "MatMulUnsqueezeSqueezeFusionPass";
 
@@ -40,6 +62,18 @@ void SetPlatformInfo(const std::string& socVersion, const std::string& shortSocV
     platformInfo.soc_info.ai_core_cnt = 24;
     optionalInfo.soc_version = socVersion;
     platformInfo.str_info.short_soc_version = shortSocVersion;
+    PlatformInfoManager::Instance().platform_info_map_[socVersion] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
+void SetPlatformInfoWithL0c2out(const std::string& socVersion, const std::string& shortSocVersion)
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    optionalInfo.soc_version = socVersion;
+    platformInfo.str_info.short_soc_version = shortSocVersion;
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     PlatformInfoManager::Instance().platform_info_map_[socVersion] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
@@ -169,6 +203,8 @@ std::shared_ptr<Graph> BuildMatMulWithDequantGraph(const std::string& name, cons
     auto deqScale = graphBuilder.CreateInput(2, "deqScale", DT_FLOAT16, FORMAT_ND, {1});
     dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
     dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+    auto deqScaleDesc = MakeTensorDesc({1}, DT_FLOAT16);
+    deqScale.GetProducer()->UpdateOutputDesc(0, deqScaleDesc);
 
     auto matmulOutDesc = MakeTensorDesc(outDims, dtype);
     auto matMulNode = CompliantNodeBuilder(graph)
@@ -295,12 +331,7 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBoth1dFp16FusionSuccess)
     passContext.SetPassName(kPassName);
     MatMulUnsqueezeSqueezeFusionPass pass;
     Status status = pass.Run(graph, passContext);
-    std::cout << "  status: " << status << std::endl;
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
-        AscendString type;
-        node.GetType(type);
-        std::cout << "  node type: " << type.GetString() << std::endl;
-    }
     EXPECT_GE(CountNodes(graph, "Unsqueeze"), 1);
 }
 
@@ -352,4 +383,70 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulWithDequantFusionSuccess)
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
     EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulWithDequantNoL0c2outKeepDequantSuccess)
+{
+    auto graph = BuildMatMulWithDequantGraph("matMulWithDequantNoL0c2out", {1536}, {1536, 1000}, {1000}, DT_INT8);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulWithDequantL0c2outFusionSuccess)
+{
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
+
+    auto graph = BuildMatMulWithDequantGraph("matMulWithDequantL0c2out", {1536}, {1536, 1000}, {1000}, DT_INT8);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBoth1dWithDequantL0c2outFusionSuccess)
+{
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
+
+    auto graph = BuildMatMulWithDequantGraph("matMulBoth1dDequantL0c2out", {16}, {16}, {16}, DT_INT8);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 2);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 0);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, unsupportedPlatform910BFail)
+{
+    gIsDav3510 = false;
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+
+    auto graph = BuildMatMulGraph("unsupportedPlatform910B", {-1}, {-1, -1}, {-1}, DT_FLOAT16);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+
+    gIsDav3510 = true;
 }
