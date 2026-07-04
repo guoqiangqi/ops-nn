@@ -13,16 +13,6 @@
 /*!
  * \file mse_loss_v2_tiling.cpp
  * \brief MseLossV2 算子 host tiling 实现（arch35）
- *
- * 承接 reduce-tiling-process.md 流程骨架，针对 MseLossV2 特化：
- *   - reduction 走 attr（int64：0=none / 1=mean / 2=sum），非 axes 张量，无 InputsDataDependency
- *   - 双输入 input/target（无广播，shape 完全相同）
- *   - All Reduce：所有轴都是 R 轴，合轴后 axisNum=2，pattern=AR（tail-R），axisShape=[aTotal=1, rTotal=N]
- *   - 双输入 UB 预算：bytesPerRElem = (DB×N_pre_reuse + N_pre_parallel) × sizeof(D_T) + tmpBufCopies × sizeof(fp32)
- *   - Reducer 可变：mean（invRTotal post_op）/ sum（identity），由 reduction attr 决定
- *
- * 迭代 1 scope：reduction normal（Key 2）+ fp32。reduction=0（elewise）和 N=0（empty）路径在本迭代
- *               仅做 SetBlockDim/SetTilingKey 早退占位，完整 Kernel 实现迭代 2 补齐。
  */
 
 #include <algorithm>
@@ -66,7 +56,7 @@ static constexpr int64_t kNPreParallel = 1;          // input 并行槽
 static constexpr int64_t kNOut = 1;                  // All Reduce 0-d 标量，单输出
 static constexpr int64_t kTmpBufCopies = 2;          // 主+尾共 2 份 fp32（isReuseSource=true）
 
-// ─── elewise tiling 常量（elewise/tiling.md §一/§二） ───
+// ─── elewise tiling 常量 ───
 static constexpr int64_t kMinTilingBits = 32768; // 4KB，单位 bits（每核至少 4KB 数据）
 static constexpr int64_t kElemAlignFactor = 512; // 多核切分元素对齐因子
 static constexpr int64_t kAlign256 = 256;        // UB 块对齐字节数（REPEAT_BYTES）

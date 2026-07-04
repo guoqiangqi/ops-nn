@@ -12,25 +12,7 @@
 
 /*!
  * \file mse_loss_v2_reduction.h
- * \brief MseLossV2 算子 Reduction normal 模板 kernel 类实现（arch35）
- *
- * 几何骨架：reduction normal 模板（All Reduce 类别，needs_bisection=true）。
- *   数学：out = sum((self - target)²)（sum 模式）或 out = mean((self - target)²)（mean 模式）
- *
- * 与 euclidean_norm 的关键差异：
- *   - 双输入 self + target（euclidean_norm 单输入 x）
- *   - pre_elewise = (self - target)²（Cast → Sub → Mul），替代 x²
- *   - All Reduce（MAX_PATTERN_RANK=2，axisNum 恒 2，pattern=AR）
- *   - Reducer 可变：mean（post_op ×invRTotal）/ sum（identity）
- *   - post-elewise：仅 fp32→DType 缩位 Cast（fp32 直通），无 sqrt
- *
- * 4 dtype 路径（编译期 if constexpr 分发）：
- *   fp32：LoadAlign / StoreAlign 直通（pre_elewise 内 Sub+Mul 在 fp32 域）
- *   fp16/bf16：LoadAlign DIST_UNPACK_B16 + Cast→fp32 → Sub+Mul(fp32) → fp32→Cast + StoreAlign DIST_PACK_B32
- *
- * 缓存树二分累加（needs_bisection=true）：
- *   Phase A 主-尾配对 + Phase B 独立，sum/mean 共享同一 ReduceSum（identity=0.0f, combine=Add）
- *   Fast path（is_fast_path=true）：pre_elewise(0,0)=(0-0)²=0=identity → 不调 ClearInnerBurstTailPadVf
+ * \brief MseLossV2 算子 Reduction normal 模板 kernel 类实现
  */
 #ifndef OPS_MSE_LOSS_V2_REDUCTION_H_
 #define OPS_MSE_LOSS_V2_REDUCTION_H_
@@ -706,8 +688,8 @@ __aicore__ inline void MseLossV2Reduction<DType>::PostElewiseAndCopyOut(int64_t 
 // ════════════════════════════════════════════════════════════════════════════
 // DoOneAChunkLocal：group Phase 1 单 A chunk，本地 R 范围 [rStart, rStart+rCount)
 //   本地 bisection 缓存树累加（localBisPos/localBisTail），结果落 cacheBuf 树根
-//   ⚠ 必须用本地 rCount 计算 bisection（reduce-template-group.md §9.3），不能用全局 cacheCount_
-//   GM 偏移用全局 chunkIdx = rStart + j（DESIGN §3.5.13）
+//   ⚠ 必须用本地 rCount 计算 bisection，不能用全局 cacheCount_
+//   GM 偏移用全局 chunkIdx = rStart + j
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
 __aicore__ inline void MseLossV2Reduction<DType>::DoOneAChunkLocal(
@@ -817,7 +799,7 @@ __aicore__ inline void MseLossV2Reduction<DType>::CopyCacheRootToWorkspace(
 
 // ════════════════════════════════════════════════════════════════════════════
 // InitGroup：group 模板初始化（Key 3）
-//   复用 normal 的 UB layout（reduce-template-group.md §10.4 UB 物理复用）
+//   复用 normal 的 UB layout
 //   额外绑定 workspace GM（fp32 dense [rGroupCnt, aTotal]）
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
@@ -841,7 +823,6 @@ __aicore__ inline void MseLossV2Reduction<DType>::InitGroup(
 // ProcessGroup：group 模板主流程（Key 3）
 //   ProcessPhase1 → SyncAll → ProcessPhase2
 //   SyncAll 是唯一屏障点，所有核（含早退核）自然到达，无需早退核单独 SyncAll
-//   承接 DESIGN §3.5.13/§3.5.14 + reduce-template-group.md §九/§十
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
 __aicore__ inline void MseLossV2Reduction<DType>::ProcessGroup()
@@ -865,7 +846,7 @@ __aicore__ inline void MseLossV2Reduction<DType>::ProcessPhase1()
     }
 
     // ─── A×R 2D 分核 ───
-    // 2D 坐标（reduce-template-group.md §9.2）：aChunkIdx = blockIdx / rGroupCnt，rChunkIdx = blockIdx % rGroupCnt
+    // 2D 坐标：aChunkIdx = blockIdx / rGroupCnt，rChunkIdx = blockIdx % rGroupCnt
     const int64_t rGroupCnt = (rGroupCnt_ > 0 ? rGroupCnt_ : 1);
     const int64_t aChunkIdx = blockIdx / rGroupCnt; // All Reduce = 0
     const int64_t rChunkIdx = blockIdx % rGroupCnt;

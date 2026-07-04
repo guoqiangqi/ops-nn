@@ -13,22 +13,6 @@
 /*!
  * \file mse_loss_v2.cpp
  * \brief MseLossV2 算子 kernel 入口（双流 flowSel 分发，单 Kernel 入口）
- *
- * 单 Kernel 入口 + 首参 flowSel（BOOL）编译期分发到两条互斥计算流：
- *   - flowSel=0：reduction="none"（Case A Elementwise）—— Key 0/1
- *   - flowSel=1：reduction="sum"/"mean"（Case B Reduction All Reduce）—— Key 2/3/4
- *
- * 入口 TilingData 取值模式（横向融合强制约束，bundle）：
- *   ⛔ 入口首行 REGISTER_NONE_TILING（未注册自定义 TilingData，每流 struct 不同）
- *   ⛔ GET_TILING_DATA_WITH_STRUCT 必须放在每个 if constexpr (flowSel == X) 分支内
- *   ⛔ 禁止 REGISTER_TILING_DEFAULT / REGISTER_TILING_FOR_TILINGKEY，且不可混用
- *   ⛔ 禁止 GET_TILING_DATA（必须用 WITH_STRUCT）
- *
- * 入参顺序 = 算子原型定义顺序（input, target, output）+ 末尾固定 workspace + tiling。
- * Reducer 非模板参数，每个流直接写死（reduction 从 TilingData 字段读取，运行时分支）。
- * dtype 走 DTYPE_INPUT 编译期实例化（REG_OP 首个输入 input 自动生成）。
- *
- * 迭代 2：TPL_SEL 扩展为完整 5 组合（Key 0/1/2/3/4），× 3 dtype = 15 binary 全覆盖。
  */
 
 #include "mse_loss_v2_elewise.h"

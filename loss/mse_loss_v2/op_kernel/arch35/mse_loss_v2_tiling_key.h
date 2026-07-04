@@ -13,16 +13,6 @@
 /*!
  * \file mse_loss_v2_tiling_key.h
  * \brief MseLossV2 TilingKey 模板参数声明（双流 flowSel 分发）
- *
- * DESIGN.md §3.2.2 横向融统一 TilingKey 声明：
- *   - flowSel（首参）：计算流选择器，0=elewise(reduction="none")，1=reduction(reduction="sum"/"mean")
- *   - isEmptyTensor：空 tensor
- *   - templateType：仅 flowSel=1 用，0=normal/empty，1=group
- *
- * dtype 不进 TilingKey：框架按 REG_OP 首个输入 self 自动生成 DTYPE_SELF 编译期实例化。
- * sum/mean 不进 TilingKey：同一 Kernel 模板，reduction attr 运行时分支处理。
- *
- * 迭代 2：TPL_SEL 扩展为完整 5 组合（Key 0/1/2/3/4），× 3 dtype = 15 binary。
  */
 #ifndef OPS_MSE_LOSS_V2_TILING_KEY_H_
 #define OPS_MSE_LOSS_V2_TILING_KEY_H_

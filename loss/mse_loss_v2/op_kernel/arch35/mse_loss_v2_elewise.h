@@ -13,24 +13,6 @@
 /*!
  * \file mse_loss_v2_elewise.h
  * \brief MseLossV2 流 0 Case A：Elementwise 模板 kernel 类（reduction="none"）
- *
- * 整合自迭代 1 穿刺 probe_elewise_normal（✅ NPU 验证通过，与 torch oracle 精确匹配）。
- *
- * 数学：out = (self - target)²，逐元素，输出 shape = self.shape（不归约）。
- *
- * dtype 路径（编译期 if constexpr 分发，DESIGN §3.5.6）：
- *   fp32 直算：Reg::LoadAlign(fp32) → Sub(fp32) → Mul(fp32) → StoreAlign(fp32)
- *   fp16/bf16 升精度：Reg::LoadAlign<D_T,DIST_UNPACK_B16> → Cast→fp32 → Sub/Mul(fp32)
- *                     → Cast→D_T → StoreAlign<D_T,DIST_PACK_B32>
- *   ⚠ 全部 Cast 在寄存器内完成（Reg::Cast 是寄存器-寄存器），无需 UB tmpBuf，
- *      与 reduction.h PreElewiseSubMulVf 一致（C-API-7 DIST 配对）。
- *
- * Memory Strategy（承接 DESIGN §3.9.1，DESIGN_PREP §2.2.1）：
- *   TQue DB=2（self_in/target_in/out 三 TQue），bufferDivisor = DB × bufferNum × elemBytes
- *     fp32: 2×3×4 = 24 B/elem；b16: 2×3×2 = 12 B/elem
- *   diff 仅存活于寄存器（diffReg），不分配额外 Buffer（in-place 复用）
- *
- * Key 1（elewise empty, N=0）：host 设 coreNum=0，Kernel 进入即 if (blockIdx >= usedCoreNum_) return; 早退。
  */
 #ifndef OPS_MSE_LOSS_V2_ELEWISE_H_
 #define OPS_MSE_LOSS_V2_ELEWISE_H_
@@ -126,7 +108,7 @@ __aicore__ inline void MseLossV2Elewise<DType>::Init(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Process：展平 1D 线性处理，区分首/尾 block（elewise/tiling.md §三）
+// Process：展平 1D 线性处理，区分首/尾 block
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
 __aicore__ inline void MseLossV2Elewise<DType>::Process()

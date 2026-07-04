@@ -13,21 +13,6 @@
 /*!
  * \file mse_loss_v2_reduction_empty.h
  * \brief MseLossV2 Reduction EMPTY_R 模板（Key 4，N=0）
- *
- * EMPTY_R 触发条件：reduction∈{mean,sum} 且 N=0。
- * 输出：
- *   sum  → 0（= identity）
- *   mean → NaN（0/0=NaN，与 numpy 一致）
- *
- * 实现策略：Reg::Duplicate(fp32 empty_r_output_value) → Cast→D_T → StoreAlign → DataCopyPad 单 burst
- *   - 不分配 preInBuf / cacheBuf（empty 不读 preReduceInput、无跨循环累加器）
- *   - 不调用 AscendC::ReduceXxx
- *   - 跳过 post_op（empty_r_output_value 已是最终结果）
- *
- * ⚠ NaN bit 模式构造：Host 端 CPU 预算 emptyROutputValue（IEEE754：sum=0.0f / mean=0x7FC00000）。
- *   Kernel 用 Reg::Duplicate<float> 构造 fp32 值，再 Reg::Cast<float→D_T> 缩位（寄存器级，
- *   避免 static_cast<D_T>(NaN) 的后端不支持问题）。fp16/bf16 NaN 经寄存器 Cast 保持 NaN
- *   （IEEE754 传播，bit 精确匹配 oracle：probe_reduction_empty ✅ 验证 sum 0x0 / mean 0x7FC00000）。
  */
 #ifndef OPS_MSE_LOSS_V2_REDUCTION_EMPTY_H_
 #define OPS_MSE_LOSS_V2_REDUCTION_EMPTY_H_

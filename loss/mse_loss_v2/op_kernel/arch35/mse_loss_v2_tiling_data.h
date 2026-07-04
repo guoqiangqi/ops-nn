@@ -13,23 +13,13 @@
 /*!
  * \file mse_loss_v2_tiling_data.h
  * \brief MseLossV2 算子 TilingData 定义
- *
- * 双流入口（flowSel）模式下两流 struct 不同，入口使用 REGISTER_NONE_TILING +
- * GET_TILING_DATA_WITH_STRUCT（详见 mse_loss_v2_apt.cpp）。
- *
- * 本文件给出：
- *   1. MseLossV2ElewiseTilingData     —— 流 0（reduction="none"）骨架占位，迭代 2 完善
- *   2. MseLossV2ReductionTilingData   —— 流 1（reduction∈{sum,mean}）All Reduce 完整字段
- *
- * Reduction 路径承接 reduce-tilingkey-data.md §二 All Reduce 简化路径（MAX_PATTERN_RANK=2）。
- * Reducer 专属扩展字段：mean 的 invRTotal（Host 端 CPU 预算避免 kernel 除法）。
  */
 #ifndef OPS_MSE_LOSS_V2_TILING_DATA_H_
 #define OPS_MSE_LOSS_V2_TILING_DATA_H_
 
 #include <cstdint>
 
-// All Reduce 类别（reduce-pattern-preprocess.md §五）：axisNum 恒 2，pattern 恒 AR（tail-R）
+// All Reduce 类别：axisNum 恒 2，pattern 恒 AR（tail-R）
 constexpr int32_t MSE_V2_MAX_PATTERN_RANK = 2;
 
 // 流 0：Elementwise（reduction="none"）—— 迭代 1 仅占位，迭代 2 完善
