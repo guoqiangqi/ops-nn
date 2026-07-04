@@ -567,7 +567,9 @@ uint64_t ScatterUpdateTiling::CalcIndicesUbFactor()
 void ScatterUpdateTiling::IsUpdateColMany()
 {
     uint64_t updateColUbFactorCur = Ops::Base::FloorAlign(ubSize_ - indicesUbFactor_ * indicesDtypeSize_,  UB_AGLIN_VALUE) / varTypeSize_;
-    if (updateColUbFactorCur > 2 * updateColUbFactor_ && usedCoreNum_ > 1) {
+    int i = 0;
+    // 测试算子导致ut报错
+    if (updateColUbFactorCur > 2 * updateColUbFactor_) {
         updateColMany_ = true;
         updateOneColAlign_ = updateColUbFactor_;
         updateColUbFactor_ = Ops::Base::FloorAlign(updateColUbFactorCur, updateOneColAlign_);
