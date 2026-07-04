@@ -23,34 +23,32 @@
 namespace ge {
 
 /**
- * @brief SoftplusV2Grad: Broadcast 反向梯度算子
- *
- * gradInput = gradOutput * sigmoid(beta * self)  when beta*self <= threshold
- * gradInput = gradOutput                          when beta*self >  threshold
- *
- * @par Inputs:
- * gradOutput: An ND tensor. Support 1D~8D.
- *             Must be one of: float32, float16, bfloat16.
- * self: An ND tensor. Support 1D~8D.
- *       Must be same dtype as gradOutput.
- *       Shape must be broadcast-compatible with gradOutput.
- *
- * @par Attributes:
- * @li beta: An optional float32. Controls softplus steepness. Defaults to 1.0.
- * @li threshold: An optional float32. Numerical stability threshold.
- *     When beta*self > threshold, gradient defaults to 1.0. Defaults to 20.0.
- *
- * @par Outputs:
- * gradInput: broadcast(gradOutput.shape, self.shape).
- *            Same dtype as gradOutput.
- *
- * @par Third-party framework compatibility
- * @li Compatible with PyTorch's F.softplus(x, beta, threshold).backward()
- */
+* @brief Calculates the reversed outputs of the function "softplus_v2".
+
+* @par Inputs:
+* Two inputs, including:
+* @li input_gradients: A mutable tensor, which supports 1D-8D defaultly. Format support ND. 
+* Must be one of the following types: float16, float32, bfloat16.
+* @li input_features: A mutable tensor of the same type, shape and format as "input_gradients".
+
+* @par Attributes:
+* @li beta: An optional float. Defaults to "1.0".
+* Control the steepness of the beta function.
+
+* @li threshold: An optional float. Defaults to "20.0".
+* Define a function to switch the threshold from nonlinear to linear.
+
+* @par Outputs:
+* output_backprops: A mutable tensor of the same type, shape and format as "input_gradients".
+
+* @par Third-party framework compatibility
+* Compatible with the Pytorch operator SoftplusGrad.
+*/
+
 REG_OP(SoftplusV2Grad)
-    .INPUT(gradOutput, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(self, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(gradInput, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(input_gradients, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
+    .INPUT(input_features, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
+    .OUTPUT(output_backprops, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
     .ATTR(beta, Float, 1.0)
     .ATTR(threshold, Float, 20.0)
     .OP_END_FACTORY_REG(SoftplusV2Grad)
