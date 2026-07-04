@@ -257,7 +257,6 @@ void AdaptiveSlidingWindowMixBasicAPITiling::OptimizeBaseBlock()
     // Use the current baseMNK as the initial best candidate instead of UINT64_MAX.
     uint64_t bestScore = CalcBaseBlockScore(bestBaseM, bestBaseN, info);
 
-    // Repartition baseMNK for small tail blocks while keeping the basic block count unchanged.
     TryUpdateBaseBlockCandidate(info.mCore, info.nCore, info,
                                 bestBaseM, bestBaseN, bestBaseK, bestScore);
 
