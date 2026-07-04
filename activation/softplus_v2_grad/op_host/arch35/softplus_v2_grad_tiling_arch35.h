@@ -94,8 +94,8 @@ private:
     std::vector<std::vector<int64_t>> normal_output_shapes_;
     int64_t dtype_size_ = 0;
     int64_t rank_ = 0;
-    float beta_ = 1.0f;
-    float threshold_ = 20.0f;
+    float beta_ = kDefaultBeta;
+    float threshold_ = kDefaultThreshold;
 };
 
 } // namespace optiling

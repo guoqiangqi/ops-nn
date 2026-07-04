@@ -19,7 +19,8 @@ namespace ops {
 static ge::graphStatus InferShape4SoftplusV2Grad(gert::InferShapeContext* context)
 {
     // Broadcast: input_gradients + input_features → output output_backprops
-    return InferShape4Broadcast(context, 2);
+    constexpr size_t kBroadcastInputNum = 2;  // input_gradients, input_features
+    return InferShape4Broadcast(context, kBroadcastInputNum);
 }
 
 IMPL_OP_INFERSHAPE(SoftplusV2Grad).InferShape(InferShape4SoftplusV2Grad);

@@ -128,7 +128,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
                 (int)phys_nodes, (int)dtype_size);
         return false;
     }
-    int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;  // 32B 对齐, TBuf 硬件要求
+    int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~(kUbAlignBytes - 1);  // UB 对齐, TBuf 硬件要求
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
     // 单 buffer 至少能容纳 1 个元素，否则后续 per_buf_elems/inner、%a_i 会除零
     if (per_buf_elems <= 0) {
@@ -246,22 +246,18 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     }
     auto inputDesc = ctx_->GetInputDesc(0); OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)           dtype_size_ = 2;
-    else if (dtype == ge::DT_BF16)         dtype_size_ = 2;
-    else if (dtype == ge::DT_FLOAT)        dtype_size_ = 4;
-    else {
+    if (dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT) {
         OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
         return GRAPH_FAILED;
     }
+    dtype_size_ = ge::GetSizeByDataType(dtype);
 
-    // 标量属性：先设默认值，再从 GetAttrs() 读取用户指定值覆盖
-    beta_      = 1.0f;
-    threshold_ = 20.0f;
+    // 标量属性：默认值由成员初始化器（kDefaultBeta/kDefaultThreshold）设定，此处仅按 GetAttrs() 覆盖
     {
         auto runtimeAttrs = ctx_->GetAttrs();
         if (runtimeAttrs != nullptr) {
-            const float* betaPtr = runtimeAttrs->GetAttrPointer<float>(0);
-            const float* threshPtr = runtimeAttrs->GetAttrPointer<float>(1);
+            const float* betaPtr = runtimeAttrs->GetAttrPointer<float>(kAttrIdxBeta);
+            const float* threshPtr = runtimeAttrs->GetAttrPointer<float>(kAttrIdxThreshold);
             if (betaPtr != nullptr)   beta_      = *betaPtr;
             if (threshPtr != nullptr) threshold_ = *threshPtr;
         }
@@ -322,7 +318,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     auto* compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(
         ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
-    int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
+    int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
     // dtype_size 始终为 4 (sizeof(float))，per_buf_elems 以 fp32 元素数为准
     if (!FindSplitAxis(max_bro_shape_, 4 /* sizeof(float) */, ub_per_core, kPhysNodes, tiling->split)) {
@@ -394,12 +390,13 @@ ge::graphStatus SoftplusV2GradTiling::RunTiling()
     ge::graphStatus ret = GetShapeInfo();
     if (ret != GRAPH_SUCCESS) return ret;
 
-    int64_t mapped = (rank_ <= 4) ? 4 : 8;
-    if (mapped == 4) {
-        ret = DoTilingAndSet<4>();
+    int64_t mapped = (rank_ <= SOFTPLUS_V2_GRAD_RANK_4) ? SOFTPLUS_V2_GRAD_RANK_4
+                                                         : SOFTPLUS_V2_GRAD_RANK_8;
+    if (mapped == SOFTPLUS_V2_GRAD_RANK_4) {
+        ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_4>();
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_4));
     } else {
-        ret = DoTilingAndSet<8>();
+        ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_8>();
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_8));
     }
     return ret;

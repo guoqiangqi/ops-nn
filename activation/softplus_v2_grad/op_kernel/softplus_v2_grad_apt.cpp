@@ -17,8 +17,8 @@
 #include "arch35/softplus_v2_grad_kernel.h"
 #include "arch35/softplus_v2_grad_tiling_struct.h"
 
-using TilingData4 = SoftplusV2GradTilingData<4>;
-using TilingData8 = SoftplusV2GradTilingData<8>;
+using TilingData4 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>;
+using TilingData8 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_8>;
 
 template<int RANK>
 __global__ __aicore__ void softplus_v2_grad(
@@ -26,20 +26,20 @@ __global__ __aicore__ void softplus_v2_grad(
     GM_ADDR output_backprops,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[2]  = {input_gradients, input_features};
-    GM_ADDR outs[1] = {output_backprops};
+    GM_ADDR ins[kMaxInputSlots]   = {input_gradients, input_features};
+    GM_ADDR outs[kMaxOutputSlots] = {output_backprops};
 
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-    if constexpr (RANK == 4) {
+    if constexpr (RANK == SOFTPLUS_V2_GRAD_RANK_4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
-        SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, 4> kernel;
+        SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, SOFTPLUS_V2_GRAD_RANK_4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
-        SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, 8> kernel;
+        SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, SOFTPLUS_V2_GRAD_RANK_8> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     }
