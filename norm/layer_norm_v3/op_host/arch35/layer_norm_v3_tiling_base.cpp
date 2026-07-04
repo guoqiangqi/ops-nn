@@ -48,6 +48,29 @@ bool LayerNormV3TilingBase::isFloatDtype(ge::DataType dtype) const
     return floatDtypes.find(dtype) != floatDtypes.end();
 }
 
+int64_t LayerNormV3TilingBase::GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype) const
+{
+    constexpr static int64_t LN_TENSOR_KEY_WEIGHT = 10;
+
+    auto GetKeyForDType = [](ge::DataType dtype) -> int64_t {
+        switch (dtype) {
+            case ge::DT_FLOAT:
+                return 0;
+            case ge::DT_FLOAT16:
+                return 1;
+            case ge::DT_BF16:
+                return 2;
+            default:
+                return -1;
+        }
+    };
+
+    int64_t tensorKey = GetKeyForDType(tensorDtype);
+    int64_t paramKey = GetKeyForDType(paramDtype);
+
+    return tensorKey * LN_TENSOR_KEY_WEIGHT + paramKey;
+}
+
 ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     const gert::Shape& xShape, const gert::Shape& gammaShape, const gert::Shape& betaShape, int64_t& beginNormAxis,
     int64_t& beginParamsAxis)
@@ -259,6 +282,7 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
 
     commonParams.tensorDtype = xDtype;
     commonParams.paramDtype = gammaDtype;
+    commonParams.dtypeKey = GetDTypeKey(xDtype, gammaDtype);
     commonParams.gammaNullPtr = 0;
     commonParams.betaNullPtr = 0;
 

@@ -113,7 +113,7 @@ TEST_F(layer_norm_v3_test, test_two_pass_float32)
     std::vector<int64_t> xShape = {32, 64};
     std::vector<int64_t> gammaShape = {64};
     std::string dtype = "float";
-    uint64_t tilingKey = 300000;
+    uint64_t tilingKey = 300;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataRegBaseTwoPass);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -142,7 +142,7 @@ TEST_F(layer_norm_v3_test, test_welford_float32)
     std::vector<int64_t> xShape = {32, 128};
     std::vector<int64_t> gammaShape = {128};
     std::string dtype = "float";
-    uint64_t tilingKey = 400000;
+    uint64_t tilingKey = 400;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataWelford);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -171,7 +171,7 @@ TEST_F(layer_norm_v3_test, test_two_pass_perf_float32)
     std::vector<int64_t> xShape = {32, 64};
     std::vector<int64_t> gammaShape = {64};
     std::string dtype = "float";
-    uint64_t tilingKey = 500000;
+    uint64_t tilingKey = 500;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataRegBaseTwoPassPerf);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -198,7 +198,7 @@ TEST_F(layer_norm_v3_test, test_no_reduce_float32)
     std::vector<int64_t> xShape = {32, 64};
     std::vector<int64_t> gammaShape = {64};
     std::string dtype = "float";
-    uint64_t tilingKey = 600000;
+    uint64_t tilingKey = 600;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataRegBaseNoReduce);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -222,7 +222,7 @@ TEST_F(layer_norm_v3_test, test_two_pass_half)
     std::vector<int64_t> xShape = {32, 64};
     std::vector<int64_t> gammaShape = {64};
     std::string dtype = "half";
-    uint64_t tilingKey = 300000;
+    uint64_t tilingKey = 311;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataRegBaseTwoPass);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -251,7 +251,7 @@ TEST_F(layer_norm_v3_test, test_norm_not_equal_params_float32)
     std::vector<int64_t> xShape = {32, 64};
     std::vector<int64_t> gammaShape = {64};
     std::string dtype = "float";
-    uint64_t tilingKey = 700000;
+    uint64_t tilingKey = 700;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataRegBaseNormNotEqualParams);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -284,7 +284,7 @@ TEST_F(layer_norm_v3_test, test_welford_multi_reduce_float32)
     std::vector<int64_t> xShape = {32, 128};
     std::vector<int64_t> gammaShape = {128};
     std::string dtype = "float";
-    uint64_t tilingKey = 800000;
+    uint64_t tilingKey = 800;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataWelfordMultiReduce);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -323,7 +323,7 @@ TEST_F(layer_norm_v3_test, test_welford_multi_params_float32)
     std::vector<int64_t> xShape = {32, 128};
     std::vector<int64_t> gammaShape = {128};
     std::string dtype = "float";
-    uint64_t tilingKey = 900000;
+    uint64_t tilingKey = 900;
     uint32_t blockNum = 2;
     size_t tilingSize = sizeof(LayerNormV3TilingDataWelfordMultiParams);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
