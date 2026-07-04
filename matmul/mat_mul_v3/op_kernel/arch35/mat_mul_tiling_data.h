@@ -98,7 +98,6 @@ struct BatchMatMulV3TilingData {
     uint32_t iterBatchL0 = 1;
     uint32_t broadcastAxisA = 4;
     uint32_t broadcastAxisB = 4;
-    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
 };
 #pragma pack(pop)
 

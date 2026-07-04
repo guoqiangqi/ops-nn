@@ -384,7 +384,6 @@ protected:
         tilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
         tilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
         tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
-        tilingData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
