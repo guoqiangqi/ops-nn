@@ -321,7 +321,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
     // dtype_size 始终为 4 (sizeof(float))，per_buf_elems 以 fp32 元素数为准
-    if (!FindSplitAxis(max_bro_shape_, 4 /* sizeof(float) */, ub_per_core, kPhysNodes, tiling->split)) {
+    if (!FindSplitAxis(max_bro_shape_, sizeof(float), ub_per_core, kPhysNodes, tiling->split)) {
         OP_LOGE(ctx_->GetNodeName(), "FindSplitAxis failed");
         return ge::GRAPH_FAILED;
     }
