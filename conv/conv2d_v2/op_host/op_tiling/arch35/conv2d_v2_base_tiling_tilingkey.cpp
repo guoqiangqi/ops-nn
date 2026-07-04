@@ -180,10 +180,17 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                                tilingData_.get_innerBatch() == tilingData_.get_singleCoreBatch();
     bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
 
-    bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
+    bool al1Fullload;
+    if (flagInfo_.mSplitModeFlag) {
+        al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
+    } else {
+        bool hoL1FullloadFlag = tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1();
+        bool woL1FullloadFlag = tilingData_.get_singleCoreWo() <= tilingData_.get_woL1();
+        al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
+    }
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
     bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
-    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload && groupOk)) {
+    if (!(al1Fullload && bl1Fullload && groupOk)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
