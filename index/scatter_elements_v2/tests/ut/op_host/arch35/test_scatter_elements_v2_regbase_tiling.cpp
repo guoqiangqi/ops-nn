@@ -172,6 +172,7 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1)
                     expectTilingData, 0);
 }
 
+<<<<<<< HEAD
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1_determ)
 {
     gert::StorageShape shape1 = {{10}, {10}};
@@ -184,6 +185,8 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1_determ)
                     expectTilingData, 1);
 }
 
+=======
+>>>>>>> 4fe4de9e6 (测试算子导致ut报错)
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int32_int64_dim2)
 {
     gert::StorageShape shape1 = {{3, 5}, {3, 5}};
@@ -248,6 +251,7 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_int64_dim5)
                     expectTilingData, 0);
 }
 
+<<<<<<< HEAD
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_int64_dim5_determ)
 {
     gert::StorageShape shape1 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
@@ -260,6 +264,9 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_int64_dim5_determ)
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", tilingKeyValue,
                     expectTilingData, 1);
 }
+=======
+
+>>>>>>> 4fe4de9e6 (测试算子导致ut报错)
 
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_int32_dim6)
 {
