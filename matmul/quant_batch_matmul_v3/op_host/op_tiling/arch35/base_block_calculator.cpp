@@ -143,17 +143,10 @@ bool BaseBlockCalculator::ValidateBaseBlock() const
 
 void BaseBlockCalculator::ComputeBaseBlockDefault()
 {
-<<<<<<< HEAD
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
 
     uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
-=======
-    baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
-    baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
-
-    uint64_t baseKDefaultSize = GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
->>>>>>> 7e57572ac (Mix模板切换为TensorApi)
     baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
 }
 
