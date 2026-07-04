@@ -347,5 +347,5 @@ TEST_F(layer_norm_v3_test, test_welford_multi_params_float32)
     tilingDatafromBin->paramsToNormSize = 1;
     tilingDatafromBin->epsilon = 1e-5;
     ICPU_SET_TILING_KEY(tilingKey);
-    ExcuteTestCase(xShape, gammaShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
+    ExcuteTestCase(xShape, gammaShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);                        
 }
