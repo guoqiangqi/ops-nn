@@ -292,10 +292,10 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    // 连续且非全载场景才支持切K, 2表示k轴至少存在2份才切k
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= 2 * FP32_SPLIT_K_THRESHOLD1) &&
+    // 连续且非全载场景才支持切K
+    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        kernelModel_ = MatMulV3Model::BASIC_SPLIT_K;
+        model_ = MatMulV3Model::BASIC_SPLIT_K;
     }
 }
 
@@ -305,13 +305,13 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续slice单独设置model=slice
     if (isSlice_) {
-        kernelModel_ = MatMulV3Model::SLICE;
+        model_ = MatMulV3Model::SLICE;
     }
 
     // 1952当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-        kernelModel_ = MatMulV3Model::BASIC;
+        model_ = MatMulV3Model::BASIC;
     }
 }
 
@@ -338,7 +338,7 @@ uint64_t MatMulV3BasicAswtTiling::GetTilingKey() const
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
-        .SetModel(kernelModel_)
+        .SetModel(model_)
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(apiLevel_)
         .GetTilingKey();

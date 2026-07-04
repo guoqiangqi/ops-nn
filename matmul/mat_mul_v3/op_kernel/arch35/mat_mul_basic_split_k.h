@@ -12,8 +12,7 @@
  * \file mat_mul_basic_split_k.h
  * \brief
  */
-#ifndef MAT_MUL_BASIC_SPLIT_K_TENSOR_H
-#define MAT_MUL_BASIC_SPLIT_K_TENSOR_H
+#pragma once
 
 #include "blaze/gemm/kernel/kernel_matmul_basic.h"
 #include "blaze/gemm/block/block_mmad.h"
@@ -72,4 +71,3 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     mm(params);
 }
 } // namespace MatmulV3Advanced
-#endif
