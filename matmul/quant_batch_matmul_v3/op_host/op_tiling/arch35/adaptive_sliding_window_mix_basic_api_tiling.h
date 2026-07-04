@@ -34,6 +34,25 @@ private:
     void UpdateAFullLoadStatus();
     bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();
+    struct BaseBlockOptimizeInfo {
+        uint64_t baseMAlign = 0;
+        uint64_t baseNAlign = 0;
+        uint64_t baseKAlign = 0;
+        uint64_t mCore = 0;
+        uint64_t nCore = 0;
+        uint64_t blockCnt = 0;
+        uint64_t coreNumMN = 1;
+        uint64_t targetBlockCnt = 1;
+        bool hasSmallMTail = false;
+        bool hasSmallNTail = false;
+    };
+
+    bool InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo &info);
+    uint64_t CalcBaseBlockScore(uint64_t baseM, uint64_t baseN, const BaseBlockOptimizeInfo &info);
+    void TryUpdateBaseBlockCandidate(uint64_t candMCore, uint64_t candNCore,
+                                     const BaseBlockOptimizeInfo &info,
+                                     uint64_t &bestBaseM, uint64_t &bestBaseN,
+                                     uint64_t &bestBaseK, uint64_t &bestScore);
 
 protected:
     bool IsCapable() override;
