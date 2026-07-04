@@ -85,12 +85,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
         }
         using AccumT = AccumType<TX>;
         if constexpr (ALL_INDEXED) {
-            AccumT accumValue = 0;
+            AccumT accumValue;
+            if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
+                accumValue = static_cast<AccumT>(output[idxedSelfIdx]);
+            } else {
+                accumValue = 0;
+            }
             do {
                 uint64_t idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
-                accumValue += static_cast<AccumT>(values[idxedValueIdx]);
+                if constexpr (std::is_same_v<TX, bool>) {
+                    accumValue |= static_cast<AccumT>(values[idxedValueIdx]);
+                } else {
+                    accumValue += static_cast<AccumT>(values[idxedValueIdx]);
+                }
             } while (ACCUMULATE && ++curIdxedIdx < indexedDimSize && sortIndices[curIdxedIdx] == idxedSelfIdx);
-            WriteBack<TX, AccumT, ACCUMULATE>(output, idxedSelfIdx, accumValue);
+            if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
+                output[idxedSelfIdx] = static_cast<TX>(accumValue);
+            } else {
+                WriteBack<TX, AccumT, ACCUMULATE>(output, idxedSelfIdx, accumValue);
+            }
         } else {
             uint64_t innerStart, innerStep;
             if constexpr (INDEXED_BLOCK_MODE) {
@@ -112,13 +125,27 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
                     nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i]; // 累加内存偏移
                     nonIdxedValueIdx += idxI * nonIdxedValueStride[i];
                 }
-                AccumT accumValue = 0;
+                AccumT accumValue;
                 uint64_t idxedIdxInRun = curIdxedIdx;
+                uint64_t selfOfst = idxedSelfIdx + nonIdxedSelfIdx;
+                if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
+                    accumValue = static_cast<AccumT>(output[selfOfst]);
+                } else {
+                    accumValue = 0;
+                }
                 do {
                     uint64_t idxedValueIdx = posIdx[idxedIdxInRun] * idxedValueStride;
-                    accumValue += static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
+                    if constexpr (std::is_same_v<TX, bool>) {
+                        accumValue |= static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
+                    } else {
+                        accumValue += static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
+                    }
                 } while (ACCUMULATE && ++idxedIdxInRun < indexedDimSize && sortIndices[idxedIdxInRun] == idxedSelfIdx);
-                WriteBack<TX, AccumT, ACCUMULATE>(output, idxedSelfIdx + nonIdxedSelfIdx, accumValue);
+                if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
+                    output[selfOfst] = static_cast<TX>(accumValue);
+                } else {
+                    WriteBack<TX, AccumT, ACCUMULATE>(output, selfOfst, accumValue);
+                }
             }
         }
     }
