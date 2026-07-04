@@ -119,11 +119,11 @@ __simd_vf__ inline void SoftplusV2GradVF(
         padMask = AscendC::Reg::UpdateMask<T>(count);
 
         // --- Load: UB → Reg ---
-        AscendC::Reg::LoadAlign(src0Reg, src0, aReg);   // 读 self
-        AscendC::Reg::LoadAlign(src1Reg, src1, aReg);   // 读 gradOutput
+        AscendC::Reg::LoadAlign(src0Reg, src0, aReg);   // 读 input_features
+        AscendC::Reg::LoadAlign(src1Reg, src1, aReg);   // 读 input_gradients
 
-        // S1: Mul(beta, self) → T1
-        //     T1 = beta * self
+        // S1: Mul(beta, input_features) → T1
+        //     T1 = beta * input_features
         AscendC::Reg::Muls<T>(regT1, src0Reg, beta, padMask);
 
         // S2: Neg(T1) → T2
@@ -135,7 +135,7 @@ __simd_vf__ inline void SoftplusV2GradVF(
         // S4: Adds(T3, 1.0f) → T4
         AscendC::Reg::Adds<T>(regT4, regT3, static_cast<T>(1.0f), padMask);
 
-        // S5: Div(gradOutput, T4) → T5
+        // S5: Div(input_gradients, T4) → T5
         AscendC::Reg::Div<T>(regT5, src1Reg, regT4, padMask);
 
         // S6: Sub(T1, T1) → regZero（零寄存器）
@@ -147,7 +147,7 @@ __simd_vf__ inline void SoftplusV2GradVF(
         // S8: Compare(T1, regThresh, GT) → cmpMask
         AscendC::Reg::Compare<T, AscendC::CMPMODE::GT>(cmpMask, regT1, regThresh, padMask);
 
-        // S9: Select(cmpMask, gradOutput, T5) → dstReg
+        // S9: Select(cmpMask, input_gradients, T5) → dstReg
         AscendC::Reg::Select<T>(dstReg, src1Reg, regT5, cmpMask);
 
         // --- Store: Reg → UB ---
@@ -270,10 +270,10 @@ private:
 
             if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
-            // S1: CopyIn gradOutput → UB_GRAD_O
+            // S1: CopyIn input_gradients → UB_GRAD_O
             CopyInBrc(coord, 0, UB_GRAD_O, a_i_seg);
 
-            // S2: CopyIn self → UB_SELF
+            // S2: CopyIn input_features → UB_SELF
             CopyInBrc(coord, 1, UB_SELF, a_i_seg);
 
             // MTE2→V sync
@@ -321,7 +321,7 @@ private:
 
             if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
-            // S1a: CopyIn gradOutput(fp16) → UB_TEMP
+            // S1a: CopyIn input_gradients(fp16) → UB_TEMP
             CopyInBrc(coord, 0, UB_TEMP, a_i_seg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -333,7 +333,7 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-            // S2a: CopyIn self(fp16)→UB_TEMP（复用）
+            // S2a: CopyIn input_features(fp16)→UB_TEMP（复用）
             CopyInBrc(coord, 1, UB_TEMP, a_i_seg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);

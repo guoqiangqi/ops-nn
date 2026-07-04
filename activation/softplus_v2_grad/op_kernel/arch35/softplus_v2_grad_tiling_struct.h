@@ -15,7 +15,7 @@
 #include <cstdint>
 
 // === 算子特定常量 ===
-// 2 输入 (gradOutput, self), 1 输出 (gradInput)
+// 2 输入 (input_gradients, input_features), 1 输出 (output_backprops)
 constexpr int64_t kMaxInputSlots  = 2;
 constexpr int64_t kMaxOutputSlots = 1;
 // 物理存活节点 P = 4 (覆盖 fp16/bf16 含 Cast 路径)

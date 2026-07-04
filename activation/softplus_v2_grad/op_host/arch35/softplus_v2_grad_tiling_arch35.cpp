@@ -63,7 +63,7 @@ bool CheckBroadcastShape(
     return true;
 }
 
-// PadAndSqueeze — 将 gradOutput/self 的不同 shape 归一化到最大广播坐标系
+// PadAndSqueeze — 将 input_gradients/input_features 的不同 shape 归一化到最大广播坐标系
 bool PadAndSqueeze(
     const std::vector<std::vector<int64_t>>& input_shapes,
     const std::vector<std::vector<int64_t>>& output_shapes,
