@@ -160,7 +160,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlock
     info.mCore = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     info.nCore = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
     const uint64_t batchCoreCnt = std::max(1UL, GetBatchCoreCnt());
-    info.coreNumMN = std::max(1UL, static_cast<uint64_t>(compileInfo_.aicNum) / batchCoreCnt);
+    info.coreNumMN = std::max(1UL, ops::FloorDiv(static_cast<uint64_t>(compileInfo_.aicNum), batchCoreCnt));
     info.blockCnt = info.mCore * info.nCore;
     info.targetBlockCnt = std::max(info.blockCnt, info.coreNumMN);
 
