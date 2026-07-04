@@ -159,8 +159,8 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     const char* transAttr1 = IsBatchOp(opType) ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = IsBatchOp(opType) ? "adj_x2" : "transpose_x2";
     std::vector<CompliantNodeBuilder::IrAttrDef> attrs = {
-        {transAttr1, CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)},
-        {transAttr2, CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)},
+        {transAttr1, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+        {transAttr2, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
     };
     if (IsV2Op(opType)) {
         attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(int64_t(0))});
