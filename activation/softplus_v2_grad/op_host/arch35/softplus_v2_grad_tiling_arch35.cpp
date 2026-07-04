@@ -283,6 +283,36 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     return GRAPH_SUCCESS;
 }
 
+// 单行前补对齐: dst[0..delta) = padValue, dst[delta..delta+n) = src[0..n)
+static void PadRow(int64_t* dst, const int64_t* src, int64_t n, int64_t delta, int64_t padValue)
+{
+    for (int64_t d = 0; d < delta; d++) dst[d] = padValue;
+    for (int64_t d = 0; d < n; d++)     dst[d + delta] = src[d];
+}
+
+// 整行填充: dst[0..r) = value
+static void FillRow(int64_t* dst, int64_t r, int64_t value)
+{
+    for (int64_t d = 0; d < r; d++) dst[d] = value;
+}
+
+// 将 num 条 (shape, stride) 前补对齐写入槽位数组，剩余未用槽位填默认 (shape=1, stride=0)
+template<int64_t R>
+static void PadSlots(int64_t (*shapes)[R], int64_t (*strides)[R], int64_t maxSlots, int64_t num,
+                     const std::vector<std::vector<int64_t>>& normShapes,
+                     const std::vector<std::vector<int64_t>>& strideVecs,
+                     int64_t rank, int64_t delta)
+{
+    for (int64_t i = 0; i < num; i++) {
+        PadRow(shapes[i],  normShapes[i].data(), rank, delta, 1);
+        PadRow(strides[i], strideVecs[i].data(), rank, delta, 0);
+    }
+    for (int64_t i = num; i < maxSlots; i++) {
+        FillRow(shapes[i],  R, 1);
+        FillRow(strides[i], R, 0);
+    }
+}
+
 template<int64_t R>
 ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
 {
@@ -317,8 +347,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     int64_t delta = R - rank_;  // 前补维数
 
     // max_bro_shape: 前补 1，实际值右移
-    for (int64_t d = 0; d < delta; d++) tiling->max_bro_shape[d] = 1;
-    for (int64_t d = 0; d < rank_; d++) tiling->max_bro_shape[d + delta] = max_bro_shape_[d];
+    PadRow(tiling->max_bro_shape, max_bro_shape_.data(), rank_, delta, 1);
 
     // split axis 右平移
     tiling->split.axis += delta;
@@ -326,40 +355,11 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     tiling->num_inputs  = num_in;
     tiling->num_outputs = num_out;
 
-    // 每条 input: 前补 shape=1 stride=0，实际值右移
-    for (int64_t i = 0; i < num_in; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->input_shapes[i][d]  = 1;
-            tiling->input_strides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->input_shapes[i][d + delta]  = normal_input_shapes_[i][d];
-            tiling->input_strides[i][d + delta] = in_strides[i][d];
-        }
-    }
-    // 未使用 input slot: 全填 1/0
-    for (int64_t i = num_in; i < kMaxInputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->input_shapes[i][d]  = 1;
-            tiling->input_strides[i][d] = 0;
-        }
-
-    // 每条 output: 前补 shape=1 stride=0，实际值右移
-    for (int64_t i = 0; i < num_out; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->output_shapes[i][d]  = 1;
-            tiling->output_strides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->output_shapes[i][d + delta]  = normal_output_shapes_[i][d];
-            tiling->output_strides[i][d + delta] = out_strides[i][d];
-        }
-    }
-    for (int64_t i = num_out; i < kMaxOutputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->output_shapes[i][d]  = 1;
-            tiling->output_strides[i][d] = 0;
-        }
+    // input/output 各槽位: 前补 shape=1 stride=0 后右移，未用槽位填默认
+    PadSlots<R>(tiling->input_shapes,  tiling->input_strides,  kMaxInputSlots,  num_in,
+                normal_input_shapes_,  in_strides,  rank_, delta);
+    PadSlots<R>(tiling->output_shapes, tiling->output_strides, kMaxOutputSlots, num_out,
+                normal_output_shapes_, out_strides, rank_, delta);
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
