@@ -63,9 +63,6 @@ bool IsBatchOp(const char* opType)
 bool IsV2Op(const char* opType)
 { return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0; }
 
-bool HasBiasInput(const char* opType)
-{ return strcmp(opType, kOpTypeBatchMatMul) != 0; }
-
 ge::fusion::PatternUniqPtr BuildPatternWithOptionalInputs(const std::string& patternName, const char* opType,
                                                           bool hasBias, bool hasOffsetW)
 {
@@ -153,10 +150,8 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
-    if (HasBiasInput(opType)) {
-        inputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-    }
     if (IsV2Op(opType)) {
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
@@ -212,6 +207,7 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul", kOpTypeBatchMatMul, false, false));
+    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul_bias", kOpTypeBatchMatMul, true, false));
     return patterns;
 }
 
