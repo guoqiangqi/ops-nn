@@ -145,18 +145,20 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
 
     const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
     const uint64_t dtypeSize = args_.aDtypeSize;
-    sizeAOneBatch_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
-        ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
-    if (args_.isATrans) {
-        sizeAOneBatch_ = ops::CeilAlign(args_.mValue, c0Size) *
-            ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
-    }
-    sizeBOneBatch_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
-        ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
-    if (args_.isBTrans) {
-        sizeBOneBatch_ = ops::CeilAlign(args_.kValue, c0Size) *
-            ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
-    }
+    sizeAOneBatch_ = alignMValue_ * alignKValue_ * dtypeSize;
+    sizeBOneBatch_ = alignNValue_ * alignKValue_ * dtypeSize;
+    // sizeAOneBatch_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
+    //     ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
+    // if (args_.isATrans) {
+    //     sizeAOneBatch_ = ops::CeilAlign(args_.mValue, c0Size) *
+    //         ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    // }
+    // sizeBOneBatch_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
+    //     ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
+    // if (args_.isBTrans) {
+    //     sizeBOneBatch_ = ops::CeilAlign(args_.kValue, c0Size) *
+    //         ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    // }
     sizeCOneBatch_ = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
     uint64_t alignBiasSize = 0UL;
     if (args_.hasBias) {
