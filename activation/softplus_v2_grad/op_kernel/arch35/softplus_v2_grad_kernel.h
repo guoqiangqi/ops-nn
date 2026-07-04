@@ -58,35 +58,19 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     return true;
 }
 
-__aicore__ inline int64_t CalcInputOffset(
+// input/output 偏移计算逻辑一致（Σ eff_coord[d]*strides[d]），合并为一个函数
+// 返回元素个数，用作 gmIn_[]/gmOut_[] 的 index
+__aicore__ inline int64_t CalcOffset(
     const int64_t* eff_coord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++)
         offset += eff_coord[d] * strides[d];
-    return offset;  // 元素个数，gmIn_[] 的 index
+    return offset;
 }
 
-__aicore__ inline int64_t CalcOutputOffset(
-    const int64_t* eff_coord, const int64_t* strides, int64_t rank)
-{
-    int64_t offset = 0;
-    for (int64_t d = 0; d < rank; d++)
-        offset += eff_coord[d] * strides[d];
-    return offset;  // 元素个数，gmOut_[] 的 index
-}
-
-__aicore__ inline int64_t CalcInputTransferCount(
-    const int64_t* normal_shape, int64_t rank, int64_t split_axis, int64_t a_i_seg)
-{
-    int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
-    int64_t inner_elems = 1;
-    for (int64_t d = split_axis + 1; d < rank; d++)
-        inner_elems *= normal_shape[d];
-    return split_elems * inner_elems;
-}
-
-__aicore__ inline int64_t CalcOutputTransferCount(
+// input/output 搬运元素数计算逻辑一致，合并为一个函数
+__aicore__ inline int64_t CalcTransferCount(
     const int64_t* normal_shape, int64_t rank, int64_t split_axis, int64_t a_i_seg)
 {
     int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
@@ -375,7 +359,7 @@ private:
         const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
     {
         int64_t k = td_->split.axis;
-        int64_t off = CalcInputOffset(coord, td_->input_strides[inputIdx], RANK);
+        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
         const int64_t* dstShape = td_->max_bro_shape;
 
         auto params = nddmaParams_[inputIdx];
@@ -415,8 +399,8 @@ private:
     __aicore__ inline void CopyOutOne(
         const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
     {
-        int64_t off = CalcOutputOffset(coord, td_->output_strides[outputIdx], RANK);
-        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK,
+        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
+        int64_t cnt = CalcTransferCount(td_->output_shapes[outputIdx], RANK,
                                               td_->split.axis, a_i_seg);
         AscendC::DataCopyExtParams extParams;
         extParams.blockCount = 1;

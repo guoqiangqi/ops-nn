@@ -63,8 +63,7 @@ inline int64_t GetUBSplitRange(int64_t a_o_off, int64_t a_o, int64_t a_i, int64_
     return (a_o_off == a_o - 1) ? a_i_tail : a_i;
 }
 
-bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
-bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
+bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
 
 } // namespace softplus_v2_grad
 

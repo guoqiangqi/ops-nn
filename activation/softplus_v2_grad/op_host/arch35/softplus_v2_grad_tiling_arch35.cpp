@@ -160,20 +160,8 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape,
     return true;
 }
 
-// 地址偏移计算
-bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides) {
-    int64_t rank = (int64_t)s.size();
-    strides.assign(rank, 0);
-    for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
-        int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
-        strides[d] = prod;
-    }
-    return true;
-}
-
-bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides) {
+// 地址偏移计算 — input/output 的 stride 计算逻辑一致，合并为一个函数
+bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides) {
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
@@ -289,8 +277,8 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     int64_t num_in  = (int64_t)normal_input_shapes_.size();
     int64_t num_out = (int64_t)normal_output_shapes_.size();
     std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
-    for (int64_t i = 0; i < num_in; i++) PrecomputeInputStrides(normal_input_shapes_[i], in_strides[i]);
-    for (int64_t i = 0; i < num_out; i++) PrecomputeOutputStrides(normal_output_shapes_[i], out_strides[i]);
+    for (int64_t i = 0; i < num_in; i++) PrecomputeStrides(normal_input_shapes_[i], in_strides[i]);
+    for (int64_t i = 0; i < num_out; i++) PrecomputeStrides(normal_output_shapes_[i], out_strides[i]);
 
     tiling->rank = rank_;
     int64_t delta = R - rank_;  // 前补维数
