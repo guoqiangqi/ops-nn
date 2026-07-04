@@ -115,7 +115,12 @@ bool L1TilingDataCalculator::InitLeftL1Size()
     if (inputParams_.cDtype == ge::DT_INT32) {
         scaleDtypeSize = 0UL;
     }
-    uint64_t biasL1Size = inputParams_.hasBias ? baseN_ * biasDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 0UL;
+    uint64_t biasNAligned = baseN_;
+    if (inputParams_.isMxPerGroup) {
+        biasNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+    }
+    uint64_t biasL1Size = inputParams_.hasBias ? biasNAligned * biasDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+                                                 0UL;
     uint64_t scaleL1Size = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                                                        0UL;
     OP_TILING_CHECK(compileInfo_.l1Size < biasL1Size,
@@ -135,12 +140,16 @@ bool L1TilingDataCalculator::InitLeftL1Size()
 bool L1TilingDataCalculator::ComputeL1TilingDefault()
 {
     if (inputParams_.isMxPerGroup) {
-        uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
-        uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+        const uint64_t baseMAligned = GetL1BaseMAligned(baseM_, inputParams_.transA, inputParams_.aDtype);
+        const uint64_t baseNAligned = GetL1BaseNAligned(baseN_, inputParams_.transB, inputParams_.bDtype);
+        const uint64_t scaleMAligned = ops::CeilAlign(baseM_, qmmv3_tiling_const::CUBE_BLOCK);
+        const uint64_t scaleNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+        uint64_t baseASize = GetSizeWithDataType(baseMAligned * baseK_, inputParams_.aDtype);
+        uint64_t baseBSize = GetSizeWithDataType(baseNAligned * baseK_, inputParams_.bDtype);
         uint64_t scaleBaseK = ops::CeilAlign(ops::CeilDiv(baseK_, qmmv3_tiling_const::MX_GROUP_SIZE),
                                              qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
-        uint64_t baseScaleASize = GetSizeWithDataType(scaleBaseK * baseM_, inputParams_.perTokenScaleDtype);
-        uint64_t baseScaleBSize = GetSizeWithDataType(scaleBaseK * baseN_, inputParams_.scaleDtype);
+        uint64_t baseScaleASize = GetSizeWithDataType(scaleBaseK * scaleMAligned, inputParams_.perTokenScaleDtype);
+        uint64_t baseScaleBSize = GetSizeWithDataType(scaleBaseK * scaleNAligned, inputParams_.scaleDtype);
         uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
         OP_TILING_CHECK(
             baseL1Size == 0UL,
@@ -187,8 +196,11 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
     uint64_t leftL1SizeAfterFullA = leftL1Size_ - alignedSingleCoreASize;
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
     if (inputParams_.isMxPerGroup) {
+        const uint64_t baseNAligned = GetL1BaseNAligned(baseN_, inputParams_.transB, inputParams_.bDtype);
+        const uint64_t scaleMAligned = ops::CeilAlign(baseM_, qmmv3_tiling_const::CUBE_BLOCK);
+        baseBSize = GetSizeWithDataType(baseNAligned * baseK_, inputParams_.bDtype);
         uint64_t singleCoreScaleASize = GetSizeWithDataType(
-            std::min(inputParams_.mSize, baseM_) *
+            scaleMAligned *
                 ops::CeilAlign(ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MX_GROUP_SIZE),
                                qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE),
             inputParams_.perTokenScaleDtype);
@@ -293,9 +305,12 @@ bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBS
 
     // One MX scale group covers 64 K elements and stores two scale values. A/B scale buffers are double-buffered,
     // so this is the L1 cost for extending scaleKL1 by one 64-element group.
-    uint64_t scaleGroupL1Size = (GetSizeWithDataType(baseM_, inputParams_.perTokenScaleDtype) +
-                                 GetSizeWithDataType(baseN_, inputParams_.scaleDtype)) *
-                                qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    const uint64_t scaleMAligned = ops::CeilAlign(baseM_, qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t scaleNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t scaleGroupL1Size =
+        (GetSizeWithDataType(scaleMAligned, inputParams_.perTokenScaleDtype) +
+            GetSizeWithDataType(scaleNAligned, inputParams_.scaleDtype)) *
+        qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     uint64_t maxScaleKL1ByL1 = leftL1Size / scaleGroupL1Size * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
     uint64_t maxScaleKL1 = ops::CeilAlign(inputParams_.kSize, kL1);
     uint64_t scaleKL1 = std::min(maxScaleKL1ByL1, maxScaleKL1);
@@ -319,10 +334,14 @@ uint64_t L1TilingDataCalculator::GetDepthA1B1() const
     constexpr uint64_t INDEX = 2UL;
     uint64_t depth = 1UL;
     uint64_t scaleKL1 = std::min(inputParams_.kSize, qmmv3_tiling_const::ESTIMATED_SCALE_K);
-    uint64_t baseABSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) +
-                          GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
-    uint64_t baseScaleSize = GetSizeWithDataType(baseM_, inputParams_.perTokenScaleDtype) +
-                             GetSizeWithDataType(baseN_, inputParams_.scaleDtype);
+    const uint64_t baseMAligned = GetL1BaseMAligned(baseM_, inputParams_.transA, inputParams_.aDtype);
+    const uint64_t baseNAligned = GetL1BaseNAligned(baseN_, inputParams_.transB, inputParams_.bDtype);
+    const uint64_t scaleMAligned = ops::CeilAlign(baseM_, qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t scaleNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t baseABSize = GetSizeWithDataType(baseMAligned * baseK_, inputParams_.aDtype) +
+                          GetSizeWithDataType(baseNAligned * baseK_, inputParams_.bDtype);
+    uint64_t baseScaleSize = GetSizeWithDataType(scaleMAligned, inputParams_.perTokenScaleDtype) +
+                             GetSizeWithDataType(scaleNAligned, inputParams_.scaleDtype);
     // Reserve a bounded scale window while searching depth. If depth later covers more K than the estimate,
     // scaleL1Size is raised accordingly before accepting that depth.
     uint64_t scaleL1Size = baseScaleSize * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MXFP_DIVISOR_SIZE) *
@@ -355,7 +374,16 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
                                ops::CeilAlign(ops::CeilDiv(baseK_, qmmv3_tiling_const::MX_GROUP_SIZE),
                                               qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE) :
                                0UL;
-    uint64_t baseBSize = GetSizeWithDataType(baseN_ * (baseK_ + scaleBBaseK) * stepKbBase, inputParams_.bDtype);
+    uint64_t baseNAligned = baseN_;
+    uint64_t scaleNAligned = baseN_;
+    if (inputParams_.isMxPerGroup) {
+        baseNAligned = GetL1BaseNAligned(baseN_, inputParams_.transB, inputParams_.bDtype);
+        scaleNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+    }
+    uint64_t baseBSize = GetSizeWithDataType(baseNAligned * baseK_ * stepKbBase, inputParams_.bDtype);
+    if (inputParams_.isMxPerGroup) {
+        baseBSize += GetSizeWithDataType(scaleNAligned * scaleBBaseK * stepKbBase, inputParams_.scaleDtype);
+    }
     if (baseBSize == 0UL) {
         return qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     }
@@ -409,7 +437,8 @@ uint64_t L1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) con
 {
     uint64_t scaleBaseK = ops::CeilAlign(ops::CeilDiv(baseK_, qmmv3_tiling_const::MX_GROUP_SIZE),
                                          qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
-    uint64_t baseScaleBSize = GetSizeWithDataType(baseN_ * scaleBaseK, inputParams_.scaleDtype);
+    const uint64_t scaleNAligned = ops::CeilAlign(baseN_, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t baseScaleBSize = GetSizeWithDataType(scaleNAligned * scaleBaseK, inputParams_.scaleDtype);
     if (baseScaleBSize == 0UL || l1TilingData_.stepKb_ == 0UL || l1TilingData_.depthKb_ == 0UL) {
         return 1UL;
     }
@@ -500,8 +529,10 @@ uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 {
     if (inputParams_.isMxPerGroup) {
         // MX kernels consume K in 64-element groups; scale bytes are reserved separately.
-        return GetSizeWithDataType(baseM_ * ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
-                                   inputParams_.aDtype);
+        const uint64_t baseMAligned = GetL1BaseMAligned(baseM_, inputParams_.transA, inputParams_.aDtype);
+        return GetSizeWithDataType(
+            baseMAligned * ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
+            inputParams_.aDtype);
     }
     return baseM_ * (inputParams_.transA ?
                          GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK),
@@ -512,11 +543,6 @@ uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 
 uint64_t L1TilingDataCalculator::GetSingleCoreBFullLoadSize() const
 {
-    if (inputParams_.isMxPerGroup) {
-        // MX kernels consume K in 64-element groups; scale bytes are reserved separately.
-        return GetSizeWithDataType(baseN_ * ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
-                                   inputParams_.bDtype);
-    }
     return baseN_ * (inputParams_.transB ?
                          ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype),
                                         qmmv3_tiling_const::CUBE_REDUCE_BLOCK) :

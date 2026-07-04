@@ -21,6 +21,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
@@ -29,16 +30,6 @@ constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
-
-uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
-{
-    if (tailTile <= 1UL) {
-        return baseSize;
-    }
-    // A single-window tail split can be represented as a smaller aligned base block.
-    uint64_t splitBase = ops::CeilDiv(std::min(axisSize, baseSize), tailTile);
-    return ops::CeilAlign(splitBase, alignSize);
-}
 
 } // namespace
 
@@ -120,12 +111,16 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kSize;
 
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
-                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
-                           aicoreParams_.l0cSize) &&
-                          CheckBiasAndScale(basicTiling_.baseN, qmmv3_tiling_const::DOUBLE_BUFFER_NUM)) ?
-                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
-                             1U;
+    const uint64_t baseML0CAligned =
+        ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t baseNL0CAligned =
+        ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), qmmv3_tiling_const::CUBE_BLOCK);
+    basicTiling_.dbL0c =
+        ((baseML0CAligned * baseNL0CAligned * qmmv3_tiling_const::DATA_SIZE_L0C *
+          qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) &&
+         CheckBiasAndScale(baseNL0CAligned, qmmv3_tiling_const::DOUBLE_BUFFER_NUM)) ?
+            qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+            1U;
 
     L1TilingMode mode = isAFullLoad_ ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
     L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
@@ -258,33 +253,44 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetFullCoverScaleKL1IfPossible(u
     return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : scaleKL1;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype,
-                                                                    ge::DataType scaleDtype) const
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(
+    uint64_t dataOuterSize, uint64_t scaleOuterSize, ge::DataType dataDtype, ge::DataType scaleDtype) const
 {
     uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
     uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE) *
                       qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
-    return GetSizeWithDataType(outerSize * kAligned, dataDtype) + GetSizeWithDataType(outerSize * scaleK, scaleDtype);
+    return GetSizeWithDataType(dataOuterSize * kAligned, dataDtype) +
+           GetSizeWithDataType(scaleOuterSize * scaleK, scaleDtype);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcFourBufferUsedL1Size4MX(uint64_t kL1, uint64_t scaleKL1,
                                                                             uint64_t baseM, uint64_t baseN,
                                                                             bool isAFullLoad) const
 {
-    uint64_t usedL1Size = GetSizeWithDataType(baseN * kL1, inputParams_.bDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
+    uint64_t baseMAligned = GetL1BaseMAligned(baseM, inputParams_.transA, inputParams_.aDtype);
+    uint64_t baseNAligned = GetL1BaseNAligned(baseN, inputParams_.transB, inputParams_.bDtype);
+    uint64_t scaleMAligned = ops::CeilAlign(baseM, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t scaleNAligned = ops::CeilAlign(baseN, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t biasNAligned = ops::CeilAlign(baseN, qmmv3_tiling_const::CUBE_BLOCK);
+    uint64_t usedL1Size = GetSizeWithDataType(baseNAligned * kL1, inputParams_.bDtype) *
+                          qmmv3_tiling_const::L1_FOUR_BUFFER;
     // B-side MX scale follows the scaleKL1 window and is double-buffered separately from B data.
-    usedL1Size += GetSizeWithDataType(baseN * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
-                                      inputParams_.scaleDtype) *
-                  qmmv3_tiling_const::L1_TWO_BUFFER;
+    usedL1Size +=
+        GetSizeWithDataType(
+            scaleNAligned * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE), inputParams_.scaleDtype) *
+        qmmv3_tiling_const::L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(baseN, inputParams_.biasDtype) * qmmv3_tiling_const::L1_TWO_BUFFER;
+        usedL1Size += GetSizeWithDataType(biasNAligned, inputParams_.biasDtype) * qmmv3_tiling_const::L1_TWO_BUFFER;
     }
     if (isAFullLoad) {
-        usedL1Size += CalcMxFullKLoadSize(baseM, inputParams_.aDtype, inputParams_.perTokenScaleDtype);
+        usedL1Size += CalcMxFullKLoadSize(
+            baseMAligned, scaleMAligned, inputParams_.aDtype, inputParams_.perTokenScaleDtype);
     } else {
-        usedL1Size += GetSizeWithDataType(baseM * kL1, inputParams_.aDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
-        usedL1Size += GetSizeWithDataType(baseM * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
-                                          inputParams_.perTokenScaleDtype) *
+        usedL1Size += GetSizeWithDataType(baseMAligned * kL1, inputParams_.aDtype) *
+                      qmmv3_tiling_const::L1_FOUR_BUFFER;
+        usedL1Size += GetSizeWithDataType(
+                          scaleMAligned * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
+                          inputParams_.perTokenScaleDtype) *
                       qmmv3_tiling_const::L1_TWO_BUFFER;
     }
     return usedL1Size;
@@ -324,12 +330,14 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ShouldKeepAFullLoadByRepeatLoadRatio
         return false;
     }
     double singleRoundABytes = static_cast<double>(
-        CalcMxFullKLoadSize(inputParams_.mSize, inputParams_.aDtype, inputParams_.perTokenScaleDtype));
+        CalcMxFullKLoadSize(
+            inputParams_.mSize, inputParams_.mSize, inputParams_.aDtype, inputParams_.perTokenScaleDtype));
     double repeatABytes = singleRoundABytes * static_cast<double>(adaptiveWin_.nBlockCnt - 1UL);
     double nonFullLoadABytes = singleRoundABytes * static_cast<double>(adaptiveWin_.nBlockCnt);
-    double nonFullLoadBBytes = static_cast<double>(CalcMxFullKLoadSize(inputParams_.nSize, inputParams_.bDtype,
-                                                                       inputParams_.scaleDtype)) *
-                               static_cast<double>(adaptiveWin_.mBlockCnt);
+    double nonFullLoadBBytes =
+        static_cast<double>(CalcMxFullKLoadSize(
+            inputParams_.nSize, inputParams_.nSize, inputParams_.bDtype, inputParams_.scaleDtype)) *
+        static_cast<double>(adaptiveWin_.mBlockCnt);
     double totalLoadBytes = nonFullLoadABytes + nonFullLoadBBytes;
     if (totalLoadBytes <= 0.0) {
         return false;
@@ -341,7 +349,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
     uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
-    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * kAligned, inputParams_.aDtype);
+    uint64_t realBaseMAligned = GetL1BaseMAligned(realBaseMSize, inputParams_.transA, inputParams_.aDtype);
+    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMAligned * kAligned, inputParams_.aDtype);
     bool isAFullLoadCandidate = singleCoreASize <=
                                     aicoreParams_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
                                 adaptiveWin_.mBlockCnt < qmmv3_tiling_const::WINDOW_LEN &&
@@ -392,20 +401,27 @@ void AdaptiveSlidingWindowMXBasicAPITiling::NormalizeSingleRoundTailSplitBasicBl
 {
     // Only single-window tail-split cases are normalized here; MX A-L1 full-load has totalWinCnt > 1.
     if (adaptiveWin_.totalWinCnt != 1UL || adaptiveWin_.tailWinBlockCnt == 0UL ||
-        (adaptiveWin_.mTailTile == 1UL && adaptiveWin_.nTailTile == 1UL)) {
+        (adaptiveWin_.mTailTile <= 1UL && adaptiveWin_.nTailTile <= 1UL)) {
         return;
     }
 
-    const uint64_t baseMAlignSize = inputParams_.transA ?
-                                        GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
-                                        qmmv3_tiling_const::CUBE_BLOCK;
-    const uint64_t baseNAlignSize = inputParams_.transB ?
-                                        qmmv3_tiling_const::CUBE_BLOCK :
-                                        GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype);
-    const uint64_t newBaseM = GetSingleRoundTailSplitBase(inputParams_.mSize, adaptiveWin_.baseM,
-                                                          adaptiveWin_.mTailTile, baseMAlignSize);
-    const uint64_t newBaseN = GetSingleRoundTailSplitBase(inputParams_.nSize, adaptiveWin_.baseN,
-                                                          adaptiveWin_.nTailTile, baseNAlignSize);
+    // Preserve the real split size; L1/L0C estimates align the storage size separately.
+    uint64_t newBaseM = adaptiveWin_.mTailTile <= 1UL ?
+                            adaptiveWin_.baseM :
+                            ops::CeilDiv(std::min(inputParams_.mSize, adaptiveWin_.baseM), adaptiveWin_.mTailTile);
+    uint64_t newBaseN = adaptiveWin_.nTailTile <= 1UL ?
+                            adaptiveWin_.baseN :
+                            ops::CeilDiv(std::min(inputParams_.nSize, adaptiveWin_.baseN), adaptiveWin_.nTailTile);
+    if (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2) {
+        if (inputParams_.transA) {
+            // FP4 A is packed along M when transA is true, so every M tile must keep an even inner axis.
+            newBaseM = ops::CeilAlign(newBaseM, 2UL);
+        }
+        if (!inputParams_.transB) {
+            // FP4 B is packed along N when transB is false, so every N tile must keep an even inner axis.
+            newBaseN = ops::CeilAlign(newBaseN, 2UL);
+        }
+    }
     if (newBaseM == 0UL || newBaseN == 0UL || newBaseM > adaptiveWin_.baseM || newBaseN > adaptiveWin_.baseN) {
         return;
     }
@@ -419,9 +435,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::NormalizeSingleRoundTailSplitBasicBl
     adaptiveWin_.mTailTile = 1UL;
     adaptiveWin_.nTailTile = 1UL;
     LoadBalanceDataReset();
-    // baseM/baseN changed from a split tile into a real base block; recompute window counters before edge tuning.
+    // baseM/baseN changed from split tiles into real base blocks; recompute window counters for downstream tiling.
     CalcBlockWindowInfo();
-    OptimizeEdgeBasicBlock();
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()

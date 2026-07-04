@@ -36,7 +36,8 @@ private:
     bool CanReduceStepKToTwo(uint32_t stepK, uint64_t stepKTwoKL1) const;
     uint64_t CalcFourBufferUsedL1Size4MX(uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN,
                                          bool isAFullLoad) const;
-    uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
+    uint64_t CalcMxFullKLoadSize(uint64_t dataOuterSize, uint64_t scaleOuterSize, ge::DataType dataDtype,
+                                 ge::DataType scaleDtype) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
     void UpdateAFullLoadStatus();
     bool CanOpenFourBufferByL1Estimate(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
