@@ -122,13 +122,33 @@ bool PadAndSqueeze(
 bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
     int64_t dtype_size, int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
 {
+    // 除零保护: phys_nodes / dtype_size 为除数，必须 > 0
+    if (phys_nodes <= 0 || dtype_size <= 0) {
+        OP_LOGE("FindSplitAxis", "invalid divisor: phys_nodes=%d dtype_size=%d",
+                (int)phys_nodes, (int)dtype_size);
+        return false;
+    }
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;  // 32B 对齐, TBuf 硬件要求
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
+    // 单 buffer 至少能容纳 1 个元素，否则后续 per_buf_elems/inner、%a_i 会除零
+    if (per_buf_elems <= 0) {
+        OP_LOGE("FindSplitAxis", "per_buf_elems=%d invalid (ub_per_core=%d phys_nodes=%d dtype_size=%d)",
+                (int)per_buf_elems, (int)ub_per_core, (int)phys_nodes, (int)dtype_size);
+        return false;
+    }
     int64_t rank = (int64_t)max_bro_shape.size();
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
             out.a_i = per_buf_elems / inner;
+            // 除零保护: 单行内层维度乘积超过单 buffer 容量时 a_i 会被整除成 0，
+            // 导致下方 /a_i、%a_i 除零。此 shape 当前不支持，返回失败。
+            if (out.a_i <= 0) {
+                OP_LOGE("FindSplitAxis",
+                        "inner dims product exceeds per-buffer capacity (per_buf_elems=%d, inner=%d) at axis %d; shape unsupported",
+                        (int)per_buf_elems, (int)inner, (int)k);
+                return false;
+            }
             out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
             int64_t rem = max_bro_shape[k] % out.a_i;
             out.a_i_tail = (rem == 0) ? out.a_i : rem;
@@ -155,6 +175,13 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape,
     for (int64_t j = 0; j < k; j++) outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
     out.num_cores   = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
+    // 除零保护: num_cores 为除数。total_tiles==0（空 tensor / 0 维）或 max_cores<=0
+    // 都会使 num_cores<=0，导致下方 /num_cores、%num_cores 除零。
+    if (out.num_cores <= 0) {
+        OP_LOGE("MultiCoreSplit", "num_cores=%d invalid (total_tiles=%d max_cores=%d)",
+                (int)out.num_cores, (int)out.total_tiles, (int)max_cores);
+        return false;
+    }
     out.tiles_main  = out.total_tiles / out.num_cores;
     out.cores_tail  = out.total_tiles % out.num_cores;
     return true;
@@ -268,8 +295,14 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
 
     // dtype_size 始终为 4 (sizeof(float))，per_buf_elems 以 fp32 元素数为准
-    FindSplitAxis(max_bro_shape_, 4 /* sizeof(float) */, ub_per_core, kPhysNodes, tiling->split);
-    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+    if (!FindSplitAxis(max_bro_shape_, 4 /* sizeof(float) */, ub_per_core, kPhysNodes, tiling->split)) {
+        OP_LOGE(ctx_->GetNodeName(), "FindSplitAxis failed");
+        return ge::GRAPH_FAILED;
+    }
+    if (!MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore)) {
+        OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed");
+        return ge::GRAPH_FAILED;
+    }
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->beta      = beta_;
     tiling->threshold = threshold_;
