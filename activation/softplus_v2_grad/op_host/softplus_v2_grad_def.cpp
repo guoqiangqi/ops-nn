@@ -49,7 +49,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softplus_v2_grad_apt");
+            .ExtendCfgInfo("opFile.value", "softplus_v2_grad");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

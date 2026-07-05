@@ -24,7 +24,7 @@
 
 // Bring in the real kernel entry (defines softplus_v2_grad<RANK> for DTYPE_INPUT_GRADIENTS=float)
 // as well as the kernel class / tiling struct headers it includes.
-#include "../../../op_kernel/softplus_v2_grad_apt.cpp"
+#include "../../../op_kernel/arch35/softplus_v2_grad.cpp"
 
 using namespace std;
 

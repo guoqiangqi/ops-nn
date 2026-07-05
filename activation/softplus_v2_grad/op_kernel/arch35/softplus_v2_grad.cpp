@@ -14,8 +14,8 @@
  * RANK 来自 TilingKey, DTYPE 来自 CANN 框架 (def 注册的 Input("input_gradients") 类型)
  */
 #include "kernel_operator.h"
-#include "arch35/softplus_v2_grad_kernel.h"
-#include "arch35/softplus_v2_grad_tiling_struct.h"
+#include "softplus_v2_grad_kernel.h"
+#include "softplus_v2_grad_tiling_struct.h"
 
 using TilingData4 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>;
 using TilingData8 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_8>;
