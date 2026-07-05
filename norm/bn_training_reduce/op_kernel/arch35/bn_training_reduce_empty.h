@@ -31,7 +31,7 @@ class BNTrainingReduceEmptyKernel {
 public:
     using D_T = DType;
 
-    static constexpr uint32_t kVlBytes = 256;
+    static constexpr uint32_t kVlBytes = 256; // 向量寄存器宽度 256 字节
     static constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64
     static constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 
