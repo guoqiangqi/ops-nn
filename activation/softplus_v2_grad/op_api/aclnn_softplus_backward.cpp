@@ -60,7 +60,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
 
 static const std::initializer_list<DataType>& GetSelfDtypeSupportList() {
   if (Ops::NN::AclnnUtil::IsRegbase()) {
-    return ASCEND910B_DTYPE_SUPPORT_LIST;
+    return SELF_ASCEND910B_DTYPE_SUPPORT_LIST;
   }
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
