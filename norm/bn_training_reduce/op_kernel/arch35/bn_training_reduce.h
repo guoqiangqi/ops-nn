@@ -28,10 +28,10 @@ namespace NsBNTrainingReduce {
 using namespace AscendC;
 
 // ─── 常量 ───
-constexpr uint32_t kVlBytes = 256;
+constexpr uint32_t kVlBytes = 256; // 向量寄存器宽度 256 字节
 constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
-constexpr uint32_t kBlockBytes = 32;
+constexpr uint32_t kBlockBytes = 32; // UB 块对齐字节数
 constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float); // = 8
 
 // UB 内一根轴的描述（innermost-first 排列）
@@ -196,7 +196,7 @@ __aicore__ inline uint64_t BNTrainingReduceKernel<DType, isTailR>::FindNearestPo
         return 2;
     }
     const uint64_t num = v - 1;
-    const uint64_t pow = 63 - AscendC::ScalarCountLeadingZero(num);
+    const uint64_t pow = 63 - AscendC::ScalarCountLeadingZero(num); // 63 = 64位整数位数-1，求最高有效位
     return static_cast<uint64_t>(1) << pow;
 }
 
@@ -300,7 +300,7 @@ __aicore__ inline void BNTrainingReduceKernel<DType, isTailR>::Init(
     squareSumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(squareSum));
 
     pipe_.InitBuffer(preInQue_, /*bufNum=*/2, td->preReduceUbSize);
-    pipe_.InitBuffer(tmpBuf_, td->tmpBufUbSize * 2);
+    pipe_.InitBuffer(tmpBuf_, td->tmpBufUbSize * 2); // ×2：主块+尾块两份 fp32
     pipe_.InitBuffer(cacheBuf_, td->cacheBufUbSize);
     pipe_.InitBuffer(outQue_, /*bufNum=*/1, td->postReduceUbSize);
 }
@@ -318,7 +318,7 @@ __aicore__ inline void BNTrainingReduceKernel<DType, isTailR>::UnravelALoop(
 
     chunkGmOff = 0;
     chunkOutOff = 0;
-    for (int32_t k = aSplit_ - 2; k >= 0; k -= 2) {
+    for (int32_t k = aSplit_ - 2; k >= 0; k -= 2) { // 步长2跳过R轴，只遍历A轴
         const int64_t sz = axisShape_[k];
         const int64_t ix = rem % sz;
         rem /= sz;
@@ -618,14 +618,14 @@ __aicore__ inline void BNTrainingReduceKernel<DType, isTailR>::DoCopyInTile(
     }
 
     int64_t outerProd = 1;
-    for (int32_t k = 4; k < K; ++k)
+    for (int32_t k = 4; k < K; ++k) // 从第4根轴开始（前4根由blockCount/loop1/loop2覆盖）
         outerProd *= ubAxes[k].ubSize;
 
     for (int64_t outerFlat = 0; outerFlat < outerProd; ++outerFlat) {
         int64_t addGmOffElem = 0;
         int64_t addUbOffBytes = 0;
         int64_t cur = outerFlat;
-        for (int32_t k = 4; k < K; ++k) {
+        for (int32_t k = 4; k < K; ++k) { // 从第4根轴开始（前4根由blockCount/loop1/loop2覆盖）
             const int64_t sz = ubAxes[k].ubSize;
             const int64_t ix = cur % sz;
             cur /= sz;

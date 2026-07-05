@@ -61,8 +61,8 @@ struct BNTrainingReduceCtx {
     // 平台
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    int64_t blockSize = 32;
-    int64_t cacheLineSize = 256;
+    int64_t blockSize = 32;      // 默认值，运行时由 GetUbBlockSize 覆盖
+    int64_t cacheLineSize = 256; // 默认值，运行时由 GetCacheLineSize 覆盖
 
     // 输入
     ge::DataType xDtype = ge::DT_UNDEFINED;
@@ -171,6 +171,9 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, BNTraining
             Ops::Base::ToString(ctx.xDtype).c_str(), "FLOAT16, BF16 or FLOAT"),
         return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.xDtype));
+    OP_LOGI(context->GetNodeName(), "x: dtype=%s, shape=%s, coreNum=%ld, ubSize=%ld",
+        Ops::Base::ToString(ctx.xDtype).c_str(), Ops::Base::ToString(xS).c_str(),
+        ctx.coreNum, ctx.ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -220,6 +223,13 @@ static ge::graphStatus DeriveReduceAxes(gert::TilingContext* context, BNTraining
         return ge::GRAPH_FAILED;
     }
 
+    std::string axesStr;
+    for (size_t i = 0; i < ctx.reduceAxes.size(); ++i) {
+        axesStr += std::to_string(ctx.reduceAxes[i]);
+        if (i + 1 < ctx.reduceAxes.size()) { axesStr += ","; }
+    }
+    OP_LOGI(context->GetNodeName(), "x: format=%s, reduceAxes=[%s]",
+        Ops::Base::ToString(format).c_str(), axesStr.c_str());
     return ge::GRAPH_SUCCESS;
 }
 
@@ -635,7 +645,7 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, BNTra
 static void ComputeFusedALoopSplit(BNTrainingReduceCtx& ctx)
 {
     int64_t outerAProd = 1;
-    for (int32_t i = 0; i < ctx.aSplitAxisIdx; i += 2) {
+    for (int32_t i = 0; i < ctx.aSplitAxisIdx; i += 2) { // 步长2只遍历A轴（偶下标）
         outerAProd *= ctx.axisShape[static_cast<size_t>(i)];
     }
     const int64_t aSplitAxisSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
@@ -689,7 +699,7 @@ static void ComputeUbSizes(BNTrainingReduceCtx& ctx)
 // ─────────────────────────────────────────────────────────────────────────────
 static bool ShouldUseGroup(int64_t coreNum, int64_t aOuter, int64_t rOuter)
 {
-    return (aOuter <= coreNum / 2) && (rOuter >= 2);
+    return (aOuter <= coreNum / 2) && (rOuter >= 2); // Group 触发：A侧≤半核 且 R侧≥2块
 }
 
 static int64_t ComputeATotal(const BNTrainingReduceCtx& ctx)
@@ -740,7 +750,7 @@ static void ComputeGroupSplit(BNTrainingReduceCtx& ctx)
         }
     }
 
-    if (rGroupCnt < 2) {
+    if (rGroupCnt < 2) { // 至少 2 个 R-group 才有 2D 分核意义
         // Group requires at least 2 R-groups for meaningful 2D split
         ctx.isGroup = false;
         ctx.rGroupCnt = 0;
@@ -857,13 +867,13 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
 // ─────────────────────────────────────────────────────────────────────────────
 static void ComputeEmptyRTiling(BNTrainingReduceCtx& ctx)
 {
-    constexpr int64_t kMaxSingleUbBytes = 64 * 1024;
+    constexpr int64_t kMaxSingleUbBytes = 64 * 1024; // 单次 UB 分配上限 64KB
     // EMPTY_R 输出固定 fp32
     const int64_t maxUbFactor = kMaxSingleUbBytes / kFp32Bytes;
     const int64_t ubNatural = ctx.ubSize / kFp32Bytes;
     const int64_t maxUbFactorClamped = std::min(maxUbFactor, ubNatural);
 
-    constexpr int64_t kMinBytesPerCore = 4096;
+    constexpr int64_t kMinBytesPerCore = 4096; // 每核最小处理字节数 4KB
     const int64_t minAPerCore = (kMinBytesPerCore + kFp32Bytes - 1) / kFp32Bytes;
     const int64_t aTotal = ctx.aTotalEmpty;
 
@@ -987,13 +997,13 @@ static ge::graphStatus BNTrainingReduceTilingFunc(gert::TilingContext* context)
     // 防止多核同步挂死
     if (ctx.isGroup) {
         OP_CHECK_IF(
-            context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+            context->SetScheduleMode(1) != ge::GRAPH_SUCCESS, // 1=按核调度（SyncAll 需要）
             OP_LOGE(context, "Failed to set ScheduleMode for Group template!"),
             return ge::GRAPH_FAILED);
     }
 
     // TilingKey: templateType(0=normal/empty, 1=group) / isEmptyTensor / isTailR
-    const uint64_t templateType = ctx.isGroup ? 1U : 0U;
+    const uint64_t templateType = ctx.isGroup ? 1U : 0U; // 0=normal/empty, 1=group
     const uint64_t tilingKey = GET_TPL_TILING_KEY(
         templateType,
         static_cast<uint64_t>(0U),  // isEmptyTensor
