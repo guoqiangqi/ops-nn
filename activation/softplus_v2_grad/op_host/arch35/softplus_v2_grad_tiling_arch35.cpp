@@ -309,6 +309,66 @@ static void PadSlots(int64_t (*shapes)[R], int64_t (*strides)[R], int64_t maxSlo
     }
 }
 
+// 归一化 shape/stride 补齐并写入 TilingData 各槽位（含 rank/delta、split.axis 右移、槽位数量）
+template<int64_t R>
+static void FillShapesAndStrides(SoftplusV2GradTilingData<R>* tiling,
+    const std::vector<std::vector<int64_t>>& normal_input_shapes,
+    const std::vector<std::vector<int64_t>>& normal_output_shapes,
+    const std::vector<int64_t>& max_bro_shape, int64_t rank)
+{
+    int64_t num_in  = (int64_t)normal_input_shapes.size();
+    int64_t num_out = (int64_t)normal_output_shapes.size();
+    std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
+    for (int64_t i = 0; i < num_in; i++) PrecomputeStrides(normal_input_shapes[i], in_strides[i]);
+    for (int64_t i = 0; i < num_out; i++) PrecomputeStrides(normal_output_shapes[i], out_strides[i]);
+
+    tiling->rank = rank;
+    int64_t delta = R - rank;  // 前补维数
+
+    // max_bro_shape: 前补 1，实际值右移
+    PadRow(tiling->max_bro_shape, max_bro_shape.data(), rank, delta, 1);
+
+    // split axis 右平移
+    tiling->split.axis += delta;
+
+    tiling->num_inputs  = num_in;
+    tiling->num_outputs = num_out;
+
+    // input/output 各槽位: 前补 shape=1 stride=0 后右移，未用槽位填默认
+    PadSlots<R>(tiling->input_shapes,  tiling->input_strides,  kMaxInputSlots,  num_in,
+                normal_input_shapes,  in_strides,  rank, delta);
+    PadSlots<R>(tiling->output_shapes, tiling->output_strides, kMaxOutputSlots, num_out,
+                normal_output_shapes, out_strides, rank, delta);
+}
+
+// 维测: 输出 TilingData 全部字段（含每个 input/output 槽位的 shape/stride）
+template<int64_t R>
+static void LogTilingData(const char* nodeName, int64_t rank,
+    const SoftplusV2GradTilingData<R>* tiling, int64_t num_in, int64_t num_out)
+{
+    OP_LOGI(nodeName, "TilingData: per_buf_bytes=%lld rank=%lld->R=%d "
+            "max_bro_shape=%s "
+            "split(axis=%lld a_i=%lld a_o=%lld a_i_tail=%lld) "
+            "multi(cores=%lld tiles=%lld main=%lld core_tail=%lld) num_in=%lld num_out=%lld "
+            "beta=%f threshold=%f",
+            tiling->per_buf_bytes, rank, (int)R,
+            Arr2String(tiling->max_bro_shape, R).c_str(),
+            tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
+            tiling->multicore.num_cores, tiling->multicore.total_tiles,
+            tiling->multicore.tiles_main, tiling->multicore.cores_tail,
+            num_in, num_out,
+            (double)tiling->beta, (double)tiling->threshold);
+
+    for (int64_t i = 0; i < num_in; i++)
+        OP_LOGI(nodeName, "TilingData input[%lld]: shape=%s stride=%s",
+                i, Arr2String(tiling->input_shapes[i], R).c_str(),
+                   Arr2String(tiling->input_strides[i], R).c_str());
+    for (int64_t i = 0; i < num_out; i++)
+        OP_LOGI(nodeName, "TilingData output[%lld]: shape=%s stride=%s",
+                i, Arr2String(tiling->output_shapes[i], R).c_str(),
+                   Arr2String(tiling->output_strides[i], R).c_str());
+}
+
 template<int64_t R>
 ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
 {
@@ -333,54 +393,13 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     tiling->beta      = beta_;
     tiling->threshold = threshold_;
 
-    int64_t num_in  = (int64_t)normal_input_shapes_.size();
-    int64_t num_out = (int64_t)normal_output_shapes_.size();
-    std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
-    for (int64_t i = 0; i < num_in; i++) PrecomputeStrides(normal_input_shapes_[i], in_strides[i]);
-    for (int64_t i = 0; i < num_out; i++) PrecomputeStrides(normal_output_shapes_[i], out_strides[i]);
-
-    tiling->rank = rank_;
-    int64_t delta = R - rank_;  // 前补维数
-
-    // max_bro_shape: 前补 1，实际值右移
-    PadRow(tiling->max_bro_shape, max_bro_shape_.data(), rank_, delta, 1);
-
-    // split axis 右平移
-    tiling->split.axis += delta;
-
-    tiling->num_inputs  = num_in;
-    tiling->num_outputs = num_out;
-
-    // input/output 各槽位: 前补 shape=1 stride=0 后右移，未用槽位填默认
-    PadSlots<R>(tiling->input_shapes,  tiling->input_strides,  kMaxInputSlots,  num_in,
-                normal_input_shapes_,  in_strides,  rank_, delta);
-    PadSlots<R>(tiling->output_shapes, tiling->output_strides, kMaxOutputSlots, num_out,
-                normal_output_shapes_, out_strides, rank_, delta);
+    // 归一化 shape/stride 补齐并写入各槽位（含 rank/delta、split.axis 右移、槽位数量）
+    FillShapesAndStrides<R>(tiling, normal_input_shapes_, normal_output_shapes_, max_bro_shape_, rank_);
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
     // 维测: TilingData 全部字段
-    OP_LOGI(ctx_->GetNodeName(), "TilingData: per_buf_bytes=%lld rank=%lld->R=%d "
-            "max_bro_shape=%s "
-            "split(axis=%lld a_i=%lld a_o=%lld a_i_tail=%lld) "
-            "multi(cores=%lld tiles=%lld main=%lld core_tail=%lld) num_in=%lld num_out=%lld "
-            "beta=%f threshold=%f",
-            tiling->per_buf_bytes, rank_, (int)R,
-            Arr2String(tiling->max_bro_shape, R).c_str(),
-            tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
-            tiling->multicore.num_cores, tiling->multicore.total_tiles,
-            tiling->multicore.tiles_main, tiling->multicore.cores_tail,
-            num_in, num_out,
-            (double)tiling->beta, (double)tiling->threshold);
-
-    for (int64_t i = 0; i < num_in; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData input[%lld]: shape=%s stride=%s",
-                i, Arr2String(tiling->input_shapes[i], R).c_str(),
-                   Arr2String(tiling->input_strides[i], R).c_str());
-    for (int64_t i = 0; i < num_out; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData output[%lld]: shape=%s stride=%s",
-                i, Arr2String(tiling->output_shapes[i], R).c_str(),
-                   Arr2String(tiling->output_strides[i], R).c_str());
+    LogTilingData<R>(ctx_->GetNodeName(), rank_, tiling, tiling->num_inputs, tiling->num_outputs);
 
     return GRAPH_SUCCESS;
 }
