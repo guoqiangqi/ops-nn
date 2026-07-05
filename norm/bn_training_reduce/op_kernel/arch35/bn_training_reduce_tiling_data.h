@@ -13,18 +13,6 @@
 /*!
  * \file bn_training_reduce_tiling_data.h
  * \brief BNTrainingReduce 算子 TilingData 定义
- *
- * 直接套用 ReduceGeneric TilingData 布局。
- *
- * 字段分 5 组：
- *   - pattern 描述：axisNum / axisShape[MAX_PATTERN_RANK] / axisStride[MAX_PATTERN_RANK]
- *   - 多核切分（fused aLoop）：aLoopCntTotal / aSplitChunkCnt / aBigCoreLoopCnt /
- *              aSmallCoreLoopCnt / aBigCoreCnt / usedCoreNum
- *   - UB 切分：aSplitAxisIdx / rSplitAxisIdx / aUbFactor / aUbFactorAlign /
- *              rUbFactor / rUbFactorAlign / innerAProd[Align] / innerRProd[Align]
- *   - 外层 R loop 扁平化：rLoopCntTotal
- *   - UB buffer 字节数：preReduceUbSize / postReduceUbSize / tmpBufUbSize / cacheBufUbSize
- *   - Group 模板增量：rGroupCnt（iter2 启用，iter1 填 0）
  */
 #ifndef OPS_BN_TRAINING_REDUCE_TILING_DATA_H_
 #define OPS_BN_TRAINING_REDUCE_TILING_DATA_H_
