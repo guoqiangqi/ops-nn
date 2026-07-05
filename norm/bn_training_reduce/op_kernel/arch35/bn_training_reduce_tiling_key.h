@@ -13,19 +13,6 @@
 /*!
  * \file bn_training_reduce_tiling_key.h
  * \brief BNTrainingReduce TilingKey 模板参数声明
- *
- * 三个 bool —— templateType / isEmptyTensor / isTailR。
- *   templateType == 0：
- *     isEmptyTensor == 0 → normal 模板：
- *       isTailR == 1 → 偶数轴 pattern，UB 内是 AR（尾 R），NCHW/NCDHW
- *       isTailR == 0 → 奇数轴 pattern，UB 内是 RA（尾 A），NHWC
- *     isEmptyTensor == 1 → 空 tensor 模板，isTailR 固定 0、kernel 不读。
- *   templateType == 1 → group 模板（iter2 启用，iter1 不含此组合）
- *
- * TPL_SEL：5 组合（normal tail-R + normal tail-A + empty + group tail-R + group tail-A）
- *
- * dtype 走 DTYPE_X 编译期实例化（fp16 / bf16 / fp32 共 3 份）。
- * 3 dtype × 5 key = 15 份 binary
  */
 #ifndef OPS_BN_TRAINING_REDUCE_TILING_KEY_H_
 #define OPS_BN_TRAINING_REDUCE_TILING_KEY_H_
