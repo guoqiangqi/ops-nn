@@ -411,11 +411,14 @@ ge::graphStatus SoftplusV2GradTiling::RunTiling()
 
     int64_t mapped = (rank_ <= SOFTPLUS_V2_GRAD_RANK_4) ? SOFTPLUS_V2_GRAD_RANK_4
                                                          : SOFTPLUS_V2_GRAD_RANK_8;
+    // TilingKey 仅在 DoTilingAndSet 成功后设置，避免失败时把有效 key 与未填充的 TilingData 绑定
     if (mapped == SOFTPLUS_V2_GRAD_RANK_4) {
         ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_4>();
+        if (ret != GRAPH_SUCCESS) return ret;
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_4));
     } else {
         ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_8>();
+        if (ret != GRAPH_SUCCESS) return ret;
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_8));
     }
     return ret;
