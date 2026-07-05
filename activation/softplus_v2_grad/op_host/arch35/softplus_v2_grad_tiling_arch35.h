@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <vector>
 #include <exe_graph/runtime/tiling_context.h>
-#include "../op_kernel/arch35/softplus_v2_grad_tiling_struct.h"
+#include "../../op_kernel/arch35/softplus_v2_grad_tiling_struct.h"
 
 // ============================================================
 // Tiling 函数模块（无状态，与 CANN 框架零耦合）
