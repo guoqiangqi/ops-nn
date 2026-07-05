@@ -19,9 +19,6 @@ endforeach()
 
 # 本目录下的 tiling / infershape UT（DIR 为当前目录，仅收录本层 *.cpp，不递归子目录）
 if(UT_TEST_ALL OR OP_HOST_UT)
-    # tiling 头文件内部以 "../op_kernel/arch35/..." 相对 op_host 目录引用 kernel 侧
-    # tiling_struct.h。补齐算子 op_host 目录到包含路径，使 UT 能正确解析该头文件。
-    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host)
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
     add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

@@ -12,7 +12,7 @@
  
 // SoftplusV2Grad Tiling — arch35 实现
 #include "softplus_v2_grad_tiling_arch35.h"
-#include "../op_kernel/arch35/softplus_v2_grad_struct.h"
+#include "../../op_kernel/arch35/softplus_v2_grad_struct.h"
 #include <algorithm>
 #include <sstream>
 #include <graph/utils/type_utils.h>
