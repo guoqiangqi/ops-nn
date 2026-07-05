@@ -41,6 +41,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
 {
     for (int64_t d = 0; d < rank; d++)
         eff_coord[d] = 0;
+    a_o = (a_o == 0) ? 1 : a_o;   // 除零兜底：a_o 由 host tiling 保证 >=1，此处防御非法 TilingData
     int64_t a_o_off = flat % a_o;
     int64_t outer = flat / a_o;
     for (int64_t d = split_axis - 1; d >= 0; d--) {
