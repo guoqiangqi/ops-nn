@@ -345,9 +345,10 @@ private:
     TBuf<TPosition::VECCALC> maskBuf_;
 };
 
-// Vectorized path for int8 / uint8: Compare/Select on 1-byte types is unreliable, and there is
-// no direct int8->float cast intrinsic, so cast in two steps int8 -> half -> float, do Compare+Select
-// in fp32 (reliable, exact for the int8/uint8 value range), then cast back float -> half -> int8.
+// Vectorized path for int8 / uint8: 1-byte types lack native Compare/Select. half-domain compute
+// is unreliable on this arch (half Compare), and int8<->int16 Cast is unsupported on CANN 9.0.0.
+// So cast in two steps int8 -> half -> float, do Compare+Select in fp32 (reliable, exact for the
+// int8/uint8 value range), then cast back float -> half -> int8.
 template <typename T>
 class KernelReluGradInt8Vec : public KernelReluGradBase<T, KernelReluGradInt8Vec<T>> {
 public:
