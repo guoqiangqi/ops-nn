@@ -7,7 +7,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start ops.activation.softplus_v2_grad.tests.ut.CMakeLists.txt ")
+message(STATUS "=== Debug: start ops.activation.softplus_v2_grad.tests.ut.op_host.CMakeLists.txt ")
+# 递归子目录（op_api UT 挂在 op_api/ 子目录下，此处保持不变）
 file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
 message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
 foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
@@ -15,3 +16,12 @@ foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
         add_subdirectory(${SUB_DIR})
     endif()
 endforeach()
+
+# 本目录下的 tiling / infershape UT（DIR 为当前目录，仅收录本层 *.cpp，不递归子目录）
+if(UT_TEST_ALL OR OP_HOST_UT)
+    # tiling 头文件内部以 "../op_kernel/arch35/..." 相对 op_host 目录引用 kernel 侧
+    # tiling_struct.h。补齐算子 op_host 目录到包含路径，使 UT 能正确解析该头文件。
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host)
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
