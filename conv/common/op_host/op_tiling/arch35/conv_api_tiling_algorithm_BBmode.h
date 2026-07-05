@@ -233,6 +233,8 @@ private:
     void TryKAllSplitLoadL1Stratgy();
     void GetKABFullLoadL1TilingParams();
     uint64_t InferHiL1(uint32_t multiMTileSize) const;
+    uint64_t CalcDinFromKAL1(uint64_t kAL1, uint64_t ci1) const;
+    uint64_t CalcKdFromKBL1(uint64_t kBL1, uint64_t ci1, uint64_t khkw) const;
 };
 
 } // namespace conv_tiling_algo_bb
