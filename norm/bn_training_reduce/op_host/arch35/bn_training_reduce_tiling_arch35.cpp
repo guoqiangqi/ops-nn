@@ -13,17 +13,6 @@
 /*!
  * \file bn_training_reduce_tiling_arch35.cpp
  * \brief BNTrainingReduce 算子 host tiling 实现（arch35 / Ascend950）
- *
- * 与 euclidean_norm 的关键区别：
- *   1) 归约轴由 data_format（派生自输入 tensor format）隐式推导，非 axes 张量输入
- *      - NCHW  → 归约轴 [0,2,3]，保留 C (axis 1)
- *      - NHWC  → 归约轴 [0,1,2]，保留 C (axis 3)
- *      - NCDHW → 归约轴 [0,2,3,4]，保留 C (axis 1)
- *   2) 无 axes 张量输入，无 keep_dims attr → 无值依赖
- *   3) Tuple Reduce: N_OUTPUTS=2 (sum, square_sum)，UB/workspace 复用同一份（禁止乘 N）
- *   4) 输出固定 fp32（sizeof(float)=4），outBuf 按 float 分配
- *
- * Reducer = sum（identity=0, combine=a+b, needs_bisection=true, is_fast_path=true）
  */
 
 #include <algorithm>
@@ -157,18 +146,17 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, BNTraining
     const gert::Shape& xS = xShapePtr->GetStorageShape();
     const size_t rank = xS.GetDimNum();
     ctx.xShape.clear();
-    if (rank == 0) {
-        OP_LOGE(context, "x rank is 0 (scalar), BNTrainingReduce requires 4D or 5D input");
-        return ge::GRAPH_FAILED;
-    }
     OP_CHECK_IF(rank != 4 && rank != 5,
-        OP_LOGE(context, "x rank must be 4(NCHW/NHWC) or 5(NCDHW), got %zu", rank),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+            std::to_string(rank).c_str(), "4D with NCHW/NHWC format or 5D with NCDHW format"),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < rank; ++i) {
         OP_CHECK_IF(
             xS.GetDim(i) < 0,
-            OP_LOGE(context, "x dim[%zu]=%ld is negative (dynamic shape not allowed)", i, xS.GetDim(i)),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x",
+                std::to_string(xS.GetDim(i)).c_str(),
+                "dim value should be non-negative, dynamic shape is not supported"),
             return ge::GRAPH_FAILED);
         ctx.xShape.push_back(xS.GetDim(i));
     }
@@ -179,7 +167,8 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, BNTraining
     const std::set<ge::DataType> kSupported = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
     OP_CHECK_IF(
         kSupported.count(ctx.xDtype) == 0,
-        OP_LOGE(context, "unsupported x dtype %d (expect fp16/bf16/fp32)", static_cast<int>(ctx.xDtype)),
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+            Ops::Base::ToString(ctx.xDtype).c_str(), "FLOAT16, BF16 or FLOAT"),
         return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.xDtype));
     return ge::GRAPH_SUCCESS;
@@ -202,34 +191,35 @@ static ge::graphStatus DeriveReduceAxes(gert::TilingContext* context, BNTraining
 
     ctx.reduceAxes.clear();
     if (format == ge::FORMAT_NCHW) {
+        OP_CHECK_IF(
+            rank != 4,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(rank).c_str(), "4D with NCHW format"),
+            return ge::GRAPH_FAILED);
         // [N,C,H,W] → 归约 [0,2,3]
         ctx.reduceAxes = {0, 2, 3};
     } else if (format == ge::FORMAT_NHWC) {
+        OP_CHECK_IF(
+            rank != 4,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(rank).c_str(), "4D with NHWC format"),
+            return ge::GRAPH_FAILED);
         // [N,H,W,C] → 归约 [0,1,2]
         ctx.reduceAxes = {0, 1, 2};
     } else if (format == ge::FORMAT_NCDHW) {
+        OP_CHECK_IF(
+            rank != 5,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(rank).c_str(), "5D with NCDHW format"),
+            return ge::GRAPH_FAILED);
         // [N,C,D,H,W] → 归约 [0,2,3,4]
         ctx.reduceAxes = {0, 2, 3, 4};
-    } else if (format == ge::FORMAT_ND) {
-        // ND format: 按 rank 推断（4D→NCHW, 5D→NCDHW）
-        OP_LOGW(context, "x format is ND, inferring from rank=%zu (4D→NCHW, 5D→NCDHW)", rank);
-        if (rank == 4) {
-            ctx.reduceAxes = {0, 2, 3};
-        } else {
-            ctx.reduceAxes = {0, 2, 3, 4};
-        }
     } else {
-        OP_LOGE(context, "unsupported format %d (expect NCHW/NHWC/NCDHW, NC1HWC0 not supported)",
-                static_cast<int>(format));
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
+            Ops::Base::ToString(format).c_str(), "NCHW, NHWC or NCDHW");
         return ge::GRAPH_FAILED;
     }
 
-    // 校验归约轴不越界
-    for (int64_t ax : ctx.reduceAxes) {
-        OP_CHECK_IF(ax >= static_cast<int64_t>(rank),
-            OP_LOGE(context, "reduce axis %ld out of range [0, %zu)", ax, rank),
-            return ge::GRAPH_FAILED);
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -689,11 +679,11 @@ static void ComputeUbSizes(BNTrainingReduceCtx& ctx)
 // ─────────────────────────────────────────────────────────────────────────────
 // 9.1) Group 触发判定 + A×R 2D 分核
 //
-// 触发条件（ref: DESIGN §3.4.8）：aOuter ≤ coreNum/2 且 rOuter ≥ 2
-//   aOuter = aLoopCntTotal（§3.4.7 ComputeFusedALoopSplit 算出）
-//   rOuter = rLoopCntTotal（§3.4.7 ComputeRLoopCnt 算出）
+// 触发条件：aOuter ≤ coreNum/2 且 rOuter ≥ 2
+//   aOuter = aLoopCntTotal（ComputeFusedALoopSplit 算出）
+//   rOuter = rLoopCntTotal（ComputeRLoopCnt 算出）
 //
-// A×R 2D 分核（ref: DESIGN §3.4.8 ComputeGroupSplit）：
+// A×R 2D 分核（ComputeGroupSplit）：
 //   numBlocks = aOuter × rOuter，对齐到 aOuter（保证 rGroupCnt 整除），不超过 coreNum
 //   usedCoreNum = numBlocks，rGroupCnt = numBlocks / aOuter，aPerCore = 1 恒成立
 // ─────────────────────────────────────────────────────────────────────────────
@@ -994,7 +984,7 @@ static ge::graphStatus BNTrainingReduceTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     // Group 模板使用 SyncAll 做 Phase 1→Phase 2 全核同步，host 端必须 SetScheduleMode(1)
-    // 防止多核同步挂死（ref: DESIGN §3.4.8）
+    // 防止多核同步挂死
     if (ctx.isGroup) {
         OP_CHECK_IF(
             context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
@@ -1023,6 +1013,5 @@ static ge::graphStatus TilingParseForBNTrainingReduce([[maybe_unused]] gert::Til
 IMPL_OP_OPTILING(BNTrainingReduce)
     .Tiling(BNTrainingReduceTilingFunc)
     .TilingParse<BNTrainingReduceCompileInfo>(TilingParseForBNTrainingReduce);
-    // 无值依赖（data_format 从 format 派生，非 axes 张量输入）
 
 } // namespace optiling
