@@ -13,20 +13,6 @@
 /*!
  * \file bn_training_reduce_infershape.cpp
  * \brief BNTrainingReduce 算子形状推导实现
- *
- * 输出 sum / square_sum shape = (C,)，dtype 固定 float32
- *   NCHW:      C = x.shape[1], rank 2-4
- *   NHWC:      C = x.shape[3], rank 4
- *   NCDHW:     C = x.shape[1], rank 5
- *   NDHWC:     C = x.shape[4], rank 5
- *   NDC1HWC0:  output shape = [1, 1, C1, 1, 1, C0], rank 6
- *
- * data_format 从输入 tensor format 元信息派生（非 GE IR 显式属性）。
- *
- * 设计来源：
- *   - 逻辑框架：built-in 版本（支持多 format、多 rank）
- *   - 增强功能：ops-nn 版本（unknown rank 处理、InferDataType）
- *   - 代码风格：ops-nn 现代风格（OP_LOGE、gert::Shape 构造）
  */
 
 #include "register/op_impl_registry.h"
@@ -84,7 +70,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 4) {
             cDim = 3;
         } else {
-            OP_LOGE(context->GetNodeName(), "Input x rank[%zu] can only support 4 when NHWC", dimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(dimNum).c_str(), "4D with NHWC format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NCHW) {
@@ -92,7 +79,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum >= 2 && dimNum <= 4) {
             cDim = 1;
         } else {
-            OP_LOGE(context->GetNodeName(), "Input x rank[%zu] can only support 2-4 when NCHW", dimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(dimNum).c_str(), "2D to 4D with NCHW format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NDHWC) {
@@ -100,7 +88,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 5) {
             cDim = 4;
         } else {
-            OP_LOGE(context->GetNodeName(), "Input x rank[%zu] can only support 5 when NDHWC", dimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(dimNum).c_str(), "5D with NDHWC format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NCDHW) {
@@ -108,7 +97,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 5) {
             cDim = 1;
         } else {
-            OP_LOGE(context->GetNodeName(), "Input x rank[%zu] can only support 5 when NCDHW", dimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(dimNum).c_str(), "5D with NCDHW format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NDC1HWC0) {
@@ -128,19 +118,22 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
                     format_name, dimNum, xShape->GetDim(2), xShape->GetDim(5));
             return ge::GRAPH_SUCCESS;
         } else {
-            OP_LOGE(context->GetNodeName(), "Input x rank[%zu] can only support 6 when NDC1HWC0", dimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(dimNum).c_str(), "6D with NDC1HWC0 format");
             return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGE(context->GetNodeName(), "Input format not supported, only NCHW, NHWC, NDHWC, NCDHW, NDC1HWC0 are supported, got %d",
-                static_cast<int>(origin_format));
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
+            Ops::Base::ToString(origin_format).c_str(),
+            "NCHW, NHWC, NDHWC, NCDHW or NDC1HWC0");
         return ge::GRAPH_FAILED;
     }
 
     // 设置输出 shape
     const int64_t cSize = xShape->GetDim(cDim);
     OP_CHECK_IF(cSize < 0,
-        OP_LOGE(context->GetNodeName(), "Channel dim size is negative: %ld", cSize),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(cSize).c_str(), "channel dim size should be non-negative"),
         return ge::GRAPH_FAILED);
 
     output_sum_shape->AppendDim(cSize);

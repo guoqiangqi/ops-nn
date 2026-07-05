@@ -13,19 +13,6 @@
 /*!
  * \file bn_training_reduce.h
  * \brief BNTrainingReduce 算子 normal 模板 kernel 类实现
- *
- * 数学：
- *   sum       = Σ_axes(x)         （x 先 cast fp32）
- *   square_sum = Σ_axes(x²)        （x 先 cast fp32，再 x² = x × x）
- *
- * Tuple Reduce: N_OUTPUTS=2，for 循环顺序执行，复用同一份 UB buffer
- *   outputIdx=0 (sum):       preEle = Cast(x→fp32)
- *   outputIdx=1 (square_sum): preEle = Cast(x→fp32) + Mul(x,x)
- *
- * 输出固定 fp32（非 DTYPE_X），PostElewise 无 post_op（直通），不做缩位 Cast
- *
- * Reducer = sum（identity=0, combine=Add, needs_bisection=true, is_fast_path=true）
- * Fast path: preEle(Cast) 对 pad_value=0 的作用 = Cast(0)=0=identity → 不调 ClearInnerBurstTailPadVf
  */
 #ifndef OPS_BN_TRAINING_REDUCE_H_
 #define OPS_BN_TRAINING_REDUCE_H_
