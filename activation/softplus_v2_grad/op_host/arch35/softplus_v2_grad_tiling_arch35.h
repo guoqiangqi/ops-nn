@@ -46,23 +46,6 @@ bool MultiCoreSplit(
     const SplitResult& ub_split, int64_t max_cores,
     MultiCoreResult& out);
 
-inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail,
-    int64_t& start, int64_t& end)
-{
-    if (core_id < cores_tail) {
-        start = core_id * (tiles_main + 1);
-        end = start + tiles_main + 1;
-    } else {
-        start = cores_tail * (tiles_main + 1) + (core_id - cores_tail) * tiles_main;
-        end = start + tiles_main;
-    }
-}
-
-inline int64_t GetUBSplitRange(int64_t a_o_off, int64_t a_o, int64_t a_i, int64_t a_i_tail)
-{
-    return (a_o_off == a_o - 1) ? a_i_tail : a_i;
-}
-
 bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
 
 } // namespace softplus_v2_grad
