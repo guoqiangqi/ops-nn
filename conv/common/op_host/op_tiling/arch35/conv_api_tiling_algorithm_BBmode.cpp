@@ -320,19 +320,62 @@ bool ConvTilingAlgorithmBBmode::KAllSplit::GetL1LoadStrategy(ConvTilingAlgorithm
     return true;
 }
 
+uint64_t ConvTilingAlgorithmBBmode::CalcDinFromKAL1(uint64_t kAL1, uint64_t ci1) const
+{
+    if (ci1 == 0 || kAL1 == 0) {
+        return 1;
+    }
+    if (ci1 % kAL1 == 0) {
+        return 1;
+    }
+    if (kAL1 % ci1 == 0) {
+        return kAL1 / ci1;
+    }
+    return 1;
+}
+
+uint64_t ConvTilingAlgorithmBBmode::CalcKdFromKBL1(uint64_t kBL1, uint64_t ci1, uint64_t khkw) const
+{
+    if (ci1 == 0 || kBL1 == 0 || khkw == 0) {
+        return 1;
+    }
+    uint64_t cinInL1 = kBL1 / khkw;
+    if (ci1 % cinInL1 == 0) {
+        return 1;
+    }
+    if (cinInL1 % ci1 == 0) {
+        return cinInL1 / ci1;
+    }
+    return 1;
+}
+
 // ========= K all Full Load L1 Load Strategy =========
 bool ConvTilingAlgorithmBBmode::GetL1LoadStrategyForKFullLoadCommon() {
     dbA = conv2DBasicBlockInfoPtr->mAl1FullLoad && preSetFullLoadFlag.kAl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
     dbB = conv2DBasicBlockInfoPtr->nBl1FullLoad && preSetFullLoadFlag.kBl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
 
-    tmpL1TilingParams.kAL1 = singleCi1xC0;
-    tmpL1TilingParams.kBL1 = singleCi1xC0 * tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW;
-    uint64_t usedAL1Size = dbA * fMapDTypeSize * conv2DBasicBlockInfoPtr->mIn * tilingIns_->innerBatch * tmpL1TilingParams.kAL1;
-    uint64_t usedBL1Size = dbB * weightDTypeSize * conv2DBasicBlockInfoPtr->nTile * tmpL1TilingParams.kBL1;
-    if (!CheckL1SpaceEnough(usedAL1Size, usedBL1Size)) {
-        return false;
+    uint64_t orgkD = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkD);
+    uint64_t khkw  = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH) *
+                     static_cast<uint64_t>(tilingIns_->shapeInfo.orgkW);
+    uint64_t perSliceFmap   = dbA * fMapDTypeSize * conv2DBasicBlockInfoPtr->mIn *
+                              tilingIns_->innerBatch * singleCi1xC0;
+    uint64_t perSliceWeight = dbB * weightDTypeSize * conv2DBasicBlockInfoPtr->nTile *
+                              singleCi1xC0 * khkw;
+
+    for (uint64_t m = orgkD; m >= 1; m--) {
+        uint64_t kAL1 = m * singleCi1xC0;
+        uint64_t kBL1 = m * singleCi1xC0 * khkw;
+        uint64_t din = CalcDinFromKAL1(kAL1, singleCi1xC0);
+        uint64_t kd  = CalcKdFromKBL1(kBL1, singleCi1xC0, khkw);
+        uint64_t usedAL1Size = din * perSliceFmap;
+        uint64_t usedBL1Size = kd  * perSliceWeight;
+        if (CheckL1SpaceEnough(usedAL1Size, usedBL1Size)) {
+            tmpL1TilingParams.kAL1 = kAL1;
+            tmpL1TilingParams.kBL1 = kBL1;
+            return true;
+        }
     }
-    return true;
+    return false;
 }
 
 bool ConvTilingAlgorithmBBmode::KFullLoadAndMOrNFullLoad::GetL1LoadStrategy(ConvTilingAlgorithmBBmode* bbPtr)
@@ -374,10 +417,11 @@ bool ConvTilingAlgorithmBBmode::GetL1LoadStrategyForNFirstCommon() {
     dbA = conv2DBasicBlockInfoPtr->mAl1FullLoad && preSetFullLoadFlag.kAl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
     dbB = conv2DBasicBlockInfoPtr->nBl1FullLoad && preSetFullLoadFlag.kBl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
 
+    uint64_t orgkD = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkD);
     tmpL1TilingParams.kAL1 = singleCi1xC0;
-    uint64_t usedAL1Size = dbA * fMapDTypeSize * tmpL1TilingParams.mAL1Value * tmpL1TilingParams.kAL1 * tilingIns_->innerBatch;
+    uint64_t usedAL1Size = orgkD * dbA * fMapDTypeSize * tmpL1TilingParams.mAL1Value * tmpL1TilingParams.kAL1 * tilingIns_->innerBatch;
     // weight not full load, resever space size
-    uint64_t usedBL1Size = max(tilingIns_->platformInfo.l0BSize, static_cast<uint64_t>(conv2DBasicBlockInfoPtr->nTile *
+    uint64_t usedBL1Size = orgkD * max(tilingIns_->platformInfo.l0BSize, static_cast<uint64_t>(conv2DBasicBlockInfoPtr->nTile *
         tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW * tilingIns_->cubeInfo.k0 * weightDTypeSize));
     if (!CheckL1SpaceEnough(usedAL1Size, usedBL1Size)) {
         return false;
@@ -416,10 +460,11 @@ bool ConvTilingAlgorithmBBmode::GetL1LoadStrategyForMFirstCommon() {
     dbA = conv2DBasicBlockInfoPtr->mAl1FullLoad && preSetFullLoadFlag.kAl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
     dbB = conv2DBasicBlockInfoPtr->nBl1FullLoad && preSetFullLoadFlag.kBl1FullLoad ? 1 : DOUBLE_BUFFER_NUM;
 
+    uint64_t orgkD = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkD);
     tmpL1TilingParams.kBL1 = singleCi1xC0 * tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW;
-    uint64_t usedAL1Size = max(tilingIns_->platformInfo.l0ASize, static_cast<uint64_t>(conv2DBasicBlockInfoPtr->mIn *
+    uint64_t usedAL1Size = orgkD * max(tilingIns_->platformInfo.l0ASize, static_cast<uint64_t>(conv2DBasicBlockInfoPtr->mIn *
         tilingIns_->innerBatch * tilingIns_->cubeInfo.k0 * fMapDTypeSize)); // fmap not full load, resever space size
-    uint64_t usedBL1Size = dbB * weightDTypeSize * tmpL1TilingParams.nBL1Value * tmpL1TilingParams.kBL1;
+    uint64_t usedBL1Size = orgkD * dbB * weightDTypeSize * tmpL1TilingParams.nBL1Value * tmpL1TilingParams.kBL1;
     if (!CheckL1SpaceEnough(usedAL1Size, usedBL1Size)) {
         return false;
     }
@@ -650,20 +695,21 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyKFullLoad::GetL1LoadTilingParams(C
     bbPtr->l1TilingParams.kBL1 = bbPtr->singleCi1xC0 * bbPtr->tilingIns_->shapeInfo.orgkH *
         bbPtr->tilingIns_->shapeInfo.orgkW;
 
+    int64_t orgkD = static_cast<int64_t>(bbPtr->tilingIns_->shapeInfo.orgkD);
     uint64_t maxNBL1Iter = CeilDiv(bbPtr->conv2DBasicBlockInfoPtr->nCut, bbPtr->conv2DBasicBlockInfoPtr->nDim);
     // 单core上weight放BB的Multi1大小
-    int64_t weightLoadBBSizeMultix1 = min(bbPtr->conv2DBasicBlockInfoPtr->nTile,
+    int64_t weightLoadBBSizeMultix1 = orgkD * min(bbPtr->conv2DBasicBlockInfoPtr->nTile,
         static_cast<uint32_t>(bbPtr->tilingIns_->shapeInfo.singleCo)) *
         bbPtr->singleCi1xC0 * bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW *
         bbPtr->weightDTypeSize; 
      // 单core上weight放BB的总大小
-    int64_t singleBBWeightSize = min(maxNBL1Iter * bbPtr->conv2DBasicBlockInfoPtr->nTile,
+    int64_t singleBBWeightSize = orgkD * min(maxNBL1Iter * bbPtr->conv2DBasicBlockInfoPtr->nTile,
         static_cast<uint64_t>(bbPtr->tilingIns_->shapeInfo.singleCo)) * bbPtr->singleCi1xC0 *
         bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW * bbPtr->weightDTypeSize;
 
     uint64_t maxMAL1Iter = CeilDiv(bbPtr->conv2DBasicBlockInfoPtr->mCut, bbPtr->conv2DBasicBlockInfoPtr->mDim);
     // 单core上fmap放BB的Multi1大小
-    int64_t fmapLoadSizeMultix1 = bbPtr->conv2DBasicBlockInfoPtr->mIn * bbPtr->singleCi1xC0 * bbPtr->fMapDTypeSize * bbPtr->tilingIns_->innerBatch;
+    int64_t fmapLoadSizeMultix1 = orgkD * bbPtr->conv2DBasicBlockInfoPtr->mIn * bbPtr->singleCi1xC0 * bbPtr->fMapDTypeSize * bbPtr->tilingIns_->innerBatch;
     // 单core上fmap放BB的总大小
     int64_t singleBBFmapSize = maxMAL1Iter * fmapLoadSizeMultix1;
 
@@ -973,10 +1019,11 @@ bool ConvTilingAlgorithmBBmode::KAllSplit::GetL1LoadTilingParams(ConvTilingAlgor
 
 int64_t ConvTilingAlgorithmBBmode::KAllSplit::GetCinL1(ConvTilingAlgorithmBBmode* bbPtr) const
 {
+    uint64_t orgkD = static_cast<uint64_t>(bbPtr->tilingIns_->shapeInfo.orgkD);
     auto cinL1 = FloorAlign((bbPtr->availableL1Size) /
-        (bbPtr->conv2DBasicBlockInfoPtr->mIn * bbPtr->fMapDTypeSize * bbPtr->dbValue.pbAL1 *
-        bbPtr->tilingIns_->innerBatch + bbPtr->conv2DBasicBlockInfoPtr->nTile *
-        bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW * 
+        (orgkD * bbPtr->conv2DBasicBlockInfoPtr->mIn * bbPtr->fMapDTypeSize * bbPtr->dbValue.pbAL1 *
+        bbPtr->tilingIns_->innerBatch + orgkD * bbPtr->conv2DBasicBlockInfoPtr->nTile *
+        bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW *
         bbPtr->weightDTypeSize * bbPtr->dbValue.pbBL1), bbPtr->tilingIns_->cubeInfo.k0);
     return cinL1;
 }
@@ -985,15 +1032,16 @@ bool ConvTilingAlgorithmBBmode::KAllSplit::MultiLoadKAllSplit(ConvTilingAlgorith
     const Kl1MultiAxis& kL1MultiAxis) const
 {
     bool ret = false;
+    int64_t orgkD = static_cast<int64_t>(bbPtr->tilingIns_->shapeInfo.orgkD);
     if (kL1MultiAxis == Kl1MultiAxis::KAL1) {
         bbPtr->conv2DBasicBlockInfoPtr->iterateMNOrder = IterateMNOrder::ITER_N_FST;
-        auto bL1size = bbPtr->l1TilingParams.kBL1 * bbPtr->l1TilingParams.nBL1Value * bbPtr->dbValue.pbBL1 *
+        auto bL1size = orgkD * bbPtr->l1TilingParams.kBL1 * bbPtr->l1TilingParams.nBL1Value * bbPtr->dbValue.pbBL1 *
             bbPtr->weightDTypeSize;
         bbPtr->availableL1Size -= bL1size;
         ret = MultiLoadKL1(bbPtr, Kl1MultiAxis::KAL1);
     } else {
         bbPtr->conv2DBasicBlockInfoPtr->iterateMNOrder = IterateMNOrder::ITER_M_FST;
-        auto aL1size = bbPtr->l1TilingParams.kAL1 * bbPtr->l1TilingParams.mAL1Value * bbPtr->dbValue.pbAL1 *
+        auto aL1size = orgkD * bbPtr->l1TilingParams.kAL1 * bbPtr->l1TilingParams.mAL1Value * bbPtr->dbValue.pbAL1 *
             bbPtr->fMapDTypeSize * bbPtr->tilingIns_->innerBatch;
         bbPtr->availableL1Size -= aL1size;
         ret = MultiLoadKL1(bbPtr, Kl1MultiAxis::KBL1);
@@ -1009,9 +1057,10 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
     }
 
     int64_t l1TempSize = 0;
+    int64_t orgkD = static_cast<int64_t>(bbPtr->tilingIns_->shapeInfo.orgkD);
     if (kL1MultiAxis == Kl1MultiAxis::KAL1) {
         // when you decide to scale KAL1, this means that KAL1 has to have double buffer
-        l1TempSize = bbPtr->l1TilingParams.kAL1 * bbPtr->l1TilingParams.mAL1Value * bbPtr->fMapDTypeSize *
+        l1TempSize = orgkD * bbPtr->l1TilingParams.kAL1 * bbPtr->l1TilingParams.mAL1Value * bbPtr->fMapDTypeSize *
             bbPtr->dbValue.pbAL1 * bbPtr->tilingIns_->innerBatch;
         // DB ON cannot Load in L1
         int64_t maxsingleCoreFmapSize = static_cast<int64_t>(bbPtr->l1TilingParams.mAL1Value * bbPtr->singleCi1xC0 *
@@ -1040,7 +1089,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
         bbPtr->l1TilingParams.kAL1 *= min(kAL1Multi, kAL1MultiMax);
     } else if (kL1MultiAxis == Kl1MultiAxis::KBL1) {
         // when you decide to scale KBL1, this means that KBL1 has to have double buffer
-        l1TempSize = bbPtr->l1TilingParams.kBL1 * bbPtr->l1TilingParams.nBL1Value * bbPtr->weightDTypeSize *
+        l1TempSize = orgkD * bbPtr->l1TilingParams.kBL1 * bbPtr->l1TilingParams.nBL1Value * bbPtr->weightDTypeSize *
             bbPtr->dbValue.pbBL1;
         int64_t maxSingleCoreWeightSize = bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW * 
             bbPtr->l1TilingParams.nBL1Value * bbPtr->singleCi1xC0 * bbPtr->weightDTypeSize;
@@ -1127,3 +1176,9 @@ bool ConvTilingAlgorithmBBmode::GetL1TilingParams(ConvTilingAlgorithmBBmode* bbP
     return ret;
 }
 } // namespace conv_tiling_algo_bb
+
+
+（1）多一维Dout，决策能不能进基本块时要算上dout维度切块的数量；fmap分核时需要多考虑一维，fmap有batch、dout和m三维要分。
+（2）涉及L1空间全载计算时fmap需要乘上din（全载时din就是kd的大小，因为每次循环只处理一个dout），weight需要乘上kd；非全载时需要根据kAL1反推出需要多少din（需要多少kd就需要多少din），根据kBL1反推出kd是多少，然后再计算L1空间大小。
+（3）kAL1/kBL1决策时需要增加约束，满足kAL1/kBL1是cin1的因子或者是m × cin1（1 ≤ m ≤ kd），如果不满足逐渐缩小kAL1/kBL1直到满足约束。
+（4）每轮循环只出一个dout。
