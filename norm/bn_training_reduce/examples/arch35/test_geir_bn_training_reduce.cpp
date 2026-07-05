@@ -28,7 +28,7 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 
-#include "../op_graph/bn_training_reduce_proto.h"
+#include "../../op_graph/bn_training_reduce_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -60,8 +60,8 @@ using std::vector;
     bn1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                    \
     inputs.push_back(placeholder##inputIndex);
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                     \
-    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape, outputFormat)                              \
+    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), outputFormat, outputDtype); \
     bn1.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
 string GetTime()
@@ -119,12 +119,17 @@ int32_t GenOnesData(
         *(pData + i) = value;
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE* fp = fopen(bin_file.c_str(), "w");
+    FILE* fp = fopen(bin_file.c_str(), "wb");
+    if (fp == nullptr) {
+        std::cout << "Failed to open file: " << bin_file << std::endl;
+        return FAILED;
+    }
     fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
     return SUCCESS;
@@ -140,8 +145,8 @@ int CreateOppInGraph(
     ADD_INPUT(1, x, inDtype, xShape, FORMAT_NCHW);
 
     std::vector<int64_t> outShape = {3};
-    ADD_OUTPUT(1, sum, DT_FLOAT, outShape);
-    ADD_OUTPUT(2, square_sum, DT_FLOAT, outShape);
+    ADD_OUTPUT(1, sum, DT_FLOAT, outShape, FORMAT_NCHW);
+    ADD_OUTPUT(2, square_sum, DT_FLOAT, outShape, FORMAT_NCHW);
 
     outputs.push_back(bn1);
     return SUCCESS;
@@ -164,8 +169,6 @@ int main(int argc, char* argv[])
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
-
-    std::cout << argv[1] << std::endl;
 
     DataType inDtype = DT_FLOAT;
 
@@ -245,6 +248,7 @@ int main(int argc, char* argv[])
     std::cout << "Warning message: " << warning_str << std::endl;
     printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    delete session;
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
