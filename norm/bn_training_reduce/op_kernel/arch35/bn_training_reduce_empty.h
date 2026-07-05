@@ -13,15 +13,6 @@
 /*!
  * \file bn_training_reduce_empty.h
  * \brief BNTrainingReduce 空 tensor 模板 kernel 类实现
- *
- * 覆盖两种几何：
- *   EMPTY_A (∃ A 轴 axisShape==0)：output 是空 tensor，kernel 零操作。
- *       usedCoreNum=0、SetBlockDim(1)、所有核早退。
- *   EMPTY_R (∃ R 轴 axisShape==0 且 ∀ A 轴 axisShape>0)：output entry = sum(empty) = 0。
- *       输出固定 fp32，Duplicate 0.0f → outBuf → DataCopyPad。
- *
- * Tuple Reduce: N_OUTPUTS=2 (sum, square_sum)，两路都 Duplicate 0
- *   outputIdx=0 → sumGm; outputIdx=1 → squareSumGm
  */
 #ifndef OPS_BN_TRAINING_REDUCE_EMPTY_H_
 #define OPS_BN_TRAINING_REDUCE_EMPTY_H_

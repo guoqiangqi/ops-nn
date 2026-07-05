@@ -20,7 +20,7 @@ namespace ge {
 * @brief Performs reduced batch normalization .
 
 * @par Inputs:
-* x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
+* x: A 4D or 5D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW or NCDHW.
 * Indicates the input tensor, that is, the original data to be normalized.
 
 * @par Outputs:
