@@ -627,7 +627,8 @@ NonContiguousMode CheckNonContiguousTranspose(
         return NonContiguousMode::CONTINUOUS;
     }
     uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
-    if (!isBTranspose || kDim <= 1) {
+    bool isBatchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
+    if (!isBTranspose || kDim <= 1 || !isBatchEqual) {
         return NonContiguousMode::CONTINUOUS;
     }
     // 不支持NZ

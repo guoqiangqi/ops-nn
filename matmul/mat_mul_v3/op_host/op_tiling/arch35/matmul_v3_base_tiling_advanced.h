@@ -379,6 +379,11 @@ protected:
             tilingData.srcNdStride = 1;
         }
         tilingData.innerBatch = runInfo_.innerBatch;
+        tilingData.iterBatchL1 = static_cast<uint32_t>(runInfo_.iterBatchL1);
+        tilingData.iterBatchL0 = static_cast<uint32_t>(runInfo_.iterBatchL0);
+        tilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
+        tilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
+        tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 

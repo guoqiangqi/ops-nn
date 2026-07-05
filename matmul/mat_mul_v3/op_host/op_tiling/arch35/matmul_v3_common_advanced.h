@@ -64,6 +64,8 @@ constexpr uint64_t FP32_SPLIT_K_THRESHOLD2 = 8192UL;
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
     uint64_t batchOutNum = 1UL;
+    uint32_t broadcastAxisA = 4UL;
+    uint32_t broadcastAxisB = 4UL;
 };
 
 struct MatMulV3BatchInfo {
