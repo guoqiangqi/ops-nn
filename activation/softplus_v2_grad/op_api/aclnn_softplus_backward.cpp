@@ -69,7 +69,6 @@ static const std::initializer_list<DataType>& GetSelfDtypeSupportList() {
     return SELF_ASCEND910_DTYPE_SUPPORT_LIST;
   }
 }
-}
 
 static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
