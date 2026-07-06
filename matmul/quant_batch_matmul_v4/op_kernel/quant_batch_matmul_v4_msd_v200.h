@@ -374,15 +374,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
     } else {
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
+        printf("V200:blk=%d K_G enter groupNum=%u groupSize=%u\n", GetBlockIdx(), groupNum_, groupSize_);
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
             uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
 
-            /* Wait for previous Mmad to finish reading L0A before overwriting.
-             * Same pattern as K_C K-split: without M→MTE1 sync, MTE1 LoadData
-             * in the next iteration can write L0A while M pipe is still reading. */
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
+            if (loopK < 2) printf("V200:blk=%d KG it=%u before MTE2\n", GetBlockIdx(), loopK);
 
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
@@ -392,6 +391,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             DcPadFallback(x2L1, x2Global_[x2Offset + kOff * nSize_], x2Dc);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
 
             LoadData2DParams ldp{};
             ldp.repeatTimes = 1;
@@ -399,15 +399,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LoadData(l0b, x2L1, ldp);
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            if (loopK < 2) printf("V200:blk=%d KG it=%u before Mmad\n", GetBlockIdx(), loopK);
 
             bool initC = (loopK == 0);
             Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, initC, false, false));
 
-            /* Signal M→MTE1 so next iteration's LoadData waits for Mmad to finish */
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
+            if (loopK < 2) printf("V200:blk=%d KG it=%u after Mmad\n", GetBlockIdx(), loopK);
 
             /* per-group VDEQ16 with per-group scale */
             LocalTensor<uint64_t> grpScale = scaleU64Buf_.Get<uint64_t>();
@@ -416,6 +417,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
+            if (loopK < 2) printf("V200:blk=%d KG it=%u before VDEQ16\n", GetBlockIdx(), loopK);
 
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
             DataCopyParams dcParams;
