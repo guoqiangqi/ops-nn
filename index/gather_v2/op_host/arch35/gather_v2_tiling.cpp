@@ -393,6 +393,7 @@ void Gatherv2TilingBase::CalcCoreElement()
     gatherV2TilingData_.set_needCoreNum(needCoreNum_);
     gatherV2TilingData_.set_perCoreElements(perCoreElements);
     gatherV2TilingData_.set_lastCoreElements(lastCoreElements);
+    gatherV2TilingData_.set_dtypeSize(improveDtypeSize_);
 }
 
 ge::graphStatus Gatherv2TilingBase::CalFullLoadTiling()
@@ -490,6 +491,8 @@ ge::graphStatus Gatherv2TilingBase::SimtTwoDimTiling()
     simtTwoDimTilingData_.set_needCoreNum(needCoreNum_);
     simtTwoDimTilingData_.set_perCoreElements(perCoreElements);
     simtTwoDimTilingData_.set_lastCoreElements(lastCoreElements);
+    simtTwoDimTilingData_.set_gatherSize(gatherSize_);
+    simtTwoDimTilingData_.set_dtypeSize(improveDtypeSize_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -935,9 +938,11 @@ ge::graphStatus Gatherv2TilingBase::PostTiling()
     }
 
     if (tilingMode_ == TILING_SIMT || tilingMode_ == TILING_SIMT_TWO_DIM) {
+        // context_->SetBlockDim(aivNum_);
         context_->SetLocalMemorySize(static_cast<uint32_t>(ubSize_ - DCACHE_SIZE));
     }
     if (tilingMode_ == TILING_AFTER_GDIM) {
+        // context_->SetBlockDim(aivNum_);
         context_->SetLocalMemorySize(static_cast<uint32_t>(ubSize_ - DCACHE));
     }
     return ge::GRAPH_SUCCESS;
