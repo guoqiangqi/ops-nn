@@ -448,9 +448,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 LocalTensor<half> prevUb = vecInQueue_.AllocTensor<half>();
                 DcPadFallback(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
-                Add(mmOutUb, prevUb, mmOutUb, curSingleM * curSingleN);
+                /* 310P RULE 30: no in-place vector ops (dst != src required).
+                 * Add(mmOutUb, prevUb, mmOutUb) has dst==src2 → RAW hazard stall.
+                 * Use a scratch buffer from tmpBuff_ as separate destination. */
+                LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(curSingleM * curSingleN, 0);
+                Add(tmpHalf, prevUb, mmOutUb, curSingleM * curSingleN);
                 vecInQueue_.FreeTensor(prevUb);
-                DcPadFallback(mmOutGlobal_[workSpaceOffset], mmOutUb,
+                DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
                             DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
             }
             vecInQueue_.FreeTensor(mmOutUb);
