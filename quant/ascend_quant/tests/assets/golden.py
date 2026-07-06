@@ -70,6 +70,8 @@ def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round"
             output = round_data.astype(hifloat8, copy=False)
         elif dst_type == 35:
             from ml_dtypes import float8_e5m2
+            np.clip(round_data,a_min=-57344.0,a_max=57344.0,out=round_data)
+            round_data = np.nan_to_num(round_data,nan=0.0,copy=False)
             output = round_data.astype(float8_e5m2, copy=False)
         elif dst_type == 36:
             from ml_dtypes import float8_e4m3fn
