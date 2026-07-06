@@ -21,9 +21,13 @@
 
 namespace optiling {
 namespace {
+// Minimum HBM bandwidth of Ascend 950 series, in TB/s.
 constexpr double HBM_BW = 1.4;
+// Minimum L2 bandwidth of Ascend 950 series, in TB/s.
 constexpr double L2_BW = 5.2;
+// MXFP4 Cube throughput of 32-core Ascend 950 series, in TFLOPS.
 constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
+// MXFP8 Cube throughput of 32-core Ascend 950 series, in TFLOPS.
 constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
@@ -68,13 +72,21 @@ bool CheckShapeWithChecker(gert::TilingContext* context, const QuantBatchMatmulI
     delete qmmV3Checker;
     return res;
 }
-bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
+bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
 {
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
-    const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    const double cubeThroughput = isFp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
+    bool isMxfp4Input = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
+                        inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    bool isMxfp8Input =
+        inputParams.isMxPerGroup &&
+        (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    if (!isMxfp4Input && !isMxfp8Input) {
+        return false;
+    }
+    const double cubeThroughput = isMxfp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
     const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
@@ -102,24 +114,23 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
 
 } // namespace
 
-bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams)
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
 {
-    bool isMxDataInput =
-        (inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
-         inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-        (inputParams.bDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
-         inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    bool isMxfp8Input =
+        (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isMxDataInput = isMxfp4Input || isMxfp8Input;
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
     uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
-    bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
     uint64_t innerAxisAlignSize =
         isMxfp4Input ? MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE : MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
     bool isInnerAxisAligned =
         GetDataSizeByDtype(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
         GetDataSizeByDtype(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsCubeBound(inputParams);
+           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,
@@ -227,7 +238,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
     bool isMxWithoutBatch = IsTensorapiCapable() && inputParams.isMxPerGroup && inputParams.batchC == 1UL;
-    bool useMxL0CPingpong = IsMxL0CPingpongCapable(inputParams);
+    bool useMxL0CPingpong = IsMxL0CPingpong(inputParams);
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);

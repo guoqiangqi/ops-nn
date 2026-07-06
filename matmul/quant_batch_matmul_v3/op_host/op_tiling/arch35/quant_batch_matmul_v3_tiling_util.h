@@ -117,7 +117,7 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return isMxfp8 || isMxfp4;
 }
 
-bool IsMxL0CPingpongCapable(const QuantBatchMatmulInfo& inputParams);
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
