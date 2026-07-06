@@ -63,6 +63,9 @@ bool IsBatchOp(const char* opType)
 bool IsV2Op(const char* opType)
 { return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0; }
 
+bool HasBiasInput(const char* opType)
+{ return strcmp(opType, kOpTypeBatchMatMul) != 0; }
+
 ge::fusion::PatternUniqPtr BuildPatternWithOptionalInputs(const std::string& patternName, const char* opType,
                                                           bool hasBias, bool hasOffsetW)
 {
