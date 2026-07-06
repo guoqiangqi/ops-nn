@@ -397,9 +397,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
         ProcessLargeVocab();
         if (vocabSize_ % DATA_PER_BLOCK_B32 != 0) {
             SyncAll();
-            if (blockIdx_ == 0) {
-                ProcessRemainderPass();
-            }
+            ProcessRemainderPass();
         }
     }
     kInQueue_.FreeTensor(kLocal);
@@ -472,18 +470,30 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRemainderPass() {
     uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
     uint32_t tailEnd = vocabSize_ - remainder;
-    printf("RPSTART bs=%u rem=%u\n", batchSize_, remainder);
-    for (uint32_t b = 0; b < batchSize_; b++) {
-        int64_t baseGm = static_cast<int64_t>(b) * vocabSize_;
+    if (blockIdx_ == 0) { printf("RPSTART bs=%u rem=%u\n", batchSize_, remainder); }
+    for (uint32_t b = 0; b < loopBatch_; b++) {
+        uint32_t batchIdx = batchOffset_ + b;
+        int64_t baseGm = static_cast<int64_t>(batchIdx) * vocabSize_;
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
         for (uint32_t i = 0; i < remainder; i++) {
-            outputT v = mGmRemVals.GetValue(b * DATA_PER_BLOCK_B32 + i);
-            if (b >= batchSize_ - 2) {
-                printf("RP b%u i%u v=%f\n", b, i, static_cast<float>(v));
-            }
+            outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
+            if (batchIdx >= batchSize_ - 2) { printf("RP b%u i%u v=%f\n", batchIdx, i, static_cast<float>(v)); }
             mGmOut_.SetValue(baseGm + tailEnd + i, v);
         }
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+    }
+    if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
+        for (uint32_t b = 0; b < remBatches_; b++) {
+            uint32_t batchIdx = remOffset_ + b;
+            int64_t baseGm = static_cast<int64_t>(batchIdx) * vocabSize_;
+            DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+            for (uint32_t i = 0; i < remainder; i++) {
+                outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
+                if (batchIdx >= batchSize_ - 2) { printf("RP b%u i%u v=%f\n", batchIdx, i, static_cast<float>(v)); }
+                mGmOut_.SetValue(baseGm + tailEnd + i, v);
+            }
+            DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
+        }
     }
 }
 
