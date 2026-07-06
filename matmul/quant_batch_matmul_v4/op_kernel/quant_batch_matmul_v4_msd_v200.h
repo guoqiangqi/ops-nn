@@ -267,6 +267,13 @@ __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::MMCompute(
     uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
 {
+    /* Ensure previous block's last Mmad has finished reading L0A before this
+     * block's LoadData writes it. cubeCount_==0 means first call (no prior Mmad).
+     * Also covers cross-kernel-launch L0A residue (RULE 22: L0A not cleared). */
+    if (cubeCount_ > 0) {
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+    }
+
     uint32_t curSingleN = baseN_;
     if (nIdx == blockDimN_ - 1) { curSingleN = nSize_ - nIdx * baseN_; }
     uint32_t curSingleM = baseM_;
