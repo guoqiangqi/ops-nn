@@ -62,79 +62,79 @@ def _validate_format(tensor_format, name):
         raise ValueError(f"{name} must be 'ND' or 'NZ'")
 
 
-def _expand_x1_scale(scale, batch_shape, m, k):
+def _ceil_div(value, divisor):
+    return (value + divisor - 1) // divisor
+
+
+def _expand_scale(scale, batch_shape, rows, cols, k_axis, name):
+    """Expand scale against the original, pre-transpose payload shape.
+
+    Dense scale has shape [..., rows, cols].
+
+    Packed scale stores one scale per BLOCK_SIZE=32 K elements. The final
+    partial K block is conceptually padded to 32 elements, then the expanded
+    scale is sliced back to the original payload shape.
+    """
     if scale is None:
         return None
 
-    dense_shape = batch_shape + (m, k)
+    dense_shape = batch_shape + (rows, cols)
     if tuple(scale.shape) == dense_shape:
         return scale
 
     packed_rank = len(batch_shape) + 3
     if scale.dim() != packed_rank:
         raise ValueError(
-            f"x1_scale must have shape {dense_shape} or "
-            f"{batch_shape + (m, 'G', 'S')}"
+            f"{name} must have shape {dense_shape} or a packed scale layout"
         )
 
     if tuple(scale.shape[:-3]) != batch_shape:
         raise ValueError(
-            f"x1_scale batch shape must be {batch_shape}, "
+            f"{name} batch shape must be {batch_shape}, "
             f"got {tuple(scale.shape[:-3])}"
         )
 
-    scale_m, groups, slots = scale.shape[-3:]
-    if scale_m != m or groups <= 0 or slots <= 0 or k % groups != 0:
-        raise ValueError("invalid x1_scale packed layout")
+    k_size = cols if k_axis == -1 else rows
+    needed_blocks = _ceil_div(k_size, OUTPUT_BLOCK_SIZE)
 
-    physical_group = k // groups
-    if physical_group % slots != 0:
-        raise ValueError("x1_scale K/G must be divisible by scale slots")
+    if k_axis == -1:
+        scale_rows, groups, slots = scale.shape[-3:]
+        if scale_rows != rows or groups <= 0 or slots <= 0:
+            raise ValueError(f"invalid {name} packed layout")
 
-    logical_block = physical_group // slots
-    return (
-        scale.reshape(*batch_shape, m, groups * slots)
-        .repeat_interleave(logical_block, dim=-1)
-    )
+        expected_groups = _ceil_div(needed_blocks, slots)
+        if groups != expected_groups:
+            raise ValueError(
+                f"{name} packed group count must be {expected_groups}, "
+                f"got {groups}"
+            )
 
-
-def _expand_x2_scale(scale, batch_shape, k, n):
-    if scale is None:
-        return None
-
-    dense_shape = batch_shape + (k, n)
-    if tuple(scale.shape) == dense_shape:
-        return scale
-
-    packed_rank = len(batch_shape) + 3
-    if scale.dim() != packed_rank:
-        raise ValueError(
-            f"x2_scale must have shape {dense_shape} or "
-            f"{batch_shape + ('G', n, 'S')}"
+        return (
+            scale.reshape(*batch_shape, rows, groups * slots)
+            .repeat_interleave(OUTPUT_BLOCK_SIZE, dim=-1)[..., :cols]
         )
 
-    if tuple(scale.shape[:-3]) != batch_shape:
-        raise ValueError(
-            f"x2_scale batch shape must be {batch_shape}, "
-            f"got {tuple(scale.shape[:-3])}"
+    if k_axis == -2:
+        groups, scale_cols, slots = scale.shape[-3:]
+        if scale_cols != cols or groups <= 0 or slots <= 0:
+            raise ValueError(f"invalid {name} packed layout")
+
+        expected_groups = _ceil_div(needed_blocks, slots)
+        if groups != expected_groups:
+            raise ValueError(
+                f"{name} packed group count must be {expected_groups}, "
+                f"got {groups}"
+            )
+
+        prefix_dims = list(range(len(batch_shape)))
+        return (
+            scale.permute(*prefix_dims, -3, -1, -2)
+            .contiguous()
+            .reshape(*batch_shape, groups * slots, cols)
+            .repeat_interleave(OUTPUT_BLOCK_SIZE, dim=-2)[..., :rows, :]
         )
 
-    groups, scale_n, slots = scale.shape[-3:]
-    if scale_n != n or groups <= 0 or slots <= 0 or k % groups != 0:
-        raise ValueError("invalid x2_scale packed layout")
-
-    physical_group = k // groups
-    if physical_group % slots != 0:
-        raise ValueError("x2_scale K/G must be divisible by scale slots")
-
-    logical_block = physical_group // slots
-    prefix_dims = list(range(len(batch_shape)))
-    return (
-        scale.permute(*prefix_dims, -3, -1, -2)
-        .contiguous()
-        .reshape(*batch_shape, groups * slots, n)
-        .repeat_interleave(logical_block, dim=-2)
-    )
+    raise ValueError(f"{name} k_axis must be -1 or -2")
 
 
 def quant_matmul_golden(
@@ -160,7 +160,8 @@ def quant_matmul_golden(
 
     x1/x2 support logical rank 2..6. NZ denotes format metadata for a
     tensor exposing logical shape; raw physical FRACTAL_NZ tiles are not
-    decoded by this CPU golden.
+    decoded by this CPU golden. Packed scale follows the original payload
+    shape and pads only its final partial K block to 32 before slicing back.
     """
     del x1_dtype, x2_dtype, x1scale_dtype, x2scale_dtype
 
@@ -186,24 +187,45 @@ def quant_matmul_golden(
             "batch broadcasting is not supported"
         )
 
-    if transpose_x1:
-        x1 = x1.transpose(-2, -1)
-    if transpose_x2:
-        x2 = x2.transpose(-2, -1)
-
+    # Scale follows the original payload layout. Apply it before transpose.
     batch_shape = tuple(x1.shape[:-2])
-    m, k = x1.shape[-2:]
-    k2, n = x2.shape[-2:]
-    if k != k2:
-        raise ValueError(f"logical K mismatch: x1 K={k}, x2 K={k2}")
+    x1_rows, x1_cols = x1.shape[-2:]
+    x2_rows, x2_cols = x2.shape[-2:]
 
-    x1_scale = _expand_x1_scale(x1_scale, batch_shape, m, k)
-    x2_scale = _expand_x2_scale(x2_scale, batch_shape, k, n)
+    x1_k_axis = -2 if transpose_x1 else -1
+    x2_k_axis = -1 if transpose_x2 else -2
+
+    x1_scale = _expand_scale(
+        x1_scale,
+        batch_shape,
+        x1_rows,
+        x1_cols,
+        x1_k_axis,
+        "x1_scale",
+    )
+    x2_scale = _expand_scale(
+        x2_scale,
+        batch_shape,
+        x2_rows,
+        x2_cols,
+        x2_k_axis,
+        "x2_scale",
+    )
 
     if x1_scale is not None:
         x1 = x1 * x1_scale
     if x2_scale is not None:
         x2 = x2 * x2_scale
+
+    if transpose_x1:
+        x1 = x1.transpose(-2, -1)
+    if transpose_x2:
+        x2 = x2.transpose(-2, -1)
+
+    m, k = x1.shape[-2:]
+    k2, n = x2.shape[-2:]
+    if k != k2:
+        raise ValueError(f"logical K mismatch: x1 K={k}, x2 K={k2}")
 
     output = x1 @ x2
 
@@ -267,6 +289,8 @@ def dynamic_mx_quant_golden(
 ):
     """BF16 -> E4M3/E5M2 payload plus E8M0 scale.
 
+    The final N tail is zero-padded to a 64-element physical group for
+    quantization, then y is sliced back to the original N.
     scale_alg=0: OCP path already used by this golden.
     scale_alg=1: cuBLAS FP8/UE8M0 block-scale rule.
     """
@@ -292,13 +316,23 @@ def dynamic_mx_quant_golden(
         raise ValueError("dynamic MX input contains NaN or Inf")
 
     n = x.shape[-1]
-    if n % OUTPUT_PHYSICAL_GROUP != 0:
-        raise ValueError("dynamic MX output N must be divisible by 64")
-
+    padded_n = _ceil_div(n, OUTPUT_PHYSICAL_GROUP) * OUTPUT_PHYSICAL_GROUP
     prefix_shape = x.shape[:-1]
-    blocks = x.reshape(
+
+    if padded_n == n:
+        padded_x = x
+    else:
+        padded_x = torch.zeros(
+            *prefix_shape,
+            padded_n,
+            dtype=x.dtype,
+            device=x.device,
+        )
+        padded_x[..., :n] = x
+
+    blocks = padded_x.reshape(
         *prefix_shape,
-        n // OUTPUT_BLOCK_SIZE,
+        padded_n // OUTPUT_BLOCK_SIZE,
         OUTPUT_BLOCK_SIZE,
     )
     max_abs = blocks.abs().amax(dim=-1)
@@ -337,10 +371,10 @@ def dynamic_mx_quant_golden(
         torch.finfo(output_dtype).max,
     )
 
-    y = payload.reshape_as(x).to(output_dtype)
+    y = payload.reshape_as(padded_x).to(output_dtype)[..., :n]
     y_scale = scale.to(E8M0).reshape(
         *prefix_shape,
-        n // OUTPUT_PHYSICAL_GROUP,
+        padded_n // OUTPUT_PHYSICAL_GROUP,
         OUTPUT_SCALE_SLOTS,
     )
     return y, y_scale
