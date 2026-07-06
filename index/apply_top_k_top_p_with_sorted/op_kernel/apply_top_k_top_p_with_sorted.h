@@ -437,6 +437,13 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
     uint32_t loopBatch = batchIdx - batchOffset_;
     if (vocabSize_ > LARGE_VOCAB_THRESHOLD) {
         InitProcess(loopBatch);
+        uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+        if (remainder > 0) {
+            uint32_t tailEnd = vocabSize_ - remainder;
+            for (uint32_t i = 0; i < remainder; i++) {
+                mGmOut_.SetValue(baseGmIdx_ + tailEnd + i, outTensor.GetValue(0));
+            }
+        }
         if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
             ProcessKLtKMax(loopBatch);
         } else {
