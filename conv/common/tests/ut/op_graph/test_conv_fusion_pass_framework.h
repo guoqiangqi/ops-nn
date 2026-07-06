@@ -475,6 +475,31 @@ struct LeakyReluConfig : public NodeConfig {
     }
 };
 
+struct TransposeConfig : public NodeConfig {
+    TransposeConfig()
+    {
+        name = "Transpose";
+        opType = "Transpose";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static TransposeConfig Basic(const std::string& nodeName, DataType dataType = DT_FLOAT16, Format inFormat = FORMAT_NCHW,
+                                 Format outFormat = FORMAT_NHWC, const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, inFormat, shape, nodeName + "_x")
+            .AddOutput(dataType, outFormat, shape, nodeName + "_y");
+        if (inFormat == FORMAT_NCHW && outFormat == FORMAT_NHWC) {
+            config.SetAttr("perm", std::vector<int64_t>{0, 2, 3, 1});
+        } else if (inFormat == FORMAT_NHWC && outFormat == FORMAT_NCHW) {
+            config.SetAttr("perm", std::vector<int64_t>{0, 3, 1, 2});
+        }
+        return config;
+    }
+};
+
 struct PostCubeConfig : public NodeConfig {
     PostCubeConfig()
     {
@@ -796,6 +821,12 @@ public:
         return *this;
     }
 
+    TestGraph& SetSocDAV5102(const std::string& shortSoc = "MC62")
+    {
+        SetSoc(SocConfig(shortSoc, shortSoc));
+        return *this;
+    }
+
     es::EsTensorHolder CreateGraphInput(const TensorInfo& tensorInfo)
     {
         auto input = graphBuilder.CreateInput(inputIndex++, tensorInfo.name.c_str(), tensorInfo.dtype,
@@ -919,6 +950,11 @@ public:
     TestGraph& AddRelu(const ReluConfig& reluConfig, bool autoInputs = false)
     {
         return AddNodeImpl(reluConfig, autoInputs ? std::vector<int>{0} : std::vector<int>{});
+    }
+
+    TestGraph& AddTranspose(const TransposeConfig& transposeConfig, bool autoInput = false)
+    {
+        return AddNodeImpl(transposeConfig, autoInput ? std::vector<int>{0} : std::vector<int>{});
     }
 
     TestGraph& AddData(const DataConfig& dataConfig, bool autoInput = true)
