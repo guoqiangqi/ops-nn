@@ -61,7 +61,7 @@ private:
     __aicore__ inline void ScatterOne(int32_t gmIndex, outputT value);
     __aicore__ inline void FillNegInf(uint32_t batchIdx);
     __aicore__ inline void ProcessLargeVocabScatter();
-    __aicore__ inline void ScatterTopKSuffix(uint32_t keepStart);
+    __aicore__ inline void ScatterTopKSuffix();
     __aicore__ inline void GetKthResult(uint32_t loopBatch, uint32_t offset, uint8_t repeatTimes);
     __aicore__ inline void GetFirstKLoop(uint32_t loopBatch, int32_t &firstKLoop);
     __aicore__ inline void ScatterFromFirstKLoop(uint32_t loopBatch, int32_t firstKLoop, float &cumsumData);
@@ -456,7 +456,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
             }
         }
         if (mode_ == 1) {
-            ScatterTopKSuffix(keepStart_);
+            ScatterTopKSuffix();
         } else {
             if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
                 ProcessKLtKMax(loopBatch);
@@ -477,7 +477,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
     VToSSync();
     if (mode_ == 1) {
         InitProcessTopK(loopBatch);
-        ScatterTopKSuffix(keepStart_);
+        ScatterTopKSuffix();
     } else {
         InitProcess(loopBatch);
         if (calLocalFp32.GetValue(ubFactorElementAligned_) < kthValue) {
@@ -1037,24 +1037,47 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProcessTopK(uint32_t loopBatch) {
     int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
-    keepStart_ = vocabSize_ - static_cast<uint32_t>(kValue);
+    if (kValue < 0) { kValue = 0; }
+    if (kValue > static_cast<int32_t>(vocabSize_)) { kValue = static_cast<int32_t>(vocabSize_); }
+    uint32_t kEff = static_cast<uint32_t>(kValue);
+    if (kEff == 0) {
+        kthValue = 1e30f;
+    } else {
+        if constexpr (IsSameType<inputT, float>::value) {
+            kthValue = mGmSortedValue_[baseGmIdx_ + vocabSize_ - kEff].GetValue(0);
+        } else {
+            kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kEff].GetValue(0));
+        }
+    }
 }
 
 template <typename inputT, typename calT, typename outputT>
-__aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterTopKSuffix(uint32_t keepStart) {
-    uint32_t startChunk = keepStart / ubFactorElementAligned_;
-    uint32_t startOffset = keepStart % ubFactorElementAligned_;
+__aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterTopKSuffix() {
+    bool started = false;
     uint32_t totalChunks = (vocabSize_ + ubFactorElementAligned_ - 1) / ubFactorElementAligned_;
-    for (uint32_t c = startChunk; c < totalChunks; c++) {
+    for (uint32_t c = 0; c < totalChunks; c++) {
         uint32_t chunkBase = c * ubFactorElementAligned_;
         uint32_t chunkLen = Min(ubFactorElementAligned_, vocabSize_ - chunkBase);
         DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[baseGmIdx_ + chunkBase],
                  AscendC::AlignUp(chunkLen, BLOCK_BYTES / sizeof(inputT)));
         DataCopy(sortedIndicesLocal, mGmSortedIndices_[baseGmIdx_ + chunkBase],
                  AscendC::AlignUp(chunkLen, DATA_PER_BLOCK_B32));
-        MTE2ToSSync();
-        uint32_t iStart = (c == startChunk) ? startOffset : 0;
-        for (uint32_t i = iStart; i < chunkLen; i++) {
+        if constexpr (!IsSameType<inputT, float>::value) {
+            MTE2ToVSync();
+            Cast(sortedValueLocalFp32, sortedValueLocal, RoundMode::CAST_NONE, chunkLen);
+            VToSSync();
+        } else {
+            MTE2ToSSync();
+        }
+        for (uint32_t i = 0; i < chunkLen; i++) {
+            float val;
+            if constexpr (IsSameType<inputT, float>::value) {
+                val = sortedValueLocal.GetValue(i);
+            } else {
+                val = sortedValueLocalFp32.GetValue(i);
+            }
+            if (!started && val < kthValue) { continue; }
+            started = true;
             scatterTensor.SetValue(0, sortedValueLocal.GetValue(i));
             int32_t gmIndex = sortedIndicesLocal.GetValue(i);
             ScatterOne(gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
