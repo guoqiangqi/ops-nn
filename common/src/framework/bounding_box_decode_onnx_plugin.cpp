@@ -33,40 +33,43 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
   std::string dtype = "ints";
   ge::AscendString attrs_string;
   try {
-    if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
-      json attrs = json::parse(attrs_string.GetString());
-      for (json attr : attrs["attribute"]) {
-        if (attr["name"] == "max_shape") {
-          dtype = "ints";
-          GetAttrListFromJson(attr, max_shape, dtype);
-        }
+      if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
+        json attrs = json::parse(attrs_string.GetString());
+        for (json attr : attrs["attribute"]) {
+          if (attr["name"] == "max_shape") {
+            dtype = "ints";
+            GetAttrListFromJson(attr, max_shape, dtype);
+          }
 
-        if (attr["name"] == "means") {
-          dtype = "floats";
-          GetAttrListFromJson(attr, means, dtype);
-        }
+          if (attr["name"] == "means") {
+            dtype = "floats";
+            GetAttrListFromJson(attr, means, dtype);
+          }
 
-        if (attr["name"] == "stds") {
-          dtype = "floats";
-          GetAttrListFromJson(attr, stds, dtype);
-        }
+          if (attr["name"] == "stds") {
+            dtype = "floats";
+            GetAttrListFromJson(attr, stds, dtype);
+          }
 
-        if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
-          wh_ratio_clip_str = attr["f"];  // float type in json has accuracy loss, so we use string type to store it
-          wh_ratio_clip = atof(wh_ratio_clip_str.c_str());
-          op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
+          if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
+            wh_ratio_clip_str = attr["f"];  // float type in json has accuracy loss, so we use string type to store it
+            wh_ratio_clip = atof(wh_ratio_clip_str.c_str());
+            op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
+          }
         }
       }
-    }
-    if (max_shape.empty() || means.empty() || stds.empty()) {
-      return FAILED;
-    }
+      if (max_shape.empty() || means.empty() || stds.empty()) {
+        return FAILED;
+      }
 
-    op_dest.SetAttr("max_shape", max_shape);
-    op_dest.SetAttr("means", means);
-    op_dest.SetAttr("stds", stds);
-  } catch (const json::parse_error&) {
-      OP_LOGE("bounding_box_decode", "JSON parse error");
+      op_dest.SetAttr("max_shape", max_shape);
+      op_dest.SetAttr("means", means);
+      op_dest.SetAttr("stds", stds);
+  } catch (const json::parse_error& e) {
+      OP_LOGE("bounding_box_decode", "JSON parse error: %s", e.what());
+      return FAILED;
+  } catch (const json::exception& e) {
+      OP_LOGE("bounding_box_decode", "JSON processing error: %s", e.what());
       return FAILED;
   }
 

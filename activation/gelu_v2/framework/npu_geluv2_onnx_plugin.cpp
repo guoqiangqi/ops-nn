@@ -33,8 +33,11 @@ Status ParseParamsNpuGeluV2(const ge::Operator& op_src, ge::Operator& op_dest) {
         }
     
         op_dest.SetAttr("approximate", approximateMode);
-    } catch (const json::parse_error&) {
-        OP_LOGE("gelu_v2", "JSON parse error");
+    } catch (const json::parse_error& e) {
+        OP_LOGE("gelu_v2", "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (const json::exception& e) {
+        OP_LOGE("gelu_v2", "JSON processing error: %s", e.what());
         return FAILED;
     }
 

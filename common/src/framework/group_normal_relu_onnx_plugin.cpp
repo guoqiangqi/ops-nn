@@ -36,8 +36,11 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
 
         op_dest.SetAttr("num_groups", num_groups);
         op_dest.SetAttr("eps", eps);
-    } catch (const json::parse_error&) {
-        OP_LOGE("group_normal_relu", "JSON parse error");
+    } catch (const json::parse_error& e) {
+        OP_LOGE("group_normal_relu", "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (const json::exception& e) {
+        OP_LOGE("group_normal_relu", "JSON processing error: %s", e.what());
         return FAILED;
     }
     return SUCCESS;
