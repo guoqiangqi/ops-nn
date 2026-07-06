@@ -62,13 +62,17 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isWinBounded = (input_.wIn <= SPLIT_C_MAX_WIN);
     // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
     // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isWinBounded && IsMeetUbSize();
+    // Yield hOut==1 cases: single output row means the H kernel spans the full input height,
+    // SplitC's ho-loop degenerates to a single iteration with maximal hi-batch overhead;
+    // BigKernel/SIMT handle single-row output more efficiently.
+    bool isHOutValid = (input_.hOut > 1);
+    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isWinBounded && isHOutValid && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, result=%s",
+        "NC=%lu, isHOutValid=%d, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isCapable ? "true" : "false");
+        input_.nIn * input_.cIn, isHOutValid, isCapable ? "true" : "false");
     return isCapable;
 }
 
