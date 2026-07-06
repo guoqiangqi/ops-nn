@@ -27,6 +27,7 @@ struct QuantMatmulActivationQuantWeightNzParams {
     bool transposeX2;
     int64_t groupSize;
     const char* activationType;
+    int64_t y_dtype;
     const char* quantMode;
     const char* roundMode;
     int64_t scaleAlg;
