@@ -51,6 +51,7 @@ public:
               .PrecisionReduceFlag(true)
               .ExtendCfgInfo("opFile.value", "sigmoid_cross_entropy_with_logits_grad_apt");
 
+        this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
