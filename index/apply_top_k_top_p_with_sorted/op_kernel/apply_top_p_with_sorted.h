@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -16,12 +16,6 @@
 #define APPLY_TOP_P_WITH_SORTED_H_KERNEL
 
 #include "kernel_operator.h"
-
-#if __CCE_AICORE__ == 200
-#ifndef bfloat16_t
-#define bfloat16_t int16_t
-#endif
-#endif
 
 using namespace AscendC;
 namespace ApplyTopPWithSortedOp {
