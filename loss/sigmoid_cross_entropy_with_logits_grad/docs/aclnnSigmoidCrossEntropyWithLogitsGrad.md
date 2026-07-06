@@ -104,7 +104,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
       <td>dout（aclTensor*）</td>
       <td>输入</td>
       <td>表示上游梯度 grad_loss，对应公式中 dout。</td>
-      <td><ul><li>支持空 Tensor。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 <a href="../../../docs/context/broadcast关系.md">broadcast 关系</a>。</li></ul></td>
+      <td><ul><li>支持空 Tensor。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 broadcast 关系。</li></ul></td>
       <td>数据类型与 predict 保持一致。</td>
       <td>ND</td>
       <td>0-8</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>表示元素权重 $w$，对应公式中 weight。</td>
-      <td><ul><li>支持空 Tensor。</li><li>可传入空指针，传 nullptr 时内部按 predict 的 dtype 和 shape OnesLike 补 1，退化为无 weight 场景。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 <a href="../../../docs/context/broadcast关系.md">broadcast 关系</a>。</li></ul></td>
+      <td><ul><li>支持空 Tensor。</li><li>可传入空指针，传 nullptr 时内部按 predict 的 dtype 和 shape OnesLike 补 1，退化为无 weight 场景。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 broadcast 关系。</li></ul></td>
       <td>数据类型与 predict 保持一致。</td>
       <td>ND</td>
       <td>0-8</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
       <td>posWeight（aclTensor*）</td>
       <td>输入</td>
       <td>表示正样本权重 $p$，对应公式中 posWeight。</td>
-      <td><ul><li>支持空 Tensor。</li><li>可传入空指针，传 nullptr 时内部按 predict 的 dtype 和 shape OnesLike 补 1，退化为基础形（无 pos_weight）。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 <a href="../../../docs/context/broadcast关系.md">broadcast 关系</a>。</li></ul></td>
+      <td><ul><li>支持空 Tensor。</li><li>可传入空指针，传 nullptr 时内部按 predict 的 dtype 和 shape OnesLike 补 1，退化为基础形（无 pos_weight）。</li><li>数据类型与 predict 保持一致。</li><li>shape 需要与 predict 满足 broadcast 关系。</li></ul></td>
       <td>数据类型与 predict 保持一致。</td>
       <td>ND</td>
       <td>0-8</td>
@@ -174,7 +174,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见 aclnn 返回码。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -236,7 +236,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见 aclnn 返回码。
 
 ## 约束说明
 
@@ -250,7 +250,7 @@ aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGrad(
 
 ## 调用示例
 
-> 调用示例待 4.1 文档与示例阶段补齐，参考 [编译与运行样例](../../../docs/context/编译与运行样例.md) 完整流程：申请 Device 内存 → `aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize` → 申请 workspace → `aclnnSigmoidCrossEntropyWithLogitsGrad` → 同步 Stream → 拷回结果。
+> 调用示例待 4.1 文档与示例阶段补齐，参考 编译与运行样例 完整流程：申请 Device 内存 → `aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize` → 申请 workspace → `aclnnSigmoidCrossEntropyWithLogitsGrad` → 同步 Stream → 拷回结果。
 
 ```Cpp
 // 调用示例占位，待 4.1 文档与示例阶段补齐
