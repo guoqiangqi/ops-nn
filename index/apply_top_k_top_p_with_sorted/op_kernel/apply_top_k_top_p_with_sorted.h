@@ -458,6 +458,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
     uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
     if (remainder > 0) {
         uint32_t tailEnd = vocabSize_ - remainder;
+        if (batchIdx >= batchSize_ - 2) {
+            printf("SAVE b%u: ot[%u]=%f ot[%u]=%f\n", batchIdx, tailEnd,
+                   static_cast<float>(outTensor.GetValue(tailEnd)),
+                   static_cast<float>(outTensor.GetValue(tailEnd + 1)));
+        }
         DataCopy(mGmRemVals[batchIdx * DATA_PER_BLOCK_B32], outTensor[tailEnd], DATA_PER_BLOCK_B32);
     }
     MTE3ToVSync();
@@ -472,6 +477,10 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
         for (uint32_t i = 0; i < remainder; i++) {
             outputT v = mGmRemVals.GetValue(b * DATA_PER_BLOCK_B32 + i);
+            if (b >= batchSize_ - 2) {
+                printf("REMPASS b%u i%u: v=%f -> gm[%lld]\n", b, i, static_cast<float>(v),
+                       static_cast<long long>(baseGm + tailEnd + i));
+            }
             mGmOut_.SetValue(baseGm + tailEnd + i, v);
         }
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
