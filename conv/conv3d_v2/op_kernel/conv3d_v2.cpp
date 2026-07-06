@@ -107,14 +107,10 @@ __global__ __aicore__ void conv3dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using fmapType = ConvType<TPosition::GM, fmapFormat, DTYPE_X>;
     using weightType = ConvType<TPosition::GM, filterFormat, DTYPE_FILTER>;
     using outputType = ConvType<TPosition::GM, outputFormat, DTYPE_Y>;
-#if defined(DTYPE_BIAS)
-    using biasType = ConvType<TPosition::GM, biasFormat, DTYPE_BIAS>;
-#else
-    using biasType = ConvType<TPosition::GM, biasFormat, half>;  // only for compile
-#endif
+    using biasType = ConvType<TPosition::GM, biasFormat, int32_t>;
 
-#if defined(ORIG_DTYPE_X) && ORIG_DTYPE_X == DT_INT8 && defined(DTYPE_SCALE)
-    using scaleType = ConvType<TPosition::GM, scaleFormat, DTYPE_SCALE>;
+#if defined(ORIG_DTYPE_X) && ORIG_DTYPE_X == DT_INT8
+    using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
     ExtendParams extendParams(scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
         Conv3dV2Base<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
@@ -169,12 +165,7 @@ __global__ __aicore__ void conv3dv2(
     using C_TYPE = ConvType<TPosition::GM, cFormat, DTYPE_Y>;
 
     // When bias dtype is not specified, use float as default type
-#if defined(DTYPE_BIAS)
-    using BIAS_TYPE = ConvType<TPosition::GM, ConvFormat::ND, DTYPE_BIAS>;
-#else
-    using BIAS_TYPE = ConvType<TPosition::GM, ConvFormat::ND, float>;
-#endif
-
+    using BIAS_TYPE = ConvType<TPosition::GM, ConvFormat::ND, int32_t>;
     DispatchConv3DV2Kernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
                            static_cast<ConvL0PingPong>(ConvL0PingPongT),
                            static_cast<ConvBL1ByPass>(BL1ByPassFlagT),

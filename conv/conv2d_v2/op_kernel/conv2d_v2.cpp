@@ -108,11 +108,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using fmapType = ConvType<TPosition::GM, fmapFormat, DTYPE_X>;
     using weightType = ConvType<TPosition::GM, weightFormat, DTYPE_FILTER>;
     using outputType = ConvType<TPosition::GM, outputFormat, DTYPE_Y>;
-#if defined(DTYPE_BIAS)
-    using biasType = ConvType<TPosition::GM, biasFormat, DTYPE_BIAS>;
-#else
-    using biasType = ConvType<TPosition::GM, biasFormat, half>;  // only for compile
-#endif
+    using biasType = ConvType<TPosition::GM, biasFormat, int32_t>;
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     if constexpr (SmallKernel == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
