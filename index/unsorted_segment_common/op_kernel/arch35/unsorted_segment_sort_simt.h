@@ -68,7 +68,12 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, SimtGatherFunc, 
     pipe_->InitBuffer(inQueueX_, DOUBLE, inputOutputSize);
     pipe_->InitBuffer(inQueueIndex_, DOUBLE, alignIndexSize);
     pipe_->InitBuffer(sortedIndexBuf_, sortedIndexSize);
-    pipe_->InitBuffer(sortedSengmentIdsBuf_, alignIndexSize + DOUBLE * ubBlockSize);
+    // sortedSengmentIdsBuf_ is read by GetUniqueCountVf with full vector-register (VF_SIZE) DataCopy
+    // starting at byte offset ONE_BLOCK_SIZE (= shiftOffset_ elements). Size it to the base offset
+    // plus a register-rounded read span so a small maxIndexNum cannot cause an out-of-bounds VEC read.
+    uint32_t sortedSegBytes = ubBlockSize +
+        ops::CeilAlign(static_cast<uint32_t>((tilingData_->maxIndexNum + 1) * sizeof(Index)), VF_SIZE);
+    pipe_->InitBuffer(sortedSengmentIdsBuf_, sortedSegBytes);
     pipe_->InitBuffer(sortTmpBuf_, tilingData_->sortTmpSize);
     return;
 }
