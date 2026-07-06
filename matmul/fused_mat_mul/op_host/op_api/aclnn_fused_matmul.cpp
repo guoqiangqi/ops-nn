@@ -428,6 +428,31 @@ static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const acl
     return BuildSplitEpilogueOp(splitMmOut, contiguousX3, y, mmOpInfo, fusedOpType, executor);
 }
 
+static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                                     const aclTensor* x3, const aclTensor* y, const MmOpInfo& mmOpInfo,
+                                                     const char* fusedOpType, int64_t innerPrecise,
+                                                     aclOpExecutor* executor)
+{
+    const aclTensor* mmOut = nullptr;
+    if (std::strcmp(fusedOpType, "16cast32") == 0) {
+        mmOut = l0op::FusedMatMul16Cast32(x, x2, bias, x3, mmOpInfo.shapeInfo.transposeX1,
+                                          mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType,
+                                          innerPrecise, executor);
+    } else {
+        mmOut = l0op::FusedMatMulNd(x, x2, bias, x3, mmOpInfo.shapeInfo.transposeX1,
+                                    mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, innerPrecise,
+                                    executor);
+    }
+    CHECK_RET(mmOut != nullptr, nullptr);
+    // output cast
+    auto castOut = l0op::Cast(mmOut, mmOpInfo.ori_info.output_dtype, executor);
+    CHECK_RET(castOut != nullptr, nullptr);
+    // Reshape to out shape
+    auto matReshape = l0op::Reshape(castOut, y->GetViewShape(), executor);
+    CHECK_RET(matReshape != nullptr, nullptr);
+    return matReshape;
+}
+
 static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                                     const aclTensor* x3, const aclTensor* y, MmOpInfo mmOpInfo,
                                                     const char* fusedOpType, int8_t cubeMathType,
@@ -478,24 +503,9 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    const aclTensor* mmOut = nullptr;
-    if (std::strcmp(fusedOpType, "16cast32") == 0) {
-        mmOut = l0op::FusedMatMul16Cast32(
-            selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
-            mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, innerPrecise, executor);
-    } else {
-        mmOut = l0op::FusedMatMulNd(
-            selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
-            mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, innerPrecise, executor);
-    }
-    CHECK_RET(mmOut != nullptr, nullptr);
-    // output cast
-    auto castOut = l0op::Cast(mmOut, mmOpInfo.ori_info.output_dtype, executor);
-    CHECK_RET(castOut != nullptr, nullptr);
-    // Reshape to out shape
-    auto matReshape = l0op::Reshape(castOut, y->GetViewShape(), executor);
-    CHECK_RET(matReshape != nullptr, nullptr);
-    return matReshape;
+    int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
+    return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, y, mmOpInfo,
+                                        fusedOpType, innerPrecise, executor);
 }
 
 static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
