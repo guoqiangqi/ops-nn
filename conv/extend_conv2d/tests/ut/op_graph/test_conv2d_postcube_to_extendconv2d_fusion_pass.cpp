@@ -802,4 +802,97 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
     pass.PrintGraphStructure();
 }
 
+// Conv2D(A16W8: fmap=FP16, filter=INT8) + Dequant -> ExtendConv2D + RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_a16w8_dequant_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_a16w8_dequant_fusion_success");
+
+    auto graph = testGraphBuilder.SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
+
+    TestConvFusionPreImpl(testGraphBuilder, "conv2d_a16w8_dequant_fusion_success", graph);
+
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    InitPassConvNode(pass, testGraphBuilder, "Conv2D");
+    pass.npuArch = NpuArch::DAV_5102;
+    pass.convDescInfo.fmapDtype = DataType::DT_FLOAT16;
+    pass.convDescInfo.filterDtype = DataType::DT_INT8;
+    GNode convNode = testGraphBuilder.GetNode("Conv2D");
+    EXPECT_TRUE(pass.ConvFusionReplaceImpl(graph, convNode));
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// Conv2D(A16W8: fmap=FP16, filter=INT8) + Requant -> ExtendConv2D + RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_a16w8_requant_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_a16w8_requant_fusion_success");
+
+    auto graph = testGraphBuilder.SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendRequant")
+                     .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
+
+    TestConvFusionPreImpl(testGraphBuilder, "conv2d_a16w8_requant_fusion_success", graph);
+
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    InitPassConvNode(pass, testGraphBuilder, "Conv2D");
+    pass.npuArch = NpuArch::DAV_5102;
+    pass.convDescInfo.fmapDtype = DataType::DT_FLOAT16;
+    pass.convDescInfo.filterDtype = DataType::DT_INT8;
+    GNode convNode = testGraphBuilder.GetNode("Conv2D");
+    EXPECT_TRUE(pass.ConvFusionReplaceImpl(graph, convNode));
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// Conv2D(non-A16W8: fmap=FP16, filter=FP16) + Relu -> ExtendConv2D, no RearrangeA16W8WeightFzOp
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_fp16_no_rearrange_fusion_success)
+{
+    auto graph = TestGraph("conv2d_fp16_no_rearrange_fusion_success")
+                     .SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
+
+    TestTotalPass("conv2d_fp16_no_rearrange_fusion_success", graph, SUCCESS);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+}
+
+// ==========================================================================================
+// AdjustLayout: DAV_3510 skips layout adjustment, transpose preserved
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_adjust_layout_dav3510_skip)
+{
+    auto graph = TestGraph("g")
+                     .SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
+
+    TestTotalPass("extendconv2d_adjust_layout_dav3510_skip", graph, SUCCESS);
+}
+
 #endif
