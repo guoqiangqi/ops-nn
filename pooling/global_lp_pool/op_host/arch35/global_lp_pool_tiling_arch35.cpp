@@ -439,7 +439,10 @@ ge::graphStatus SetAndPrintTilingData(gert::TilingContext* ctx, const TilingCtx&
     return ge::GRAPH_SUCCESS;
 }
 
-// ─── FillEmptyTilingData: EMPTY_A / EMPTY_R shared tiling data filler ───
+// ─── FillEmpty* : EMPTY_A / EMPTY_R tiling data fillers ───                                                  
+// FillEmptyTilingCommon fills the fields shared by both empty paths;                                          
+// FillEmptyATilingData / FillEmptyRTilingData append the EMPTY_A / EMPTY_R                                    
+// specific fields respectively.  
 static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
