@@ -143,7 +143,7 @@ public:
                 int64_t wsOffset = AscendC::GetBlockIdx() * workspaceSlotM * workspaceSlotN;
                 blockMmadOp.template operator()<AscendC::GlobalTensor<MmOutType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[wsOffset], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
-                    blockShape, mOffset, nOffset, false, true, 0, false, false, true /* useContiguousStride */,
+                    blockShape, mOffset, nOffset, false, false, 0, false, false, true /* useContiguousStride */,
                     workspaceSlotN);
                 AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(0);
                 AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(FLAG_ID_MAX);

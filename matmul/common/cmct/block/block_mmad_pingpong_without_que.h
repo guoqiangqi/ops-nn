@@ -480,7 +480,7 @@ public:
             intriParams.reluPre = 0;
         }
         intriParams.nz2ndEn = true;
-        intriParams.unitFlag = (enableL0cPingPong_ || useContiguousStride) ? 0 : FINAL_ACCUMULATION;  // 3 unitflag
+        intriParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION;  // 3 unitflag
         AscendC::SetFixpipeNz2ndFlag(1, 1, 1);
         AscendC::DataCopy(cGlobal, c1Local, intriParams);
         if (isSplitSingleK_ && isEndSplitK_) {
