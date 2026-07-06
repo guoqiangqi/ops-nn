@@ -105,7 +105,7 @@ uint64_t BatchMatMulV3AswAL1FullLoadBasicTiling::GetTilingKey() const
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetFullLoad(MatMulV3FullLoad::A_FULL_LOAD)
-        .SetApiLevel(MatMulV3ApiLevel::apiLevel_) // 赋值apiLevel
+        .SetApiLevel(apiLevel_) // 赋值apiLevel
         .GetTilingKey();
 }
 
