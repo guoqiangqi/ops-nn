@@ -50,7 +50,7 @@ struct AddLayerNormGradTilingData {
     uint32_t roundUpNumLastDimDtype = 0;
     uint32_t roundUp1Dtype = 0;
     uint64_t roundUpNumLastDimFloat = 0;
-    uint32_t workspace_size = 0;
+
     uint32_t isDeterministicKey = 0;
 };
 
@@ -96,6 +96,13 @@ struct AddLayerNormGradTilingData {
     (tilingData).roundUpNumLastDimDtype = tilingDataPointer->roundUpNumLastDimDtype; \
     (tilingData).roundUp1Dtype = tilingDataPointer->roundUp1Dtype;                   \
     (tilingData).roundUpNumLastDimFloat = tilingDataPointer->roundUpNumLastDimFloat; \
-    (tilingData).workspace_size = tilingDataPointer->workspace_size;                 \
     (tilingData).isDeterministicKey = tilingDataPointer->isDeterministicKey;
+extern "C" void add_layer_norm_grad(
+    uint8_t* dy, uint8_t* x1, uint8_t* x2, uint8_t* rstd, uint8_t* mean, uint8_t* gamma, uint8_t* dsum, uint8_t* dx,
+    uint8_t* dgamma, uint8_t* dbeta, uint8_t* workspace, uint8_t* tiling);
+
+extern "C" void add_layer_norm_grad_apt(
+    uint8_t* dy, uint8_t* x1, uint8_t* x2, uint8_t* rstd, uint8_t* mean, uint8_t* gamma, uint8_t* dsum, uint8_t* dx,
+    uint8_t* dgamma, uint8_t* dbeta, uint8_t* workspace, uint8_t* tiling);
+
 #endif
