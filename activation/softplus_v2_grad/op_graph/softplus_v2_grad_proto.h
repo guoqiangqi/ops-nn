@@ -27,7 +27,7 @@ namespace ge {
 
 * @par Inputs:
 * Two inputs, including:
-* @li input_gradients: A mutable tensor, which supports 1D-8D defaultly. Format support ND. 
+* @li input_gradients: A mutable tensor, which supports 1D-8D defaultly. Format support ND.
 * Must be one of the following types: float16, float32, bfloat16.
 * @li input_features: A mutable tensor of the same type, shape and format as "input_gradients".
 
@@ -46,9 +46,9 @@ namespace ge {
 */
 
 REG_OP(SoftplusV2Grad)
-    .INPUT(input_gradients, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
-    .INPUT(input_features, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
-    .OUTPUT(output_backprops, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))
+    .INPUT(input_gradients, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(input_features, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(output_backprops, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(beta, Float, 1.0)
     .ATTR(threshold, Float, 20.0)
     .OP_END_FACTORY_REG(SoftplusV2Grad)

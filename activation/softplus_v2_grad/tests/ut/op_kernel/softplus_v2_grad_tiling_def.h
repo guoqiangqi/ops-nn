@@ -26,10 +26,9 @@
 #include <cstring>
 
 #ifndef GET_TILING_DATA_WITH_STRUCT
-#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg)         \
-    tiling_struct tiling_data;                                                      \
-    std::memcpy(reinterpret_cast<void*>(&tiling_data),                              \
-                reinterpret_cast<const void*>(tiling_arg), sizeof(tiling_struct))
+#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
+    tiling_struct tiling_data;                                              \
+    std::memcpy(reinterpret_cast<void*>(&tiling_data), reinterpret_cast<const void*>(tiling_arg), sizeof(tiling_struct))
 #endif
 
-#endif  // SOFTPLUS_V2_GRAD_TILING_DEF_H_
+#endif // SOFTPLUS_V2_GRAD_TILING_DEF_H_

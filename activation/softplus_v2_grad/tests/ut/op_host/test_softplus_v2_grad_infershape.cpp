@@ -19,15 +19,9 @@
 
 class SoftplusV2Grad : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftplusV2Grad InferShape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftplusV2Grad InferShape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SoftplusV2Grad InferShape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SoftplusV2Grad InferShape TearDown" << std::endl; }
 };
 
 // 同 shape 广播: 2 输入相同 → 输出相同

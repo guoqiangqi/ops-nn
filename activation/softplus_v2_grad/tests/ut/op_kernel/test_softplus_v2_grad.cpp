@@ -37,22 +37,25 @@ using namespace std;
 // ============================================================
 namespace svg_ut {
 
-constexpr int64_t kUB = 253952;  // UB size (matches host compile info UB_SIZE)
+constexpr int64_t kUB = 253952; // UB size (matches host compile info UB_SIZE)
 
 // FindSplitAxis — verbatim algorithm from host tiling.
-static bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size,
-                          int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
+static bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size, int64_t ub_per_core,
+                          int64_t phys_nodes, SplitResult& out)
 {
-    if (phys_nodes <= 0 || dtype_size <= 0) return false;
+    if (phys_nodes <= 0 || dtype_size <= 0)
+        return false;
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~(kUbAlignBytes - 1);
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
-    if (per_buf_elems <= 0) return false;
+    if (per_buf_elems <= 0)
+        return false;
     int64_t rank = (int64_t)max_bro_shape.size();
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
             out.a_i = per_buf_elems / inner;
-            if (out.a_i <= 0) return false;
+            if (out.a_i <= 0)
+                return false;
             out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
             int64_t rem = max_bro_shape[k] % out.a_i;
             out.a_i_tail = (rem == 0) ? out.a_i : rem;
@@ -72,14 +75,16 @@ static bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dty
 }
 
 // MultiCoreSplit — verbatim algorithm from host tiling.
-static bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split,
-                           int64_t max_cores, MultiCoreResult& out)
+static bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split, int64_t max_cores,
+                           MultiCoreResult& out)
 {
     int64_t k = ub_split.axis, outer_prod = 1;
-    for (int64_t j = 0; j < k; j++) outer_prod *= max_bro_shape[j];
+    for (int64_t j = 0; j < k; j++)
+        outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
     out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
-    if (out.num_cores <= 0) return false;
+    if (out.num_cores <= 0)
+        return false;
     out.tiles_main = out.total_tiles / out.num_cores;
     out.cores_tail = out.total_tiles % out.num_cores;
     return true;
@@ -91,9 +96,13 @@ static void PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
+        if (s[d] == 1) {
+            strides[d] = 0;
+            continue;
+        }
         int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
+        for (int64_t j = d + 1; j < rank; j++)
+            prod *= s[j];
         strides[d] = prod;
     }
 }
@@ -101,8 +110,10 @@ static void PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t
 // Front-pad src[0..n) into dst[delta..delta+n), dst[0..delta)=padValue.
 static void PadRow(int64_t* dst, const int64_t* src, int64_t n, int64_t delta, int64_t padValue)
 {
-    for (int64_t d = 0; d < delta; d++) dst[d] = padValue;
-    for (int64_t d = 0; d < n; d++) dst[d + delta] = src[d];
+    for (int64_t d = 0; d < delta; d++)
+        dst[d] = padValue;
+    for (int64_t d = 0; d < n; d++)
+        dst[d + delta] = src[d];
 }
 
 // Build a SoftplusV2GradTilingData<R> from already-squeezed max_bro_shape + per-slot normal
@@ -110,18 +121,20 @@ static void PadRow(int64_t* dst, const int64_t* src, int64_t n, int64_t delta, i
 // Returns false if tiling is infeasible.
 template <int64_t R>
 static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
-                        const std::vector<std::vector<int64_t>>& in_shapes,
-                        const std::vector<int64_t>& out_shape, float beta, float threshold,
-                        int64_t core_num)
+                        const std::vector<std::vector<int64_t>>& in_shapes, const std::vector<int64_t>& out_shape,
+                        float beta, float threshold, int64_t core_num)
 {
     auto* t = reinterpret_cast<SoftplusV2GradTilingData<R>*>(buf);
     int64_t rank_ = (int64_t)max_bro_shape.size();
     int64_t delta = R - rank_;
-    if (delta < 0) return false;
+    if (delta < 0)
+        return false;
 
     int64_t per_buf_bytes = (kUB / kPhysNodes) & ~(kUbAlignBytes - 1);
-    if (!FindSplitAxis(max_bro_shape, sizeof(float), kUB, kPhysNodes, t->split)) return false;
-    if (!MultiCoreSplit(max_bro_shape, t->split, core_num, t->multicore)) return false;
+    if (!FindSplitAxis(max_bro_shape, sizeof(float), kUB, kPhysNodes, t->split))
+        return false;
+    if (!MultiCoreSplit(max_bro_shape, t->split, core_num, t->multicore))
+        return false;
 
     t->per_buf_bytes = per_buf_bytes;
     t->beta = beta;
@@ -143,7 +156,10 @@ static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
             PadRow(t->input_shapes[i], in_shapes[i].data(), rank_, delta, 1);
             PadRow(t->input_strides[i], st.data(), rank_, delta, 0);
         } else {
-            for (int64_t d = 0; d < R; d++) { t->input_shapes[i][d] = 1; t->input_strides[i][d] = 0; }
+            for (int64_t d = 0; d < R; d++) {
+                t->input_shapes[i][d] = 1;
+                t->input_strides[i][d] = 0;
+            }
         }
     }
     // output slot 0
@@ -156,7 +172,7 @@ static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
     return true;
 }
 
-}  // namespace svg_ut
+} // namespace svg_ut
 
 // ============================================================
 // Direct-invocation wrappers around the real kernel class.
@@ -165,8 +181,7 @@ static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
 // dtype/RANK, letting one binary cover fp32 + fp16 + bf16.
 // ============================================================
 template <typename T, int64_t RANK>
-__global__ __aicore__ void RunSoftplusKernel(GM_ADDR grad, GM_ADDR feat, GM_ADDR out,
-                                             GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void RunSoftplusKernel(GM_ADDR grad, GM_ADDR feat, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GM_ADDR ins[kMaxInputSlots] = {grad, feat};
@@ -185,7 +200,8 @@ const char* kDataLocal = "softplus_v2_grad_data";
 size_t Prod(const std::vector<int64_t>& s)
 {
     size_t p = 1;
-    for (auto v : s) p *= (size_t)v;
+    for (auto v : s)
+        p *= (size_t)v;
     return p;
 }
 
@@ -209,9 +225,8 @@ protected:
 // KernelInvoker is a callable (lambda) matching the ICPU_RUN_KF signature.
 template <typename KernelInvoker>
 void RunAndVerify(const std::string& tag, const std::vector<int64_t>& grad_shape,
-                  const std::vector<int64_t>& feat_shape, const std::vector<int64_t>& out_shape,
-                  const DTypeInfo& dt, float beta, float threshold, uint32_t blockDim,
-                  uint8_t* tiling, KernelInvoker invoker)
+                  const std::vector<int64_t>& feat_shape, const std::vector<int64_t>& out_shape, const DTypeInfo& dt,
+                  float beta, float threshold, uint32_t blockDim, uint8_t* tiling, KernelInvoker invoker)
 {
     kernel_ut::SetupTestEnvironment(kDataDirRel, kDataLocal);
 
@@ -219,15 +234,16 @@ void RunAndVerify(const std::string& tag, const std::vector<int64_t>& grad_shape
         std::string r = "'(";
         for (size_t i = 0; i < s.size(); i++) {
             r += std::to_string(s[i]);
-            if (i + 1 < s.size()) r += ",";
+            if (i + 1 < s.size())
+                r += ",";
         }
         r += ")'";
         return r;
     };
 
     kernel_ut::RunGenData("./softplus_v2_grad_data",
-                          {tag, shapeStr(grad_shape), shapeStr(feat_shape), shapeStr(out_shape),
-                           dt.pyName, std::to_string(beta), std::to_string(threshold)});
+                          {tag, shapeStr(grad_shape), shapeStr(feat_shape), shapeStr(out_shape), dt.pyName,
+                           std::to_string(beta), std::to_string(threshold)});
 
     std::string path = kernel_ut::GetTestWorkDir();
     size_t gradBytes = Prod(grad_shape) * dt.bytes;
@@ -419,4 +435,4 @@ TEST_F(softplus_v2_grad_test, case11_fp16_ubsplit_multitile)
     AscendC::GmFree(tiling);
 }
 
-}  // namespace
+} // namespace

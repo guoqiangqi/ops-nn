@@ -22,7 +22,7 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def bf16_u16_to_fp32(arr_u16):
-    u32 = (arr_u16.astype(np.uint32) << 16)
+    u32 = arr_u16.astype(np.uint32) << 16
     return u32.view(np.float32)
 
 
@@ -60,7 +60,9 @@ def compare(tag, dtype):
         print("COMPARE DATA PASSED!")
         return True
 
-    print(f"COMPARE DATA FAILED! {len(bad)}/{g.size} mismatches (rtol={rtol}, atol={atol})")
+    print(
+        f"COMPARE DATA FAILED! {len(bad)}/{g.size} mismatches (rtol={rtol}, atol={atol})"
+    )
     for idx in bad[:8]:
         print(f"  index {idx}: out={o[idx]} golden={g[idx]}")
     return False

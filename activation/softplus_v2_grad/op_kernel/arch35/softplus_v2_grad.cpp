@@ -20,13 +20,11 @@
 using TilingData4 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>;
 using TilingData8 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_8>;
 
-template<int RANK>
-__global__ __aicore__ void softplus_v2_grad(
-    GM_ADDR input_gradients, GM_ADDR input_features,
-    GM_ADDR output_backprops,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int RANK>
+__global__ __aicore__ void softplus_v2_grad(GM_ADDR input_gradients, GM_ADDR input_features, GM_ADDR output_backprops,
+                                            GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[kMaxInputSlots]   = {input_gradients, input_features};
+    GM_ADDR ins[kMaxInputSlots] = {input_gradients, input_features};
     GM_ADDR outs[kMaxOutputSlots] = {output_backprops};
 
     REGISTER_NONE_TILING;

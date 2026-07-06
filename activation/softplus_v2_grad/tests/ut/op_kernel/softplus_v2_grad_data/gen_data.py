@@ -28,8 +28,8 @@ import numpy as np
 
 
 def parse_shape(shape_str):
-    s = shape_str.strip().strip("'").strip('"').strip('(').strip(')')
-    parts = [p for p in s.replace(' ', '').split(',') if p != '']
+    s = shape_str.strip().strip("'").strip('"').strip("(").strip(")")
+    parts = [p for p in s.replace(" ", "").split(",") if p != ""]
     return tuple(int(x) for x in parts)
 
 
@@ -41,7 +41,7 @@ def fp32_to_bf16_u16(arr_fp32):
 
 
 def bf16_u16_to_fp32(arr_u16):
-    u32 = (arr_u16.astype(np.uint32) << 16)
+    u32 = arr_u16.astype(np.uint32) << 16
     return u32.view(np.float32)
 
 
@@ -76,9 +76,9 @@ def gen(tag, grad_shape, feat_shape, out_shape, dtype, beta, threshold):
     np_dtype = {"float32": np.float32, "float16": np.float16}[dtype]
     feat_c = feat_fp32.astype(np_dtype)
     grad_c = grad_fp32.astype(np_dtype)
-    golden = softplus_v2_grad_golden(grad_c.astype(np.float32),
-                                     feat_c.astype(np.float32),
-                                     beta, threshold).astype(np_dtype)
+    golden = softplus_v2_grad_golden(
+        grad_c.astype(np.float32), feat_c.astype(np.float32), beta, threshold
+    ).astype(np_dtype)
     golden_b = np.broadcast_to(golden, out_shape)
     grad_c.tofile(f"./{tag}_grad.bin")
     feat_c.tofile(f"./{tag}_features.bin")
@@ -87,8 +87,10 @@ def gen(tag, grad_shape, feat_shape, out_shape, dtype, beta, threshold):
 
 if __name__ == "__main__":
     if len(sys.argv) != 8:
-        print("Usage: python3 gen_data.py <tag> <grad_shape> <feat_shape> "
-              "<out_shape> <dtype> <beta> <threshold>")
+        print(
+            "Usage: python3 gen_data.py <tag> <grad_shape> <feat_shape> "
+            "<out_shape> <dtype> <beta> <threshold>"
+        )
         sys.exit(1)
     tag = sys.argv[1]
     gs = parse_shape(sys.argv[2])
