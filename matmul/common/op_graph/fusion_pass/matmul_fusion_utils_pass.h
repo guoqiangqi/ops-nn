@@ -42,8 +42,6 @@ constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
-bool IsDav3510Platform(const std::string& passName);
-
 bool CopyOtherAttrs(const ge::GNode& matchedNode, ge::GNode& v3Node, const std::string& passName);
 
 ge::es::EsTensorHolder CreateMatMulLikeNode(ge::es::EsGraphBuilder& graphBuilder, const char* opType,
