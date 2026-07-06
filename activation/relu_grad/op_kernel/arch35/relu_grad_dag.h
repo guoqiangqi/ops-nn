@@ -34,10 +34,10 @@ struct ReluGradDag {
     using input_x1 = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
     using input_x2 = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
     using compare = Bind<Vec::Compare<uint8_t, T, COMPARE_MODE_LE>, input_x2, data_zero>;
-    using select = Bind<Vec::Select<uint8_t, T, SEL_MODE>, compare, data_zero, data_one>;
-    // follow tensorflow, res = gradients * (features > 0)
-    using mul = Bind<Vec::Mul<T>, input_x1, select>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, mul>;
+    // res = (features > 0) ? gradients : 0  纯选择, 非 gradients*mask:
+    //   grad*mask 在 features<=0 且 grad=NaN/Inf 时得 NaN*0=NaN; golden(PyTorch) 为纯选择, 置 0。
+    using select = Bind<Vec::Select<uint8_t, T, SEL_MODE>, compare, data_zero, input_x1>;
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, select>;
     // 指定输出节点
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
