@@ -6,8 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
-
+ */
 
 /*!
  * \file test_conv3d_tiling_engine.cpp
@@ -26,69 +25,69 @@
 using Ops::NN::Conv3dTilingEngineApi::Conv3dTilingEngine;
 using optiling::Conv3dOpsTiling::Conv3dBaseTiling;
 
-namespace {
+// namespace {
 
-static void FillPlatformInfoForTest(Conv3dTilingEngine &engine,
-                                    uint64_t l1Size = 1048576,
-                                    uint64_t l0aSize = 1048576,
-                                    uint64_t l0bSize = 1048576,
-                                    uint64_t l0cSize = 1048576,
-                                    uint64_t ubSize = 1048576,
-                                    uint64_t btSize = 1048576,
-                                    uint64_t l2Rate = 100,
-                                    uint32_t aicoreNum = 32)
-{
-    if (!engine.Init()) {
-        // Platform initialization failed, manually inject test values
-        engine.platformInfo_.l1Size = l1Size;
-        engine.platformInfo_.l0aSize = l0aSize;
-        engine.platformInfo_.l0bSize = l0bSize;
-        engine.platformInfo_.l0cSize = l0cSize;
-        engine.platformInfo_.ubSize = ubSize;
-        engine.platformInfo_.btSize = btSize;
-        engine.platformInfo_.l2Rate = l2Rate;
-        engine.platformInfo_.aicoreNum = aicoreNum;
-        engine.platformInfo_.socVersion = "Ascend910";
-    }
-    // Always override with test values to ensure deterministic behavior
-    engine.platformInfo_.l1Size = l1Size;
-    engine.platformInfo_.l0aSize = l0aSize;
-    engine.platformInfo_.l0bSize = l0bSize;
-    engine.platformInfo_.l0cSize = l0cSize;
-    engine.platformInfo_.ubSize = ubSize;
-    engine.platformInfo_.btSize = btSize;
-    engine.platformInfo_.l2Rate = l2Rate;
-    engine.platformInfo_.aicoreNum = aicoreNum;
-    engine.platformInfo_.socVersion = "Ascend910";
-    // Mark engine as initialized after manual platform info injection
-    engine.SetInitialized(true);
-}
+// static void FillPlatformInfoForTest(Conv3dTilingEngine &engine,
+//                                     uint64_t l1Size = 1048576,
+//                                     uint64_t l0aSize = 1048576,
+//                                     uint64_t l0bSize = 1048576,
+//                                     uint64_t l0cSize = 1048576,
+//                                     uint64_t ubSize = 1048576,
+//                                     uint64_t btSize = 1048576,
+//                                     uint64_t l2Rate = 100,
+//                                     uint32_t aicoreNum = 32)
+// {
+//     if (!engine.Init()) {
+//         // Platform initialization failed, manually inject test values
+//         engine.platformInfo_.l1Size = l1Size;
+//         engine.platformInfo_.l0aSize = l0aSize;
+//         engine.platformInfo_.l0bSize = l0bSize;
+//         engine.platformInfo_.l0cSize = l0cSize;
+//         engine.platformInfo_.ubSize = ubSize;
+//         engine.platformInfo_.btSize = btSize;
+//         engine.platformInfo_.l2Rate = l2Rate;
+//         engine.platformInfo_.aicoreNum = aicoreNum;
+//         engine.platformInfo_.socVersion = "Ascend910";
+//     }
+//     // Always override with test values to ensure deterministic behavior
+//     engine.platformInfo_.l1Size = l1Size;
+//     engine.platformInfo_.l0aSize = l0aSize;
+//     engine.platformInfo_.l0bSize = l0bSize;
+//     engine.platformInfo_.l0cSize = l0cSize;
+//     engine.platformInfo_.ubSize = ubSize;
+//     engine.platformInfo_.btSize = btSize;
+//     engine.platformInfo_.l2Rate = l2Rate;
+//     engine.platformInfo_.aicoreNum = aicoreNum;
+//     engine.platformInfo_.socVersion = "Ascend910";
+//     // Mark engine as initialized after manual platform info injection
+//     engine.SetInitialized(true);
+// }
 
-static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
-{
-    using Conv3dApiTiling::ConvDtype;
-    using Conv3dApiTiling::ConvFormat;
+// static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
+// {
+//     using Conv3dApiTiling::ConvDtype;
+//     using Conv3dApiTiling::ConvFormat;
 
-    std::vector<int64_t> weightShape = {16, 1, 1, 1, 1};
-    std::vector<int64_t> fmapShape = {1, 1, 1, 1, 1};
-    std::vector<int64_t> outputShape = {1, 16, 1, 1, 1};
-    engine.SetOrgWeightShape(weightShape);
-    engine.SetOrgFmapShape(fmapShape);
-    engine.SetOrgOutputShape(outputShape);
+//     std::vector<int64_t> weightShape = {16, 1, 1, 1, 1};
+//     std::vector<int64_t> fmapShape = {1, 1, 1, 1, 1};
+//     std::vector<int64_t> outputShape = {1, 16, 1, 1, 1};
+//     engine.SetOrgWeightShape(weightShape);
+//     engine.SetOrgFmapShape(fmapShape);
+//     engine.SetOrgOutputShape(outputShape);
 
-    std::vector<int64_t> pads = {0, 0, 0, 0, 0, 0};
-    engine.SetPadding(pads);
-    engine.SetStride({1, 1, 1});
-    engine.SetDilation({1, 1, 1});
-    engine.SetGroups(1);
+//     std::vector<int64_t> pads = {0, 0, 0, 0, 0, 0};
+//     engine.SetPadding(pads);
+//     engine.SetStride({1, 1, 1});
+//     engine.SetDilation({1, 1, 1});
+//     engine.SetGroups(1);
 
-    engine.SetDataType(ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16);
-    engine.SetBias(false, ConvDtype::FLOAT32);
-    engine.SetScale(false, ConvDtype::FLOAT32);
-    engine.SetHF32(false);
-    // Set NCDHW format for pointwise mode (1x1x1 kernel)
-    engine.SetFormat(ConvFormat::NCDHW, ConvFormat::NCDHW, ConvFormat::NCDHW);
-}
+//     engine.SetDataType(ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16);
+//     engine.SetBias(false, ConvDtype::FLOAT32);
+//     engine.SetScale(false, ConvDtype::FLOAT32);
+//     engine.SetHF32(false);
+//     // Set NCDHW format for pointwise mode (1x1x1 kernel)
+//     engine.SetFormat(ConvFormat::NCDHW, ConvFormat::NCDHW, ConvFormat::NCDHW);
+// }
 
 // TEST(TestConv3dTilingEngine, GetConv3DV2TilingData_ReturnsTrueOnValidConfig)
 // {
@@ -441,18 +440,18 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 
 //     // Test fMapDtype=INT4 (should be rejected)
 //     engine.SetGroups(1);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::INT4, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
-//     EXPECT_FALSE(engine.CheckInputLimitsHwMode());
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::INT4, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16); EXPECT_FALSE(engine.CheckInputLimitsHwMode());
 
 //     // Test UINT8 dtype with groups=1 (should be rejected in HW mode)
 //     engine.SetGroups(1);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::UINT8, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
-//     EXPECT_FALSE(engine.CheckInputLimitsHwMode());
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::UINT8, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16); EXPECT_FALSE(engine.CheckInputLimitsHwMode());
 
 //     // Test valid case: groups=1 with supported dtype
 //     engine.SetGroups(1);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
-//     EXPECT_TRUE(engine.CheckInputLimitsHwMode());
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16); EXPECT_TRUE(engine.CheckInputLimitsHwMode());
 // }
 
 // // ---------------------------------------------------------------------------
@@ -483,8 +482,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetStride({1, 1, 1});
 //     engine.SetDilation({1, 1, 1});
 //     engine.SetGroups(1);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
-//     engine.SetBias(false, Conv3dApiTiling::ConvDtype::FLOAT32);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16); engine.SetBias(false, Conv3dApiTiling::ConvDtype::FLOAT32);
 
 //     // Use small L1 size to force M mode failure
 //     FillPlatformInfoForTest(engine, 2000);
@@ -508,7 +507,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetStride({1, 1, 1});
 //     engine.SetDilation({1, 1, 1});
 //     engine.SetGroups(2);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     // Use small L1 size to force M mode failure
 //     FillPlatformInfoForTest(engine, 2000);
@@ -534,7 +534,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgWeightShape(weightShape);
 //     engine.SetOrgOutputShape(outputShape);
 //     engine.SetGroups(4);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     EXPECT_TRUE(engine.GetGroupConvOpt());
 //     EXPECT_EQ(engine.attrInfo_.groupOpt, 2);
@@ -554,7 +555,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgFmapShape(fmapShape);
 //     engine.SetOrgWeightShape(weightShape);
 //     engine.SetGroups(3);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     EXPECT_FALSE(engine.GetGroupConvOpt());
 // }
@@ -573,7 +575,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgWeightShape(weightShape);
 //     engine.SetGroups(1);
 
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     // This should fail because cIn and cOut exceed INT32_MAX and will be truncated when casting
 //     // Or because the multiplication inside CalOptGroupParams will overflow
@@ -597,7 +600,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgFmapShape(hugeFmap);
 //     engine.SetOrgWeightShape(hugeWeight);
 //     engine.SetGroups(1000);  // groups = 1000
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     // First get group optimization (should succeed with these values)
 //     EXPECT_TRUE(engine.GetGroupConvOpt());
@@ -635,7 +639,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgWeightShape(weightShape);
 //     engine.SetOrgOutputShape(outputShape);
 //     engine.SetBias(true, Conv3dApiTiling::ConvDtype::FLOAT32);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     // Use L1 size that should accommodate bias contribution
 //     FillPlatformInfoForTest(engine, 200000); // Sufficient L1 size including bias
@@ -764,7 +769,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetStride({2, 2, 2});
 //     engine.SetDilation({1, 1, 1});
 //     engine.SetGroups(1);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     // Test that NumBlocks decision completes successfully
 //     EXPECT_TRUE(engine.ComputeNumBlocks());
@@ -796,7 +802,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetStride({1, 1, 1});
 //     engine.SetDilation({1, 1, 1});
 //     engine.SetGroups(4); // Multi-group to trigger groupDim consideration
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     EXPECT_TRUE(engine.ComputeNumBlocks());
 
@@ -927,7 +934,8 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     engine.SetOrgFmapShape(fmapShape);
 //     engine.SetOrgWeightShape(weightShape);
 //     engine.SetGroups(8);
-//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
+//     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16,
+//     Conv3dApiTiling::ConvDtype::BF16);
 
 //     EXPECT_TRUE(engine.GetGroupConvOpt());
 //     // After CalOptGroupParams optimization for BF16 (k0=n0=16):
@@ -1084,11 +1092,12 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     };
 
 //     std::vector<DtypeCombo> validCombos = {
-//         {ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16, ConvDtype::FLOAT32, true, true}, // Supported: BF16,BF16,FLOAT32,BF16
-//         {ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16, ConvDtype::FLOAT32, false, true}, // Supported: BF16,BF16,BF16
-//         {ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16, true, true}, // Supported: FP16,FP16,FP16,FP16
-//         {ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32, true, true}, // Supported: FP32,FP32,FP32,FP32
-//         {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::FLOAT32, false, true}  // Supported: INT8,INT8,FLOAT16
+//         {ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16, ConvDtype::FLOAT32, true, true}, // Supported:
+//         BF16,BF16,FLOAT32,BF16 {ConvDtype::BF16, ConvDtype::BF16, ConvDtype::BF16, ConvDtype::FLOAT32, false, true},
+//         // Supported: BF16,BF16,BF16 {ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16,
+//         true, true}, // Supported: FP16,FP16,FP16,FP16 {ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32,
+//         ConvDtype::FLOAT32, true, true}, // Supported: FP32,FP32,FP32,FP32 {ConvDtype::INT8, ConvDtype::INT8,
+//         ConvDtype::FLOAT16, ConvDtype::FLOAT32, false, true}  // Supported: INT8,INT8,FLOAT16
 //     };
 
 //     for (const auto &combo : validCombos) {
@@ -1949,4 +1958,4 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
 //     EXPECT_FALSE(engine.CheckDims(negShape));
 // }
 
-} // namespace
+// } // namespace

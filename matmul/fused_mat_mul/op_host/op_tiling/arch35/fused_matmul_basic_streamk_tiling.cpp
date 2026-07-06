@@ -13,7 +13,6 @@
  * \brief
  */
 #include "fused_matmul_basic_streamk_tiling.h"
-#include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -23,8 +22,7 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, DAV_3510, BASIC_STREAM_K_INHERITED_FROM_MMV3);
-MM_REGISTER_TILING_TEMPLATE(
-    FusedMatMul, FusedMatMulBatchStreamKTiling, DAV_3510, BATCH_STREAM_K_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchStreamKTiling, DAV_3510, BATCH_STREAM_K_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulStreamKTiling::IsCapable()
 {
@@ -64,10 +62,9 @@ bool FusedMatMulBatchStreamKTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
+    if (opType != "relu" && !opType.empty()) {
         return false;
     }
-
     return BatchMatMulV3BasicStreamKTiling::IsCapable();
 }
 
