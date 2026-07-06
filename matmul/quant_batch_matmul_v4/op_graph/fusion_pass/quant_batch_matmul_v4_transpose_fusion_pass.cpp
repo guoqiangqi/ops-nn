@@ -305,17 +305,17 @@ static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& re
     return true;
 }
 
-static bool RemoveNodeAndRelink(
+static bool RelinkNode(
     const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
-    OP_LOGD(kFusedOpType, "Removing node and relinking to input %ld of target node", targetInputIdx);
+    OP_LOGD(kFusedOpType, "Relinking input %ld of target node", targetInputIdx);
     if (!RemovePackGatherShapeChain(graph, nodeToRemove)) {
         return false;
     }
 
     auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
     if (!dataNode) {
-        OP_LOGW(kFusedOpType, "Failed to get input data node of node to remove");
+        OP_LOGW(kFusedOpType, "Failed to get input data node of node to relink");
         return false;
     }
 
@@ -323,18 +323,6 @@ static bool RemoveNodeAndRelink(
     if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS) {
         OP_LOGW(kFusedOpType, "Failed to get output desc of data node");
         return false;
-    }
-
-    size_t inputSize = nodeToRemove->GetInputsSize();
-    for (size_t i = 0; i < inputSize; ++i) {
-        auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
-        if (!inNode) {
-            continue;
-        }
-        if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to remove edge from input node at index %zu", i);
-            return false;
-        }
     }
 
     if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
@@ -352,12 +340,30 @@ static bool RemoveNodeAndRelink(
         return false;
     }
 
+    OP_LOGD(kFusedOpType, "Successfully relinked input %ld", targetInputIdx);
+    return true;
+}
+
+static bool RemoveFusedNode(const GraphPtr& graph, const GNodePtr& nodeToRemove)
+{
+    size_t inputSize = nodeToRemove->GetInputsSize();
+    for (size_t i = 0; i < inputSize; ++i) {
+        auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
+        if (!inNode) {
+            continue;
+        }
+        if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge from input node at index %zu", i);
+            return false;
+        }
+    }
+
     if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS) {
         OP_LOGW(kFusedOpType, "Failed to remove node");
         return false;
     }
 
-    OP_LOGD(kFusedOpType, "Successfully removed node and relinked");
+    OP_LOGD(kFusedOpType, "Successfully removed fused node");
     return true;
 }
 
@@ -390,6 +396,7 @@ static void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, con
 static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPassContext& passContext)
 {
     std::vector<GNode> nodesBeforeFuse;
+    std::vector<GNodePtr> nodesToRemove;
     nodesBeforeFuse.emplace_back(n);
 
     auto x2Trans = In(n, kX2);
@@ -398,6 +405,7 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPas
         return FAILED;
     }
     nodesBeforeFuse.emplace_back(*x2Trans);
+    nodesToRemove.emplace_back(x2Trans);
 
     auto x2ScaleNode = In(n, kX2Scale);
     AscendString x2ScaleType;
@@ -408,26 +416,37 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPas
 
     OP_LOGD(kFusedOpType, "hasX2ScaleTranspose: %d, hasX2ScaleReshape: %d", hasX2ScaleTranspose, hasX2ScaleReshape);
 
-    if (!RemoveNodeAndRelink(graph, x2Trans, n, kX2)) {
-        OP_LOGW(kFusedOpType, "Failed to remove x2 transpose node and relink");
-        return FAILED;
-    }
-    OP_LOGD(kFusedOpType, "Successfully removed x2 transpose node");
-
     if (hasX2ScaleTranspose || hasX2ScaleReshape) {
         if (!x2ScaleNode) {
             OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
             return FAILED;
         }
         nodesBeforeFuse.emplace_back(*x2ScaleNode);
-        if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
-            OP_LOGW(kFusedOpType, "Failed to remove x2_scale node and relink");
+        nodesToRemove.emplace_back(x2ScaleNode);
+    }
+
+    if (!RelinkNode(graph, x2Trans, n, kX2)) {
+        OP_LOGW(kFusedOpType, "Failed to relink x2 transpose node");
+        return FAILED;
+    }
+    OP_LOGD(kFusedOpType, "Successfully relinked x2 transpose node");
+
+    if (hasX2ScaleTranspose || hasX2ScaleReshape) {
+        if (!RelinkNode(graph, x2ScaleNode, n, kX2Scale)) {
+            OP_LOGW(kFusedOpType, "Failed to relink x2_scale node");
             return FAILED;
         }
-        OP_LOGD(kFusedOpType, "Successfully removed x2_scale transpose/reshape node");
+        OP_LOGD(kFusedOpType, "Successfully relinked x2_scale transpose/reshape node");
     }
 
     ReportTransposeFusion(nodesBeforeFuse, n, passContext);
+
+    for (const auto& node : nodesToRemove) {
+        if (!RemoveFusedNode(graph, node)) {
+            OP_LOGW(kFusedOpType, "Failed to remove fused node");
+            return FAILED;
+        }
+    }
 
     if (!FlipTransposeX2Attr(n)) {
         return FAILED;

@@ -83,6 +83,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         dlog
         dl
         ascend_protobuf
+        acl_rt
     )
 
     if(ENABLE_UT_EXEC)
