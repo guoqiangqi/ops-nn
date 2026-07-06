@@ -339,6 +339,9 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     commonParams.normToParamsSize = normToParamsSize;
     commonParams.paramsToNormSize = paramsToNormSize;
 
+    std::cout << "xxxxxxxxxxxxxxxxxxxxxxx, x的第一维" << xShape.GetDim(0) << "x的第二维" << xShape.GetDim(1) << std::endl;
+    std::cout << "colSize的值" << colSize << "rowSize的值" << rowSize << std::endl;
+
     OP_CHECK_IF(
         colSize <= 0,
         OP_LOGE(context_->GetNodeName(), "colSize must be greater than 0, colSize: %u", static_cast<uint32_t>(colSize)),
