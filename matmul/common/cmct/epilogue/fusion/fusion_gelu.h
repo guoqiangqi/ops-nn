@@ -55,6 +55,7 @@ public:
     int64_t ubCalcN_{0};
     int64_t strideN_{0};
     AscendC::LocalTensor<DataTypeIn> inputLocal_;
+    static constexpr bool kSupportsWorkspaceCopy = false;
 
     template <class LocalTensor>
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,

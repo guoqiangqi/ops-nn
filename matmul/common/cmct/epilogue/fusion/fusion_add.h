@@ -49,6 +49,7 @@ public:
     static const int32_t FIRST_DIM = 0;
     static const int32_t SECOND_DIM = 1;
     static const int32_t THIRD_DIM = 2;
+    static constexpr bool kSupportsWorkspaceCopy = true;
     static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};

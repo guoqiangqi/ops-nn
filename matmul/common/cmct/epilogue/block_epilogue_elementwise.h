@@ -60,9 +60,10 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
-    // DataTypeIn (MM 累加类型) 与 DataTypeOut (最终输出类型) 不同 → 走高精度 workspace 路径。
-    // op 层面的适配已由 MmOutTypeSelector 通过 FUSED_OP_TYPE 精确控制。
-    static constexpr bool ifHighPrecision = !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value;
+    // workspace 连续路径仅给显式支持该路径的融合算子使用。GELU 没有真实 workspace 参数，
+    // 即使 MM 输出为 float，也必须保持原 UB epilogue 路径。
+    static constexpr bool useWorkspaceForC =
+        !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value && FusionOp::kSupportsWorkspaceCopy;
     // blockShapeN 低4位（n%16）<= 此值时走 workspace 路径
     static constexpr int64_t WORKSPACE_N_REM_THRESHOLD = 8;
     static constexpr uint16_t ZERO_FLAG = 0;
@@ -99,7 +100,7 @@ public:
 
         // 基于剩余UB可用大小确定stageSize_。是否升精度由 fusion 内部根据
         // MmDataTypeIn / X3Type 是否相等编译期决定，外层无需传标志位
-        if constexpr (ifHighPrecision) {
+        if constexpr (useWorkspaceForC) {
             workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.workspaceGmAddr));
         }
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
@@ -218,7 +219,7 @@ public:
     }
 
     // INNER_PRECISE=0 且当前块 n%16∈(0,8) 时启用：cube 已把结果写入 workspaceGm，
-    // 仅在 ifHighPrecision=true（add/mul 升精度场景）时编译生成。
+    // 仅在 useWorkspaceForC=true（add/mul 升精度场景）时编译生成。
     __aicore__ inline void RunFromWorkspace(
         BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
         int64_t dstOffset, int64_t N, int64_t flagId)
@@ -307,7 +308,7 @@ public:
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
         int64_t N = Get<MNK_N>(problemShape_);
-        if constexpr (ifHighPrecision) {
+        if constexpr (useWorkspaceForC) {
             if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) <= WORKSPACE_N_REM_THRESHOLD)) {
                 RunFromWorkspace(blockShape, blockShapeM, halfBlockShapeM, blockShapeN, dstOffset, N, flagId);
                 return;
