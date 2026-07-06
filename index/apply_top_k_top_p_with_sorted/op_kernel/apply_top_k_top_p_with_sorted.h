@@ -456,11 +456,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
     uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
     if (remainder > 0) {
         uint32_t tailEnd = vocabSize_ - remainder;
-        if (batchIdx >= batchSize_ - 2) {
-            printf("SAVE b%u v0=%f v1=%f\n", batchIdx,
-                   static_cast<float>(outTensor.GetValue(tailEnd)),
-                   static_cast<float>(outTensor.GetValue(tailEnd + 1)));
-        }
         DataCopy(mGmRemVals[batchIdx * DATA_PER_BLOCK_B32], outTensor[tailEnd], DATA_PER_BLOCK_B32);
     }
     MTE3ToVSync();
@@ -470,14 +465,12 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRemainderPass() {
     uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
     uint32_t tailEnd = vocabSize_ - remainder;
-    if (blockIdx_ == 0) { printf("RPSTART bs=%u rem=%u\n", batchSize_, remainder); }
     for (uint32_t b = 0; b < loopBatch_; b++) {
         uint32_t batchIdx = batchOffset_ + b;
         int64_t baseGm = static_cast<int64_t>(batchIdx) * vocabSize_;
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
         for (uint32_t i = 0; i < remainder; i++) {
             outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
-            if (batchIdx >= batchSize_ - 2) { printf("RP b%u i%u v=%f\n", batchIdx, i, static_cast<float>(v)); }
             mGmOut_.SetValue(baseGm + tailEnd + i, v);
         }
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
@@ -489,7 +482,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
             DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
             for (uint32_t i = 0; i < remainder; i++) {
                 outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
-                if (batchIdx >= batchSize_ - 2) { printf("RP b%u i%u v=%f\n", batchIdx, i, static_cast<float>(v)); }
                 mGmOut_.SetValue(baseGm + tailEnd + i, v);
             }
             DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
