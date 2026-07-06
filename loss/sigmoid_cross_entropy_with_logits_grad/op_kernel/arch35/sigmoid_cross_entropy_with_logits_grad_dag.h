@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS PROGRAM IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -24,27 +24,16 @@ public:
     __aicore__ inline SigmoidBceGradKernel() {}
 
     __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-        GM_ADDR weight, GM_ADDR posWeight, GM_ADDR gradient,
-        uint32_t hasWeight, uint32_t hasPosWeight, float scale,
+        GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient,
         uint64_t totalLength, uint32_t tileNum)
     {
         this->totalLength_ = totalLength;
         this->tileNum_ = tileNum;
-        this->hasWeight_ = hasWeight;
-        this->hasPosWeight_ = hasPosWeight;
-        this->scale_ = scale;
 
         predictGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(predict), totalLength);
         targetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(target), totalLength);
         doutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dout), totalLength);
         gradientGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(gradient), totalLength);
-        if (hasWeight) {
-            weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weight), totalLength);
-        }
-        if (hasPosWeight) {
-            posWeightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(posWeight), totalLength);
-        }
 
         uint32_t tileSize = AlignUp(tileNum);
         pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, tileSize * sizeof(T));
@@ -56,14 +45,6 @@ public:
         pipe_.InitBuffer(tmpBufC_, tileSize * sizeof(float));
         pipe_.InitBuffer(tmpBufD_, tileSize * sizeof(float));
         pipe_.InitBuffer(tmpBufE_, tileSize * sizeof(float));
-        pipe_.InitBuffer(tmpBufF_, tileSize * sizeof(float));
-        pipe_.InitBuffer(tmpBufG_, tileSize * sizeof(float));
-        if (hasWeight) {
-            pipe_.InitBuffer(inQueueWeight_, BUFFER_NUM, tileSize * sizeof(T));
-        }
-        if (hasPosWeight) {
-            pipe_.InitBuffer(inQueuePosWeight_, BUFFER_NUM, tileSize * sizeof(T));
-        }
     }
 
     __aicore__ inline void Process()
@@ -102,16 +83,6 @@ private:
         inQueuePredict_.EnQue(predictLocal);
         inQueueTarget_.EnQue(targetLocal);
         inQueueDout_.EnQue(doutLocal);
-        if (hasWeight_) {
-            AscendC::LocalTensor<T> w = inQueueWeight_.AllocTensor<T>();
-            AscendC::DataCopyPad(w, weightGm_[offset], copyParams, padParams);
-            inQueueWeight_.EnQue(w);
-        }
-        if (hasPosWeight_) {
-            AscendC::LocalTensor<T> pw = inQueuePosWeight_.AllocTensor<T>();
-            AscendC::DataCopyPad(pw, posWeightGm_[offset], copyParams, padParams);
-            inQueuePosWeight_.EnQue(pw);
-        }
     }
 
     __aicore__ inline void Compute(int32_t len)
@@ -141,6 +112,7 @@ private:
         outQueue_.EnQue(outT);
     }
 
+    // dx = (sigmoid(predict) - target) * dout
     template <typename CT>
     __aicore__ inline void ComputeCore(
         AscendC::LocalTensor<CT>& predict,
@@ -151,38 +123,8 @@ private:
     {
         AscendC::LocalTensor<CT> sig = tmpBufE_.Get<CT>();
         Sigmoid<CT>(predict, sig, len);
-
-        if (hasPosWeight_) {
-            AscendC::LocalTensor<T> pwT = inQueuePosWeight_.DeQue<T>();
-            if constexpr (std::is_same_v<CT, float> && !std::is_same_v<T, float>) {
-                AscendC::LocalTensor<float> pwF = tmpBufG_.Get<float>();
-                AscendC::Cast(pwF, pwT, AscendC::RoundMode::CAST_NONE, len);
-                ComputePosWeight<CT>(sig, target, pwF, len);
-            } else {
-                ComputePosWeight<CT>(sig, target, pwT, len);
-            }
-            inQueuePosWeight_.FreeTensor(pwT);
-        } else {
-            AscendC::Sub(sig, sig, target, len);
-        }
-
-        AscendC::Mul(out, sig, dout, len);
-
-        if (hasWeight_) {
-            AscendC::LocalTensor<T> weightT = inQueueWeight_.DeQue<T>();
-            if constexpr (std::is_same_v<CT, float> && !std::is_same_v<T, float>) {
-                AscendC::LocalTensor<float> weightF = tmpBufG_.Get<float>();
-                AscendC::Cast(weightF, weightT, AscendC::RoundMode::CAST_NONE, len);
-                AscendC::Mul(out, out, weightF, len);
-            } else {
-                AscendC::Mul(out, out, weightT, len);
-            }
-            inQueueWeight_.FreeTensor(weightT);
-        }
-
-        if (scale_ != 1.0f) {
-            AscendC::Muls(out, out, static_cast<CT>(scale_), len);
-        }
+        AscendC::Sub(out, sig, target, len);
+        AscendC::Mul(out, out, dout, len);
     }
 
     template <typename CT>
@@ -197,22 +139,6 @@ private:
         AscendC::Reciprocal(output, output, len);
     }
 
-    template <typename CT>
-    __aicore__ inline void ComputePosWeight(
-        AscendC::LocalTensor<CT>& sigmoid,
-        AscendC::LocalTensor<CT>& target,
-        AscendC::LocalTensor<CT>& posWeight,
-        int32_t len)
-    {
-        AscendC::LocalTensor<CT> tmpA = tmpBufF_.Get<CT>();
-        AscendC::LocalTensor<CT> tmpB = tmpBufA_.Get<CT>();
-        AscendC::Mul(tmpA, posWeight, target, len);
-        AscendC::Adds(tmpB, tmpA, static_cast<CT>(1.0f), len);
-        AscendC::Sub(tmpB, tmpB, target, len);
-        AscendC::Mul(sigmoid, tmpB, sigmoid, len);
-        AscendC::Sub(sigmoid, sigmoid, tmpA, len);
-    }
-
     __aicore__ inline void CopyOut(int64_t offset, int32_t len)
     {
         AscendC::LocalTensor<T> outLocal = outQueue_.DeQue<T>();
@@ -223,31 +149,22 @@ private:
 
     uint64_t totalLength_;
     uint32_t tileNum_;
-    uint32_t hasWeight_;
-    uint32_t hasPosWeight_;
-    float scale_;
 
     AscendC::TPipe pipe_;
     AscendC::GlobalTensor<T> predictGm_;
     AscendC::GlobalTensor<T> targetGm_;
     AscendC::GlobalTensor<T> doutGm_;
-    AscendC::GlobalTensor<T> weightGm_;
-    AscendC::GlobalTensor<T> posWeightGm_;
     AscendC::GlobalTensor<T> gradientGm_;
 
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueTarget_;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDout_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueWeight_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePosWeight_;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufA_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufB_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufC_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufD_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufE_;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufF_;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufG_;
 };
 
 } // namespace SigmoidCrossEntropyWithLogitsGradOp

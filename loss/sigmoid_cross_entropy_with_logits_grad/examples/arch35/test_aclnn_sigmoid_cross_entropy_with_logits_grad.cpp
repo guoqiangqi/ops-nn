@@ -85,28 +85,19 @@ int main() {
   std::vector<int64_t> predictShape = {2, 2};
   std::vector<int64_t> targetShape = {2, 2};
   std::vector<int64_t> doutShape = {2, 2};
-  std::vector<int64_t> weightShape = {2, 2};
-  std::vector<int64_t> posWeightShape = {2, 2};
   std::vector<int64_t> gradientShape = {2, 2};
   void* predictDeviceAddr = nullptr;
   void* targetDeviceAddr = nullptr;
   void* doutDeviceAddr = nullptr;
-  void* weightDeviceAddr = nullptr;
-  void* posWeightDeviceAddr = nullptr;
   void* gradientDeviceAddr = nullptr;
   aclTensor* predict = nullptr;
   aclTensor* target = nullptr;
   aclTensor* dout = nullptr;
-  aclTensor* weight = nullptr;
-  aclTensor* posWeight = nullptr;
   aclTensor* gradient = nullptr;
   std::vector<float> predictHostData = {0, 1, 2, 3};
   std::vector<float> targetHostData = {0.1, 0.1, 0.1, 0.1};
   std::vector<float> doutHostData = {1, 1, 1, 1};
-  std::vector<float> weightHostData = {1, 1, 1, 1};
-  std::vector<float> posWeightHostData = {1, 1, 1, 1};
   std::vector<float> gradientHostData = {0, 0, 0, 0};
-  const char* reduction = "mean";
 
   ret = CreateAclTensor(predictHostData, predictShape, &predictDeviceAddr, aclDataType::ACL_FLOAT, &predict);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -114,9 +105,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(doutHostData, doutShape, &doutDeviceAddr, aclDataType::ACL_FLOAT, &dout);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(posWeightHostData, posWeightShape, &posWeightDeviceAddr, aclDataType::ACL_FLOAT, &posWeight);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradientHostData, gradientShape, &gradientDeviceAddr, aclDataType::ACL_FLOAT, &gradient);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -126,8 +115,7 @@ int main() {
 
   // 3. 调用CANN算子库API
   // 调用aclnnSigmoidCrossEntropyWithLogitsGrad第一段接口
-  ret = aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize(predict, target, dout, weight, posWeight,
-      reduction, gradient, &workspaceSize, &executor);
+  ret = aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize(predict, target, dout, gradient, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize failed. ERROR: %d\n", ret);
             return ret);
@@ -160,16 +148,12 @@ int main() {
   aclDestroyTensor(predict);
   aclDestroyTensor(target);
   aclDestroyTensor(dout);
-  aclDestroyTensor(weight);
-  aclDestroyTensor(posWeight);
   aclDestroyTensor(gradient);
 
   // 7. 释放device资源
   aclrtFree(predictDeviceAddr);
   aclrtFree(targetDeviceAddr);
   aclrtFree(doutDeviceAddr);
-  aclrtFree(weightDeviceAddr);
-  aclrtFree(posWeightDeviceAddr);
   aclrtFree(gradientDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

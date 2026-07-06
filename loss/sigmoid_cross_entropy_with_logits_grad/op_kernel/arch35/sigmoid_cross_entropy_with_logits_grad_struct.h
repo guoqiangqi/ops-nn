@@ -19,10 +19,6 @@ struct SigmoidBceGradTiling {
     uint8_t placeholder[8] = {0};
     uint32_t totalLength;
     uint32_t tileNum;
-    uint32_t hasWeight;
-    uint32_t hasPosWeight;
-    uint32_t isMean;
-    float scale;
 };
 
 } // namespace SigmoidCrossEntropyWithLogitsGradOp

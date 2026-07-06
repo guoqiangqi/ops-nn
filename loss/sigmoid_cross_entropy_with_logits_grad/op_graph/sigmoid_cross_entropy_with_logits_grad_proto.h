@@ -30,15 +30,7 @@ namespace ge {
 * @li target: An ND tensor of type float16, float32, bfloat16, specifying the target value.
 *     Shape must be the same as predict.
 * @li dout: An ND tensor of type float16, float32, bfloat16, specifying the dout value.
-*     Shape needs to satisfy the broadcast relationship with predict.
-* @li weight: An optional ND tensor of type float16, float32, bfloat16, specifying the weight value.
-*     Shape needs to satisfy the broadcast relationship with predict.
-* @li pos_weight: An optional ND tensor of type float16, float32, bfloat16, specifying the pos_weight value.
 *     Shape needs to satisfy the broadcast relationship with predict. \n
-
-* @par Attributes:
-* reduction: A character string from "none", "mean", and "sum",
-* specifying the reduction type to be applied to the output. Defaults to "mean". \n
 
 * @par Outputs:
 * gradient: An ND tensor with the same shape and type as "predict". \n
@@ -50,10 +42,7 @@ REG_OP(SigmoidCrossEntropyWithLogitsGrad)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OPTIONAL_INPUT(pos_weight, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SigmoidCrossEntropyWithLogitsGrad)
 
 }  // namespace ge

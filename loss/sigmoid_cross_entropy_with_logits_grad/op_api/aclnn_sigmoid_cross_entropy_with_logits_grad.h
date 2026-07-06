@@ -25,9 +25,6 @@ ACLNN_API aclnnStatus aclnnSigmoidCrossEntropyWithLogitsGradGetWorkspaceSize(
     const aclTensor *predict,
     const aclTensor *target,
     const aclTensor *dout,
-    const aclTensor *weight,
-    const aclTensor *posWeight,
-    const char *reduction,
     aclTensor *gradient,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);

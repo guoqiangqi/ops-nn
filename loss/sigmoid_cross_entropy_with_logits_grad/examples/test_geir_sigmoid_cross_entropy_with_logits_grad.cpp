@@ -174,7 +174,6 @@ int CreateOppInGraph(
     sigmoidCrossEntropyWithLogitsGrad1.set_input_dout(placeholder3);
     inputs.push_back(placeholder3);
 
-    sigmoidCrossEntropyWithLogitsGrad1.set_attr_reduction("mean");
 
     TensorDesc gradient_desc = TensorDesc(ge::Shape(predictShape), FORMAT_ND, inDtype);
     sigmoidCrossEntropyWithLogitsGrad1.update_output_desc_gradient(gradient_desc);

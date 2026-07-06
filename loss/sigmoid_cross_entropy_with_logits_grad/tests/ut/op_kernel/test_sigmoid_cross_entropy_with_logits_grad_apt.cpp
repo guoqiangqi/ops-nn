@@ -26,7 +26,6 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_grad(
     GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-    GM_ADDR weight, GM_ADDR posWeight,
     GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling);
 
 class sigmoid_cross_entropy_with_logits_grad_kernel_test : public testing::Test {
@@ -41,7 +40,7 @@ protected:
     }
 };
 
-TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_no_weight_no_posweight_no_mean)
+TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic)
 {
     size_t numElements = 256;
     size_t elemSize = sizeof(float);
@@ -51,8 +50,6 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_no_weight_
     uint8_t* predict = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* target = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* dout = (uint8_t*)AscendC::GmAlloc(bufferSize);
-    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(bufferSize);
-    uint8_t* posWeight = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* gradient = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -61,35 +58,27 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_no_weight_
         reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
     tilingData->totalLength = numElements;
     tilingData->tileNum = 256;
-    tilingData->hasWeight = 0;
-    tilingData->hasPosWeight = 0;
-    tilingData->isMean = 0;
-    tilingData->scale = 1.0f;
 
     auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-                       GM_ADDR weight, GM_ADDR posWeight,
                        GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling) {
         ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout,
-                                                  weight, posWeight,
                                                   gradient, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFn, 1, predict, target, dout, weight, posWeight,
+    ICPU_RUN_KF(kernelFn, 1, predict, target, dout,
                 gradient, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(target);
     AscendC::GmFree(dout);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(posWeight);
     AscendC::GmFree(gradient);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
 
-TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_full_weight_posweight_mean)
+TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_another)
 {
     size_t numElements = 256;
     size_t elemSize = sizeof(float);
@@ -99,8 +88,6 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_full_weight_posw
     uint8_t* predict = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* target = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* dout = (uint8_t*)AscendC::GmAlloc(bufferSize);
-    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(bufferSize);
-    uint8_t* posWeight = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* gradient = (uint8_t*)AscendC::GmAlloc(bufferSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
@@ -109,29 +96,21 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_full_weight_posw
         reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
     tilingData->totalLength = numElements;
     tilingData->tileNum = 256;
-    tilingData->hasWeight = 1;
-    tilingData->hasPosWeight = 1;
-    tilingData->isMean = 1;
-    tilingData->scale = 1.0f / numElements;
 
     auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-                       GM_ADDR weight, GM_ADDR posWeight,
                        GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling) {
         ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout,
-                                                  weight, posWeight,
                                                   gradient, workspace, tiling);
     };
 
-    ICPU_SET_TILING_KEY(7);
+    ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFn, 1, predict, target, dout, weight, posWeight,
+    ICPU_RUN_KF(kernelFn, 1, predict, target, dout,
                 gradient, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(target);
     AscendC::GmFree(dout);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(posWeight);
     AscendC::GmFree(gradient);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);

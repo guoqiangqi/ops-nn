@@ -17,15 +17,13 @@ using namespace SigmoidCrossEntropyWithLogitsGradOp;
 
 extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_grad(
     GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-    GM_ADDR weight, GM_ADDR posWeight,
     GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SigmoidCrossEntropyWithLogitsGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SigmoidCrossEntropyWithLogitsGradTilingData, tilingData, tiling);
 
     SigmoidBceGradKernel<DTYPE_PREDICT> op;
-    op.Init(predict, target, dout, weight, posWeight, gradient,
-            tilingData.hasWeight, tilingData.hasPosWeight, tilingData.scale,
+    op.Init(predict, target, dout, gradient,
             tilingData.totalLength, tilingData.tileNum);
     op.Process();
 }

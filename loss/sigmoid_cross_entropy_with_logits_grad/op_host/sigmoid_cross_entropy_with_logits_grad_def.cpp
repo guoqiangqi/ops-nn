@@ -33,15 +33,9 @@ public:
             .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
         this->Input("dout").ParamType(REQUIRED).DataType(kSupportedDtypes)
             .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
-        this->Input("weight").ParamType(OPTIONAL).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
-        this->Input("pos_weight").ParamType(OPTIONAL).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
 
         this->Output("gradient").ParamType(REQUIRED).DataType(kSupportedDtypes)
             .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
-
-        this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

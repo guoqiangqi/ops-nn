@@ -24,24 +24,20 @@ namespace l0op {
 OP_TYPE_REGISTER(SigmoidCrossEntropyWithLogitsGrad);
 
 const aclTensor* SigmoidCrossEntropyWithLogitsGrad(const aclTensor* predict, const aclTensor* target,
-                                                    const aclTensor* dout, const aclTensor* weightOptional,
-                                                    const aclTensor* posWeightOptional, const std::string& reduction,
-                                                    aclOpExecutor* executor) {
-  L0_DFX(SigmoidCrossEntropyWithLogitsGrad, predict, target, dout, weightOptional, posWeightOptional, reduction);
+                                                    const aclTensor* dout, aclOpExecutor* executor) {
+  L0_DFX(SigmoidCrossEntropyWithLogitsGrad, predict, target, dout);
 
   auto out = executor->AllocTensor(predict->GetDataType(), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
   auto ret = INFER_SHAPE(SigmoidCrossEntropyWithLogitsGrad,
-                         OP_INPUT(predict, target, dout, weightOptional, posWeightOptional), OP_OUTPUT(out),
-                         OP_ATTR(reduction.c_str()));
+                         OP_INPUT(predict, target, dout), OP_OUTPUT(out));
   if (ret != ACLNN_SUCCESS) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
     return nullptr;
   }
 
   auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(SigmoidCrossEntropyWithLogitsGrad,
-                                                OP_INPUT(predict, target, dout, weightOptional, posWeightOptional),
-                                                OP_OUTPUT(out),
-                                                OP_ATTR(reduction));
+                                                OP_INPUT(predict, target, dout),
+                                                OP_OUTPUT(out));
   OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return nullptr,
                                         "SigmoidCrossEntropyWithLogitsGrad ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return out;

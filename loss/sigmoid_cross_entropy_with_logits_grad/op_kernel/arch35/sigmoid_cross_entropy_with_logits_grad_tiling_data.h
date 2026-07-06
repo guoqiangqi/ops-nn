@@ -16,11 +16,6 @@
 struct SigmoidCrossEntropyWithLogitsGradTilingData {
     uint64_t totalLength = 0;
     uint32_t tileNum = 0;
-    uint32_t hasWeight = 0;
-    uint32_t hasPosWeight = 0;
-    uint32_t isMean = 0;
-    float scale = 1.0f;
-    uint32_t reserved = 0;
 };
 
 #endif

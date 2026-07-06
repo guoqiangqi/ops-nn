@@ -5,17 +5,16 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>   |     √    |
 
 ## 功能说明
 
-- 算子功能：Sigmoid + 二元交叉熵（BCELoss）融合损失的反向梯度计算。将输入 `predict` 经 `sigmoid` 计算，与标签 `target` 一起进行 BCELoss 的反向传播，得到关于 `predict` 的梯度。
+- 算子功能：Sigmoid + 二元交叉熵（BCELoss）融合损失的反向梯度计算。将输入 `predict` 经 `sigmoid` 计算，与标签 `target` 相减后乘以上游梯度 `dout`，得到关于 `predict` 的梯度。
 - 计算公式：
 
   $$
-  gradient = [(1 + (predict\_weight - 1) \cdot target) \cdot sigmoid(predict) - predict\_weight \cdot target] \cdot dout \cdot weight \cdot scale
+  gradient = (sigmoid(predict) - target) \cdot dout
   $$
-
-  其中 `predict_weight` 由可选输入 `pos_weight` 决定，`scale` 由 `reduction` 决定（`mean` 时为 `1/N`，`sum`/`none` 时为 `1`）。
 
 ## 参数说明
 
@@ -29,7 +28,7 @@
 <thead>
   <tr>
     <th class="tg-0lax">参数名</th>
-    <th class="tg-0lax">输入/输出/属性</th>
+    <th class="tg-0lax">输入/输出</th>
     <th class="tg-0lax">描述</th>
     <th class="tg-0lax">数据类型</th>
     <th class="tg-0lax">数据格式</th>
@@ -55,27 +54,6 @@
     <td class="tg-0lax">网络反向传播前一步的梯度值，shape 可 broadcast 到 predict 的 shape。</td>
     <td class="tg-0lax">与 predict 保持一致</td>
     <td class="tg-0lax">ND</td>
-  </tr>
-  <tr>
-    <td class="tg-0lax">weight</td>
-    <td class="tg-0lax">可选输入</td>
-    <td class="tg-0lax">二分类交叉熵权重，shape 可 broadcast 到 predict 的 shape。</td>
-    <td class="tg-0lax">与 predict 保持一致</td>
-    <td class="tg-0lax">ND</td>
-  </tr>
-  <tr>
-    <td class="tg-0lax">pos_weight</td>
-    <td class="tg-0lax">可选输入</td>
-    <td class="tg-0lax">正类的权重，shape 可 broadcast 到 predict 的 shape。</td>
-    <td class="tg-0lax">与 predict 保持一致</td>
-    <td class="tg-0lax">ND</td>
-  </tr>
-  <tr>
-    <td class="tg-0lax">reduction</td>
-    <td class="tg-0lax">属性</td>
-    <td class="tg-0lax">表示对二元交叉熵反向求梯度计算结果做的 reduce 操作，取值为 "none"、"mean"、"sum"，默认 "mean"。</td>
-    <td class="tg-0lax">STRING</td>
-    <td class="tg-0lax">-</td>
   </tr>
   <tr>
     <td class="tg-0lax">gradient</td>

@@ -12,13 +12,10 @@
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
 
 #include "aclnn/aclnn_base.h"
-#include <string>
 
 namespace l0op {
 const aclTensor* SigmoidCrossEntropyWithLogitsGrad(const aclTensor* predict, const aclTensor* target,
-                                                    const aclTensor* dout, const aclTensor* weightOptional,
-                                                    const aclTensor* posWeightOptional, const std::string& reduction,
-                                                    aclOpExecutor* executor);
+                                                    const aclTensor* dout, aclOpExecutor* executor);
 }  // namespace l0op
 
 #endif
