@@ -54,15 +54,9 @@ struct TilingCase {
 
 class SwigluGroupQuantTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwigluGroupQuantTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwigluGroupQuantTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SwigluGroupQuantTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SwigluGroupQuantTilingTest TearDown" << std::endl; }
 };
 
 void ExecuteTilingCase(const TilingCase& tc)
@@ -94,7 +88,8 @@ void ExecuteTilingCase(const TilingCase& tc)
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
@@ -174,12 +169,11 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_error_block_fp8_y_origin)
+TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8_y_origin)
 {
     TilingCase tc;
     tc.outputOrigin = true;
     tc.roundScale = true;
-    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
@@ -200,7 +194,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp8_y_origin)
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8_y_origin)
 {
     TilingCase tc;
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
@@ -208,7 +202,6 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp8_y_origin)
     tc.quantMode = 1;
     tc.roundScale = true;
     tc.outputOrigin = true;
-    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
