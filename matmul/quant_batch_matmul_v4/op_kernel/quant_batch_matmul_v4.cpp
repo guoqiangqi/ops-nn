@@ -39,6 +39,7 @@
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
+        printf("MSD:blk=%d before SyncAll\n", GetBlockIdx());                                                                       \
         if ASCEND_IS_AIV {                                                                                                          \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
@@ -48,9 +49,14 @@
             tPipe.Init();                                                                                                           \
         }                                                                                                                           \
         SyncAll<false>();                                                                                                           \
+        printf("MSD:blk=%d after SyncAll\n", GetBlockIdx());                                                                        \
         QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                       \
         op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \
+        printf("MSD:blk=%d after Init coreNum=%u mSize=%u nSize=%u kSize=%u baseM=%u baseN=%u\n",                                   \
+               GetBlockIdx(), tilingDataIn.coreNum, tilingDataIn.mSize, tilingDataIn.nSize,                                        \
+               tilingDataIn.kSize, tilingDataIn.matmulTiling.baseM, tilingDataIn.matmulTiling.baseN);                              \
         op.Process();                                                                                                               \
+        printf("MSD:blk=%d after Process\n", GetBlockIdx());                                                                       \
     } while(0)
 
 template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>

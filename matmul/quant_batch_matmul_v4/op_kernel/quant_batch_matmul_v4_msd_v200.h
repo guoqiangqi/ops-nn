@@ -232,6 +232,7 @@ template <typename xType, typename wType, typename scaleType, typename yType,
 __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::Process()
 {
+    printf("V200:blk=%d Process enter coreNum=%u coreIdx=%u\n", GetBlockIdx(), tilingData_->coreNum, coreIdx_);
     if (coreIdx_ >= tilingData_->coreNum) { return; }
 
     blockDimN_ = ops::CeilDiv(nSize_, baseN_);
@@ -239,11 +240,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t curCount  = blockDimN_ * blockDimM_;
     uint32_t curBlock  = coreIdx_;
     uint32_t mmBaseBlockOffset = baseN_ * baseM_;
+    printf("V200:blk=%d Process mSize=%u nSize=%u kSize=%u baseM=%u baseN=%u bdM=%u bdN=%u curCount=%u\n",
+           GetBlockIdx(), mSize_, nSize_, kSize_, baseM_, baseN_, blockDimM_, blockDimN_, curCount);
 
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
         workSpaceOffset_ = mmBaseBlockOffset * (coreIdx_ + (cubeCount_ % tilingData_->parallNum) * tilingData_->coreNum);
+        if (cubeCount_ == 0) {
+            printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
+        }
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
         VectorCompute(mIdx, nIdx, workSpaceOffset_);
