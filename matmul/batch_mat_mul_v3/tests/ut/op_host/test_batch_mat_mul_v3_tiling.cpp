@@ -785,7 +785,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     65553UL,
+     65554UL,
      "32 11 2687 29 16 128 32 256 128 32 29 1 1 1 1 0 0 16909313 0 256 1 0 230 0 "},
     // singleCoreM 256->64
     // 拆分tiling后修复bmm b全载tilingKey和adjustTiling不匹配问题, apiLevel_未赋值导致ubDb未正确计算
