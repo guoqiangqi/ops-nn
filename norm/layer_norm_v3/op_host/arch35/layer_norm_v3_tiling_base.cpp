@@ -41,29 +41,6 @@ bool LayerNormV3TilingBase::isIndexValid(const gert::Shape& xShape, int64_t begi
     return (beginAxis >= 0 && beginAxis < dimNum) || (beginAxis < 0 && -beginAxis <= dimNum);
 }
 
-int64_t LayerNormV3TilingBase::GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype) const
-{
-    constexpr static int64_t LN_TENSOR_KEY_WEIGHT = 10;
-
-    auto GetKeyForDType = [](ge::DataType dtype) -> int64_t {
-        switch (dtype) {
-            case ge::DT_FLOAT:
-                return 0;
-            case ge::DT_FLOAT16:
-                return 1;
-            case ge::DT_BF16:
-                return 2;
-            default:
-                return -1;
-        }
-    };
-
-    int64_t tensorKey = GetKeyForDType(tensorDtype);
-    int64_t paramKey = GetKeyForDType(paramDtype);
-
-    return tensorKey * LN_TENSOR_KEY_WEIGHT + paramKey;
-}
-
 bool LayerNormV3TilingBase::isFloatDtype(ge::DataType dtype) const
 {
     static const std::unordered_set<ge::DataType> floatDtypes = {
@@ -91,14 +68,12 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     }
 
     if (!isIndexValid(xShape, beginNormAxis)) {
-        
         std::string reasonMsg = 
             "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
             std::to_string(beginNormAxis).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
-        
 
     if (!isIndexValid(xShape, beginParamsAxis)) {
         std::string reasonMsg = 
@@ -222,7 +197,7 @@ ge::graphStatus LayerNormV3TilingBase::OutputShapeCheck(const gert::Shape& xShap
 }
 
 ge::graphStatus LayerNormV3TilingBase::OutputDtypeCheck(
-    ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType yDtype, ge::DataType meanDtype, ge::DataType rstdDtype)
+    ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType yDtype, ge::DataType meanDtype, ge::DataType rstdDtype) const
 {
     if (yDtype != xDtype) {
         std::string dtypeMsg = ToString(yDtype) + " and " + ToString(xDtype);
@@ -286,7 +261,6 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     commonParams.paramDtype = gammaDtype;
     commonParams.gammaNullPtr = 0;
     commonParams.betaNullPtr = 0;
-    commonParams.dtypeKey = GetDTypeKey(commonParams.tensorDtype, commonParams.paramDtype);
 
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
