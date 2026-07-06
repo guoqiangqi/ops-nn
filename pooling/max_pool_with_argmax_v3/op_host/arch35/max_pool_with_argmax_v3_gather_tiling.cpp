@@ -312,6 +312,6 @@ ge::graphStatus MaxPoolWithArgmaxV3GatherTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3GatherTiling, 0);
+// REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3GatherTiling, 0);
 
 } // namespace optiling
