@@ -14,7 +14,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/es_tensor_holder.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 
 namespace ops {
@@ -214,9 +213,9 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     auto builder = EsGraphBuilder("replacement");
     auto [iInputSize, iX, iFilter] = builder.CreateInputs<CONV2D_TRANSPOSE_INPUT_NUM>();
 
-    AscendString matchedNodeName;
-    convTransposeNode.GetName(matchedNodeName);
-    std::string nodeNamePrefix = matchedNodeName.GetString();
+    std::string nodeNamePrefix;
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeNamePrefix(convTransposeNode, nodeNamePrefix),
+                OP_LOGE(GetNodeType().GetString(), "Get node name failed"), return nullptr);
 
     UnsqueezeNodeInfo unsqueezeXInfo;
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(builder, iX, input1Desc,

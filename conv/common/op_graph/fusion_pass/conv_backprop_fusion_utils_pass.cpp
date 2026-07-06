@@ -10,6 +10,7 @@
 
 #include "conv_backprop_fusion_utils_pass.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 
 namespace ops {
 using namespace ge;
@@ -56,6 +57,17 @@ bool ConvBackpropFusionUtilsPass::CheckSocAndIntrinsic(const std::map<std::strin
         return false;
     }
     npuArch = supportSocList.at(soc);
+    return true;
+}
+
+bool ConvBackpropFusionUtilsPass::GetNodeNamePrefix(const GNode& node, std::string& nodeNamePrefix)
+{
+    AscendString nodeName;
+    if (node.GetName(nodeName) != GRAPH_SUCCESS) {
+        OP_LOGE("ConvBackpropFusionUtilsPass", "Get node name failed.");
+        return false;
+    }
+    nodeNamePrefix = std::string(nodeName.GetString());
     return true;
 }
 

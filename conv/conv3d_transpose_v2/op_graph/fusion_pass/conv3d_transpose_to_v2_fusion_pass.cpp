@@ -114,7 +114,7 @@ bool Conv3DTransposeToV2FusionPass::CheckTransposeNeeded()
                 return false);
 
     OP_CHECK_IF(convBpAttr.groups != GROUPS_SINGLE,
-                OP_LOGD(GetNodeType().GetString(), "groups=%lld, should be %d",
+                OP_LOGD(GetNodeType().GetString(), "groups=%lld, should be %lld",
                         convBpAttr.groups, GROUPS_SINGLE), return false);
 
     auto fltDtype = input1Desc.GetDataType();

@@ -20,7 +20,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/es_tensor_holder.h"
 #include "ge/ge_utils.h"
-#include "platform/platform_info.h"
 #include "platform/soc_spec.h"
 
 namespace ops {
@@ -116,6 +115,8 @@ public:
     static bool InWhitelist(const std::vector<int64_t>& shape, const std::vector<std::vector<int64_t>>& whitelist);
 
     static bool CheckSocAndIntrinsic(const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch);
+
+    static bool GetNodeNamePrefix(const ge::GNode& node, std::string& nodeNamePrefix);
 
     static int64_t GetAiCoreCount();
 
