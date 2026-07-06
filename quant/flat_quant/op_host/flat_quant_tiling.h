@@ -25,6 +25,7 @@ struct FlatQuantCompileInfo {
     int64_t aivNum;
     platform_ascendc::SocVersion socVersion;
     std::string socVersionStr = "";
+    bool isArch3510 = false;
 };
 
 BEGIN_TILING_DATA_DEF(FlatQuantTilingData)

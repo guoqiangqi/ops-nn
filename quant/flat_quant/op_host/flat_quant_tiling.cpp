@@ -240,6 +240,11 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
         return MM_HIGH_MODE;
     }
 
+    auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
+    if (compileInfo != nullptr && compileInfo->isArch3510) {
+        return MM_HIGH_MODE;
+    }
+
     if (M == 1 && N % NUM_EIGHT == 0) {
         return MM_ONE_MODE;
     }
@@ -452,6 +457,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     compileInfo->socVersion = ascendcPlatform.GetSocVersion();
     NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
     bool IsArch3510 = npuArch == NpuArch::DAV_3510;
+    compileInfo->isArch3510 = IsArch3510;
 
     OP_LOGI(
         "FlatQuant", "parse compile info success soc:%d, aicNum:%ld, aivNum:%ld",
