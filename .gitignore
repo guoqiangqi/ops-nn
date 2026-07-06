@@ -74,3 +74,14 @@ pr_filelist.txt
 oat_reports/
 
 log/
+activation/softplus_v2_grad/tests/ut/UT_SUMMARY.md
+.gitignore
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk/softplus_backward_from_atk.csv
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk/softplus_backward.csv
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk/softplus_backward.csv
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk/softplus_backward.csv
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk/softplus_backward.csv
+activation/softplus_v2_grad/tests/whitebox/S2P2_traceability.md
+activation/softplus_v2_grad/tests/whitebox/S2P0_file_manifest.json
+activation/softplus_v2_grad/tests/whitebox
+activation/softplus_v2_grad/tests/st/aclnnSoftplusBackward/ttk
