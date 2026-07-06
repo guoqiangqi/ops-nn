@@ -17,7 +17,9 @@
 
 #include "kernel_operator.h"
 
+#if __CCE_AICORE__ == 220
 #define bfloat16_t int16_t
+#endif
 
 using namespace AscendC;
 namespace ApplyTopKTopPWithSortedOp {
