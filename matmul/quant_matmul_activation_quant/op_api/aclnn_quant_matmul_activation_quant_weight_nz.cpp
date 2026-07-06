@@ -503,7 +503,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
         params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.transposeX1, params.transposeX2,
-        params.groupSize, params.activationType, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
+        params.groupSize, params.activationType, params.y_dtype, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
     
     auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);
     auto yScaleComputeOut = std::get<IDX_1>(quantMatmulActivationQuantResults);
@@ -532,12 +532,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax};
+    int64_t y_dtype = static_cast<int64_t> (y->GetDataType());
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
-            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg,
+            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
