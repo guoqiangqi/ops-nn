@@ -71,6 +71,11 @@ es::EsTensorHolder CreateTranspose(es::EsGraphBuilder& builder, const es::EsTens
 
 class QuantBatchMatmulV4TransposeFusionPassTest : public testing::Test {
 protected:
+    class TestablePass : public ops::QuantBatchMatmulV4TransposeFusionPass {
+    protected:
+        bool IsTargetVersion() override { return true; }
+    };
+
     static void SetUpTestCase()
     {
         fe::PlatformInfo platformInfo;
@@ -105,7 +110,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, BasicTransposeFusion)
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -137,7 +142,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeFusionWithShapeValida
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     bool found = false;
@@ -188,7 +193,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, DynamicShapeTransposeFusion)
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -220,7 +225,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeWithReshapeFusion)
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -256,7 +261,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, DynamicShapeWithPackReshapeFus
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     bool findTranspose = false;
@@ -314,7 +319,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeFusionWithBiasAndYSca
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -344,7 +349,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeFusionWithX1Scale)
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     bool found = false;
@@ -387,7 +392,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeFusionWithAllOptional
     GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);

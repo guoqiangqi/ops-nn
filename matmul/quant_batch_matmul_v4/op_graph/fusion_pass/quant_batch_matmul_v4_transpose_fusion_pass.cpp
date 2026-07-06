@@ -64,6 +64,8 @@
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
 using namespace ge;
@@ -71,6 +73,19 @@ using namespace fusion;
 
 namespace ops {
 static const char* kFusedOpType = "QuantBatchMatmulV4TransposeFusionPass";
+
+bool QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion()
+{
+    int32_t version = 0;
+    if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to get ge-compiler version");
+        return false;
+    }
+    if (version >= 90100000) {
+        return true;
+    }
+    return false;
+}
 
 constexpr int64_t kX1 = 0, kX2 = 1, kBias = 2, kX1Scale = 3, kX2Scale = 4, kYScale = 5;
 constexpr int64_t kX1Offset = 6, kX2Offset = 7, kYOffset = 8, kX2Table = 9;
@@ -195,14 +210,6 @@ static bool IsTarget(const GNode& n)
     }
     if (!CheckDtype(n)) {
         OP_LOGW(kFusedOpType, "CheckDtype failed for QuantBatchMatmulV4 node");
-        return false;
-    }
-    bool tx2 = false;
-    if (n.GetAttr("transpose_x2", tx2) != GRAPH_SUCCESS) {
-        tx2 = false;
-    }
-    if (tx2) {
-        OP_LOGD(kFusedOpType, "transpose_x2 is already true, skip fusion");
         return false;
     }
     auto x2 = In(n, kX2);
@@ -369,13 +376,28 @@ static bool FlipTransposeX2Attr(GNode& n)
     return true;
 }
 
-static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Graph& orig)
+static void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQbmmv4,
+    CustomPassContext& passContext)
 {
+    if (GraphFuseInspectorUtils::ReportFuse == nullptr) {
+        return;
+    }
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQbmmv4}, passContext) != SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to report fusion result.");
+    }
+}
+
+static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPassContext& passContext)
+{
+    std::vector<GNode> nodesBeforeFuse;
+    nodesBeforeFuse.emplace_back(n);
+
     auto x2Trans = In(n, kX2);
     if (!x2Trans) {
         OP_LOGW(kFusedOpType, "Failed to get x2 transpose node");
         return FAILED;
     }
+    nodesBeforeFuse.emplace_back(*x2Trans);
 
     auto x2ScaleNode = In(n, kX2Scale);
     AscendString x2ScaleType;
@@ -397,12 +419,15 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
             OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
             return FAILED;
         }
+        nodesBeforeFuse.emplace_back(*x2ScaleNode);
         if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
             OP_LOGW(kFusedOpType, "Failed to remove x2_scale node and relink");
             return FAILED;
         }
         OP_LOGD(kFusedOpType, "Successfully removed x2_scale transpose/reshape node");
     }
+
+    ReportTransposeFusion(nodesBeforeFuse, n, passContext);
 
     if (!FlipTransposeX2Attr(n)) {
         return FAILED;
@@ -411,8 +436,11 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
     return SUCCESS;
 }
 
-Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
+Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
+    if (!IsTargetVersion()) {
+        return GRAPH_NOT_CHANGED;
+    }
     OP_LOGD(kFusedOpType, "Enter QuantBatchMatmulV4TransposeFusionPass");
     Graph orig = *graph;
 
@@ -425,21 +453,30 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
 
     if (tg.empty()) {
         OP_LOGD(kFusedOpType, "No matched QuantBatchMatmulV4 node found, exit fusion pass");
-        return SUCCESS;
+        return GRAPH_NOT_CHANGED;
     }
 
     OP_LOGD(kFusedOpType, "Found %zu QuantBatchMatmulV4 nodes to fuse", tg.size());
+    bool changed = false;
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing QuantBatchMatmulV4 node");
-        auto status = ProcessSingleNodeFusion(graph, n, orig);
-        if (status != SUCCESS) {
+        auto status = ProcessSingleNodeFusion(graph, n, passContext);
+        if (status == SUCCESS) {
+            changed = true;
+            continue;
+        }
+        if (status != GRAPH_NOT_CHANGED) {
             *graph = orig;
             return status;
         }
     }
 
     OP_LOGD(kFusedOpType, "QuantBatchMatmulV4TransposeFusionPass completed successfully");
-    return SUCCESS;
+    return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace ops
