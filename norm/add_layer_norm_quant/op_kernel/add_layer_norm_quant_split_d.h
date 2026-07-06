@@ -11,19 +11,19 @@
 /*!
  * \file add_layer_norm_quant_split_d.h
  * \brief kernel for split d axis case
- * 
+ *
  * 计算流程（分三个阶段）：
  * Phase 1: ComputeAddAndWriteWorkspace - 遍历所有 slice，计算 x = x1 + x2 + bias，累加 sum，写入 workspace
  * Phase 2: ComputeVarianceFromWorkspace - 遍历所有 slice，从 workspace 读取 x，计算 variance = sum((x-mean)^2) / N
  * Phase 3: for each slice - 计算 layernorm y = (x-mean)*rstd*gamma+beta，量化输出 y1 = quant(y)
- * 
+ *
  * 数据布局：
  * - 输入 x1, x2: shape [numFirstDim, numLastDim]，按 block 切分 first dim
  * - gamma, beta, scales, zeroPoints: shape [numLastDim]，per-last-dim 参数
  * - workspace: float 类型，存储中间结果 x，size = numFirstDim * numLastDim * sizeof(float)
- * 
+ *
  * Split-D 设计：当 D 维度 (numLastDim) 较大时，UB 无法容纳整行数据，按 slice 切分 D 维度处理
- * 
+ *
  * 同步安全原则：
  * - 每个子函数内部完成自己使用的 TQue 队列的完整生命周期（AllocTensor → EnQue → DeQue → FreeTensor）
  * - 不返回从 TQue 获取的 LocalTensor，不在函数间传递 LocalTensor 引用
@@ -40,16 +40,12 @@
 template <typename T, typename S, int TILING_KEY>
 class KernelAddLayerNormQuantSplitD : public KernelAddLayerNormQuantBase<T, TILING_KEY> {
 public:
-    __aicore__ inline KernelAddLayerNormQuantSplitD(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormQuantSplitD(TPipe* pipe) { Ppipe = pipe; }
 
-
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1, GM_ADDR scales2,
-        GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR layernormRes,
-        GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace, const AddLayerNormQuantV2TilingData* tiling)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1,
+                                GM_ADDR scales2, GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR y1, GM_ADDR y2,
+                                GM_ADDR x, GM_ADDR layernormRes, GM_ADDR outScale1, GM_ADDR outScale2,
+                                GM_ADDR workspace, const AddLayerNormQuantV2TilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
@@ -57,11 +53,14 @@ public:
         InitSplitDParams(tiling, layernormRes);
         InitSplitDGlobalTensors(scales1, scales2, zeroPoints1, zeroPoints2, workspace);
         InitUBBuffers();
+        if (this->isPerTensor && scales1Exist) {
+            GetPerTensorScaleOffset();
+        }
     }
 
     /**
      * 主处理函数：按行遍历，每行分三个阶段处理
-     * 
+     *
      * Phase 1: 计算 x = x1 + x2 + bias，累加 sum 用于计算 mean，写入 workspace
      * Phase 2: 从 workspace 读取 x，计算 variance = sum((x-mean)^2) / N，得到 rstd
      * Phase 3: 遍历每个 slice，计算 layernorm y = (x-mean)*rstd*gamma+beta，量化输出
@@ -86,11 +85,13 @@ public:
             for (uint32_t sliceIdx = 0; sliceIdx < sliceNum; sliceIdx++) {
                 uint32_t curSliceSize = (sliceIdx == sliceNum - 1) ? tailSliceSize : sliceSize;
                 uint32_t curSliceAligned = (sliceIdx == sliceNum - 1) ? tailSliceSizeAligned : sliceSizeAligned;
-                uint32_t curSliceAlignedFp32 = (sliceIdx == sliceNum - 1) ? tailSliceSizeAlignedFp32 : sliceSizeAlignedFp32;
+                uint32_t curSliceAlignedFp32 = (sliceIdx == sliceNum - 1) ? tailSliceSizeAlignedFp32 :
+                                                                            sliceSizeAlignedFp32;
                 uint32_t colOffset = rowOffset + sliceIdx * sliceSize;
                 uint32_t sliceOffset = sliceIdx * sliceSize;
 
-                ComputeLayerNormAndQuant(colOffset, sliceOffset, curSliceSize, curSliceAligned, curSliceAlignedFp32, mean, rstd);
+                ComputeLayerNormAndQuant(colOffset, sliceOffset, curSliceSize, curSliceAligned, curSliceAlignedFp32,
+                                         mean, rstd);
             }
         }
     }
@@ -109,14 +110,14 @@ public:
         sliceNum = tiling->sliceNum;
         tailSliceSize = tiling->tailSliceSize;
 
-        sliceSizeAligned = ((sliceSize * sizeof(T) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(T);
-        tailSliceSizeAligned = ((tailSliceSize * sizeof(T) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(T);
-        sliceSizeAlignedFp32 = ((sliceSize * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
-        tailSliceSizeAlignedFp32 = ((tailSliceSize * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
+        sliceSizeAligned = tiling->sliceSizeAligned;
+        tailSliceSizeAligned = tiling->tailSliceSizeAligned;
+        sliceSizeAlignedFp32 = tiling->sliceSizeAlignedFp32;
+        tailSliceSizeAlignedFp32 = tiling->tailSliceSizeAlignedFp32;
     }
 
-    __aicore__ inline void InitSplitDGlobalTensors(GM_ADDR scales1, GM_ADDR scales2,
-        GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR workspace)
+    __aicore__ inline void InitSplitDGlobalTensors(GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
+                                                   GM_ADDR zeroPoints2, GM_ADDR workspace)
     {
         if (scales1Exist) {
             scales1Gm.SetGlobalBuffer((__gm__ S*)scales1);
@@ -131,6 +132,27 @@ public:
             zeroPoints2Gm.SetGlobalBuffer((__gm__ S*)zeroPoints2);
         }
         workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + block_idx * this->gmOffset_);
+    }
+
+    __aicore__ inline void GetPerTensorScaleOffset()
+    {
+        if constexpr (is_same<S, float>::value) {
+            perTensorScale = scales1Gm.GetValue(0);
+        } else if constexpr (is_same<S, half>::value) {
+            perTensorScale = static_cast<float>(scales1Gm.GetValue(0));
+        } else {
+            perTensorScale = Cast(scales1Gm.GetValue(0));
+        }
+
+        if (isZeroPoint1Exist) {
+            if constexpr (is_same<S, float>::value) {
+                perTensorOffset = zeroPoints1Gm.GetValue(0);
+            } else if constexpr (is_same<S, half>::value) {
+                perTensorOffset = static_cast<float>(zeroPoints1Gm.GetValue(0));
+            } else {
+                perTensorOffset = Cast(zeroPoints1Gm.GetValue(0));
+            }
+        }
     }
 
     __aicore__ inline void InitUBBuffers()
@@ -148,8 +170,6 @@ public:
         Ppipe->InitBuffer(xBufFp32, ubFactor * sizeof(float));
         Ppipe->InitBuffer(yBufFp32, ubFactor * sizeof(float));
         Ppipe->InitBuffer(zBufFp32, ubFactor * sizeof(float));
-        Ppipe->InitBuffer(meanBuf, NUM_PER_BLK_FP32_SPLIT_D * sizeof(float));
-        Ppipe->InitBuffer(varBuf, NUM_PER_BLK_FP32_SPLIT_D * sizeof(float));
         Ppipe->InitBuffer(reduceBuf, ELEM_PER_REP_FP32_SPLIT_D * sizeof(float));
         Ppipe->InitBuffer(scalesBuf, ubFactor * sizeof(float));
         if (isZeroPoint1Exist || isZeroPoint2Exist) {
@@ -159,14 +179,44 @@ public:
     }
 
 private:
+    template <typename U>
+    __aicore__ inline void CopyGmToUb(LocalTensor<U> dst, GlobalTensor<U> src, uint32_t size)
+    {
+#if __NPU_ARCH__ == 2201
+        DataCopyPadExtParams<U> padParams;
+        padParams.isPad = false;
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = size * sizeof(U);
+        DataCopyPad(dst, src, copyParams, padParams);
+#else
+        LocalTensor<U> tensor_local = tensorBuf.Get<U>();
+        DataCopyExV2(dst, src, tensor_local, size);
+#endif
+    }
+
+    template <typename U>
+    __aicore__ inline void CopyUbToGm(GlobalTensor<U> dst, LocalTensor<U> src, uint32_t size)
+    {
+#if __NPU_ARCH__ == 2201
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = size * sizeof(U);
+        DataCopyPad(dst, src, copyParams);
+#else
+        LocalTensor<U> tensor_local = tensorBuf.Get<U>();
+        DataCopyExV2(dst, src, tensor_local, size);
+#endif
+    }
+
     /**
      * 搬运 x1, x2 到 UB，转换为 float，计算 x = x1 + x2
-     * 
+     *
      * 同步安全：
      * - inQueX 的完整生命周期（Alloc → EnQue → DeQue → Free）在本函数内完成
      * - 计算结果写入 TBuf xBufFp32/yBufFp32，不返回任何 LocalTensor
      * - 调用方通过 TBuf::Get 获取同一缓冲区读取结果
-     * 
+     *
      * @param colOffset: 当前 slice 在 GM 中的偏移
      * @param curSliceSize: 当前 slice 的元素个数
      * @param curSliceAligned: 对齐后的元素个数
@@ -174,20 +224,8 @@ private:
     __aicore__ inline void CopyInX1X2AndAdd(uint32_t colOffset, uint32_t curSliceSize, uint32_t curSliceAligned)
     {
         LocalTensor<T> x1x2Local = inQueX.AllocTensor<T>();
-
-#if __NPU_ARCH__ == 2201
-        DataCopyPadExtParams<T> padParams;
-        padParams.isPad = false;
-        DataCopyExtParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = curSliceSize * sizeof(T);
-        DataCopyPad(x1x2Local, this->x1Gm[colOffset], copyParams, padParams);
-        DataCopyPad(x1x2Local[curSliceAligned], this->x2Gm[colOffset], copyParams, padParams);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(x1x2Local, this->x1Gm[colOffset], tensor_local, curSliceSize);
-        DataCopyExV2(x1x2Local[curSliceAligned], this->x2Gm[colOffset], tensor_local, curSliceSize);
-#endif
+        CopyGmToUb<T>(x1x2Local, this->x1Gm[colOffset], curSliceSize);
+        CopyGmToUb<T>(x1x2Local[curSliceAligned], this->x2Gm[colOffset], curSliceSize);
         inQueX.EnQue(x1x2Local);
         LocalTensor<T> x1x2Deq = inQueX.DeQue<T>();
 
@@ -195,7 +233,6 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
         CastToFloat<T>(xFp32, x1x2Local, curSliceSize);
-        PipeBarrier<PIPE_V>();
         CastToFloat<T>(yFp32, x1x2Local[curSliceAligned], curSliceSize);
         PipeBarrier<PIPE_V>();
         Add(xFp32, xFp32, yFp32, curSliceSize);
@@ -207,7 +244,7 @@ private:
 
     /**
      * 处理 elewise bias: x = x + bias
-     * 
+     *
      * 同步安全：
      * - inQueBias 的完整生命周期在本函数内完成
      * - 从 TBuf xBufFp32 读取 x 并写回，不通过参数传递 LocalTensor
@@ -215,17 +252,7 @@ private:
     __aicore__ inline void AddElewiseBias(uint32_t colOffset, uint32_t curSliceSize)
     {
         LocalTensor<T> biasLocal = inQueBias.AllocTensor<T>();
-#if __NPU_ARCH__ == 2201
-        DataCopyPadExtParams<T> padParamsBias;
-        padParamsBias.isPad = false;
-        DataCopyExtParams copyParamsBias;
-        copyParamsBias.blockCount = 1;
-        copyParamsBias.blockLen = curSliceSize * sizeof(T);
-        DataCopyPad(biasLocal, this->biasGm[colOffset], copyParamsBias, padParamsBias);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(biasLocal, this->biasGm[colOffset], tensor_local, curSliceSize);
-#endif
+        CopyGmToUb<T>(biasLocal, this->biasGm[colOffset], curSliceSize);
         inQueBias.EnQue(biasLocal);
         LocalTensor<T> biasDeq = inQueBias.DeQue<T>();
 
@@ -241,7 +268,7 @@ private:
 
     /**
      * 处理 broadcast bias: x = x + bias
-     * 
+     *
      * 同步安全：
      * - inQueBias 的完整生命周期在本函数内完成
      * - 从 TBuf xBufFp32 读取 x 并写回，不通过参数传递 LocalTensor
@@ -249,17 +276,7 @@ private:
     __aicore__ inline void AddBroadcastBias(uint32_t sliceOffset, uint32_t curSliceSize)
     {
         LocalTensor<T> biasLocal = inQueBias.AllocTensor<T>();
-#if __NPU_ARCH__ == 2201
-        DataCopyPadExtParams<T> padParamsBias;
-        padParamsBias.isPad = false;
-        DataCopyExtParams copyParamsBias;
-        copyParamsBias.blockCount = 1;
-        copyParamsBias.blockLen = curSliceSize * sizeof(T);
-        DataCopyPad(biasLocal, this->biasGm[sliceOffset], copyParamsBias, padParamsBias);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(biasLocal, this->biasGm[sliceOffset], tensor_local, curSliceSize);
-#endif
+        CopyGmToUb<T>(biasLocal, this->biasGm[sliceOffset], curSliceSize);
         inQueBias.EnQue(biasLocal);
         LocalTensor<T> biasDeq = inQueBias.DeQue<T>();
 
@@ -275,7 +292,7 @@ private:
 
     /**
      * 输出 xOut 到 GM
-     * 
+     *
      * 同步安全：
      * - outQueRes 的完整生命周期在本函数内完成
      * - 从 TBuf xBufFp32 读取数据，不通过参数传递 LocalTensor
@@ -294,23 +311,15 @@ private:
         }
         PipeBarrier<PIPE_V>();
         outQueRes.EnQue(xOutLocal);
-        
+
         LocalTensor<T> xOutDeq = outQueRes.DeQue<T>();
-#if __NPU_ARCH__ == 2201
-        DataCopyExtParams copyParamsOut;
-        copyParamsOut.blockCount = 1;
-        copyParamsOut.blockLen = curSliceSize * sizeof(T);
-        DataCopyPad(this->xGm[colOffset], xOutDeq, copyParamsOut);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(this->xGm[colOffset], xOutDeq, tensor_local, curSliceSize);
-#endif
+        CopyUbToGm<T>(this->xGm[colOffset], xOutDeq, curSliceSize);
         outQueRes.FreeTensor(xOutDeq);
     }
 
     /**
      * Phase 1: 计算 x = x1 + x2 + bias，累加 sum，写入 workspace
-     * 
+     *
      * 遍历所有 slice，对每个 slice：
      * 1. 从 GM 搬运 x1, x2 到 UB
      * 2. 转换为 float，计算 x = x1 + x2
@@ -318,7 +327,7 @@ private:
      * 4. 如果 isXOut，输出 x 到 GM
      * 5. 累加 sum += sum(x)
      * 6. 将 x 写入 workspace
-     * 
+     *
      * @return mean = sum / numLastDim
      */
     __aicore__ inline float ComputeAddAndWriteWorkspace(uint32_t rowOffset)
@@ -345,7 +354,7 @@ private:
             if constexpr (IS_BIAS_BROADCAST) {
                 AddBroadcastBias(sliceOffset, curSliceSize);
             }
-            
+
             // 输出 xOut
             if (this->isXOut) {
                 event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -353,10 +362,6 @@ private:
                 WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
                 CopyOutX(colOffset, curSliceSize);
             }
-            
-            event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-            SetFlag<HardEvent::MTE3_V>(eventMTE3V);
-            WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
 
             AccumulateSumAndWriteWorkspace(colOffset, curSliceSize, sumTensor);
         }
@@ -364,7 +369,7 @@ private:
     }
 
     __aicore__ inline void AccumulateSumAndWriteWorkspace(uint32_t colOffset, uint32_t curSliceSize,
-        LocalTensor<float>& sumTensor)
+                                                          LocalTensor<float>& sumTensor)
     {
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
@@ -376,15 +381,7 @@ private:
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
 
-#if __NPU_ARCH__ == 2201
-        DataCopyExtParams copyParamsWs;
-        copyParamsWs.blockCount = 1;
-        copyParamsWs.blockLen = curSliceSize * sizeof(float);
-        DataCopyPad(workspaceGm[colOffset], xFp32, copyParamsWs);
-#else
-        LocalTensor<float> tensor_local_f = tensorBuf.Get<float>();
-        DataCopyExV2(workspaceGm[colOffset], xFp32, tensor_local_f, curSliceSize);
-#endif
+        CopyUbToGm<float>(workspaceGm[colOffset], xFp32, curSliceSize);
         event_t eventMTE3V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMTE3V2);
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V2);
@@ -392,13 +389,13 @@ private:
 
     /**
      * Phase 2: 从 workspace 读取 x，计算 variance = sum((x-mean)^2) / N
-     * 
+     *
      * 遍历所有 slice，对每个 slice：
      * 1. 从 workspace 读取 x 到 UB
      * 2. 计算 z = x - mean
      * 3. 计算 y = z * z
      * 4. 累加 ssd += sum(y)
-     * 
+     *
      * @return variance = ssd / numLastDim
      */
     __aicore__ inline float ComputeVarianceFromWorkspace(uint32_t rowOffset, float mean)
@@ -415,17 +412,7 @@ private:
             LocalTensor<float> yFp32 = yBufFp32.Get<float>();
             LocalTensor<float> zFp32 = zBufFp32.Get<float>();
 
-#if __NPU_ARCH__ == 2201
-            DataCopyPadExtParams<float> padParams;
-            padParams.isPad = false;
-            DataCopyExtParams copyParams;
-            copyParams.blockCount = 1;
-            copyParams.blockLen = curSliceSize * sizeof(float);
-            DataCopyPad(xFp32, workspaceGm[colOffset], copyParams, padParams);
-#else
-            LocalTensor<float> tensor_local_f = tensorBuf.Get<float>();
-            DataCopyExV2(xFp32, workspaceGm[colOffset], tensor_local_f, curSliceSize);
-#endif
+            CopyGmToUb<float>(xFp32, workspaceGm[colOffset], curSliceSize);
             event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
@@ -447,12 +434,12 @@ private:
 
     /**
      * 搬运 gamma/beta 到 UB，从 workspace 读取 x，计算 layernorm
-     * 
+     *
      * 同步安全：
      * - inQueGammaBeta 的完整生命周期在本函数内完成
      * - 计算结果写入 TBuf xBufFp32，不返回任何 LocalTensor
      * - 调用方通过 TBuf::Get 获取同一缓冲区读取结果
-     * 
+     *
      * @param colOffset: 当前 slice 在 GM 中的偏移
      * @param sliceOffset: 当前 slice 在 gamma/beta 中的偏移
      * @param size: 当前 slice 的元素个数
@@ -461,25 +448,14 @@ private:
      * @param rstd: 标准差的倒数
      */
     __aicore__ inline void CopyInGammaBetaAndComputeLN(uint32_t colOffset, uint32_t sliceOffset, uint32_t size,
-        uint32_t alignedSize, float mean, float rstd)
+                                                       uint32_t alignedSize, float mean, float rstd)
     {
         // 搬运 gamma 和 beta 到 UB
         // gamma 存储在 gammaBetaLocal[0:alignedSize]
         // beta 存储在 gammaBetaLocal[alignedSize:2*alignedSize]
         LocalTensor<T> gammaBetaLocal = inQueGammaBeta.AllocTensor<T>();
-#if __NPU_ARCH__ == 2201
-        DataCopyPadExtParams<T> padParams;
-        padParams.isPad = false;
-        DataCopyExtParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = size * sizeof(T);
-        DataCopyPad(gammaBetaLocal, this->gammaGm[sliceOffset], copyParams, padParams);
-        DataCopyPad(gammaBetaLocal[alignedSize], this->betaGm[sliceOffset], copyParams, padParams);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(gammaBetaLocal, this->gammaGm[sliceOffset], tensor_local, size);
-        DataCopyExV2(gammaBetaLocal[alignedSize], this->betaGm[sliceOffset], tensor_local, size);
-#endif
+        CopyGmToUb<T>(gammaBetaLocal, this->gammaGm[sliceOffset], size);
+        CopyGmToUb<T>(gammaBetaLocal[alignedSize], this->betaGm[sliceOffset], size);
         inQueGammaBeta.EnQue(gammaBetaLocal);
         LocalTensor<T> gammaBetaDeq = inQueGammaBeta.DeQue<T>();
 
@@ -487,24 +463,12 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
 
-        // 从 workspace 读取 x 到 UB
-#if __NPU_ARCH__ == 2201
-        DataCopyPadExtParams<float> padParamsWs;
-        padParamsWs.isPad = false;
-        DataCopyExtParams copyParamsWs;
-        copyParamsWs.blockCount = 1;
-        copyParamsWs.blockLen = size * sizeof(float);
-        DataCopyPad(xFp32, workspaceGm[colOffset], copyParamsWs, padParamsWs);
-#else
-        LocalTensor<float> tensor_local_f = tensorBuf.Get<float>();
-        DataCopyExV2(xFp32, workspaceGm[colOffset], tensor_local_f, size);
-#endif
+        CopyGmToUb<float>(xFp32, workspaceGm[colOffset], size);
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
         // 计算 x = (x - mean) * rstd
-        PipeBarrier<PIPE_V>();
         Adds(xFp32, xFp32, -mean, size);
         PipeBarrier<PIPE_V>();
         Muls(xFp32, xFp32, rstd, size);
@@ -526,7 +490,7 @@ private:
 
     /**
      * 输出 layernormRes 到 GM
-     * 
+     *
      * 同步安全：
      * - outQueRes 的完整生命周期在本函数内完成
      * - 从 TBuf xBufFp32 读取数据，不通过参数传递 LocalTensor
@@ -547,37 +511,23 @@ private:
         outQueRes.EnQue(resLocal);
         LocalTensor<T> resDeq = outQueRes.DeQue<T>();
 
-#if __NPU_ARCH__ == 2201
-        DataCopyExtParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = size * sizeof(T);
-        DataCopyPad(resGm[colOffset], resDeq, copyParams);
-#else
-        LocalTensor<T> tensor_local = tensorBuf.Get<T>();
-        DataCopyExV2(resGm[colOffset], resDeq, tensor_local, size);
-#endif
+        CopyUbToGm<T>(resGm[colOffset], resDeq, size);
         outQueRes.FreeTensor(resDeq);
     }
 
     __aicore__ inline void CopyInScalesAndZeroPoints(uint32_t sliceOffset, uint32_t size)
     {
         if (scales1Exist) {
+            if (this->isPerTensor) {
+                return;
+            }
             LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
             LocalTensor<S> scalesTmp = inQueX.AllocTensor<S>();
-#if __NPU_ARCH__ == 2201
-            DataCopyPadExtParams<S> padParams;
-            padParams.isPad = false;
-            DataCopyExtParams copyParams;
-            copyParams.blockCount = 1;
-            copyParams.blockLen = size * sizeof(S);
-            DataCopyPad(scalesTmp, scales1Gm[sliceOffset], copyParams, padParams);
-#else
-            LocalTensor<S> tensor_local = tensorBuf.Get<S>();
-            DataCopyExV2(scalesTmp, scales1Gm[sliceOffset], tensor_local, size);
-#endif
+            CopyGmToUb<S>(scalesTmp, scales1Gm[sliceOffset], size);
             event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
+
             CastToFloat<S>(scalesLocal, scalesTmp, size);
             PipeBarrier<PIPE_V>();
             inQueX.FreeTensor(scalesTmp);
@@ -585,11 +535,7 @@ private:
             if (isZeroPoint1Exist) {
                 LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
                 LocalTensor<S> offsetTmp = inQueX.AllocTensor<S>();
-#if __NPU_ARCH__ == 2201
-                DataCopyPad(offsetTmp, zeroPoints1Gm[sliceOffset], copyParams, padParams);
-#else
-                DataCopyExV2(offsetTmp, zeroPoints1Gm[sliceOffset], tensor_local, size);
-#endif
+                CopyGmToUb<S>(offsetTmp, zeroPoints1Gm[sliceOffset], size);
                 event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
                 WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
@@ -605,15 +551,22 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
         LocalTensor<int8_t> yLocal = outQueY.AllocTensor<int8_t>();
-        PipeBarrier<PIPE_V>();
 
         if (scales1Exist) {
-            LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
-            Mul(xFp32, xFp32, scalesLocal, size);
+            if (this->isPerTensor) {
+                Muls(xFp32, xFp32, perTensorScale, size);
+            } else {
+                LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
+                Mul(xFp32, xFp32, scalesLocal, size);
+            }
             PipeBarrier<PIPE_V>();
             if (isZeroPoint1Exist) {
-                LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
-                Add(xFp32, xFp32, offsetLocal, size);
+                if (this->isPerTensor) {
+                    Adds(xFp32, xFp32, perTensorOffset, size);
+                } else {
+                    LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
+                    Add(xFp32, xFp32, offsetLocal, size);
+                }
                 PipeBarrier<PIPE_V>();
             }
         }
@@ -634,30 +587,23 @@ private:
 
         outQueY.EnQue(yLocal);
         LocalTensor<int8_t> yDeq = outQueY.DeQue<int8_t>();
-#if __NPU_ARCH__ == 2201
-        DataCopyExtParams copyParamsY;
-        copyParamsY.blockCount = 1;
-        copyParamsY.blockLen = size;
-        DataCopyPad(this->y1Gm[colOffset], yDeq, copyParamsY);
-#else
-        LocalTensor<int8_t> tensor_local_y = tensorBuf.Get<int8_t>();
-        DataCopyExV2(this->y1Gm[colOffset], yDeq, tensor_local_y, size);
-#endif
+        CopyUbToGm<int8_t>(this->y1Gm[colOffset], yDeq, size);
         PipeBarrier<PIPE_MTE3>();
         outQueY.FreeTensor(yDeq);
     }
 
     /**
      * Phase 3: 计算 layernorm 和量化（每个 slice）
-     * 
+     *
      * 1. 搬运 gamma/beta，从 workspace 读取 x，计算 layernorm
      * 2. 输出 layernormRes
      * 3. 搬运 scales/zeroPoints，量化，输出量化结果
-     * 
+     *
      * 各子函数均自包含队列生命周期，通过 TBuf 隐式传递中间结果
      */
-    __aicore__ inline void ComputeLayerNormAndQuant(uint32_t colOffset, uint32_t sliceOffset, uint32_t size, uint32_t alignedSize,
-        uint32_t alignedSizeFp32, float mean, float rstd)
+    __aicore__ inline void ComputeLayerNormAndQuant(uint32_t colOffset, uint32_t sliceOffset, uint32_t size,
+                                                    uint32_t alignedSize, uint32_t alignedSizeFp32, float mean,
+                                                    float rstd)
     {
         // 搬运 gamma/beta 并计算 layernorm，结果写入 TBuf xBufFp32
         CopyInGammaBetaAndComputeLN(colOffset, sliceOffset, size, alignedSize, mean, rstd);
@@ -684,8 +630,6 @@ private:
     TBuf<TPosition::VECCALC> xBufFp32;
     TBuf<TPosition::VECCALC> yBufFp32;
     TBuf<TPosition::VECCALC> zBufFp32;
-    TBuf<TPosition::VECCALC> meanBuf;
-    TBuf<TPosition::VECCALC> varBuf;
     TBuf<TPosition::VECCALC> reduceBuf;
     TBuf<TPosition::VECCALC> scalesBuf;
     TBuf<TPosition::VECCALC> offsetBuf;
@@ -707,6 +651,9 @@ private:
     bool scales2Exist = false;
     bool isZeroPoint1Exist = false;
     bool isZeroPoint2Exist = false;
+
+    float perTensorScale = 1.0f;
+    float perTensorOffset = 0.0f;
 };
 
 #endif // ADD_LAYER_NORM_QUANT_SPLIT_D_H_

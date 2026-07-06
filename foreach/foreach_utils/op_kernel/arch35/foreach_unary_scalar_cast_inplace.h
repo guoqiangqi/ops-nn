@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,14 +24,13 @@ using namespace AscendC;
 // CRTP intermediate: Derived supplies ApplyScalarOp(dst, src, scalar, dataCount).
 // float/int compute directly; half/bfloat16 cast to float, apply, then cast back.
 template <typename T, typename ScalarT, typename Tiling, typename Derived>
-class ForeachUnaryScalarCastInplaceRegbase : public ForeachRegbaseUnary<T, Tiling, Derived>
-{
+class ForeachUnaryScalarCastInplaceRegbase : public ForeachRegbaseUnary<T, Tiling, Derived> {
 public:
     using Base = ForeachRegbaseUnary<T, Tiling, Derived>;
     using Base::Process;
     __aicore__ inline ForeachUnaryScalarCastInplaceRegbase() : Base(static_cast<Derived&>(*this)){};
-    __aicore__ inline void Init(
-        GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, const Tiling* tilingData, TPipe* tPipe)
+    __aicore__ inline void Init(GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
+                                const Tiling* tilingData, TPipe* tPipe)
     {
         Base::Init(inputs, outputs, workspace, tilingData, tPipe);
         inScalarGM_.SetGlobalBuffer((__gm__ ScalarT*)scalar, 1);

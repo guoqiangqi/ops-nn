@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,9 +20,9 @@ class LambNextMV : public OpDef {
 public:
     explicit LambNextMV(const char* name) : OpDef(name)
     {
-        static const char* kIn[] = {"input_mul3", "input_mul2", "input_realdiv1", "input_mul1", "input_mul0",
-                                    "input_realdiv0", "input_mul4", "mul0_x", "mul1_sub", "mul2_x", "mul3_sub1",
-                                    "mul4_x", "add2_y"};
+        static const char* kIn[] = {"input_mul3",     "input_mul2", "input_realdiv1", "input_mul1", "input_mul0",
+                                    "input_realdiv0", "input_mul4", "mul0_x",         "mul1_sub",   "mul2_x",
+                                    "mul3_sub1",      "mul4_x",     "add2_y"};
         for (auto n : kIn) {
             this->Input(n)
                 .ParamType(REQUIRED)

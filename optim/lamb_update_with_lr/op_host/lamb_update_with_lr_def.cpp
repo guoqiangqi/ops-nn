@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,8 +20,11 @@ class LambUpdateWithLr : public OpDef {
 public:
     explicit LambUpdateWithLr(const char* name) : OpDef(name)
     {
-        static const char* kIn[] = {"input_greater1", "input_greater_realdiv", "input_realdiv", "input_mul0",
-                                    "input_mul1", "input_sub", "greater_y", "select_e", "minimum_y"};
+        static const char* kIn[] = {"input_greater1", "input_greater_realdiv",
+                                    "input_realdiv",  "input_mul0",
+                                    "input_mul1",     "input_sub",
+                                    "greater_y",      "select_e",
+                                    "minimum_y"};
         for (auto n : kIn) {
             this->Input(n)
                 .ParamType(REQUIRED)

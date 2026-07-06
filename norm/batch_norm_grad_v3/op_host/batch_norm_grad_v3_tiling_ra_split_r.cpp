@@ -50,8 +50,8 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
         return false;
     }
     // 对手模板(RA_RECOMPUTE/RA_ALL_LOAD)只切A轴，按其相同公式估可用核数
-    int64_t dtypeSize = (dyDtype == ge::DataType::DT_FLOAT) ? static_cast<int64_t>(FLOAT_BYTE_SIZE)
-                                                            : static_cast<int64_t>(sizeof(uint16_t));
+    int64_t dtypeSize = (dyDtype == ge::DataType::DT_FLOAT) ? static_cast<int64_t>(FLOAT_BYTE_SIZE) :
+                                                              static_cast<int64_t>(sizeof(uint16_t));
     // aFactor恒>=blockSize/dtypeSize>=1，无需再判零
     int64_t aFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
                                static_cast<int64_t>(blockSize) / dtypeSize);
@@ -75,13 +75,12 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     aLoopTimes_ = Ops::Base::CeilDiv(aDim, aFactorAlign_);
     aFactorTail_ = (aDim % aFactorAlign_ == 0) ? aFactorAlign_ : aDim % aFactorAlign_;
 
-    OP_TILING_CHECK(
-        ge::GRAPH_SUCCESS != Stage0Stage1UbTiling(),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage0Stage1UbTiling."),
-        return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
-        ge::GRAPH_SUCCESS != Stage2UbTiling(),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage2UbTiling."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ge::GRAPH_SUCCESS != Stage0Stage1UbTiling(),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage0Stage1UbTiling."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ge::GRAPH_SUCCESS != Stage2UbTiling(),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage2UbTiling."),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -94,45 +93,43 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
     cacheBuffCnt_ = ULONG_BIT_LEN - __builtin_clzl(binaryBlockCnt_);
     binaryBlockTail_ = (blockFactor_ % rLoopFactor_) == 0 ? rLoopFactor_ : blockFactor_ % rLoopFactor_;
     lastCoreBlockCnt_ = Ops::Base::CeilDiv(tailBlockFactor_, rLoopFactor_);
-    lastCoreFoldPoint_ =
-        (lastCoreBlockCnt_ <= 1) ? 1 : 1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(lastCoreBlockCnt_ - 1));
+    lastCoreFoldPoint_ = (lastCoreBlockCnt_ <= 1) ? 1 :
+                                                    1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(lastCoreBlockCnt_ - 1));
     lastCoreLoopTail_ = (tailBlockFactor_ % rLoopFactor_) == 0 ? rLoopFactor_ : tailBlockFactor_ % rLoopFactor_;
 
     // 校验UB是否越界
     uint64_t rElemUbSize = Ops::Base::CeilAlign(
         aFactorAlign_ * rLoopFactor_ * STAGE0_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF, blockSize / dyTypeSize_);
-    uint64_t cacheBuffSize =
-        Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE, blockSize / FLOAT_BYTE_SIZE);
-    uint64_t aElemUbSize = Ops::Base::CeilAlign(
-        aFactorAlign_ * STAGE0_A_ELEM_NUM * DOUBLE_BUFF * FLOAT_BYTE_SIZE, blockSize / FLOAT_BYTE_SIZE);
+    uint64_t cacheBuffSize = Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
+                                                  blockSize / FLOAT_BYTE_SIZE);
+    uint64_t aElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE0_A_ELEM_NUM * DOUBLE_BUFF * FLOAT_BYTE_SIZE,
+                                                blockSize / FLOAT_BYTE_SIZE);
     uint64_t oneStepUbSize = rElemUbSize + cacheBuffSize + aElemUbSize;
-    OP_TILING_CHECK(
-        ubSize < oneStepUbSize,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "ubSize %ld less than oneStepUbSize: %ld.", ubSize, oneStepUbSize),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ubSize < oneStepUbSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "ubSize %ld less than oneStepUbSize: %ld.",
+                                                    ubSize, oneStepUbSize),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 {
-    uint64_t aElemUbSize = Ops::Base::CeilAlign(
-        aFactorAlign_ * STAGE2_A_ELEM_NUM * FLOAT_BYTE_SIZE * DOUBLE_BUFF, blockSize / FLOAT_BYTE_SIZE);
-    uint64_t rElemUbSize =
-        Ops::Base::CeilAlign(aFactorAlign_ * STAGE2_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF, blockSize / dyTypeSize_);
-    OP_TILING_CHECK(
-        ubSize < aElemUbSize + rElemUbSize,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "ubSize %ld less than oneTileUbSize: %ld.", ubSize, aElemUbSize + rElemUbSize),
-        return ge::GRAPH_FAILED);
+    uint64_t aElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE2_A_ELEM_NUM * FLOAT_BYTE_SIZE * DOUBLE_BUFF,
+                                                blockSize / FLOAT_BYTE_SIZE);
+    uint64_t rElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE2_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF,
+                                                blockSize / dyTypeSize_);
+    OP_TILING_CHECK(ubSize < aElemUbSize + rElemUbSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "ubSize %ld less than oneTileUbSize: %ld.",
+                                                    ubSize, aElemUbSize + rElemUbSize),
+                    return ge::GRAPH_FAILED);
     int64_t dxLoopFactor = Ops::Base::FloorDiv(ubSize - aElemUbSize, rElemUbSize);
     dxLoopFactor_ = std::min(blockFactor_, dxLoopFactor);
     dxLoopTimes_ = Ops::Base::CeilDiv(blockFactor_, dxLoopFactor_),
     dxLoopTail_ = (blockFactor_ % dxLoopFactor_ == 0) ? dxLoopFactor_ : blockFactor_ % dxLoopFactor_;
     dxLastCoreFactor_ = std::min(tailBlockFactor_, dxLoopFactor);
     dxLastCoreTimes_ = Ops::Base::CeilDiv(tailBlockFactor_, dxLastCoreFactor_),
-    dxLastCoreTail_ =
-        (tailBlockFactor_ % dxLastCoreFactor_ == 0) ? dxLastCoreFactor_ : tailBlockFactor_ % dxLastCoreFactor_;
+    dxLastCoreTail_ = (tailBlockFactor_ % dxLastCoreFactor_ == 0) ? dxLastCoreFactor_ :
+                                                                    tailBlockFactor_ % dxLastCoreFactor_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -157,14 +154,15 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
     uint64_t coreReduceSize = static_cast<uint64_t>(usedCoreNum_) * aFactorAlign_ * FLOAT_BYTE_SIZE;
     uint64_t inBuf = alignBlk(rDimSize * dyTypeSize_);
     // 合并队列按 2×aDimSize 计:meanInQue_(mean+rstd)、dbetaWsOutQue_(dbeta+dgamma) 各占 2×;gamma 占 1×
-    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) +  // dyTmpQue_ + xTmpQue_ (float)
-                             5 * alignBlk(aDimSize) +                    // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
-                             2 * alignBlk(aDimSize * cacheBuffCnt_) +    // dbetaCacheBuffer_ + dgammaCacheBuffer_
-                             2 * alignBlk(coreReduceSize) +              // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
-                             2 * alignBlk(aDimSize) +                    // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
-                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_);  // dxOutQue_
-    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf;  // dyInQue_+xInQue_ 各 BUFFER_NUM 个
-    uint64_t fusedPairUb = fusedCommonUb + 2 * FUSED_PAIR_INBUF_NUM * inBuf;      // dyInQue_+xInQue_ 各 C128_FUSED_INPUT_BUFFER 个
+    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) + // dyTmpQue_ + xTmpQue_ (float)
+                             5 * alignBlk(aDimSize) + // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
+                             2 * alignBlk(aDimSize * cacheBuffCnt_) + // dbetaCacheBuffer_ + dgammaCacheBuffer_
+                             2 * alignBlk(coreReduceSize) +           // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
+                             2 * alignBlk(aDimSize) +                 // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
+                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_); // dxOutQue_
+    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf; // dyInQue_+xInQue_ 各 BUFFER_NUM 个
+    uint64_t fusedPairUb = fusedCommonUb +
+                           2 * FUSED_PAIR_INBUF_NUM * inBuf; // dyInQue_+xInQue_ 各 C128_FUSED_INPUT_BUFFER 个
     if (uniformFold) {
         if (aLoopTimes_ == 1 && fusedSingleUb <= ubSize) {
             return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
@@ -188,22 +186,21 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
 
 void BatchNormGradV3TilingRASplitR::PrintTilingData()
 {
-    OP_LOGI(
-        context_->GetNodeName(),
-        "BatchNormGradV3TilingRASplitR tilingData: useCoreNum is %ld, rDim is %ld, aDim is %ld, "
-        "blockFactor is %ld, tailBlockFactor %ld, rLoopFactor is %ld, binaryBlockCnt is %ld, "
-        "binaryFoldPoint is %ld, binaryBlockTail is %ld, lastCoreBlockCnt is %ld, lastCoreFoldPoint is %ld, "
-        "lastCoreLoopTail is %ld, aFactor %ld, aFactorAlign is %ld, aFactorTail is %ld, aLoopTimes is %ld, "
-        "dxLoopFactor %ld, dxLoopTail is %ld, dxLoopTimes %ld, dxLastCoreFactor %ld, dxLastCoreTail is %ld, "
-        "dxLastCoreTimes %ld, cacheBuffCnt is %ld, tilingKey is %ld",
-        usedCoreNum_, tilingData_.get_rDim(), tilingData_.get_aDim(), tilingData_.get_blockFactor(),
-        tilingData_.get_tailBlockFactor(), tilingData_.get_rLoopFactor(), tilingData_.get_binaryBlockCnt(),
-        tilingData_.get_binaryFoldPoint(), tilingData_.get_binaryBlockTail(), tilingData_.get_lastCoreBlockCnt(),
-        tilingData_.get_lastCoreFoldPoint(), tilingData_.get_lastCoreLoopTail(), tilingData_.get_aFactor(),
-        tilingData_.get_aFactorAlign(), tilingData_.get_aFactorTail(), tilingData_.get_aLoopTimes(),
-        tilingData_.get_dxLoopFactor(), tilingData_.get_dxLoopTail(), tilingData_.get_dxLoopTimes(),
-        tilingData_.get_dxLastCoreFactor(), tilingData_.get_dxLastCoreTail(), tilingData_.get_dxLastCoreTimes(),
-        tilingData_.get_cacheBuffCnt(), GetTilingKey());
+    OP_LOGI(context_->GetNodeName(),
+            "BatchNormGradV3TilingRASplitR tilingData: useCoreNum is %ld, rDim is %ld, aDim is %ld, "
+            "blockFactor is %ld, tailBlockFactor %ld, rLoopFactor is %ld, binaryBlockCnt is %ld, "
+            "binaryFoldPoint is %ld, binaryBlockTail is %ld, lastCoreBlockCnt is %ld, lastCoreFoldPoint is %ld, "
+            "lastCoreLoopTail is %ld, aFactor %ld, aFactorAlign is %ld, aFactorTail is %ld, aLoopTimes is %ld, "
+            "dxLoopFactor %ld, dxLoopTail is %ld, dxLoopTimes %ld, dxLastCoreFactor %ld, dxLastCoreTail is %ld, "
+            "dxLastCoreTimes %ld, cacheBuffCnt is %ld, tilingKey is %ld",
+            usedCoreNum_, tilingData_.get_rDim(), tilingData_.get_aDim(), tilingData_.get_blockFactor(),
+            tilingData_.get_tailBlockFactor(), tilingData_.get_rLoopFactor(), tilingData_.get_binaryBlockCnt(),
+            tilingData_.get_binaryFoldPoint(), tilingData_.get_binaryBlockTail(), tilingData_.get_lastCoreBlockCnt(),
+            tilingData_.get_lastCoreFoldPoint(), tilingData_.get_lastCoreLoopTail(), tilingData_.get_aFactor(),
+            tilingData_.get_aFactorAlign(), tilingData_.get_aFactorTail(), tilingData_.get_aLoopTimes(),
+            tilingData_.get_dxLoopFactor(), tilingData_.get_dxLoopTail(), tilingData_.get_dxLoopTimes(),
+            tilingData_.get_dxLastCoreFactor(), tilingData_.get_dxLastCoreTail(), tilingData_.get_dxLastCoreTimes(),
+            tilingData_.get_cacheBuffCnt(), GetTilingKey());
     return;
 }
 

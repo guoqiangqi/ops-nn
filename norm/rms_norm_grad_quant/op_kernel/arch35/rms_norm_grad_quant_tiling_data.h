@@ -20,7 +20,6 @@ struct RmsNormGradQuantRegbaseDxTilingData {
     uint64_t rows;
     uint64_t cols;
     uint64_t blockFactorDx;
-    uint64_t ubFactor;
     uint64_t bodyPart;
     uint64_t usedCoreNumDx;
 };
@@ -48,7 +47,7 @@ struct RmsNormGradQuantRegbaseTilingData {
     RmsNormGradQuantRegbaseDxTilingData dxTilingData;
 };
 
-struct RmsNormGradQuantRegbaseBigMTilingData{
+struct RmsNormGradQuantRegbaseBigMTilingData {
     uint64_t dgammaUsedCoreNum;
     uint64_t dgammaMPerBlock;
     uint64_t dgammaMReminder;
