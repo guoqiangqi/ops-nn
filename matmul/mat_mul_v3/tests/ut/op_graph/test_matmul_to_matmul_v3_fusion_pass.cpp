@@ -28,15 +28,20 @@ using namespace ge::fusion;
 using namespace fe;
 using namespace ops;
 
+const char* g_stubNpuArch = "3510";
+
+void SetStubNpuArch(const char* arch)
+{ g_stubNpuArch = arch; }
+
 extern "C" {
 
-int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
+__attribute__((weak)) int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
 {
     if (label == nullptr || key == nullptr || val == nullptr) {
         return 1;
     }
     if (strcmp(label, "version") == 0 && strcmp(key, "NpuArch") == 0) {
-        const char* arch = "3510";
+        const char* arch = g_stubNpuArch;
         if (strlen(arch) >= maxLen) {
             return 1;
         }
