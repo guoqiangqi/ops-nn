@@ -248,16 +248,17 @@ ge::graphStatus InferShapeForMaxPool3DGradWithArgmax(gert::InferShapeContext* co
         input_w_dim = input_w_dim - 1;
     }
 
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*gradShape) ||
+        Ops::Base::IsUnknownRank(*argmaxShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGradWithArgmax infershape handle unknown rank.");
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) ||
         Ops::Base::IsUnknownShape(*argmaxShape)) {
         SetAllUnknownDim(xDimNum, yShape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGradWithArgmax infershape handle unknown shape.");
-        return ge::GRAPH_SUCCESS;
-    }
-
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        Ops::Base::SetUnknownRank(*yShape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGradWithArgmax infershape handle unknown rank.");
         return ge::GRAPH_SUCCESS;
     }
     yShape->SetDimNum(xDimNum);

@@ -521,6 +521,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     SetTilingData();
     PrintBaseData();
     PrintSplitData();
