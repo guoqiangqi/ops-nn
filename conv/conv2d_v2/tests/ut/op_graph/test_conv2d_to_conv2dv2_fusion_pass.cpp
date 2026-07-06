@@ -416,4 +416,118 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
     }
 }
 
+// ==========================================================================================
+// AdjustLayout: transpose removal around Conv2DV2 (DAV_5102 only)
+// ==========================================================================================
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_post_transpose)
+{
+    auto graph = TestGraph("g")
+                     .SetSocDAV5102()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3},
+                                                    {3, 3, 3, 3}, {1, 244, 244, 3}))
+                     .AddTranspose(TransposeConfig::Basic("PostTranspose", DT_FLOAT16, FORMAT_NHWC, FORMAT_NCHW,
+                                                          {1, 244, 244, 3}))
+                     .Connect("Conv2D", 0, "PostTranspose", 0)
+                     .SetOutput("PostTranspose")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_post_transpose", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
+}
+
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_no_transpose)
+{
+    auto graph = TestGraph("g")
+                     .SetSocDAV5102()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3},
+                                                    {3, 3, 3, 3}, {1, 244, 244, 3}))
+                     .SetOutput("Conv2D")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_no_transpose", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
+}
+
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_dav3510_skip)
+{
+    auto graph = TestGraph("g")
+                     .SetSocAscend950()
+                     .AddTranspose(TransposeConfig::Basic("PreTranspose", DT_FLOAT16, FORMAT_NCHW, FORMAT_NHWC,
+                                                          {1, 3, 244, 244}),
+                                   true)
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3},
+                                                    {3, 3, 3, 3}, {1, 244, 244, 3}))
+                     .Connect("PreTranspose", 0, "Conv2D", 0)
+                     .SetOutput("Conv2D")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_dav3510_skip", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 1);
+}
+
+// DAV_5102 + pre transpose (NCHW->NHWC): removes pre transpose, reorders strides/dilations via ReorderNhwcToNchw
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_pre_transpose_nchw_to_nhwc)
+{
+    auto graph = TestGraph("g")
+                     .SetSocDAV5102()
+                     .AddTranspose(TransposeConfig::Basic("PreTranspose", DT_FLOAT16, FORMAT_NCHW, FORMAT_NHWC,
+                                                          {1, 3, 244, 244}),
+                                   true)
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3},
+                                                    {3, 3, 3, 3}, {1, 244, 244, 3}),
+                                false)
+                     .Connect("PreTranspose", 0, "Conv2D", 0)
+                     .SetOutput("Conv2D")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_pre_transpose_nchw_to_nhwc", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
+}
+
+// DAV_5102 + pre transpose (NHWC->NCHW): removes pre transpose, reorders strides/dilations via ReorderNchwToNhwc
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_pre_transpose_nhwc_to_nchw)
+{
+    auto graph = TestGraph("g")
+                     .SetSocDAV5102()
+                     .AddTranspose(TransposeConfig::Basic("PreTranspose", DT_FLOAT16, FORMAT_NHWC, FORMAT_NCHW,
+                                                          {1, 244, 244, 3}),
+                                   true)
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW, {1, 3, 244, 244},
+                                                    {3, 3, 3, 3}, {1, 3, 244, 244}),
+                                false)
+                     .Connect("PreTranspose", 0, "Conv2D", 0)
+                     .SetOutput("Conv2D")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_pre_transpose_nhwc_to_nchw", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
+}
+
+// DAV_5102 + both pre and post transpose: removes both
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_both_transpose)
+{
+    auto graph = TestGraph("g")
+                     .SetSocDAV5102()
+                     .AddTranspose(TransposeConfig::Basic("PreTranspose", DT_FLOAT16, FORMAT_NCHW, FORMAT_NHWC,
+                                                          {1, 3, 244, 244}),
+                                   true)
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3},
+                                                    {3, 3, 3, 3}, {1, 244, 244, 3}),
+                                false)
+                     .AddTranspose(TransposeConfig::Basic("PostTranspose", DT_FLOAT16, FORMAT_NHWC, FORMAT_NCHW,
+                                                          {1, 244, 244, 3}))
+                     .Connect("PreTranspose", 0, "Conv2D", 0)
+                     .Connect("Conv2D", 0, "PostTranspose", 0)
+                     .SetOutput("PostTranspose")
+                     .Build();
+
+    TestTotalPass("conv2d_to_conv2dv2_adjust_layout_both_transpose", graph, SUCCESS);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Transpose"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
+}
+
 #endif
