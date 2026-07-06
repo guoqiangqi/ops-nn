@@ -60,7 +60,7 @@ def gen_data_and_golden(shape_str, roundMode=3, d_type="float32"):
             else:
                 tmp_golden = np.rint(tmp_input.astype(np_type))
         elif roundMode in round_funcs:
-            tmp_golden = round_funcs[roundMode](tmp_input.astype(np_type)).astype(np_type)
+            tmp_golden = round_funcs[roundMode](tmp_input.astype(np_type))
         else:
             tmp_golden = np.round(tmp_input).astype(np_type)
         tmp_input.astype(np_type).tofile(
