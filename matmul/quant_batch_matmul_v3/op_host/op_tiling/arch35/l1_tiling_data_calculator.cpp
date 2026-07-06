@@ -39,7 +39,7 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
     // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
     bool is4BitInput = (dtype == ge::DT_INT2 || dtype == ge::DT_UINT1);
     bool is8BitInput = dtype == ge::DT_INT4;
-    
+
     if (is4BitInput) {
         return (shape + 1) >> 1;
     } else if (is8BitInput) {
@@ -48,18 +48,41 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
         return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
     }
 }
+
+bool IsKAxisTailMte2Aligned(uint64_t kL1, ge::DataType dtype)
+{
+    uint64_t copySize = GetSizeWithDataType(kL1, dtype);
+    return copySize != 0UL && copySize % optiling::qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+}
+
+bool HasKAxisTailMte2AlignRequirement(const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    return !inputParams.transA || inputParams.transB;
+}
+
+bool IsKAxisTailMte2Aligned(uint64_t kL1, const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    if (!inputParams.transA && !IsKAxisTailMte2Aligned(kL1, inputParams.aDtype)) {
+        return false;
+    }
+    if (inputParams.transB && !IsKAxisTailMte2Aligned(kL1, inputParams.bDtype)) {
+        return false;
+    }
+    return true;
+}
 } // namespace
 
 namespace optiling {
 
 L1TilingDataCalculator::L1TilingDataCalculator(
     const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-    uint64_t baseN, uint64_t baseK)
+    uint64_t baseN, uint64_t baseK, uint64_t singleCoreK)
     : inputParams_(inputParams),
       compileInfo_(compileInfo),
       baseM_(baseM),
       baseN_(baseN),
-      baseK_(baseK)
+      baseK_(baseK),
+      singleCoreK_(singleCoreK)
 {}
 
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
@@ -93,6 +116,8 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
         case L1TilingMode::DEPTH_MAXIMIZED_A_FULL_LOAD:
             isAFullLoad_ = true;
             return ComputeL1TilingMmadS8S4LUT();
+        case L1TilingMode::STREAMK:
+            return ComputeL1TilingStreamK();
         case L1TilingMode::DEFAULT:
         default:
             return ComputeL1TilingDefault();
@@ -246,8 +271,64 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     uint64_t leftL1SizeAfterFullB = leftL1Size_ - alignedSingleCoreBSize;
     l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
     l1TilingData_.stepKa_ =
-            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     return true;
+}
+
+bool L1TilingDataCalculator::ComputeL1TilingStreamK()
+{
+    uint64_t targetK = singleCoreK_ == 0UL ? inputParams_.kSize : singleCoreK_;
+    uint64_t stepKMax = std::max(ops::CeilDiv(targetK, baseK_), 1UL);
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+    bool needKAxisTailMte2Align = HasKAxisTailMte2AlignRequirement(inputParams_);
+    for (uint32_t alignPass = 0U; alignPass < qmmv3_tiling_const::DOUBLE_BUFFER_NUM; ++alignPass) {
+        bool requireKAxisTailMte2Align = needKAxisTailMte2Align && alignPass == 0U;
+        for (uint64_t stepK = stepKMax; stepK > 0UL; --stepK) {
+            uint64_t kL1 = std::min(stepK * baseK_, targetK);
+            if (requireKAxisTailMte2Align && !IsKAxisTailMte2Aligned(kL1, inputParams_)) {
+                continue;
+            }
+            l1TilingData_.stepKa_ = stepK;
+            l1TilingData_.stepKb_ = stepK;
+            l1TilingData_.depthKa_ = stepK * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+            l1TilingData_.depthKb_ = stepK * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+            l1TilingData_.scaleFactorA_ = qmmv3_tiling_const::SCALER_FACTOR_MIN;
+            l1TilingData_.scaleFactorB_ = qmmv3_tiling_const::SCALER_FACTOR_MIN;
+
+            uint64_t usedL1Size = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
+            if (usedL1Size > leftL1Size_) {
+                continue;
+            }
+            if (inputParams_.isMxPerGroup) {
+                if (!CalScaleFactors(baseASize, baseBSize, targetK)) {
+                    continue;
+                }
+                if (l1TilingData_.scaleFactorA_ < qmmv3_tiling_const::SCALER_FACTOR_MIN ||
+                    l1TilingData_.scaleFactorB_ < qmmv3_tiling_const::SCALER_FACTOR_MIN) {
+                    continue;
+                }
+            }
+            uint64_t scaleKL1 = std::min(l1TilingData_.scaleFactorA_ * l1TilingData_.stepKa_ * baseK_,
+                                         l1TilingData_.scaleFactorB_ * l1TilingData_.stepKb_ * baseK_);
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK L1 result: stepK=%lu depthA1=%lu depthB1=%lu kL1=%lu scaleKL1=%lu "
+                    "scaleFactorA=%lu scaleFactorB=%lu usedL1Size=%lu leftL1Size=%lu targetK=%lu "
+                    "requireKAxisTailMte2Align=%d kAxisTailMte2Aligned=%d transA=%d transB=%d.",
+                    stepK, l1TilingData_.depthKa_, l1TilingData_.depthKb_, kL1, scaleKL1,
+                    l1TilingData_.scaleFactorA_, l1TilingData_.scaleFactorB_, usedL1Size, leftL1Size_, targetK,
+                    requireKAxisTailMte2Align, IsKAxisTailMte2Aligned(kL1, inputParams_),
+                    static_cast<int32_t>(inputParams_.transA), static_cast<int32_t>(inputParams_.transB));
+            return true;
+        }
+        if (!needKAxisTailMte2Align) {
+            break;
+        }
+        OP_LOGI(inputParams_.opName,
+                "QBMM StreamK L1 did not find 256B-aligned k-tail MTE2 candidate, fallback to max valid kL1.");
+    }
+    OP_LOGE(inputParams_.opName, "Failed to find valid QBMM StreamK L1 tiling.");
+    return false;
 }
 
 bool L1TilingDataCalculator::CalStepKs()
@@ -289,7 +370,7 @@ bool L1TilingDataCalculator::CalStepKs()
     return true;
 }
 
-bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize)
+bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t targetK)
 {
     uint64_t usedABSize = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
     OP_TILING_CHECK(
@@ -310,7 +391,8 @@ bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBS
             GetSizeWithDataType(baseN_, inputParams_.scaleDtype)) *
         qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     uint64_t maxScaleKL1ByL1 = leftL1Size / scaleGroupL1Size * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
-    uint64_t maxScaleKL1 = ops::CeilAlign(inputParams_.kSize, kL1);
+    uint64_t scaleKLimit = targetK == 0UL ? inputParams_.kSize : targetK;
+    uint64_t maxScaleKL1 = ops::CeilAlign(scaleKLimit, kL1);
     uint64_t scaleKL1 = std::min(maxScaleKL1ByL1, maxScaleKL1);
     // Libapi scaleFactor is scaleKL1 / kL1, so scaleKL1 must be rounded down to a kL1 multiple.
     scaleKL1 = scaleKL1 / kL1 * kL1;
