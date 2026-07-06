@@ -324,6 +324,7 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckFp32SplitK();
+        CheckApiLevelAndModel();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
