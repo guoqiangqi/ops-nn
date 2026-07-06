@@ -166,8 +166,6 @@ public:
     {}
 
     ~MaxPool3DGradWithArgmaxNCDHWTiling() override {}
-    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData*
-        tilingData = context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
 
 private:
     void DoUBTiling();
@@ -182,7 +180,7 @@ private:
     bool IsMeetUBSizeNC();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
-    void SetTilingData();
+    ge::graphStatus SetTilingData();
     uint64_t GetTilingKey() const override;
     void PrintBaseData() const;
     void PrintSplitData() const;
