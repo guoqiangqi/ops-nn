@@ -13,8 +13,13 @@
  * \brief
  */
 
+#if __CCE_AICORE__ == 200
+#include "arch20/apply_top_k_top_p_with_sorted.h"
+#include "arch20/apply_top_p_with_sorted.h"
+#else
 #include "apply_top_k_top_p_with_sorted.h"
 #include "apply_top_p_with_sorted.h"
+#endif
 using namespace AscendC;
 using namespace ApplyTopKTopPWithSortedOp;
 using namespace ApplyTopPWithSortedOp;
