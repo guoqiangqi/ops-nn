@@ -170,3 +170,55 @@ TEST_F(RmsNormDynamicQuantTilingTest, opt_has_smooth_no_beta)
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 1u);
 }
+
+// ========================================================================
+// {1,1,1,1}: BF16 dtype coverage
+// ========================================================================
+TEST_F(RmsNormDynamicQuantTilingTest, normal_bf16_all_exist)
+{
+    gert::StorageShape x = {{1, 1, 16}, {1, 1, 16}};
+    gert::StorageShape gamma = {{16}, {16}};
+    gert::StorageShape smooth = {{16}, {16}};
+    gert::StorageShape beta = {{16}, {16}};
+    gert::StorageShape y = {{1, 1, 16}, {1, 1, 16}};
+    gert::StorageShape scale = {{1, 1}, {1, 1}};
+    uint32_t key = 0;
+    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {1, 1, 1, 1}, DT_BF16, {DT_INT8, DT_FLOAT}, {&x, &gamma, &smooth, &beta},
+                        {&y, &scale}, {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}, &key),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1u);
+}
+
+// ========================================================================
+// Slice-D tiling: 大列场景触发 SliceD 路径
+// ========================================================================
+TEST_F(RmsNormDynamicQuantTilingTest, slice_d_large_col)
+{
+    gert::StorageShape x = {{1, 1, 30000}, {1, 1, 30000}};
+    gert::StorageShape gamma = {{30000}, {30000}};
+    gert::StorageShape smooth = {{30000}, {30000}};
+    gert::StorageShape beta = {{30000}, {30000}};
+    gert::StorageShape y = {{1, 1, 30000}, {1, 1, 30000}};
+    gert::StorageShape scale = {{1, 1}, {1, 1}};
+    uint32_t key = 0;
+    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {1, 1, 1, 1}, DT_FLOAT16, {DT_INT8, DT_FLOAT}, {&x, &gamma, &smooth, &beta},
+                        {&y, &scale}, {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}, &key),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 3u);
+}
+
+// ========================================================================
+// Error case: gamma 最后一维与 x 不匹配
+// ========================================================================
+TEST_F(RmsNormDynamicQuantTilingTest, error_gamma_lastdim_mismatch)
+{
+    gert::StorageShape x = {{24, 1, 2560}, {24, 1, 2560}};
+    gert::StorageShape gamma = {{2000}, {2000}};
+    gert::StorageShape smooth = {{2000}, {2000}};
+    gert::StorageShape beta = {{2000}, {2000}};
+    gert::StorageShape y = {{24, 1, 2560}, {24, 1, 2560}};
+    gert::StorageShape scale = {{24, 1}, {24, 1}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {1, 1, 1, 1}, DT_FLOAT16, {DT_INT8, DT_FLOAT}, {&x, &gamma, &smooth, &beta},
+                        {&y, &scale}, {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
+              ge::GRAPH_FAILED);
+}
