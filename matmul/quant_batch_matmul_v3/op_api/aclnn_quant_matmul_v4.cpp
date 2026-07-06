@@ -416,6 +416,12 @@ static inline bool CheckDimRange(const aclTensor* x1, const aclTensor* x2, const
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
     size_t expectScaleDim = isMx(scale) ? MX_SCALE_DIM_NUM : 1;
+    // G-B/B-B(pertile/perblock) 场景 x2Scale 与 x2 同维(2D)，此处放宽粗维度校验；
+    // 精确维度(perblock 时须等于 x2 维度)由 QuantMatmulChecker::CheckScaleDimRange 保证。
+    if (!isMx(scale) && scale != nullptr &&
+        scale->GetViewShape().GetDimNum() == x2->GetViewShape().GetDimNum()) {
+        expectScaleDim = scale->GetViewShape().GetDimNum();
+    }
     OP_CHECK_WRONG_DIMENSION(scale, expectScaleDim, return false);
     OP_LOGD("QuantMatmul check dim-num range success");
     return true;
@@ -1968,13 +1974,35 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         return false;
     }
 
+    // G-B/B-B(pertile/perblock) 量化在 DAV3510 上支持非零 groupSize，判据与后续
+    // QuantMatmulChecker::CheckGroupSize()/IsPerblock 保持一致：int8/fp8/hifloat8 输入，
+    // 且 x1Scale(pertokenScale)、x2Scale(scale) 均为 2D FLOAT。groupSize 的具体取值
+    // (groupSizeK/N == 128, groupSizeM == 128 或 1) 由下游 CheckGroupSize 进一步校验。
+    auto isFloatScale2D = [](const aclTensor* s) {
+        return s != nullptr && s->GetDataType() == op::DataType::DT_FLOAT &&
+               s->GetViewShape().GetDimNum() > 1;
+    };
+    auto isPerblockQuantInput = [](const aclTensor* a, const aclTensor* b) {
+        auto isQuant = [](const aclTensor* t) {
+            if (t == nullptr) {
+                return false;
+            }
+            auto dt = t->GetDataType();
+            return dt == op::DataType::DT_INT8 || dt == op::DataType::DT_FLOAT8_E4M3FN ||
+                   dt == op::DataType::DT_FLOAT8_E5M2 || dt == op::DataType::DT_HIFLOAT8;
+        };
+        return isQuant(a) && isQuant(b);
+    };
+    bool isPerblockGroup =
+        isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+
     if (!(isA8W4Float(x1, x2) || isMx(scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yScale.");
             return false;
         }
 
-        if (groupSize != 0) {
+        if (groupSize != 0 && !isPerblockGroup) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support groupSize.");
             return false;
         }
