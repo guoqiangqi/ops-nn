@@ -185,67 +185,24 @@ private:
     // ─── Process One A Chunk ──────────────────────────────────────────────
     __aicore__ inline void ProcessAChunk(int64_t aOff, int64_t aLen)
     {
-        // Step 1: Clear cache tree (binary accumulation tree → 0.0f)
         ClearCacheTreeVf();
-
-        // Step 2: Main loop over R chunks [0, bisectionPos)
-        //   Phase A [0, bisectionTail): paired main+tail per iteration
-        //   Phase B [bisectionTail, bisectionPos): independent, 1 chunk per iteration
         for (int64_t rIdx = 0; rIdx < bisectionPos_; rIdx++) {
             int64_t rLenMain = (rUbFactor_ < (axisShape1_ - rIdx * rUbFactor_)) ? rUbFactor_ :
                                                                                   (axisShape1_ - rIdx * rUbFactor_);
-
             if (rIdx < bisectionTail_) {
-                // ── Phase A: main(rIdx) + tail(rIdx+bisectionPos) paired ──
                 int64_t tailIdx = rIdx + bisectionPos_;
                 int64_t rLenTail = (rUbFactor_ < (axisShape1_ - tailIdx * rUbFactor_)) ?
-                                       rUbFactor_ :
-                                       (axisShape1_ - tailIdx * rUbFactor_);
-
-                // Main chunk → tmpBuf[0]
-                {
-                    auto preIn = preInQue_.AllocTensor<D_T>();
-                    CopyInChunk(preIn, aOff, aLen, rIdx, rLenMain);
-                    preInQue_.EnQue(preIn);
-                    preIn = preInQue_.DeQue<D_T>();
-                    PreElewiseVf(preIn, 0, rLenMain);
-                    preInQue_.FreeTensor(preIn);
-                    if (rLenMain < rUbFactorAlign_)
-                        ZeroRowTailVf(0, rLenMain);
-                }
-
-                // Tail chunk → tmpBuf[1]
-                {
-                    auto preIn = preInQue_.AllocTensor<D_T>();
-                    CopyInChunk(preIn, aOff, aLen, tailIdx, rLenTail);
-                    preInQue_.EnQue(preIn);
-                    preIn = preInQue_.DeQue<D_T>();
-                    PreElewiseVf(preIn, 1, rLenTail);
-                    preInQue_.FreeTensor(preIn);
-                    if (rLenTail < rUbFactorAlign_)
-                        ZeroRowTailVf(1, rLenTail);
-                }
-
-                // Merge tmpBuf[0] += tmpBuf[1], then ReduceSum
+                                       rUbFactor_ : (axisShape1_ - tailIdx * rUbFactor_);
+                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0);
+                ProcessOneChunkVf(aOff, aLen, tailIdx, rLenTail, 1);
                 MergeTmpBufVf();
                 ReduceSumOnTmp0();
             } else {
-                // ── Phase B: independent chunk → tmpBuf[0] ──
-                auto preIn = preInQue_.AllocTensor<D_T>();
-                CopyInChunk(preIn, aOff, aLen, rIdx, rLenMain);
-                preInQue_.EnQue(preIn);
-                preIn = preInQue_.DeQue<D_T>();
-                PreElewiseVf(preIn, 0, rLenMain);
-                preInQue_.FreeTensor(preIn);
-
+                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0);
                 ReduceSumOnTmp0();
             }
-
-            // Update binary cache tree with current reduce result
             DoCachingVf(rIdx);
         }
-
-        // Step 3: Read cache tree root, apply (1/p) power, cast back, copy out
         int64_t rootIdx = treeDepth_ - 1;
         auto outBuf = outQue_.AllocTensor<D_T>();
         PostElewiseVf(rootIdx, aLen, outBuf);
@@ -256,28 +213,31 @@ private:
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // PreElewise (Cast + Power)
-    //
-    // Cast: half/bf16→float via Reg::LoadAlign<D_T, DIST_UNPACK_B16> + Reg::Cast<float, D_T>.
-    // Power: ALL arithmetic uses Reg:: VF operations (Reg::Mul/Abs/Ln/Exp/Muls/Sqrt).
-    //        Membase-level LocalTensor Abs/Ln/Muls/Exp/Mul/Sqrt are SILENT NO-OP on TBuf/VECCALC.
-    //        This is the opposite of the old comment — Reg:: is REQUIRED, Membase is BROKEN.
-    // Design note: rLen parameter is intentionally unused — PreElewiseVf operates on the
-    // full padded grid [aUbFactorAlign × rUbFactorAlign]; zero-padded regions contribute
-    // identity (0.0f for sum), so restricting to valid rLen is unnecessary.
+    // PreElewise (Cast + Power) — extracted sub-functions to reduce size
     // ══════════════════════════════════════════════════════════════════════
-    __aicore__ inline void PreElewiseVf(LocalTensor<D_T>& preIn, int32_t tmpBufIdx, int64_t rLen)
+
+    // ─── AbsLoopVf: shared by p==1.0 branch and general-path Abs sub-step ──
+    __aicore__ inline void AbsLoopVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum, uint32_t pwrRemaining)
     {
-        constexpr bool kNeedCast = !(std::is_same_v<D_T, float>);
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> vx;
+            Reg::MaskReg mask;
+            uint32_t remain = pwrRemaining;
+            for (uint16_t i = 0; i < pwrLoopNum; i++) {
+                mask = Reg::UpdateMask<float>(remain);
+                Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
+                Reg::Abs(vx, vx, mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
+            }
+        }
+    }
 
-        int64_t totalF32 = aUbFactorAlign_ * rUbFactorAlign_;
-        float pVal = p_;
-        int32_t totalCount = static_cast<int32_t>(totalF32);
-
-        int32_t slotOff = tmpBufIdx * static_cast<int32_t>(bufSizeTmp_ / sizeof(float));
-        LocalTensor<float> floatBuf = tmpBuf_.Get<float>();
-        LocalTensor<float> workBuf = floatBuf[slotOff];
-
+    // ─── CastToFloatVf: D_T→float cast (LoadAlign+Cast+StoreAlign) ──
+    template <bool kNeedCast>
+    __aicore__ inline void CastToFloatVf(LocalTensor<float>& workBuf, LocalTensor<D_T>& preIn,
+                                          int64_t totalF32, int32_t totalCount)
+    {
         if constexpr (kNeedCast) {
             uintptr_t srcBase = reinterpret_cast<uintptr_t>(preIn.GetPhyAddr());
             __ubuf__ float* dstAddr = (__ubuf__ float*)workBuf.GetPhyAddr();
@@ -310,36 +270,61 @@ private:
         } else {
             DataCopy(workBuf, preIn, totalCount);
         }
+    }
 
-        // Power computation — VF Reg-level (ref: euclidean_norm CastSquareVf,
-        // ascendc/regbase/08-tail-elements.md).
-        // Formula: |x|^p. For p=1.0: |x|; for p=2.0: x²; for p=3.0: |x|³.
-        // Reg::Mul / Reg::Abs / Reg::Ln / Reg::Exp / Reg::Muls are used because
-        // the membase-level Mul/Muls/Abs/Ln/Exp do not work reliably on TBuf/VECCALC.
-        PipeBarrier<PIPE_V>();
-
-        __ubuf__ float* pwrAddr = (__ubuf__ float*)workBuf.GetPhyAddr();
-        uint16_t pwrLoopNum = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalCount) + static_cast<uint32_t>(VF_VL_F32) - 1) /
-            static_cast<uint32_t>(VF_VL_F32));
-        uint32_t pwrRemaining = static_cast<uint32_t>(totalCount);
-
-        if (pVal == 1.0f) {
-            // |x|^1 = |x|
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<float> vx;
-                Reg::MaskReg mask;
-                uint32_t remain = pwrRemaining;
-                for (uint16_t i = 0; i < pwrLoopNum; i++) {
-                    mask = Reg::UpdateMask<float>(remain);
-                    Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
-                    Reg::Abs(vx, vx, mask);
-                    Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
-                }
+    // ─── GeneralPowerVf: |x|^p for p∉{1,2} — Abs→Ln→Muls→Exp chain ──
+    __aicore__ inline void GeneralPowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum,
+                                           uint32_t pwrRemaining, float pVal)
+    {
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> vx;
+            Reg::MaskReg mask;
+            uint32_t remain = pwrRemaining;
+            // Abs
+            for (uint16_t i = 0; i < pwrLoopNum; i++) {
+                mask = Reg::UpdateMask<float>(remain);
+                Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
+                Reg::Abs(vx, vx, mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
             }
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+            // Ln
+            remain = pwrRemaining;
+            for (uint16_t i = 0; i < pwrLoopNum; i++) {
+                mask = Reg::UpdateMask<float>(remain);
+                Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
+                Reg::Ln(vx, vx, mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
+            }
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+            // Muls
+            remain = pwrRemaining;
+            for (uint16_t i = 0; i < pwrLoopNum; i++) {
+                mask = Reg::UpdateMask<float>(remain);
+                Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
+                Reg::Muls(vx, vx, static_cast<float>(pVal), mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
+            }
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+            // Exp
+            remain = pwrRemaining;
+            for (uint16_t i = 0; i < pwrLoopNum; i++) {
+                mask = Reg::UpdateMask<float>(remain);
+                Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
+                Reg::Exp(vx, vx, mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
+            }
+        }
+    }
+
+    // ─── PowerVf: |x|^p dispatcher (p=1 → Abs, p=2 → Mul, else → GeneralPowerVf) ──
+    __aicore__ inline void PowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum,
+                                    uint32_t pwrRemaining, float pVal)
+    {
+        if (pVal == 1.0f) {
+            AbsLoopVf(pwrAddr, pwrLoopNum, pwrRemaining);
         } else if (pVal == 2.0f) {
-            // x² : square directly (even power, Abs not needed)
             __VEC_SCOPE__
             {
                 Reg::RegTensor<float> vx;
@@ -352,91 +337,57 @@ private:
                     Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
                 }
             }
-        }
-
-        if (pVal != 1.0f && pVal != 2.0f) {
-            // General p (including p=3.0): |x|^p = exp(p * ln(|x|))
-            // p=3.0 dedicated Abs→Copy→Mul→Mul chain deprecated (cross-slot
-            // VF copy + PipeBarrier unreliable). General path is numerically stable.
-            // General p: |x|^p = exp(p * ln(|x|))
-            // Each sub-phase (Abs→Ln→Muls→Exp) does LoadAlign→op→StoreAlign.
-            // LocalMemBar ensures the next sub-phase's LoadAlign sees the
-            // previous sub-phase's StoreAlign (RAW dependency across UB).
-            // PipeBarrier<PIPE_V> must NOT be used inside __VEC_SCOPE__
-            // (Membase op in VF scope → undefined behavior).
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<float> vx;
-                Reg::MaskReg mask;
-                uint32_t remain = pwrRemaining;
-                // Abs
-                for (uint16_t i = 0; i < pwrLoopNum; i++) {
-                    mask = Reg::UpdateMask<float>(remain);
-                    Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
-                    Reg::Abs(vx, vx, mask);
-                    Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
-                }
-                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                // Ln
-                remain = pwrRemaining;
-                for (uint16_t i = 0; i < pwrLoopNum; i++) {
-                    mask = Reg::UpdateMask<float>(remain);
-                    Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
-                    Reg::Ln(vx, vx, mask);
-                    Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
-                }
-                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                // Muls
-                remain = pwrRemaining;
-                for (uint16_t i = 0; i < pwrLoopNum; i++) {
-                    mask = Reg::UpdateMask<float>(remain);
-                    Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
-                    Reg::Muls(vx, vx, static_cast<float>(pVal), mask);
-                    Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
-                }
-                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                // Exp
-                remain = pwrRemaining;
-                for (uint16_t i = 0; i < pwrLoopNum; i++) {
-                    mask = Reg::UpdateMask<float>(remain);
-                    Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
-                    Reg::Exp(vx, vx, mask);
-                    Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
-                }
-            }
+        } else {
+            GeneralPowerVf(pwrAddr, pwrLoopNum, pwrRemaining, pVal);
         }
     }
-    // ══════════════════════════════════════════════════════════════════════
-    // PostElewise (Inverse Power + Cast back → outQue_ tensor)
-    //
-    // Data flow: cache tree root → Reg::LoadAlign → Reg::Sqrt/Ln/Muls/Exp → Reg::StoreAlign → outQue_ tensor.
-    // Pattern matches euclidean_norm PostElewiseAndCopyOut — Reg::StoreAlign writes directly
-    // to outQue_ physical address (NO DataCopy between VECCALC and VECOUT).
-    // CRITICAL: runtime if-else (invPVal == 0.5f etc.) must be OUTSIDE __VEC_SCOPE__
-    //           (VF constraint: no runtime if/else inside VF scope → bisheng segfault).
-    // Design note: aLen parameter is intentionally unused — PostElewiseVf processes
-    // aUbFactorAlign_ lanes; CopyOutFn trims to valid aLen via DataCopyPad blockLen.
-    // ══════════════════════════════════════════════════════════════════════
-    __aicore__ inline void PostElewiseVf(int64_t rootIdx, int64_t aLen, LocalTensor<D_T>& outBuf)
+
+    __aicore__ inline void PreElewiseVf(LocalTensor<D_T>& preIn, int32_t tmpBufIdx, int64_t rLen)
     {
         constexpr bool kNeedCast = !(std::is_same_v<D_T, float>);
+        int64_t totalF32 = aUbFactorAlign_ * rUbFactorAlign_;
+        float pVal = p_;
+        int32_t totalCount = static_cast<int32_t>(totalF32);
 
-        const int64_t lvlStride = cacheLevelStride_;
-        const uint32_t laneN = static_cast<uint32_t>(aUbFactorAlign_);
-        const int32_t rootOff = static_cast<int32_t>(rootIdx * lvlStride);
+        int32_t slotOff = tmpBufIdx * static_cast<int32_t>(bufSizeTmp_ / sizeof(float));
+        LocalTensor<float> floatBuf = tmpBuf_.Get<float>();
+        LocalTensor<float> workBuf = floatBuf[slotOff];
 
-        __ubuf__ float* rootPtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOff;
-        __ubuf__ D_T* outPtr = reinterpret_cast<__ubuf__ D_T*>(outBuf.GetPhyAddr());
+        CastToFloatVf<kNeedCast>(workBuf, preIn, totalF32, totalCount);
+        PipeBarrier<PIPE_V>();
 
-        float invPVal = invP_;
-        uint16_t repeatTime = static_cast<uint16_t>((laneN + static_cast<uint32_t>(VF_VL_F32) - 1) /
-                                                    static_cast<uint32_t>(VF_VL_F32));
+        __ubuf__ float* pwrAddr = (__ubuf__ float*)workBuf.GetPhyAddr();
+        uint16_t pwrLoopNum = static_cast<uint16_t>(
+            (static_cast<uint32_t>(totalCount) + static_cast<uint32_t>(VF_VL_F32) - 1) /
+            static_cast<uint32_t>(VF_VL_F32));
+        PowerVf(pwrAddr, pwrLoopNum, static_cast<uint32_t>(totalCount), pVal);
+    }
+    // ─── PostCastAndStoreVf (eliminates 3× duplicate cast+store in PostElewiseVf) ──
+    template <typename DT, bool kNeedCast>
+    __aicore__ inline void PostCastAndStoreVf(__ubuf__ DT* outPtr, __ubuf__ float* f32Ptr,
+                                              int32_t off, AscendC::Reg::MaskReg mask)
+    {
+        if constexpr (kNeedCast) {
+            static constexpr AscendC::Reg::CastTrait kCtNarrow = {
+                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+            AscendC::Reg::RegTensor<DT> b16Reg;
+            AscendC::Reg::Cast<DT, float, kCtNarrow>(b16Reg, f32Reg, mask);
+            AscendC::Reg::StoreAlign<DT, AscendC::Reg::StoreDist::DIST_PACK_B32>(outPtr + off, b16Reg, mask);
+        } else {
+            AscendC::Reg::StoreAlign<float>(outPtr + off, f32Reg, mask);
+        }
+    }
 
-        static constexpr AscendC::Reg::CastTrait kCtNarrow = {
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-            AscendC::RoundMode::CAST_RINT};
-
-        // ── identity path (invP == 1.0, p == 1.0) ──
+    // ══════════════════════════════════════════════════════════════════════
+    // PostElewise (Inverse Power + Cast back → outQue_ tensor)
+    // Runtime if-else (invPVal == 0.5f etc.) must be OUTSIDE __VEC_SCOPE__
+    // (VF constraint: no runtime if/else inside VF scope → bisheng segfault).
+    // ══════════════════════════════════════════════════════════════════════
+    template <bool kNeedCast>
+    __aicore__ inline void PostElewiseVfBody(__ubuf__ float* rootPtr, __ubuf__ D_T* outPtr,
+                                              uint32_t laneN, float invPVal, uint16_t repeatTime)
+    {
         if (invPVal == 1.0f) {
             __VEC_SCOPE__
             {
@@ -447,17 +398,9 @@ private:
                     int32_t off = static_cast<int32_t>(i) * VF_VL_F32;
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
-                    if constexpr (kNeedCast) {
-                        AscendC::Reg::RegTensor<D_T> b16Reg;
-                        AscendC::Reg::Cast<D_T, float, kCtNarrow>(b16Reg, f32Reg, mask);
-                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(outPtr + off, b16Reg,
-                                                                                              mask);
-                    } else {
-                        AscendC::Reg::StoreAlign<float>(outPtr + off, f32Reg, mask);
-                    }
+                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
                 }
             }
-            // ── sqrt fast path (invP == 0.5, p == 2.0) ──
         } else if (invPVal == 0.5f) {
             __VEC_SCOPE__
             {
@@ -469,17 +412,9 @@ private:
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
                     AscendC::Reg::Sqrt(f32Reg, f32Reg, mask);
-                    if constexpr (kNeedCast) {
-                        AscendC::Reg::RegTensor<D_T> b16Reg;
-                        AscendC::Reg::Cast<D_T, float, kCtNarrow>(b16Reg, f32Reg, mask);
-                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(outPtr + off, b16Reg,
-                                                                                              mask);
-                    } else {
-                        AscendC::Reg::StoreAlign<float>(outPtr + off, f32Reg, mask);
-                    }
+                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
                 }
             }
-            // ── general path: Ln → Muls → Exp ──
         } else {
             __VEC_SCOPE__
             {
@@ -493,17 +428,22 @@ private:
                     AscendC::Reg::Ln(f32Reg, f32Reg, mask);
                     AscendC::Reg::Muls(f32Reg, f32Reg, static_cast<float>(invPVal), mask);
                     AscendC::Reg::Exp(f32Reg, f32Reg, mask);
-                    if constexpr (kNeedCast) {
-                        AscendC::Reg::RegTensor<D_T> b16Reg;
-                        AscendC::Reg::Cast<D_T, float, kCtNarrow>(b16Reg, f32Reg, mask);
-                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(outPtr + off, b16Reg,
-                                                                                              mask);
-                    } else {
-                        AscendC::Reg::StoreAlign<float>(outPtr + off, f32Reg, mask);
-                    }
+                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
                 }
             }
         }
+    }
+
+    __aicore__ inline void PostElewiseVf(int64_t rootIdx, int64_t aLen, LocalTensor<D_T>& outBuf)
+    {
+        constexpr bool kNeedCast = !(std::is_same_v<D_T, float>);
+        __ubuf__ float* rootPtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) +
+                                  static_cast<int32_t>(rootIdx * cacheLevelStride_);
+        __ubuf__ D_T* outPtr = reinterpret_cast<__ubuf__ D_T*>(outBuf.GetPhyAddr());
+        uint32_t laneN = static_cast<uint32_t>(aUbFactorAlign_);
+        uint16_t repeatTime = static_cast<uint16_t>((laneN + static_cast<uint32_t>(VF_VL_F32) - 1) /
+                                                    static_cast<uint32_t>(VF_VL_F32));
+        PostElewiseVfBody<kNeedCast>(rootPtr, outPtr, laneN, invP_, repeatTime);
     }
     // ══════════════════════════════════════════════════════════════════════
     // MergeTmpBuf VF  (element-wise vadd of tmpBuf[0] += tmpBuf[1])

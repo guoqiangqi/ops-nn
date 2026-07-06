@@ -263,79 +263,69 @@ ge::graphStatus TryExpandA(TilingCtx& tc)
     return ge::GRAPH_SUCCESS;
 }
 
+// ─── Helper: Shrink aUbFactor and recalc multi-core split ─────────────
+// Extracted from CheckCacheBufConstraint to reduce function size.
+// When the cache tree exceeds cacheBufUbSize, this shrinks aUbFactor
+// and recalculates all dependent buffer sizes and multi-core split.
+// Returns false if even 1 block won't fit (→ group template).
+static bool ShrinkAUbAndRecalc(TilingCtx& tc, int64_t totalLayers, int64_t cacheBudget)
+{
+    int64_t bsF32 = 32 / static_cast<int64_t>(sizeof(float));
+    int64_t maxAElems = cacheBudget / (totalLayers * static_cast<int64_t>(sizeof(float)));
+    maxAElems = FloorAlign(maxAElems, bsF32);
+    if (maxAElems <= 0) {
+        return false;
+    }
+    tc.aUbFactor = std::min(maxAElems, tc.A);
+    tc.aUbFactorAlign = tc.aUbFactor;
+    tc.unit = tc.aUbFactorAlign * tc.rUbFactorAlign;
+    tc.aTotal = tc.aUbFactorAlign;
+    static constexpr int64_t VL_BYTES_B16 = 128;
+    static constexpr int64_t VL_BYTES_F32 = 256;
+    tc.preReduceUbSize = CeilAlign(tc.unit * tc.dtypeSize, static_cast<int64_t>(tc.blockSize)) + VL_BYTES_B16;
+    tc.postReduceUbSize = CeilAlign(tc.aTotal * tc.dtypeSize, static_cast<int64_t>(tc.blockSize));
+    tc.tmpBufUbSize = CeilAlign(tc.unit * static_cast<int64_t>(sizeof(float)), static_cast<int64_t>(tc.blockSize)) +
+                      VL_BYTES_F32;
+    static constexpr int64_t BLOCK_F32 = 32 / static_cast<int64_t>(sizeof(float));
+    tc.cacheLevelStride = CeilAlign(tc.aTotal, BLOCK_F32);
+    tc.aSplitChunkCnt = CeilDiv(tc.A, tc.aUbFactor);
+    int64_t aLoopCntTotal = tc.aSplitChunkCnt;
+    int64_t cn = static_cast<int64_t>(tc.coreNum);
+    tc.aSmallCoreLoopCnt = aLoopCntTotal / cn;
+    tc.aBigCoreCnt = static_cast<int32_t>(aLoopCntTotal % cn);
+    tc.aBigCoreLoopCnt = tc.aSmallCoreLoopCnt + (tc.aBigCoreCnt > 0 ? 1 : 0);
+    tc.usedCoreNum = (tc.aSmallCoreLoopCnt > 0) ? static_cast<int32_t>(cn) : tc.aBigCoreCnt;
+    return true;
+}
+
 // ─── 4c-bis. CheckCacheBufConstraint (needs_bisection=true) ───
-// Verifies: (cacheCount+1) × cacheLevelStride × sizeof(float) ≤ cacheBufUbSize
-// Only checked when rLoopCntTotal > 1 (non-trivial cache tree); R全载时 cacheCount=1 ⇒ vacuous.
-// Refs: reduce-ub-partition-rules §3.4, DESIGN.md §6.5-bis
 ge::graphStatus CheckCacheBufConstraint(TilingCtx& tc)
 {
     if (tc.rLoopCntTotal <= 1) {
-        return ge::GRAPH_SUCCESS; // cacheCount=1, always fits
+        return ge::GRAPH_SUCCESS;
     }
-
-    // Host-side FindNearestPower2 (no AscendC intrinsics available)
+    // Host-side FindNearestPower2 and CalLog2 (no AscendC intrinsics)
     auto hpFindNearestPower2 = [](int64_t v) -> int64_t {
-        if (v <= 0)
-            return 0;
-        if (v <= 2)
-            return 1;
-        if (v <= 4)
-            return 2;
-        int64_t n = v - 1;
-        int64_t p = 0;
-        while (n > 0) {
-            n >>= 1;
-            p++;
-        }
+        if (v <= 0) return 0;
+        if (v <= 2) return 1;
+        if (v <= 4) return 2;
+        int64_t n = v - 1, p = 0;
+        while (n > 0) { n >>= 1; p++; }
         return static_cast<int64_t>(1) << (p - 1);
     };
-
-    // CalLog2
     auto hpCalLog2 = [](int64_t v) -> int64_t {
         int64_t r = 0;
-        while (v > 1) {
-            v >>= 1;
-            r++;
-        }
+        while (v > 1) { v >>= 1; r++; }
         return r;
     };
-
     int64_t bisectionPos = hpFindNearestPower2(tc.rLoopCntTotal);
     int64_t cacheCount = hpCalLog2(bisectionPos) + 1;
-    int64_t totalLayers = cacheCount + 1; // +1 for ReduceSum temporary dst layer
+    int64_t totalLayers = cacheCount + 1;
     int64_t perLayerBytes = tc.cacheLevelStride * static_cast<int64_t>(sizeof(float));
-    int64_t cacheBudget = CACHE_BUF_UB_SIZE;
-
-    if (totalLayers * perLayerBytes > cacheBudget) {
-        // Reduce aUbFactor to fit (fp16 256→128, fp32 128→64)
-        int64_t bsF32 = 32 / static_cast<int64_t>(sizeof(float)); // = 8
-        int64_t maxAElems = cacheBudget / (totalLayers * static_cast<int64_t>(sizeof(float)));
-        maxAElems = FloorAlign(maxAElems, bsF32);
-        if (maxAElems <= 0) {
-            return ge::GRAPH_FAILED; // even 1 block won't fit → group template
+    if (totalLayers * perLayerBytes > static_cast<int64_t>(CACHE_BUF_UB_SIZE)) {
+        if (!ShrinkAUbAndRecalc(tc, totalLayers, CACHE_BUF_UB_SIZE)) {
+            return ge::GRAPH_FAILED;
         }
-        // Shrink aUbFactor and re-derive aUbFactorAlign (tail-R: A not burst tail)
-        tc.aUbFactor = std::min(maxAElems, tc.A);
-        tc.aUbFactorAlign = tc.aUbFactor;
-        // Recalculate buffer sizes with new aUbFactor (+ VL safety padding)
-        tc.unit = tc.aUbFactorAlign * tc.rUbFactorAlign;
-        tc.aTotal = tc.aUbFactorAlign;
-        static constexpr int64_t VL_BYTES_B16 = 128;
-        static constexpr int64_t VL_BYTES_F32 = 256;
-        tc.preReduceUbSize = CeilAlign(tc.unit * tc.dtypeSize, static_cast<int64_t>(tc.blockSize)) + VL_BYTES_B16;
-        tc.postReduceUbSize = CeilAlign(tc.aTotal * tc.dtypeSize, static_cast<int64_t>(tc.blockSize));
-        tc.tmpBufUbSize = CeilAlign(tc.unit * static_cast<int64_t>(sizeof(float)), static_cast<int64_t>(tc.blockSize)) +
-                          VL_BYTES_F32;
-        static constexpr int64_t BLOCK_F32 = 32 / static_cast<int64_t>(sizeof(float));
-        tc.cacheLevelStride = CeilAlign(tc.aTotal, BLOCK_F32);
-        // Recalculate multi-core split with new aUbFactor
-        tc.aSplitChunkCnt = CeilDiv(tc.A, tc.aUbFactor);
-        int64_t aLoopCntTotal = tc.aSplitChunkCnt;
-        int64_t cn = static_cast<int64_t>(tc.coreNum);
-        tc.aSmallCoreLoopCnt = aLoopCntTotal / cn;
-        tc.aBigCoreCnt = static_cast<int32_t>(aLoopCntTotal % cn);
-        tc.aBigCoreLoopCnt = tc.aSmallCoreLoopCnt + (tc.aBigCoreCnt > 0 ? 1 : 0);
-        tc.usedCoreNum = (tc.aSmallCoreLoopCnt > 0) ? static_cast<int32_t>(cn) : tc.aBigCoreCnt;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -450,169 +440,130 @@ ge::graphStatus SetAndPrintTilingData(gert::TilingContext* ctx, const TilingCtx&
 }
 
 // ─── FillEmptyTilingData: EMPTY_A / EMPTY_R shared tiling data filler ───
-// For EMPTY_A (A==0): skip normal pipeline, usedCoreNum=0, no kernel launch.
-// For EMPTY_R (R==0, A>0): launch kernels to write identity (0.0f) to output.
-// Refs: DESIGN.md §十二, reduce-normal-pattern-design §1.1 / §十二
-void FillEmptyTilingData(gert::TilingContext* ctx, TilingCtx& tc, bool isEmptyA)
+static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    auto tilingData = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (tilingData == nullptr)
-        return;
+    auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
+    if (td == nullptr) return;
+    td->axisNum = 2;
+    td->axisShape[0] = tc.A;
+    td->axisShape[1] = tc.R;
+    for (int32_t i = 2; i < 9; ++i) td->axisShape[i] = 1;
+    td->axisStride[0] = (tc.R > 0) ? tc.R : 1;
+    td->axisStride[1] = 1;
+    for (int32_t i = 2; i < 9; ++i) td->axisStride[i] = 0;
+    td->aSplitAxisIdx = 0;
+    td->rSplitAxisIdx = 1;
+    td->innerAProd = INNER_A_PROD;
+    td->innerAProdAlign = INNER_A_PROD;
+    td->innerRProd = INNER_R_PROD;
+    td->innerRProdAlign = INNER_R_PROD;
+    td->p = tc.p;
+    td->invP = (tc.p != 0.0f) ? (1.0f / tc.p) : 0.0f;
+}
 
-    // Pattern: axisNum=2
-    tilingData->axisNum = 2;
-    tilingData->axisShape[0] = tc.A;
-    tilingData->axisShape[1] = tc.R;
-    for (int32_t i = 2; i < 9; ++i)
-        tilingData->axisShape[i] = 1;
-    tilingData->axisStride[0] = (tc.R > 0) ? tc.R : 1;
-    tilingData->axisStride[1] = 1;
-    for (int32_t i = 2; i < 9; ++i)
-        tilingData->axisStride[i] = 0;
+static void FillEmptyATilingData(gert::TilingContext* ctx, TilingCtx& tc)
+{
+    FillEmptyTilingCommon(ctx, tc);
+    auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
+    if (td == nullptr) return;
+    td->usedCoreNum = 0;
+    td->aLoopCntTotal = 0;
+    td->aSplitChunkCnt = 0;
+    td->aBigCoreLoopCnt = 0;
+    td->aSmallCoreLoopCnt = 0;
+    td->aBigCoreCnt = 0;
+    td->aUbFactor = 0;
+    td->aUbFactorAlign = 0;
+    td->rUbFactor = 0;
+    td->rUbFactorAlign = 0;
+    td->rLoopCntTotal = 0;
+    td->preReduceUbSize = 0;
+    td->postReduceUbSize = 0;
+    td->tmpBufUbSize = 0;
+    td->cacheBufUbSize = CACHE_BUF_UB_SIZE;
+    td->cacheLevelStride = 8;
+    td->is_fast_path = 1;
+}
 
-    // UB split: constants
-    tilingData->aSplitAxisIdx = 0;
-    tilingData->rSplitAxisIdx = 1;
-    tilingData->innerAProd = INNER_A_PROD;
-    tilingData->innerAProdAlign = INNER_A_PROD;
-    tilingData->innerRProd = INNER_R_PROD;
-    tilingData->innerRProdAlign = INNER_R_PROD;
-
-    if (isEmptyA) {
-        // EMPTY_A: output is empty tensor, no kernel launch
-        tilingData->usedCoreNum = 0;
-        tilingData->aLoopCntTotal = 0;
-        tilingData->aSplitChunkCnt = 0;
-        tilingData->aBigCoreLoopCnt = 0;
-        tilingData->aSmallCoreLoopCnt = 0;
-        tilingData->aBigCoreCnt = 0;
-        tilingData->aUbFactor = 0;
-        tilingData->aUbFactorAlign = 0;
-        tilingData->rUbFactor = 0;
-        tilingData->rUbFactorAlign = 0;
-        tilingData->rLoopCntTotal = 0;
-        tilingData->preReduceUbSize = 0;
-        tilingData->postReduceUbSize = 0;
-        tilingData->tmpBufUbSize = 0;
-        tilingData->cacheBufUbSize = CACHE_BUF_UB_SIZE; // unused but fill for layout
-        tilingData->cacheLevelStride = 8;
-        tilingData->is_fast_path = 1;
-    } else {
-        // EMPTY_R: A > 0, R == 0. Output = identity (0.0f) for each A entry.
-        // Compute aUbFactor and multi-core split for output write
-        int64_t totalA = tc.A;
-        int64_t maxInitElem = MAX_INNER_A_INIT / tc.dtypeSize;
-        int64_t atmp = std::min(maxInitElem, CeilDiv(totalA, static_cast<int64_t>(tc.coreNum)));
-        int64_t aUb = std::min(atmp, totalA);
-        int64_t aUbAlign = aUb; // tail-R, A not burst tail
-        int64_t aChunks = CeilDiv(totalA, aUb);
-        int64_t cn = static_cast<int64_t>(tc.coreNum);
-        int64_t smallLoop = aChunks / cn;
-        int32_t bigCnt = static_cast<int32_t>(aChunks % cn);
-        int64_t bigLoop = smallLoop + (bigCnt > 0 ? 1 : 0);
-        int32_t usedCore = (smallLoop > 0) ? static_cast<int32_t>(cn) : bigCnt;
-
-        // postReduceUbSize: single output buffer for aUb D_T elements
-        int64_t postUb = CeilAlign(aUb * tc.dtypeSize, static_cast<int64_t>(tc.blockSize));
-        static constexpr int64_t BLOCK_F32 = 32 / static_cast<int64_t>(sizeof(float));
-        int64_t levelStride = CeilAlign(aUb, BLOCK_F32);
-
-        tilingData->usedCoreNum = usedCore;
-        tilingData->aLoopCntTotal = aChunks;
-        tilingData->aSplitChunkCnt = aChunks;
-        tilingData->aBigCoreLoopCnt = bigLoop;
-        tilingData->aSmallCoreLoopCnt = smallLoop;
-        tilingData->aBigCoreCnt = bigCnt;
-        tilingData->aUbFactor = aUb;
-        tilingData->aUbFactorAlign = aUbAlign;
-        tilingData->rUbFactor = 0;
-        tilingData->rUbFactorAlign = 0;
-        tilingData->rLoopCntTotal = 0;
-        tilingData->preReduceUbSize = postUb; // reuse as pre (unused)
-        tilingData->postReduceUbSize = postUb;
-        tilingData->tmpBufUbSize = 0;                   // no tmpBuf needed
-        tilingData->cacheBufUbSize = CACHE_BUF_UB_SIZE; // unused but fill for layout
-        tilingData->cacheLevelStride = levelStride;
-    }
-
-    tilingData->p = tc.p;
-    tilingData->invP = (tc.p != 0.0f) ? (1.0f / tc.p) : 0.0f;
+static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
+{
+    FillEmptyTilingCommon(ctx, tc);
+    auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
+    if (td == nullptr) return;
+    int64_t totalA = tc.A;
+    int64_t maxInitElem = MAX_INNER_A_INIT / tc.dtypeSize;
+    int64_t atmp = std::min(maxInitElem, CeilDiv(totalA, static_cast<int64_t>(tc.coreNum)));
+    int64_t aUb = std::min(atmp, totalA);
+    int64_t aChunks = CeilDiv(totalA, aUb);
+    int64_t cn = static_cast<int64_t>(tc.coreNum);
+    int64_t smallLoop = aChunks / cn;
+    int32_t bigCnt = static_cast<int32_t>(aChunks % cn);
+    int64_t bigLoop = smallLoop + (bigCnt > 0 ? 1 : 0);
+    int32_t usedCore = (smallLoop > 0) ? static_cast<int32_t>(cn) : bigCnt;
+    int64_t postUb = CeilAlign(aUb * tc.dtypeSize, static_cast<int64_t>(tc.blockSize));
+    static constexpr int64_t BLOCK_F32 = 32 / static_cast<int64_t>(sizeof(float));
+    td->usedCoreNum = usedCore;
+    td->aLoopCntTotal = aChunks;
+    td->aSplitChunkCnt = aChunks;
+    td->aBigCoreLoopCnt = bigLoop;
+    td->aSmallCoreLoopCnt = smallLoop;
+    td->aBigCoreCnt = bigCnt;
+    td->aUbFactor = aUb;
+    td->aUbFactorAlign = aUb;
+    td->rUbFactor = 0;
+    td->rUbFactorAlign = 0;
+    td->rLoopCntTotal = 0;
+    td->preReduceUbSize = postUb;
+    td->postReduceUbSize = postUb;
+    td->tmpBufUbSize = 0;
+    td->cacheBufUbSize = CACHE_BUF_UB_SIZE;
+    td->cacheLevelStride = CeilAlign(aUb, BLOCK_F32);
 }
 
 } // anonymous namespace
 
+// ─── ComputeNormalTiling: extracted from ComputeTiling for size control ──
+static ge::graphStatus ComputeNormalTiling(gert::TilingContext* ctx, TilingCtx& tc)
+{
+    if (CalcAUbFactor(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (CalcRFromBudget(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (TryExpandA(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    CalcBufferSizes(tc);
+    CalcMultiCoreSplit(tc);
+    if (CheckCacheBufConstraint(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (SetAndPrintTilingData(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1);
+    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─── ComputeEmptyTiling: EMPTY_A or EMPTY_R path ──
+static ge::graphStatus ComputeEmptyTiling(gert::TilingContext* ctx, TilingCtx& tc)
+{
+    if (tc.isEmptyA) {
+        FillEmptyATilingData(ctx, tc);
+    } else {
+        FillEmptyRTilingData(ctx, tc);
+    }
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(1, 0);
+    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
+    uint32_t blockDim = (td != nullptr) ? static_cast<uint32_t>(td->usedCoreNum) : 0;
+    if (ctx->SetBlockDim(blockDim) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    return ge::GRAPH_SUCCESS;
+}
+
 // ─── Main entry: ComputeTiling ───
 ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
 {
-    if (ctx == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
+    if (ctx == nullptr) return ge::GRAPH_FAILED;
     TilingCtx tc;
-
-    if (GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (FusedAxis(tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // ── Empty tensor path: EMPTY_A or EMPTY_R ──
-    if (tc.isEmptyA || tc.isEmptyR) {
-        FillEmptyTilingData(ctx, tc, tc.isEmptyA);
-
-        const uint64_t tilingKey = GET_TPL_TILING_KEY(1, 0); // isEmptyTensor=1, isTailR=0
-        if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-        auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-        uint32_t blockDim = (td != nullptr) ? static_cast<uint32_t>(td->usedCoreNum) : 0;
-        if (ctx->SetBlockDim(blockDim) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // ── Normal path ──
-    if (CalcAUbFactor(tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CalcRFromBudget(tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (TryExpandA(tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    CalcBufferSizes(tc);
-    CalcMultiCoreSplit(tc);
-
-    // ── cacheBuf capacity constraint (ref: DESIGN.md §6.5-bis) ──
-    if (CheckCacheBufConstraint(tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (SetAndPrintTilingData(ctx, tc) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // Set workspace size (0: normal template, no workspace needed)
-    // GetWorkspaceSizes(0) returns a valid pointer even for count=0.
-
-    // Set block dim and tiling key
-    // Normal template: isEmptyTensor=0, isTailR=1 (AR pattern)
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1); // isEmptyTensor=0, isTailR=1
-    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    return ge::GRAPH_SUCCESS;
+    if (GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (FusedAxis(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (tc.isEmptyA || tc.isEmptyR) return ComputeEmptyTiling(ctx, tc);
+    return ComputeNormalTiling(ctx, tc);
 }
 
 } // namespace tiling
