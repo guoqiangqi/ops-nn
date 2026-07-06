@@ -160,6 +160,13 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
 
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(this->usedCoreNum_);
+
+    if (isDynamicQuant_ && this->ubTilingPolicy_ == UB_TILING_POLICY::FULL_LOAD && rowsPerCore_ == 1 &&
+        this->usedCoreNum_ > 1) {
+        context_->SetScheduleMode(1); // Set to batch mode: all cores start simultaneously, required by SyncAll()
+        OP_LOGD(context_->GetNodeName(), "SetScheduleMode = 1 for SyncAll.");
+    }
+
     tiling->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
 
