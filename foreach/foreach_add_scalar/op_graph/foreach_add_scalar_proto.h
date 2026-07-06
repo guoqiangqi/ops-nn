@@ -30,9 +30,9 @@ namespace ge {
  *        has the same length, dtype and format as input "x".
  */
 REG_OP(ForeachAddScalar)
-    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
+    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
     .INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
-    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
     .OP_END_FACTORY_REG(ForeachAddScalar)
 } // namespace ge
 #endif // OPS_OP_PROTO_INC_FOREACH_ADD_SCALAR_H_
