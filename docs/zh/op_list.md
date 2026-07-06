@@ -709,6 +709,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/swiglu_group_quant/README.md">swiglu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/swiglu_group_quant_grad/README.md">swiglu_group_quant_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2570,6 +2580,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/matmul_compress/README.md">matmul_compress</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成无损解压缩、矩阵乘计算。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/matmul_v2_compress_dequant/README.md">matmul_v2_compress_dequant</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -2907,16 +2927,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/bn_infer_grad/README.md">bn_infer_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算BatchNorm在推理模式（training=False）下输入数据关于损失函数的梯度，等价于PyTorch batch_norm_backward(..., training=false, ...)中grad_input的子计算。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4091,16 +4101,6 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/swiglu_group_quant/README.md">swiglu_group_quant</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
     <td><a href="../../quant/swiglu_mx_quant_with_dual_axis/README.md">swiglu_mx_quant_with_dual_axis</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4388,6 +4388,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
+  </tr>
+    <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_with_amsgrad_v2/README.md">apply_adam_with_amsgrad_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Adam AMSGrad变体单步原地更新，用vhat历史最大值替代二阶矩抑制学习率振荡，提升训练收敛稳定性。</td>
   </tr>
   <tr>
     <td>optim</td>

@@ -17,7 +17,8 @@ using json = nlohmann::json;
 
 namespace domi {
 
-static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op_dest) {
+static Status ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     AscendString attrs_string;
     int dst_dtype = ge::DT_FLOAT16;
     constexpr bool sqrt_mode = false;
@@ -51,22 +52,24 @@ static Status  ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op
         OP_LOGE("ascend_anti_quant_v2", "JSON processing error: %s", e.what());
         return FAILED;
     }
+
     return SUCCESS;
 }
 
 // register npu_anti_quant op info to GE
 REGISTER_CUSTOM_OP("AscendAntiQuantV2")
-  .FrameworkType(ONNX)
-  .OriginOpType({ge::AscendString("npu::1::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::11::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::12::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::13::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::14::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::15::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::16::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::17::NPUAntiQuant"),
-                 ge::AscendString("ai.onnx::18::NPUAntiQuant"),
-                })
-  .ParseParamsByOperatorFn(ParseParamsAntiQuant)
-  .ImplyType(ImplyType::TVM);
+    .FrameworkType(ONNX)
+    .OriginOpType({
+        ge::AscendString("npu::1::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::11::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::12::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::13::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::14::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::15::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::16::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::17::NPUAntiQuant"),
+        ge::AscendString("ai.onnx::18::NPUAntiQuant"),
+    })
+    .ParseParamsByOperatorFn(ParseParamsAntiQuant)
+    .ImplyType(ImplyType::TVM);
 } // namespace domi

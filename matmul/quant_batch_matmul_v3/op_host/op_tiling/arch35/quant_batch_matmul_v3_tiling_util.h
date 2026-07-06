@@ -25,6 +25,36 @@
 
 namespace optiling {
 
+namespace qmmv3_tiling_const {
+constexpr uint64_t CUBE_BLOCK = 16UL;
+constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+constexpr uint64_t L1_ALIGN_SIZE = 32UL;
+constexpr uint64_t L2_ALIGN_SIZE = 128UL;
+// MTE2 address alignment size in bytes.
+constexpr uint64_t MTE2_ADDRESS_ALIGN_SIZE = 128UL;
+constexpr uint64_t MX_GROUP_SIZE = 32UL;
+constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
+constexpr uint64_t PER_BLOCK_SIZE = 128UL;
+constexpr uint32_t DOUBLE_BUFFER_NUM = 2U;
+constexpr uint32_t DATA_SIZE_L0C = 4U;
+constexpr uint8_t L1_TWO_BUFFER = 2U;
+constexpr uint8_t L1_FOUR_BUFFER = 4U;
+constexpr uint32_t NUM_HALF = 2U;
+// Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
+constexpr uint32_t CORE_RATIO = 2U;
+constexpr uint64_t WINDOW_LEN = 4UL;
+constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
+constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
+// Heuristic cap for reserved MX scaleKL1 size.
+constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
+constexpr uint32_t SCALER_FACTOR_MAX = 127U;
+constexpr uint32_t SCALER_FACTOR_MIN = 1U;
+} // namespace qmmv3_tiling_const
+
 struct BasicRunInfoTiling {
     uint32_t usedCoreNum = 1;
     uint32_t singleCoreM = 1;
@@ -48,17 +78,9 @@ struct BasicRunInfoTiling {
     uint32_t iterBatch = 0;
 };
 
-enum class BiasMode : uint32_t {
-    EXCLUEDE_FROM_TEMPLATE = 0,
-    CUBE_BIAS_BF16_TEMPLATE = 1,
-    CUBE_BIAS_FP16_TEMPLATE = 2
-};
+enum class BiasMode : uint32_t { EXCLUEDE_FROM_TEMPLATE = 0, CUBE_BIAS_BF16_TEMPLATE = 1, CUBE_BIAS_FP16_TEMPLATE = 2 };
 
-enum class QMMApiLevel : uint32_t {
-    HIGH_LEVEL = 0,
-    BASIC_LEVEL = 1,
-    BLAZE_LEVEL = 2
-};
+enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
 
 inline bool IsTensorapiCapable()
 {
@@ -71,16 +93,17 @@ inline bool IsTensorapiCapable()
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ?
-        ge::DT_INT8 : inputParams.aDtype;
-    bool isCubePerTensor =
-        inputParams.isPerTensor &&
-        ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
-         ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 || aDtype == ge::DT_HIFLOAT8) &&
-          (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64)));
-    bool isCubePerChannel =
-        inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
-                                     inputParams.scaleDtype == ge::DT_INT64 || inputParams.cDtype == ge::DT_INT32);
+    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ? ge::DT_INT8 :
+                                                                                                   inputParams.aDtype;
+    bool isCubePerTensor = inputParams.isPerTensor &&
+                           ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 &&
+                             !inputParams.isPertoken) ||
+                            ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 ||
+                              aDtype == ge::DT_HIFLOAT8) &&
+                             (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64)));
+    bool isCubePerChannel = inputParams.isPerChannel &&
+                            (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64 ||
+                             inputParams.cDtype == ge::DT_INT32);
     return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
 }
 
@@ -101,8 +124,7 @@ inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 
 inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
 {
-    bool isFp8OrHif8Input = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                            inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+    bool isFp8OrHif8Input = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
                             inputParams.aDtype == ge::DT_HIFLOAT8;
     bool isPertensorDoubleScale = inputParams.isDoubleScale && inputParams.isPerTensor && !inputParams.isPerChannel;
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
@@ -167,14 +189,12 @@ public:
                                    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
     static void SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
-    static bool CheckDtype(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
-        const QuantBatchMatmulV3CompileInfo& compileInfo);
-    static bool CheckShape(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
-        const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
-        const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
-        const std::vector<int64_t>& dimValueOfMKN);
+    static bool CheckDtype(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams,
+                           const QuantBatchMatmulV3CompileInfo& compileInfo);
+    static bool CheckShape(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams,
+                           const QuantBatchMatmulV3CompileInfo& compileInfo,
+                           const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
+                           const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN);
     static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
     static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
