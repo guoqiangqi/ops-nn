@@ -95,15 +95,25 @@ static QuantBatchMatmulV4ToV3FusionPassParam ParseParam(const std::vector<std::s
 
 static std::vector<QuantBatchMatmulV4ToV3FusionPassParam> GetParams()
 {
-    std::ifstream csvData(GetDirName(__FILE__) + "/" + TEST_CSV_FILE, std::ios::in);
+#ifdef CSV_SOURCE_DIR
+    std::string csvDir = CSV_SOURCE_DIR;
+#else
+    std::string csvDir = GetDirName(__FILE__);
+#endif
+    std::ifstream csvData(csvDir + "/" + TEST_CSV_FILE, std::ios::in);
     if (!csvData.is_open()) {
         throw std::runtime_error("Open csv file failed.");
     }
 
     std::vector<QuantBatchMatmulV4ToV3FusionPassParam> params;
     std::string line;
+    bool isHeader = true;
     while (std::getline(csvData, line)) {
         if (line.empty()) {
+            continue;
+        }
+        if (isHeader) {
+            isHeader = false;
             continue;
         }
         auto fields = SplitCsvLine(line);

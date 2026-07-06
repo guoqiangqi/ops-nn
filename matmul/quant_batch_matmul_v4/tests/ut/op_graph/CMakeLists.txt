@@ -12,4 +12,6 @@ message(STATUS "=== Debug: start ops.matmul.quant_batch_matmul_v4.tests.ut.op_gr
 file(GLOB CURRENT_DIR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(UT_TEST_ALL OR OP_GRAPH_UT)
     add_modules_ut_sources(HOSTNAME ${OP_GRAPH_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        CSV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
