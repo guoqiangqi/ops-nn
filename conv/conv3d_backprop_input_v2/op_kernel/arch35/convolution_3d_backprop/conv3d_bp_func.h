@@ -288,7 +288,8 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
+    // 使用预计算的hkWk值，避免kernel端重复计算
+    self->ctx.hkWk_ = self->ctx.tiling_->hkWk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
@@ -316,7 +317,8 @@ __aicore__ inline void InitParams(Intf* self)
         InitParamsForNormal<Intf>(self);
     }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
+    // 使用预计算的dkHkWk值，避免kernel端重复计算
+    self->ctx.dkHkWk_ = self->ctx.tiling_->dkHkWk;
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
@@ -325,7 +327,8 @@ __aicore__ inline void InitParams(Intf* self)
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
 #endif
-    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    // 使用预计算的hoExpand值，避免kernel端重复计算
+    self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }

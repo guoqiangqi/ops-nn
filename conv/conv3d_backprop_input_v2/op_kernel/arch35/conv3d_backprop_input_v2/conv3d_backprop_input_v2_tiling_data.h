@@ -70,6 +70,12 @@ struct TConv3DInputV2Tiling {
     uint32_t dilationD = 1;
     uint32_t dilationH = 1;
     uint32_t dilationW = 1;
+    uint32_t khDilation = 1;
+    uint32_t kwDilation = 1;
+    uint32_t hoExpand = 1;
+    uint32_t woExpand = 1;
+    uint64_t dkHkWk = 1;
+    uint64_t hkWk = 1;
     uint32_t singleCoreGroup = 1;
     uint32_t singleCoreCout = 1;
     uint32_t singleCoreCin = 1;
