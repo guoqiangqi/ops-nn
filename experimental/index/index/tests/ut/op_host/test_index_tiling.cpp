@@ -17,14 +17,13 @@
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_graph/experimental_index_proto.h"
-#include "../../../../op_kernel/index_tiling_data.h"
+#include "../../../op_graph/experimental_index_proto.h"
+#include "../../../op_kernel/index_tiling_data.h"
 
 using namespace ge;
 using namespace std;
 
-class TestIndexTiling : public testing::Test {
-};
+class TestIndexTiling : public testing::Test {};
 
 namespace {
 constexpr const char* COMPILE_INFO = R"({
@@ -59,7 +58,7 @@ void SetPlatformInfo(gert::TilingContext* context)
     context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     context->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 }
-}  // namespace
+} // namespace
 
 TEST_F(TestIndexTiling, index_aicore_tiling_two_indices_success)
 {
