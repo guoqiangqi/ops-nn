@@ -182,6 +182,20 @@ private:
         DataCopyPad(yGm_[aOff], src, copyParams);
     }
 
+    // ─── ProcessOneChunkVf ────────────────────────────────────────────────
+    __aicore__ inline void ProcessOneChunkVf(int64_t aOff, int64_t aLen, int64_t rIdx, int64_t rLen,
+                                             int32_t tmpBufIdx, bool needZeroTail)
+    {
+        auto preIn = preInQue_.AllocTensor<D_T>();
+        CopyInChunk(preIn, aOff, aLen, rIdx, rLen);
+        preInQue_.EnQue(preIn);
+        preIn = preInQue_.DeQue<D_T>();
+        PreElewiseVf(preIn, tmpBufIdx, rLen);
+        preInQue_.FreeTensor(preIn);
+        if (needZeroTail && rLen < rUbFactorAlign_)
+            ZeroRowTailVf(tmpBufIdx, rLen);
+    }
+
     // ─── Process One A Chunk ──────────────────────────────────────────────
     __aicore__ inline void ProcessAChunk(int64_t aOff, int64_t aLen)
     {
@@ -193,12 +207,12 @@ private:
                 int64_t tailIdx = rIdx + bisectionPos_;
                 int64_t rLenTail = (rUbFactor_ < (axisShape1_ - tailIdx * rUbFactor_)) ?
                                        rUbFactor_ : (axisShape1_ - tailIdx * rUbFactor_);
-                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0);
-                ProcessOneChunkVf(aOff, aLen, tailIdx, rLenTail, 1);
+                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0, true);
+                ProcessOneChunkVf(aOff, aLen, tailIdx, rLenTail, 1, true);
                 MergeTmpBufVf();
                 ReduceSumOnTmp0();
             } else {
-                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0);
+                ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0, false);
                 ReduceSumOnTmp0();
             }
             DoCachingVf(rIdx);
@@ -364,8 +378,9 @@ private:
     }
     // ─── PostCastAndStoreVf (eliminates 3× duplicate cast+store in PostElewiseVf) ──
     template <typename DT, bool kNeedCast>
-    __aicore__ inline void PostCastAndStoreVf(__ubuf__ DT* outPtr, __ubuf__ float* f32Ptr,
-                                              int32_t off, AscendC::Reg::MaskReg mask)
+    __aicore__ inline void PostCastAndStoreVf(AscendC::Reg::RegTensor<float>& f32Reg,
+                                              AscendC::Reg::MaskReg mask,
+                                              __ubuf__ DT* outPtr, int32_t off)
     {
         if constexpr (kNeedCast) {
             static constexpr AscendC::Reg::CastTrait kCtNarrow = {
@@ -398,7 +413,7 @@ private:
                     int32_t off = static_cast<int32_t>(i) * VF_VL_F32;
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
-                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
+                    PostCastAndStoreVf<D_T, kNeedCast>(f32Reg, mask, outPtr, off);
                 }
             }
         } else if (invPVal == 0.5f) {
@@ -412,7 +427,7 @@ private:
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
                     AscendC::Reg::Sqrt(f32Reg, f32Reg, mask);
-                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
+                    PostCastAndStoreVf<D_T, kNeedCast>(f32Reg, mask, outPtr, off);
                 }
             }
         } else {
@@ -428,7 +443,7 @@ private:
                     AscendC::Reg::Ln(f32Reg, f32Reg, mask);
                     AscendC::Reg::Muls(f32Reg, f32Reg, static_cast<float>(invPVal), mask);
                     AscendC::Reg::Exp(f32Reg, f32Reg, mask);
-                    PostCastAndStoreVf<D_T, kNeedCast>(outPtr, f32Reg, off, mask);
+                    PostCastAndStoreVf<D_T, kNeedCast>(f32Reg, mask, outPtr, off);
                 }
             }
         }
