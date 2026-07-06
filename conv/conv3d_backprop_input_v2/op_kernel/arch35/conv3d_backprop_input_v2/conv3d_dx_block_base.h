@@ -22,13 +22,11 @@
 #include "lib/matmul_intf.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
 
-#ifndef DTYPE_BIAS
-#define DTYPE_BIAS int32_t
+#ifndef FORMAT_BIAS
 #define FORMAT_BIAS FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
 #endif
 
-#ifndef DTYPE_SCALE
-#define DTYPE_SCALE uint64_t
+#ifndef FORMAT_SCALE
 #define FORMAT_SCALE FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale输入场景
 #endif
 
