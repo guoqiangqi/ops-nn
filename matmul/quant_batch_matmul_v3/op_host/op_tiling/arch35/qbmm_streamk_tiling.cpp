@@ -189,28 +189,6 @@ uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
                                                                                     inputParams.aDtype);
 }
 
-std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
-{
-    std::vector<uint64_t> bases;
-    if (shape == 0UL || align == 0UL || coreNum == 0UL) {
-        return bases;
-    }
-    uint64_t shapeAlign = ops::CeilAlign(shape, align);
-    auto addBase = [&bases, shapeAlign](uint64_t base) {
-        if (base != 0UL && base <= shapeAlign) {
-            bases.push_back(base);
-        }
-    };
-    addBase(ops::CeilAlign(std::min(shape, BASIC_BLOCK_SIZE_256), align));
-    addBase(align);
-    for (uint64_t tileCnt = 1UL; tileCnt <= coreNum; ++tileCnt) {
-        addBase(ops::CeilAlign(SafeCeilDiv(shape, tileCnt), align));
-    }
-    std::sort(bases.begin(), bases.end());
-    bases.erase(std::unique(bases.begin(), bases.end()), bases.end());
-    return bases;
-}
-
 struct BenefitCandidate {
     uint64_t baseM = 0UL;
     uint64_t baseN = 0UL;
@@ -631,14 +609,10 @@ void EvaluateMte2ReuseSavingGate(const BenefitCandidate& bestAswtFullMte2, bool 
 }
 
 struct BenefitGateSearch {
-    std::vector<uint64_t> baseMCandidates;
-    std::vector<uint64_t> baseNCandidates;
     BenefitCandidate bestAswtUtil;
-    BenefitCandidate bestAswtFullMte2;
     BenefitCandidate actualSk;
     AswtShadowInfo aswtShadow;
     bool hasAswtUtil = false;
-    bool hasAswtFullMte2 = false;
     bool hasActualSk = false;
     bool hasAswtShadow = false;
     uint64_t bestAswtUtilSlots = 0UL;
@@ -674,82 +648,46 @@ bool BuildMaxUtilAswtCandidate(const optiling::QuantBatchMatmulInfo& inputParams
     uint64_t coreNum = compileInfo.aicNum;
     uint64_t baseMAlign = GetBenefitBaseMAlign(inputParams);
     uint64_t baseNAlign = GetBenefitBaseNAlign(inputParams);
-    if (coreNum == 0UL || baseMAlign == 0UL || baseNAlign == 0UL ||
-        !BuildBenefitCandidate(inputParams, compileInfo, baseMAlign, baseNAlign, candidate)) {
+    if (coreNum == 0UL || baseMAlign == 0UL || baseNAlign == 0UL) {
+        return false;
+    }
+
+    candidate.baseM = baseMAlign;
+    candidate.baseN = baseNAlign;
+    candidate.mCnt = SafeCeilDiv(inputParams.mSize, candidate.baseM);
+    candidate.nCnt = SafeCeilDiv(inputParams.nSize, candidate.baseN);
+    if (!CalcMnCnt(inputParams.batchC, candidate.mCnt, candidate.nCnt, candidate.mnCnt)) {
         return false;
     }
     utilSlots = std::min(candidate.mnCnt, coreNum);
-    return true;
+    return candidate.mnCnt != 0UL;
 }
 
-void InitFullBenefitGateSearch(const optiling::QuantBatchMatmulInfo& inputParams,
-                               const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                               BenefitGateSearch& search)
+BenefitCandidate BuildAswtShadowCandidate(const AswtShadowInfo& aswtShadow, uint64_t kSize)
 {
-    uint64_t coreNum = compileInfo.aicNum;
-    uint64_t baseMAlign = GetBenefitBaseMAlign(inputParams);
-    uint64_t baseNAlign = GetBenefitBaseNAlign(inputParams);
-    search.baseMCandidates = BuildBaseCandidates(inputParams.mSize, baseMAlign, coreNum);
-    search.baseNCandidates = BuildBaseCandidates(inputParams.nSize, baseNAlign, coreNum);
-    search.hasAswtShadow = CalcAswtShadowInfo(inputParams, compileInfo, search.aswtShadow);
+    BenefitCandidate candidate;
+    candidate.baseM = aswtShadow.baseM;
+    candidate.baseN = aswtShadow.baseN;
+    candidate.baseK = aswtShadow.baseK;
+    candidate.mCnt = aswtShadow.mCnt;
+    candidate.nCnt = aswtShadow.nCnt;
+    candidate.mnCnt = aswtShadow.mnCnt;
+    candidate.singleCoreK = kSize;
+    candidate.streamKCnt = 1UL;
+    candidate.splitK = 1UL;
+    candidate.mte2Bytes = aswtShadow.mte2Bytes;
+    return candidate;
 }
 
-void UpdateBestAswtCandidate(const BenefitCandidate& candidate, uint64_t coreNum, BenefitGateSearch& search)
-{
-    uint64_t utilSlots = std::min(candidate.mnCnt, coreNum);
-    if (!search.hasAswtUtil || utilSlots > search.bestAswtUtilSlots ||
-        (utilSlots == search.bestAswtUtilSlots && candidate.mte2Bytes < search.bestAswtUtil.mte2Bytes)) {
-        search.bestAswtUtil = candidate;
-        search.bestAswtUtilSlots = utilSlots;
-        search.hasAswtUtil = true;
-    }
-
-    if (candidate.mnCnt >= coreNum &&
-        (!search.hasAswtFullMte2 || candidate.mte2Bytes < search.bestAswtFullMte2.mte2Bytes)) {
-        search.bestAswtFullMte2 = candidate;
-        search.hasAswtFullMte2 = true;
-    }
-}
-
-void SearchBenefitGateCandidates(const optiling::QuantBatchMatmulInfo& inputParams,
-                                 const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                                 BenefitGateSearch& search)
-{
-    for (uint64_t baseM : search.baseMCandidates) {
-        for (uint64_t baseN : search.baseNCandidates) {
-            BenefitCandidate candidate;
-            if (BuildBenefitCandidate(inputParams, compileInfo, baseM, baseN, candidate)) {
-                UpdateBestAswtCandidate(candidate, compileInfo.aicNum, search);
-            }
-        }
-    }
-}
-
-void FillBenefitGateEval(const optiling::QuantBatchMatmulInfo& inputParams,
+bool EvaluateMaxUtilGate(const optiling::QuantBatchMatmulInfo& inputParams,
                          const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                         const BenefitGateSearch& search, BenefitGateEval& eval)
+                         BenefitGateSearch& search, BenefitGateEval& eval)
 {
-    FillAswtUtilEval(eval, search.bestAswtUtil, search.bestAswtUtilSlots, compileInfo.aicNum);
-    if (search.hasAswtShadow) {
-        FillAswtShadowEval(eval, inputParams, compileInfo, search.aswtShadow);
-    }
-    if (search.hasActualSk) {
-        FillActualStreamKEval(eval, inputParams, search.actualSk, compileInfo.aicNum);
-    }
-}
-
-bool TryEvaluateCheapSmallMnGate(const optiling::QuantBatchMatmulInfo& inputParams,
-                                 const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                                 BenefitGateSearch& search, BenefitGateEval& eval)
-{
-    BenefitCandidate maxUtilAswt;
-    uint64_t maxUtilSlots = 0UL;
-    if (!BuildMaxUtilAswtCandidate(inputParams, compileInfo, maxUtilAswt, maxUtilSlots)) {
-        return false;
+    if (!BuildMaxUtilAswtCandidate(inputParams, compileInfo, search.bestAswtUtil, search.bestAswtUtilSlots)) {
+        eval.reason = "no_legal_aswt_candidate";
+        return true;
     }
 
-    search.bestAswtUtil = maxUtilAswt;
-    search.bestAswtUtilSlots = maxUtilSlots;
     search.hasAswtUtil = true;
     FillAswtUtilEval(eval, search.bestAswtUtil, search.bestAswtUtilSlots, compileInfo.aicNum);
     if (search.hasActualSk) {
@@ -763,6 +701,39 @@ bool TryEvaluateCheapSmallMnGate(const optiling::QuantBatchMatmulInfo& inputPara
                                          search.hasActualSk, search.actualSk, eval);
 }
 
+bool TryEvaluateMte2WithAswtShadow(const optiling::QuantBatchMatmulInfo& inputParams,
+                                   const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
+                                   BenefitGateSearch& search, BenefitGateEval& eval)
+{
+    if (!search.hasActualSk) {
+        eval.reason = "mte2_no_streamk_candidate";
+        return true;
+    }
+    if (search.actualSk.splitK == 1UL) {
+        eval.reason = "mte2_no_splitk";
+        return true;
+    }
+
+    search.hasAswtShadow = CalcAswtShadowInfo(inputParams, compileInfo, search.aswtShadow);
+    if (!search.hasAswtShadow) {
+        eval.reason = "mte2_no_aswt_shadow";
+        return true;
+    }
+    FillAswtShadowEval(eval, inputParams, compileInfo, search.aswtShadow);
+    if (eval.aswtAFullLoad) {
+        eval.reason = "mte2_aswt_a_full_load";
+        return true;
+    }
+    if (search.aswtShadow.mnCnt < compileInfo.aicNum) {
+        eval.reason = "mte2_no_full_core_pair";
+        return true;
+    }
+
+    BenefitCandidate aswtActual = BuildAswtShadowCandidate(search.aswtShadow, inputParams.kSize);
+    EvaluateMte2ReuseSavingGate(aswtActual, true, search.actualSk, true, eval);
+    return true;
+}
+
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
                                            const optiling::QuantBatchMatmulV3CompileInfo& compileInfo)
 {
@@ -772,30 +743,11 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         return eval;
     }
 
-    if (TryEvaluateCheapSmallMnGate(inputParams, compileInfo, search, eval)) {
+    if (EvaluateMaxUtilGate(inputParams, compileInfo, search, eval)) {
         return eval;
     }
 
-    InitFullBenefitGateSearch(inputParams, compileInfo, search);
-    SearchBenefitGateCandidates(inputParams, compileInfo, search);
-    if (!search.hasAswtUtil) {
-        eval.reason = "no_legal_aswt_candidate";
-        return eval;
-    }
-
-    FillBenefitGateEval(inputParams, compileInfo, search, eval);
-    if (search.hasActualSk && eval.skUtilPermille < eval.aswtUtilPermille) {
-        eval.reason = "sk_util_lower_than_aswt";
-        return eval;
-    }
-
-    if (TryEvaluateSmallMnCoreFillGate(inputParams, compileInfo.aicNum, search.bestAswtUtilSlots, search.hasActualSk,
-                                       search.actualSk, eval)) {
-        return eval;
-    }
-
-    EvaluateMte2ReuseSavingGate(search.bestAswtFullMte2, search.hasAswtFullMte2, search.actualSk, search.hasActualSk,
-                                eval);
+    (void)TryEvaluateMte2WithAswtShadow(inputParams, compileInfo, search, eval);
     return eval;
 }
 
