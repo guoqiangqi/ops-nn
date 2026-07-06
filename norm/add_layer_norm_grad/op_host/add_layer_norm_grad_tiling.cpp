@@ -14,6 +14,7 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 namespace optiling {
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
@@ -594,6 +595,12 @@ static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    uint64_t ubSizePlatForm = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    compileInfo->ubSizePlatForm = ubSizePlatForm;
+    compileInfo->isRegBase = IsRegbaseSocVersion(context);
     return ge::GRAPH_SUCCESS;
 }
 

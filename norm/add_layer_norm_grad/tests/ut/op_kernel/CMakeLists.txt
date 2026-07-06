@@ -8,4 +8,5 @@
 #/
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(add_layer_norm_grad "ascend910B1" "" )
+    AddOpTestCase(add_layer_norm_grad_apt "ascend950" "" )
 endif()

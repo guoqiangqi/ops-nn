@@ -95,6 +95,7 @@ struct TilingStruct {
 struct AddLayerNormGradCompileInfo {
     int32_t totalCoreNum = 0;
     uint64_t ubSizePlatForm = 0;
+    bool isRegBase = false;
 };
 
 struct GetTilingKeyParam {

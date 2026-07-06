@@ -98,4 +98,12 @@ struct AddLayerNormGradTilingData {
     (tilingData).roundUpNumLastDimFloat = tilingDataPointer->roundUpNumLastDimFloat; \
     (tilingData).workspace_size = tilingDataPointer->workspace_size;                 \
     (tilingData).isDeterministicKey = tilingDataPointer->isDeterministicKey;
+extern "C" void add_layer_norm_grad(
+    uint8_t* dy, uint8_t* x1, uint8_t* x2, uint8_t* rstd, uint8_t* mean, uint8_t* gamma, uint8_t* dsum, uint8_t* dx,
+    uint8_t* dgamma, uint8_t* dbeta, uint8_t* workspace, uint8_t* tiling);
+
+extern "C" void add_layer_norm_grad_apt(
+    uint8_t* dy, uint8_t* x1, uint8_t* x2, uint8_t* rstd, uint8_t* mean, uint8_t* gamma, uint8_t* dsum, uint8_t* dx,
+    uint8_t* dgamma, uint8_t* dbeta, uint8_t* workspace, uint8_t* tiling);
+
 #endif
