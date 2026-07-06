@@ -96,7 +96,6 @@ static ge::graphStatus TilingForSoftplusGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     OP_LOGI(context->GetNodeName(), "Enter SoftplusGradTilingFunc");
-    OP_LOGD("SoftplusGradTiling", "Enter TilingForSoftplusGrad");
     return DoOpTiling(context);
 }
 
