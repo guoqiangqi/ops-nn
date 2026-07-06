@@ -81,7 +81,7 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   const int64_t batchSize = 64;
   const int64_t vocabSize = 16386;
-  const int mode = 1;  // 0=both(p,k), 1=top-k only(p=nullptr)
+  const int mode = 2;  // 0=both(p,k), 1=top-k only(p=nullptr), 2=top-p only(k=nullptr)
   std::vector<int64_t> logitsShape = {batchSize, vocabSize};
   std::vector<int64_t> pShape = {batchSize};
   std::vector<int64_t> kShape = {batchSize};
@@ -117,9 +117,11 @@ int main() {
       ret = CreateAclTensor(pHostData, pShape, &pDeviceAddr, aclDataType::ACL_FLOAT, &p);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
   }
-  // 创建k aclTensor
-  ret = CreateAclTensor(kHostData, kShape, &kDeviceAddr, aclDataType::ACL_INT32, &k);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建k aclTensor (mode 2 = top-p only, k=nullptr)
+  if (mode != 2) {
+      ret = CreateAclTensor(kHostData, kShape, &kDeviceAddr, aclDataType::ACL_INT32, &k);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+  }
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -170,6 +172,23 @@ int main() {
               for (int64_t v = 0; v < vocabSize; v++) {
                   if (svf[v] >= kth) refRow[idx[v]] = svf[v];
               }
+          }
+      } else if (mode == 2) {
+          float mx = -INFINITY;
+          for (int64_t v = 0; v < vocabSize; v++) if (svf[v] > mx) mx = svf[v];
+          std::vector<double> probs(vocabSize, 0.0);
+          double sum = 0.0;
+          for (int64_t v = 0; v < vocabSize; v++) {
+              probs[v] = std::exp(static_cast<double>(svf[v] - mx));
+              sum += probs[v];
+          }
+          std::vector<double> cs(vocabSize, 0.0);
+          double acc = 0.0;
+          for (int64_t v = 0; v < vocabSize; v++) { acc += probs[v] / sum; cs[v] = acc; }
+          float thresh = 1.0f - pHostData[b];
+          for (int64_t v = 0; v < vocabSize; v++) {
+              bool kept = (v == vocabSize - 1) ? true : (cs[v] > static_cast<double>(thresh));
+              refRow[idx[v]] = kept ? svf[v] : -INFINITY;
           }
       } else {
           int32_t kv = kHostData[b];
@@ -241,13 +260,13 @@ int main() {
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(logits);
   if (p != nullptr) aclDestroyTensor(p);
-  aclDestroyTensor(k);
+  if (k != nullptr) aclDestroyTensor(k);
   aclDestroyTensor(out);
 
   // 7. 释放Device资源，需要根据具体API的接口定义修改
   aclrtFree(logitsDeviceAddr);
   if (pDeviceAddr != nullptr) aclrtFree(pDeviceAddr);
-  aclrtFree(kDeviceAddr);
+  if (kDeviceAddr != nullptr) aclrtFree(kDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

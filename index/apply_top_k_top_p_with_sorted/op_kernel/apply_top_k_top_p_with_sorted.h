@@ -43,6 +43,7 @@ template <typename inputT, typename calT, typename outputT>
 class ApplyTopKTopPWithSorted {
 public:
     __aicore__ inline ApplyTopKTopPWithSorted(){};
+    __aicore__ inline void SetMode(uint32_t m) { mode_ = m; }
     __aicore__ inline void InitTilingData(
         const ApplyTopKTopPWithSortedTilingData &__restrict tilingData, GM_ADDR sorted_value, GM_ADDR sorted_indices,
         GM_ADDR p, GM_ADDR k, GM_ADDR out, GM_ADDR workSpace);
@@ -697,7 +698,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitCopyI
     }
     DataCopy(sortedIndicesLocal[ubFactorElementAligned_], mGmSortedIndices_[currentGmIdx],
              AscendC::AlignUp(dataNumInit_, DATA_PER_BLOCK_B32));
-    DataCopy(kLocal, mGmK_[batchOffset_ + loopBatch], DATA_PER_BLOCK_B32);
+    if (mode_ != 2) { DataCopy(kLocal, mGmK_[batchOffset_ + loopBatch], DATA_PER_BLOCK_B32); }
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -727,20 +728,22 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
     InitCopyIn(loopBatch, initGmIdx);
     MTE2ToSSync();
 
-    int32_t kValue = kLocal.GetValue(0);
+    if (mode_ == 2) {
+        kthValue = -1e30f;
+    } else {
+        int32_t kValue = kLocal.GetValue(0);
+        if constexpr (IsSameType<inputT, float>::value) {
+            kthValue = mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0);
+        } else {
+            kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
+        }
+    }
     if constexpr (IsSameType<inputT, float>::value) {
         pValue = float(1.0) - pLocal.GetValue(0);
     } else {
         pValue = float(1.0) - tmpLocal.GetValue(0);
     }
     maxValue = -calLocalFp32[ubFactorElementAligned_].GetValue(dataNumInit_ - 1);
-    if constexpr (IsSameType<inputT, float>::value) {
-        kthValue = mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0);
-    } else if constexpr (IsSameType<inputT, half>::value) {
-        kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
-    } else {
-        kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
-    }
     Duplicate(kthValueLocal, kthValue, 8);
     PipeBarrier<PIPE_V>();
 
