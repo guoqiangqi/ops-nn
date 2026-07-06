@@ -106,7 +106,7 @@ int main() {
   }
   std::vector<int32_t> kHostData(batchSize);
   for (int64_t i = 0; i < batchSize; i++) {
-      kHostData[i] = (i % 2 == 0) ? static_cast<int32_t>(vocabSize) : 512;
+      kHostData[i] = (i % 2 == 0) ? static_cast<int32_t>(vocabSize) + 100 : 512;
   }
   std::vector<float> outHostData(total, 0);
   // 创建logits aclTensor
@@ -164,8 +164,13 @@ int main() {
       for (int64_t v = 0; v < vocabSize; v++) refRow[v] = -INFINITY;
       if (mode == 1) {
           int32_t kv = kHostData[b];
-          int64_t keepStart = vocabSize - kv;
-          for (int64_t v = keepStart; v < vocabSize; v++) refRow[idx[v]] = svf[v];
+          int32_t kEff = std::min(kv, static_cast<int32_t>(vocabSize));
+          if (kEff > 0) {
+              float kth = svf[vocabSize - kEff];
+              for (int64_t v = 0; v < vocabSize; v++) {
+                  if (svf[v] >= kth) refRow[idx[v]] = svf[v];
+              }
+          }
       } else {
           int32_t kv = kHostData[b];
           float kth = svf[vocabSize - kv];
