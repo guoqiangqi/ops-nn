@@ -533,6 +533,8 @@ ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
 
 ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::PostTiling()
 {
+    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData*
+        tilingData = context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
