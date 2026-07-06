@@ -67,18 +67,38 @@ __aicore__ inline void KernelSimdDynSort<X_T, IDS_T, InitValueType, GmInitFunc, 
     pipe_->InitBuffer(xQue_, DYN_SORT_DB_BUF, td_->sortBaseS * td_->sortBaseA * sizeof(X_T));
     pipe_->InitBuffer(outQueueRes_, 1, td_->sortBaseS * td_->sortBaseA * sizeof(X_T));
 
-    uint64_t idsAlignB32 = Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(uint32_t)), ONE_BLOCK_SIZE);
     uint64_t idsAlign = Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(IDS_T)), ONE_BLOCK_SIZE);
-
     pipe_->InitBuffer(idsQue_, DYN_SORT_DB_BUF, idsAlign);
-    pipe_->InitBuffer(noDupBuf_, idsAlignB32 + SORT_PADDING);
+
+    // noDupBuf_ is read by UniqueStatVf with a full vector-register (VF_SIZE) DataCopy. Both a read
+    // from offset 0 and an unaligned read from offset +1 element occur, so size it to a register-
+    // rounded span for (sortBaseS+1) int32 PLUS one extra register to cover the +1 unaligned tail.
+    // With small sortBaseS the old (idsAlignB32 + SORT_PADDING) allocation was smaller than one
+    // register and caused an out-of-bounds VEC UB read (errcode 341).
+    uint64_t noDupBytes = Aligned(static_cast<uint64_t>((td_->sortBaseS + 1) * sizeof(int32_t)),
+                                  static_cast<uint64_t>(VF_SIZE)) + VF_SIZE;
+    pipe_->InitBuffer(noDupBuf_, noDupBytes);
+
+    // sortedKeyBuf_ holds CAST_T keys. UniqueGetElm reads whole CAST_T registers starting at byte
+    // offset ONE_BLOCK_SIZE (= shiftOffset_ elements), so the buffer must cover that base offset plus
+    // a register-rounded read span (plus one extra register of slack), and also the Duplicate write
+    // span (shiftOffset_*HELP_FRE + sortBaseS).
+    uint64_t keyReadBytes = ONE_BLOCK_SIZE +
+        Aligned(static_cast<uint64_t>((td_->sortBaseS + 1) * sizeof(CAST_T)), static_cast<uint64_t>(VF_SIZE)) + VF_SIZE;
+    uint64_t keyDupBytes = static_cast<uint64_t>(shiftOffset_ * HELP_FRE + td_->sortBaseS) * sizeof(CAST_T);
+    uint64_t keyBufBytes = Aligned((keyReadBytes > keyDupBytes ? keyReadBytes : keyDupBytes), ONE_BLOCK_SIZE);
     if constexpr (CAST_MODE == CAST_NONE) {
-        pipe_->InitBuffer(sortedKeyBuf_, idsAlign + SORT_PADDING);
+        pipe_->InitBuffer(sortedKeyBuf_, keyBufBytes);
     } else {
         pipe_->InitBuffer(idsCastQue_, DYN_SORT_DB_BUF, idsAlign);
-        pipe_->InitBuffer(sortedKeyBuf_, idsAlign + SORT_PADDING);
+        pipe_->InitBuffer(sortedKeyBuf_, keyBufBytes);
     }
-    pipe_->InitBuffer(sortedIdxBuf_, idsAlignB32);
+
+    // sortedIdxBuf_ receives sortBaseS uint32 indices from Sort; pad by one vector register so any
+    // register-aligned write/read at the tail stays in bounds.
+    pipe_->InitBuffer(sortedIdxBuf_,
+        Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(uint32_t)), ONE_BLOCK_SIZE) + VF_SIZE);
+
     pipe_->InitBuffer(sharedTmpBuf_, Aligned(static_cast<uint64_t>(td_->sortSharedBufSize), ONE_BLOCK_SIZE));
 }
 
