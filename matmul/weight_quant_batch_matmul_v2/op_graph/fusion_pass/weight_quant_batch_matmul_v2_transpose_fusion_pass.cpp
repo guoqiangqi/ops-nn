@@ -57,7 +57,7 @@ namespace ops {
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 static const char* kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
 
-bool IsTargetVersion()
+bool WeightQuantBatchMatmulV2TransposeFusionPass::IsTargetVersion()
 {
     int32_t version = 0;
     if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
@@ -608,9 +608,11 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-#endif
-
 } // namespace ops
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+using namespace ge;
+using namespace fusion;
+REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif

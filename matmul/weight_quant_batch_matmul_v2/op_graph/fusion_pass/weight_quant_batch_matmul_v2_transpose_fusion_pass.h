@@ -20,6 +20,7 @@ class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeFu
 public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
 protected:
+    virtual bool IsTargetVersion();
     virtual bool CheckPlatForm();
 };
 

@@ -167,6 +167,11 @@ static void SetWqbmmv2Attrs(const es::EsTensorHolder& wq, bool transposeX, bool 
 
 class WeightQuantBatchMatmulV2TransposeFusionPassTest : public testing::Test {
 protected:
+    class TestablePass : public ops::WeightQuantBatchMatmulV2TransposeFusionPass {
+    protected:
+        bool IsTargetVersion() override { return true; }
+    };
+
     static void SetUpTestCase()
     {
         fe::PlatformInfo platformInfo;
@@ -209,7 +214,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, BasicXTransposeFusion)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -247,7 +252,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeFusion)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -287,7 +292,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, XAndWeightTransposeFusio
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -332,7 +337,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeWithResha
                     {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -366,7 +371,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeWithoutOf
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -401,7 +406,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeWithBias)
                     {DIM_64}, DT_FLOAT, true, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -432,7 +437,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, NoTransposeNoFusion)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
     auto result = CheckFusionResult(graph);
@@ -472,7 +477,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, DynamicShapeTransposeFus
                     {}, DT_FLOAT, false, {DIM_MINUS_1, DIM_MINUS_1}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -513,7 +518,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, TransposeWeightAlreadyTr
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -555,7 +560,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, TransposeXAlreadyTrue)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -601,7 +606,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeNotEquivalent)
                     {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
     auto result = CheckFusionResult(graph);
@@ -645,7 +650,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeInputDim1OutputNo
                     {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -689,7 +694,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeOutputDim1InputNo
                     {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
     auto result = CheckFusionResult(graph);
@@ -733,7 +738,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ScaleReshapeEquivalentOf
                     {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -767,7 +772,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeDirectSca
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -800,7 +805,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, InvalidXInt8Dtype)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
     auto result = CheckFusionResult(graph);
@@ -833,7 +838,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, InvalidXShape3D)
                     {}, DT_FLOAT, false, {4, DIM_32, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
     auto result = CheckFusionResult(graph);
@@ -872,7 +877,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, BothTransposeAttrsAlread
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -907,7 +912,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, Float16DtypeFusion)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_FLOAT16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -919,6 +924,11 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, Float16DtypeFusion)
 
 class WeightQuantBatchMatmulV2TransposeNZFusionPassTest : public testing::Test {
 protected:
+    class TestableNZPass : public ops::WeightQuantBatchMatmulV2TransposeNZFusionPass {
+    protected:
+        bool IsTargetVersion() override { return true; }
+    };
+
     static void SetUpTestCase()
     {
         fe::PlatformInfo platformInfo;
@@ -963,7 +973,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeNZFusionPassTest, NZWeightTransposeWithS
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeNZFusionPass pass;
+    TestableNZPass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -1009,7 +1019,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, SharedTransposeWeightOff
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
@@ -1045,7 +1055,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, SharedTransposeWeightSca
                     {}, DT_FLOAT, false, {DIM_128, DIM_128}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     EXPECT_EQ(CountNodesByType(graph, "Transpose"), 0);
@@ -1082,7 +1092,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, XTransposePlusSharedWeig
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     EXPECT_EQ(CountNodesByType(graph, "Transpose"), 0);
@@ -1132,7 +1142,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, MultipleWqbmmv2Nodes)
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     EXPECT_EQ(CountNodesByType(graph, "Transpose"), 0);
@@ -1179,7 +1189,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeInputDesc
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto wqNode = FindWqbmmv2(graph);
@@ -1224,7 +1234,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ScaleTransposeNoOffsetTr
                     {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
 
     CustomPassContext passContext;
-    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     auto result = CheckFusionResult(graph);
