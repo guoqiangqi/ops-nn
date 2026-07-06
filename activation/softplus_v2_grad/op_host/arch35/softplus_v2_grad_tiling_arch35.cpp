@@ -246,7 +246,9 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
 {
     auto compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
-    for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
+    auto* nodeInfo = ctx_->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, nodeInfo);
+    for (size_t i = 0; i < nodeInfo->GetInputsNum(); ++i) {
         auto shape = ctx_->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
@@ -255,7 +257,7 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
             dims.push_back(s.GetDim(d));
         raw_input_shapes_.push_back(dims);
     }
-    for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
+    for (size_t i = 0; i < nodeInfo->GetOutputsNum(); ++i) {
         auto shape = ctx_->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
@@ -396,6 +398,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
     auto* compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
