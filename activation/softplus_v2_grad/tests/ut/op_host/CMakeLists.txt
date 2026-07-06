@@ -21,11 +21,4 @@ endforeach()
 if(UT_TEST_ALL OR OP_HOST_UT)
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
     add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
-
-    # tiling UT 调用内部函数，在算子 tiling_obj 未构建时需兜底链接 tiling 源码
-    if(NOT TARGET ${OPHOST_NAME}_tiling_obj)
-        get_filename_component(OP_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host ABSOLUTE)
-        file(GLOB OP_TILING_SRC ${OP_SRC_DIR}/arch35/*_tiling*.cpp)
-        target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE ${OP_TILING_SRC})
-    endif()
 endif()
