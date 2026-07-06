@@ -612,7 +612,6 @@ struct BenefitGateSearch {
     BenefitCandidate bestAswtUtil;
     BenefitCandidate actualSk;
     AswtShadowInfo aswtShadow;
-    bool hasAswtUtil = false;
     bool hasActualSk = false;
     bool hasAswtShadow = false;
     uint64_t bestAswtUtilSlots = 0UL;
@@ -688,7 +687,6 @@ bool EvaluateMaxUtilGate(const optiling::QuantBatchMatmulInfo& inputParams,
         return true;
     }
 
-    search.hasAswtUtil = true;
     FillAswtUtilEval(eval, search.bestAswtUtil, search.bestAswtUtilSlots, compileInfo.aicNum);
     if (search.hasActualSk) {
         FillActualStreamKEval(eval, inputParams, search.actualSk, compileInfo.aicNum);
