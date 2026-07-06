@@ -589,7 +589,7 @@ ge::graphStatus AvgPool3dGradTiling::InitBaseParams(gert::Shape& gradShape, ge::
     auto attrs = tilingContext_->GetAttrs();
 
     countIncludePad_ = static_cast<uint64_t>(*attrs->GetAttrPointer<bool>(COUNT_IDX));
-    divisorOverride_ = static_cast<int64_t>(*attrs->GetAttrPointer<int>(DIVISOR_IDX));
+    divisorOverride_ = *attrs->GetAttrPointer<int64_t>(DIVISOR_IDX);
     dataFormat_ = attrs->GetStr(FORMAT_IDX);
     if (dataFormat_ != "NDHWC" && dataFormat_ != "NCDHW") {
         OP_LOGE_FOR_INVALID_FORMAT(tilingContext_->GetNodeName(), "data_format", dataFormat_.c_str(), "NCDHW or NDHWC");

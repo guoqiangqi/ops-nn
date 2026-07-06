@@ -266,8 +266,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
         return res;
     }
 
-    int indexDtype = MP_MAX_2D_TYPE_INT64;
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    int64_t indexDtype = MP_MAX_2D_TYPE_INT64;
+    const int64_t* indexDtypePtr = runtimeAttrs->GetAttrPointer<int64_t>(DTYPE_POS);
     if (indexDtypePtr != nullptr) {
         indexDtype = *indexDtypePtr;
     }

@@ -52,7 +52,7 @@ static ge::graphStatus InferShape4AdaptiveMaxPool3d(gert::InferShapeContext* con
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(INDEX_OUTPUT_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_size_ptr);
     auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
-    const int* index_dtype_ptr = attr_ptr->GetAttrPointer<int>(INDEX_DTYPE);
+    const int64_t* index_dtype_ptr = attr_ptr->GetAttrPointer<int64_t>(INDEX_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, index_dtype_ptr);
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*y_shape);

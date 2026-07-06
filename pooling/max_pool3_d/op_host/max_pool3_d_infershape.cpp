@@ -82,7 +82,7 @@ static ge::graphStatus InferShapePaddingCalculated(gert::InferShapeContext* cont
                 OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads", std::to_string(pads->GetSize()).c_str(),
                                              std::to_string(PAD_SIZE).c_str()),
                 return GRAPH_FAILED);
-    auto ceil_mode = attrs->GetAttrPointer<int32_t>(INDEX_CEIL_MODE);
+    auto ceil_mode = attrs->GetAttrPointer<int64_t>(INDEX_CEIL_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
