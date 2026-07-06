@@ -897,7 +897,6 @@ bool QBMMV3StreamKTiling::CalcBaseBlock()
     basicTiling_.singleCoreK = static_cast<uint32_t>(baseBlockRes.singleCoreK);
     mCnt_ = baseBlockRes.mCnt;
     nCnt_ = baseBlockRes.nCnt;
-    mnCnt_ = baseBlockRes.mnCnt;
     streamKCnt_ = baseBlockRes.streamKCnt;
     basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
     basicTiling_.stepM = 1U;
@@ -979,7 +978,6 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.streamKTiling.singleCoreK = basicTiling_.singleCoreK;
     tilingData_.streamKTiling.kL1 = static_cast<uint32_t>(kL1_);
-    tilingData_.streamKTiling.usedCoreNum = basicTiling_.usedCoreNum;
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1U : 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.stepKa = static_cast<uint16_t>(std::min(basicTiling_.stepKa, basicTiling_.stepKb));
@@ -1010,7 +1008,7 @@ void QBMMV3StreamKTiling::SetTilingData()
             tilingData_.matmulTiling.m, tilingData_.matmulTiling.n, tilingData_.matmulTiling.k,
             tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK,
             tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1,
-            tilingData_.matmulTiling.scaleKL1, tilingData_.streamKTiling.usedCoreNum, tilingData_.matmulTiling.stepKa,
+            tilingData_.matmulTiling.scaleKL1, basicTiling_.usedCoreNum, tilingData_.matmulTiling.stepKa,
             tilingData_.matmulTiling.scaleFactorA, tilingData_.matmulTiling.scaleFactorB,
             tilingData_.matmulTiling.nBufferNum);
 }

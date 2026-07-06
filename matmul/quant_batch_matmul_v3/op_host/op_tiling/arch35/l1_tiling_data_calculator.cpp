@@ -55,11 +55,6 @@ bool IsKAxisTailMte2Aligned(uint64_t kL1, ge::DataType dtype)
     return copySize != 0UL && copySize % optiling::qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
 }
 
-bool HasKAxisTailMte2AlignRequirement(const optiling::QuantBatchMatmulInfo& inputParams)
-{
-    return !inputParams.transA || inputParams.transB;
-}
-
 bool IsKAxisTailMte2Aligned(uint64_t kL1, const optiling::QuantBatchMatmulInfo& inputParams)
 {
     if (!inputParams.transA && !IsKAxisTailMte2Aligned(kL1, inputParams.aDtype)) {
@@ -315,7 +310,7 @@ bool L1TilingDataCalculator::ComputeL1TilingStreamK()
     uint64_t stepKMax = std::max(ops::CeilDiv(targetK, baseK_), 1UL);
     uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
-    bool needKAxisTailMte2Align = HasKAxisTailMte2AlignRequirement(inputParams_);
+    bool needKAxisTailMte2Align = !inputParams_.transA || inputParams_.transB;
     for (uint32_t alignPass = 0U; alignPass < qmmv3_tiling_const::DOUBLE_BUFFER_NUM; ++alignPass) {
         bool requireKAxisTailMte2Align = needKAxisTailMte2Align && alignPass == 0U;
         if (SearchStreamKL1Step(stepKMax, targetK, baseASize, baseBSize, requireKAxisTailMte2Align)) {

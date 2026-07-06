@@ -56,7 +56,6 @@ private:
     BasicRunInfoTiling basicTiling_;
     uint64_t mCnt_ = 1UL;
     uint64_t nCnt_ = 1UL;
-    uint64_t mnCnt_ = 1UL;
     uint64_t streamKCnt_ = 1UL;
     uint64_t kL1_ = 1UL;
     uint64_t scaleKL1_ = 1UL;

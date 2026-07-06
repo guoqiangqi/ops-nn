@@ -148,10 +148,10 @@ static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
 
 #pragma pack(push, 8)
 struct StreamKBasicAPIParams {
-    uint32_t usedCoreNum = 0;
     uint32_t singleCoreK = 0;
     uint32_t kL1 = 0;
-    uint32_t reserved = 0;
+    uint32_t reserved0 = 0;
+    uint32_t reserved1 = 0;
 };
 #pragma pack(pop)
 

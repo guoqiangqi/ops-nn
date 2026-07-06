@@ -97,15 +97,14 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             break;
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
-    // recomputing streamKCnt and singleCoreK, so StreamK validates the dedicated result directly.
-    if (mode == BaseBlockMode::STREAMK) {
-        return ValidateBaseBlock();
+    // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
+    if (mode != BaseBlockMode::STREAMK) {
+        if (!OptimizeBaseBlockForCoreUtilization(mode)) {
+            OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
+            return false;
+        }
+        OptimizeBaseBlockForLoadBalance();
     }
-    if (!OptimizeBaseBlockForCoreUtilization(mode)) {
-        OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
-        return false;
-    }
-    OptimizeBaseBlockForLoadBalance();
     return ValidateBaseBlock();
 }
 
@@ -214,7 +213,7 @@ bool BaseBlockCalculator::InitStreamKBaseBlock()
 
     baseBlockRes_.mCnt = MathUtil::CeilDivision(inputParams_.mSize, baseBlockRes_.baseM);
     baseBlockRes_.nCnt = MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.baseN);
-    baseBlockRes_.mnCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
+    baseBlockRes_.preSplitKBlockCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
     return true;
 }
 
@@ -232,18 +231,19 @@ bool BaseBlockCalculator::UpdateSmallMnStreamKBase()
                                          GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.nCnt),
                                          GetBaseNAlignSize());
-    baseBlockRes_.mnCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
-    OP_TILING_CHECK(baseBlockRes_.mnCnt == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK mnCnt should be greater than 0."),
+    baseBlockRes_.preSplitKBlockCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
+    OP_TILING_CHECK(baseBlockRes_.preSplitKBlockCnt == 0UL,
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName, "Invalid StreamK preSplitKBlockCnt should be greater than 0."),
                     return false);
-    baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / baseBlockRes_.mnCnt, 1UL);
+    baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / baseBlockRes_.preSplitKBlockCnt, 1UL);
     baseBlockRes_.singleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
     return true;
 }
 
 void BaseBlockCalculator::UpdateTailStreamKBase()
 {
-    uint64_t tailMnCnt = baseBlockRes_.mnCnt % compileInfo_.aicNum;
+    uint64_t tailMnCnt = baseBlockRes_.preSplitKBlockCnt % compileInfo_.aicNum;
     if (tailMnCnt == 0UL) {
         baseBlockRes_.streamKCnt = 1UL;
         baseBlockRes_.singleCoreK = inputParams_.kSize;
@@ -285,7 +285,7 @@ bool BaseBlockCalculator::ComputeBaseBlockStreamK()
     if (!InitStreamKBaseBlock()) {
         return false;
     }
-    if (baseBlockRes_.mnCnt <= compileInfo_.aicNum / qmmv3_tiling_const::NUM_HALF) {
+    if (baseBlockRes_.preSplitKBlockCnt <= compileInfo_.aicNum / qmmv3_tiling_const::NUM_HALF) {
         return UpdateSmallMnStreamKBase() && FinalizeStreamKBaseK();
     }
     UpdateTailStreamKBase();

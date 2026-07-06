@@ -26,7 +26,7 @@ struct BaseBlockRes {
     uint64_t baseK = 0UL;
     uint64_t mCnt = 1UL;
     uint64_t nCnt = 1UL;
-    uint64_t mnCnt = 1UL;
+    uint64_t preSplitKBlockCnt = 1UL;
     uint64_t streamKCnt = 1UL;
     uint64_t singleCoreK = 0UL;
     bool useTailWinLogic = true;
