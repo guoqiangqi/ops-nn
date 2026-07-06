@@ -57,3 +57,8 @@ else()
     file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel)
   endif()
 endif()
+
+# 构建 opbase OBJECT 库（opbase_infer_objs / opbase_tiling_objs / opbase_util_objs）
+# 推迟到 variables.cmake 之后执行（确保 OP_TILING_INCLUDE / OP_PROTO_INCLUDE 已定义）
+# 由 CMakeLists.txt 在合适时机显式调用
+set(__opbase_objs_dir ${CMAKE_CURRENT_LIST_DIR}/opbase_objs)
