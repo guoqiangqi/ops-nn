@@ -74,6 +74,8 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     if (userWS == nullptr) {
         return;
     }
+    printf("V4:blk=%d kernel enter TRANS=%d QTYPE=%d OPT=%d WNZ=%d KTT=%d\n",
+           GetBlockIdx(), TRANS, QUANT_TYPE, OPTION_ATTRS, WEIGHTNZ, KERNEL_TEMPLATE_TYPE);
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
     AscendC::TPipe tPipe;
     constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
