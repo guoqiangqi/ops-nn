@@ -409,49 +409,30 @@ static const aclTensor* BuildSplitEpilogueOp(
                           |
                        output
 */
-static const aclTensor* BuildFusedMatMulGraph(
-    const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y,
-    const char* fusedOpType, int8_t cubeMathType, aclOpExecutor* executor)
+static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                                   const aclTensor* x3, const aclTensor* y,
+                                                   const MmOpInfo& mmOpInfo, const char* fusedOpType,
+                                                   int8_t cubeMathType, aclOpExecutor* executor)
 {
-    // 空tensor 处理，对于非16Cast32放开空tensor
-    bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
-    if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
-        return nullptr;
+    bool is2D = (x->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN) &&
+                 x2->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN));
+    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
+    CHECK_RET(splitMmOut != nullptr, nullptr);
+    auto contiguousX3 = x3;
+    if (contiguousX3 != nullptr) {
+        contiguousX3 = l0op::Contiguous(x3, executor);
+        CHECK_RET(contiguousX3 != nullptr, nullptr);
+        contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
+        CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(x, x2, nullptr, nullptr, cubeMathType);
-    // 输出fp32
-    if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
-        mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
-    }
-    int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    // Split small cases through common MatMul/BMM graph builders.
-    if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
-        innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE) {
-        int64_t selfDimNum = x->GetViewShape().GetDimNum();
-        int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
-        const auto& selfShape = x->GetViewShape();
-        const auto& mat2Shape = x2->GetViewShape();
-        int64_t realM = selfShape[selfDimNum - 2];
-        int64_t realK = selfShape[selfDimNum - 1];
-        int64_t realN = mat2Shape[mat2DimNum - 1];
-        bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
-                     mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
-        bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
-        if (needSplit) {
-            auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
-            CHECK_RET(splitMmOut != nullptr, nullptr);
-            auto contiguousX3 = x3;
-            if (contiguousX3 != nullptr) {
-                contiguousX3 = l0op::Contiguous(x3, executor);
-                CHECK_RET(contiguousX3 != nullptr, nullptr);
-                contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
-                CHECK_RET(contiguousX3 != nullptr, nullptr);
-            }
-            return BuildSplitEpilogueOp(splitMmOut, contiguousX3, y, mmOpInfo, fusedOpType, executor);
-        }
-    }
+    return BuildSplitEpilogueOp(splitMmOut, contiguousX3, y, mmOpInfo, fusedOpType, executor);
+}
+
+static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                                    const aclTensor* x3, const aclTensor* y, MmOpInfo mmOpInfo,
+                                                    const char* fusedOpType, int8_t cubeMathType,
+                                                    aclOpExecutor* executor)
+{
     auto selfCastOut = x;
     bool selfCastRes =
         ContiguousAndCast(x, selfCastOut, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.support_info.self_dtype, executor);
@@ -515,6 +496,39 @@ static const aclTensor* BuildFusedMatMulGraph(
     auto matReshape = l0op::Reshape(castOut, y->GetViewShape(), executor);
     CHECK_RET(matReshape != nullptr, nullptr);
     return matReshape;
+}
+
+static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                              const aclTensor* x3, const aclTensor* y, const char* fusedOpType,
+                                              int8_t cubeMathType, aclOpExecutor* executor)
+{
+    // 空tensor 处理，对于非16Cast32放开空tensor
+    bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
+    if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
+        return nullptr;
+    }
+    // 解析当前规格matmulop支持的dtype、format能力
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(x, x2, nullptr, nullptr, cubeMathType);
+    // 输出fp32
+    if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
+        mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
+    }
+    // Split small cases through common MatMul/BMM graph builders.
+    if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
+        int64_t selfDimNum = x->GetViewShape().GetDimNum();
+        int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
+        const auto& selfShape = x->GetViewShape();
+        const auto& mat2Shape = x2->GetViewShape();
+        int64_t realM = selfShape[selfDimNum - 2];
+        int64_t realK = selfShape[selfDimNum - 1];
+        int64_t realN = mat2Shape[mat2DimNum - 1];
+        bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
+        if (needSplit) {
+            return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
+        }
+    }
+    return BuildDirectFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
 }
 
 } // namespace
