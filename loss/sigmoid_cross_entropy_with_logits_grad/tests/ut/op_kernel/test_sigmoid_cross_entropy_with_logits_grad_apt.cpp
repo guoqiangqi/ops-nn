@@ -19,7 +19,8 @@
 #include "kernel_ut_data_helper.h"
 #include "kernel_ut_data_executor.h"
 
-#include "../../../op_kernel/sigmoid_cross_entropy_with_logits_grad_apt.cpp"
+#include "kernel_operator.h"
+#include "../../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_tiling_data.h"
 
 using namespace std;
 
