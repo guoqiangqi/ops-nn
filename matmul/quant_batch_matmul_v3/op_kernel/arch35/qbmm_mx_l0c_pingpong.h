@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file qbmm_mx_mmad_split.h
+ * \file qbmm_mx_l0c_pingpong.h
  * \brief Blaze tensor API entry for MX L0C ping-pong kernels.
  */
 #pragma once
@@ -23,7 +23,7 @@
 using namespace Blaze::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QbmmMxL0CPingpongBasicApiKernel(
+__aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
     using AType = A_TYPE;

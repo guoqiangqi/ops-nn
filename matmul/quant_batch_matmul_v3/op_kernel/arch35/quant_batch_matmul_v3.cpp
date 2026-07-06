@@ -54,7 +54,7 @@
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_without_batch_tensor_api_blaze.h"
-#include "qbmm_mx_mmad_split.h"
+#include "qbmm_mx_l0c_pingpong.h"
 #endif
 #endif
 
@@ -193,7 +193,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); \
-            QbmmMxL0CPingpongBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(  \
+            QbmmMxL0CPingpongTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
                 x1, x2, scale, bias, pertokenScale, y, &tilingData);                                           \
         }                                                                                                      \
     } while (0)
