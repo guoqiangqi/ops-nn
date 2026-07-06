@@ -799,14 +799,8 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
 {
     uint64_t tilingKey = tilingParams.hasResOut ? TILING_OFFSET_HAS_RESOUT : TILING_OFFSET_REGBASE;
     tilingKey += tilingParams.tilingType;
-    tilingKey += TILING_OFFSET_HAS_QUANT * ((tilingParams.hasZeroPoints1 << ZERO_POINTS1_BIN_OFFSET) |
-                                            (tilingParams.hasScales2 << SCALES2_BIN_OFFSET) |
-                                            tilingParams.hasZeroPoints2);
-    if (tilingParams.hasBeta) {
-        tilingKey += TILING_OFFSET_HAS_BETA;
-    }
-    OP_LOGD(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
-            tilingParams.hasResOut, tilingParams.hasBeta, tilingParams.tilingType, tilingKey);
+    OP_LOGD(nodeName.c_str(), "GetTilingKey: hasResOut=%u tilingType=%u tilingKey=%lu",
+            tilingParams.hasResOut, tilingParams.tilingType, tilingKey);
     return tilingKey;
 }
 
