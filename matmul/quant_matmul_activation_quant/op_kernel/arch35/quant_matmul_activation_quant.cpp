@@ -31,6 +31,8 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     // AscendC::PRINTF("kernelcpp!");
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
+    AscendC::PRINTF("aTrans: %d", aTran);
+    AscendC::PRINTF("bTrans: %d", bTran);
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::ZNLayoutPtn, AscendC::Te::NZLayoutPtn>;
 

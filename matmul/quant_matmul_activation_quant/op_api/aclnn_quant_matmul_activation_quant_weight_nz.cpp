@@ -33,6 +33,7 @@ using namespace op;
 using namespace QBMMActivationQuant;
 using Ops::NN::FormatString;
 using Ops::NN::StripEnclosingSquareBrackets;
+using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
 struct MatmulShapeInfo {
@@ -387,7 +388,7 @@ static aclnnStatus PreProcessOriginalShape(
     return ACLNN_SUCCESS;
 }
 
-static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
+static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, bool transpose, aclOpExecutor* executor)
 {
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
         OP_LOGD("MX scale no need to do contiguous process.");
@@ -410,8 +411,14 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
             }
             tmpNxD *= mxScaleTensor->GetViewShape().GetDim(batchDim);
         }
-        if (lastSecondDim == 1 && lastThirdDim == 1) {
-            transposeFlag = false;
+        if (transpose) {
+            if (lastSecondDim == 1 && lastThirdDim == 1) {
+                transposeFlag = false;
+            }
+        } else {
+            if (lastSecondDim == 1 || lastThirdDim == 1) {
+                transposeFlag = false;
+            }
         }
     }
 
@@ -482,6 +489,42 @@ static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
             static_cast<int32_t>(originalFormat));
 }
 
+static bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t secondLastDim)
+{
+    if ((tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim))
+        && (tensor->GetViewShape().GetDim(secondLastDim) == 1))
+        {
+            OP_LOGD("QuantMatmulActivationQuant special case, no need to set transpose attr value.");
+            return true;
+        }
+    return false;
+}
+
+static bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose, bool checkSpecialCase = true) {
+    int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
+    int64_t dim2 = tensor->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
+    // check if tensor is contiguous layout
+    if (tensor->GetViewStrides()[dim2] == 1 && (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
+        OP_LOGD("QuantMatmulActivationQuant GetTransposeAttrValue, find tensor is not contiguous.");
+        const_cast<aclTensor *>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
+        // 如果不需要校验特殊case，则直接返回
+        if(!checkSpecialCase) {
+            return !transpose;
+        }
+        if (!CheckSpecialCase(tensor, dim1, dim2)) {
+            return !transpose;
+        }
+    }
+    return transpose;
+}
+
+static void GetTranspose(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, bool &transposeX1,
+                                 bool &transposeX2) {
+    transposeX1 = GetTransposeAttrValue(params.x1, transposeX1, true);
+    transposeX2 = GetTransposeAttrValue(params.x2, transposeX2, true);
+    OP_LOGD("QuantMatmulActivationQuant attr transposeX1 is %d, transposeX2 is %d.", transposeX1, transposeX2);
+}
+
 static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
@@ -491,14 +534,14 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
     params.x1 = reformatedX1;
     QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x1Scale, executor);
-    MxScaleContiguousProcess(params.x2Scale, executor);
+    MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
+    MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
 
     // 设置x2的OriginalShape为它的ViewShape
     auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2, executor);
     CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
 
-    PrintTensorShapes(params.x2, "params.x2");
+    GetTranspose(params, params.transposeX1, params.transposeX2);
 
     // 固定写法，参数检查
     auto ret = CheckParams(params);
@@ -544,11 +587,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
             dstTypeMax),
         DFX_OUT(y, yScale));
 
-    PrintTensorShapes(params.x2, "params.x2");
-
     // Step 1: 设置original_shape（必须在Contiguous之前）
     auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
     // 暂时先用x2的StorageShape，不执行GetWeightNzShape
     // op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
@@ -565,16 +608,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     params.x2 = x2;
-    PrintTensorShapes(params.x2, "params.x2");
-    PrintTensorShapes(x2, "x2");
 
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
     ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    PrintTensorShapes(params.y, "params.y");
-    PrintTensorShapes(params.yScale, "params.yScale");
 
     // Standard syntax, get the size of workspace needed during computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
