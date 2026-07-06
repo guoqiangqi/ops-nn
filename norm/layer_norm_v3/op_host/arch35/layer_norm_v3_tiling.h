@@ -351,7 +351,7 @@ protected:
                                            int64_t& beginParamsAxis);
     ge::graphStatus OutputShapeCheck(const gert::Shape& xShape, int64_t beginNormAxis);
     ge::graphStatus OutputDtypeCheck(ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType yDtype,
-                                     ge::DataType meanDtype, ge::DataType rstdDtype);
+                                     ge::DataType meanDtype, ge::DataType rstdDtype) const;
     bool isIndexValid(const gert::Shape& xShape, int64_t beginAxis) const;
     ge::graphStatus GetCommonPlatformInfo(const LayerNormV3CompileInfo* compileInfo);
 };

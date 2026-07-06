@@ -231,7 +231,7 @@ ge::graphStatus LayerNormV3TilingBase::OutputShapeCheck(const gert::Shape& xShap
 
 ge::graphStatus LayerNormV3TilingBase::OutputDtypeCheck(ge::DataType xDtype, ge::DataType gammaDtype,
                                                         ge::DataType yDtype, ge::DataType meanDtype,
-                                                        ge::DataType rstdDtype)
+                                                        ge::DataType rstdDtype) const
 {
     if (yDtype != xDtype) {
         std::string dtypeMsg = ToString(yDtype) + " and " + ToString(xDtype);
