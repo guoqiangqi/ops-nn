@@ -310,7 +310,7 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
         model_ = MatMulV3Model::SLICE;
     }
 
-    // 1952当前只支持基础API
+    // DAV_RESV当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
         model_ = MatMulV3Model::BASIC;
@@ -323,6 +323,7 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
+        CheckTensorApiSupport();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
