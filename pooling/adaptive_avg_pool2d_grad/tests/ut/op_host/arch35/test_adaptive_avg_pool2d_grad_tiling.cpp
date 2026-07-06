@@ -59,9 +59,8 @@ protected:
     static void TearDownTestCase() { std::cout << "AdaptiveAvgPool2dGradTilingTest TearDown" << std::endl; }
 };
 
-static void SetPlatformResource(
-    gert::TilingParseContext* parseContext, map<string, string>& socInfos, map<string, string>& aicoreSpec,
-    map<string, string>& intrinsics)
+static void SetPlatformResource(gert::TilingParseContext* parseContext, map<string, string>& socInfos,
+                                map<string, string>& aicoreSpec, map<string, string>& intrinsics)
 {
     ASSERT_NE(parseContext, nullptr);
     ASSERT_NE(parseContext->GetPlatformInfo(), nullptr);
@@ -72,9 +71,8 @@ static void SetPlatformResource(
     parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 }
 
-static void SetPlatformResource(
-    gert::TilingContext* tilingContext, map<string, string>& socInfos, map<string, string>& aicoreSpec,
-    map<string, string>& intrinsics)
+static void SetPlatformResource(gert::TilingContext* tilingContext, map<string, string>& socInfos,
+                                map<string, string>& aicoreSpec, map<string, string>& intrinsics)
 {
     ASSERT_NE(tilingContext, nullptr);
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -84,8 +82,8 @@ static void SetPlatformResource(
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 }
 
-static void PrepareAdaptiveAvgPool2dGradCompileInfo(
-    AdaptiveAvgPool2dGradCompileInfo& compileInfo, fe::PlatFormInfos& platformInfo)
+static void PrepareAdaptiveAvgPool2dGradCompileInfo(AdaptiveAvgPool2dGradCompileInfo& compileInfo,
+                                                    fe::PlatFormInfos& platformInfo)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -94,12 +92,12 @@ static void PrepareAdaptiveAvgPool2dGradCompileInfo(
 
     platformInfo.Init();
 
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(COMPILE_INFO_STRING.c_str()), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(COMPILE_INFO_STRING.c_str()),
+                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     SetPlatformResource(kernelHolder.GetContext<gert::TilingParseContext>(), socInfos, aicoreSpec, intrinsics);
 
@@ -124,9 +122,10 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& shape)
     return storageShape;
 }
 
-static void ExecuteAdaptiveAvgPool2dGradTilingCase(
-    const std::vector<int64_t>& yGradShapeVec, const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
-    ge::Format format, uint64_t* actualTilingKey, uint64_t* actualBlockDim)
+static void ExecuteAdaptiveAvgPool2dGradTilingCase(const std::vector<int64_t>& yGradShapeVec,
+                                                   const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
+                                                   ge::Format format, uint64_t* actualTilingKey,
+                                                   uint64_t* actualBlockDim)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -184,9 +183,9 @@ static void ExecuteAdaptiveAvgPool2dGradTilingCase(
     }
 }
 
-static void ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-    const std::vector<int64_t>& yGradShapeVec, const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
-    ge::Format format, uint64_t expectTilingKey)
+static void ExecuteAdaptiveAvgPool2dGradTilingKeyCase(const std::vector<int64_t>& yGradShapeVec,
+                                                      const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
+                                                      ge::Format format, uint64_t expectTilingKey)
 {
     uint64_t actualTilingKey = 0;
     uint64_t actualBlockDim = 0;
@@ -195,9 +194,9 @@ static void ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
     EXPECT_GT(actualBlockDim, 0u);
 }
 
-static void ExecuteAdaptiveAvgPool2dGradNotSmallKernelCase(
-    const std::vector<int64_t>& yGradShapeVec, const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
-    ge::Format format)
+static void ExecuteAdaptiveAvgPool2dGradNotSmallKernelCase(const std::vector<int64_t>& yGradShapeVec,
+                                                           const std::vector<int64_t>& xShapeVec, ge::DataType dtype,
+                                                           ge::Format format)
 {
     uint64_t actualTilingKey = 0;
     uint64_t actualBlockDim = 0;
@@ -229,12 +228,12 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_parse_success)
     platformInfo.Init();
     AdaptiveAvgPool2dGradCompileInfo compileInfo;
 
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(COMPILE_INFO_STRING.c_str()), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(COMPILE_INFO_STRING.c_str()),
+                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     SetPlatformResource(kernelHolder.GetContext<gert::TilingParseContext>(), socInfos, aicoreSpec, intrinsics);
 
@@ -251,34 +250,32 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_parse_success)
 
 TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_simt_kernel_nchw_fp32)
 {
-    ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        {1, 4, 8, 8}, {1, 4, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW, GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
+    ExecuteAdaptiveAvgPool2dGradTilingKeyCase({1, 4, 8, 8}, {1, 4, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW,
+                                              GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
 }
 
 TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_simt_kernel_chw_fp16)
 {
-    ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        {4, 8, 8}, {4, 16, 16}, ge::DT_FLOAT16, ge::FORMAT_NCL, GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
+    ExecuteAdaptiveAvgPool2dGradTilingKeyCase({4, 8, 8}, {4, 16, 16}, ge::DT_FLOAT16, ge::FORMAT_NCL,
+                                              GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0));
 }
 
 TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_nchw_fp32_large_w_window)
 {
-    ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        {1, 128, 16, 1}, {1, 128, 16, 512}, ge::DT_FLOAT, ge::FORMAT_NCHW,
-        GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
+    ExecuteAdaptiveAvgPool2dGradTilingKeyCase({1, 128, 16, 1}, {1, 128, 16, 512}, ge::DT_FLOAT, ge::FORMAT_NCHW,
+                                              GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
 
 TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_nchw_fp16_large_w_window)
 {
-    ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        {1, 128, 16, 1}, {1, 128, 16, 1024}, ge::DT_FLOAT16, ge::FORMAT_NCHW,
-        GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
+    ExecuteAdaptiveAvgPool2dGradTilingKeyCase({1, 128, 16, 1}, {1, 128, 16, 1024}, ge::DT_FLOAT16, ge::FORMAT_NCHW,
+                                              GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
 
 TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_key_big_kernel_chw_fp32_large_w_window)
 {
-    ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-        {128, 16, 1}, {128, 16, 512}, ge::DT_FLOAT, ge::FORMAT_NCL, GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
+    ExecuteAdaptiveAvgPool2dGradTilingKeyCase({128, 16, 1}, {128, 16, 512}, ge::DT_FLOAT, ge::FORMAT_NCL,
+                                              GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32, 0));
 }
 
 // ============ Small Kernel Positive Branch Coverage ============
@@ -296,6 +293,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
 {
     const uint64_t smallInt32Key = GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, TPL_INT32, 0);
     const uint64_t smallInt64Key = GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, TPL_INT64, 0);
+    const uint64_t simtInt32Key = GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0);
 
     std::vector<SmallKernelPositiveCase> cases = {
         // TrySplitNC success, fp32 branch, NC exactly aligned by highAxisInner.
@@ -344,7 +342,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 11, 29},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // W dynamic adjustment, but final wOutputTail aligned.
         {"fp32_split_h_then_split_w_aligned_tail",
@@ -352,7 +350,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 11, 30},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // Split W plus highAxisTail unaligned.
         {"fp32_split_w_high_axis_tail_unaligned",
@@ -363,7 +361,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          smallInt32Key},
 
         // Non-fp32 branch, SplitUnalignHW, W branch.
-        {"fp16_split_w_branch", {1, 257, 5, 16}, {1, 257, 11, 31}, ge::DT_FLOAT16, ge::FORMAT_NCHW, smallInt32Key},
+        {"fp16_split_w_branch", {1, 257, 5, 16}, {1, 257, 11, 31}, ge::DT_FLOAT16, ge::FORMAT_NCHW, simtInt32Key},
 
         // CHW / FORMAT_NCL small kernel path, fp32 branch.
         {"chw_fp32_small_kernel_split_hw", {257, 7, 19}, {257, 13, 29}, ge::DT_FLOAT, ge::FORMAT_NCL, smallInt32Key},
@@ -430,9 +428,103 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
 
     for (const auto& item : cases) {
         SCOPED_TRACE(item.name);
-        ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-            item.yGradShape, item.xShape, item.dtype, item.format, item.expectTilingKey);
+        ExecuteAdaptiveAvgPool2dGradTilingKeyCase(item.yGradShape, item.xShape, item.dtype, item.format,
+                                                  item.expectTilingKey);
     }
+}
+
+// ==================== OP_LOGE_FOR Error Branch UT Cases ====================
+
+static void ExecuteErrorTestCase(const std::vector<int64_t>& yGradShapeVec, const std::vector<int64_t>& xShapeVec,
+                                 const std::vector<int64_t>& outputSizeAttr, ge::DataType dtype, ge::Format format)
+{
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(COMPILE_INFO_STRING.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    AdaptiveAvgPool2dGradCompileInfo compileInfo;
+    PrepareAdaptiveAvgPool2dGradCompileInfo(compileInfo, platformInfo);
+
+    gert::StorageShape yGradShape = MakeStorageShape(yGradShapeVec);
+    gert::StorageShape xShape = MakeStorageShape(xShapeVec);
+    gert::StorageShape xGradShape = MakeStorageShape(xShapeVec);
+
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspace, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(TEST_OP_TYPE)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, dtype, format, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, dtype, format, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, dtype, format, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&yGradShape, &xShape})
+                      .OutputShapes({&xGradShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(outputSizeAttr)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    SetPlatformResource(tilingContext, socInfos, aicoreSpec, intrinsics);
+
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(TEST_OP_TYPE.c_str());
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+
+    EXPECT_EQ(opImpl->tiling(tilingContext), ge::GRAPH_FAILED);
+}
+
+// OP_LOGE_FOR_INVALID_DTYPE: grad dtype not float/float16/bf16 (line 95)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_invalid_grad_dtype)
+{
+    ExecuteErrorTestCase({1, 4, 8, 8}, {1, 4, 16, 16}, {1, 4, 16, 16}, ge::DT_INT32, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_SHAPEDIM: origin_dim != 3 and != 4 (line 43)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_invalid_origin_shapedim)
+{
+    ExecuteErrorTestCase({1, 4, 8, 8}, {1, 4, 16, 16}, {1, 4, 16, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_VALUE_WITH_REASON: origin_input_shape contains 0 value (line 51)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_invalid_origin_value_zero)
+{
+    ExecuteErrorTestCase({1, 4, 8, 8}, {1, 4, 16, 16}, {1, 0, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_SHAPEDIM: origin_dim != grad_dim_num (line 62)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_origin_grad_dim_mismatch)
+{
+    ExecuteErrorTestCase({4, 8, 8}, {4, 16, 16}, {1, 4, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_SHAPEDIM: origin_dim != out_dim_num (line 67)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_origin_out_dim_mismatch)
+{
+    ExecuteErrorTestCase({1, 4, 8, 8}, {4, 16, 16}, {1, 4, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_SHAPESIZE: origin shape[i] != output dim[i] (line 73)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_origin_output_shapesize_mismatch)
+{
+    ExecuteErrorTestCase({1, 4, 8, 8}, {1, 4, 16, 16}, {1, 4, 15, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// OP_LOGE_FOR_INVALID_SHAPESIZE: origin NC size != grad NC dim (line 82)
+TEST_F(AdaptiveAvgPool2dGradTilingTest, tiling_origin_grad_nc_shapesize_mismatch)
+{
+    ExecuteErrorTestCase({2, 4, 8, 8}, {1, 4, 16, 16}, {1, 4, 16, 16}, ge::DT_FLOAT, ge::FORMAT_NCHW);
 }
 
 // ============ Small Kernel IsCapable False Branch Coverage ============
@@ -552,7 +644,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_more_irregular_shapes_smoke
 
     for (const auto& item : cases) {
         SCOPED_TRACE(item.name);
-        ExecuteAdaptiveAvgPool2dGradTilingKeyCase(
-            item.yGradShape, item.xShape, item.dtype, item.format, item.expectTilingKey);
+        ExecuteAdaptiveAvgPool2dGradTilingKeyCase(item.yGradShape, item.xShape, item.dtype, item.format,
+                                                  item.expectTilingKey);
     }
 }

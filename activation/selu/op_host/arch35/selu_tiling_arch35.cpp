@@ -18,6 +18,7 @@
  *   1. Multi-core: divide total elements evenly across AI Cores
  *   2. UB: divide per-core elements into UB-sized chunks
  *   3. Buffer layout: inputQueue(1 buf) + outputQueue(1 buf) + tmpBuf1 + tmpBuf2
+ *      （INT8 额外一个 tmpBuf3：正分支 fp32 中间 + 溢出回绕，共 3 个 tmp buffer）
  *
  * 用户约定：所有非 fp32 dtype（FP16/BF16/INT32/INT8）统一走 cast-to-fp32 路径，
  * 因此中间计算 buffer 大小始终 = ubFactor * sizeof(float)。
@@ -27,7 +28,7 @@
  *   FLOAT16:  (2*2 + 2*4) / 2 = 6   ← 由 (2*2+2*2)/2=4 改为 (2*2+2*4)/2=6（FP16 中间走 fp32）
  *   BFLOAT16: (2*2 + 2*4) / 2 = 6
  *   INT32:    (2*4 + 2*4) / 4 = 4
- *   INT8:     (2*1 + 2*4) / 1 = 10
+ *   INT8:     (2*1 + 3*4) / 1 = 14   ← 3 个 tmp buffer
  */
 
 #include "register/op_def_registry.h"
@@ -40,13 +41,19 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
-using Ops::Base::GetUbBlockSize;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetAivCoreNum;
+using Ops::Base::GetUbBlockSize;
 using Ops::Base::GetUbSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr int64_t BLOCK_ALIGN_BYTES = 32; // UB 32 字节对齐
+constexpr int64_t FP32_BYTE_SIZE = 4;     // cast-to-fp32 中间计算字节宽
+constexpr int64_t FP16_BYTE_SIZE = 2;
+constexpr int64_t INT8_BYTE_SIZE = 1;
+constexpr int64_t IO_BUF_NUM = 2;  // inputQueue + outputQueue
+constexpr int64_t TMP_BUF_NUM = 2; // tmpBuf1 + tmpBuf2
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -58,8 +65,7 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
-static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements,
-                                    ge::DataType& dataType)
+static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements, ge::DataType& dataType)
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
@@ -69,9 +75,8 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
-    const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT8
-    };
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32,
+                                                   ge::DT_INT8};
     if (supportedDtype.count(dataType) == 0) {
         OP_LOGE(context, "Selu: unsupported dtype %d", static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
@@ -102,38 +107,37 @@ static void SetEmptyTensorTiling(gert::TilingContext* context, SeluTilingData* t
 // dtype 推导与 UB 切分在同一函数内，确保 typeSize ∈ {1,2,4} 的常量约束对所有除法可见。
 // Buffer layout per element: inputQueue + outputQueue (typeSize) + tmpBuf1 + tmpBuf2 (computeTypeSize=4)
 //   ubDivisor = (2*typeSize + 2*computeTypeSize) / typeSize
-static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingData* tiling,
-                                      ge::DataType dataType, int64_t totalElements,
-                                      uint64_t ubSize, int64_t coreNum)
+static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingData* tiling, ge::DataType dataType,
+                                     int64_t totalElements, uint64_t ubSize, int64_t coreNum)
 {
     // 用户约定：所有非 fp32 dtype 中间都走 cast-to-fp32，computeTypeSize 固定为 4
-    int64_t typeSize = 4;
-    int64_t computeTypeSize = 4;
+    int64_t typeSize = FP32_BYTE_SIZE;
+    int64_t computeTypeSize = FP32_BYTE_SIZE;
     switch (dataType) {
         case ge::DT_FLOAT:
         case ge::DT_INT32:
-            typeSize = 4;
+            typeSize = FP32_BYTE_SIZE;
             break;
         case ge::DT_FLOAT16:
         case ge::DT_BF16:
-            typeSize = 2;
+            typeSize = FP16_BYTE_SIZE;
             break;
         case ge::DT_INT8:
-            typeSize = 1;
+            typeSize = INT8_BYTE_SIZE;
             break;
         default:
             OP_LOGE(context, "Selu: unexpected dtype %d", static_cast<int>(dataType));
             return ge::GRAPH_FAILED;
     }
 
-    int64_t ubBlockSize = 32 / typeSize; // 32-byte alignment in elements
+    int64_t ubBlockSize = BLOCK_ALIGN_BYTES / typeSize; // 32-byte alignment in elements
     int64_t blockFactor = CeilDiv(totalElements, coreNum);
     blockFactor = ((blockFactor + ubBlockSize - 1) / ubBlockSize) * ubBlockSize;
     int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
-    int64_t ubDivisor = (2 * typeSize + 2 * computeTypeSize) / typeSize;
-    int64_t ubFactor = FloorAlign(
-        FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor),
-        ubBlockSize);
+    // int8 正分支(fp32 中间)与溢出回绕需额外 1 个 fp32 buffer(tmpBuf3)，共 3 个 tmp buffer
+    int64_t tmpBufNum = (dataType == ge::DT_INT8) ? (TMP_BUF_NUM + 1) : TMP_BUF_NUM;
+    int64_t ubDivisor = (IO_BUF_NUM * typeSize + tmpBufNum * computeTypeSize) / typeSize;
+    int64_t ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor), ubBlockSize);
     OP_CHECK_IF(ubFactor <= 0, OP_LOGE(context, "Selu: ubFactor is %ld, UB too small", ubFactor),
                 return ge::GRAPH_FAILED);
 
@@ -156,8 +160,8 @@ static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     SeluTilingData* tiling = context->GetTilingData<SeluTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);

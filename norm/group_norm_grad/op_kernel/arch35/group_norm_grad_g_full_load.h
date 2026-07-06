@@ -26,38 +26,38 @@ class GroupNormGradGFullLoad : public GroupNormGradBase<T, U> {
 public:
     __aicore__ inline GroupNormGradGFullLoad() : GroupNormGradBase<T, U>(){};
     __aicore__ inline ~GroupNormGradGFullLoad(){};
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-        GM_ADDR workspace, const GroupNormGradRegBaseTilingData* __restrict tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
+                                GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
+                                const GroupNormGradRegBaseTilingData* __restrict tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void InitBuffer(const GroupNormGradRegBaseTilingData* tilingData);
-    __aicore__ inline void Compute(
-        int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
-        const float mean, const float rstd);
-    __aicore__ inline void VFMode0DbetaDsOneHw(
-        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-        const LocalTensor<float>& dgamma);
-    __aicore__ inline void VFMode0DbetaDs(
-        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-        const LocalTensor<float>& dgamma);
-    __aicore__ inline void ComputeMode0Dx(
-        int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
-        LocalTensor<float>& dbetaTensor, LocalTensor<float>& dsTensor, const float mean, const float rstd);
-    __aicore__ inline void VFComputeMode0DxOneHw(
-        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const float rstd);
-    __aicore__ inline void VFComputeMode0Dx(
-        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const float rstd);
+    __aicore__ inline void Compute(int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+                                   const LocalTensor<T>& dxTensor, const float mean, const float rstd);
+    __aicore__ inline void VFMode0DbetaDsOneHw(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                               const LocalTensor<float>& dbeta, const LocalTensor<float>& dgamma);
+    __aicore__ inline void VFMode0DbetaDs(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                          const LocalTensor<float>& dbeta, const LocalTensor<float>& dgamma);
+    __aicore__ inline void ComputeMode0Dx(int32_t taskIdx, const LocalTensor<T>& xTensor,
+                                          const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
+                                          LocalTensor<float>& dbetaTensor, LocalTensor<float>& dsTensor,
+                                          const float mean, const float rstd);
+    __aicore__ inline void VFComputeMode0DxOneHw(const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor,
+                                                 const LocalTensor<T>& dyTensor, const LocalTensor<float>& gammaTensor,
+                                                 const float C2, const float C3, const float rstd);
+    __aicore__ inline void VFComputeMode0Dx(const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor,
+                                            const LocalTensor<T>& dyTensor, const LocalTensor<float>& gammaTensor,
+                                            const float C2, const float C3, const float rstd);
     __aicore__ inline void Stage1Process();
 };
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoad<T, U>::Init(
-    GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-    GM_ADDR workspace, const GroupNormGradRegBaseTilingData* __restrict tilingData, TPipe* pipeIn)
+__aicore__ inline void GroupNormGradGFullLoad<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
+                                                          GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
+                                                          GM_ADDR workspace,
+                                                          const GroupNormGradRegBaseTilingData* __restrict tilingData,
+                                                          TPipe* pipeIn)
 {
     this->pipe = pipeIn;
     this->InitCommon(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, workspace, tilingData);
@@ -133,17 +133,15 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::InitBuffer(const GroupNormG
     // for cast mean, rstd, for store sum1, sum2
     this->pipe->InitBuffer(this->tempMeanBuf_, CeilAlign(this->mode0UbCapGNum_, this->elemUPerBlock_) * sizeof(U));
     this->pipe->InitBuffer(this->tempRstdBuf_, CeilAlign(this->mode0UbCapGNum_, this->elemUPerBlock_) * sizeof(U));
-    uint32_t gElemAllocSpace =
-        CeilAlign(static_cast<uint32_t>(this->eleNumPerG_ * this->mode0UbCapGNum_), this->elemTPerBlock_) *
-        sizeof(T);
+    uint32_t gElemAllocSpace = CeilAlign(static_cast<uint32_t>(this->eleNumPerG_ * this->mode0UbCapGNum_),
+                                         this->elemTPerBlock_) *
+                               sizeof(T);
     uint32_t cGAllocSpace = CeilAlign(this->C_G_, this->elemUPerBlock_) * sizeof(float);
     // VEC_IN
     this->pipe->InitBuffer(this->inQueDy_, DOUBLE_BUFFER, gElemAllocSpace);
     this->pipe->InitBuffer(this->inQueX_, DOUBLE_BUFFER, gElemAllocSpace);
-    this->pipe->InitBuffer(
-        this->inQueMean_, 1, CeilAlign(this->mode0UbCapGNum_, this->PF32_PER_BLOCK) * sizeof(float));
-    this->pipe->InitBuffer(
-        this->inQueRstd_, 1, CeilAlign(this->mode0UbCapGNum_, this->PF32_PER_BLOCK) * sizeof(float));
+    this->pipe->InitBuffer(this->inQueMean_, 1, CeilAlign(this->mode0UbCapGNum_, this->PF32_PER_BLOCK) * sizeof(float));
+    this->pipe->InitBuffer(this->inQueRstd_, 1, CeilAlign(this->mode0UbCapGNum_, this->PF32_PER_BLOCK) * sizeof(float));
     this->pipe->InitBuffer(this->inQueGamma_, 1, cGAllocSpace);
     // VEC_OUT
     this->pipe->InitBuffer(this->outQueDx_, DOUBLE_BUFFER, gElemAllocSpace);
@@ -158,9 +156,10 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::InitBuffer(const GroupNormG
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoad<T, U>::Compute(
-    int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
-    const float mean, const float rstd)
+__aicore__ inline void GroupNormGradGFullLoad<T, U>::Compute(int32_t taskIdx, const LocalTensor<T>& xTensor,
+                                                             const LocalTensor<T>& dyTensor,
+                                                             const LocalTensor<T>& dxTensor, const float mean,
+                                                             const float rstd)
 {
     LocalTensor<float> dbetaTensor = this->outQueDbeta_.template AllocTensor<float>();
     LocalTensor<float> dsTensor = this->outQueDs_.template AllocTensor<float>();
@@ -189,9 +188,10 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Compute(
   dgamma = reducesum(x * dy)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDsOneHw(
-    const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-    const LocalTensor<float>& dgamma)
+__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDsOneHw(const LocalTensor<T>& x,
+                                                                         const LocalTensor<T>& dy,
+                                                                         const LocalTensor<float>& dbeta,
+                                                                         const LocalTensor<float>& dgamma)
 {
     __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
@@ -242,9 +242,9 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDsOneHw(
   dgamma = reducesum(x * dy)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(
-    const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-    const LocalTensor<float>& dgamma)
+__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                                                    const LocalTensor<float>& dbeta,
+                                                                    const LocalTensor<float>& dgamma)
 {
     __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
@@ -263,7 +263,6 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(
         RegTensor<float> vregDbeta;
         RegTensor<float> vregDgamma;
         RegTensor<float> tempDbeta;
-        RegTensor<float> tempDgamma;
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         for (uint16_t cgIdx = 0; cgIdx < outerLoopTimes; cgIdx++) {
@@ -282,11 +281,10 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDs(
                 preg = UpdateMask<float>(sreg);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Mul(vregX, vregX, vregDy, preg);
+                MulDstAdd(vregX, vregDy, vregDgamma, preg);
                 Add(tempDbeta, vregDbeta, vregDy, preg);
-                Add(tempDgamma, vregDgamma, vregX, preg);
                 Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgamma, tempDgamma, preg);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgamma, vregX, preg);
             }
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             ReduceSum(vregDbeta, vregDbeta, pregAll);
@@ -313,8 +311,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::ComputeMode0Dx(
     float sum2 = 0;
     this->ComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     float s = 1.0f / this->eleNumPerG_;
-    float C2 = (sum2 * mean - sum1) * rstd * rstd * rstd * s;
-    float C3 = -C2 * mean - sum2 * rstd * s;
+    float C2 = (sum2 * mean + (0 - sum1)) * rstd * rstd * rstd * s;
+    float C3 = (0 - C2) * mean + (0 - sum2 * rstd * s);
     if (this->eleNumPerC_ == 1) {
         VFComputeMode0DxOneHw(dxTensor, xTensor, dyTensor, gammaTensor, C2, C3, rstd);
     } else {
@@ -359,10 +357,9 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0DxOneHw(
             LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
             LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
             LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, i * sregvl);
+            Muls(vregGamma, vregGamma, rstdScalar, preg);
             Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, rstdScalar, preg);
-            Mul(vregDy, vregDy, vregGamma, preg);
-            Add(vregX, vregX, vregDy, preg);
+            MulAddDst(vregX, vregDy, vregGamma, preg);
             Adds(vregX, vregX, C3, preg);
             StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, sregvl);
         }
@@ -374,10 +371,9 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0DxOneHw(
             LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
             LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
             LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, loopCnt * sregvl);
+            Muls(vregGamma, vregGamma, rstdScalar, preg);
             Muls(vregX, vregX, C2, preg);
-            Muls(vregDy, vregDy, rstdScalar, preg);
-            Mul(vregDy, vregDy, vregGamma, preg);
-            Add(vregX, vregX, vregDy, preg);
+            MulAddDst(vregX, vregDy, vregGamma, preg);
             Adds(vregX, vregX, C3, preg);
             StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, tailNum);
         }
@@ -392,9 +388,11 @@ dyTensor = dyTensor * rstd * gamma
 dyTensor = dyTensor - xTensor
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
-    const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-    const LocalTensor<float>& gammaTensor, const float C2, const float C3, float rstdScalar)
+__aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(const LocalTensor<T>& dstTensor,
+                                                                      const LocalTensor<T>& xTensor,
+                                                                      const LocalTensor<T>& dyTensor,
+                                                                      const LocalTensor<float>& gammaTensor,
+                                                                      const float C2, const float C3, float rstdScalar)
 
 {
     __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
@@ -417,6 +415,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> vregGamma;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(this->C_G_); cgIdx++) {
             MaskReg preg;
             uint32_t ubOffSet = cgIdx * eleNumPerC;
@@ -427,14 +426,13 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
             DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + cgIdx);
             DataCopyUnAlignPre(uSrcX, curUbX);
             DataCopyUnAlignPre(uSrcDy, curUbDy);
+            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
             for (uint16_t i = 0; i < (uint16_t)loopCnt; ++i) {
                 preg = UpdateMask<float>(dataLen);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
                 Muls(vregX, vregX, C2, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Add(vregX, vregX, vregDy, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
             }
@@ -446,9 +444,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
                 Muls(vregX, vregX, C2, preg);
-                Muls(vregDy, vregDy, rstdScalar, preg);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Add(vregX, vregX, vregDy, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
                 Adds(vregX, vregX, C3, preg);
                 StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
             }

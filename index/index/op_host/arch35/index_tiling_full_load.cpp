@@ -30,6 +30,7 @@ static constexpr size_t MASK_INPUT_IDX = 1;
 static constexpr size_t INDICES_IDX = 3;
 static constexpr size_t Y_OUTPUT_IDX = 0;
 static constexpr size_t DIM_THRESHOLD = 2;
+static constexpr size_t DIM_NUM_TWO = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t INDEX_THRESHOLD = 16;
 static constexpr int64_t LAST_AXIS_THRESHOLD = 64;
@@ -45,9 +46,8 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
     // 获取 tiling 数据
     tilingData_ = context_->GetTilingData<IndexFullLoadTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
-    OP_CHECK_IF(
-        memset_s(tilingData_, sizeof(IndexFullLoadTilingData), 0, sizeof(IndexFullLoadTilingData)) != EOK,
-        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tilingData_, sizeof(IndexFullLoadTilingData), 0, sizeof(IndexFullLoadTilingData)) != EOK,
+                OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
 
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
@@ -99,8 +99,7 @@ bool IndexFullLoadTiling::IsCapable()
     if (maskIndices_ != indicesTensorNum_) {
         return false;
     }
-    if ((inputDataTypeSize == dtypeSizeB8 || inputDataTypeSize == dtypeSizeB16) &&
-        inputShapeSize > MAX_UINT16_NUM) {
+    if ((inputDataTypeSize == dtypeSizeB8 || inputDataTypeSize == dtypeSizeB16) && inputShapeSize > MAX_UINT16_NUM) {
         return false;
     } else if (inputShapeSize > MAX_INT32_NUM) {
         return false;
@@ -139,11 +138,10 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
     }
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     if (indicesDtypeSize == dtypeSizeB64) {
-        ubIndices_ =
-            (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ - indicesTensorNum_ * blockSize_ * DOUBLE -
-             blockSize_) /
-            (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + dtypeSizeB32 * indicesTensorNum_ * DOUBLE +
-             indicesDtypeSize);
+        ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
+                      indicesTensorNum_ * blockSize_ * DOUBLE - blockSize_) /
+                     (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + dtypeSizeB32 * indicesTensorNum_ * DOUBLE +
+                      indicesDtypeSize);
     } else {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
                       indicesTensorNum_ * blockSize_ * DOUBLE) /
@@ -249,9 +247,9 @@ uint64_t IndexFullLoadTiling::GetTilingKey() const
     uint32_t fullLoadMode = 0;
     if (inputShape_.GetDimNum() == 1) {
         fullLoadMode = INDEX_FULL_LOAD_1D;
-    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_0) {
+    } else if (inputShape_.GetDimNum() == DIM_NUM_TWO && maskMode_ == MASK_MODE_0) {
         fullLoadMode = INDEX_FULL_LOAD_2D_MASK_0;
-    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
+    } else if (inputShape_.GetDimNum() == DIM_NUM_TWO && maskMode_ == MASK_MODE_1) {
         fullLoadMode = INDEX_FULL_LOAD_2D_MASK_1;
     }
     return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);

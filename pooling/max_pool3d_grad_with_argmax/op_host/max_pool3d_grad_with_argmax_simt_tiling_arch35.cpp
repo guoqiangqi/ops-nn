@@ -22,10 +22,7 @@ namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
 
-bool MaxPool3DGradWithArgmaxTilingSimt::IsCapable()
-{
-    return true;
-}
+bool MaxPool3DGradWithArgmaxTilingSimt::IsCapable() { return true; }
 
 ge::graphStatus MaxPool3DGradWithArgmaxTilingSimt::DoOpTiling()
 {

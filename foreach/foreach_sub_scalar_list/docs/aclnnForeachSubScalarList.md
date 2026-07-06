@@ -104,7 +104,7 @@ aclnnStatus aclnnForeachSubScalarList(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnForeachSubScalarList(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、scalar、out是空指针。</td>
+      <td>传入的x、scalars、out是空指针。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>

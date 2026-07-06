@@ -25,7 +25,7 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTiling, DAV_3510, AL1_FULL_LOAD_BASIC);
 
-//supportMmadS8S4平台
+// supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTiling, DAV_RESV, AL1_FULL_LOAD_BASIC);
 
 bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
@@ -83,7 +83,7 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     // 是否开启dbLoc
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     // A全载更新stepM
-    runInfo_.stepM = ops::CeilAlign(args_.mValue, runInfo_.baseM);
+    runInfo_.stepM = ops::CeilDiv(args_.mValue, runInfo_.baseM);
     // A全载对matB开启4buffer
     if (bL1TensorSize * NUM_FOUR + aL1TensorSize <= compileInfo_.l1Size) {
         runInfo_.l1BufferNum = NUM_FOUR;

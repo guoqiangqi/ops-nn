@@ -22,8 +22,8 @@ namespace optiling {
 class AdaptiveSlidingWindowPerblockBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowPerblockBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+    AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext* context,
+                                                DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowPerblockBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
@@ -37,6 +37,7 @@ protected:
     bool CheckCoreNum() const override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
+    uint64_t GetApiLevel(NpuArch npuArch) const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;

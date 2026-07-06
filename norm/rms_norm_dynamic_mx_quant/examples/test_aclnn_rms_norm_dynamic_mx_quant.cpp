@@ -27,6 +27,8 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
+constexpr int64_t kPrintElementCount = 10;
+
 // Data type constants for dst_type attribute
 #define GE_DT_FLOAT4_E2M1 40
 #define GE_DT_FLOAT4_E1M2 41
@@ -57,8 +59,8 @@ bool CheckHardwareSupport()
         return true;
     }
 
-    LOG_PRINT(
-        "Warning: This operator only supports Ascend950, current SOC '%s' is not supported. Skip test.\n", socName);
+    LOG_PRINT("Warning: This operator only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
+              socName);
     return false;
 }
 
@@ -76,9 +78,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -96,9 +97,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -188,7 +188,7 @@ int main()
     // Operator attributes
     double epsilon = 1e-6;
     int64_t scaleAlg = 0; // OCP algorithm
-    char* roundMode = const_cast<char*>("rint");
+    char roundMode[] = "rint";
     int64_t dstType = GE_DT_FLOAT8_E4M3FN;
     bool outputRstd = true;
 
@@ -241,9 +241,8 @@ int main()
     aclOpExecutor* executor = nullptr;
 
     // 调用aclnnRmsNormDynamicMxQuant第一段接口
-    ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-        x, gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd, y, mxscale, rstd, &workspaceSize,
-        &executor);
+    ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(x, gamma, nullptr, epsilon, scaleAlg, roundMode, dstType,
+                                                     outputRstd, y, mxscale, rstd, &workspaceSize, &executor);
 
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -283,41 +282,38 @@ int main()
     {
         auto size = GetShapeSize(yShape);
         std::vector<uint8_t> yResult(size, 0);
-        ret = aclrtMemcpy(
-            yResult.data(), yResult.size() * sizeof(uint8_t), yDeviceAddr, size * sizeof(uint8_t),
-            ACL_MEMCPY_DEVICE_TO_HOST);
+        ret = aclrtMemcpy(yResult.data(), yResult.size() * sizeof(uint8_t), yDeviceAddr, size * sizeof(uint8_t),
+                          ACL_MEMCPY_DEVICE_TO_HOST);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("copy y from device to host failed. ERROR: %d\n", ret);
             releaseResources();
             return ret;
         }
 
-        LOG_PRINT("Output y (first 10 values):\n");
-        for (int64_t i = 0; i < std::min(size, (int64_t)10); i++) {
+        LOG_PRINT("Output y (first %ld values):\n", kPrintElementCount);
+        for (int64_t i = 0; i < std::min(size, kPrintElementCount); i++) {
             LOG_PRINT("  y[%ld] = 0x%02x\n", i, yResult[i]);
         }
 
         size = GetShapeSize(mxscaleShape);
         std::vector<uint8_t> mxscaleResult(size, 0);
-        ret = aclrtMemcpy(
-            mxscaleResult.data(), mxscaleResult.size() * sizeof(uint8_t), mxscaleDeviceAddr, size * sizeof(uint8_t),
-            ACL_MEMCPY_DEVICE_TO_HOST);
+        ret = aclrtMemcpy(mxscaleResult.data(), mxscaleResult.size() * sizeof(uint8_t), mxscaleDeviceAddr,
+                          size * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("copy mxscale from device to host failed. ERROR: %d\n", ret);
             releaseResources();
             return ret;
         }
 
-        LOG_PRINT("MX scale values (first 10):\n");
-        for (int64_t i = 0; i < std::min(size, (int64_t)10); i++) {
+        LOG_PRINT("MX scale values (first %ld):\n", kPrintElementCount);
+        for (int64_t i = 0; i < std::min(size, kPrintElementCount); i++) {
             LOG_PRINT("  mxscale[%ld] = 0x%02x\n", i, mxscaleResult[i]);
         }
 
         size = GetShapeSize(rstdShape);
         std::vector<float> rstdResult(size, 0.0f);
-        ret = aclrtMemcpy(
-            rstdResult.data(), rstdResult.size() * sizeof(float), rstdDeviceAddr, size * sizeof(float),
-            ACL_MEMCPY_DEVICE_TO_HOST);
+        ret = aclrtMemcpy(rstdResult.data(), rstdResult.size() * sizeof(float), rstdDeviceAddr, size * sizeof(float),
+                          ACL_MEMCPY_DEVICE_TO_HOST);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("copy rstd from device to host failed. ERROR: %d\n", ret);
             releaseResources();

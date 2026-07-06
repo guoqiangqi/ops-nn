@@ -25,10 +25,10 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddLayerNormQuantBase {
 public:
-    __aicore__ inline KernelAddLayerNormQuantBase()
-    {}
+    __aicore__ inline KernelAddLayerNormQuantBase() {}
 
-    __aicore__ inline void InitBaseParams(const AddLayerNormQuantTilingData* tiling)
+    template <typename TilingDataT>
+    __aicore__ inline void InitBaseParams(const TilingDataT* tiling)
     {
         this->numCore = tiling->numCore;
         this->numLastDim = tiling->numLastDim;
@@ -57,6 +57,7 @@ public:
         this->mulLoopFp32 = tiling->mulLoopFp32;
         this->mulTailFp32 = tiling->mulTailFp32;
         this->dstRepStrideFp32 = tiling->dstRepStrideFp32;
+        this->isPerTensor = (tiling->isPerTensor == 1);
     }
 
     __aicore__ inline void InitInGlobalTensors(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias)
@@ -81,8 +82,7 @@ public:
         xGm.SetGlobalBuffer((__gm__ T*)(x) + coreOffset);
     }
 
-    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace)
-    {}
+    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace) {}
 
 protected:
     GlobalTensor<T> x1Gm, x2Gm, gammaGm, betaGm, biasGm, xGm;
@@ -115,6 +115,7 @@ protected:
     bool lastDimPad = false;
     size_t numLastDimAligned;
     size_t numLastDimRoundUp32;
+    bool isPerTensor = false;
 };
 
 #endif // __ADD_LAYER_NORM_QUANT_BASE_CLASS_H_

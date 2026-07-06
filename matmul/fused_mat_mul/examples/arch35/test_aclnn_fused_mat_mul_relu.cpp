@@ -70,7 +70,7 @@ float Fp16ToFloat(uint16_t h)
         float sig = f / 1024.0f;
         float result = sig * pow(2, -24);
         return s ? -result : result;
-    } else if (e == 31) {
+    } else if (e == 31) { // e为31，则float16表示特殊值
         // Infinity or NaN
         return f == 0 ? (s ? -INFINITY : INFINITY) : NAN;
     }
@@ -80,9 +80,8 @@ float Fp16ToFloat(uint16_t h)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -99,9 +98,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -127,10 +125,10 @@ int AclnnFusedMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* x = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* y = nullptr;
-    std::vector<uint16_t> xHostData(512, 0b0011110000000000); // 设置为fp16的1.0
+    std::vector<uint16_t> xHostData(512, 0b0011110000000000); // 设置为fp16的1.0，512为xShape的大小
     xHostData[0] = 0b1101110000000000; // 设置fp16的-256.0，为了验证最后开头的数能成功被relu成0
-    std::vector<uint16_t> x2HostData(512, 0b0011110000000000);
-    std::vector<uint16_t> yHostData(256, 0);
+    std::vector<uint16_t> x2HostData(512, 0b0011110000000000); // 512为x1Shape的大小
+    std::vector<uint16_t> yHostData(256, 0);                   // 256为yShape的大小
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
@@ -154,8 +152,8 @@ int AclnnFusedMatmulTest(int32_t deviceId, aclrtStream& stream)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     // 调用aclnnFusedMatmul第一段接口
-    ret = aclnnFusedMatmulGetWorkspaceSize(
-        x, x2, nullptr, nullptr, fusedOpType, cubeMathType, y, &workspaceSize, &executor);
+    ret = aclnnFusedMatmulGetWorkspaceSize(x, x2, nullptr, nullptr, fusedOpType, cubeMathType, y, &workspaceSize,
+                                           &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedMatmulGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -176,9 +174,8 @@ int AclnnFusedMatmulTest(int32_t deviceId, aclrtStream& stream)
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(yShape);
     std::vector<uint16_t> resultData(size, 0);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, Fp16ToFloat(resultData[i]));

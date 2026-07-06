@@ -21,13 +21,14 @@ namespace optiling {
 
 class InplaceIndexFillTilingSimtDenseIndices : public InplaceIndexFillTilingSimt {
 public:
-    explicit InplaceIndexFillTilingSimtDenseIndices(gert::TilingContext* context)
-        : InplaceIndexFillTilingSimt(context) {}
+    explicit InplaceIndexFillTilingSimtDenseIndices(gert::TilingContext* context) : InplaceIndexFillTilingSimt(context)
+    {}
     ~InplaceIndexFillTilingSimtDenseIndices() {}
 
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     void SetTilingData();

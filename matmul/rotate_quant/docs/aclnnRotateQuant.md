@@ -22,7 +22,7 @@
     $$
     Y = (x.\text{reshape}(*,k) @ \text{rotation}).\text{reshape}(m, n)
     $$
-    
+
     其中：$\mathbf{x} \in \mathbb{R}^{m \times n}$，$\mathbf{Y} \in \mathbb{R}^{m \times n}$，$\mathbf{rotation} \in \mathbb{R}^{k \times k}$。
 
   2. 当alpha在有效取值范围(0.0, 1.0)内，执行clamp计算
@@ -36,14 +36,14 @@
     其中：GroupMax表示每32个为一组，计算组内最大值。
   
   3. 执行量化
-    - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：对称动态量化（pertoken 逐行量化）
+    - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：对称动态量化（pertoken逐行量化）
       - 缩放因子计算（逐行计算）
 
         $$
         s_i = \frac{\max_{j \in [0,\ n-1]} |Y_{i,j}|}{C_{\text{MAX}}}
         $$
 
-        其中：$s_i$ 是第 $i$ 行的缩放因子；$C_{\text{MAX}}$ 是量化范围最大值，int8 取 127，quint4x2 取 7。
+        其中：$s_i$ 是第 $i$ 行的缩放因子；$C_{\text{MAX}}$ 是量化范围最大值，int8取127，quint4x2取7。
       - 量化计算
 
         $$
@@ -199,7 +199,7 @@ aclnnStatus aclnnRotateQuant(
       <td>不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>1~7</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
@@ -226,7 +226,7 @@ aclnnStatus aclnnRotateQuant(
       <td>axis(int64_t)</td>
       <td>输入</td>
       <td>表示量化发生的轴（reduce轴）</td>
-      <td>目前只支持-1。</td>
+      <td>目前只支持-1或最后一维的正索引。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -279,7 +279,7 @@ aclnnStatus aclnnRotateQuant(
       <td>输出Tensor需预先分配。yOut的数据类型即为量化输出类型（y_dtype），torch单算子调用时通过参数传入，aclnn调用时无需单独传入y_dtype参数，通过yOut获取dtype即可。</td>
       <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2、INT8、INT32</td>
       <td>ND</td>
-      <td>1~7</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
@@ -289,7 +289,7 @@ aclnnStatus aclnnRotateQuant(
       <td>输出Tensor需预先分配。</td>
       <td>FLOAT8_E8M0、FLOAT</td>
       <td>ND</td>
-      <td>1或3</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -336,123 +336,13 @@ aclnnStatus aclnnRotateQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、rotation、yOut或scaleOut是空指针。</td>
+      <td>入参存在空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>x或rotation的数据类型不在支持列表{BFLOAT16, FLOAT16}中。</td>
+      <td>入参的数据类型、维度、shape或参数取值不符合约束。</td>
     </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>x和rotation的数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，yOut的数据类型不在支持列表{FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2}中。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT时，yOut的数据类型不在支持列表{INT32, INT8}中。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>x、rotation、yOut或scaleOut的存储格式不为ND。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>alpha不为空时，数据类型不为BFLOAT16，或shape不为(1,)。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，x的维度不在范围[1, 7]内。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，rotation的维度不在范围[2, 3]内。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT时，x或rotation的维度不为2。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>rotation的最后两维长度不相等。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>x最后一维的长度N不是rotation最后一维的长度K的整数倍。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>yOut的shape与x的shape不一致。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，scaleOut的shape不为(*, CeilDiv(N,64), 2)。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT时，scaleOut的shape不为(M,)，M表示x的第一维大小。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT时，x的最后一维的长度N不能被8整除。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>axis不为-1或D-1，D为x的shape的维数。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleAlg不在范围[0, 2]内。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>yOut为FLOAT4_E2M1时，scaleAlg不为0或2。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，当scaleAlg=0或1时dstTypeMax不为0.0。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>scaleOut为FLOAT8_E8M0时，当scaleAlg=2时dstTypeMax不在范围[6.0, 12.0]内。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>trans不为false。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561001</td>
-      <td>内部创建OpExecutor执行器失败。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561003</td>
-      <td>内部算子调用或数据拷贝操作失败。</td>
-    </tr>  
   </tbody>
   </table>
 
@@ -505,8 +395,10 @@ aclnnStatus aclnnRotateQuant(
   - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128。
   - x最后一维的长度(N)必须是K的整数倍。
   - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
-  - x和rotation的数据类型必须相同。
-  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，数据类型为FLOAT8_E8M0。
+  - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
+  - rotation最后两维的长度必须一致。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
+  - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
   - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
@@ -530,6 +422,7 @@ aclnnStatus aclnnRotateQuant(
   - trans目前只支持false。
   - N的范围为[128, 16000]。
   - K的范围为[16, 1024]。
+  - scaleOut的shape仅支持1维。
 
 - 确定性计算：
   - aclnnRotateQuant默认确定性实现。
@@ -545,7 +438,7 @@ aclnnStatus aclnnRotateQuant(
 #include <random>
 
 #include "acl/acl.h"
-#include "../op_api/aclnn_rotate_quant.h"
+#include "aclnnop/aclnn_rotate_quant.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -626,7 +519,7 @@ std::vector<uint16_t> GenerateIdentityMatrix(int64_t K)
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -655,7 +548,7 @@ int main()
     std::unique_ptr<void, aclError (*)(void*)> xAddrPtr(xDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create x tensor failed.\n"); return ret);
 
-    // 创建rot aclTensor (BF16, 必须为方阵)
+    // 创建rot aclTensor (BF16,必须为方阵)
     auto rotHostData = GenerateIdentityMatrix(K);
     void* rotDeviceAddr = nullptr;
     aclTensor* rotTensor = nullptr;
@@ -709,7 +602,7 @@ int main()
     ret = aclnnRotateQuant(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuant failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
