@@ -327,10 +327,13 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         CheckApiLevelAndModel();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
-    } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
-        // 确认是否满足aswt单核切K
+        CheckApiLevelAndModel();
+    } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY){
+        // 非fixpipe优化场景
         CheckFp32SplitK();
-        // 非全载 非fixpipe 负载均衡实现
+        CheckApiLevelAndModel();
+    } else {
+        // fixpipe优化场景
         CheckApiLevelAndModel();
     }
     return ge::GRAPH_SUCCESS;
