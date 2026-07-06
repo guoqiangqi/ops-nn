@@ -29,27 +29,7 @@ using namespace ge::fusion;
 using namespace fe;
 using namespace ops;
 
-namespace {
-bool gIsDav3510 = true;
-}
-
-extern "C" {
-
-int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
-{
-    if (label == nullptr || key == nullptr || val == nullptr) {
-        return 1;
-    }
-    if (strcmp(label, "version") == 0 && strcmp(key, "NpuArch") == 0) {
-        const char* arch = gIsDav3510 ? "3510" : "1001";
-        if (strlen(arch) >= maxLen) {
-            return 1;
-        }
-        strncpy(val, arch, maxLen);
-    }
-    return 0;
-}
-}
+extern void SetStubNpuArch(const char* arch);
 
 namespace {
 
@@ -437,7 +417,7 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBoth1dWithDequantL0c2outFusio
 
 TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, unsupportedPlatform910BFail)
 {
-    gIsDav3510 = false;
+    SetStubNpuArch("1001");
     SetPlatformInfo("Ascend910B1", "Ascend910B");
 
     auto graph = BuildMatMulGraph("unsupportedPlatform910B", {-1}, {-1, -1}, {-1}, DT_FLOAT16);
@@ -448,5 +428,5 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, unsupportedPlatform910BFail)
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 
-    gIsDav3510 = true;
+    SetStubNpuArch("3510");
 }
