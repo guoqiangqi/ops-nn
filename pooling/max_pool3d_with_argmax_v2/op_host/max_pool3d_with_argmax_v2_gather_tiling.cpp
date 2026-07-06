@@ -270,8 +270,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         inputData.ceilMode = *ceilModePtr;
     }
 
-    int indexDtype = 3;
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    int64_t indexDtype = 3;
+    const int64_t* indexDtypePtr = runtimeAttrs->GetAttrPointer<int64_t>(DTYPE_POS);
     if (indexDtypePtr != nullptr) {
         indexDtype = *indexDtypePtr;
     }

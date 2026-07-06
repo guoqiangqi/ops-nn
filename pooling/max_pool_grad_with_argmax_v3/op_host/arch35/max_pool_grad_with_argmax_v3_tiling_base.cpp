@@ -265,7 +265,7 @@ ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::GetShapeAttrsInfo()
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolGradWithArgmaxV3: grad shape is invalid"),
         return ge::GRAPH_FAILED);
 
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(ATTR_INDEX_DTYPE);
+    const int64_t* indexDtypePtr = runtimeAttrs->GetAttrPointer<int64_t>(ATTR_INDEX_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indexDtypePtr);
     switch (*indexDtypePtr) {
         case DTYPE_INT32:

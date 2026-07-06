@@ -241,8 +241,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParsePadDilationAttrs(co
 
 ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs)
 {
-    int indexdtype = 3;
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    int64_t indexdtype = 3;
+    const int64_t* indexDtypePtr = runtimeAttrs->GetAttrPointer<int64_t>(DTYPE_POS);
     if (indexDtypePtr != nullptr) {
         indexdtype = *indexDtypePtr;
     }
