@@ -121,7 +121,11 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     uint64_t inputBytes = static_cast<uint64_t>(typeLength);
     uint64_t inputLengthBytes = static_cast<uint64_t>(totalIdx) * inputBytes;
 
-    uint32_t ubDataNumber = (inputBytes <= 2ULL) ? 4U : 3U;
+    // Numerically-stable expm1 kernel (v2) uses 5 fp32 scratch buffers (u, e,
+    // ln(e), Kahan, naive-expm1) so both the Kahan and naive results stay live
+    // for the |u|-guarded Select. UB budget per tile: fp32 -> 5 logical buffers,
+    // fp16/bf16 -> 7 (2 extra half-width in/out queues).
+    uint32_t ubDataNumber = (inputBytes <= 2ULL) ? 7U : 5U;
     uint64_t tmp = (ubSize / BLOCK_SIZE / BUFFER_NUM);
     uint32_t tileBlockNum = 1U;
     if (tmp > 0) {
