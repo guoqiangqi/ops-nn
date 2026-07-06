@@ -28,6 +28,7 @@ constexpr uint64_t L1_ALIGN_SIZE = 32;
 constexpr uint64_t MX_GROUP_SIZE = 32;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
+constexpr uint32_t BASEN_ALIGN = 32UL;
 
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_512 = 512UL;
@@ -439,6 +440,7 @@ bool QuantAdaptiveSlidingWindowTiling::CanIncreaseTailSplit(
     const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
     const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
     return (isPreSplit ? preSplit : secSplit) < splitMax &&
+           nTile <= adaptiveWin_.baseN / BASEN_ALIGN &&
            CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <= aicoreParams_.aicNum;
 }
 

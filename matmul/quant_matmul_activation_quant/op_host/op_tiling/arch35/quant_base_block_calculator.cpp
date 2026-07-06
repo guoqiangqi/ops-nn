@@ -34,6 +34,7 @@ constexpr uint64_t BASEK_LIMIT = 4095UL;
 constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
+constexpr uint64_t MX_CUBE_BLOCK = 32UL;
 
 uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
@@ -171,7 +172,7 @@ uint64_t QuantBaseBlockCalculator::GetBaseMAlignSize() const
 
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize() const
 {
-    return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
+    return inputParams_.transB ? MX_CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
 }
 
 uint64_t QuantBaseBlockCalculator::GetBaseKAlignSize() const
@@ -202,7 +203,7 @@ bool QuantBaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseMAlignNum =
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
-        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
+        inputParams_.transB ? MX_CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);

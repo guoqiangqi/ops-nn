@@ -43,9 +43,10 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
     op::Shape yOutShape = x1Shape;
     auto x1DimNum = x1Shape.GetDimNum();
     auto x2DimNum = x2Shape.GetDimNum();
-    // 暂不处理x1转置的情况
-    auto yOutDim0 = x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
+
+    auto yOutDim0 = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - LAST_FIRST_DIM_INDEX) : x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
     auto yOutDim1 = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) : x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX);
+    yOutShape.SetDim(x1DimNum - LAST_SECOND_DIM_INDEX, yOutDim0);
     yOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yOutDim1);
 
     op::Shape yScaleOutShape = yOutShape;
@@ -65,6 +66,10 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
         return {nullptr, nullptr};
     }
+
+    OP_LOGD("l0 transposeX1 = %s, transposeX2 = %s",
+            transposeX1 ? "true" : "false",
+            transposeX2 ? "true" : "false");
 
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(yOut, yScaleOut),
