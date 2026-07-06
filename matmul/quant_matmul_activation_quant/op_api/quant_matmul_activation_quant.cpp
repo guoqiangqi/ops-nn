@@ -17,8 +17,10 @@
 #include "opdev/shape_utils.h"
 #include "quant_matmul_activation_quant.h"
 #include "util/math_util.h"
+#include "quant_matmul_activation_quant_util.h"
 
 using namespace op;
+using namespace QBMMActivationQuant;
 
 namespace l0op {
 
@@ -36,16 +38,19 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
         groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax);
 
     Format format = Format::FORMAT_ND;
-    op::Shape yOutShape;
-    auto yOutDim0 = x1->GetViewShape().GetDim(0);
-    auto yOutDim1 = transposeX2 ? x2->GetViewShape().GetDim(0) : x2->GetViewShape().GetDim(1);
-    yOutShape.AppendDim(yOutDim0);
-    yOutShape.AppendDim(yOutDim1);
+    op::Shape x1Shape = x1->GetViewShape();
+    op::Shape x2Shape = x2->GetViewShape();
+    op::Shape yOutShape = x1Shape;
+    auto x1DimNum = x1Shape.GetDimNum();
+    auto x2DimNum = x2Shape.GetDimNum();
+    // 暂不处理x1转置的情况
+    auto yOutDim0 = x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
+    auto yOutDim1 = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) : x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX);
+    yOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yOutDim1);
 
-    op::Shape yScaleOutShape;
+    op::Shape yScaleOutShape = yOutShape;
     auto yScaleOutDim1 = (Ops::Base::CeilDiv(yOutDim1, BLOCKSIZE) + 2 - 1) / 2;
-    yScaleOutShape.AppendDim(yOutDim0);
-    yScaleOutShape.AppendDim(yScaleOutDim1);
+    yScaleOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yScaleOutDim1);
     yScaleOutShape.AppendDim(DIM_TWO);
     
     auto yOut = executor->AllocTensor(yOutShape, x1->GetDataType(), format);

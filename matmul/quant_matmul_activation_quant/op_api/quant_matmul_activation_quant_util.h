@@ -48,6 +48,7 @@ constexpr uint32_t Y_INPUT_DIM = 2U;
 constexpr uint32_t Y_OUTPUT_DIM = 2U;
 constexpr uint32_t MX_X1_PER_TOKEN_SCALE_DIM = 3U;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
 constexpr int64_t SPLIT_SIZE = 64L;
