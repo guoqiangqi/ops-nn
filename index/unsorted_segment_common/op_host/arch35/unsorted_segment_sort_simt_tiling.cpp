@@ -22,6 +22,9 @@ static constexpr uint32_t MAX_INDEX_NUM = 1024;
 static constexpr int64_t DOUBLE = 2;
 static constexpr uint64_t TEMPLATE_SORT_SIMT = 4100;
 static constexpr uint32_t ALIGN_SIZE = 128;
+// Vector register width on David (platform::GetVRegSize()); mirror of the kernel VF read span so the
+// host UB estimate matches the enlarged sortedSengmentIdsBuf_ allocation.
+static constexpr uint64_t VF_REG_BYTES = 256;
 
 bool UnsortedSegmentSortSimtTiling::IsCapable()
 {
@@ -50,7 +53,8 @@ ge::graphStatus UnsortedSegmentSortSimtTiling::CalcTiling()
     while (end - start > 1) {
         mid = (end + start) / DOUBLE;
         int64_t totalIndexSize = Ops::Base::CeilAlign(mid * idTypeBytes_, ubBlockSize_) * DOUBLE +
-                                 Ops::Base::CeilAlign(mid * idTypeBytes_, ubBlockSize_) + ubBlockSize_ * DOUBLE +
+                                 static_cast<int64_t>(ubBlockSize_) +
+                                 static_cast<int64_t>(Ops::Base::CeilAlign((mid + 1) * idTypeBytes_, VF_REG_BYTES)) +
                                  Ops::Base::CeilAlign(mid * sizeof(uint32_t), ubBlockSize_);
         sortTmpSize = GetSortTmpSize(idType_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, static_cast<int64_t>(ubBlockSize_));

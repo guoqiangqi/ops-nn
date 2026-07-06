@@ -13,6 +13,20 @@
  * \brief unsorted_segment_max kernel
  */
 
+// [TEMP-DIAG-VFREGFIX] Temporary kernel-side build-verification switch. When defined, the dyn_sort
+// dispatch prints a uniquely tagged marker so the device log confirms the rebuilt kernel binary
+// (with the VF-register buffer fix) is actually in use. MUST be removed before final submission --
+// kernel printf severely impacts performance. Must be defined BEFORE any include.
+#define ASC_OP_DEBUG_TEST
+#ifdef ASC_OP_DEBUG_TEST
+#define ASC_OP_LOGD(fmt, ...)       \
+    do {                            \
+        printf(fmt, ##__VA_ARGS__); \
+    } while (0)
+#else
+#define ASC_OP_LOGD(fmt, ...)
+#endif
+
 #include "../unsorted_segment_common/arch35/unsorted_segment_simt.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_simd_dyn_sort.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_simd_non_sort.h"
@@ -38,6 +52,12 @@ __aicore__ inline void KernelSimdDynSortWithCast(GM_ADDR x, GM_ADDR segment_ids,
 {
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 7000", UnsortedSegmentSimdDynSortTilingData);
     GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdDynSortTilingData, tilingData, tiling);
+    if (GetBlockIdx() == 0) {
+        // [TEMP-DIAG-VFREGFIX] confirms the rebuilt dyn_sort kernel binary is running on device.
+        ASC_OP_LOGD("[TEMP-DIAG-VFREGFIX] kernel dyn_sort: sortBaseS=%u sortBaseA=%u idCastMode=%u innerDim=%u\n",
+            (uint32_t)tilingData.sortBaseS, (uint32_t)tilingData.sortBaseA,
+            (uint32_t)tilingData.idCastMode, (uint32_t)tilingData.innerDim);
+    }
     uint32_t cast_mode = tilingData.idCastMode;
     if (cast_mode == CAST_INT32_TO_INT16) {
         UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,

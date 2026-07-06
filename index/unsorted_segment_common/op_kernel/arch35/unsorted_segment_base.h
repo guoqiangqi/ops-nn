@@ -62,6 +62,15 @@ constexpr uint32_t CAST_INT64_TO_INT16 = 3;
 constexpr uint32_t CAST_INT32_TO_UINT8 = 4;
 constexpr uint32_t CAST_INT64_TO_UINT8 = 5;
 constexpr uint32_t MASK_UINT8 = 255;
+// Sentinel used to mark invalid (negative) ids under the uint8 cast path.
+// It must be out of the valid output range: the uint8 cast is only selected when
+// outputOuterDim < 255, so valid ids are always <= 253 and 254 is guaranteed to be skipped by
+// the `dstIdx >= outputOuterDim` check in CopyResToGm.
+// It must ALSO differ from the unique-count padding sentinel static_cast<uint8_t>(-1) == 255
+// (see ProcessIndices Duplicate). If negatives were remapped to 255 they would collide with the
+// padding, so a tile whose ids are all negative would have no detectable unique boundary,
+// making UniqueGetElm underflow (arNum == -1) and trigger an out-of-bounds VEC access on UB.
+constexpr uint32_t INVALID_UINT8_ID = 254;
 constexpr int64_t VFLEN_INT64 = platform::GetVRegSize() / sizeof(int64_t);
 constexpr int64_t VFLEN_INT32 = platform::GetVRegSize() / sizeof(int32_t);
 constexpr int64_t VFLEN_INT16 = platform::GetVRegSize() / sizeof(int16_t);
@@ -252,16 +261,14 @@ __aicore__ inline void IndicesSortCast(LocalTensor<IDX_T> indicesLocal, LocalTen
 {
     if constexpr (castType == CAST_INT32_TO_UINT8) { // int32 Cast uint8
         CompareScalar(indicesCastLocal, indicesLocal, static_cast<IDX_T>(0), CMPMODE::GE, indicesCount);
-        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(MASK_UINT8),
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
+        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(INVALID_UINT8_ID), SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
         Cast<CAST_T, IDX_T>(indicesCastLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
     } else if constexpr (castType == CAST_INT64_TO_INT16) { // int64 Cast int16
         Cast<int32_t, IDX_T>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
         Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, indicesCount);
     } else if constexpr (castType == CAST_INT64_TO_UINT8) { // int64 Cast uint8
         CompareScalar(indicesCastLocal, indicesLocal, static_cast<IDX_T>(0), CMPMODE::GE, indicesCount);
-        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(MASK_UINT8),
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
+        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(INVALID_UINT8_ID), SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
         Cast<int32_t, IDX_T>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
         Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, indicesCount);
     } else { // CAST_INT32_TO_INT16 + CAST_INT64_TO_INT32, int32 Cast int16 + int64 Cast int32
@@ -430,6 +437,20 @@ __aicore__ inline int64_t UniqueGetElm(const LocalTensor<IDX_T>& sortedIndice, L
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
     UniqueGetElmVf<IDX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
     int64_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+    // Defensive guard: if an entire sort tile consists of ids that all collide with the padding
+    // sentinel (e.g. positive out-of-range ids whose uint8 cast happens to equal 255), no unique
+    // boundary is detected and uniqueIdNum underflows to -1. A negative arNum is later used as
+    // static_cast<uint32_t>(arNum) and as a Duplicate length in ComputeXSum, causing an
+    // out-of-bounds VEC access on UB. Clamp to 0 so the tile is treated as empty.
+    // Upper-clamp to dataLen as well: the unique count can never exceed the number of input ids in
+    // the tile, and clamping guarantees the downstream Duplicate(resLocal, ..., arNum*colsAlign) and
+    // the ComputeXSum loop can never index resLocal/xLocal out of bounds even if the AR accumulator
+    // over-counts (e.g. from a register-width read touching padding/garbage lanes).
+    if (uniqueIdNum < 0) {
+        uniqueIdNum = 0;
+    } else if (uniqueIdNum > dataLen) {
+        uniqueIdNum = dataLen;
+    }
     return uniqueIdNum;
 }
 
