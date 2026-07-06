@@ -12,10 +12,11 @@ function(add_opbase_ut_common)
     if(TARGET opbase_ut_common)
         return()
     endif()
-    add_library(opbase_ut_common STATIC
-        $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-        $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
-        $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
+    add_library(opbase_ut_common STATIC)
+    target_use_opbase(opbase_ut_common opbase_ut_common
+        opbase_util_objs
+        opbase_infer_objs
+        opbase_tiling_objs
     )
     target_link_libraries(opbase_ut_common PRIVATE
         ascendalog
@@ -539,10 +540,12 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 )
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
-            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-            $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
             # 只要尝试跑ophost ut，legacy_common_manager.cpp就不会编译到tiling obj里，此时需要把打桩代码编译进去
             $<$<OR:$<BOOL:${UT_TEST_ALL}>,$<BOOL:${OP_HOST_UT}>>:${OPS_NN_DIR}/tests/ut/common/legacy_common_manager_stub.cpp>
+        )
+        target_use_opbase(${opName}_${socVersion}_tiling_tmp ${opName}_${socVersion}_tiling_tmp
+            opbase_util_objs
+            opbase_tiling_objs
         )
 
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
