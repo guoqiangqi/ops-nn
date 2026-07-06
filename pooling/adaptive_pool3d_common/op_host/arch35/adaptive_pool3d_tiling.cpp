@@ -44,7 +44,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
     int64_t attrDtype = DTYPE_INT32;
     auto attrPtr = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
-    const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
+    const int64_t* attrDtypePtr = attrPtr->GetAttrPointer<int64_t>(1);
     if (attrDtypePtr != nullptr) {
         attrDtype = *attrDtypePtr;
     }
