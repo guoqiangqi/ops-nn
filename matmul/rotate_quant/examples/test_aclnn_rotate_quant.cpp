@@ -201,20 +201,7 @@ int main()
         LOG_PRINT("scale[%ld] = %f\n", i, scaleResult[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(xTensor);
-    aclDestroyTensor(rotTensor);
-    aclDestroyTensor(yTensor);
-    aclDestroyTensor(scaleTensor);
-
-    // 7. 释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(xDeviceAddr);
-    aclrtFree(rotDeviceAddr);
-    aclrtFree(yDeviceAddr);
-    aclrtFree(scaleDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
+    // 6. 释放资源
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
