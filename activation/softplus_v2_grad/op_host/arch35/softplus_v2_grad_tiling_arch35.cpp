@@ -61,7 +61,43 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
     return true;
 }
 
-// PadAndSqueeze — 将 input_gradients/input_features 的不同 shape 归一化到最大广播坐标系
+// ComputeBroadcastDims — 从等 rank padded shapes 中筛选非全 1 维，构建广播坐标和归一化 shape
+static void ComputeBroadcastDims(const std::vector<std::vector<int64_t>>& padded_in,
+                                 const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank,
+                                 std::vector<int64_t>& bro_shape, std::vector<std::vector<int64_t>>& norm_in,
+                                 std::vector<std::vector<int64_t>>& norm_out)
+{
+    for (int64_t d = 0; d < max_rank; d++) {
+        bool all_one = true;
+        int64_t max_dim = 0;
+        for (size_t i = 0; i < padded_in.size(); i++) {
+            if (padded_in[i][d] != 1)
+                all_one = false;
+            max_dim = std::max(max_dim, padded_in[i][d]);
+        }
+        for (size_t i = 0; i < padded_out.size(); i++) {
+            if (padded_out[i][d] != 1)
+                all_one = false;
+            max_dim = std::max(max_dim, padded_out[i][d]);
+        }
+        if (!all_one) {
+            bro_shape.push_back(max_dim);
+            for (size_t i = 0; i < padded_in.size(); i++)
+                norm_in[i].push_back(padded_in[i][d]);
+            for (size_t i = 0; i < padded_out.size(); i++)
+                norm_out[i].push_back(padded_out[i][d]);
+        }
+    }
+    if (bro_shape.empty()) {
+        bro_shape.push_back(1);
+        for (auto& v : norm_in)
+            v.push_back(1);
+        for (auto& v : norm_out)
+            v.push_back(1);
+    }
+}
+
+// PadAndSqueeze — 将 input/output 的不同 shape 归一化到最大广播坐标系
 bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
                    const std::vector<std::vector<int64_t>>& output_shapes, std::vector<int64_t>& maximum_bro_shape,
                    std::vector<std::vector<int64_t>>& normal_input_shapes,
@@ -88,34 +124,7 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
     normal_output_shapes.assign(num_outputs, std::vector<int64_t>());
-    for (int64_t d = 0; d < max_rank; d++) {
-        bool all_one = true;
-        int64_t max_dim = 0;
-        for (int64_t i = 0; i < num_inputs; i++) {
-            if (padded_in[i][d] != 1)
-                all_one = false;
-            max_dim = std::max(max_dim, padded_in[i][d]);
-        }
-        for (int64_t i = 0; i < num_outputs; i++) {
-            if (padded_out[i][d] != 1)
-                all_one = false;
-            max_dim = std::max(max_dim, padded_out[i][d]);
-        }
-        if (!all_one) {
-            maximum_bro_shape.push_back(max_dim);
-            for (int64_t i = 0; i < num_inputs; i++)
-                normal_input_shapes[i].push_back(padded_in[i][d]);
-            for (int64_t i = 0; i < num_outputs; i++)
-                normal_output_shapes[i].push_back(padded_out[i][d]);
-        }
-    }
-    if (maximum_bro_shape.empty()) {
-        maximum_bro_shape.push_back(1);
-        for (int64_t i = 0; i < num_inputs; i++)
-            normal_input_shapes[i].push_back(1);
-        for (int64_t i = 0; i < num_outputs; i++)
-            normal_output_shapes[i].push_back(1);
-    }
+    ComputeBroadcastDims(padded_in, padded_out, max_rank, maximum_bro_shape, normal_input_shapes, normal_output_shapes);
     return true;
 }
 
