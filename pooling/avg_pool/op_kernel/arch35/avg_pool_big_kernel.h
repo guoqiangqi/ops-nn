@@ -76,7 +76,7 @@ private:
     int64_t beginIdx_ = 0;
     int64_t endIdx_ = 0;
 
-    float mulsFactor_ = 0;
+    float divisor_ = 0;
 };
 
 template <typename T>
@@ -136,11 +136,11 @@ __aicore__ inline void AvgPoolBigKernel<T>::CalcKernelSize(int64_t curIdx, int64
     curInOffset = curNc * inHW_ + curOriginIndex_;
 
     if (tilingData_->divisorOverride) {
-        mulsFactor_ = 1.0f / static_cast<float>(tilingData_->divisorOverride);
+        divisor_ = static_cast<float>(tilingData_->divisorOverride);
     } else if (tilingData_->countIncludePad == 0) {
-        mulsFactor_ = curkH * curkW == 0 ? 0 : 1.0f / static_cast<float>(curkH * curkW);
+        divisor_ = curkH * curkW == 0 ? 1.0f : static_cast<float>(curkH * curkW);
     } else {
-        mulsFactor_ = 1.0f / static_cast<float>(curkPadH * curkPadW);
+        divisor_ = static_cast<float>(curkPadH * curkPadW);
     }
 }
 
@@ -348,15 +348,34 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::ComputeAvg()
 {
-    if constexpr (std::is_same<T, float>::value) {
-        LocalTensor<T> loopReduce = ubLoopReduce_.Get<T>();
-        LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
-        Muls(resultLocal, loopReduce, mulsFactor_, ONE);
-    } else {
-        LocalTensor<float> loopReduce = ubLoopReduce_.Get<float>();
-        Muls(loopReduce, loopReduce, mulsFactor_, ONE);
-        LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
-        Cast(resultLocal, loopReduce, RoundMode::CAST_ROUND, ONE);
+    LocalTensor<float> loopReduce = ubLoopReduce_.Get<float>();
+    __local_mem__ float* reduceAddr = (__local_mem__ float*)loopReduce.GetPhyAddr();
+    LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
+    __local_mem__ T* resultAddr = (__local_mem__ T*)resultLocal.GetPhyAddr();
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<float> resFp32;
+        MicroAPI::RegTensor<float> divisorReg;
+        MicroAPI::Duplicate(divisorReg, divisor_);
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::UnalignReg u0;
+        MicroAPI::DataCopyUnAlignPre(u0, reduceAddr);
+        MicroAPI::DataCopyUnAlign(resFp32, u0, reduceAddr, ONE);
+        MicroAPI::Div(resFp32, resFp32, divisorReg, maskAll);
+        if constexpr (std::is_same<T, float>::value) {
+            MicroAPI::UnalignReg u1;
+            MicroAPI::DataCopyUnAlign(resultAddr, resFp32, u1, ONE);
+            MicroAPI::DataCopyUnAlignPost(resultAddr, u1, 0);
+        } else {
+            MicroAPI::RegTensor<T> out;
+            MicroAPI::Cast<T, float, castTraitFp322T>(out, resFp32, maskAll);
+            if constexpr (sizeof(T) == B16) {
+                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)out, (MicroAPI::RegTensor<uint32_t>&)out);
+            }
+            MicroAPI::UnalignReg u1;
+            MicroAPI::DataCopyUnAlign(resultAddr, out, u1, ONE);
+            MicroAPI::DataCopyUnAlignPost(resultAddr, u1, 0);
+        }
     }
 }
 
