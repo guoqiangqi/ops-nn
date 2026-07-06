@@ -371,6 +371,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
             uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
 
+            /* Wait for previous Mmad to finish reading L0A before overwriting.
+             * Same pattern as K_C K-split: without M→MTE1 sync, MTE1 LoadData
+             * in the next iteration can write L0A while M pipe is still reading. */
+            if (loopK > 0) {
+                WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+            }
+
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             DataCopyExtParams x1Dc{1, static_cast<uint32_t>(curSingleM * groupSize_ * sizeof(int4b_t)), 0, 0, 0};
@@ -389,6 +396,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             bool initC = (loopK == 0);
             Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, initC, false, false));
+
+            /* Signal M→MTE1 so next iteration's LoadData waits for Mmad to finish */
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
