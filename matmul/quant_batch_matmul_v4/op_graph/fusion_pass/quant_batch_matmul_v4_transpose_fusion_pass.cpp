@@ -107,6 +107,20 @@ static bool Legal(DataType d, const std::vector<DataType>& l)
     return std::find(l.begin(), l.end(), d) != l.end();
 }
 
+static bool UpInputDesc(const GNode& n, int64_t i, TensorDesc& d)
+{
+    auto p = n.GetInDataNodesAndPortIndexs(i);
+    if (!p.first) {
+        return false;
+    }
+    TensorDesc inDesc;
+    if (p.first->GetInputDesc(0, inDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    d = inDesc;
+    return true;
+}
+
 static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
 {
     auto p = n.GetInDataNodesAndPortIndexs(i);
@@ -133,17 +147,12 @@ static bool IsReshapeValid(const GNode& n)
 static bool IsSimpleReshape(const GNode& n)
 {
     TensorDesc d;
-    if (!UpDesc(n, 0, d)) {
+    if (!UpInputDesc(n, 0, d)) {
         return false;
     }
     auto s = d.GetShape();
     if (s.GetDimNum() != 2) {
         return false;
-    }
-    for (size_t i = 0; i < s.GetDimNum(); ++i) {
-        if (s.GetDim(i) < 0) {
-            return false;
-        }
     }
     return s.GetDim(0) == 1 || s.GetDim(1) == 1;
 }
@@ -151,9 +160,12 @@ static bool IsSimpleReshape(const GNode& n)
 static bool X2ScaleOk(const GNode& n)
 {
     auto x = In(n, kX2Scale);
+    if (!x) {
+        return true;
+    }
     AscendString t;
-    if (!x || x->GetType(t) != GRAPH_SUCCESS) {
-        return false;
+    if (x->GetType(t) != GRAPH_SUCCESS) {
+        return true;
     }
     if (IsTrans(t)) {
         return true;
@@ -164,7 +176,7 @@ static bool X2ScaleOk(const GNode& n)
         }
         return IsReshapeValid(*x);
     }
-    return false;
+    return true;
 }
 
 static bool CheckDtype(const GNode& n)
