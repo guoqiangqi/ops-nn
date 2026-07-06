@@ -1652,49 +1652,93 @@ static void SetConvAttrs(Conv3dBpInputV2RunInfo& runInfoV2, const int64_t* pads_
     otherParams.dilation_d_gt_one_flag = dilations_ncdhw.d > 1 ? 1 : 0;
 }
 
-bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
-                           OtherParams& otherParams)
-{
+// Helper to get and validate attrs data
+static bool GetAttrsData(gert::TilingContext* context, const int64_t*& strides_data,
+                         const int64_t*& pads_data, const int64_t*& dilations_data, const int64_t*& groups) {
     auto attrs = context->GetAttrs();
     size_t idx = 0;
     const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    const auto groups = attrs->GetAttrPointer<int64_t>(idx++);
+    groups = attrs->GetAttrPointer<int64_t>(idx++);
 
     const auto op_name = context->GetNodeName();
-    // stridesDim == 5
-    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value"),
-                return false);
-    OP_CHECK_IF(
-        strides->GetSize() != kStridesDim,
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", std::to_string(strides->GetSize()), std::to_string(kStridesDim)),
-        return false);
-    // padsDim == 6
-    OP_CHECK_IF(pads == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "pads", "null", "non_empty_value"), return false);
-    OP_CHECK_IF(pads->GetSize() != kPadsDim,
-                OP_LOGE_WITH_INVALID_ATTR(op_name, "pads", std::to_string(pads->GetSize()), std::to_string(kPadsDim)),
-                return false);
-    // dilationsDim == 5
-    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value"),
-                return false);
-    OP_CHECK_IF(dilations->GetSize() != kDilationsDim,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "dilations", std::to_string(dilations->GetSize()),
-                                             std::to_string(kDilationsDim)),
-                return false);
-    OP_CHECK_IF(groups == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(strides == nullptr || strides->GetSize() != kStridesDim,
+        OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "5"), return false);
+    OP_CHECK_IF(pads == nullptr || pads->GetSize() != kPadsDim,
+        OP_LOGE_WITH_INVALID_ATTR(op_name, "pads", "null", "6"), return false);
+    OP_CHECK_IF(dilations == nullptr || dilations->GetSize() != kDilationsDim,
+        OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "5"), return false);
+    OP_CHECK_IF(groups == nullptr,
+        OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"), return false);
 
-    const auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    const auto pads_data = static_cast<const int64_t*>(pads->GetData());
-    const auto dilations_data = static_cast<const int64_t*>(dilations->GetData());
+    strides_data = static_cast<const int64_t*>(strides->GetData());
+    pads_data = static_cast<const int64_t*>(pads->GetData());
+    dilations_data = static_cast<const int64_t*>(dilations->GetData());
+    return true;
+}
+
+// Check A16W8 scenario with groups > 1 constraints
+static bool CheckA16W8Constraints(gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                  const OtherParams& otherParams, optiling::OpTypeV2 op_type) {
+    // Only apply to ExtendConvTranspose with groups > 1
+    if (op_type != optiling::OpTypeV2::kExtendConvTranspose || runInfoV2.groups == 1) {
+        return true;
+    }
+
+    // Check A16W8 dtype: fmap=FLOAT16, weight=INT8
+    auto fmap_desc = context->GetInputDesc(FILTER_INDEX);
+    auto filter_desc = context->GetInputDesc(OUT_BACKPROP_INDEX);
+    if (fmap_desc->GetDataType() != ge::DT_FLOAT16 || filter_desc->GetDataType() != ge::DT_INT8) {
+        return true;
+    }
+
+    const auto op_name = context->GetNodeName();
+    constexpr char const* kErrMsg = "For A16W8 with groups>1";
+
+    // Kernel size must be 2
+    OP_CHECK_IF(otherParams.b_shape.h != 2 || otherParams.b_shape.w != 2,
+        OP_LOGE(op_name, "%s: kernel_h/w must be 2, got %d/%d", kErrMsg,
+                otherParams.b_shape.h, otherParams.b_shape.w), return false);
+
+    // Stride must be 2
+    OP_CHECK_IF(runInfoV2.stride_d != 2 || runInfoV2.stride_h != 2 || runInfoV2.stride_w != 2,
+        OP_LOGE(op_name, "%s: strides must be 2", kErrMsg), return false);
+
+    // Pads must be 0
+    OP_CHECK_IF(runInfoV2.pad_h || runInfoV2.pad_t || runInfoV2.pad_u ||
+                runInfoV2.pad_d || runInfoV2.pad_l || runInfoV2.pad_r,
+        OP_LOGE(op_name, "%s: all pads must be 0", kErrMsg), return false);
+
+    // Dilation must be 1
+    OP_CHECK_IF(runInfoV2.dilation_d != 1 || runInfoV2.dilation_h != 1 || runInfoV2.dilation_w != 1,
+        OP_LOGE(op_name, "%s: dilations must be 1", kErrMsg), return false);
+
+    // Output padding must be 0
+    OP_CHECK_IF(otherParams.output_padding.output_padding_d ||
+                otherParams.output_padding.output_padding_h ||
+                otherParams.output_padding.output_padding_w,
+        OP_LOGE(op_name, "%s: output_padding must be 0", kErrMsg), return false);
+
+    return true;
+}
+
+bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
+                           OtherParams& otherParams)
+{
+    const int64_t *groups = nullptr;
+    const int64_t *strides_data = nullptr;
+    const int64_t *pads_data = nullptr;
+    const int64_t *dilations_data = nullptr;
+    OP_CHECK_IF(!GetAttrsData(context, strides_data, pads_data, dilations_data, groups),
+                OP_LOGW(context, "get attrs data failed"), return false);
     OP_CHECK_IF(!CheckAttrRange(context, strides_data, pads_data, dilations_data, groups),
                 OP_LOGW(context, "check attr range failed"), return false);
 
-    Shape strides_ncdhw;
-    Shape dilations_ncdhw;
+    Shape strides_ncdhw, dilations_ncdhw;
     ge::Format data_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    bool isTranspose = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose);
+    if (isTranspose) {
         OP_CHECK_IF(!CheckTransposeAttr(context, otherParams), OP_LOGW(context, "check transpose attr failed"),
                     return false);
         data_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
@@ -1703,18 +1747,23 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     GetNCDHWShape(strides_data, strides_ncdhw, data_format);
     GetNCDHWShape(dilations_data, dilations_ncdhw, data_format);
 
-    OP_CHECK_IF(strides_ncdhw.batch != 1,
-                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides N", std::to_string(strides_ncdhw.batch), "1"),
-                return false);
-    OP_CHECK_IF(strides_ncdhw.c != 1,
-                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides C", std::to_string(strides_ncdhw.c), "1"), return false);
+    const auto op_name = context->GetNodeName();
+    OP_CHECK_IF(strides_ncdhw.batch != 1 || strides_ncdhw.c != 1,
+        OP_LOGE(op_name, "strides N and C must be 1"), return false);
 
     SetConvAttrs(runInfoV2, pads_data, strides_ncdhw, dilations_ncdhw, groups, otherParams);
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (isTranspose) {
         OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams),
                     OP_LOGW(context, "check transpose attr failed"), return false);
     }
-    return UpdateDtypeParams(context, runInfoV2, op_type, otherParams);
+    OP_CHECK_IF(!UpdateDtypeParams(context, runInfoV2, op_type, otherParams),
+                OP_LOGW(context, "update dtype params failed"), return false);
+
+    // Check A16W8 scenario constraints after dtype and shape params are set
+    OP_CHECK_IF(!CheckA16W8Constraints(context, runInfoV2, otherParams, op_type),
+                OP_LOGW(context, "check A16W8 constraints failed"), return false);
+
+    return true;
 }
 
 bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
