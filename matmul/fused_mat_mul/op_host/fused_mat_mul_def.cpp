@@ -58,7 +58,7 @@
              .String("");
          this->Attr("inner_precise")
              .AttrType(OPTIONAL)
-             .Int(0);
+             .Int(1);
 
          OpAICoreConfig aicConfig;
          aicConfig.DynamicCompileStaticFlag(true)
