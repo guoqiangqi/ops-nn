@@ -28,16 +28,8 @@ constexpr uint32_t BIAS_INDEX = 6;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
-<<<<<<< HEAD
-<<<<<<< HEAD
-} // namespace
-=======
 constexpr char *DEFAULT_OP_NAME = "WeightQuantMatmulV2";
-=======
-constexpr const char *DEFAULT_OP_NAME = "WeightQuantMatmulV2";
->>>>>>> update
-}
->>>>>>> update print
+} // namespace
 
 namespace optiling {
 ge::graphStatus WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckContext()
@@ -235,54 +227,31 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckInputShape(const gert::Stora
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
     size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
 
-<<<<<<< HEAD
     OP_TILING_CHECK(
         xOriDimNum < MIN_SHAPE_LEN_ND || xOriDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of x can not be greater than %zu and \
-                                        less than %zu, but is [%zu]",
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of x can not be greater than %zu and "
+                                        "less than %zu, but is [%zu]",
                                         MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, xOriDimNum),
         return false);
 
     OP_TILING_CHECK(
         weightOriDimNum < MIN_SHAPE_LEN_ND || weightDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of weight can not be greater than %zu and \
-                                        less than %zu, but is [%zu]",
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of weight can not be greater than %zu and "
+                                        "less than %zu, but is [%zu]",
                                         MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, weightOriDimNum),
         return false);
 
     OP_TILING_CHECK(
         xDimNum < MIN_SHAPE_LEN_ND || xDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of x can not be greater than %zu and \
-                                        less than %zu, but is [%zu]",
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of x can not be greater than %zu and "
+                                        "less than %zu, but is [%zu]",
                                         MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, xDimNum),
         return false);
 
     OP_TILING_CHECK(weightDimNum < MIN_SHAPE_LEN_ND || weightDimNum > MAX_SHAPE_LEN_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of weight can not be greater \
-                                                    than %zu and less than %zu, but is [%zu]",
-                                                    MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, weightDimNum),
-=======
-    OP_TILING_CHECK(xOriDimNum < MIN_SHAPE_LEN_ND || xOriDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of x can not be greater than %zu and "
-                                        "less than %zu, but is [%zu]", MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, xOriDimNum),
-        return false);
-
-    OP_TILING_CHECK(weightOriDimNum < MIN_SHAPE_LEN_ND || weightDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of weight can not be greater than %zu and "
-                                        "less than %zu, but is [%zu]", MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND,
-                                        weightOriDimNum),
-        return false);
-
-    OP_TILING_CHECK(xDimNum < MIN_SHAPE_LEN_ND || xDimNum > MAX_SHAPE_LEN_ND,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of x can not be greater than %zu and "
-                                        "less than %zu, but is [%zu]", MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, xDimNum),
-        return false);
-
-    OP_TILING_CHECK(weightDimNum < MIN_SHAPE_LEN_ND || weightDimNum > MAX_SHAPE_LEN_ND,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of weight can not be greater "
-                                                    "than %zu and less than %zu, but is [%zu]", MAX_SHAPE_LEN_ND,
-                                                    MIN_SHAPE_LEN_ND, weightDimNum),
->>>>>>> update print
+                                                    "than %zu and less than %zu, but is [%zu]",
+                                                    MAX_SHAPE_LEN_ND, MIN_SHAPE_LEN_ND, weightDimNum),
                     return false);
 
     auto xShapeLen = xShape->GetOriginShape().GetDimNum();
