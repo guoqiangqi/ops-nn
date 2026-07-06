@@ -25,6 +25,11 @@ constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 // heavy per-chunk overhead and loses to the generic BigKernel/SIMT path (benchmark max
 // wIn=7526). Yield such cases to the fallback templates. Threshold gives margin over 7526.
 constexpr uint64_t SPLIT_C_MAX_WIN = 10000;
+// When kWMax is extremely large (wIn/wOut >> 1), each output point averages over thousands
+// of input positions; the per-output accumulate loop dominates and SplitC's wi-chunk
+// machinery cannot amortize its overhead. Observed: all improved cases have kWMax <= 845,
+// all degraded cases have kWMax >= 1790. Threshold 1000 sits in the clean gap.
+constexpr uint64_t SPLIT_C_MAX_KERNEL_W = 1000;
 
 namespace optiling {
 
@@ -66,13 +71,19 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // SplitC's ho-loop degenerates to a single iteration with maximal hi-batch overhead;
     // BigKernel/SIMT handle single-row output more efficiently.
     bool isHOutValid = (input_.hOut > 1);
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isWinBounded && isHOutValid && IsMeetUbSize();
+    // Yield extreme W-compression cases (kWMax > 1000) where each output point averages
+    // over thousands of input columns. SplitC's wi-chunk AccumulateW inner loop becomes
+    // the bottleneck; BigKernel/SIMT handle these more efficiently.
+    // Clean gap: improved cases kWMax <= 845, degraded cases kWMax >= 1790.
+    bool isKernelWBounded = (computeInfo_.kernelWMax <= SPLIT_C_MAX_KERNEL_W);
+    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isWinBounded &&
+                     isHOutValid && isKernelWBounded && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isHOutValid=%d, result=%s",
+        "NC=%lu, isHOutValid=%d, isKernelWBounded=%d, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isHOutValid, isCapable ? "true" : "false");
+        input_.nIn * input_.cIn, isHOutValid, isKernelWBounded, isCapable ? "true" : "false");
     return isCapable;
 }
 
