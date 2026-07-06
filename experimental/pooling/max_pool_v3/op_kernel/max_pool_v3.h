@@ -55,7 +55,6 @@ public:
         this->outHW = hOut * wOut;
         this->windowSize = windowSize;
 
-        // Use uint64_t to avoid overflow in large-tensor × high-coreIdx scenarios
         uint64_t globalBufferIndex = static_cast<uint64_t>(bigCoreDataNum) * coreIdx;
         if (coreIdx < tailBlockNum) {
             this->coreDataNum = bigCoreDataNum;
@@ -72,10 +71,8 @@ public:
         xGm.SetGlobalBuffer((__gm__ T*)x);
         yGm.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
 
-        // Store the global offset for index calculation
         this->globalOutOffset = globalBufferIndex;
 
-        // Round up window buffer to at least 32 bytes (AscendC hardware alignment)
         this->alignedWindowSize = this->windowSize;
         uint32_t bufBytes = this->windowSize * sizeof(T);
         if (bufBytes < 32) {
@@ -86,10 +83,6 @@ public:
         pipe.InitBuffer(inQueueX, BUFFER_NUM, bufBytes);
         pipe.InitBuffer(outQueueY, BUFFER_NUM, sizeof(T));
 
-        // Allocate float32 VECCALC buffers for WholeReduceMax computation.
-        // WholeReduceMax is a VECCALC operation; on some hardware (e.g. 910B3),
-        // operating directly on VECIN tensors may cause a device fault (507035).
-        // Always route through VECCALC to keep all dtypes on a safe path.
         pipe.InitBuffer(calcBufIn, this->alignedWindowSize * sizeof(float));
         pipe.InitBuffer(calcBufOut, sizeof(float));
 
@@ -167,21 +160,21 @@ private:
 
     __aicore__ inline void CopyIn(int32_t progress)
     {
-        // Convert local tile index to global output index
         int32_t outIdx = static_cast<int32_t>(this->globalOutOffset) + progress;
         int32_t curkH = 0, curkW = 0, curInOffset = 0;
         CalcWindow(outIdx, curkH, curkW, curInOffset);
 
         LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
-
-        // Fill entire buffer with -inf first (handles implicit padding + alignment padding)
         T negInf = GetNegInf();
         Duplicate(xLocal, negInf, this->alignedWindowSize);
 
-        // Overlay valid input window rows
         for (int32_t h = 0; h < curkH; h++) {
             int32_t rowOffset = curInOffset + h * static_cast<int32_t>(this->wIn);
-            DataCopy(xLocal[h * curkW], xGm[rowOffset], curkW);
+            DataCopyExtParams copyParams{1,
+                static_cast<uint32_t>(curkW * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
+            DataCopyPad(xLocal[h * curkW], xGm[rowOffset],
+                        copyParams, padParams);
         }
 
         inQueueX.EnQue(xLocal);
@@ -189,22 +182,17 @@ private:
 
     __aicore__ inline void Compute(int32_t progress)
     {
+        (void)progress;
         LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
-
-        // WholeReduceMax is a VECCALC instruction. Route ALL dtypes through
-        // VECCALC buffers to avoid operating on VECIN tensors directly, which
-        // can cause device fault 507035 on stricter hardware (e.g. 910B3).
         LocalTensor<float> xFp32 = calcBufIn.Get<float>();
         LocalTensor<float> yFp32 = calcBufOut.Get<float>();
 
         if constexpr (std::is_same_v<T, float>) {
-            // fp32: DataCopy (VECIN→VECCALC) then WholeReduceMax on VECCALC
             DataCopy(xFp32, xLocal, this->windowSize);
             WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
             DataCopy(yLocal, yFp32, 1);
         } else {
-            // fp16 / bf16: Cast to fp32 (VECIN→VECCALC), reduce, cast back
             Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
             WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
             Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
@@ -217,7 +205,8 @@ private:
     __aicore__ inline void CopyOut(int32_t progress)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
-        DataCopy(yGm[progress], yLocal, 1);
+        DataCopyExtParams copyParams{1, sizeof(T), 0, 0, 0};
+        DataCopyPad(yGm[progress], yLocal, copyParams);
         outQueueY.FreeTensor(yLocal);
     }
 

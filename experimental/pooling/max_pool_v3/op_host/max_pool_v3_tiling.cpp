@@ -126,8 +126,8 @@ static inline ge::graphStatus GetPlatformInfo(
     if (socVersion != platform_ascendc::SocVersion::ASCEND910B &&
         socVersion != platform_ascendc::SocVersion::ASCEND310B &&
         context->GetInputDesc(0)->GetDataType() == ge::DT_BF16) {
-        OP_LOGE(context, "BF16 not supported on this SoC version.");
-        return ge::GRAPH_FAILED;
+            OP_LOGE(context, "BF16 not supported on this SoC version.");
+            return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
