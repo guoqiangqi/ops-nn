@@ -187,6 +187,9 @@ int main() {
   for (int64_t b = 0; b < batchSize; b++) {
       int64_t devKept = 0, refKept = 0, setDiff = 0;
       double bDiff = 0.0;
+      int64_t diffPos[8];
+      float diffDev[8], diffRef[8];
+      int diffCnt = 0;
       for (int64_t v = 0; v < vocabSize; v++) {
           float dv = resultData[b * vocabSize + v];
           float rv = refData[b * vocabSize + v];
@@ -194,7 +197,11 @@ int main() {
           if (dk) devKept++;
           if (rk) refKept++;
           if (dk != rk) setDiff++;
-          if (dk && rk) { double d = std::fabs(static_cast<double>(dv) - static_cast<double>(rv)); if (d > bDiff) bDiff = d; }
+          double d = std::fabs(static_cast<double>(dv) - static_cast<double>(rv));
+          if (dk && rk && d > bDiff) bDiff = d;
+          if (diffCnt < 8 && (dk != rk || (dk && rk && d > 1e-3))) {
+              diffPos[diffCnt] = v; diffDev[diffCnt] = dv; diffRef[diffCnt] = rv; diffCnt++;
+          }
       }
       if (bDiff > maxValDiff) maxValDiff = bDiff;
       totalKeptDiff += setDiff;
@@ -203,6 +210,9 @@ int main() {
           if (batchMismatch <= 3) {
               LOG_PRINT("b%ld: devKept=%ld refKept=%ld setDiff=%ld valDiff=%.3e\n",
                         b, devKept, refKept, setDiff, bDiff);
+              for (int i = 0; i < diffCnt; i++) {
+                  LOG_PRINT("    pos=%ld dev=%f ref=%f\n", diffPos[i], diffDev[i], diffRef[i]);
+              }
           }
       }
   }
