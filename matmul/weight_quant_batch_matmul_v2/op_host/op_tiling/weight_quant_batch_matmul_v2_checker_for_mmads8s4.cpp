@@ -29,9 +29,13 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 <<<<<<< HEAD
+<<<<<<< HEAD
 } // namespace
 =======
 constexpr char *DEFAULT_OP_NAME = "WeightQuantMatmulV2";
+=======
+constexpr const char *DEFAULT_OP_NAME = "WeightQuantMatmulV2";
+>>>>>>> update
 }
 >>>>>>> update print
 
