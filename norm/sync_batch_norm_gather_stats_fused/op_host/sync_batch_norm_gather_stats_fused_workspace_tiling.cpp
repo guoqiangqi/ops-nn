@@ -87,6 +87,7 @@ ge::graphStatus SyncBatchNormGatherStatsFusedWorkspaceTiling::DoOpTiling()
 ge::graphStatus SyncBatchNormGatherStatsFusedWorkspaceTiling::PostTiling()
 {
     context_->SetBlockDim(commonParams.coreNum);
+    context_->SetScheduleMode(1);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
 
