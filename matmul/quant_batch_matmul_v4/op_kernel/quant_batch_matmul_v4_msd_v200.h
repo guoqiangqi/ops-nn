@@ -444,18 +444,19 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DcPadFallback(mmOutGlobal_[workSpaceOffset], mmOutUb,
                             DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
             } else {
-                /* accumulate fp16 in UB then write back */
-                LocalTensor<half> prevUb = vecInQueue_.AllocTensor<half>();
+                /* accumulate fp16 in UB then write back.
+                 * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
+                 * BUFFER_NUM=1 and mmOutUb still holds the slot. AllocTensor would
+                 * deadlock waiting for a free slot. Use tmpBuff_ instead. */
+                uint32_t accCount = curSingleM * curSingleN;
+                LocalTensor<half> prevUb = tmpBuff_.GetWithOffset<half>(accCount, 0);
                 DcPadFallback(prevUb, mmOutGlobal_[workSpaceOffset],
-                            DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
-                /* 310P RULE 30: no in-place vector ops (dst != src required).
-                 * Add(mmOutUb, prevUb, mmOutUb) has dst==src2 → RAW hazard stall.
-                 * Use a scratch buffer from tmpBuff_ as separate destination. */
-                LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(curSingleM * curSingleN, 0);
-                Add(tmpHalf, prevUb, mmOutUb, curSingleM * curSingleN);
-                vecInQueue_.FreeTensor(prevUb);
+                            DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
+                /* 310P RULE 30: no in-place vector ops (dst != src required). */
+                LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
+                Add(tmpHalf, prevUb, mmOutUb, accCount);
                 DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
-                            DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
+                            DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
