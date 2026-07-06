@@ -211,7 +211,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
     } else if (strcmp(reduce, "add") == 0) {
         tilingData.computeMode = 1;
     } else {
-        OP_LOGE(context->GetNodeName(), "reduction only support none, add, or mul.");
+        OP_LOGE(context->GetNodeName(), "reduction only support none or add.");
         return ge::GRAPH_FAILED;
     }
 
