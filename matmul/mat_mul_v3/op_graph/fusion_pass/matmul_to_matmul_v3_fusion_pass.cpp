@@ -267,7 +267,6 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     return replaceGraphBuilder.BuildAndReset({rY});
 }
 
-REG_FUSION_PASS(MatMulToMatmulV3FusionPass)
-    .Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(MatMulToMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops

@@ -193,7 +193,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul", kOpTypeBatchMatMul, false, false));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul_bias", kOpTypeBatchMatMul, true, false));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmul_bias", kOpTypeBatchMatMul, true, false));
     return patterns;
 }
 

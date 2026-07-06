@@ -263,8 +263,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform910B1Fp16Fail)
 {
     SetPlatformInfo910B1();
 
-    auto graph = BuildMatMulLikeGraph("unsupportedPlatform910B1Fp16", "MatMul", {10832, 4224}, {4224, 1408}, {10832, 1408},
-                                  DT_FLOAT16, false, false);
+    auto graph = BuildMatMulLikeGraph("unsupportedPlatform910B1Fp16", "MatMul", {10832, 4224}, {4224, 1408},
+                                      {10832, 1408}, DT_FLOAT16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -275,8 +275,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform910B1Fp16Fail)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulFp16FusionSuccess", "MatMul", {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16,
-                                  false, false, {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("matMulFp16FusionSuccess", "MatMul", {10832, 4224}, {4224, 1408}, {10832, 1408},
+                                      DT_FLOAT16, false, false, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -294,8 +294,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulFp32FusionSuccess", "MatMul", {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT, false, false,
-                                  {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("matMulFp32FusionSuccess", "MatMul", {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT,
+                                      false, false, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -312,8 +312,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulBf16FusionSuccess", "MatMul", {62080, 1536}, {1536, 384}, {62080, 384}, DT_BF16, false,
-                                  false, {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("matMulBf16FusionSuccess", "MatMul", {62080, 1536}, {1536, 384}, {62080, 384},
+                                      DT_BF16, false, false, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -330,8 +330,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulTransposeFp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulTransposeFp16FusionSuccess", "MatMul", {27392, 1024}, {2048, 27392}, {1024, 2048},
-                                  DT_FLOAT16, true, true, {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("matMulTransposeFp16FusionSuccess", "MatMul", {27392, 1024}, {2048, 27392},
+                                      {1024, 2048}, DT_FLOAT16, true, true, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -346,7 +346,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulTransposeFp16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulInt8FusionSuccess", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT8, false, false);
+    auto graph =
+        BuildMatMulLikeGraph("matMulInt8FusionSuccess", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT8, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -363,8 +364,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2Fp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulV2Fp16FusionSuccess", "MatMulV2", {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16,
-                                    false, false, {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("matMulV2Fp16FusionSuccess", "MatMulV2", {10832, 4224}, {4224, 1408},
+                                      {10832, 1408}, DT_FLOAT16, false, false, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -503,8 +504,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16CastInt8FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulFp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulFp16", "BatchMatMul", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16,
-                                       false, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulFp16", "BatchMatMul", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -519,8 +520,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulFp16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulTransX1Fp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulTransX1Fp16", "BatchMatMul", {2, 3, 64, 32}, {2, 3, 64, 128}, {2, 3, 32, 128},
-                                       DT_FLOAT16, true, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulTransX1Fp16", "BatchMatMul", {2, 3, 64, 32}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT16, true, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -537,8 +538,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulTransX1Fp16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2Fp16", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128},
-                                         DT_FLOAT16, false, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2Fp16", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -553,8 +554,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Bf16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2Bf16", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_BF16,
-                                         false, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2Bf16", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_BF16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -569,8 +570,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Bf16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp32FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2Fp32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128},
-                                         DT_FLOAT, false, false, {}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2Fp32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT, false, false, {}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -585,8 +586,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp32FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2Int8", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_INT8,
-                                         false, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2Int8", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_INT8, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -601,8 +602,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2UnsupportedDtypeInt32Fail)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2Int32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128},
-                                         DT_INT32, false, false);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2Int32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_INT32, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -742,8 +743,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasBf16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasUserShapeFp16FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasUserShapeFp16", "BatchMatMul", {3000, 1, 60},
-                                      {3000, 60, 64}, {3000, 1, 64}, DT_FLOAT16, false, false, {64});
+    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasUserShapeFp16", "BatchMatMul", {3000, 1, 60}, {3000, 60, 64},
+                                      {3000, 1, 64}, DT_FLOAT16, false, false, {64});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -810,8 +811,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasBf16FusionSuccess)
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasFp32EnableHf32FusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("batchMatMulV2WithBiasFp32Hf32", "BatchMatMulV2", {2, 3, 32, 64},
-                                      {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT, false, false, {128}, kOpImplModeHf32);
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2WithBiasFp32Hf32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT, false, false, {128}, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
