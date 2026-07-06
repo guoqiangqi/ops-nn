@@ -74,8 +74,6 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
         max_rank = std::max(max_rank, (int64_t)s.size());
     for (auto& s : output_shapes)
         max_rank = std::max(max_rank, (int64_t)s.size());
-
-    // 补 1 — 低 rank 在 shape 最前面补 1
     auto pad = [&](const std::vector<int64_t>& s) {
         std::vector<int64_t> p;
         p.assign(max_rank - (int64_t)s.size(), 1);
@@ -87,7 +85,6 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
         padded_in[i] = pad(input_shapes[i]);
     for (int64_t i = 0; i < num_outputs; i++)
         padded_out[i] = pad(output_shapes[i]);
-
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
     normal_output_shapes.assign(num_outputs, std::vector<int64_t>());
