@@ -131,7 +131,7 @@ static int64_t CalcUbCoefficient(ge::DataType dt, int64_t dtBytes)
     if (dt == ge::DT_INT8 || dt == ge::DT_UINT8) {
         // two-step cast vec path: int8 queues (3x2) + half {feat,grad} (2x2) + fp32 {feat,grad,out,zero} (4x4)
         // + mask (1) = ~27 bytes/elem, with margin
-        return 40;
+        return 26;
     }
     return dtBytes * 6; // int64 / double scalar path
 }
