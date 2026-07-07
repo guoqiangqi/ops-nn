@@ -39,7 +39,7 @@ struct AscendAntiQuantV2CompileInfo {
 
 class AscendAntiQuantV2Regbase {
 public:
-    explicit AscendAntiQuantV2Regbase(gert::TilingContext* context) : context_(context){};
+    explicit AscendAntiQuantV2Regbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendAntiQuantV2Tiling();
 
 protected:
@@ -75,7 +75,6 @@ protected:
 
 private:
     gert::TilingContext* context_ = nullptr;
-    AscendAntiQuantV2TilingData tilingData_;
 
     int64_t coreNum_{0};
     uint64_t ubSize_{0};

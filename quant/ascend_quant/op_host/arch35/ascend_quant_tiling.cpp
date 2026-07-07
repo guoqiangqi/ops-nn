@@ -39,7 +39,10 @@ static ge::graphStatus Tiling4AscendQuant(gert::TilingContext* context)
     return status;
 }
 
-static ge::graphStatus TilingPrepare4AscendQuant(gert::TilingParseContext* context) { return GRAPH_SUCCESS; }
+static ge::graphStatus TilingPrepare4AscendQuant([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return GRAPH_SUCCESS;
+}
 
 IMPL_OP_OPTILING(AscendQuant).Tiling(Tiling4AscendQuant).TilingParse<AscendQuantCompileInfo>(TilingPrepare4AscendQuant);
 } // namespace optiling

@@ -698,7 +698,10 @@ static ge::graphStatus Tiling4QuantUpdateScatter(gert::TilingContext* context)
     return tiling.DoTiling();
 }
 
-static ge::graphStatus TilingPrepare4QuantUpdateScatter(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
+static ge::graphStatus TilingPrepare4QuantUpdateScatter([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
 
 IMPL_OP_OPTILING(QuantUpdateScatter)
     .Tiling(Tiling4QuantUpdateScatter)
