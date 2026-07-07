@@ -55,6 +55,7 @@ static const int32_t MAX_CONVERT_NUM = 16777216;
 static constexpr size_t DIM_ZERO = 0;
 static const int64_t SMALLSORTLIMIT = 16;
 static constexpr int64_t KTH_VALUE_DIRECT_AXIS_THRESHOLD = 2048;
+static constexpr int64_t KTH_VALUE_MIN_AXIS_LEN = 2;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,  op::DataType::DT_UINT8,
@@ -446,7 +447,7 @@ static bool CanMedianDimUseKthValueDirectly(const aclTensor* self, int64_t realD
 
     auto selfShape = self->GetViewShape();
     int64_t axisLen = selfShape[realDim];
-    if (axisLen < 2 || axisLen > KTH_VALUE_DIRECT_AXIS_THRESHOLD) {
+    if (axisLen < KTH_VALUE_MIN_AXIS_LEN || axisLen > KTH_VALUE_DIRECT_AXIS_THRESHOLD) {
         return false;
     }
 
@@ -641,9 +642,9 @@ aclnnStatus aclnnMedian(void* workspace, uint64_t workspaceSize, aclOpExecutor* 
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, bool keepDim,
-                                           aclTensor *valuesOut, aclTensor *indicesOut, uint64_t *workspaceSize,
-                                           aclOpExecutor **executor) {
+aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor* self, int64_t dim, bool keepDim, aclTensor* valuesOut,
+                                           aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnMedianDim, DFX_IN(self, dim, keepDim), DFX_OUT(valuesOut, indicesOut));
@@ -941,9 +942,9 @@ static aclnnStatus ExecZeroDimNum(const aclTensor* self, int64_t dim, aclTensor*
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnNanMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, bool keepDim,
-                                           aclTensor *valuesOut, aclTensor *indicesOut, uint64_t *workspaceSize,
-                                           aclOpExecutor **executor) {
+aclnnStatus aclnnNanMedianDimGetWorkspaceSize(const aclTensor* self, int64_t dim, bool keepDim, aclTensor* valuesOut,
+                                              aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnNanMedianDim, DFX_IN(self, dim, keepDim), DFX_OUT(valuesOut, indicesOut));
