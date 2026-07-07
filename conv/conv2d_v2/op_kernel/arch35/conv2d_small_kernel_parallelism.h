@@ -275,10 +275,10 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
-    uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->tiling_->cin * this->tiling_->hin *
+    uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->cinAligned_ * this->tiling_->hin *
                             this->tiling_->win;
     fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff,
-                            this->tiling_->cin * this->tiling_->hin * this->tiling_->win);
+                            this->cinAligned_ * this->tiling_->hin * this->tiling_->win);
     filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter),
                               this->k1Total_ * n1Total_ * GN0 * this->GK0);
 
