@@ -459,9 +459,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 LocalTensor<half> prevUb = tmpBuff_.GetWithOffset<half>(accCount, 0);
                 DcPadFallback(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
+                /* MTE2→V sync: ensure DcPadFallback (MTE2) completes before Add (V) reads prevUb.
+                 * Without this, V pipe may execute Add before MTE2 finishes writing prevUb. */
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID3);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID3);
+
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
+
+                /* V→MTE3 sync: ensure Add (V) completes before DcPadFallback (MTE3) reads tmpHalf. */
+                SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
+                WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
                 DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
             }
