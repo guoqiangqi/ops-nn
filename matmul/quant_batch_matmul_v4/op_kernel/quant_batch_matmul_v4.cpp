@@ -41,9 +41,11 @@
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
         printf("MSD:blk=%d before SyncAll\n", GetBlockIdx());                                                                       \
         if ASCEND_IS_AIV {                                                                                                          \
+            printf("MSD:blk=%d AIV pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
             opPre.Process();                                                                                                        \
+            printf("MSD:blk=%d AIV pre-processing DONE\n", GetBlockIdx());                                                          \
             tPipe.Reset();                                                                                                          \
             tPipe.Destroy();                                                                                                        \
             tPipe.Init();                                                                                                           \
@@ -74,6 +76,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     if (userWS == nullptr) {
         return;
     }
+    printf("V4:blk=%d AIV=%d AIC=%d\n", GetBlockIdx(), ASCEND_IS_AIV, ASCEND_IS_AIC);
     printf("V4:blk=%d kernel enter TRANS=%d QTYPE=%d OPT=%d WNZ=%d KTT=%d\n",
            GetBlockIdx(), TRANS, QUANT_TYPE, OPTION_ATTRS, WEIGHTNZ, KERNEL_TEMPLATE_TYPE);
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
