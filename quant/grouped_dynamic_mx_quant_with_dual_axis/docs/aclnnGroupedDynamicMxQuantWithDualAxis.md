@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，用于训练场景中GMM前的分组动态MX量化。根据x和groupIndex一次完成双轴MX量化，输出y1Out、mxscale1Out、y2Out、mxscale2Out。其中y1Out、mxscale1Out为最后一维方向量化结果，y2Out、mxscale2Out为倒数第二维方向量化结果。
+- 接口功能：融合算子，用于训练场景中分组动态MX双轴量化。根据x和groupIndex一次完成双轴MX量化，输出y1Out、mxscale1Out、y2Out、mxscale2Out。其中y1Out、mxscale1Out为最后一维方向量化结果，y2Out、mxscale2Out为倒数第二维方向量化结果。
 - 计算说明：量化以32个元素为一个MX block。scaleAlg=1时，每个block生成FLOAT8_E8M0类型scale，并使用该scale的倒数将block内元素转换为dstDtype指定的数据类型。
 
 - 计算公式：
@@ -23,43 +23,55 @@
   对一个MX block内的输入数据：
 
   $$
-  D_{fp32}^{b}=[d_{fp32}^{i}]_{i=1}^{k},\quad k=32
+  D^{b}=[d^{i}]_{i=1}^{k},\quad k=32
   $$
 
   计算block内元素的最大绝对值：
 
   $$
-  Amax(D_{fp32}^{b})=\max_i(|d_{fp32}^{i}|)
+  Amax(D^{b})=\max_i(|d^{i}|)
   $$
 
   当scaleAlg=1时，根据目标FP8类型最大可表示值计算FP32 scale：
 
   $$
-  S_{fp32}^{b}=\frac{Amax(D_{fp32}^{b})}{Amax(dstDtype)}
+  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dstDtype)}
   $$
 
-  将FP32 scale向上转换为E8M0可表示的2的幂scale：
+  从块缩放因子$S_{fp32}^{b}$中提取无偏指数$E_{int}^{b}$和尾数$M_{fixp}^{b}$。
+
+  为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
 
   $$
-  S_{e8m0}^{b}=round\_up\_to\_e8m0(S_{fp32}^{b})
+  E_{int}^{b} = \begin{cases}
+    E_{int}^{b} + 1, & \text{如果} S_{fp32}^{b} \text{为正规数，且} E_{int}^{b} < 254 \text{且} M_{fixp}^{b} > 0 \\
+    E_{int}^{b} + 1, & \text{如果} S_{fp32}^{b} \text{为非正规数，且} M_{fixp}^{b} > 0.5 \\
+    E_{int}^{b}, & \text{否则}
+  \end{cases}
   $$
 
-  计算量化转换因子：
+  计算块缩放因子：
 
   $$
-  R_{fp32}^{b}=\frac{1}{fp32(S_{e8m0}^{b})}
+  S_{ue8m0}^{b}=2^{E_{int}^{b}}
+  $$
+
+  计算块转换因子：
+
+  $$
+  R_{fp32}^{b}=\frac{1}{fp32(S_{ue8m0}^{b})}
   $$
 
   对block内每个元素执行量化：
 
   $$
-  p_i=cast\_to\_dst\_type(d_{fp32}^{i}\times R_{fp32}^{b},roundMode)
+  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b},roundMode)
   $$
 
   输出该block对应的scale和量化结果：
 
   $$
-  (S_{e8m0}^{b},[p_i]_{i=1}^{k})
+  (S_{ue8m0}^{b},[p_i]_{i=1}^{k})
   $$
 
 ## 函数原型
