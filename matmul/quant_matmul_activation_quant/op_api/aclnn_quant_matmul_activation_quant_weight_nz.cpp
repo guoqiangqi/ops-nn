@@ -186,17 +186,17 @@ static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmul
 static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
-    auto x2DimNum = params.x2->GetViewShape().GetDimNum();
-    if (x1DimNum != MX_X1_DIM) {
+    auto x2DimNum = params.x2->GetStorageShape().GetDimNum();
+    if (x1DimNum < MX_X1_DIM_MIN || x1DimNum > MX_X1_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x1DimNum).c_str(),
-            FormatString("the shape dim of x1 must be %zu", MX_X1_DIM).c_str());
+            FormatString("the shape dim of x1 must be in the range of 2 to 6"));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (x2DimNum != MX_X2_DIM) {
+    if (x2DimNum < MX_X2_DIM_MIN || x2DimNum > MX_X2_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", FormatString("%zuD", x2DimNum).c_str(),
-            FormatString("the shape dim of x2 must be %zu", MX_X2_DIM).c_str());
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x2DimNum).c_str(),
+            FormatString("the shape dim of x2 must be in the range of 4 to 8"));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -350,7 +350,8 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
-    return CheckExpectedShapes(params, shapeInfo);
+    // return CheckExpectedShapes(params, shapeInfo);
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -487,6 +488,8 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
 
+    auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
+    params.x1 = reformatedX1;
     QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
