@@ -66,7 +66,7 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
-    OP_CHECK_DTYPE_NOT_MATCH(gradOutput, self->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(self, op::DataType::DT_UINT8, return false); // mask is uint8
     OP_CHECK_DTYPE_NOT_MATCH(gradOutput, out->GetDataType(), return false);
     return true;
 }

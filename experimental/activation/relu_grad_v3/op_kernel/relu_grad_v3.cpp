@@ -12,6 +12,8 @@
 
 #include "relu_grad_v3.h"
 
+// ReluGradV3(gradients<T>, mask<uint8>) -> backprops<T> = mask ? gradients : 0.
+// The 2nd GM address is the uint8 mask (parameter kept named "features" for prototype compat).
 template <typename D_T_X>
 __global__ __aicore__ void relu_grad_v3(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
                                         GM_ADDR tiling)
@@ -20,28 +22,20 @@ __global__ __aicore__ void relu_grad_v3(GM_ADDR gradients, GM_ADDR features, GM_
     GET_TILING_DATA_WITH_STRUCT(ReluGradV3TilingData, tilingData, tiling);
     AscendC::TPipe pipe;
 
-    if constexpr (std::is_same_v<D_T_X, float>) {
-        NsReluGradV3::KernelReluGradVec<D_T_X> op; // vectorized Compare+Select
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    } else if constexpr (std::is_same_v<D_T_X, half>) {
-        NsReluGradV3::KernelReluGradCastVec<D_T_X, float> op; // half -> fp32 Compare+Select
+    if constexpr (std::is_same_v<D_T_X, float> || std::is_same_v<D_T_X, half>) {
+        NsReluGradV3::KernelReluGradSelect<D_T_X> op; // native Select in T (grad not cast)
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, bfloat16_t>) {
-        NsReluGradV3::KernelReluGradCastVec<D_T_X, float> op; // bf16 -> fp32 Compare+Select
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    } else if constexpr (std::is_same_v<D_T_X, int8_t> || std::is_same_v<D_T_X, uint8_t>) {
-        NsReluGradV3::KernelReluGradInt8Vec<D_T_X> op; // int8/uint8 -> half -> fp32 Compare+Select, cast back
+        NsReluGradV3::KernelReluGradCastSelect<D_T_X> op; // bf16 -> fp32 Select -> bf16
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, int32_t>) {
-        NsReluGradV3::KernelReluGradInt32<D_T_X> op; // int32: mask-multiply (Compare/Select lack int32)
+        NsReluGradV3::KernelReluGradInt32<D_T_X> op; // grad * mask{0,1} (int32 mul, exact)
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
-    } else {
-        NsReluGradV3::KernelReluGradScalar<D_T_X> op; // int64 / double (no fp64/8-byte vector path)
+    } else { // int8_t / uint8_t
+        NsReluGradV3::KernelReluGradInt8<D_T_X> op; // cast grad->half, half Select, cast back
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
     }

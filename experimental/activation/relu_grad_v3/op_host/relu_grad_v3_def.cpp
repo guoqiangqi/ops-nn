@@ -29,11 +29,11 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入2: features
+        // 输入2: mask (relu forward activation mask, uint8 {0,1} for every gradient dtype)
         this->Input("features")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32,
-                       ge::DT_INT8, ge::DT_UINT8, ge::DT_BF16})
+            .DataType({ge::DT_UINT8, ge::DT_UINT8, ge::DT_UINT8,
+                       ge::DT_UINT8, ge::DT_UINT8, ge::DT_UINT8})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,

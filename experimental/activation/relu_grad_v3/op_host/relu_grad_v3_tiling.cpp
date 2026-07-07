@@ -87,8 +87,11 @@ static ge::graphStatus ExtractShapeAndDtype(gert::TilingContext* ctx, int64_t& e
 
     const std::set<ge::DataType> kSupportedTypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
                                                     ge::DT_INT8,  ge::DT_UINT8,  ge::DT_INT32};
-    OP_CHECK_IF(kSupportedTypes.count(dtype) == 0, OP_LOGE(ctx, "unsupported dtype"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(fDesc->GetDataType() != dtype, OP_LOGE(ctx, "dtype mismatch between inputs"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(kSupportedTypes.count(dtype) == 0, OP_LOGE(ctx, "unsupported gradients dtype"),
+                return ge::GRAPH_FAILED);
+    // mask is always uint8 regardless of gradients dtype (ReluGradV3: backprops = mask ? gradients : 0).
+    OP_CHECK_IF(fDesc->GetDataType() != ge::DT_UINT8, OP_LOGE(ctx, "mask input must be uint8"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
