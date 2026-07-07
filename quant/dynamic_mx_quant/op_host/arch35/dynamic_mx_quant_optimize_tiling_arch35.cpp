@@ -37,6 +37,7 @@ constexpr int64_t MODE_THREE = 3;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
 constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr int64_t BYTES_OF_INPUT_TYPE_FP32 = 4;
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
 {
@@ -112,8 +113,7 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         tilingParam_.needPadPostAxis = tilingParam_.postAxisSize % tilingParam_.nAlignNum != 0;
     } else { // 大尾轴
         // fp32 输入按 4 字节计算 ubRowLen，bf16/fp16 按 2 字节
-        int64_t inBytes = tilingParam_.isFp32Input ? static_cast<int64_t>(4) :
-                                                     static_cast<int64_t>(BYTES_OF_INPUT_TYPE);
+        int64_t inBytes = tilingParam_.isFp32Input ? BYTES_OF_INPUT_TYPE_FP32 : BYTES_OF_INPUT_TYPE;
         tilingParam_.ubRowLen = tilingParam_.vfLen / inBytes;
         tilingParam_.ubRowLenTail = tilingParam_.postAxisSize % tilingParam_.ubRowLen == 0 ?
                                         tilingParam_.ubRowLen :

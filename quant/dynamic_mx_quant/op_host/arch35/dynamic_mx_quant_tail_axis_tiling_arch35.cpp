@@ -138,8 +138,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::AutoTiling()
         return std::make_pair(a[DeltaIndex], a[FirstIndex]) < std::make_pair(b[DeltaIndex], b[FirstIndex]);
     });
 
-    tilingParam_.rowTileNum = static_cast<uint16_t>(allTiling[0][0]);
-    tilingParam_.colTileNum = static_cast<uint16_t>(allTiling[0][1]);
+    tilingParam_.rowTileNum = allTiling[0][0];
+    tilingParam_.colTileNum = allTiling[0][1];
 
     return ge::GRAPH_SUCCESS;
 }
