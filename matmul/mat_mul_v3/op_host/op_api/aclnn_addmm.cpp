@@ -822,7 +822,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(const aclTensor* self, 
     bool enable16In32Out = NeedEnableFp32Output(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(),
                                                 cubeMathType);
     bool addmmNeedBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
-    bool isSupportNpuArch = (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool isSupportNpuArch = op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
     bool useGemm16In32Out = enable16In32Out && !addmmNeedBroadcast &&
                             self->GetDataType() == mat1->GetDataType() && isSupportNpuArch;
 
