@@ -337,8 +337,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
 
-            /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks */
-            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, curK, initC, false, false));
+            /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks.
+             * MSD tiling always sets isBias=false (line 413 of msd_tiling.cpp).
+             * If bias support is needed, first Mmad should use 4-arg form with
+             * cmatrixInitVal=false (bias initializes L0C). */
+            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, curK, 0, false, initC));
 
             /* Signal M→MTE1 so next iteration can wait before overwriting L0A */
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
@@ -366,7 +369,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         enParams.deqScale     = DeqScale::VDEQ16;
         enParams.deqTensorAddr = reinterpret_cast<uint64_t>(scaleU64.GetPhyAddr());
         enParams.isRelu       = false;
-        enParams.blockMode    = BlockMode::BLOCK_MODE_NORMAL;
+        enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
         DataCopy(mmOutUb, l0c, dcParams, enParams);
         vecInQueue_.EnQue(mmOutUb);
@@ -409,7 +412,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK < 2) printf("V200:blk=%d KG it=%u before Mmad\n", GetBlockIdx(), loopK);
 
             bool initC = (loopK == 0);
-            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, initC, false, false));
+            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, 0, false, initC));
 
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
@@ -439,7 +442,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             enParams.deqScale     = DeqScale::VDEQ16;
             enParams.deqTensorAddr = reinterpret_cast<uint64_t>(grpScale.GetPhyAddr());
             enParams.isRelu       = false;
-            enParams.blockMode    = BlockMode::BLOCK_MODE_NORMAL;
+            enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
             vecInQueue_.EnQue(mmOutUb);
@@ -459,15 +462,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 LocalTensor<half> prevUb = tmpBuff_.GetWithOffset<half>(accCount, 0);
                 DcPadFallback(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
-                /* MTE2→V sync: ensure DcPadFallback (MTE2) completes before Add (V) reads prevUb.
-                 * Without this, V pipe may execute Add before MTE2 finishes writing prevUb. */
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID3);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID3);
-
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
-                PipeBarrier<PIPE_V>();
                 DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
             }
