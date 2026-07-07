@@ -82,7 +82,7 @@ aclnnStatus aclnnMaxUnpool2d(
           <li>当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND、NCHW</td>
       <td class="tg-0pky">3-4</td>
       <td class="tg-0pky">√</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnMaxUnpool2d(
           <li>当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND、NCHW</td>
       <td class="tg-0pky">3-4</td>
       <td class="tg-0pky">√</td>

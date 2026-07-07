@@ -10,7 +10,6 @@
  */
 
 #include "aclnn_max_unpool2d.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "index/scatter_elements_v2/op_api/scatter_elements.h"
 #include "level0/zero_op.h"
@@ -43,7 +42,8 @@ static constexpr int64_t EXPECT_SIZE = 2;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8,
-    op::DataType::DT_INT16, op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_DOUBLE};
+    op::DataType::DT_INT16, op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_DOUBLE,
+    op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
                                                                              op::DataType::DT_INT64};
