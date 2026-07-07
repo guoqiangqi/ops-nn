@@ -81,14 +81,17 @@ bool QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion()
         OP_LOGW(kFusedOpType, "Failed to get ge-compiler version");
         return false;
     }
-    if (version >= 90100000) {
+    // 90100000 对应 ge-compiler 版本号 9.1.0
+    // version_num = major * 10000000 + minor * 100000 + patch * 1000
+    //             = 9 * 10000000 + 1 * 100000 + 0 * 1000 = 90100000
+    constexpr int32_t kMinGeCompilerVersion = 90100000;
+    if (version >= kMinGeCompilerVersion) {
         return true;
     }
     return false;
 }
 
-constexpr int64_t kX1 = 0, kX2 = 1, kBias = 2, kX1Scale = 3, kX2Scale = 4, kYScale = 5;
-constexpr int64_t kX1Offset = 6, kX2Offset = 7, kYOffset = 8, kX2Table = 9;
+constexpr int64_t kX1 = 0, kX2 = 1;
 static const std::vector<DataType> kLegalX1 = {DT_FLOAT8_E4M3FN}, kLegalX2 = {DT_FLOAT4_E2M1, DT_FLOAT},
                                    kLegalOut = {DT_BF16, DT_FLOAT16};
 
@@ -508,6 +511,7 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
 
 } // namespace ops
 
+// 90100000 对应 ge-compiler 版本号 9.1.0 (9*10000000 + 1*100000 + 0*1000)
 #if GE_COMPILER_VERSION_NUM >= 90100000
 using namespace ge;
 using namespace fusion;
