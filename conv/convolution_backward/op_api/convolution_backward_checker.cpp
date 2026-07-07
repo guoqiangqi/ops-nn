@@ -145,8 +145,6 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
     return dimExpect;
 }
 
-}
-
 int64_t GetExpectNumTransposed(const op::Shape& inputShape, const op::Shape& weightShape,
                                const ConvolutionBackwardParams& params, int64_t dimIdx)
 {
