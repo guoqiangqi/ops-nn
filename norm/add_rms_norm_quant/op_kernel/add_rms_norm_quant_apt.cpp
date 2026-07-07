@@ -12,6 +12,7 @@
  * \file add_rms_norm_quant_apt.cpp
  * \brief
  */
+
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
 #include "arch35/add_rms_norm_quant_regbase.h"
 #include "arch35/add_rms_norm_quant_regbase_perf.h"
