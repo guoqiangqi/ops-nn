@@ -44,7 +44,7 @@ static void ExecuteTestCase(
     gert::StorageShape xShape, gert::StorageShape groupIndexShape,
     gert::StorageShape y1Shape, gert::StorageShape mxScale1Shape,
     gert::StorageShape y2Shape, gert::StorageShape mxScale2Shape,
-    int64_t roundMode, int64_t scaleAlg, int64_t dstDtype, double maxDtypeValue,
+    int64_t roundMode, int64_t scaleAlg, int64_t dstDtype, float maxDtypeValue,
     ge::graphStatus status = ge::GRAPH_SUCCESS,
     ge::DataType groupIndexDtype = ge::DT_INT64)
 {
@@ -112,7 +112,7 @@ static void ExecuteTestCase(
                           {{"round_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(roundMode)},
                            {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlg)},
                            {"dst_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dstDtype)},
-                           {"max_dtype_value", Ops::NN::AnyValue::CreateFrom<double>(maxDtypeValue)}})
+                             {"max_dtype_value", Ops::NN::AnyValue::CreateFrom<float>(maxDtypeValue)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -144,7 +144,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -161,7 +161,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e4m3
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -178,7 +178,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e5m2
         ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 35, 0.0,
+        0, 1, 35, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -195,7 +195,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e4m3
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -212,7 +212,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_partial_row_bloc
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -229,7 +229,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_multi_col_block)
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -246,7 +246,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_non_uniform_grou
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -263,7 +263,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_partial_last_col
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -280,7 +280,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_large_m_single_g
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -297,7 +297,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_full_row_blocks_
         ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_SUCCESS);
 }
 
@@ -315,7 +315,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dim)
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -331,7 +331,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -347,7 +347,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_x_not_64_aligned
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -363,7 +363,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_x_unknown_dim)
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -379,7 +379,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_group_index_empt
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -394,10 +394,10 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dtype)
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
     gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
-        ge::DT_FLOAT32, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
+        ge::DT_INT32, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -413,7 +413,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED, ge::DT_INT32);
 }
 
@@ -426,10 +426,10 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_y1_dtype
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
     gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_FLOAT32, ge::DT_FLOAT8_E8M0,
+        ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -442,10 +442,10 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale1_d
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
     gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT32,
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_INT32,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -462,7 +462,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_y2_dtype_mismatc
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -477,9 +477,9 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale2_d
     // scale2=FP32 while scale1=E8M0 → CheckDtype fails (scale2 != E8M0)
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT32,
+        ge::DT_FLOAT8_E4M3FN, ge::DT_INT32,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -497,7 +497,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_round_mo
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        1, 1, 36, 0.0,
+        1, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -513,7 +513,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale_al
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 0, 36, 0.0,
+        0, 0, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -529,7 +529,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_dst_dtyp
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 99, 0.0,
+        0, 1, 99, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -545,7 +545,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_max_dtyp
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 1.0,
+        0, 1, 36, 1.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -562,7 +562,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_dst_dtype_mismat
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 35, 0.0,
+        0, 1, 35, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -580,7 +580,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_y1_shape_mismatc
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -596,7 +596,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_scale1_shape_mis
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
 
@@ -612,6 +612,6 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_scale2_shape_mis
         ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
         xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
-        0, 1, 36, 0.0,
+        0, 1, 36, 0.0f,
         ge::GRAPH_FAILED);
 }
