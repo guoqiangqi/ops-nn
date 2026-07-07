@@ -124,7 +124,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2,const aclTe
     op::Shape biasShape = bias->GetViewShape();
     auto dimTensor1 = x1Shape.GetDimNum();
     auto dimTensor2 = x2Shape.GetDimNum();
-    auto dimTensorBias = bias.GetDimNum();
+    auto dimTensorBias = biasShape.GetDimNum();
     int64_t x1KDim = 0;
     int64_t x2KDim = 0;
 
