@@ -147,12 +147,29 @@ bool ConvFusionUtilsPass::GetConvDescInfo(const GNode& convNode, ConvDescInfo& c
     }
     convDescInfo.outputDtype = convDescInfo.outputDesc.GetDataType();
 
-    convDescInfo.fmapFormat = convDescInfo.fmapDesc.GetFormat();
-    convDescInfo.filterFormat = convDescInfo.filterDesc.GetFormat();
+    convDescInfo.fmapFormat = static_cast<Format>(GetPrimaryFormat(static_cast<int32_t>(convDescInfo.fmapDesc.GetFormat())));
+    convDescInfo.filterFormat =
+        static_cast<Format>(GetPrimaryFormat(static_cast<int32_t>(convDescInfo.filterDesc.GetFormat())));
     if (convDescInfo.hasBias) {
-        convDescInfo.biasFormat = convDescInfo.biasDesc.GetFormat();
+        convDescInfo.biasFormat =
+            static_cast<Format>(GetPrimaryFormat(static_cast<int32_t>(convDescInfo.biasDesc.GetFormat())));
     }
-    convDescInfo.outputFormat = convDescInfo.outputDesc.GetFormat();
+    convDescInfo.outputFormat =
+        static_cast<Format>(GetPrimaryFormat(static_cast<int32_t>(convDescInfo.outputDesc.GetFormat())));
+
+    // Ensure origin format/dtype are set on each TensorDesc so that new nodes
+    // created via SubgraphRewriter::Replace inherit correct origin info.
+    // Note: filter's origin format (NCHW/NHWC) differs from its storage format
+    // (FRACTAL_Z), so do NOT overwrite filter's origin format with filterFormat.
+    convDescInfo.fmapDesc.SetOriginFormat(convDescInfo.fmapFormat);
+    convDescInfo.fmapDesc.SetDataType(convDescInfo.fmapDtype);
+    convDescInfo.filterDesc.SetDataType(convDescInfo.filterDtype);
+    if (convDescInfo.hasBias) {
+        convDescInfo.biasDesc.SetOriginFormat(convDescInfo.biasFormat);
+        convDescInfo.biasDesc.SetDataType(convDescInfo.biasDtype);
+    }
+    convDescInfo.outputDesc.SetOriginFormat(convDescInfo.outputFormat);
+    convDescInfo.outputDesc.SetDataType(convDescInfo.outputDtype);
 
     PrintConvDescInfo(convDescInfo);
 

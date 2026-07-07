@@ -18,6 +18,8 @@
 
 #include "../../common/graph_fusion/cube_utils/cube_utils.h"
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
+#include "ge/es_graph_builder.h"
+#include "ge/es_tensor_holder.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/soc_spec.h"
 
@@ -38,6 +40,10 @@ const ge::AscendString SCALE_0 = "scale0";
 const ge::AscendString SCALE_1 = "scale1";
 const ge::AscendString RELU_WEIGHT_0 = "relu_weight0";
 const ge::AscendString RELU_WEIGHT_1 = "relu_weight1";
+const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
+const ge::AscendString REARRANGE_NODE_SUFFIX = "_BEFORE_rearrange_a16w8_weight";
+const ge::AscendString EXTENDCONV2D_OP = "ExtendConv2D";
+const ge::AscendString TRANSPOSE_OP = "Transpose";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}, {"MC62", NpuArch::DAV_5102}};
 const std::string FUSION_NAME = "Conv2DPostCubeToExtendConv2DFusionPass";
@@ -94,6 +100,9 @@ enum class OutputCase : std::uint8_t { SINGLE, DUAL_POST_CUBE, POST_CUBE_OTHER, 
 } // namespace Conv2DPostCubeToExtendConv2DFusion
 
 class __attribute__((visibility("default"))) Conv2DPostCubeToExtendConv2DFusionPass : public ConvFusionBasePass {
+public:
+    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& pass_context) override;
+
 protected:
     void InitMember() override;
     bool MeetRequirements(const ge::GNode& convNode) override;
@@ -118,6 +127,10 @@ private:
     bool UpdateExtendConv2DDesc(ge::GNode* extendConv2D) const;
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
                              const int32_t updateIndex, const ge::AscendString& name) const;
+    bool NeedRearrangeWeight() const;
+    bool CreateRearrangeA16W8WeightFzOp(ge::es::EsGraphBuilder& graphBuilder, const ge::es::EsTensorHolder& filter,
+                                        int64_t groups, ge::es::EsTensorHolder& rearrangedFilter) const;
+    bool AdjustLayout(const ge::GraphPtr& graph, ge::GNode& convNode);
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
