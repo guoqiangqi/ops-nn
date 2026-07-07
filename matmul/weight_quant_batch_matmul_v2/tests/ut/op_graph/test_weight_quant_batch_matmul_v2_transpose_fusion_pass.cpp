@@ -149,7 +149,8 @@ static void SetWqbmmv2Attrs(const std::shared_ptr<Graph>& graph, bool transposeX
 {
     for (auto node : graph->GetAllNodes()) {
         AscendString nodeType;
-        if (node.GetType(nodeType) == GRAPH_SUCCESS && std::string(nodeType.GetString()) == "WeightQuantBatchMatmulV2") {
+        if (node.GetType(nodeType) == GRAPH_SUCCESS &&
+            std::string(nodeType.GetString()) == "WeightQuantBatchMatmulV2") {
             node.SetAttr("transpose_x", transposeX);
             node.SetAttr("transpose_weight", transposeWeight);
         }
