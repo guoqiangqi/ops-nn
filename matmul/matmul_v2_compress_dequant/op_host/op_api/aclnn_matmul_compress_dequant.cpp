@@ -121,7 +121,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2,const aclTe
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
-    op::Shape biasShape = bias.GetViewShape();
+    op::Shape biasShape = bias->GetViewShape();
     auto dimTensor1 = x1Shape.GetDimNum();
     auto dimTensor2 = x2Shape.GetDimNum();
     auto dimTensorBias = bias.GetDimNum();
