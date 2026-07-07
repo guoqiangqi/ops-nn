@@ -21,43 +21,55 @@
   对一个 MX block 内的输入数据：
 
   $$
-  D_{fp32}^{b}=[d_{fp32}^{i}]_{i=1}^{k},\quad k=32
+  D^{b}=[d^{i}]_{i=1}^{k},\quad k=32
   $$
 
   计算 block 内元素的最大绝对值：
 
   $$
-  Amax(D_{fp32}^{b})=\max_i(|d_{fp32}^{i}|)
+  Amax(D^{b})=\max_i(|d^{i}|)
   $$
 
   scaleAlg=1 时，根据目标 FP8 类型最大可表示值计算 FP32 scale：
 
   $$
-  S_{fp32}^{b}=\frac{Amax(D_{fp32}^{b})}{Amax(dstDtype)}
+  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dstDtype)}
   $$
 
-  将 FP32 scale 向上转换为 E8M0 可表示的 2 的幂 scale：
+  从块缩放因子$S_{fp32}^{b}$中提取无偏指数$E_{int}^{b}$和尾数$M_{fixp}^{b}$。
+
+  为保证量化时不溢出，对指数进行向上取整，且在 FP8 可表示的范围内：
 
   $$
-  S_{e8m0}^{b}=round\_up\_to\_e8m0(S_{fp32}^{b})
+  E_{int}^{b} = \begin{cases}
+    E_{int}^{b} + 1, & \text{如果} S_{fp32}^{b} \text{为正规数，且} E_{int}^{b} < 254 \text{且} M_{fixp}^{b} > 0 \\
+    E_{int}^{b} + 1, & \text{如果} S_{fp32}^{b} \text{为非正规数，且} M_{fixp}^{b} > 0.5 \\
+    E_{int}^{b}, & \text{否则}
+  \end{cases}
   $$
 
-  计算量化转换因子：
+  计算块缩放因子：
 
   $$
-  R_{fp32}^{b}=\frac{1}{fp32(S_{e8m0}^{b})}
+  S_{ue8m0}^{b}=2^{E_{int}^{b}}
+  $$
+
+  计算块转换因子：
+
+  $$
+  R_{fp32}^{b}=\frac{1}{fp32(S_{ue8m0}^{b})}
   $$
 
   对 block 内每个元素执行量化：
 
   $$
-  p_i=cast\_to\_dst\_type(d_{fp32}^{i}\times R_{fp32}^{b},roundMode)
+  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b},roundMode)
   $$
 
   输出该 block 对应的 scale 和量化结果：
 
   $$
-  (S_{e8m0}^{b},[p_i]_{i=1}^{k})
+  (S_{ue8m0}^{b},[p_i]_{i=1}^{k})
   $$
 
 ## 参数说明
