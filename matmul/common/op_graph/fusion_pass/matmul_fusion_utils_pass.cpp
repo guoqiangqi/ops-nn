@@ -17,7 +17,6 @@
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
 #include "ge/compliant_node_builder.h"
-#include "runtime/base.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -25,8 +24,6 @@ using namespace fe;
 
 namespace ops {
 namespace {
-
-constexpr uint32_t kMaxNpuArchLen = 32U;
 
 bool CopyAscendStringAttr(const GNode& matchedNode, GNode& v3Node, const char* attrName, const std::string& passName)
 {
@@ -97,17 +94,6 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
         return false;
     }
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
-}
-
-bool IsDav3510Platform(const std::string& passName)
-{
-    char npuArch[kMaxNpuArchLen] = {0};
-    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
-    if (ret != RT_ERROR_NONE) {
-        OPS_LOG_W(passName.c_str(), "call rtGetSocSpec failed");
-        return false;
-    }
-    return (std::string(npuArch) == "3510");
 }
 
 bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& passName)
@@ -207,7 +193,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul", kOpTypeBatchMatMul, false, false));
-    patterns.emplace_back(BuildPatternWithOptionalInputs(prefix + "_batchmatmul_bias", kOpTypeBatchMatMul, true, false));
+    patterns.emplace_back(
+        BuildPatternWithOptionalInputs(prefix + "_batchmatmul_bias", kOpTypeBatchMatMul, true, false));
     return patterns;
 }
 

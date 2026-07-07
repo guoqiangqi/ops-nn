@@ -13,6 +13,7 @@
 - 计算公式：
 给定模型输出logits、目标序列targets和长度信息，RNN-T损失计算负对数似然：
 $$\text{Loss} = -\frac{1}{B} \sum_{b=1}^{B} \log P(\mathbf{y}_b | \mathbf{x}_b)$$
+
 其中对齐概率通过对所有可能对齐路径求和得到：
 
 $$
