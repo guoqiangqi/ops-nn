@@ -41,6 +41,11 @@ extern "C" {
 #define TILING_K_INDEX 1
 #define TILING_N 8
 #define TILING_K 8
+#define M_MAX 256
+#define K_MIN 256
+#define N_MIN 128
+#define K_ALIGNMENT 64
+#define N_ALIGNMENT 64
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
 static const std::initializer_list<op::DataType> DEQ_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
@@ -112,12 +117,14 @@ inline static bool CheckDtypeValid(MatmulUnzipInput matmulUnzipInput, const aclT
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclIntArray* compressInfo)
+static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2,const aclTensor* bias, const aclIntArray* compressInfo)
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
+    op::Shape biasShape = bias.GetViewShape();
     auto dimTensor1 = x1Shape.GetDimNum();
     auto dimTensor2 = x2Shape.GetDimNum();
+    auto dimTensorBias = bias.GetDimNum();
     int64_t x1KDim = 0;
     int64_t x2KDim = 0;
 
@@ -133,6 +140,21 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclI
                     op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
             return false;
         }
+    }
+    if (x1Shape.GetDim(0) > M_MAX) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m should be less than or equal to 256, but it is currently %ld",
+                x1Shape.GetDim(0));
+        return false;
+    }
+    if (x1Shape.GetDim(dimTensor1 - 1) < N_MIN || x1Shape.GetDim(dimTensor1 - 1) % K_ALIGNMENT != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "k should be greater than 256 and a multiple of 64, but it is currently %ld",
+                x1Shape.GetDim(dimTensor1 - 1));
+        return false;
+    }
+    if (biasShape.GetDim(dimTensorBias -1) < 128 || biasShape.GetDim(dimTensor - 1) % N_ALIGNMENT != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "n should be greater than 128 and a multiple of 64, but it is currently %ld",
+                biasShape.GetDim(dimTensorBias -1));
+        return false;
     }
     if ((*compressInfo)[TILING_N_INDEX] != TILING_N) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tilingN should be 8, but it is currently %ld",
@@ -155,7 +177,7 @@ inline static aclnnStatus CheckParam(MatmulUnzipInput matmulUnzipInput, const ac
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(matmulUnzipInput, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查Shape是否支持
-    CHECK_RET(CheckShapeValid(matmulUnzipInput.x1, matmulUnzipInput.x2, compressInfo), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(matmulUnzipInput.x1, matmulUnzipInput.x2,matmulUnzipInput.bias, compressInfo), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
