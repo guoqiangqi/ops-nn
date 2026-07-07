@@ -105,13 +105,13 @@ struct DynamicMxQuantTilingParam {
 
     float dstTypeMax{0.0};
     float invDstTypeMax{0.0};
+    float maxLowBound{0.0};
     // 输入 dtype 字节数：bf16/fp16=2, fp32=4。
     int64_t inputDtypeSize{2};
     bool isFp32Input{false};
 };
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -124,10 +124,9 @@ enum class RoundModeList
 class DynamicMxQuantOptimzieTiling {
 public:
     explicit DynamicMxQuantOptimzieTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData{}
+        : context_(context), tilingParam_(tilingParam)
     {}
-    ~DynamicMxQuantOptimzieTiling()
-    {}
+    ~DynamicMxQuantOptimzieTiling() {}
     ge::graphStatus DoTiling();
 
 private:
@@ -141,16 +140,15 @@ private:
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuantTilingParam tilingParam_;
-    DynamicMxQuant4OptimizeTilingData tilingData{};
+    DynamicMxQuant4OptimizeTilingData* tilingData_ = nullptr;
 };
 
 class DynamicMxQuantTailAxisTiling {
 public:
     explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData_{}
+        : context_(context), tilingParam_(tilingParam)
     {}
-    ~DynamicMxQuantTailAxisTiling()
-    {}
+    ~DynamicMxQuantTailAxisTiling() {}
     ge::graphStatus DoTiling();
 
 private:
@@ -165,7 +163,7 @@ private:
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuantTilingParam tilingParam_;
-    DynamicMxQuantTailAxisTilingData tilingData_{};
+    DynamicMxQuantTailAxisTilingData* tilingData_ = nullptr;
 };
 
 } // namespace optiling
