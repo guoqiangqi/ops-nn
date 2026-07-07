@@ -121,7 +121,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>deqScale</td>
       <td>输入</td>
       <td>表示反量化参数。</td>
-      <td>tensor中的值为float通过下述示例中转换后的UINT64的数据。n为64的整数倍且大于等于128</td>
+      <td>tensor中的值为float通过下述示例中转换后的UINT64的数据。</td>
       <td>UINT64</td>
       <td>ND</td>
       <td>2维，shape支持(1, n)或者(1, 1),其中n为输出shape(m, n)中的n。</td>
