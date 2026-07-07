@@ -22,9 +22,7 @@ namespace optiling {
 
 class SwigluGroupQuantHifp8Tiling {
 public:
-    explicit SwigluGroupQuantHifp8Tiling(gert::TilingContext* tilingContext) : context_(tilingContext)
-    {
-    }
+    explicit SwigluGroupQuantHifp8Tiling(gert::TilingContext* tilingContext) : context_(tilingContext) {}
     ~SwigluGroupQuantHifp8Tiling() = default;
 
     ge::graphStatus GetPlatformInfo();
@@ -38,11 +36,13 @@ public:
     ge::graphStatus CalcOpTiling();
     void SetTilingData();
     void SetTilingKey();
+
 private:
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckOutputDtype();
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
+    ge::graphStatus CheckScaleInfo();
     ge::graphStatus CheckOutputInfo();
     ge::graphStatus CheckYShape(size_t xDimNum, const gert::Shape& xStorageShape);
     ge::graphStatus CheckYScaleShape();
@@ -50,7 +50,7 @@ private:
     void CalcTileTokens();
     ge::graphStatus CalcCoreDistribution();
 
-    gert::TilingContext *context_ = nullptr;
+    gert::TilingContext* context_ = nullptr;
     uint64_t tilingKey_ = 0;
     SwigluGroupQuantHifp8TilingData tilingData_;
     uint64_t coreNum_ = 0;
@@ -70,7 +70,8 @@ private:
     int64_t tokensPerCore_ = 0;
     int64_t tileTokens_ = 0;
     int64_t tileLength_ = 0;
+    int64_t quantMode_ = 3;
 };
 
-}  // namespace optiling
-#endif  // SWIGLU_GROUP_QUANT_HIFP8_TILING_H
+} // namespace optiling
+#endif // SWIGLU_GROUP_QUANT_HIFP8_TILING_H
