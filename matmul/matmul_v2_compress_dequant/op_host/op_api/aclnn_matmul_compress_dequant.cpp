@@ -151,7 +151,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2,const aclTe
                 x1Shape.GetDim(dimTensor1 - 1));
         return false;
     }
-    if (biasShape.GetDim(dimTensorBias -1) < 128 || biasShape.GetDim(dimTensor - 1) % N_ALIGNMENT != 0) {
+    if (biasShape.GetDim(dimTensorBias -1) < 128 || biasShape.GetDim(dimTensorBias - 1) % N_ALIGNMENT != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "n should be greater than 128 and a multiple of 64, but it is currently %ld",
                 biasShape.GetDim(dimTensorBias -1));
         return false;
