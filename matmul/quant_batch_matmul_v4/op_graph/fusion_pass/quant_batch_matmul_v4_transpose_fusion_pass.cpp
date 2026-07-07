@@ -91,7 +91,7 @@ bool QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion()
     return false;
 }
 
-constexpr int64_t kX1 = 0, kX2 = 1;
+constexpr int64_t kX1 = 0, kX2 = 1, kX2Scale = 4;
 static const std::vector<DataType> kLegalX1 = {DT_FLOAT8_E4M3FN}, kLegalX2 = {DT_FLOAT4_E2M1, DT_FLOAT},
                                    kLegalOut = {DT_BF16, DT_FLOAT16};
 
