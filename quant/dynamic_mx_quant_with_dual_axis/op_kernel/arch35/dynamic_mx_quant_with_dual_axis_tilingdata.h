@@ -30,7 +30,7 @@ struct DynamicMxQuantWithDualAxisTilingData {
     int64_t dimNeg1;                //
     int64_t blockW;                 // 所切基本块的宽
     int64_t splitBlockH;            // 所切基本块的高
-    int64_t tilingKey;              //
+    uint64_t tilingKey;              //
     int64_t dimNeg2Tail;            // -2轴方向尾块
     int64_t dimNeg1Tail;            // -1轴方向尾块
     int64_t dimNeg2SplitBlockNum;   // -2轴切分基本块的个数

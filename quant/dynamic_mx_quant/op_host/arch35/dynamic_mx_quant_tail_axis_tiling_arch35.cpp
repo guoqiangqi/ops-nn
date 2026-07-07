@@ -36,7 +36,7 @@ constexpr int64_t DB_BUFFER = 2;
 constexpr float LOAD_BALANCE_THRESHOLD = 0.75; // 负载均衡的阈值
 constexpr int64_t RESERVED_UB_SIZE = 2 * 1024; // 预留空间
 
-ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis()
+ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis() const
 {
     tilingData_->tilingKey = tilingParam_.tilingKey;
     tilingData_->ubSize = tilingParam_.ubSize;
@@ -60,9 +60,9 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis()
     return ge::GRAPH_SUCCESS;
 }
 
-void DynamicMxQuantTailAxisTiling::PrintTilingDataForTailAxis()
+void DynamicMxQuantTailAxisTiling::PrintTilingDataForTailAxis() const
 {
-    OP_LOGI(context_->GetNodeName(), "tilingData is tilingKey:%ld, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
+    OP_LOGI(context_->GetNodeName(), "tilingData is tilingKey:%lu, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
         totalCoreNum:%ld, usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, \
         rowNum:%ld, colNum:%ld, colNormalBlockNum:%ld, colTailLen:%ld, \
         rowNormalBlockNum:%ld, rowTailLen:%ld, maxUbBlockNum:%ld, dstTypeMax:%f, invDstTypeMax:%f, maxLowBound:%f.",
@@ -138,8 +138,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::AutoTiling()
         return std::make_pair(a[DeltaIndex], a[FirstIndex]) < std::make_pair(b[DeltaIndex], b[FirstIndex]);
     });
 
-    tilingParam_.rowTileNum = static_cast<uint16_t>(allTiling[0][0]);
-    tilingParam_.colTileNum = static_cast<uint16_t>(allTiling[0][1]);
+    tilingParam_.rowTileNum = allTiling[0][0];
+    tilingParam_.colTileNum = allTiling[0][1];
 
     return ge::GRAPH_SUCCESS;
 }
@@ -148,7 +148,7 @@ void DynamicMxQuantTailAxisTiling::CalcTilingKeyForTail()
 {
     // blockSize == 32 的尾轴专用模板只区分 scaleAlg。
     // 10/11/12 分别对应 scaleAlg 0/1/2，dtype 由 kernel binary 的模板参数决定。
-    int64_t tilingKey = GET_TPL_TILING_KEY(TPL_TAIL_AXIS_QUANT_OPTI, static_cast<uint64_t>(tilingParam_.scaleAlg),
+    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_TAIL_AXIS_QUANT_OPTI, static_cast<uint64_t>(tilingParam_.scaleAlg),
                                            TPL_NOT_CARE_ROUND_MODE, TPL_NOT_CARE_SCALE);
     tilingParam_.tilingKey = tilingKey;
 }
