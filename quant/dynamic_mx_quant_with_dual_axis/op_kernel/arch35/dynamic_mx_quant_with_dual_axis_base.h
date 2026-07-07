@@ -61,9 +61,9 @@ constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
 constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
 
 // CuBALS Scale算法相关常量 (scaleAlg=1, FP8专用)
-constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;       // 取绝对值掩码，清除符号位
-constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;       // FP32尾数掩码 (23位尾数)
-constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00; // FP32指数偏移(CuBALS)，左移7位后为BF16的指数偏移
+constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;          // 取绝对值掩码，清除符号位
+constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;          // FP32尾数掩码 (23位尾数)
+constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;    // FP32指数偏移(CuBALS)，左移7位后为BF16的指数偏移
 constexpr uint32_t MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff; // FP8 NAN在E8M0中的表示 (0xFF)
 constexpr uint32_t NAN_CUSTOMIZATION_PACK = 0x00007f81;  // NAN的BF16打包表示 (uint32存储)
 constexpr uint32_t NUMBER_ZERO_U32 = 0x00000000;         // uint32零常量
