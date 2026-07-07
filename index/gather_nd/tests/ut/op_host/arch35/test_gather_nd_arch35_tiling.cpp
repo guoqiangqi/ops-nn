@@ -735,6 +735,93 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_simd_all_load_vgather)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_simd_path)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.xShape = {{10, 512}, {10, 512}};
+    opsParamInfos.indicesDtype = ge::DT_INT64;
+    opsParamInfos.indicesShape = {{1000, 1}, {1000, 1}};
+    opsParamInfos.yShape = {{1000, 512}, {1000, 512}};
+    uint64_t expectTilingKey = 11111111;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_invalid_indices_dtype)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.xShape = {{10, 512}, {10, 512}};
+    opsParamInfos.indicesDtype = ge::DT_FLOAT;
+    opsParamInfos.indicesShape = {{1000, 1}, {1000, 1}};
+    opsParamInfos.yShape = {{1000, 512}, {1000, 512}};
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_invalid_x_dtype)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_COMPLEX64;
+    opsParamInfos.xShape = {{10, 512}, {10, 512}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{1000, 1}, {1000, 1}};
+    opsParamInfos.yShape = {{1000, 512}, {1000, 512}};
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_zero_dim_indices)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.xShape = {{10, 512}, {10, 512}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{}, {}};
+    opsParamInfos.yShape = {{}, {}};
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_zero_dim_x)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.xShape = {{}, {}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{1000, 1}, {1000, 1}};
+    opsParamInfos.yShape = {{}, {}};
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_xdtype_improve_b16)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT8;
+    opsParamInfos.xShape = {{10, 2}, {10, 2}};
+    opsParamInfos.indicesDtype = ge::DT_INT64;
+    opsParamInfos.indicesShape = {{100, 1}, {100, 1}};
+    opsParamInfos.yShape = {{100, 2}, {100, 2}};
+    uint64_t expectTilingKey = 10000000001231100013;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey);
+}
+
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_norm_large_output)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{10, 4}, {10, 4}};
+    opsParamInfos.indicesDtype = ge::DT_INT64;
+    opsParamInfos.indicesShape = {{5000000, 1}, {5000000, 1}};
+    opsParamInfos.yShape = {{5000000, 4}, {5000000, 4}};
+    uint64_t expectTilingKey = 10000000001231100033;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey);
+}
+
 using namespace ge;
 
 static void runCase(gert::StorageShape x, gert::StorageShape indices, gert::StorageShape y)

@@ -160,6 +160,89 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
+static void ExecuteTestCaseStatusOnly(ge::DataType data_dtype, ge::DataType indices_dtype, ge::DataType updates_dtype,
+                                      gert::StorageShape data_shape, gert::StorageShape indices_shape,
+                                      gert::StorageShape updates_shape, int64_t axis, string reduction,
+                                      int32_t deterministic, ge::graphStatus status = ge::GRAPH_SUCCESS)
+{
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    // compile info
+    optiling::ScatterElementsV2CompileInfoArch35 compile_info;
+
+    std::string op_type("ScatterElementsV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&data_shape, &indices_shape, &updates_shape})
+                      .OutputShapes({&data_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, data_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, indices_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, updates_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, data_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                                  {"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+    EXPECT_EQ(tiling_func(tiling_context), status);
+}
+
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1)
 {
     gert::StorageShape shape1 = {{10}, {10}};
@@ -469,4 +552,350 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_indices_data_dtype_not_same)
 
     ExecuteTestCase(ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, shape1, shape2, shape3, 0, "none", tilingKeyValue,
                     expectTilingData, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_neg_axis_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+    string expectTilingData = "5 1 1 1 1 1 1 3 1 1 1 1 1 1 5 1 1 1 1 1 1 16384 6 15 10 1 1 1 0 0 0 1 1 0 65538 ";
+    uint64_t tilingKeyValue = 1001004;
+
+    ExecuteTestCase(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, -1, "none", tilingKeyValue,
+                    expectTilingData, 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_none_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float16_none_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT16, ge::DT_INT64, ge::DT_FLOAT16, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_none_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT16, ge::DT_INT64, ge::DT_INT16, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_uint8_none_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_UINT8, ge::DT_INT64, ge::DT_UINT8, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_double_none_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_DOUBLE, ge::DT_INT64, ge::DT_DOUBLE, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float16_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT16, ge::DT_INT64, ge::DT_FLOAT16, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_bf16_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int64_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int32_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_uint8_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_UINT8, ge::DT_INT64, ge::DT_UINT8, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_bf16_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int64_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int32_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT16, ge::DT_INT64, ge::DT_INT16, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_mul_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, shape1, shape2, shape3, 0, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_add_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT16, ge::DT_INT64, ge::DT_INT16, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_none_dim2_determ)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "none", 1);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float16_add_dim2_determ)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT16, ge::DT_INT64, ge::DT_FLOAT16, shape1, shape2, shape3, 0, "add", 1);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_bf16_add_dim2_determ)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, shape1, shape2, shape3, 0, "add", 1);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float32_add_int32_dim2)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_updates_neg_shape)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{0}, {0}};
+    string expectTilingData = "5 1 1 1 1 1 1 3 1 1 1 1 1 1 5 1 1 1 1 1 1 114688 6 15 10 2 1 1 1 0 0 0 1 1 0 0";
+    uint64_t tilingKeyValue = 1001004;
+
+    ExecuteTestCase(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "none", tilingKeyValue,
+                    expectTilingData, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_none_int64_indices)
+{
+    gert::StorageShape shape1 = {{4, 6}, {4, 6}};
+    gert::StorageShape shape2 = {{2, 4}, {2, 4}};
+    gert::StorageShape shape3 = {{2, 6}, {2, 6}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 1, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_add_int64_indices)
+{
+    gert::StorageShape shape1 = {{4, 6}, {4, 6}};
+    gert::StorageShape shape2 = {{2, 4}, {2, 4}};
+    gert::StorageShape shape3 = {{2, 6}, {2, 6}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 1, "add", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_mul_int64_indices)
+{
+    gert::StorageShape shape1 = {{4, 6}, {4, 6}};
+    gert::StorageShape shape2 = {{2, 4}, {2, 4}};
+    gert::StorageShape shape3 = {{2, 6}, {2, 6}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 1, "mul", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_3d_shape)
+{
+    gert::StorageShape shape1 = {{4, 6, 8}, {4, 6, 8}};
+    gert::StorageShape shape2 = {{2, 3, 8}, {2, 3, 8}};
+    gert::StorageShape shape3 = {{2, 5, 8}, {2, 5, 8}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 1, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_neg_axis)
+{
+    gert::StorageShape shape1 = {{4, 6}, {4, 6}};
+    gert::StorageShape shape2 = {{2, 4}, {2, 4}};
+    gert::StorageShape shape3 = {{2, 6}, {2, 6}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, -1, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_diff_shape_combination)
+{
+    gert::StorageShape shape1 = {{10, 20}, {10, 20}};
+    gert::StorageShape shape2 = {{5, 20}, {5, 20}};
+    gert::StorageShape shape3 = {{5, 20}, {5, 20}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "none", 0);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_axis_out_of_range_high)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 2, "none", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_axis_out_of_range_low)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, -3, "none", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_invalid_reduction)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "sum", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_data_updates_dtype_mismatch)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT16, shape1, shape2, shape3, 0, "none", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_invalid_indices_dtype)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_FLOAT, ge::DT_INT16, ge::DT_FLOAT, shape1, shape2, shape3, 0, "none", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_indices_updates_dim_mismatch)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5, 1}, {2, 5, 1}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, shape1, shape2, shape3, 0, "none", 0,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_status_invalid_data_dtype_complex)
+{
+    gert::StorageShape shape1 = {{3, 5}, {3, 5}};
+    gert::StorageShape shape2 = {{2, 3}, {2, 3}};
+    gert::StorageShape shape3 = {{2, 5}, {2, 5}};
+
+    ExecuteTestCaseStatusOnly(ge::DT_COMPLEX64, ge::DT_INT64, ge::DT_COMPLEX64, shape1, shape2, shape3, 0, "none", 0,
+                              ge::GRAPH_FAILED);
 }

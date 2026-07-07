@@ -248,11 +248,11 @@ TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test5_FAILED)
 {
     gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
     gert::StorageShape boundShape = {{
-                                         216300,
-                                     },
-                                     {
-                                         216300,
-                                     }};
+                                          216300,
+                                      },
+                                      {
+                                          216300,
+                                      }};
 
     ge::DataType xDtype = ge::DT_FLOAT16;
     ge::DataType boundDtype = ge::DT_FLOAT;
@@ -265,4 +265,199 @@ TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test5_FAILED)
     std::string expect = " ";
     ExecuteTestCase(xShape, boundShape, out_int32, right, xDtype, boundDtype, yDtype, except_tilingkey, expect,
                     is_failed);
+}
+
+static void ExecuteTestCaseStatusOnly(gert::StorageShape xShape, gert::StorageShape boundShape, bool out_int32,
+                                      bool right, ge::DataType xDtype, ge::DataType boundDtype, ge::DataType yDtype,
+                                      ge::graphStatus expectStatus = ge::GRAPH_SUCCESS)
+{
+    dlog_setlevel(0, 0, 0);
+
+    string compile_info_string = R"({
+         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                           "Intrinsic_fix_pipe_l0c2out": false,
+                           "Intrinsic_data_move_l12ub": true,
+                           "Intrinsic_data_move_l0c2ub": true,
+                           "Intrinsic_data_move_out2l1_nd2nz": false,
+                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                           "CORE_NUM": 64}
+                           })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::BucketizeV2CompileInfo compile_info;
+
+    std::string op_type("BucketizeV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape, &boundShape})
+                      .OutputShapes({&xShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, boundDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tiling_func(tiling_context), expectStatus);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_BF16_int32_true)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_BF16_int32_false)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_BF16, ge::DT_BF16, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT8_int32_true)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_INT8, ge::DT_INT8, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT8_int32_false)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_INT8, ge::DT_INT8, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT16_int32_true)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_INT16, ge::DT_INT16, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT16_int32_false)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_INT16, ge::DT_INT16, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT64_int32_true)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_INT64_int32_false)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_UINT8_int32_true)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_UINT8, ge::DT_UINT8, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_UINT8_int32_false)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_UINT8, ge::DT_UINT8, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_1D_x_shape)
+{
+    gert::StorageShape xShape = {{1000}, {1000}};
+    gert::StorageShape boundShape = {{10}, {10}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, false, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT64);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_empty_boundaries)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{0}, {0}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_InvalidXDtype_FAILED)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_COMPLEX64, ge::DT_COMPLEX64, ge::DT_INT64,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_DtypeMismatch_INT8_INT16_FAILED)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_INT8, ge::DT_INT16, ge::DT_INT32,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_DtypeMismatch_INT64_FLOAT_FAILED)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{163}, {163}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, false, true, ge::DT_INT64, ge::DT_FLOAT, ge::DT_INT64,
+                              ge::GRAPH_FAILED);
+}
+
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_3D_boundaries_FAILED)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{100, 2, 3}, {100, 2, 3}};
+    ExecuteTestCaseStatusOnly(xShape, boundShape, true, false, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32,
+                              ge::GRAPH_FAILED);
 }

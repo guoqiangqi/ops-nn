@@ -50,3 +50,109 @@ TEST_F(EmbeddingTest, embedding_infer_shape_runtime_test_0)
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Shape2String(*output), "[9, 10]");
 }
+
+TEST_F(EmbeddingTest, embedding_infer_shape_2d_indices)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->infer_shape;
+
+    gert::StorageShape xShape = {{8, 10}, {8, 10}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{5, 9}, {5, 9}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Shape2String(*output), "[5, 10, 0]");
+}
+
+TEST_F(EmbeddingTest, embedding_infer_shape_3d_indices)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->infer_shape;
+
+    gert::StorageShape xShape = {{8, 10}, {8, 10}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{2, 3, 4}, {2, 3, 4}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Shape2String(*output), "[2, 10, 4, 0]");
+}
+
+TEST_F(EmbeddingTest, embedding_infer_shape_int64_indices_dtype)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->infer_shape;
+
+    gert::StorageShape xShape = {{16, 8}, {16, 8}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{7}, {7}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT64, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Shape2String(*output), "[7, 8]");
+}
+
+TEST_F(EmbeddingTest, embedding_infer_shape_invalid_x_dim)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->infer_shape;
+
+    gert::StorageShape xShape = {{8, 10, 12}, {8, 10, 12}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{5}, {5}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(EmbeddingTest, embedding_infer_shape_shape_too_large)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 2000000000}, {2, 2000000000}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{5}, {5}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

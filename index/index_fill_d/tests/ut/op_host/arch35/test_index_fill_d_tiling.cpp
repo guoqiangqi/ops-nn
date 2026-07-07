@@ -168,3 +168,101 @@ TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_bit_width_4)
 
     ExecuteTestCase(opsParamInfos, expectTilingData);
 }
+
+TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_fp16)
+{
+    IndexFillDParamsInfo opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{64, 32, 16, 1024}, {64, 32, 16, 1024}};
+    opsParamInfos.assist1Shape = opsParamInfos.xShape;
+    opsParamInfos.assist2Shape = opsParamInfos.xShape;
+    opsParamInfos.yShape = opsParamInfos.xShape;
+    string expectTilingData = "524288 524288 15872 512 512 34 34 ";
+
+    ExecuteTestCase(opsParamInfos, expectTilingData);
+}
+
+TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_int64)
+{
+    IndexFillDParamsInfo opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT64;
+    opsParamInfos.xShape = {{64, 32, 16, 1024}, {64, 32, 16, 1024}};
+    opsParamInfos.assist1Shape = opsParamInfos.xShape;
+    opsParamInfos.assist2Shape = opsParamInfos.xShape;
+    opsParamInfos.yShape = opsParamInfos.xShape;
+    string expectTilingData = "524288 524288 3584 1024 1024 147 147 ";
+
+    ExecuteTestCase(opsParamInfos, expectTilingData);
+}
+
+TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_bf16)
+{
+    IndexFillDParamsInfo opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_BF16;
+    opsParamInfos.xShape = {{64, 32, 16, 1024}, {64, 32, 16, 1024}};
+    opsParamInfos.assist1Shape = opsParamInfos.xShape;
+    opsParamInfos.assist2Shape = opsParamInfos.xShape;
+    opsParamInfos.yShape = opsParamInfos.xShape;
+    string expectTilingData = "524288 524288 15872 512 512 34 34 ";
+
+    ExecuteTestCase(opsParamInfos, expectTilingData);
+}
+
+TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_small_shape)
+{
+    IndexFillDParamsInfo opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.xShape = {{100}, {100}};
+    opsParamInfos.assist1Shape = opsParamInfos.xShape;
+    opsParamInfos.assist2Shape = opsParamInfos.xShape;
+    opsParamInfos.yShape = opsParamInfos.xShape;
+    string expectTilingData = "100 100 7680 100 100 1 1 ";
+
+    ExecuteTestCase(opsParamInfos, expectTilingData);
+}
+
+TEST_F(IndexFillDTiling, IndexFillD_tiling_parse_ascendc)
+{
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                        "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                        "CORE_NUM": 64}
+                        })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::IndexFillDCompileInfo compileInfo;
+    compileInfo.coreNum = 0;
+    compileInfo.ubSize = 0;
+
+    std::string opType("IndexFillD");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(compileInfo.coreNum, 64U);
+    EXPECT_EQ(compileInfo.ubSize, 253952U);
+}

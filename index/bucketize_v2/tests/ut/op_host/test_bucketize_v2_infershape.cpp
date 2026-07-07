@@ -138,3 +138,305 @@ TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_test1)
 
     EXPECT_EQ(output_dtype, expect_out_dtype);
 }
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_1d)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {1000};
+    gert::Shape input_shape_1 = {10};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT64;
+    bool out_int32 = false;
+    bool right = false;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_2d)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {128, 256};
+    gert::Shape input_shape_1 = {5};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT32;
+    bool out_int32 = true;
+    bool right = true;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_4d)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {4, 8, 16, 32};
+    gert::Shape input_shape_1 = {20};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT64;
+    bool out_int32 = false;
+    bool right = false;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_int16)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {64, 128};
+    gert::Shape input_shape_1 = {8};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT32;
+    bool out_int32 = true;
+    bool right = false;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_int64)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {32, 64, 128};
+    gert::Shape input_shape_1 = {15};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT64;
+    bool out_int32 = false;
+    bool right = true;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_uint8)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
+
+    gert::Shape input_shape_0 = {256, 512};
+    gert::Shape input_shape_1 = {12};
+    gert::Shape output_shape_0 = {};
+    ge::DataType output_dtype_ref = ge::DT_INT32;
+    bool out_int32 = true;
+    bool right = false;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape_0, &input_shape_1})
+                      .OutputShapes({&output_shape_0})
+                      .NodeInputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, output_dtype_ref, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, input_shape_0);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_int8_true)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_datatype;
+
+    ge::DataType output_dtype_ref = ge::DT_INT64;
+    ge::DataType expect_out_dtype = ge::DT_INT32;
+    ge::DataType inputDtype = ge::DT_INT8;
+    bool out_int32 = true;
+    bool right = false;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputDataTypes({&inputDtype, &inputDtype})
+                      .OutputDataTypes({&output_dtype_ref})
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_dtype = context->GetOutputDataType(0);
+    EXPECT_EQ(output_dtype, expect_out_dtype);
+}
+
+TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_bf16_false)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_datatype;
+
+    ge::DataType output_dtype_ref = ge::DT_INT32;
+    ge::DataType expect_out_dtype = ge::DT_INT64;
+    ge::DataType inputDtype = ge::DT_BF16;
+    bool out_int32 = false;
+    bool right = true;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputDataTypes({&inputDtype, &inputDtype})
+                      .OutputDataTypes({&output_dtype_ref})
+                      .NodeAttrs({{"out_int32", Ops::NN::AnyValue::CreateFrom<bool>(out_int32)},
+                                  {"right", Ops::NN::AnyValue::CreateFrom<bool>(right)}})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+
+    auto output_dtype = context->GetOutputDataType(0);
+    EXPECT_EQ(output_dtype, expect_out_dtype);
+}
