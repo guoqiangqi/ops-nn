@@ -1267,3 +1267,608 @@ TEST_F(EmbeddingTiling, no_contiguous_y_dim2_x_dim1_mismatch)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+// ==================== Additional simt (contiguous tensor) success tests ====================
+static const std::string EMBEDDING_COMPILE_INFO = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                      "CORE_NUM": 64}
+                      })";
+
+static void EmbeddingDoParse(optiling::EmbeddingCompileInfo& compile_info, fe::PlatFormInfos& platform_info,
+                             std::map<string, string>& soc_infos, std::map<string, string>& aicore_spec,
+                             std::map<string, string>& intrinsics, std::map<string, string>& soc_version,
+                             bool useSocVersion)
+{
+    if (useSocVersion) {
+        GetPlatFormInfos(EMBEDDING_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    } else {
+        GetPlatFormInfos(EMBEDDING_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics);
+    }
+    platform_info.Init();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(EMBEDDING_COMPILE_INFO.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    EXPECT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    if (useSocVersion) {
+        kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    }
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling_parse;
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+}
+
+static void EmbeddingSetTilingPlatformRes(gert::TilingContext* tiling_context,
+                                          std::map<string, string>& soc_infos,
+                                          std::map<string, string>& aicore_spec,
+                                          std::map<string, string>& intrinsics)
+{
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+}
+
+// FLOAT16 x, INT32 indices, 1D indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_float16)
+{
+    gert::StorageShape params_shape = {{7, 8}, {7, 8}};
+    gert::StorageShape indices_shape = {{450}, {450}};
+    gert::StorageShape y_shape = {{450, 8}, {450, 8}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// BF16 x, INT32 indices, 1D indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_bf16)
+{
+    gert::StorageShape params_shape = {{7, 8}, {7, 8}};
+    gert::StorageShape indices_shape = {{450}, {450}};
+    gert::StorageShape y_shape = {{450, 8}, {450, 8}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// INT32 x, INT32 indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_int32_x)
+{
+    gert::StorageShape params_shape = {{7, 8}, {7, 8}};
+    gert::StorageShape indices_shape = {{450}, {450}};
+    gert::StorageShape y_shape = {{450, 8}, {450, 8}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// DOUBLE x, INT32 indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_double)
+{
+    gert::StorageShape params_shape = {{7, 8}, {7, 8}};
+    gert::StorageShape indices_shape = {{450}, {450}};
+    gert::StorageShape y_shape = {{450, 8}, {450, 8}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// FLOAT x, INT64 indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_int64_indices)
+{
+    gert::StorageShape params_shape = {{7, 8}, {7, 8}};
+    gert::StorageShape indices_shape = {{450}, {450}};
+    gert::StorageShape y_shape = {{450, 8}, {450, 8}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// FLOAT x, 2D indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_2d_indices)
+{
+    gert::StorageShape params_shape = {{8, 10}, {8, 10}};
+    gert::StorageShape indices_shape = {{5, 9}, {5, 9}};
+    gert::StorageShape y_shape = {{5, 9, 10}, {5, 9, 10}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// FLOAT x, 3D indices
+TEST_F(EmbeddingTiling, embedding_simt_tiling_3d_indices)
+{
+    gert::StorageShape params_shape = {{8, 10}, {8, 10}};
+    gert::StorageShape indices_shape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape y_shape = {{2, 3, 4, 10}, {2, 3, 4, 10}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// Small shape triggers SimtTwoDimTiling small path (ySize < threadNum)
+TEST_F(EmbeddingTiling, embedding_simt_tiling_small_shape)
+{
+    gert::StorageShape params_shape = {{2, 4}, {2, 4}};
+    gert::StorageShape indices_shape = {{3}, {3}};
+    gert::StorageShape y_shape = {{3, 4}, {3, 4}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 2000000008UL);
+}
+
+// Large innerSize triggers SIMD path which is not supported -> GRAPH_FAILED
+TEST_F(EmbeddingTiling, embedding_simt_tiling_simd_path_fail)
+{
+    gert::StorageShape params_shape = {{2, 4096}, {2, 4096}};
+    gert::StorageShape indices_shape = {{40}, {40}};
+    gert::StorageShape y_shape = {{40, 4096}, {40, 4096}};
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, false);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&params_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// ==================== Additional non-contiguous tensor success tests ====================
+// FLOAT x, INT32 indices
+TEST_F(EmbeddingTiling, embedding_no_contiguous_float)
+{
+    gert::StorageShape params_shape = {{100, 2048}, {204800}};
+    gert::StorageShape indices_shape = {{10, 50}, {500}};
+    gert::Stride xStride_({4096, 1});
+    gert::Stride indicesStride_({100, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{10, 50, 2048}, {10, 50, 2048}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 104UL);
+}
+
+// FLOAT16 x, INT64 indices
+TEST_F(EmbeddingTiling, embedding_no_contiguous_float16_int64)
+{
+    gert::StorageShape params_shape = {{100, 2048}, {204800}};
+    gert::StorageShape indices_shape = {{10, 50}, {500}};
+    gert::Stride xStride_({4096, 1});
+    gert::Stride indicesStride_({100, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{10, 50, 2048}, {10, 50, 2048}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 102UL);
+}
+
+// BF16 x, INT32 indices
+TEST_F(EmbeddingTiling, embedding_no_contiguous_bf16)
+{
+    gert::StorageShape params_shape = {{100, 2048}, {204800}};
+    gert::StorageShape indices_shape = {{10, 50}, {500}};
+    gert::Stride xStride_({4096, 1});
+    gert::Stride indicesStride_({100, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_BF16, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{10, 50, 2048}, {10, 50, 2048}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 102UL);
+}
+
+// Small non-contiguous shape triggers CalcuCore small path (ySize < threadNum)
+TEST_F(EmbeddingTiling, embedding_no_contiguous_small_shape)
+{
+    gert::StorageShape params_shape = {{10, 5}, {50}};
+    gert::StorageShape indices_shape = {{2, 3}, {6}};
+    gert::Stride xStride_({8, 1});
+    gert::Stride indicesStride_({5, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{2, 3, 5}, {2, 3, 5}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 104UL);
+}
+
+// x with dim==1 triggers IsContiguous continue branch
+TEST_F(EmbeddingTiling, embedding_no_contiguous_dim_one)
+{
+    gert::StorageShape params_shape = {{1, 2048}, {2048}};
+    gert::StorageShape indices_shape = {{10, 50}, {500}};
+    gert::Stride xStride_({4096, 1});
+    gert::Stride indicesStride_({100, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{10, 50, 2048}, {10, 50, 2048}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 104UL);
+}
+
+// Large strides exceed INT32_MAX triggers enableInt64 path
+TEST_F(EmbeddingTiling, embedding_no_contiguous_enable_int64)
+{
+    gert::StorageShape params_shape = {{100000, 30000}, {3000000000}};
+    gert::StorageShape indices_shape = {{10, 50}, {500}};
+    gert::Stride xStride_({60000, 1});
+    gert::Stride indicesStride_({100, 1});
+    gert::TensorV2 params_tensor(params_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr, nullptr, xStride_, 0);
+    gert::TensorV2 indices_tensor(indices_shape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr, indicesStride_, 0);
+    std::vector<gert::StorageShape> output_shapes(1, {{10, 50, 30000}, {10, 50, 30000}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+    fe::PlatFormInfos platform_info;
+    optiling::EmbeddingCompileInfo compile_info;
+    std::map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    EmbeddingDoParse(compile_info, platform_info, soc_infos, aicore_spec, intrinsics, soc_version, true);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Embedding")->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    std::vector<gert::TensorV2*> inputTensors = {&params_tensor, &indices_tensor};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Embedding")
+                      .IrInstanceNum({1, 1}, {1})
+                      .OutputShapes(output_shapes_ref)
+                      .InputTensors(inputTensors)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EmbeddingSetTilingPlatformRes(tiling_context, soc_infos, aicore_spec, intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 114UL);
+}
