@@ -1,7 +1,5 @@
 # SoftplusV2Grad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/softplus_v2_grad)
-
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -49,7 +47,7 @@
     <tr>
       <td>input_gradients</td>
       <td>输入</td>
-      <td>上游梯度张量，公式中的gradOutput，支持0D~8D，与input_features满足broadcast关系。</td>
+      <td>上游梯度张量，公式中的gradOutput，支持0D~8D，与input_features同dtype、满足broadcast关系。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
