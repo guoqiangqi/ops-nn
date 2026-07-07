@@ -64,7 +64,11 @@ bool WeightQuantBatchMatmulV2TransposeFusionPass::IsTargetVersion()
         OP_LOGW(kFusedOpType, "Failed to get ge-compiler version");
         return false;
     }
-    if (version >= 90100000) {
+    // 90100000 对应 ge-compiler 版本号 9.1.0
+    // version_num = major * 10000000 + minor * 100000 + patch * 1000
+    //             = 9 * 10000000 + 1 * 100000 + 0 * 1000 = 90100000
+    constexpr int32_t kMinGeCompilerVersion = 90100000;
+    if (version >= kMinGeCompilerVersion) {
         return true;
     }
     return false;
@@ -610,6 +614,7 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
 
 } // namespace ops
 
+// 90100000 对应 ge-compiler 版本号 9.1.0 (9*10000000 + 1*100000 + 0*1000)
 #if GE_COMPILER_VERSION_NUM >= 90100000
 using namespace ge;
 using namespace fusion;
