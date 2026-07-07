@@ -8,9 +8,10 @@
 # CANN 环境变量
 source /usr/local/Ascend/cann-9.0.0/set_env.sh
 
-# 开启 CANN 日志(给 AI 分析用)
+# 开启 CANN 日志(配合 tee 捕获到文件,不只终端)
 export ASCEND_SLOG_PRINT_TO_STDOUT=1
 export ASCEND_GLOBAL_LOG_LEVEL=3   # 0=debug 1=info 2=warning 3=error
+# 然后 build/test 命令加 | tee xxx.log, CANN 日志就会写入文件供分析
 ```
 
 ## 2. 编译算子包
@@ -112,7 +113,7 @@ printf("v=%f b%u\n", v, b);          // 可能乱: %u 在 %f 后
 ### 4.2 DumpTensor
 
 ```c
-AscendC::DumpTensor(kLocal, 114, 8);  // dump kLocal 从 offset 114 开始 8 个元素
+AscendC::DumpTensor(kLocal, 114, 8);  // 114 是标记 ID(用于在输出里识别), 8 是元素个数
 ```
 
 ### 4.3 打印指针
