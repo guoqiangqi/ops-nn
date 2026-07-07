@@ -21,8 +21,14 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(
     const c10::optional<at::Tensor>& smooth_scales,
     const c10::optional<at::Tensor>& beta,
     double epsilon,
-    int64_t dst_type)
+    int64_t dst_type,
+    int64_t scale_alg,
+    const std::string& round_mode,
+    bool output_rstd)
 {
+    (void)scale_alg;
+    (void)round_mode;
+    (void)output_rstd;
     // 1. 设备检查
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
     TORCH_CHECK(gamma.device().type() == at::kPrivateUse1, "gamma must be on NPU device");
