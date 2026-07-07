@@ -40,6 +40,13 @@ private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
+    // Compute() is split into these sequential stages purely for readability; the
+    // emitted instruction stream (and every PipeBarrier) is identical to the inline form.
+    __aicore__ inline void CastToFloat(LocalTensor<T> xLocal, LocalTensor<float> tmpTensor2);
+    __aicore__ inline void ComputeExpm1NegBranch(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2,
+        LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4, LocalTensor<float> tmpTensor5);
+    __aicore__ inline void CombineBranches(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2);
+    __aicore__ inline void CastToOutput(LocalTensor<float> tmpTensor1, LocalTensor<T> yLocal);
 
 private:
     AscendC::TPipe pipe;
@@ -109,16 +116,10 @@ __aicore__ inline void CeluV2<T>::CopyOut(int32_t progress)
     outputQueueY.FreeTensor(yLocal);
 }
 
+// x (T) -> fp32 working copy in tmpTensor2.
 template <typename T>
-__aicore__ inline void CeluV2<T>::Compute(int32_t progress)
+__aicore__ inline void CeluV2<T>::CastToFloat(LocalTensor<T> xLocal, LocalTensor<float> tmpTensor2)
 {
-    AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
-    AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
-    LocalTensor<float> tmpTensor1 = tmpBuffer1.Get<float>();
-    LocalTensor<float> tmpTensor2 = tmpBuffer2.Get<float>();
-    LocalTensor<float> tmpTensor3 = tmpBuffer3.Get<float>();
-    LocalTensor<float> tmpTensor4 = tmpBuffer4.Get<float>();
-    LocalTensor<float> tmpTensor5 = tmpBuffer5.Get<float>();
     if constexpr (!std::is_same_v<T, float>) {
         AscendC::Cast(tmpTensor2, xLocal, RoundMode::CAST_NONE, this->tileDataNum);
         AscendC::PipeBarrier<PIPE_V>();
@@ -126,6 +127,14 @@ __aicore__ inline void CeluV2<T>::Compute(int32_t progress)
         AscendC::Adds(tmpTensor2, xLocal, 0.0f, this->tileDataNum);
         AscendC::PipeBarrier<PIPE_V>();
     }
+}
+
+// Negative branch: tmpTensor1 = alpha * expm1(u), u = x/alpha (from tmpTensor2).
+// tmpTensor3/4/5 are scratch. See guard rationale below.
+template <typename T>
+__aicore__ inline void CeluV2<T>::ComputeExpm1NegBranch(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2,
+    LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4, LocalTensor<float> tmpTensor5)
+{
     // ---- numerically-stable negative branch: alpha * expm1(u), u = x/alpha ----
     // Two regimes must both be stable:
     //   * |u| small (large alpha): naive exp(u)-1 suffers catastrophic
@@ -173,17 +182,45 @@ __aicore__ inline void CeluV2<T>::Compute(int32_t progress)
                     AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->tileDataNum); // t1 = |u|<thr ? Kahan(guarded) : naive
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Muls(tmpTensor1, tmpTensor1, alpha, this->tileDataNum);     // t1 = alpha*expm1(u)
+}
+
+// celu = max(0, x) + min(0, alpha*expm1(u)); result stays in tmpTensor1.
+template <typename T>
+__aicore__ inline void CeluV2<T>::CombineBranches(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2)
+{
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Mins(tmpTensor1, tmpTensor1, 0.0f, this->tileDataNum);      // negative branch = min(0, alpha*expm1(u))
     AscendC::Maxs(tmpTensor2, tmpTensor2, 0.0f, this->tileDataNum);      // positive branch = max(0, x)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Add(tmpTensor1, tmpTensor2, tmpTensor1, this->tileDataNum); // celu = max(0,x) + min(0, alpha*expm1(u))
+}
+
+// fp32 result (tmpTensor1) -> yLocal (T).
+template <typename T>
+__aicore__ inline void CeluV2<T>::CastToOutput(LocalTensor<float> tmpTensor1, LocalTensor<T> yLocal)
+{
     if constexpr (!std::is_same_v<T, float>) {
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Cast(yLocal, tmpTensor1, RoundMode::CAST_ROUND, this->tileDataNum);
     } else {
         AscendC::Adds(yLocal, tmpTensor1, 0.0f, this->tileDataNum);
     }
+}
+
+template <typename T>
+__aicore__ inline void CeluV2<T>::Compute(int32_t progress)
+{
+    AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
+    AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
+    LocalTensor<float> tmpTensor1 = tmpBuffer1.Get<float>();
+    LocalTensor<float> tmpTensor2 = tmpBuffer2.Get<float>();
+    LocalTensor<float> tmpTensor3 = tmpBuffer3.Get<float>();
+    LocalTensor<float> tmpTensor4 = tmpBuffer4.Get<float>();
+    LocalTensor<float> tmpTensor5 = tmpBuffer5.Get<float>();
+    CastToFloat(xLocal, tmpTensor2);
+    ComputeExpm1NegBranch(tmpTensor1, tmpTensor2, tmpTensor3, tmpTensor4, tmpTensor5);
+    CombineBranches(tmpTensor1, tmpTensor2);
+    CastToOutput(tmpTensor1, yLocal);
     outputQueueY.EnQue<T>(yLocal);
     inputQueueX.FreeTensor(xLocal);
 }
