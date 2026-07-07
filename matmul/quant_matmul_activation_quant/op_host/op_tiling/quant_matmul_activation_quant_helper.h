@@ -289,7 +289,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x1",
             FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
-            "the shape dim of x1 must be in the range of 2 to 6"),
+            "the shape dim of x1 must be in the range of 2 to 6, and the shape dim of x2 must be in the range of 4 to 8"),
         return false);
 
     // 打印 x1Shape
