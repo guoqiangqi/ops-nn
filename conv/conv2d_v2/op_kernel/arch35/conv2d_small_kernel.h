@@ -249,11 +249,11 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, WeightFmt>::LoadFmapL1(
     GM_ADDR x)
 {
-    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * cinAligned_ * tiling_->hin * tiling_->win;
     GlobalTensor<FmapT> fmapGm;
     fmapGm.SetGlobalBuffer(
         reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-        tiling_->cin * tiling_->hin * tiling_->win);
+        cinAligned_ * tiling_->hin * tiling_->win);
 
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     Dn2NzParams p;
