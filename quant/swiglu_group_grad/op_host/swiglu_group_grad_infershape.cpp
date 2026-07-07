@@ -128,6 +128,12 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
         OP_LOGE(context->GetNodeName(),
             "Invalid inputs: weight present but y_origin missing. weight and y_origin must both be present or both absent.");
         return ge::GRAPH_FAILED;
+    } else {
+        // grad_weight optional and not computed: scalar (0-dim) shape
+        auto grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
+        if (grad_weight_shape != nullptr) {
+            grad_weight_shape->SetDimNum(0);
+        }
     }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluGroupGrad");
