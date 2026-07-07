@@ -94,6 +94,23 @@ protected:
     ge::graphStatus CheckNpuArch();
     uint64_t CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize);
     ge::graphStatus CheckOutDims();
+
+    // Shared block/tail partitioning across NC and Ho, identical for all Split-family
+    // templates (SplitW/SplitH/SplitC/UpsampleH). Templated on the per-template
+    // ComputeInfo struct; only reads/writes fields common to all of them.
+    template <typename ComputeT>
+    void CalUbBlockFactor(ComputeT& computeInfo)
+    {
+        computeInfo.ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo.ncFactor);
+        computeInfo.ncTail = input_.nIn * input_.cIn - (computeInfo.ncOuter - 1) * computeInfo.ncFactor;
+        computeInfo.hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo.hoFactor);
+        computeInfo.hoTail = input_.hOut - (computeInfo.hoOuter - 1) * computeInfo.hoFactor;
+
+        computeInfo.totalOuter = computeInfo.ncOuter * computeInfo.hoOuter;
+        computeInfo.blockFactor = Ops::Base::CeilDiv(computeInfo.totalOuter, input_.coreNum);
+        computeInfo.useCoreNum = Ops::Base::CeilDiv(computeInfo.totalOuter, computeInfo.blockFactor);
+        computeInfo.blockTail = computeInfo.totalOuter - (computeInfo.useCoreNum - 1) * computeInfo.blockFactor;
+    }
 };
 
 } // namespace optiling
