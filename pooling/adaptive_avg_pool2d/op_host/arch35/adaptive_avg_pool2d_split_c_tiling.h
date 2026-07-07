@@ -68,7 +68,6 @@ public:
 private:
     bool IsMeetUbSize();
     void CalUbSplitSize();
-    void CalUbBlockFactor();
     ge::graphStatus SetTilingData();
     void PrintTilingData() const;
     SplitCComputeInfo computeInfo_;

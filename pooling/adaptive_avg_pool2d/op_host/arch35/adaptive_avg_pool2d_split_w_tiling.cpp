@@ -103,19 +103,6 @@ bool AdaptiveAvgPool2dSplitWTiling::IsMeetUbSize()
     return occupySize <= computeInfo_.availableUbSize;
 }
 
-void AdaptiveAvgPool2dSplitWTiling::CalUbBlockFactor()
-{
-    computeInfo_.ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo_.ncFactor);
-    computeInfo_.ncTail = input_.nIn * input_.cIn - (computeInfo_.ncOuter - 1) * computeInfo_.ncFactor;
-    computeInfo_.hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo_.hoFactor);
-    computeInfo_.hoTail = input_.hOut - (computeInfo_.hoOuter - 1) * computeInfo_.hoFactor;
-
-    computeInfo_.totalOuter = computeInfo_.ncOuter * computeInfo_.hoOuter;
-    computeInfo_.blockFactor = Ops::Base::CeilDiv(computeInfo_.totalOuter, input_.coreNum);
-    computeInfo_.useCoreNum = Ops::Base::CeilDiv(computeInfo_.totalOuter, computeInfo_.blockFactor);
-    computeInfo_.blockTail = computeInfo_.totalOuter - (computeInfo_.useCoreNum - 1) * computeInfo_.blockFactor;
-}
-
 ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling DoOpTiling start.");
@@ -186,14 +173,14 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
     }
 
     // Try to reduce hoFactor to better utilize cores.
-    CalUbBlockFactor();
+    CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1) {
         uint64_t lastBlockFactor = computeInfo_.blockFactor;
         computeInfo_.hoFactor--;
-        CalUbBlockFactor();
+        CalUbBlockFactor(computeInfo_);
         if (computeInfo_.blockFactor > lastBlockFactor) {
             computeInfo_.hoFactor++;
-            CalUbBlockFactor();
+            CalUbBlockFactor(computeInfo_);
             break;
         }
     }
