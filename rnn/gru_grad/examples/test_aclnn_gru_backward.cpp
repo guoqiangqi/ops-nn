@@ -43,7 +43,7 @@
 
 // 维度 (与 gru.py: B,T,I,H = 2,3,4,5 对齐)
 static constexpr int64_t T = 3;
-static constexpr int64_t B = 32;
+static constexpr int64_t B = 2;
 static constexpr int64_t I = 4;
 static constexpr int64_t H = 5;
 static constexpr int64_t GATES = 3;
@@ -189,7 +189,7 @@ int main() {
 
     void *dwIOA, *dwHOA, *dbIOA, *dbHOA;
     aclTensor *dwIOT, *dwHOT, *dbIOT, *dbHOT;
-    CHECK_RET("dw_ih_o", CreateZeros({I,GATES*H}, dt, &dwIOA, &dwIOT) == 0);
+    CHECK_RET("dw_ih_o", CreateZeros({I,GATES*H}, dt, &dwIOA, &dwIOT) == 0);  // [I,3H] = w_ih 形 (grad=param)
     CHECK_RET("dw_hh_o", CreateZeros({H,GATES*H}, dt, &dwHOA, &dwHOT) == 0);
     CHECK_RET("db_ih_o", CreateZeros({I,GATES*H}, dt, &dbIOA, &dbIOT) == 0);
     CHECK_RET("db_hh_o", CreateZeros({H,GATES*H}, dt, &dbHOA, &dbHOT) == 0);
@@ -237,7 +237,7 @@ int main() {
     std::cout << "\n===== Results =====" << std::endl;
     PrintResult("dxOut",     dxOA,  {T,B,I});
     PrintResult("dhPrevOut", dhPOA, {1,B,H});
-    PrintResult("dwIhOut",   dwIOA, {I,GATES*H});
+    PrintResult("dwIhOut",   dwIOA, {GATES*H,I});
     PrintResult("dwHhOut",   dwHOA, {H,GATES*H});
     PrintResult("dbIhOut",   dbIOA, {I,GATES*H});
     PrintResult("dbHhOut",   dbHOA, {H,GATES*H});
