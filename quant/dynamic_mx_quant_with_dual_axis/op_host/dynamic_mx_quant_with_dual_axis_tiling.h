@@ -87,18 +87,18 @@ private:
     ge::graphStatus SetTilingParams();
 
     void SetTilingKey();
-    void SetTilingData();
-    void PrintTilingData();
+    void SetTilingData() const;
+    void PrintTilingData() const;
     void SplitCore(int64_t blockW, int64_t blockSize);
 
-    RoundModeList GetRoundMode(const std::string& roundMode);
+    RoundModeList GetRoundMode(const std::string& roundMode) const;
 
 private:
     uint64_t roundMode_ = 0;
     uint64_t scaleAlg_ = 0;
     uint64_t mode_ = 0;
     gert::TilingContext* context_ = nullptr;
-    DynamicMxQuantWithDualAxisTilingData tilingData;
+    DynamicMxQuantWithDualAxisTilingData* tilingData = nullptr;
     DynamicMxQuantWithDualAxisTilingParam tilingParams;
 };
 
