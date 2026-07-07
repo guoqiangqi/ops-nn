@@ -37,6 +37,10 @@ extern "C" {
 
 #define K_DIMENSION_INDEX 2
 #define DEQUANT_SCALE_ALIGN_SIZE 16
+#define TILING_N_INDEX 0
+#define TILING_K_INDEX 1
+#define TILING_N 8
+#define TILING_K 8
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
@@ -131,7 +135,16 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclI
             return false;
         }
     }
-
+    if ((*compressInfo)[TILING_N_INDEX] != TILING_N) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tilingN should be 8, but it is currently %ld",
+                (*compressInfo)[TILING_N_INDEX]);
+        return false;
+    }
+    if ((*compressInfo)[TILING_K_INDEX] != TILING_K) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tilingK should be 8, but it is currently %ld",
+                (*compressInfo)[TILING_K_INDEX]);
+        return false;
+    }
     return true;
 }
 
@@ -202,7 +215,8 @@ static aclnnStatus InputsContiguousAndTransFormat(const aclTensor* tensor, const
 }
 
 static const aclTensor* BuildMatMulUnzipGraph(MatmulUnzipInput matmulUnzipInput, const int offsetX,
-                                              const aclIntArray* compressInfo, aclTensor* out, aclOpExecutor* executor)
+                                              const aclIntArray* compressInfo, aclTensor* out,
+                                              aclOpExecutor* executor)
 {
     /*
      *       x1          x2
@@ -248,12 +262,12 @@ static const aclTensor* BuildMatMulUnzipGraph(MatmulUnzipInput matmulUnzipInput,
 
 aclnnStatus aclnnMatmulCompressDequantGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2,
                                                        const aclTensor* compressIndex, const aclTensor* bias,
-                                                       const aclTensor* deqScale, const aclTensor* offsetW, int offsetX,
-                                                       const aclIntArray* compressInfo, aclTensor* out,
+                                                       const aclTensor* deqScale, const aclTensor* offsetW,
+                                                       int offsetX, const aclIntArray* compressInfo, aclTensor* out,
                                                        uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnMatmulCompressDequant, DFX_IN(x1, x2, compressIndex, bias, deqScale, offsetX, compressInfo),
-                   DFX_OUT(out));
+    L2_DFX_PHASE_1(
+        aclnnMatmulCompressDequant, DFX_IN(x1, x2, compressIndex, bias, deqScale, offsetX, compressInfo), DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -289,8 +303,8 @@ aclnnStatus aclnnMatmulCompressDequantGetWorkspaceSize(const aclTensor* x1, cons
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnMatmulCompressDequant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                       aclrtStream stream)
+aclnnStatus aclnnMatmulCompressDequant(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnMatmulCompressDequant);
     // 固定写法，调用框架能力，完成计算
