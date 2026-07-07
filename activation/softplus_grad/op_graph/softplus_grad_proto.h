@@ -36,9 +36,9 @@ namespace ge {
  * Compatible with the TensorFlow operator SoftplusGrad.
  */
 REG_OP(SoftplusGrad)
-    .INPUT(gradients, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(features, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(backprops, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(gradients, TensorType({FloatingDataType, DT_BF16}))
+    .INPUT(features, TensorType({FloatingDataType, DT_BF16}))
+    .OUTPUT(backprops, TensorType({FloatingDataType, DT_BF16}))
     .OP_END_FACTORY_REG(SoftplusGrad)
 
 }  // namespace ge
