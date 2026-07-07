@@ -13,6 +13,14 @@
  * \brief
  */
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#define IS_BLAZE false
+#elif ASC_DEVKIT_MAJOR >= 9 && ASC_DEVKIT_MINOR > 0
+#define IS_BLAZE true
+#else
+#define IS_BLAZE false
+#endif
+
 #include "quant_batch_matmul_v3_tiling_data.h"
 #include "qbmm_cube_on_the_fly.h"
 #include "qbmm_cube_on_the_fly_al1_full_load.h"
