@@ -161,7 +161,7 @@ static bool X2ScaleOk(const GNode& n)
 {
     auto x = In(n, kX2Scale);
     if (!x) {
-        return true;
+        return false;
     }
     AscendString t;
     if (x->GetType(t) != GRAPH_SUCCESS) {
@@ -506,8 +506,10 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
-#endif
-
 } // namespace ops
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+using namespace ge;
+using namespace fusion;
+REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
