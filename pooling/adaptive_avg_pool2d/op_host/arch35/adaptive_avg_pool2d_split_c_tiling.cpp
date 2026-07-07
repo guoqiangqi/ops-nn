@@ -21,6 +21,8 @@ constexpr uint64_t SPLIT_C_DOUBLE = 2;
 constexpr uint64_t SPLIT_C_TRANS_ADDR_LEN = 16;
 constexpr uint64_t SPLIT_C_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
+constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
+constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 
 namespace optiling {
 
@@ -55,13 +57,22 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_C_DOUBLE);
     // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
     // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && IsMeetUbSize();
+    // Degenerate single-row output: SplitC's transpose/accumulate overhead dominates,
+    // SIMT handles this more efficiently with direct scalar computation.
+    bool isHOutValid = (input_.hOut > 1);
+    // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
+    // is high relative to useful work. SIMT's simpler per-element approach wins.
+    uint64_t nc = input_.nIn * input_.cIn;
+    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient &&
+                     IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, result=%s",
+        "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isCapable ? "true" : "false");
+        nc, isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
+        isCapable ? "true" : "false");
     return isCapable;
 }
 
