@@ -19,22 +19,24 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
 #include "op_kernel/math_util.h"
+#include "repeat_interleave_gather.h"
 
 namespace RepeatInterleave {
 using namespace AscendC;
 
 constexpr uint64_t MIN_CP_SIZE_THRESHOLD = 128;
+constexpr uint64_t GATHER_CP_THRESHOLD = 32; // cp * sizeof(T) < 32 bytes → use Gather path
 
 template <typename T>
-__simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(
-    __ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr, uint32_t dataCount, uint16_t repeatTimes)
+__simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(__ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
+                                                          uint32_t dataCount, uint16_t repeatTimes)
 {
     AscendC::MicroAPI::UnalignReg uIn;
     AscendC::MicroAPI::UnalignReg uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
     AscendC::MicroAPI::DataCopyUnAlignPre(uIn, xInLocalPtr);
-    AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-        inputRegTensor, uIn, xInLocalPtr, dataCount);
+    AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+                                                                                            xInLocalPtr, dataCount);
     for (uint16_t i = 0; i < repeatTimes; i++) {
         AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             xOutLocalPtr, inputRegTensor, uOut, dataCount);
@@ -43,16 +45,16 @@ __simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(
 }
 
 template <typename T>
-__simd_vf__ inline void CopyOneCpToRepeatOutScalarVf(
-    __ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr, uint32_t dataCount, int64_t cpNum, int64_t repeatsScalarValue)
+__simd_vf__ inline void CopyOneCpToRepeatOutScalarVf(__ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
+                                                     uint32_t dataCount, int64_t cpNum, int64_t repeatsScalarValue)
 {
     AscendC::MicroAPI::UnalignReg uIn;
     AscendC::MicroAPI::UnalignReg uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
     for (uint16_t cpIdx = 0; cpIdx < cpNum; cpIdx++) {
         AscendC::MicroAPI::DataCopyUnAlignPre(uIn, xInLocalPtr);
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            inputRegTensor, uIn, xInLocalPtr, dataCount);
+        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+                                                                                                xInLocalPtr, dataCount);
         for (uint16_t i = 0; i < repeatsScalarValue; i++) {
             AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 xOutLocalPtr, inputRegTensor, uOut, dataCount);
@@ -61,8 +63,8 @@ __simd_vf__ inline void CopyOneCpToRepeatOutScalarVf(
     AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
 }
 
-__simd_vf__ inline void CopyXToOutScalarVf(
-    __ubuf__ int8_t* xInLocalPtr, __ubuf__ int8_t* xOutLocalPtr, uint32_t totalBytes, uint16_t size, uint16_t stride)
+__simd_vf__ inline void CopyXToOutScalarVf(__ubuf__ int8_t* xInLocalPtr, __ubuf__ int8_t* xOutLocalPtr,
+                                           uint32_t totalBytes, uint16_t size, uint16_t stride)
 {
     AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
     uint32_t sreg = totalBytes;
@@ -76,6 +78,7 @@ __simd_vf__ inline void CopyXToOutScalarVf(
     }
 }
 
+
 template <typename T, typename U>
 class RepeatInterleaveScalarImpl {
 public:
@@ -86,12 +89,15 @@ public:
     __aicore__ inline void CopyInX(int64_t repeatDimIdx, int64_t loopIdx, int64_t dataCount);
     __aicore__ inline void CopyXToOut(int64_t dataCount);
     __aicore__ inline void CopyOneCpToRepeatOut(const LocalTensor<T> xInLocal, int64_t loopIdx, int64_t cpNum);
+    __aicore__ inline void CopyOneCpToRepeatOutGather(const LocalTensor<T> xInLocal, int64_t loopIdx, int64_t cpNum);
     __aicore__ inline void CopyOneCpToRepeatOutLarge(
         const LocalTensor<T> xInLocal, int64_t cpIdx, uint16_t repeatTimes);
     __aicore__ inline void CopyXToMatchOut(int64_t startCpIdx, int64_t cpNum);
+    __aicore__ inline void CopyXToMatchOutGather(int64_t startCpIdx, int64_t cpNum);
     __aicore__ inline void CopyOutY(int64_t repeatDimIdx, int64_t loopIdx, int64_t dataCount);
     __aicore__ inline void CopyMatchOutToY(int64_t cpOfset, int64_t cpNum);
     __aicore__ inline void ProcessCpMatchToUb(int64_t startCpIdx, int64_t handleCpCount);
+    __aicore__ inline void ProcessCpMatchToUbGather(int64_t startCpIdx, int64_t handleCpCount);
     __aicore__ inline void ProcessWholeCp();
     __aicore__ inline void ProcessSplitCp();
     __aicore__ inline void Process();
@@ -150,8 +156,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ComputeStartOffset()
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyInX(
-    int64_t repeatDimIdx, int64_t loopIdx, int64_t dataCount)
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyInX(int64_t repeatDimIdx, int64_t loopIdx,
+                                                                 int64_t dataCount)
 {
     /* 源数据在repeat轴上的偏移 */
     int64_t repeatOffset = repeatDimIdx * tilingData_.mergedDims[2];
@@ -168,8 +174,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyInX(
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOutLarge(
-    const LocalTensor<T> xInLocal, int64_t cpIdx, uint16_t repeatTimes)
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOutLarge(const LocalTensor<T> xInLocal,
+                                                                                   int64_t cpIdx, uint16_t repeatTimes)
 {
     int64_t offset = cpIdx * tilingData_.mergedDims[2];
     LocalTensor<T> xOutLocal = xOutQueue_.DeQue<T>();
@@ -184,8 +190,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOutLar
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOut(
-    const LocalTensor<T> xInLocal, int64_t loopIdx, int64_t cpNum)
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOut(const LocalTensor<T> xInLocal,
+                                                                              int64_t loopIdx, int64_t cpNum)
 {
     int64_t offset = loopIdx * repeatValueCntInUbFactor_ * tilingData_.mergedDims[2];
     LocalTensor<T> xOutLocal = xOutQueue_.DeQue<T>();
@@ -193,8 +199,25 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOut(
     __ubuf__ T* xOutLocalPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
 
     uint32_t dataCount = tilingData_.mergedDims[2];
-    CopyOneCpToRepeatOutScalarVf<T>(
-        xInLocalPtr, xOutLocalPtr, dataCount, cpNum, repeatsScalarValue_);
+    CopyOneCpToRepeatOutScalarVf<T>(xInLocalPtr, xOutLocalPtr, dataCount, cpNum, repeatsScalarValue_);
+
+    xOutQueue_.EnQue(xOutLocal);
+    return;
+}
+
+template <typename T, typename U>
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOneCpToRepeatOutGather(
+    const LocalTensor<T> xInLocal, int64_t loopIdx, int64_t cpNum)
+{
+    int64_t offset = loopIdx * repeatValueCntInUbFactor_ * tilingData_.mergedDims[2];
+    LocalTensor<T> xOutLocal = xOutQueue_.DeQue<T>();
+    __ubuf__ T* xInLocalPtr = (__ubuf__ T*)xInLocal.GetPhyAddr() + offset;
+    __ubuf__ T* xOutLocalPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+
+    uint32_t cpSize = static_cast<uint32_t>(tilingData_.mergedDims[2]);
+    CopyCpToRepeatOutGatherAicore<T>(xInLocalPtr, xOutLocalPtr, cpSize,
+                                  static_cast<uint16_t>(cpNum),
+                                  static_cast<uint16_t>(repeatsScalarValue_));
 
     xOutQueue_.EnQue(xOutLocal);
     return;
@@ -216,16 +239,15 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyXToMatchOut(int64_t
             SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
             CopyOneCpToRepeatOut(xInLocal, loopIdx, repeatValueCntInUbFactor_);
-            CopyMatchOutToY(
-                loopIdx * repeatValueCntInUbFactor_ * repeatsScalarValue_,
-                repeatValueCntInUbFactor_ * repeatsScalarValue_);
+            CopyMatchOutToY(loopIdx * repeatValueCntInUbFactor_ * repeatsScalarValue_,
+                            repeatValueCntInUbFactor_ * repeatsScalarValue_);
         }
         event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         CopyOneCpToRepeatOut(xInLocal, loopSize - 1, tailCpNum);
-        CopyMatchOutToY(
-            (loopSize - 1) * repeatValueCntInUbFactor_ * repeatsScalarValue_, tailCpNum * repeatsScalarValue_);
+        CopyMatchOutToY((loopSize - 1) * repeatValueCntInUbFactor_ * repeatsScalarValue_,
+                        tailCpNum * repeatsScalarValue_);
         xInQueue_.FreeTensor(xInLocal);
         xOutQueue_.FreeTensor(xOutLocal);
         return;
@@ -286,8 +308,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyMatchOutToY(int64_t
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOutY(
-    int64_t repeatDimIdx, int64_t loopIdx, int64_t dataCount)
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOutY(int64_t repeatDimIdx, int64_t loopIdx,
+                                                                  int64_t dataCount)
 {
     int64_t loopOffset = loopIdx * eachLoopHandleNum_;
     int64_t offset = repeatDimIdx * repeatsScalarValue_ * tilingData_.mergedDims[2] + cpTileOffset_ + loopOffset;
@@ -310,6 +332,58 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyOutY(
     DataCopyPad<T, PaddingMode::Compact>(yGm_[offset], xOutLocal, outParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     xOutQueue_.FreeTensor(xOutLocal);
+}
+
+template <typename T, typename U>
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::CopyXToMatchOutGather(int64_t startCpIdx, int64_t cpNum)
+{
+    LocalTensor<T> xInLocal = xInQueue_.DeQue<T>();
+    LocalTensor<T> xOutLocal = xOutQueue_.AllocTensor<T>();
+    xOutQueue_.EnQue(xOutLocal);
+
+    int64_t loopSize = Ops::Base::CeilDiv(cpNum, repeatValueCntInUbFactor_);
+    int64_t tailCpNum = cpNum - (loopSize - 1) * repeatValueCntInUbFactor_;
+    for (int64_t loopIdx = 0; loopIdx < loopSize - 1; loopIdx++) {
+        event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+        WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+        CopyOneCpToRepeatOutGather(xInLocal, loopIdx, repeatValueCntInUbFactor_);
+        CopyMatchOutToY(
+            loopIdx * repeatValueCntInUbFactor_ * repeatsScalarValue_,
+            repeatValueCntInUbFactor_ * repeatsScalarValue_);
+    }
+    event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+    WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+    CopyOneCpToRepeatOutGather(xInLocal, loopSize - 1, tailCpNum);
+    CopyMatchOutToY(
+        (loopSize - 1) * repeatValueCntInUbFactor_ * repeatsScalarValue_, tailCpNum * repeatsScalarValue_);
+
+    xInQueue_.FreeTensor(xInLocal);
+    xOutQueue_.FreeTensor(xOutLocal);
+}
+
+template <typename T, typename U>
+__aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessCpMatchToUbGather(
+    int64_t startCpIdx, int64_t handleCpCount)
+{
+    int64_t loopSize = (handleCpCount + cpCountInUbFactor_ - 1) / cpCountInUbFactor_;
+    int64_t mainCpNum = cpCountInUbFactor_;
+    int64_t tailCpNum = handleCpCount - cpCountInUbFactor_ * (loopSize - 1);
+
+    int64_t mainCpCnt = mainCpNum * tilingData_.mergedDims[2];
+    int64_t tailCpCnt = tailCpNum * tilingData_.mergedDims[2];
+
+    int64_t handleStartCpIdx = startCpIdx;
+    int64_t stepOfset = mainCpCnt * repeatsScalarValue_;
+    for (int64_t loopIdx = 0; loopIdx < (loopSize - 1); loopIdx++) {
+        CopyInX(handleStartCpIdx, 0, mainCpCnt);
+        CopyXToMatchOutGather(handleStartCpIdx, mainCpNum);
+        handleStartCpIdx += mainCpNum;
+        outStartOffset_ += stepOfset;
+    }
+    CopyInX(handleStartCpIdx, 0, tailCpCnt);
+    CopyXToMatchOutGather(handleStartCpIdx, tailCpNum);
 }
 
 template <typename T, typename U>
@@ -343,8 +417,14 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessWholeCp()
     }
     curCoreCpCount *= tilingData_.mergedDims[1];
     int64_t startCpIdx = GetBlockIdx() * tilingData_.eachCoreBatchCount * tilingData_.mergedDims[1];
+    constexpr uint64_t VREG_SIZE = 256;
+    if (tilingData_.mergedDims[2] * sizeof(T) < GATHER_CP_THRESHOLD &&
+        tilingData_.mergedDims[2] * tilingData_.repeatsCount * sizeof(T) <= VREG_SIZE &&
+        (sizeof(T) > 1 || tilingData_.mergedDims[2] == 1)) {
+        ProcessCpMatchToUbGather(startCpIdx, curCoreCpCount);
+        return;
+    }
     if (tilingData_.mergedDims[2] * sizeof(T) < MIN_CP_SIZE_THRESHOLD) {
-        /* 从每个核要复制的起始轴开始依次处理,不需要对cp轴分loop */
         ProcessCpMatchToUb(startCpIdx, curCoreCpCount);
         return;
     }
