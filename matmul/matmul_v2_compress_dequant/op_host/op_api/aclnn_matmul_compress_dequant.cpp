@@ -37,6 +37,10 @@ extern "C" {
 
 #define K_DIMENSION_INDEX 2
 #define DEQUANT_SCALE_ALIGN_SIZE 16
+#define TILING_N_INDEX 0
+#define TILING_K_INDEX 1
+#define TILING_N 8
+#define TILING_K 8
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
@@ -133,7 +137,18 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclI
             return false;
         }
     }
-
+    if ((*compressInfo)[TILING_N_INDEX] != TILING_N) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The tilingN should be 8, but it is currently %ld",
+            (*compressInfo)[TILING_N_INDEX]);
+        return false;
+    }
+    if ((*compressInfo)[TILING_K_INDEX] != TILING_K) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The tilingK should be 8, but it is currently %ld",
+            (*compressInfo)[TILING_K_INDEX]);
+        return false;
+    }
     return true;
 }
 
