@@ -76,7 +76,7 @@ public:
         this->dwHhMMTiling = tiling->dwHhMMParam;
         this->dxMMTiling = tiling->dxMMParam;
 
-        this->InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h,
+this->InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h,
                                 reset_gate, update_gate, new_gate, h_n, dy, dh, batch_sizes,
                                 dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, workspace);
         this->InitVectorBuf();
@@ -132,23 +132,20 @@ public:
     TPipe pipe;
 
     // ====== matmul 对象声明 ======
-    // IS_TRANS: 描述 STORED layout, 必须匹配 runtime SetTensorA/B(isTrans)
-    //   true: A存[K,M]或B存[N,K]; false: A存[M,K]或B存[K,N]
-    // dgateMM: A=d_gh[M,K] false, B=w_hh存[N,K]=[H,3H] IS_TRANS_B=true
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
+    // 模板参数顺序: AType, BType, CType, BiasType (位置/格式/dtype)
+    // C 恒为 float (与前向一致), matmul 不带 bias(bias 梯度走 reduce)
+    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dgateMM;
 
-    // dwIhMM: A=xRev存[K,M]=[TB,I] IS_TRANS_A=true, B=dgi[K,N] false
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
+    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dwIhMM;
 
-    // dwHhMM: A=hPrev存[K,M]=[TB,H] IS_TRANS_A=true, B=dgh[K,N] false
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
+    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dwHhMM;
 
@@ -171,10 +168,9 @@ public:
         }
     }
 
-    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]
-    // A=dgi[M,K] false, B=w_ih存[N,K]=[I,3H] IS_TRANS_B=true
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, false>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
+    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]  -> 直接写回 dx 输出
+    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>> dxMM;
 
@@ -266,9 +262,10 @@ private:
     }
 
     // 设置当前核的尾块大小(4 种 M/N 是否为尾的组合)
-    // template 避免 IS_TRANS 参数组合差异导致类型不匹配
-    template <class MM>
-    __aicore__ inline void ApplyTail(MM& mm,
+    __aicore__ inline void ApplyTail(matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
+                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>,
+                                                     matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>>& mm,
                                      TCubeTiling& param, GRnnTail& t) {
         if (t.nCoreIndx == t.notTailNCoreCount && t.mCoreIndx == t.notTailMCoreCount) {
             mm.SetTail(t.tailSingleCoreM, t.tailSingleCoreN);              // M,N 都尾
@@ -320,16 +317,16 @@ private:
         (void)batch_sizes;
 
         // workspace 分区(与 host GetWorkspaceSize 完全一致)
-        //   R1 dghAll [TB,3H]   -> dGhGm (all time steps)
-        //   R2 dGiAll [TB,3H]   -> dGiGm
+        //   R1 dGiAll [TB,3H]   -> dGiGm (all time steps, match host)
+        //   R2 dghAll [TB,3H]   -> dGhGm
         //   R3 hPrevAll [TB,H]  -> hPrevWsGm
         //   R4 xRev    [TB,I]   -> xRevWsGm
         //   R5 dhp     [B,H]    -> dhPrevWsGm
         auto ws = reinterpret_cast<__gm__ float*>(workspace);
         int64_t off = 0;
         int64_t TB = T * B;
-        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);      off += TB * H * GRU_GATE_SIZE;   // R1
-        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);      off += TB * H * GRU_GATE_SIZE;   // R2
+        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);      off += TB * H * GRU_GATE_SIZE;   // R1
+        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);      off += TB * H * GRU_GATE_SIZE;   // R2
         this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TB * H);                  off += TB * H;                  // R3
         this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TB * I);                   off += TB * I;                  // R4
         this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);                                                      // R5
