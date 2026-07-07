@@ -529,10 +529,9 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    int64_t y_dtype = static_cast<int64_t> (y->GetDataType());
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
