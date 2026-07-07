@@ -70,11 +70,10 @@
 
 ## 约束说明
 
-- 确定性计算：aclnnSigmoidCrossEntropyWithLogitsGrad默认确定性实现。
+- 确定性计算：SigmoidCrossEntropyWithLogitsGrad默认确定性实现。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_sigmoid_cross_entropy_with_logits_grad.cpp](examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad.cpp) | 通过[aclnnSigmoidCrossEntropyWithLogitsGrad](docs/aclnnSigmoidCrossEntropyWithLogitsGrad.md)接口方式调用SigmoidCrossEntropyWithLogitsGrad算子。 |
 | 图模式(GE IR)  | [test_geir_sigmoid_cross_entropy_with_logits_grad.cpp](examples/test_geir_sigmoid_cross_entropy_with_logits_grad.cpp) | 通过GE图模式方式调用SigmoidCrossEntropyWithLogitsGrad算子，算子原型定义见[sigmoid_cross_entropy_with_logits_grad_proto.h](op_graph/sigmoid_cross_entropy_with_logits_grad_proto.h)。 |
