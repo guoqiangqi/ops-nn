@@ -123,30 +123,26 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclI
     int64_t x2KDim = 0;
 
     if (dimTensor1 != 2 || dimTensor2 != 1) { // ND format dims > 2 for x1
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "MatmulUnzip not support x1 shape %s, x2 shape %s",
-            op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MatmulUnzip not support x1 shape %s, x2 shape %s",
+                op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     } else {
         x1KDim = x1Shape.GetDim(dimTensor1 - 1);
         x2KDim = (*compressInfo)[K_DIMENSION_INDEX];
         if (x1KDim != x2KDim) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different %s, %s",
-                op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different %s, %s",
+                    op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
             return false;
         }
     }
     if ((*compressInfo)[TILING_N_INDEX] != TILING_N) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The tilingN should be 8, but it is currently %ld",
-            (*compressInfo)[TILING_N_INDEX]);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tilingN should be 8, but it is currently %ld",
+                (*compressInfo)[TILING_N_INDEX]);
         return false;
     }
     if ((*compressInfo)[TILING_K_INDEX] != TILING_K) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The tilingK should be 8, but it is currently %ld",
-            (*compressInfo)[TILING_K_INDEX]);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tilingK should be 8, but it is currently %ld",
+                (*compressInfo)[TILING_K_INDEX]);
         return false;
     }
     return true;
