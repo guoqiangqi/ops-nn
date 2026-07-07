@@ -20,7 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../../op_host/arch35/unique_consecutive_tiling_arch35.h"
+#include "../../../../op_host/op_tiling/unique_consecutive_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
@@ -58,18 +58,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct UniqueConsecutiveCompileInfo {
-        int32_t aivCoreNum_ = 0;
-        int32_t sysWorkspaceSize_ = 0;
-        int64_t ubSize_ = 0;
-        int32_t vecRegSize_ = 0;
-        int32_t blockSize_ = 0;
-    };
-    UniqueConsecutiveCompileInfo compile_info;
+    optiling::UniqueConsecutiveCompileInfo compile_info;
 
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling_parse;
-    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->gen_simplifiedkey;
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
@@ -154,18 +146,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct UniqueConsecutiveCompileInfo {
-        int32_t aivCoreNum_ = 0;
-        int32_t sysWorkspaceSize_ = 0;
-        int64_t ubSize_ = 0;
-        int32_t vecRegSize_ = 0;
-        int32_t blockSize_ = 0;
-    };
-    UniqueConsecutiveCompileInfo compile_info;
+    optiling::UniqueConsecutiveCompileInfo compile_info;
 
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling_parse;
-    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->gen_simplifiedkey;
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
@@ -250,18 +234,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_003)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct UniqueConsecutiveCompileInfo {
-        int32_t aivCoreNum_ = 0;
-        int32_t sysWorkspaceSize_ = 0;
-        int64_t ubSize_ = 0;
-        int32_t vecRegSize_ = 0;
-        int32_t blockSize_ = 0;
-    };
-    UniqueConsecutiveCompileInfo compile_info;
+    optiling::UniqueConsecutiveCompileInfo compile_info;
 
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->tiling_parse;
-    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueConsecutive")->gen_simplifiedkey;
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
