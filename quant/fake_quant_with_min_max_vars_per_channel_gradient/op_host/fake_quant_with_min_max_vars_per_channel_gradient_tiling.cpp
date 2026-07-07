@@ -176,7 +176,7 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     }
     size_t* currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
     currentWorkSpace[0] = SYS_WORKSPACE_SIZE + userWorkspaceBytes;
-
+    tilingContext->SetScheduleMode(1);
     tilingContext->SetTilingKey(TILING_KEY_FP32);
     OP_LOGD(tilingContext->GetNodeName(),
             "Tiling init done. totalRows=%u channelNum=%u usedCore=%u splitMode=%u "
