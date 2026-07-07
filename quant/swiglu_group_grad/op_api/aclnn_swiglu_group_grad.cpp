@@ -235,22 +235,12 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
         CHECK_RET(contiguousGroupIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // Call kernel via l0op::SwigluGroupGrad
-    auto result = l0op::SwigluGroupGrad(
+    // Directly launch kernel with user output tensors (no intermediate allocation, no ViewCopy)
+    ret = l0op::SwigluGroupGrad(
         contiguousGradOutput, contiguousX, contiguousWeight, contiguousYOrigin, contiguousGroupIndex, clampLimit,
-        hasClamp, uniqueExecutor.get());
-    CHECK_RET(result[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradXOut result to user output tensor
-    auto viewCopyGradX = l0op::ViewCopy(result[0], gradXOut, uniqueExecutor.get());
-    CHECK_RET(viewCopyGradX != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradWeightOutOptional when present
-    if (gradWeightOutOptional != nullptr && weightOptional != nullptr) {
-        CHECK_RET(result[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyGradWeight = l0op::ViewCopy(result[1], gradWeightOutOptional, uniqueExecutor.get());
-        CHECK_RET(viewCopyGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+        hasClamp, const_cast<aclTensor*>(gradXOut), const_cast<aclTensor*>(gradWeightOutOptional),
+        uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
