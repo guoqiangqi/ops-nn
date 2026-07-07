@@ -35,6 +35,8 @@ using Ops::NN::Optiling::TilingBaseClass;
 constexpr int64_t MAX_INT32 = 2147483647;
 constexpr uint64_t MAX_UINT32 = 4294967295;
 constexpr int64_t MAX_THREAD_NUM = 1024;
+constexpr int64_t MIN_THREAD_NUM = 512;
+constexpr int64_t KERNEL_W_THERSHOLD = 32;
 constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 constexpr uint64_t DIM_N = 0;
 constexpr uint64_t DIM_C = 1;
