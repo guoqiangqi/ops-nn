@@ -85,7 +85,7 @@
 
 ## 目录结构
 
-```
+```text
 apply_rms_prop/
 ├── README.md                         # 本文件
 ├── CMakeLists.txt                    # 顶层 CMake 配置
