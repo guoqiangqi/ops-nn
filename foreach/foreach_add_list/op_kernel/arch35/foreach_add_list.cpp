@@ -65,7 +65,7 @@ __global__ __aicore__ void foreach_add_list(GM_ADDR x1, GM_ADDR x2, GM_ADDR alph
 
     if constexpr (schMode == static_cast<uint32_t>(ForeachAddListTilingKey::TILING_KEY_FP32)) {
         float alphaVal = *((__gm__ float*)alpha);
-        ForeachAddListProcessFp32(alphaVal, x1, x2, y, &tilingData);
+        ForeachAddListProcessFp32(alphaVal, x1, x2, y, &alphs);
     }
 
     if constexpr (schMode == static_cast<uint32_t>(ForeachAddListTilingKey::TILING_KEY_INT32)) {
