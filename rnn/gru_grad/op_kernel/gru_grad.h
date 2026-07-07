@@ -205,6 +205,7 @@ private:
         GlobalTensor<float> hPrevWsGm;  // [TB,H]     h_prev for dwHhMM B
         GlobalTensor<float> xRevWsGm;   // [TB,I]     x in [t2,t1,t0] order for dwIhMM B
         GlobalTensor<float> dhPrevWsGm; // [B,H]      dgateMM C
+        GlobalTensor<float> dhFromHGm;  // [B,H]      dh_prev_from_h (ProcessVector -> AccumulateDhPrev)
             };
 
     InputGm inputGm;
@@ -234,6 +235,8 @@ private:
     TCubeTiling dgateMMTiling;
     TCubeTiling dwIhMMTiling;
     TCubeTiling dwHhMMTiling;
+    int64_t vecBTile_{0};   // B批数/每tile (host B_tile)
+    int64_t vecHTile_{0};   // H元素数/每tile (host D_tile, 32B对齐)
     TCubeTiling dxMMTiling;
 
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y) {
@@ -322,6 +325,7 @@ private:
         //   R3 hPrevAll [TB,H]  -> hPrevWsGm
         //   R4 xRev    [TB,I]   -> xRevWsGm
         //   R5 dhp     [B,H]    -> dhPrevWsGm
+        //   R6 dhFromH [B,H]    -> dhFromHGm  (ProcessVector -> AccumulateDhPrev)
         auto ws = reinterpret_cast<__gm__ float*>(workspace);
         int64_t off = 0;
         int64_t TB = T * B;
@@ -329,7 +333,8 @@ private:
         this->workGm.dGhGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);      off += TB * H * GRU_GATE_SIZE;   // R2
         this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TB * H);                  off += TB * H;                  // R3
         this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TB * I);                   off += TB * I;                  // R4
-        this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);                                                      // R5
+        this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);   off += B * H;                                      // R5
+        this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);                                                     // R6
     }
 
     // MM1: grad_h_prev = d_gh × w_hh  [B,3H]×[3H,H]=[B,H]
@@ -373,12 +378,11 @@ private:
 
     // UB buffer 初始化 (大小按 singleCoreM*H, 32B 对齐)
     __aicore__ inline void InitVectorBuf() {
-        int64_t singleM = this->dgateMMTiling.singleCoreM;
-        int64_t H = this->tiling->hiddenSize;
-        int64_t I = this->tiling->inputSize;
-        int64_t H_aligned = ((H + 7) / 8) * 8;
-        int64_t I_aligned = ((I + 7) / 8) * 8;
-        int64_t blkAligned = singleM * H_aligned;
+        // 使用 host 向量 tiling: B_tile=批行数, D_tile=H对齐元素数
+        // UB 只需存 vecBTile_ 行 × vecHTile_ 元素 = blkAligned
+        this->vecBTile_ = this->tiling->singleCoreM;     // B_tile (host 根据UB预算算出)
+        this->vecHTile_ = this->tiling->singleCoreN;     // D_tile (32B对齐)
+        int64_t blkAligned = this->vecBTile_ * this->vecHTile_;
 
         this->pipe.InitBuffer(this->vbGradH, blkAligned * FLOAT_BYTES);
         this->pipe.InitBuffer(this->vbHPrev, blkAligned * FLOAT_BYTES);
@@ -470,162 +474,148 @@ private:
     // d_gi = [d_reset, d_update, d_i_new]    (gru.py:37)
     // d_gh = [d_reset, d_update, d_i_new*r]  (gru.py:38)
     __aicore__ inline void ProcessVector(int64_t tIdx) {
-        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) {
-            return;
-        }
+        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) { return; }
         const int64_t B = this->tiling->batch;
         const int64_t H = this->tiling->hiddenSize;
         const int64_t I = this->tiling->inputSize;
         const int64_t T = this->tiling->timeStep;
+        const int64_t bTile = this->vecBTile_;             // B_tile: 每tile处理的batch行数
+        const int64_t hTile = this->vecHTile_;             // D_tile: 每tile处理的H元素数(32B对齐)
+        const int64_t bTiles = this->tiling->mCnt;         // B_tile_cnt
+        const int64_t hTiles = this->tiling->nCnt;         // D_tile_cnt
+        const int64_t bTail = this->tiling->singleCoreMTail;  // 最后B-tile的行数
+        const int64_t hTail = this->tiling->singleCoreNTail;  // 最后H-tile的元素数
+        const int64_t I_aligned = ((I + 7) / 8) * 8;
+        const int64_t revT = T - 1 - tIdx;
         const int64_t singleM = this->dgateMMTiling.singleCoreM;
+        int64_t mStart = 0, baseRows = 0;
+        if (!this->GetCoreRows(singleM, mStart, baseRows)) { return; }
 
-        int64_t mStart = 0;
-        int64_t mCnt = 0;
-        if (!this->GetCoreRows(singleM, mStart, mCnt)) {
-            return;
-        }
-        const int64_t blk = mCnt * H;                           // per-gate total (mCnt rows * H)
-        const int64_t H_aligned = ((H + 7) / 8) * 8;            // 32B aligned per batch row
-        const int64_t blkAligned = mCnt * H_aligned;            // 32B aligned total
-        const int64_t blk3Aligned = blkAligned * GRU_GATE_SIZE; // d_gi/d_gh UB stride
-        const int64_t gmRowStride = H * (int64_t)sizeof(float); // GM stride between batch rows in [T,B,H]
-        const int64_t ghOff = tIdx * B * H + mStart * H;        // [T,B,H] row-major offset
+        int64_t hgOff = tIdx * B * H + mStart * H;   // [T,B,H] gate row offset for mStart
+        int64_t gm3H = H * GRU_GATE_SIZE;            // stride: 3H per batch row in workspace
+        int64_t baseGi = revT * B * gm3H + mStart * gm3H;
+        int64_t baseX  = tIdx * B * I + mStart * I;
 
-        // ---- grad_h_t (gru.py:26) ----
-        CopyInRow(this->inputGm.dyGm, this->ubGradH, ghOff, 0, mCnt, H, H_aligned, 0);
-        if (true && GetBlockIdx() == 0) { DumpTensor(this->inputGm.dyGm, 500, 8); }
-        if (tIdx == T - 1) {
-            CopyInRow(this->inputGm.dhGm, this->ubTmp, mStart * H, 0, mCnt, H, H_aligned, 0);
-        } else {
-            CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, mStart * H, 0, mCnt, H, H_aligned, 0);
-        }
-        PipeBarrier<PIPE_ALL>();
-        Add(this->ubGradH, this->ubGradH, this->ubTmp, blkAligned);
-        PipeBarrier<PIPE_V>();
+        for (int64_t bT = 0; bT < bTiles; bT++) {
+            int64_t bRows = (bT == bTiles - 1 && bTail > 0) ? bTail : bTile;
+            int64_t bOff = bT * bTile;               // batch offset within this core
+            int64_t bRowsTotal = baseRows;          // total rows for this core
+            int64_t blkAligned = bRows * hLen;     // UB size for VEC ops
 
-        // ---- load gates ----
-        CopyInRow(this->inputGm.updateGateGm, this->ubUpdate, ghOff, 0, mCnt, H, H_aligned, 0);
-        CopyInRow(this->inputGm.newGateGm,    this->ubNew,    ghOff, 0, mCnt, H, H_aligned, 0);
-        CopyInRow(this->inputGm.resetGateGm,  this->ubReset,  ghOff, 0, mCnt, H, H_aligned, 0);
-        CopyInRow(this->inputGm.hNGm,         this->ubHN,     ghOff, 0, mCnt, H, H_aligned, 0);
-        AscendC::printf("ghOff  is %d \n", ghOff);
-        AscendC::printf("mCnt  is %d \n", mCnt);
-        AscendC::printf("H  is %d \n", H);
-        AscendC::printf("H_aligned  is %d \n", H_aligned);
-        AscendC::printf("gmRowStride  is %d \n", gmRowStride);
-        DumpTensor(this->ubUpdate, 473, 32); // d_i_new written to dGiGm[2H]
-        if (tIdx == 0) {
-            CopyInRow(this->inputGm.initHGm, this->ubHPrev, mStart * H, 0, mCnt, H, H_aligned, 0);
-        } else {
-            CopyInRow(this->inputGm.outputHGm, this->ubHPrev, (tIdx - 1) * B * H + mStart * H, 0, mCnt, H, H_aligned, 0);
-        }
-        PipeBarrier<PIPE_ALL>();
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-        }
-        Duplicate(this->ubGate, 1.0f, blkAligned);
+            for (int64_t hT = 0; hT < hTiles; hT++) {
+                int64_t hLen = (hT == hTiles - 1 && hTail > 0) ? hTail : hTile;
+                int64_t hOff = hT * hTile;
+                int64_t hAligned = hLen;
 
-        int64_t gmRowStrideGate = H * 2 * (int64_t)sizeof(float);
-        int64_t revT = this->tiling->timeStep - 1 - tIdx;
-        int64_t gmOffGi = revT * B * H * GRU_GATE_SIZE + mStart * H * GRU_GATE_SIZE;
-        int64_t gmOffGh = revT * B * H * GRU_GATE_SIZE + mStart * H * GRU_GATE_SIZE;
+                // ---- grad_h_t = dy[t] + dh_next ----
+                CopyInRow(this->inputGm.dyGm, this->ubGradH, hgOff + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                CopyInRow(tIdx == T - 1 ? this->inputGm.dhGm : this->workGm.dhPrevWsGm,
+                          this->ubTmp, mStart * H + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                PipeBarrier<PIPE_ALL>();
+                Add(this->ubGradH, this->ubGradH, this->ubTmp, blkAligned);
 
-        // ==== 1) d_i_new (gru.py:31) ====
-        Sub(this->ubTmp, this->ubGate, this->ubUpdate, blkAligned);
-        Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkAligned);
-        Mul(this->ubTmp, this->ubNew, this->ubNew, blkAligned);
-        Sub(this->ubTmp, this->ubGate, this->ubTmp, blkAligned);
-        Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, blkAligned);  // d_i_new
-        PipeBarrier<PIPE_ALL>();
-        CopyOutRow(this->workGm.dGiGm, this->ubDHPrevFromH, gmOffGi + 2 * H, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-            AscendC::printf("mCnt : %d", mCnt);
-            DumpTensor(this->ubDHPrevFromH, 650, 32); // d_i_new written to dGiGm[2H]
-            DumpTensor(this->workGm.dGiGm, 650, 30); // d_i_new written to dGiGm[2H]
-        }
+                // ---- load gates (z, n, r, hn) + h_prev ----
+                CopyInRow(this->inputGm.updateGateGm, this->ubUpdate, hgOff + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->inputGm.newGateGm, this->ubNew, hgOff + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->inputGm.resetGateGm, this->ubReset, hgOff + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->inputGm.hNGm, this->ubHN, hgOff + bOff * H + hOff,
+                          0, bRows, hLen, hAligned, 0);
+                CopyInRow(tIdx == 0 ? this->inputGm.initHGm : this->inputGm.outputHGm,
+                          this->ubHPrev,
+                          tIdx == 0 ? (mStart * H + bOff * H + hOff)
+                                    : ((tIdx - 1) * B * H + (mStart + bOff) * H + hOff),
+                          0, bRows, hLen, hAligned, 0);
+                PipeBarrier<PIPE_ALL>();
+                Duplicate(this->ubGate, 1.0f, blkAligned);
 
-        // ==== 2) d_reset (gru.py:33) ====
-        Mul(this->ubTmp, this->ubDHPrevFromH, this->ubHN, blkAligned);
-        Mul(this->ubTmp2, this->ubTmp, this->ubReset, blkAligned);
-        Sub(this->ubTmp, this->ubGate, this->ubReset, blkAligned);
-        Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, blkAligned);  // d_reset
-        PipeBarrier<PIPE_ALL>();
-        CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGh, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-            DumpTensor(this->workGm.dGiGm, 651, 30); // d_reset written to dGiGm[0], dGhGm[0]
-            DumpTensor(this->workGm.dGhGm, 652, 30);
-        }
+                int64_t giOff = baseGi + bOff * gm3H + hOff;
 
-        // ==== 3) d_update (gru.py:27,34) ====
-        Sub(this->ubTmp, this->ubHPrev, this->ubNew, blkAligned);
-        Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkAligned);
-        Mul(this->ubTmp, this->ubTmp2, this->ubUpdate, blkAligned);
-        Sub(this->ubTmp2, this->ubGate, this->ubUpdate, blkAligned);
-        Mul(this->ubTmp3, this->ubTmp, this->ubTmp2, blkAligned);  // d_update
-        PipeBarrier<PIPE_ALL>();
-        CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi + H, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGh + H, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-            DumpTensor(this->ubNew, 653, 16);
-            DumpTensor(this->ubGradH, 653, 16);
-            DumpTensor(this->ubHPrev, 653, 16);
-            DumpTensor(this->ubTmp3, 653, 16);
-            DumpTensor(this->workGm.dGiGm, 653, 30); // d_update written
-            DumpTensor(this->workGm.dGhGm, 654, 30);
-        }
+                // ==== 1) d_i_new = grad_h*(1-z)*(1-n^2) ====
+                Sub(this->ubTmp, this->ubGate, this->ubUpdate, blkAligned);       // 1-z
+                Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkAligned);        // dn
+                Mul(this->ubTmp, this->ubNew, this->ubNew, blkAligned);           // n^2
+                Sub(this->ubTmp, this->ubGate, this->ubTmp, blkAligned);          // 1-n^2
+                Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, blkAligned);  // d_i_new
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGiGm, this->ubDHPrevFromH,
+                           giOff + 2 * H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
 
-        // ==== 4) d_reset_h_n = d_i_new * r (gru.py:38) ====
-        Mul(this->ubTmp3, this->ubDHPrevFromH, this->ubReset, blkAligned);  // drh
-        PipeBarrier<PIPE_ALL>();
-        CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGh + 2 * H, 0, mCnt, H, gmRowStrideGate, H_aligned);
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-            DumpTensor(this->workGm.dGhGm, 655, 30); // drh written
-        }
-        PipeBarrier<PIPE_MTE3>();
+                // ==== 2) d_reset = d_i_new * hn * r * (1-r) ====
+                Mul(this->ubTmp, this->ubDHPrevFromH, this->ubHN, blkAligned);
+                Mul(this->ubTmp2, this->ubTmp, this->ubReset, blkAligned);
+                Sub(this->ubTmp, this->ubGate, this->ubReset, blkAligned);        // 1-r
+                Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, blkAligned);         // d_reset
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGiGm, this->ubTmp3,
+                           giOff, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3,
+                           giOff, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
 
-        // ==== dh_prev_from_h (gru.py:28) ====
-        Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkAligned);
-        PipeBarrier<PIPE_ALL>();
+                // ==== 3) d_update = grad_h*(hp-n)*z*(1-z) ====
+                Sub(this->ubTmp, this->ubHPrev, this->ubNew, blkAligned);         // hp-n
+                Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkAligned);
+                Mul(this->ubTmp, this->ubTmp2, this->ubUpdate, blkAligned);       // *z
+                Sub(this->ubTmp2, this->ubGate, this->ubUpdate, blkAligned);      // 1-z
+                Mul(this->ubTmp3, this->ubTmp, this->ubTmp2, blkAligned);         // d_update
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGiGm, this->ubTmp3,
+                           giOff + H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3,
+                           giOff + H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
 
-        int64_t I_aligned = ((I + 7) / 8) * 8;
-        // Write h_prev to hPrevWsGm for dwHhMM (accumulate across time steps)
-        // Zero ubTmp2 first: previous (1-z) computation left residues in padding area
-        Duplicate(this->ubTmp2, 0.0f, blkAligned);
-        if (tIdx == 0) {
-            CopyInRow(this->inputGm.initHGm, this->ubTmp2, mStart * H, 0, mCnt, H, H_aligned, 0);
-            AscendC::printf("mStart * H=%lld mCnt=%lld H=%lld H_aligned=%lld", mStart * H, mCnt, H, H_aligned);
-        } else {
-            CopyInRow(this->inputGm.outputHGm, this->ubTmp2, (tIdx - 1) * B * H + mStart * H, 0, mCnt, H, H_aligned, 0);
-            AscendC::printf("(tIdx - 1) * B * H + mStart * H=%lld mCnt=%lld H=%lld H_aligned=%lld", (tIdx - 1) * B * H + mStart * H, mCnt, H, H_aligned);
-        }
-        PipeBarrier<PIPE_MTE2>();
-        CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, revT * B * H + mStart * H, 0, mCnt, H, 0, H_aligned);
-        if (true && GetBlockIdx() == 0) {
-            PipeBarrier<PIPE_MTE3>();
-            DumpTensor(this->ubTmp2, 621, 10);
-            DumpTensor(this->workGm.hPrevWsGm, 621, 30); // drh written
-        }
-        PipeBarrier<PIPE_MTE3>();
-        // Also write x[tIdx] to xRevWsGm in reversed order for dwIhMM
-        int64_t xGmOff = tIdx * B * I + mStart * I;
-        if (GetBlockIdx() == 0) {
-            AscendC::printf("xRev: tIdx=%lld revT=%lld xGmOff=%lld mCnt=%lld I=%d\n",
-                tIdx, revT, xGmOff, mCnt, (int)I);
-            DumpTensor(this->inputGm.xGm, 950, 30);  // full xGm
-            DumpTensor(this->workGm.xRevWsGm, 951, 30); // trigger before
-        }
-        CopyInRow(this->inputGm.xGm, this->ubTmp2, xGmOff, 0, mCnt, I, I_aligned, 0);
-        PipeBarrier<PIPE_MTE2>();
-        CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, revT * B * I + mStart * I, 0, mCnt, I, 0, I_aligned);
-        PipeBarrier<PIPE_MTE3>();
-        if (GetBlockIdx() == 0 ) {
-            DumpTensor(this->workGm.xRevWsGm, 952, 30); // trigger after
-        }
+                // ==== 4) drh = d_i_new * r ====
+                Mul(this->ubTmp3, this->ubDHPrevFromH, this->ubReset, blkAligned);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3,
+                           giOff + 2 * H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+
+                // ==== dh_prev_from_h = grad_h * z ====
+                Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkAligned);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dhFromHGm, this->ubDHPrevFromH,
+                           (mStart + bOff) * H + hOff, 0, bRows, hLen,
+                           H * (int64_t)sizeof(float), hAligned);
+                PipeBarrier<PIPE_MTE3>();
+            } // hT
+
+            // ---- h_prev -> hPrevWsGm (H分块) ----
+            for (int64_t hT = 0; hT < hTiles; hT++) {
+                int64_t hLen = (hT == hTiles - 1 && hTail > 0) ? hTail : hTile;
+                int64_t hOff = hT * hTile;
+                int64_t hAligned = hLen;
+                Duplicate(this->ubTmp2, 0.0f, bRows * hLen);
+                PipeBarrier<PIPE_V>();
+                CopyInRow(tIdx == 0 ? this->inputGm.initHGm : this->inputGm.outputHGm,
+                          this->ubTmp2,
+                          tIdx == 0 ? ((mStart + bOff) * H + hOff)
+                                    : ((tIdx - 1) * B * H + (mStart + bOff) * H + hOff),
+                          0, bRows, hLen, hAligned, 0);
+                PipeBarrier<PIPE_MTE2>();
+                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2,
+                           (revT * B + mStart + bOff) * H + hOff,
+                           0, bRows, hLen, 0, hAligned);
+                PipeBarrier<PIPE_MTE3>();
+            }
+
+            // ---- x[t] -> xRevWsGm (I分块) ----
+            for (int64_t iOff = 0; iOff < I; iOff += I_aligned) {
+                int64_t iLen = (I - iOff < I_aligned) ? (I - iOff) : I_aligned;
+                Duplicate(this->ubTmp2, 0.0f, bRows * iLen);
+                PipeBarrier<PIPE_V>();
+                CopyInRow(this->inputGm.xGm, this->ubTmp2,
+                          baseX + bOff * I + iOff, 0, bRows, iLen, iLen, 0);
+                PipeBarrier<PIPE_MTE2>();
+                CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2,
+                           (revT * B + mStart + bOff) * I + iOff,
+                           0, bRows, iLen, 0, iLen);
+                PipeBarrier<PIPE_MTE3>();
+            }
+        } // bT
     }
 
     // grad_h_prev = dgateMM_result + dh_prev_from_h (gru.py:42)
@@ -640,16 +630,30 @@ private:
         if (!this->GetCoreRows(singleM, mStart, mCnt)) {
             return;
         }
-        int64_t H_aligned = ((H + 7) / 8) * 8;
-        int64_t blk = mCnt * H;
-        int64_t blkAligned = mCnt * H_aligned;
-        CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, mStart * H, 0,
-                  mCnt, H, H_aligned, 0);
-        PipeBarrier<PIPE_ALL>();                                        // MTE2(GM->UB) -> V
-        Add(this->ubTmp2, this->ubTmp, this->ubDHPrevFromH, blkAligned); // + dh_prev_from_h
-        PipeBarrier<PIPE_ALL>();                                         // V -> MTE3(UB->GM)
-        CopyOutRow(this->workGm.dhPrevWsGm, this->ubTmp2, mStart * H, 0,
-                   mCnt, H, 0, H_aligned);
+        int64_t bTile = this->vecBTile_;
+        int64_t hTile = this->vecHTile_;
+        int64_t bTiles = this->tiling->mCnt;
+        int64_t hTiles = this->tiling->nCnt;
+        int64_t bTail = this->tiling->singleCoreMTail;
+        int64_t hTail = this->tiling->singleCoreNTail;
+        for (int64_t bT = 0; bT < bTiles; bT++) {
+            int64_t bRows = (bT == bTiles - 1 && bTail > 0) ? bTail : bTile;
+            int64_t bOff = bT * bTile;
+            for (int64_t hT = 0; hT < hTiles; hT++) {
+                int64_t hLen = (hT == hTiles - 1 && hTail > 0) ? hTail : hTile;
+                int64_t hOff = hT * hTile;
+                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp,
+                          (mStart + bOff) * H + hOff, 0, bRows, hLen, hLen, 0);
+                CopyInRow(this->workGm.dhFromHGm, this->ubTmp2,
+                          (mStart + bOff) * H + hOff, 0, bRows, hLen, hLen, 0);
+                PipeBarrier<PIPE_ALL>();
+                Add(this->ubTmp3, this->ubTmp, this->ubTmp2, bRows * hLen);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dhPrevWsGm, this->ubTmp3,
+                           (mStart + bOff) * H + hOff, 0, bRows, hLen, 0, hLen);
+                PipeBarrier<PIPE_MTE3>();
+            }
+        }
     }
 
     // t=0 的 grad_h_prev 写回输出 dh_prev
@@ -664,12 +668,26 @@ private:
         if (!this->GetCoreRows(singleM, mStart, mCnt)) {
             return;
         }
-        int64_t H_aligned = ((H + 7) / 8) * 8;
-        CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, mStart * H, 0,
-                  mCnt, H, H_aligned, 0);
-        PipeBarrier<PIPE_ALL>();
-        CopyOutRow(this->outputGm.dhPrevGm, this->ubTmp, mStart * H, 0,
-                   mCnt, H, 0, H_aligned);
+        int64_t bTile = this->vecBTile_;
+        int64_t hTile = this->vecHTile_;
+        int64_t bTiles = this->tiling->mCnt;
+        int64_t hTiles = this->tiling->nCnt;
+        int64_t bTail = this->tiling->singleCoreMTail;
+        int64_t hTail = this->tiling->singleCoreNTail;
+        for (int64_t bT = 0; bT < bTiles; bT++) {
+            int64_t bRows = (bT == bTiles - 1 && bTail > 0) ? bTail : bTile;
+            int64_t bOff = bT * bTile;
+            for (int64_t hT = 0; hT < hTiles; hT++) {
+                int64_t hLen = (hT == hTiles - 1 && hTail > 0) ? hTail : hTile;
+                int64_t hOff = hT * hTile;
+                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp,
+                          (mStart + bOff) * H + hOff, 0, bRows, hLen, hLen, 0);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->outputGm.dhPrevGm, this->ubTmp,
+                           (mStart + bOff) * H + hOff, 0, bRows, hLen, 0, hLen);
+                PipeBarrier<PIPE_MTE3>();
+            }
+        }
     }
 
 

@@ -43,9 +43,9 @@
 
 // 维度 (与 gru.py: B,T,I,H = 2,3,4,5 对齐)
 static constexpr int64_t T = 3;
-static constexpr int64_t B = 2;
+static constexpr int64_t B = 32;
 static constexpr int64_t I = 4;
-static constexpr int64_t H = 5;
+static constexpr int64_t H = 200;
 static constexpr int64_t GATES = 3;
 
 static int64_t ShapeSize(const std::vector<int64_t> &s) {
