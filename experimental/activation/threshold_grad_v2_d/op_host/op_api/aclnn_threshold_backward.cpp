@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn_threshold_backward.h"
-#include "../../../relu_grad/op_host/op_api/relu_grad.h"
 #include "threshold_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -142,11 +141,9 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用 ReluGrad or ThresholdGradV2D 算子kernel
+    // 调用 ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
-    if (IsFloatEqual(thresholdVal_, 0.0)) {
-        opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
-    } else {
+    if (!IsFloatEqual(thresholdVal_, 0.0)) {
         opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());
     }
 
