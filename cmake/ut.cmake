@@ -778,3 +778,4 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             )
   endfunction()
 endif()
+
