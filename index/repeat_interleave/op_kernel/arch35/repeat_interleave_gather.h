@@ -46,11 +46,11 @@ template <typename T>
 __simd_vf__ inline void CopyCpToRepeatOutGatherVf(
     __ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
     uint32_t cpSize, uint16_t repeatsScalarValue, uint16_t fullBatches, int32_t offsetStep,
-    uint32_t fullOutElems, uint32_t totalOutElems)
+    uint32_t fullOutElems, uint32_t totalOutElems, uint32_t tailOutElems)
 {
     AscendC::MicroAPI::UnalignReg uOut;
     uint32_t sregFull = fullOutElems;
-    uint32_t sreg = totalOutElems;
+    uint32_t sreg = tailOutElems;
     AscendC::MicroAPI::MaskReg maskFull = AscendC::MicroAPI::UpdateMask<T>(sregFull);
 
     if constexpr (sizeof(T) == 1) {
@@ -71,7 +71,6 @@ __simd_vf__ inline void CopyCpToRepeatOutGatherVf(
             AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 xOutLocalPtr, (AscendC::MicroAPI::RegTensor<T>&)vWideReg, maskFullU16);
             xOutLocalPtr += fullOutElems;
-            sreg -= fullOutElems;
             AscendC::MicroAPI::Adds(srcIdxReg, srcIdxReg, (uint16_t)offsetStep, maskIdx);
         }
         AscendC::MicroAPI::MaskReg maskTailU16Dyn = AscendC::MicroAPI::UpdateMask<uint16_t>(sreg);
@@ -98,14 +97,13 @@ __simd_vf__ inline void CopyCpToRepeatOutGatherVf(
             AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 xOutLocalPtr, vDstReg, uOut, fullOutElems);
             xOutLocalPtr += fullOutElems;
-            sreg -= fullOutElems;
             AscendC::MicroAPI::Adds(srcIdxReg, srcIdxReg, (GatherIdxT)offsetStep, maskIdx);
         }
         AscendC::MicroAPI::MaskReg maskTailDyn = AscendC::MicroAPI::UpdateMask<T>(sreg);
         AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr,
             srcIdxReg, maskTailDyn);
         AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            xOutLocalPtr, vDstReg, uOut, sreg);
+            xOutLocalPtr, vDstReg, uOut, tailOutElems);
     }
     AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
 }
@@ -126,9 +124,10 @@ __aicore__ inline void CopyCpToRepeatOutGatherAicore(
     int32_t offsetStep = static_cast<int32_t>(cpPerBatch * cpSize);
     uint32_t fullOutElems = cpPerBatch * repeatsScalarValue * cpSize;
     uint32_t totalOutElems = cpNum * repeatsScalarValue * cpSize;
+    uint32_t tailOutElems = totalOutElems - fullOutElems * fullBatches;
 
-    CopyCpToRepeatOutGatherVf<T>(xInLocalPtr, xOutLocalPtr,
-        cpSize, repeatsScalarValue, fullBatches, offsetStep, fullOutElems, totalOutElems);
+    CopyCpToRepeatOutGatherVf<T>(xInLocalPtr, xOutLocalPtr, cpSize,
+        repeatsScalarValue, fullBatches, offsetStep, fullOutElems, totalOutElems, tailOutElems);
 }
 }
 #endif // REPEAT_INTERLEAVE_GATHER_H
