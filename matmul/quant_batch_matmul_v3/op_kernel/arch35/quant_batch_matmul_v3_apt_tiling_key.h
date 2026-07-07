@@ -24,6 +24,14 @@
 #endif
 #endif
 
+#if defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__
+#define IS_BLAZE false
+#elif defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR) && ASC_DEVKIT_MAJOR >= 9 && ASC_DEVKIT_MINOR > 0
+#define IS_BLAZE true
+#else
+#define IS_BLAZE false
+#endif
+
 #if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102) && \
     defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
     ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
@@ -155,7 +163,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH)),
 #endif
 #if ((!defined(__CCE_AICORE__)) ||                                                                           \
-     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) &&                                                     \
+     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && IS_BLAZE &&                                         \
       (QBMMV3_IS_MX_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)))
     ASCENDC_TPL_ARGS_SEL(       // kernel type {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
