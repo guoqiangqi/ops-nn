@@ -39,7 +39,8 @@
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
-        printf("MSD:blk=%d before SyncAll\n", GetBlockIdx());                                                                       \
+        if constexpr (ASCEND_IS_AIV) { printf("MSD:blk=%d AIV=1\n", GetBlockIdx()); }                                                 \
+        else { printf("MSD:blk=%d AIV=0\n", GetBlockIdx()); }                                                                         \
         if ASCEND_IS_AIV {                                                                                                          \
             printf("MSD:blk=%d AIV pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
