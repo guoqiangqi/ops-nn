@@ -149,8 +149,7 @@ static void SetWqbmmv2Attrs(const std::shared_ptr<Graph>& graph, bool transposeX
 {
     for (auto node : graph->GetAllNodes()) {
         AscendString nodeType;
-        if (node.GetType(nodeType) == GRAPH_SUCCESS &&
-            std::string(nodeType.GetString()) == "WeightQuantBatchMatmulV2") {
+        if (node.GetType(nodeType) == GRAPH_SUCCESS && std::string(nodeType.GetString()) == "WeightQuantBatchMatmulV2") {
             node.SetAttr("transpose_x", transposeX);
             node.SetAttr("transpose_weight", transposeWeight);
         }
@@ -819,8 +818,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, InvalidXShape3D)
 {
     auto gb = es::EsGraphBuilder("invalid_x_shape_3d");
     auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {4, DIM_32, DIM_64});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND,
-                            {DIM_64, DIM_64});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_64});
     auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
     auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
 
