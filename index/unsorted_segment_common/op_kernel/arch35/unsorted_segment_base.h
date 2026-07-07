@@ -62,6 +62,7 @@ constexpr uint32_t CAST_INT64_TO_INT16 = 3;
 constexpr uint32_t CAST_INT32_TO_UINT8 = 4;
 constexpr uint32_t CAST_INT64_TO_UINT8 = 5;
 constexpr uint32_t MASK_UINT8 = 255;
+constexpr uint32_t INVALID_UINT8_ID = 254;
 constexpr int64_t VFLEN_INT64 = platform::GetVRegSize() / sizeof(int64_t);
 constexpr int64_t VFLEN_INT32 = platform::GetVRegSize() / sizeof(int32_t);
 constexpr int64_t VFLEN_INT16 = platform::GetVRegSize() / sizeof(int16_t);
@@ -252,16 +253,14 @@ __aicore__ inline void IndicesSortCast(LocalTensor<IDX_T> indicesLocal, LocalTen
 {
     if constexpr (castType == CAST_INT32_TO_UINT8) { // int32 Cast uint8
         CompareScalar(indicesCastLocal, indicesLocal, static_cast<IDX_T>(0), CMPMODE::GE, indicesCount);
-        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(MASK_UINT8),
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
+        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(INVALID_UINT8_ID), SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
         Cast<CAST_T, IDX_T>(indicesCastLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
     } else if constexpr (castType == CAST_INT64_TO_INT16) { // int64 Cast int16
         Cast<int32_t, IDX_T>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
         Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, indicesCount);
     } else if constexpr (castType == CAST_INT64_TO_UINT8) { // int64 Cast uint8
         CompareScalar(indicesCastLocal, indicesLocal, static_cast<IDX_T>(0), CMPMODE::GE, indicesCount);
-        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(MASK_UINT8),
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
+        Select(indicesLocal, indicesCastLocal, indicesLocal, static_cast<IDX_T>(INVALID_UINT8_ID), SELMODE::VSEL_TENSOR_SCALAR_MODE, indicesCount);
         Cast<int32_t, IDX_T>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
         Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, indicesCount);
     } else { // CAST_INT32_TO_INT16 + CAST_INT64_TO_INT32, int32 Cast int16 + int64 Cast int32
@@ -430,6 +429,11 @@ __aicore__ inline int64_t UniqueGetElm(const LocalTensor<IDX_T>& sortedIndice, L
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
     UniqueGetElmVf<IDX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
     int64_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+    if (uniqueIdNum < 0) {
+        uniqueIdNum = 0;
+    } else if (uniqueIdNum > dataLen) {
+        uniqueIdNum = dataLen;
+    }
     return uniqueIdNum;
 }
 
