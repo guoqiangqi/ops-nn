@@ -1,0 +1,16 @@
+[2026-07-02 20:33:50] [STAGE_START] Stage 1 开始 | V(t)=0.00
+[2026-07-02 20:47] [STAGE_COMPLETE] Stage 1 完成 | V(t)=0.1
+[2026-07-02 20:54] [STAGE_COMPLETE] Stage 2 完成 | 变更点=7, 不明确项=8 | V(t)=0.35
+[2026-07-02 20:59] [STAGE_PENDING] Stage 3 生成 7 个澄清问题（分 2 批），3 项直接判定（CL-01/03/04），等待用户回答 | V(t)=0.35
+[2026-07-02 21:14] [STAGE_COMPLETE] Stage 3 完成：10 项澄清全部落实（7 用户确认 + 3 预设），编程模型 A5 Regbase 不变，无外部参考算子 | V(t)=0.5
+[2026-07-02] [STAGE4] 4.0 编码前置完成（无前置文档）
+[2026-07-02 21:21] [STAGE4] Group 1 (4.0/A/B1/B2.1/B2.2/B2.3) 完成：TilingData+TilingParam 追加 10 兜底字段；CheckShape 删除 64 校验；新增 DoTilingFallback；SetTilingKeyParam 动态 mode 路由；SetTilingData/PrintTilingData/Tiling4 补兜底分支 | V(t)=0.67
+[2026-07-02 21:21] [CTX_DRIFT:minor] coding_index B2.1:仅要求删除 secondLastDim%64 校验 - 实际新增 secondLastDim<=0 正数防御校验 - 防御性增强，不影响原行为 | V(t)=0.67
+[2026-07-02 21:26] [STAGE_COMPLETE] Stage 4 完成 (C.0/C.1/E/F): kernel 入口预留 rowMode==1 占位分支 + CMakeLists 验证 N/A + 新建 docs/MxToBlockMxQuant_rowMode_fallback_revision.md 修订记录文档 | V(t)=0.85
+[2026-07-02 21:31] [STAGE_COMPLETE] Stage 5 完成（kernel 计算未实现，按用户要求跳过完整编译；host tiling 已通过 code review + 静态自查）| V(t)=1.00 | V(t)=1.0
+[2026-07-03 16:15] [RESUME] 场景C需求变更：实现 rowMode=1 兜底 kernel 计算逻辑(CopyIn/Compute/CopyOut)，替换占位return。设计点待澄清：尾块VF处理策略/scale2交织偏移/kernel实现位置。回退 Stage3 澄清 -> Stage4 编码。 | V(t)=1.0
+[2026-07-03 16:32] [STAGE_COMPLETE] Stage 3 场景C 迭代完成：新增 CL-K1/K2/K3 共 3 项 kernel 实现设计点澄清（K1=A pad策略Compute零改造, K2=A 5tensor完整流水, K3=B 独立兜底class MxToBlockMxQuantFallback）。V(t)=1.00 | V(t)=1.0
+[2026-07-03 16:46] [STAGE_COMPLETE] Stage4场景C迭代: 实现rowMode=1兜底kernel完整计算逻辑(K1=A pad/K2=A 全流水/K3=B 独立class)。新增 mx_to_block_mx_quant_fallback.h, 修改 kernel 入口实例化, 补充文档地址偏移示意图。A5 Regbase 自检全通过。 | V(t)=1.0
+[2026-07-03 16:46] [CTX_DRIFT:minor] coding_index.md:原C.1标注'kernel类不改',本次场景C迭代需新建兜底class实现计算 - 实际新建 mx_to_block_mx_quant_fallback.h 独立class,入口按rowMode实例化 - 用户场景C迭代指令覆盖原占位决策 | V(t)=1.0
+[2026-07-03 16:50] [SELF_CHECK_FIX] CK: scale2GmOffset公式 - op_kernel/arch35/mx_to_block_mx_quant_fallback.h:550 - 自检发现colBlock stride误写为SPLIT_N(缺*2)、batch stride误用M/32(应为M/64=rowBlockNumPerBatch)。对照原rowMode=0模板严格等价分解后修正为: batch*rowBlockNumPerBatch_*2*colNum_ + rowBlock*2*colNum_ + colBlock*2*SPLIT_N。Python验证8个block数值全对。 | V(t)=1.0
+[2026-07-03 17:04] [RESUME] 场景C编码完成：rowMode=1 兜底 kernel 完整实现(MxToBlockMxQuantFallback class + 入口实例化 + 文档§9地址偏移图)。K1=pad/K2=5tensor全流水/K3=独立class。rowBlockNumPerBatch去重复用原字段。按用户要求跳过编译验证(Stage5)，待后续编译+精度测试。Memory指针保留供后续迭代。 | V(t)=1.0

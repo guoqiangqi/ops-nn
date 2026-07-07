@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "record_dir": "/home/p00940163/MxToBlockMxQuant/ops-nn/quant/mx_to_block_mx_quant/MxToBlockMxQuant_dev_20260702_203350",
+  "op_name": "MxToBlockMxQuant",
+  "source": "主SKILL AskUserQuestion 场景C K1/K2/K3（K3用户明确选B，K1/K2按推荐A）",
+  "answers": {
+    "K1": {
+      "value": "A",
+      "text": "CopyIn 时 pad 到完整 64×512（mxscale 用 0 pad，x 用 0 pad），Compute 完全复用原逻辑，CopyOut 只搬有效 curRowNum×curColNum",
+      "description": "Compute 零改造。pad 0 数学安全（mxscale=0 是 E8M0 最小指数被 ReduceMax 忽略；x=0 量化结果为 0）。CopyIn 算 pad 量、CopyOut 截断有效区域"
+    },
+    "K2": {
+      "value": "A",
+      "text": "本次实现全部 5 个 tensor（x/mxscale/y/scale1/scale2）完整流水，scale2 交织偏移按 (batch,rowBlock,colBlock) 严格对照原公式推导",
+      "description": "交付完整，rowMode=1 可用于生产。s4 需精确推导 scale2 一维偏移公式并对照原二维公式验证"
+    },
+    "K3": {
+      "value": "B",
+      "text": "新建独立兜底 class（MxToBlockMxQuantFallback<T,U>），kernel 入口按 rowMode 实例化不同 class",
+      "description": "用户明确选择。隔离彻底；buffer/Init 定义独立但尺寸同原 class（基本块 64×512 一致）；Compute 的 VF 逻辑可从原 class 复制复用（因 K1=pad，Compute 按 64×512 不变）"
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "version": "1.0",
+  "record_dir": "/home/p00940163/MxToBlockMxQuant/ops-nn/quant/mx_to_block_mx_quant/MxToBlockMxQuant_dev_20260702_203350",
+  "op_name": "MxToBlockMxQuant",
+  "source": "Stage 3 场景C 回退：rowMode=1 兜底 kernel 实现设计点",
+  "total": 3,
+  "items": [
+    {
+      "id": "K1",
+      "priority": "高",
+      "dimension": "边界情况 / 算法一致性 / 实现风险",
+      "header": "尾块 VF 处理策略（pad vs mask）",
+      "question": "兜底模板的尾块（curRowNum<64 或 curColNum<512）在 VF 计算时如何处理？原 Compute 假设完整 64×512 块，loopNum=CeilDiv(64,32)=2、loopNumBlock=32、列方向按 vfLen32=256 处理 512 列，均为固定尺寸硬编码。",
+      "default_option": "A",
+      "options": [
+        {
+          "label": "A",
+          "value": "A",
+          "text": "CopyIn 时 pad 到完整 64×512（mxscale 用 0 pad，x 用 0 pad），Compute 完全复用原逻辑，CopyOut 只搬有效 curRowNum×curColNum",
+          "description": "推荐：Compute 零改造。pad 0 在数学上安全（mxscale=0 是 E8M0 最小指数，ReduceMax 必然忽略；x=0 量化结果为 0 不影响 max）。CopyIn 需正确算 pad 量、CopyOut 需精确截断有效区域"
+        },
+        {
+          "label": "B",
+          "value": "B",
+          "text": "Compute 用部分 mask 只处理有效行/列（loopNum=CeilDiv(curRowNum,32) 且尾组部分行 mask，列方向按 curColNum 截断 mask）",
+          "description": "不推荐：原 VF 代码高度优化固定尺寸（vfLen32=256、loopNumBlock=32 等硬编码），mask 改造风险高、工作量大、易引入精度问题"
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "priority": "高",
+      "dimension": "数据布局 / 实现范围",
+      "header": "scale2 交织输出本轮是否必须实现",
+      "question": "scale2 输出 shape 为 [..., CeilDiv(M,32)/2 偶pad, K, 2]，每 32 行产生一组 scale2 且每两行交织。原模板用 DataCopyPad<uint8_t, PaddingMode::Compact> + DIGIT_TWO 行实现。兜底模板基于 blockId 线性遍历，scale2 偏移需重新推导。本次是否必须实现 scale2 交织输出？",
+      "default_option": "A",
+      "options": [
+        {
+          "label": "A",
+          "value": "A",
+          "text": "本次实现全部 5 个 tensor（x/mxscale/y/scale1/scale2）完整流水，scale2 交织偏移按 (batch,rowBlock,colBlock) 严格对照原公式推导并单测验证",
+          "description": "交付完整，rowMode=1 可用于生产；但 s4 编码需精确推导 scale2 一维偏移公式（scale2Offset = batchIdx*(CeilDiv(M,32)/2偶pad)*K*2 + rowBlock*2*K*2 + colBlock*2*512）并对照原二维公式验证"
+        },
+        {
+          "label": "B",
+          "value": "B",
+          "text": "本次先实现 x/mxscale/y/scale1 四个 tensor 完整流水，scale2 输出暂留 TODO（占位不写出），后续单独实现交织",
+          "description": "降低本轮复杂度，但 scale2 输出缺失（调用方拿到错误/未初始化 scale2），rowMode=1 仍不可用于生产，需在文档显式标注"
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "priority": "中",
+      "dimension": "代码结构 / 复用策略",
+      "header": "kernel 实现位置（扩展现有 class vs 独立兜底 class）",
+      "question": "现有 MxToBlockMxQuant<T,U,rowMode> class 的 Process/CopyIn/CopyOut/GetGmParams 是为 rowMode=0 二维切分（coreRowIdx/coreColIdx）写的。兜底需要基于 blockId 线性遍历（batch→rowBlock→colBlock）的不同实现。kernel 逻辑放在哪里？",
+      "default_option": "A",
+      "options": [
+        {
+          "label": "A",
+          "value": "A",
+          "text": "扩展现有 class，用 if constexpr(rowMode==TPL_ROW_NOT_ALIGNED) 在 Process/GetGmParams/CopyIn/CopyOut 内走兜底分支，Compute 共享（若 K1 选 pad 则 Compute 完全复用）",
+          "description": "推荐：rowMode 已是模板参数，buffer 定义（inQueueX_/inQueueMxScale_/outQueueY_/outQueueScale1_/outQueueScale2_ + 3 个 TBuf）和 InitBuffer 尺寸完全可复用（CL-08 已确认基本块=64×512 一致）。class 内多一组 if constexpr 分支，可读性略降但复用最大化"
+        },
+        {
+          "label": "B",
+          "value": "B",
+          "text": "新建独立兜底 class（如 MxToBlockMxQuantFallback<T,U>），kernel 入口按 rowMode 实例化不同 class",
+          "description": "隔离彻底，但 buffer 定义重复、Init 函数重复、kernel 入口需按 rowMode 选择实例化哪个 class"
+        }
+      ]
+    }
+  ]
+}
