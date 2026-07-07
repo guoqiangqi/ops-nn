@@ -142,18 +142,18 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2,const aclTe
         }
     }
     if (x1Shape.GetDim(0) > M_MAX) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m should be less than or equal to 256, but it is currently %ld",
-                x1Shape.GetDim(0));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m should be less than or equal to %d, but it is currently %ld",
+                M_MAX, x1Shape.GetDim(0));
         return false;
     }
     if (x1Shape.GetDim(dimTensor1 - 1) < N_MIN || x1Shape.GetDim(dimTensor1 - 1) % K_ALIGNMENT != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "k should be greater than 256 and a multiple of 64, but it is currently %ld",
-                x1Shape.GetDim(dimTensor1 - 1));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "k should be greater than %d and a multiple of %d, but it is currently %ld",
+                N_MIN, K_ALIGNMENT, x1Shape.GetDim(dimTensor1 - 1));
         return false;
     }
-    if (biasShape.GetDim(dimTensorBias -1) < 128 || biasShape.GetDim(dimTensorBias - 1) % N_ALIGNMENT != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "n should be greater than 128 and a multiple of 64, but it is currently %ld",
-                biasShape.GetDim(dimTensorBias -1));
+    if (biasShape.GetDim(dimTensorBias -1) < N_MIN || biasShape.GetDim(dimTensorBias - 1) % N_ALIGNMENT != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "n should be greater than %d and a multiple of %d, but it is currently %ld",
+                N_MIN, N_ALIGNMENT, biasShape.GetDim(dimTensorBias -1));
         return false;
     }
     if ((*compressInfo)[TILING_N_INDEX] != TILING_N) {
