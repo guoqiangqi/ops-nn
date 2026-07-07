@@ -39,14 +39,12 @@
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
-        if ASCEND_IS_AIV { \
-            printf("MSD:blk=%d AIV=1\n", GetBlockIdx()); }                                                 \
-        if ASCEND_IS_AIV {                                                                                                          \
-            printf("MSD:blk=%d AIV pre-processing ENTER\n", GetBlockIdx());                                                         \
+        if (ASCEND_IS_AIV || (__CCE_AICORE__ == 200)) {                                                                                                         \
+            printf("MSD:blk=%d pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
             opPre.Process();                                                                                                        \
-            printf("MSD:blk=%d AIV pre-processing DONE\n", GetBlockIdx());                                                          \
+            printf("MSD:blk=%d pre-processing DONE\n", GetBlockIdx());                                                          \
             tPipe.Reset();                                                                                                          \
             tPipe.Destroy();                                                                                                        \
             tPipe.Init();                                                                                                           \
