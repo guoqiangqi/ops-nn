@@ -40,7 +40,7 @@ public:
 
 protected:
     FusedOpType fusedOpType_ = FusedOpType::NONE;
-    FusedInnerPrecise innerPrecise_ = FusedInnerPrecise::HIGH_PRECISION;
+    FusedInnerPrecise innerPrecise_ = FusedInnerPrecise::HIGH_PERFORMANCE;
 };
 } // namespace fused_matmul
 } // namespace optiling
