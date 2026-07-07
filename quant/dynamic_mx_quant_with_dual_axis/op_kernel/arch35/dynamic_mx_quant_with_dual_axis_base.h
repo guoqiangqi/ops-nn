@@ -61,9 +61,9 @@ constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
 constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
 
 // CuBALS Scale算法相关常量 (scaleAlg=1, FP8专用)
-constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;       // 取绝对值掩码，清除符号位
-constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;       // FP32尾数掩码 (23位尾数)
-constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00; // FP32指数偏移(CuBALS)，左移7位后为BF16的指数偏移
+constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;          // 取绝对值掩码，清除符号位
+constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;          // FP32尾数掩码 (23位尾数)
+constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;    // FP32指数偏移(CuBALS)，左移7位后为BF16的指数偏移
 constexpr uint32_t MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff; // FP8 NAN在E8M0中的表示 (0xFF)
 constexpr uint32_t NAN_CUSTOMIZATION_PACK = 0x00007f81;  // NAN的BF16打包表示 (uint32存储)
 constexpr uint32_t NUMBER_ZERO_U32 = 0x00000000;         // uint32零常量
@@ -153,16 +153,6 @@ protected:
                                                                 MicroAPI::MaskMergeMode::ZEROING, roundMode};
     static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
                                                                   MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    // FP32→FP8 四路RegLayout Cast (参考DynamicMxQuant ComputeData优化模式)
-    // 将4组64个FP32值分别Cast到FP8的不同字节位置，通过Add合并后一次Store输出
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout1 = {MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout2 = {MicroAPI::RegLayout::TWO, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout3 = {
-        MicroAPI::RegLayout::THREE, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
 
 private:
     // tiling data
@@ -1597,6 +1587,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
     __ubuf__ uint8_t* y1Addr)
 {
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout1 = {MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout2 = {MicroAPI::RegLayout::TWO, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout3 = {MicroAPI::RegLayout::THREE, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
@@ -1675,6 +1673,10 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
     __ubuf__ uint8_t* y2Addr)
 {
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout1 = {MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT,
+                                                               MicroAPI::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<xDtype> x;
