@@ -102,10 +102,15 @@ __simt_callee__ inline float CastFromFloat<float>(float val)
     return val;
 }
 
-__simt_callee__ inline float SimtClampMin(float val, float limit) { return (val < limit) ? val : limit; }
+__simt_callee__ inline float SimtClampMin(float val, float limit)
+{
+    if (isnan(val)) { return val; }
+    return (val < limit) ? val : limit;
+}
 
 __simt_callee__ inline float SimtClip(float val, float lo, float hi)
 {
+    if (isnan(val)) { return val; }
     float v = (val < hi) ? val : hi;
     return (v > lo) ? v : lo;
 }
@@ -139,10 +144,18 @@ __simt_callee__ inline float SimtSigmoid(float g)
 }
 
 // ── B4: Silu — f = g̃ · s ──────────────────────────────────────────────
-__simt_callee__ inline float SimtSilu(float g, float s) { return g * s; }
+__simt_callee__ inline float SimtSilu(float g, float s)
+{
+    if (isinf(g) && g < 0.0f) { return 0.0f; }
+    return g * s;
+}
 
-// ── B5: SiluPrime — silu'(g̃) = s + f - f·s (numerical rewrite) ──────────────
-__simt_callee__ inline float SimtSiluPrime(float s, float f) { return s + f - f * s; }
+// ── B5: SiluPrime — silu'(g̃) = s + f − f·s (numerical rewrite) ──────────────
+__simt_callee__ inline float SimtSiluPrime(float g, float s, float f)
+{
+    if (isinf(g)) { return (g > 0.0f) ? 1.0f : 0.0f; }
+    return s + f - f * s;
+}
 
 // ── B6: Dg — dg = dy · silu' · ũ · w · m_g · m_r ──────────────────────
 __simt_callee__ inline float SimtDg(float dy, float sp, float u, float w, float mg, float mr)
@@ -200,7 +213,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B4: Silu
             float f = SimtSilu(gVal, s);
             // B5: SiluPrime
-            float sp = SimtSiluPrime(s, f);
+            float sp = SimtSiluPrime(gVal, s, f);
 
             // DwAccum: dw += dy · y_origin (only when yOrigin provided, matches golden)
             if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
@@ -316,6 +329,7 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Process()
     AscendC::Simt::VF_CALL<ComputeGradSimt<inType, HC, HTK, HYO, HGI>>(
         AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_, gradWeightAddr_,
         H_, dim2H_, totalRows_, trunc_, c_);
+    PipeBarrier<PIPE_V>();
 }
 
 } // namespace SwigluGroupGradOps
