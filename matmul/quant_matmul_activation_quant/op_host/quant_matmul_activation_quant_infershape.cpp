@@ -76,6 +76,18 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y_scale);
     
+    
+    
+    if (!any_unknow_rank &&
+        (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
+        dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x1, x2",
+            Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
+            "the shape dims of x1 and x2 must be in the range of 2 to 6");
+        return ge::GRAPH_FAILED;
+    }
+
     if (any_unknow_rank) {
         out_shape_y->SetDimNum(1);
         out_shape_y->SetDim(0, UNKNOWN_DIM_NUM);
@@ -84,15 +96,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         OP_LOGD(opName, "Unknown Rank: y=[-2], y_scale=[-2]");
         return ge::GRAPH_SUCCESS;
     }
-    
-    if (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
-        dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            opName, "x1, x2",
-            Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
-            "the shape dims of x1 and x2 must be in the range of 2 to 6");
-        return ge::GRAPH_FAILED;
-    }
+
     OP_LOGD(opName, "x1_shape: %s, x2_shape: %s",
             Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
 
@@ -110,8 +114,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         }
     }
 
-    int64_t M = trans_x1 ? shape_x1->GetDim(dim_a - 2) : shape_x1->GetDim(dim_a - 1);
-    int64_t K = trans_x1 ? shape_x1->GetDim(dim_a - 1) : shape_x1->GetDim(dim_a - 2);
+    int64_t M = trans_x1 ? shape_x1->GetDim(dim_a - 1) : shape_x1->GetDim(dim_a - 2);
+    int64_t K = trans_x1 ? shape_x1->GetDim(dim_a - 2) : shape_x1->GetDim(dim_a - 1);
     int64_t K_x2 = trans_x2 ? shape_x2->GetDim(dim_b - 1) : shape_x2->GetDim(dim_b - 2);
     int64_t N = trans_x2 ? shape_x2->GetDim(dim_b - 2) : shape_x2->GetDim(dim_b - 1);
     
@@ -120,7 +124,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         return ge::GRAPH_FAILED;
     }
     
-    size_t num_dim = std::max(dim_a, dim_b) - 1;
+    size_t num_dim = std::max(dim_a, dim_b);
     out_shape_y->SetDimNum(num_dim);
     
     for (size_t i = 0; i < num_dim - 2; ++i) {
