@@ -620,12 +620,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softplus_v2_grad/README.md">softplus_v2_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>完成softplus的反向传播。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -709,6 +709,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/swiglu_group_quant/README.md">swiglu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/swiglu_group_quant_grad/README.md">swiglu_group_quant_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -740,12 +750,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/threshold/README.md">threshold</a></td>
-    <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入x进行阈值操作。当x中的elements大于threshold时，返回 1；否则，返回 0。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1779,6 +1789,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/inplace_update/README.md">inplace_update</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据indices将 updates 中的值更新到 x 中，实现原地更新操作。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/linear_index/README.md">linear_index</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2004,7 +2024,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最大值。</td>
   </tr>
   <tr>
@@ -2014,7 +2034,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最小值。</td>
   </tr>
   <tr>
@@ -2560,6 +2580,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/matmul_compress/README.md">matmul_compress</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成无损解压缩、矩阵乘计算。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/matmul_v2_compress_dequant/README.md">matmul_v2_compress_dequant</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -2897,16 +2927,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/bn_infer_grad/README.md">bn_infer_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算BatchNorm在推理模式（training=False）下输入数据关于损失函数的梯度，等价于PyTorch batch_norm_backward(..., training=false, ...)中grad_input的子计算。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3358,6 +3378,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行Adadelta优化器的单步参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，原地更新权重参数var以及accum、accum_update。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adagrad_dad/README.md">apply_adagrad_dad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现Adagrad Dual Averaging优化器的核心更新操作，用于深度学习模型训练中的参数更新。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adagrad_v2d/README.md">apply_adagrad_v2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现Adagrad V2优化器单步参数更新功能。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -4041,6 +4081,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/grouped_quant_max/README.md">group_max</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据输入的scale对输入x进行分组量化，并分组计算输入x的绝对值的最大值amax。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/quantize/README.md">quantize</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4068,16 +4118,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加mx_quant操作，实现输入x的SwigluMxQuant计算，支持FP8或FP4量化输出。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/swiglu_group_quant/README.md">swiglu_group_quant</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -4341,6 +4381,26 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_ftrl_v2/README.md">apply_ftrl_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现ftrl v2优化器功能（含l2_shrinkage正则化）。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_keras_momentum/README.md">apply_keras_momentum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行Keras Momentum优化器的单步参数更新，根据动量系数momentum、学习率lr和梯度grad更新累积量accum，并按标准模式或Nesterov模式原地更新权重参数var。对标TensorFlow的ResourceApplyKerasMomentum接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_momentum/README.md">apply_momentum</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4358,6 +4418,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
+  </tr>
+    <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_with_amsgrad_v2/README.md">apply_adam_with_amsgrad_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Adam AMSGrad变体单步原地更新，用vhat历史最大值替代二阶矩抑制学习率振荡，提升训练收敛稳定性。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。</td>
   </tr>
   <tr>
     <td>hash</td>
