@@ -39,8 +39,8 @@
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
-        if constexpr (ASCEND_IS_AIV) { printf("MSD:blk=%d AIV=1\n", GetBlockIdx()); }                                                 \
-        else { printf("MSD:blk=%d AIV=0\n", GetBlockIdx()); }                                                                         \
+        if ASCEND_IS_AIV { \
+            printf("MSD:blk=%d AIV=1\n", GetBlockIdx()); }                                                 \
         if ASCEND_IS_AIV {                                                                                                          \
             printf("MSD:blk=%d AIV pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
@@ -77,8 +77,9 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     if (userWS == nullptr) {
         return;
     }
-    if constexpr (ASCEND_IS_AIV) { printf("V4:blk=%d AIV=1\n", GetBlockIdx()); }
-    else { printf("V4:blk=%d AIV=0\n", GetBlockIdx()); }
+    if ASCEND_IS_AIV { 
+        printf("V4:blk=%d AIV=1\n", GetBlockIdx()); 
+    } else { printf("V4:blk=%d AIV=0\n", GetBlockIdx()); }
     printf("V4:blk=%d kernel enter TRANS=%d QTYPE=%d OPT=%d WNZ=%d KTT=%d\n",
            GetBlockIdx(), TRANS, QUANT_TYPE, OPTION_ATTRS, WEIGHTNZ, KERNEL_TEMPLATE_TYPE);
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
