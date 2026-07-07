@@ -11,12 +11,12 @@ add_executable(conv2d_small
 
 target_include_directories(conv2d_small PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    /usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api
-    /usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include
+    /usr/local/Ascend/cann-9.1.0/x86_64-linux/asc/include/basic_api
+    /usr/local/Ascend/cann-9.1.0/x86_64-linux/asc/include
 )
 
 target_link_directories(conv2d_small PRIVATE
-    /usr/local/Ascend/cann-9.0.0/x86_64-linux/lib64
+    /usr/local/Ascend/cann-9.1.0/x86_64-linux/lib64
     /usr/local/Ascend/driver/lib64
     /usr/local/Ascend/driver/lib64/driver
     /usr/local/Ascend/driver/lib64/common

@@ -1,0 +1,462 @@
+# Conv2D Kernel 执行流程
+
+## 整体管线
+
+```
+Host (conv2d_small.asc main)
+  ├─ 解析参数，初始化 ACL runtime
+  ├─ 从磁盘读取 x.bin / filter.bin / bias.bin / scale.bin
+  ├─ 数据从 Host 拷贝到 Device，将 caseIdx 写入 workspace[0]
+  └─ 启动 Kernel<<<blockDim, stream>>>
+```
+
+```
+blockDim = batchDim × groupDim × nDim × hoDim
+```
+
+多核拆分为四级：**Batch → Group → Cout(N) → 空间(M)**。
+
+```cpp
+// conv2d_kernel.h:189-204
+blockIdx → batchIdx = blockIdx / (groupDim × nDim × hoDim)
+         → groupIdx = (blockIdx % gxmBlocks) / (nDim × hoDim)
+         → nIdx     = r2 / hoDim
+         → mIdx     = r2 % hoDim
+```
+
+---
+
+## Fullload 流程（L1 容纳完整 fmap + weight）
+
+### Init 阶段
+
+```
+Init()
+  ├─ Block 分解（batchIdx / groupIdx / nIdx / mIdx）
+  ├─ 计算每个 group 的有效通道数、cinAligned / coutAligned
+  ├─ L1 布局: [fmap (NZ) | weight (FZ) | bias | scale]
+  ├─ H 方向 padding: padTopL1_ / padBottomL1_
+  └─ hoL0_: M 方向切分，满足 Fixpipe ≤16384 约束
+```
+
+### Process 阶段
+
+```
+Process()
+  ├─ LoadFmapL1()              完整 fmap → L1（Dn2Nz，NCHW→NZ 布局转换）
+  ├─ LoadWeightL1()            完整 weight → L1
+  ├─ LoadBiasScaleL1()         bias/scale → L1（DataCopyPad）
+  ├─ SyncBarrier(MTE2_DONE)    等所有 MTE2 搬运完成
+  │
+  └─ for mOff ∈ [0, actualM_) step hoL0_:    ← L0 M-chunk 循环
+       ├─ SetupLoad3D()                       每轮 M-chunk 重新配置 Load3D 参数
+       │
+       └─ for kl0 ∈ [0, kL0Iters):            ← L0 K 循环（乒乓缓冲）
+            ├─ WaitFlag(M_MTE1[buf])          等上一轮 MTE1 完成
+            ├─ DoLoadAL0()  Load3D: L1→AL0    （搬运 fmap tile）
+            ├─ DoLoadBL0()  Load2D: L1→BL0    （搬运 weight tile）
+            ├─ SetFlag(MTE1_M[buf])           通知 MTE1 完成
+            ├─ WaitFlag(MTE1_M[buf])          等 MTE1 完成
+            └─ Mmad()       Cube 矩阵乘 + 累加 → CO1
+                 ├─ 首轮 iter: 可选 bias→BT，cmatrixInitVal 控制累加器清零
+                 └─ 后续 iter: 仅累加
+       │
+       └─ DoCopyOut0()         Fixpipe: CO1 → GM
+            INT8: VDEQF16  (int32 累加器 × 逐通道 fp32 量化为 fp16)
+            FP16: F322F16  (float32 截断为 fp16，deqScalar=1.0)
+```
+
+**L0 乒乓缓冲**: AL0/BL0 各拆为两半（各 32KB）；`buf = kl0 % 2` 交替使用。
+
+### L1 内存布局（fullload）
+
+```
+┌──────────┬──────────┬──────────┬──────────┐
+│  fmap    │  weight  │   bias   │  scale   │  （scale 仅 INT8 有）
+│  (NZ)    │  (FZ)    │  int32   │  uint64   │
+└──────────┴──────────┴──────────┴──────────┘
+     ↑         ↑          ↑          ↑
+ al1Elem    bl1Off    biasL1Off  scaleL1Off
+```
+
+- NZ 布局：`[H, W, C16]` 格式，C16 对齐到 16（fp16）或 32（int8）
+- FZ 布局：`[K1, N1, N0, K0]` FractalZ 格式，K0=16(fp16)/32(int8)，N0=16
+
+### Fixpipe 输出
+
+```
+INT8 (hasScale=true):
+  quantPre = VDEQF16    向量反量化: int32 累加器 × 逐通道 fp32 scale → fp16
+  Fixpipe(outputGm, cl0, scaleL1, fp)
+
+FP16 (hasScale=false):
+  quantPre = F322F16    float32 → fp16 截断
+  deqScalar = 1.0f      无缩放（乘以 1.0）
+  Fixpipe(outputGm, cl0, fp)
+```
+
+Fixpipe 标量量化约束：`chunk M × N ≤ 16384`。由 `ComputeHoL0()` 自动将 M 拆分为 CUBE_M0 对齐的 chunk。
+
+---
+
+## Group 卷积流程
+
+**Case 12: B=1, Cin=64, Cout=64, groups=64, groupDim=2**
+
+核心思想：将 `groups` 维度作为并行轴，通过 `groupDim` 拆分到多核。
+
+```
+groupsPerCore = groups / groupDim   // 64 / 2 = 32
+groupCin      = cin / groups        // 1
+groupCout     = cout / groups       // 1
+```
+
+每个核处理 `groupsPerCore` 个连续 group。等效于每核执行 `[32, 1, 3, 3] → [32, 1, 1]` 的普通卷积。
+
+### GM 地址偏移
+
+```
+groupFmapCinOff = groupIdx * groupsPerCore * groupCin
+
+fmap（输入特征图）:
+  base = batchOff + groupFmapCinOff * HW
+       = batchOff + groupIdx * 32 * 1 * (Hin * Win)
+
+weight（权重，FractalZ 格式下 group 是最外层维度）:
+  base = groupIdx * K1_total * N1_total * N0 * K0
+
+bias/scale:
+  base = groupIdx * groupsPerCore * groupCout
+       = groupIdx * 32 * 1
+
+output（输出特征图）:
+  base = batchOff + nOff + (groupIdx * groupsPerCore * groupCout) * (Hout * Wout)
+```
+
+### FractalZ Enlarge 优化
+
+将多个 group 的 weight 合并为一个 FractalZ 块，提升 Cube 利用率：
+
+```
+enlarge = 32: 32 个 group 打包为一个 FZ 块
+  K1_enlarge = ceil_div(32 * 1, K0) * 1 * 3*3 = 9     (K0=32, cin_per_group=1)
+  N1_enlarge = ceil_div(32 * 1, N0)                     (N0=16)
+  total_blocks = ceil_div(groups, enlarge) = 2
+```
+
+Host 端在 `conv2d_small.asc:301-319` 计算 compact FractalZ 大小：
+
+```cpp
+// 自动推算最佳 enlarge 值
+uint32_t A = lcm(gCinPerGroup, CUBE_K0_INT8) / gCinPerGroup;
+uint32_t B = lcm(gCoutPerGroup, CUBE_N0) / gCoutPerGroup;
+uint32_t Cv = lcm(A, B);
+uint32_t E = (Cv < ri.groups) ? Cv : ri.groups;       // 实际 enlarge 值
+uint32_t CinOpt  = CeilDiv(E * gCinPerGroup, CUBE_K0_INT8) * CUBE_K0_INT8;
+uint32_t CoutOpt = CeilDiv(E * gCoutPerGroup, CUBE_N0) * CUBE_N0;
+uint32_t G = CeilDiv(ri.groups, E);
+uint32_t fzK1 = G * (CinOpt / CUBE_K0_INT8) * ri.kh * ri.kw;
+uint32_t fzN1 = CoutOpt / CUBE_N0;
+nzElems = fzK1 * fzN1 * CUBE_N0 * CUBE_K0_INT8;
+```
+
+---
+
+## L1 Cin-Split 流程（Parallelism 模式）
+
+当 cin 较大、fullload fmap 超出 L1 容量（~512KB）时，自动检测并启用 cin 维度切分。
+
+### 触发条件
+
+`conv2d_small_kernel_parallelism.h:86-102`：
+
+| 卷积类型 | 触发条件 | 切分策略 |
+|---|---|---|
+| 1×1 | `cinAligned ≥ 4 × 2 × GK0` | `cin / 4` |
+| 1×1 | `cinAligned ≥ 2 × 2 × GK0` | `cin / 2` |
+| 非1×1 | `cinAligned ≥ 4 × GK0` | `cin / 4` |
+| 非1×1 | `cinAligned ≥ 2 × GK0` | `cin / 2` |
+
+若 `cinL1Blocks > 1` 则启用 split；否则回退到 fullload `Base::Process()`。
+
+### Split 模式下的 L1 布局
+
+```
+┌──────────┬──────────┬──────────┬──────────┬──────────┐
+│ fm_buf0  │ fm_buf1  │  weight  │   bias   │  scale   │
+└──────────┴──────────┴──────────┴──────────┴──────────┘
+   ↑ fmap 乒乓缓冲，每块只存一个 cin chunk
+```
+
+- fmap：双缓冲，每个 buffer 大小 = `maxHi × orgWin_ × cinL1_`
+- weight：完整 weight（每核只在 mOff==0 时加载一次）
+- bias/scale：与 fullload 相同
+
+### 三级循环结构
+
+```
+Process()（L1 split）
+  ├─ LoadBiasScaleL1()                              仅一次
+  ├─ LoadBiasToBT()                                 仅一次（如有 bias）
+  │
+  └─ for mOff ∈ [0, actualM_) step hoL0_:           ← L0 M-chunk 循环
+       ├─ CalcChunkFmap(mOff)  计算当前 M-chunk 对应的 H 范围及 padding
+       │
+       └─ for cinChunk ∈ [0, cinL1Blocks):           ← L1 cin 切分（外层循环）
+            ├─ WaitFlag(FMAP_BUF[cinChunk%2])        等待 fmap buffer 可用
+            ├─ LoadFmapL1Chunk(buf, curHi, cinOff)   搬运一个 cin 分片的 fmap
+            ├─ if mOff==0: LoadWeightL1Block()       仅在首个 M-chunk 加载 weight
+            ├─ SetFlag(FMAP_BUF[cinChunk%2])         通知 fmap 就绪
+            ├─ SetupLoad3DForChunk(curHi, cinL1_)    用 cinL1_ 而非 cinAligned_
+            │
+            └─ for kl0 ∈ [kOff/GK0, (kOff+curK)/GK0): ← L0 K 循环（内层，乒乓）
+                 ├─ WaitFlag(M_MTE1[buf])
+                 ├─ DoLoadAL0(al1_chunk, al0_buf)     Load3D: L1→AL0
+                 ├─ DoLoadBL0(bl0_buf, bl1_full)      Load2D: 从完整 weight 搬运
+                 ├─ SetFlag(MTE1_M[buf])
+                 ├─ WaitFlag(MTE1_M[buf])
+                 └─ Mmad(cl0, al0_buf, bl0_buf)
+                      unitFlag = 最后一段 ? ENABLE_WITH_FLIP : ENABLE_ONLY
+
+       └─ DoCopyOut0(cl0, ENABLE_WITH_FLIP)          所有 cin 切分完成后一次性 Fixpipe
+```
+
+### unitFlag 语义
+
+| 值 | 含义 | 使用场景 |
+|---|---|---|
+| `DISABLE (0)` | 累加器不变，不输出 CO1→CO2 | Fullload（每 M-chunk 一次 Fixpipe，无需中间输出） |
+| `ENABLE_ONLY (1)` | 输出 CO1→CO2，不 flip | 中间 cin 切分段（部分和，需继续累加） |
+| `ENABLE_WITH_FLIP (3)` | 输出 CO1→CO2 + 翻转 CO1/CO2 | 最后一段 cin（准备 Fixpipe 读取） |
+
+### Fullload vs Cin-Split 对比
+
+| | Fullload | Cin-Split |
+|---|---|---|
+| fmap 加载 | 一次性完整加载 | 按 cin chunk 分多次加载，乒乓缓冲 |
+| weight 加载 | 一次性完整加载 | 仅 mOff==0 时加载一次，后续复用 |
+| Mmad unitFlag | 全部 DISABLE | 中间 ENABLE_ONLY，最后 ENABLE_WITH_FLIP |
+| Fixpipe 时机 | 每个 M-chunk 后立即执行 | 所有 cin chunk 完成后一次性执行 |
+| L1 fmap 布局 | 单 buffer | 双 buffer |
+| bias→BT 时机 | 每 M-chunk 首轮 K-iter | 所有循环开始前仅一次 |
+| Load3D cin 参数 | `cinAligned_` | `cinL1_` |
+
+---
+
+## 相对基线的代码改动（`smallcasedemo` → `smallcasedemo_group`）
+
+### 一、分组卷积改动
+
+#### 1.1 `Conv2DParams` 新增字段 (`conv2d_tiling.h:53-54`)
+
+```cpp
+// 基线
+uint32_t nDim, hoDim, kL0;
+
+// 分组版：新增
+uint32_t groups;     // 分组数（groups=1 退化为普通卷积）
+uint32_t groupDim;   // group 维度的多核拆分份数
+```
+
+#### 1.2 Tiling 计算：引入 effective channels (`conv2d_tiling.h:90-98`)
+
+```cpp
+// 基线 — 直接用全局 cin/cout 对齐
+uint32_t cinAligned  = AlignUp(p.cin, K0);
+uint32_t coutAligned = AlignUp(p.cout, CUBE_N0);
+
+// 分组版 — 先按 groupDim 折算每核算力范围内的通道
+uint32_t groupCin  = p.cin / p.groups;
+uint32_t groupCout = p.cout / p.groups;
+uint32_t groupsPerCore = p.groups / p.groupDim;
+uint32_t effectiveCin  = groupsPerCore * groupCin;
+uint32_t effectiveCout = groupsPerCore * groupCout;
+uint32_t cinAligned  = AlignUp(effectiveCin, K0);
+uint32_t coutAligned = AlignUp(effectiveCout, CUBE_N0);
+```
+
+普通卷积 `groups=1, groupDim=1` 时 `effectiveCin = cin`，数学上等价；group conv 时每核只处理自己那一段 group，通道数缩小。
+
+#### 1.3 Block 分解：三级 → 四级 (`conv2d_kernel.h:189-204`)
+
+```cpp
+// 基线 — 3 维: batch → N → M
+totalBlocks = batchDim * nDim * hoDim;
+batchIdx = blockIdx / (nDim * hoDim);
+nIdx     = rem / hoDim;
+mIdx     = rem % hoDim;
+
+// 分组版 — 4 维: batch → group → N → M
+totalBlocks = batchDim * groupDim * nDim * hoDim;
+batchIdx    = blockIdx / (groupDim * nDim * hoDim);
+groupIdx    = (r1 % gxmBlocks) / (nDim * hoDim);   // ← 新增一级
+nIdx        = r2 / hoDim;
+mIdx        = r2 % hoDim;
+```
+
+#### 1.4 N-tail 范围收窄 (`conv2d_kernel.h:217-226`)
+
+```cpp
+// 基线 — 全局 cout 上限
+uint32_t coutStart = nIdx_ * singleCoreCo_;
+if (coutStart >= ri.cout) actualCo_ = 0;
+
+// 分组版 — group-block 内 cout 上限
+uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
+uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * singleCoreCo_;
+uint32_t coutEndTotal = (groupIdx_ + 1) * groupsPerCore * groupCout;
+if (coutStart >= coutEndTotal) actualCo_ = 0;
+```
+
+#### 1.5 GM 地址增加 groupIdx 偏移 (`conv2d_kernel.h:284-311`)
+
+```cpp
+// 基线 — 仅 batch + N 偏移
+fmap:   x + batchOff
+weight: filter                                       // 无偏移
+bias:   bias + nIdx * singleCoreCo_
+output: y + batchOutOff + nOutOff
+
+// 分组版 — batch + group + N 偏移
+groupFmapCinOff = groupIdx * groupsPerCore * groupCin;   // ← 新增
+fmap:   x + batchOff + groupFmapCinOff * HW
+
+groupWtOff = groupIdx * K1_total * N1_total * N0 * K0;   // ← 新增
+weight: filter + groupWtOff
+
+groupCoutOff = groupIdx * groupsPerCore * groupCout;      // ← 新增
+bias:   bias + groupCoutOff + nOff
+output: y + batchOutOff + groupCoutOff * HW + nOutOff
+```
+
+#### 1.6 模板化支持 INT8 + FP16 (`conv2d_kernel.h:70-97`)
+
+```cpp
+// 基线 — 硬编码 int8_t / int32_t，非模板
+class Conv2dSmallKernel {
+    fmapGm_   (GlobalTensor<int8_t>)
+    biasGm_   (GlobalTensor<int32_t>)
+    // ...
+};
+
+// 分组版 — 模板参数 Conv2dMode
+template <Conv2dMode Mode>
+class Conv2dSmallKernel { /* 使用 Traits::InputT / BiasT / AccumT ... */ };
+
+template <> struct Conv2dTraits<INT8_TO_FP16> {
+    using InputT = int8_t;  using BiasT = int32_t;  GK0 = 32;  hasScale = true;
+};
+template <> struct Conv2dTraits<FP16_TO_FP16> {
+    using InputT = half;    using BiasT = half;     GK0 = 16;  hasScale = false;
+};
+```
+
+#### 1.7 Host 端 Enlarge 算法 (`conv2d_small.asc:301-319`)
+
+```cpp
+// 基线 — 简单公式（无 group 场景）
+nzElems = K1 * N1 * CUBE_N0 * CUBE_K0_INT8;
+
+// 分组版 — enlarge 推算出紧凑 FractalZ 大小
+if (ri.groups > 1) {
+    uint32_t A = lcm(gCinPerGroup, CUBE_K0_INT8) / gCinPerGroup;
+    uint32_t B = lcm(gCoutPerGroup, CUBE_N0) / gCoutPerGroup;
+    uint32_t Cv = lcm(A, B);
+    uint32_t E = (Cv < ri.groups) ? Cv : ri.groups;
+    uint32_t CinOpt  = CeilDiv(E * gCinPerGroup, CUBE_K0_INT8) * CUBE_K0_INT8;
+    uint32_t CoutOpt = CeilDiv(E * gCoutPerGroup, CUBE_N0) * CUBE_N0;
+    uint32_t G = CeilDiv(ri.groups, E);
+    nzElems = G * (CinOpt / CUBE_K0_INT8) * ri.kh * ri.kw * CoutOpt / CUBE_N0 * CUBE_N0 * CUBE_K0_INT8;
+}
+```
+
+`A`、`B` 分别表示 `cin_per_group` 与 K0、`cout_per_group` 与 N0 的对齐倍数，`Cv = lcm(A, B)` 是同时满足两者的最小 group 打包数。
+
+---
+
+### 二、L1 Cin-Split 改动
+
+文件：`op_kernel/conv2d_small_kernel_parallelism.h`
+
+#### 2.1 新增派生类
+
+```cpp
+template <Conv2dMode Mode>
+class Conv2dSmallKernelParallelism : public Conv2dSmallKernel<Mode> {
+    // 继承 fullload base 的全部 Init 分解逻辑和 GM 寻址
+    // 覆写 Init 和 Process
+};
+```
+
+#### 2.2 Init：自动检测 split 条件 (`parallelism.h:86-102`)
+
+```cpp
+if (kernelHxW == 1) {
+    if (cinAligned >= 4 * 2 * GK0) cinL1_ = cinAligned / 4;      // 1×1 阈值翻倍
+    else if (cinAligned >= 2 * 2 * GK0) cinL1_ = cinAligned / 2;
+} else {
+    if (cinAligned >= 4 * GK0) cinL1_ = cinAligned / 4;
+    else if (cinAligned >= 2 * GK0) cinL1_ = cinAligned / 2;
+}
+useL1Split_ = (GCeilDiv(cinAligned_, cinL1_) > 1);
+```
+
+Split 启用时 L1 布局从 `[fmap | weight | bias | scale]` 变为 `[fm_buf0 | fm_buf1 | weight | bias | scale]`。
+
+#### 2.3 Process：两级循环 → 三级循环 (`parallelism.h:255-384`)
+
+```cpp
+// Fullload
+for (mOff) {
+    // LoadFmapL1 + LoadWeightL1 done before loop
+    for (kl0) { LoadAL0 + LoadBL0 → Mmad(unitFlag=DISABLE) }
+    Fixpipe
+}
+
+// L1 Split
+LoadBiasToBT();                              // ← 提前到循环外
+for (mOff) {
+    CalcChunkFmap(mOff);                     // ← 动态计算 H-range
+    for (cinChunk) {                         // ← 新增一层
+        等待 fmap_buf → 加载 fmap chunk + weight(mOff==0)
+        for (kl0) { LoadAL0 + LoadBL0 → Mmad(unitFlag=ENABLE_ONLY/WITH_FLIP) }
+    }
+    Fixpipe                                  // ← 仅一次，在所有 cin 完成后
+}
+```
+
+#### 2.4 unitFlag 变化
+
+| | Fullload | Cin-Split |
+|---|---|---|
+| Mmad unitFlag | `DISABLE (0)` | 中间段 `ENABLE_ONLY (1)`，末段 `ENABLE_WITH_FLIP (3)` |
+| 原因 | 每 M-chunk 一次 Fixpipe，Cube 无需输出中间值 | 多 cin chunk 累加需 Cube 输出 CO1→CO2，末段 flip 给 Fixpipe |
+
+#### 2.5 回退逻辑 (`parallelism.h:260-264`)
+
+```cpp
+if (!useL1Split_) {
+    Base::Process();   // cinL1Blocks == 1 时回退到 fullload，无性能损失
+    return;
+}
+```
+
+### 三、改动汇总
+
+| 改动点 | 基线 | 分组+Split 版 | 文件 |
+|---|---|---|---|
+| `Conv2DParams` | 无 groups/groupDim | 新增两字段 | `conv2d_tiling.h` |
+| Tiling 对齐 | `AlignUp(cin, K0)` | `AlignUp(effectiveCin, K0)` | `conv2d_tiling.h` |
+| Block 分解 | 3 级(batch,N,M) | 4 级(batch,group,N,M) | `conv2d_kernel.h:Init` |
+| N-tail 范围 | 全局 cout | group-block 内 cout | `conv2d_kernel.h:Init` |
+| GM 偏移 | batch/N | batch/group/N | `conv2d_kernel.h:Init` |
+| 数据类型 | 硬编码 int8 | 模板 INT8+FP16 | `conv2d_kernel.h` |
+| FZ 大小 | 简单公式 | Enlarge 算法 | `conv2d_small.asc:main` |
+| Kernel 数量 | 1(fullload) | 2(fullload+split) | `conv2d_small.asc` |
+| L1 布局 | 单 fmap buffer | 双 fmap buffer(split) | `parallelism.h:Init` |
+| 循环结构 | M→K 两级 | M→cin→K 三级 | `parallelism.h:Process` |
+| unitFlag | DISABLE | ENABLE_ONLY / WITH_FLIP | 两个 kernel |
+| H-range | Init 一次性 | CalcChunkFmap 动态 | 两个 kernel |
+| weight 加载 | 每 M-chunk | mOff==0 一次 | 两个 kernel |
+| bias→BT | 首轮 Mmad 中 | 循环前加载 | 两个 kernel |
+| Load3D cin | `cinAligned_` | `cinL1_` | 两个 kernel |

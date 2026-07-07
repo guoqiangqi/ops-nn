@@ -284,10 +284,13 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     // GM pointers with group-axis offsets.
     uint64_t groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCin;
     uint64_t hwIn = static_cast<uint64_t>(tiling_->hin) * tiling_->win;
-    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * hwIn;
+    // Padded cin in GM: groups at natural NCHW offsets, then zero-padding at end.
+    uint32_t cinAlignedPerBlock = GAlignUp(groupsPerCore * groupCin, GK0);
+    uint32_t paddedCin = (tiling_->groupDim - 1) * groupsPerCore * groupCin + cinAlignedPerBlock;
+    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
     fmapGm_.SetGlobalBuffer(
         reinterpret_cast<__gm__ InputT*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
-        groupsPerCore * groupCin * hwIn);
+        cinAligned_ * hwIn);
 
     uint64_t groupWtOff = static_cast<uint64_t>(groupIdx_) * k1Total_ * n1Total_ * GN0 * GK0;
     filterGm_.SetGlobalBuffer(
