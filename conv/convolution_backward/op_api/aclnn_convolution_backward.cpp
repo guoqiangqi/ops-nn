@@ -1633,7 +1633,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
 
             const aclTensor* gradWeightFZ3D = nullptr;
             gradWeightFZ3D = CallConv3DBackpropFilter(newGradOutput, newWeight, newInput, stride3d, padding3d,
-                                                      dilation3d, params.groups, useHf32,
+                                                      dilation3d, params.groups, params.outputPadding, useHf32,
                                                       inputTensor.input->GetDataType(), executor);
             gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
         }
@@ -3187,83 +3187,6 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor& inputTensor
     if (!(Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         CHECK_RET(CheckSupportedForConv3dBackpropFilter(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID);
     }
-
-    // Check if need to swap D and H dimensions for Conv3D backward
-    bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
-    // Apply D-H swap before calculation if needed
-    if (needSwapDH) {
-        ret = ApplySwapDHBeforeCalculation(inputTensor, params, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    }
-
-    if (!params.transposed) {
-        OP_LOGD("Entering CalculateConv3DBackward");
-        ret = CalculateConv3DBackward(inputTensor, outputTensor, params, executor);
-    } else {
-        OP_LOGD("Entering CalculateConv3DTransposeBackward");
-        ret = CalculateConv3DTransposeBackward(inputTensor, outputTensor, params, executor);
-    }
-
-    // Restore original D and H dimensions after calculation if we swapped them
-    if (needSwapDH) {
-        aclnnStatus restoreRet = RestoreDHAfterCalculation(outputTensor, params, executor);
-        CHECK_RET(restoreRet == ACLNN_SUCCESS, restoreRet);
-    }
-
-    return ret;
-}
-
-static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor,
-                                     ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
-                                     aclOpExecutor* executor)
-{
-    // 只支持NCDHW格式
-    bool isConv2DTo3D = isConv2dTo3d(inputTensor, params);
-    if (isConv2DTo3D) {
-        OP_LOGD("ConvolutionBackward change 2D to 3D");
-        inputTensor.input = View4Das5D(inputTensor.input, executor);
-        OP_CHECK(inputTensor.input != nullptr, OP_LOGD("input squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
-        inputTensor.gradOutput = View4Das5D(inputTensor.gradOutput, executor);
-        OP_CHECK(inputTensor.gradOutput != nullptr, OP_LOGD("gradOutput squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
-        inputTensor.weight = View4Das5D(inputTensor.weight, executor);
-        OP_CHECK(inputTensor.weight != nullptr, OP_LOGD("weight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
-        if ((*params.outputMask)[0]) { // 计算dx时
-            outputTensor.gradInput = View4Das5D(outputTensor.gradInput, executor);
-            OP_CHECK(outputTensor.gradInput != nullptr, OP_LOGD("gradInput squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
-        }
-    }
-    if ((*params.outputMask)[1]) { // 计算dw时
-        outputTensor.gradWeight = View4Das5D(outputTensor.gradWeight, executor);
-        OP_CHECK(outputTensor.gradWeight != nullptr, OP_LOGD("gradWeight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
-    }
-    // 兼容 ConvTranspose1d stride（可能是1维）
-    int64_t stride0 = params.stride->Size() >= 1 ? (*params.stride)[0] : 1;
-    int64_t stride1 = params.stride->Size() >= 2 ? (*params.stride)[1] : stride0; // 1维时复制
-    FVector<int64_t> newStrides = {1, stride0, stride1};
-    // 兼容 ConvTranspose1d dilation（可能是1维）
-    int64_t dilation0 = params.dilation->Size() >= 1 ? (*params.dilation)[0] : 1;
-    int64_t dilation1 = params.dilation->Size() >= 2 ? (*params.dilation)[1] : dilation0; // 1维时复制
-    FVector<int64_t> newDilation = {1, dilation0, dilation1};
-    FVector<int64_t> newPad {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
-    if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right]
-        newPad = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
-    }
-    params.stride = executor->AllocIntArray(newStrides.data(), newStrides.size());
-    OP_CHECK(params.stride != nullptr, OP_LOGD("newStrides alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-    params.dilation = executor->AllocIntArray(newDilation.data(), newDilation.size()); // conv3D Dilation dim = 5;
-    OP_CHECK(params.dilation != nullptr, OP_LOGD("newDilation alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-    params.padding = executor->AllocIntArray(newPad.data(), newPad.size()); // conv3D Pad dim = 6;
-    // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
-    // 1D: output_padding[0] → W维度，H维度为0
-    // 2D: output_padding[0] → H维度，output_padding[1] → W维度
-    // 扩展为5D格式 {N, C, D, H, W} = {0, 0, 0, H_pad, W_pad}
-    int64_t outputPadH = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[0] : 0; // 2D时H维度
-    int64_t outputPadW = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[params.outputPadding->Size() - 1] : 0; // 最后一个元素为W维度
-    FVector<int64_t> newOutputPad = {0, 0, 0, outputPadH, outputPadW};
-    params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
-    OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-
-    OP_CHECK(params.padding!= nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
     // Check if need to swap D and H dimensions for Conv3D backward
     bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);

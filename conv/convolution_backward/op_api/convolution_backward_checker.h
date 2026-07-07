@@ -224,8 +224,6 @@ bool CheckConv2DTransposedShape(const op::Shape& inputShape, const op::Shape& we
 
     aclnnStatus CheckParamsFor8Bit();
 
-    inline bool CheckNotNull();
-
     aclnnStatus CheckParams();
 
     bool CheckParamsDim();
