@@ -467,10 +467,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
-
-                /* V→MTE3 sync: ensure Add (V) completes before DcPadFallback (MTE3) reads tmpHalf. */
-                SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
-                WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
+                PipeBarrier<PIPE_V>();
                 DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
             }
