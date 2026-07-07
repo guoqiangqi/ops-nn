@@ -56,7 +56,7 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
     if (indexedDimSize_ == 1) {
         return false;
     }
-
+    
     if (nonIndexedDimSize_ > 0 && dtypeSize > 0 && nonIndexedDimSize_ <= MAX_SAFE_MULTIPLY / dtypeSize) {
         requiresNonIndexed = nonIndexedDimSize_ * dtypeSize > SPLIT_LIMIT;
     }
