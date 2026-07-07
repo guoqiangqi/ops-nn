@@ -29,8 +29,6 @@ using namespace ge::fusion;
 using namespace fe;
 using namespace ops;
 
-extern void SetStubNpuArch(const char* arch);
-
 namespace {
 
 constexpr char kPassName[] = "MatMulUnsqueezeSqueezeFusionPass";
@@ -238,6 +236,110 @@ std::shared_ptr<Graph> BuildMatMulWithDequantGraph(const std::string& name, cons
     return graphBuilder.BuildAndReset(outputs);
 }
 
+std::shared_ptr<Graph> BuildMatMulV2WithDequantGraph(const std::string& name, const std::vector<int64_t>& aDims,
+                                                     const std::vector<int64_t>& bDims,
+                                                     const std::vector<int64_t>& outDims, DataType dtype,
+                                                     bool hasBias, bool hasOffsetW)
+{
+    auto graphBuilder = EsGraphBuilder(name.c_str());
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc(aDims, dtype);
+    auto x2Desc = MakeTensorDesc(bDims, dtype);
+    auto outDesc = MakeTensorDesc(outDims, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", dtype, FORMAT_ND, aDims);
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", dtype, FORMAT_ND, bDims);
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    int64_t inputIdx = 2;
+    EsTensorHolder biasInput;
+    EsTensorHolder offsetWInput;
+    if (hasBias) {
+        auto biasDims = std::vector<int64_t>{outDims.back()};
+        biasInput = graphBuilder.CreateInput(inputIdx, "bias", dtype, FORMAT_ND, biasDims);
+        auto biasDesc = MakeTensorDesc(biasDims, dtype);
+        biasInput.GetProducer()->UpdateOutputDesc(0, biasDesc);
+        inputIdx++;
+    }
+    if (hasOffsetW) {
+        auto offsetWDims = std::vector<int64_t>{1};
+        offsetWInput = graphBuilder.CreateInput(inputIdx, "offset_w", DT_INT8, FORMAT_ND, offsetWDims);
+        auto offsetWDesc = MakeTensorDesc(offsetWDims, DT_INT8);
+        offsetWInput.GetProducer()->UpdateOutputDesc(0, offsetWDesc);
+        inputIdx++;
+    }
+    auto deqScale = graphBuilder.CreateInput(inputIdx, "deqScale", DT_FLOAT16, FORMAT_ND, {1});
+    auto deqScaleDesc = MakeTensorDesc({1}, DT_FLOAT16);
+    deqScale.GetProducer()->UpdateOutputDesc(0, deqScaleDesc);
+
+    auto matmulOutDesc = MakeTensorDesc(outDims, dtype);
+    auto matMulV2Node = CompliantNodeBuilder(graph)
+                            .OpType("MatMulV2")
+                            .Name("matmulv2")
+                            .IrDefInputs({
+                                {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                {"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                            })
+                            .IrDefOutputs({
+                                {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+                            })
+                            .IrDefAttrs({
+                                {"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                                {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                                {"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(int64_t(0))},
+                            })
+                            .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matMulV2Node, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matMulV2Node, 1);
+    matMulV2Node.UpdateInputDesc(0, x1Desc);
+    matMulV2Node.UpdateInputDesc(1, x2Desc);
+    if (hasBias) {
+        AddEdgeAndUpdatePeerDesc(*graph, *biasInput.GetProducer(), biasInput.GetProducerOutIndex(), matMulV2Node, 2);
+        auto biasDesc = MakeTensorDesc({outDims.back()}, dtype);
+        matMulV2Node.UpdateInputDesc(2, biasDesc);
+    }
+    if (hasOffsetW) {
+        AddEdgeAndUpdatePeerDesc(*graph, *offsetWInput.GetProducer(), offsetWInput.GetProducerOutIndex(), matMulV2Node,
+                                 3);
+        auto offsetWDesc = MakeTensorDesc({1}, DT_INT8);
+        matMulV2Node.UpdateInputDesc(3, offsetWDesc);
+    }
+    matMulV2Node.UpdateOutputDesc(0, matmulOutDesc);
+    bool transX1 = false;
+    bool transX2 = false;
+    matMulV2Node.SetAttr("transpose_x1", transX1);
+    matMulV2Node.SetAttr("transpose_x2", transX2);
+
+    auto deqNode = CompliantNodeBuilder(graph)
+                       .OpType("AscendDequant")
+                       .Name("dequant")
+                       .IrDefInputs({
+                           {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                           {"deq_scale", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                       })
+                       .IrDefOutputs({
+                           {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+                       })
+                       .IrDefAttrs({
+                           {"sqrt_mode", CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)},
+                           {"relu_flag", CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)},
+                           {"dtype", CompliantNodeBuilder::kEsAttrOptional, "Int",
+                            CreateFrom(static_cast<int64_t>(DT_FLOAT16))},
+                       })
+                       .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, matMulV2Node, 0, deqNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *deqScale.GetProducer(), deqScale.GetProducerOutIndex(), deqNode, 1);
+    deqNode.UpdateOutputDesc(0, outDesc);
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(deqNode, 0));
+    std::vector<EsTensorHolder> outputs = {output};
+    return graphBuilder.BuildAndReset(outputs);
+}
+
 } // namespace
 
 class MatMulUnsqueezeSqueezeFusionPassTest : public testing::Test {
@@ -415,18 +517,40 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBoth1dWithDequantL0c2outFusio
     SetPlatformInfo("Ascend910B1", "Ascend910B");
 }
 
-TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, unsupportedPlatform910BFail)
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulV2WithBiasDequantFusionSuccess)
 {
-    SetStubNpuArch("1001");
-    SetPlatformInfo("Ascend910B1", "Ascend910B");
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
 
-    auto graph = BuildMatMulGraph("unsupportedPlatform910B", {-1}, {-1, -1}, {-1}, DT_FLOAT16);
+    auto graph = BuildMatMulV2WithDequantGraph("matMulV2BiasDequant", {1536}, {1536, 1000}, {1000}, DT_INT8,
+                                               true, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     MatMulUnsqueezeSqueezeFusionPass pass;
     Status status = pass.Run(graph, passContext);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
 
-    SetStubNpuArch("3510");
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulV2WithOffsetWDequantFusionSuccess)
+{
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
+
+    auto graph = BuildMatMulV2WithDequantGraph("matMulV2OffsetWDequant", {1536}, {1536, 1000}, {1000}, DT_INT8,
+                                               false, true);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
 }

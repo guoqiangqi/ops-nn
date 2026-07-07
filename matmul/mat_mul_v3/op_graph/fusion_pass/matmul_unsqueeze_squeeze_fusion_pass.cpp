@@ -34,6 +34,7 @@ namespace {
 
 constexpr char kPassName[] = "MatMulUnsqueezeSqueezeFusionPass";
 constexpr int64_t kMaxInputNum = 4;
+constexpr int32_t batchMatmulInputNum = 3;
 constexpr int64_t kUnsqueezeAxisX1 = 0;
 constexpr int64_t kUnsqueezeAxisX2 = 1;
 constexpr char kOpTypeAscendDequant[] = "AscendDequant";
@@ -168,19 +169,24 @@ EsTensorHolder CreateReplaceInput(EsGraphBuilder& builder, int64_t idx, const ch
     return input;
 }
 
-void CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& builder, EsTensorHolder replaceInput[])
+int64_t CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& builder, EsTensorHolder replaceInput[])
 {
     const char* inputNames[] = {"x1", "x2", "bias", "offset_w"};
+    AscendString opTypeStr;
+    matchedMatmulNode.GetType(opTypeStr);
+    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
+    bool hasOffsetW = (opTypeStr != kOpTypeBatchMatMul);
+    int64_t irInputNum = hasOffsetW ? kMaxInputNum : batchMatmulInputNum;
     TensorDesc matchedInputDesc;
-    int32_t inputNum = static_cast<int32_t>(matchedMatmulNode.GetInputsSize());
     int64_t createIdx = 0;
-    for (int32_t idx = 0; idx < inputNum && idx < kMaxInputNum; idx++) {
+    for (int64_t idx = 0; idx < irInputNum; idx++) {
         if (matchedMatmulNode.GetInputDesc(idx, matchedInputDesc) != GRAPH_SUCCESS) {
             continue;
         }
         replaceInput[idx] = CreateReplaceInput(builder, createIdx, inputNames[idx], matchedInputDesc);
         createIdx++;
     }
+    return createIdx;
 }
 
 int64_t CalcSqueezeAxis(size_t dimNumX1, size_t dimNumX2)
@@ -217,13 +223,13 @@ bool IsMatMulDequantScenario(const GNode& matchedMatmulNode, bool supportL0c2out
 }
 
 EsTensorHolder BuildDequantReplacement(EsGraphBuilder& builder, const GNode& matchedMatmulNode, const GNode& matchedDequantNode,
-                                       const EsTensorHolder& rMatMul, bool bothOneDim, const TensorDesc& outputDesc)
+                                       const EsTensorHolder& rMatMul, bool bothOneDim, const TensorDesc& outputDesc,
+                                       int64_t deqScaleIdx)
 {
     TensorDesc deqScaleDesc;
     FUSION_PASS_CHECK(matchedDequantNode.GetInputDesc(kDequantScaleInputIdxInDequant, deqScaleDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get deq_scale input desc failed."), return nullptr);
 
-    int64_t deqScaleIdx = static_cast<int64_t>(matchedMatmulNode.GetInputsSize());
     auto rDeqScale = CreateReplaceInput(builder, deqScaleIdx, "deq_scale", deqScaleDesc);
 
     bool sqrtMode = false;
@@ -244,7 +250,10 @@ EsTensorHolder BuildDequantReplacement(EsGraphBuilder& builder, const GNode& mat
     return rDequant;
 }
 
-PatternUniqPtr BuildDequantPattern(const std::string& patternName, const char* opType, bool hasBias, bool hasOffsetW)
+// Pattern 匹配基于输入数量而非端口语义，因此以输入总数命名。
+// 例如 _3in_dequant 会匹配所有 3 输入的 matmul+dequant 节点（bias-only 或 offset_w-only），
+// 不需要为 offset_w-only 单独建 pattern（否则是死代码，bias pattern 会先匹配）。
+PatternUniqPtr BuildDequantPattern(const std::string& patternName, const char* opType, int64_t inputCount)
 {
     auto graphBuilder = EsGraphBuilder(patternName.c_str());
     auto x1 = graphBuilder.CreateInput(kX1InputIdx);
@@ -253,10 +262,10 @@ PatternUniqPtr BuildDequantPattern(const std::string& patternName, const char* o
     EsTensorHolder bias = nullptr;
     EsTensorHolder offsetW = nullptr;
     int64_t inputIdx = kBiasInputIdx;
-    if (hasBias) {
+    if (inputCount >= 3) {
         bias = graphBuilder.CreateInput(inputIdx++);
     }
-    if (hasOffsetW) {
+    if (inputCount >= 4) {
         offsetW = graphBuilder.CreateInput(inputIdx++);
     }
     auto matmulY = CreateMatMulLikeNode(graphBuilder, opType, x1, x2, bias, offsetW);
@@ -277,33 +286,25 @@ std::vector<PatternUniqPtr> BuildDequantPatterns(const std::string& prefix)
     struct DequantPatternConfig {
         const char* suffix;
         const char* opType;
-        bool hasBias;
-        bool hasOffsetW;
+        int64_t inputCount;
     };
     const DequantPatternConfig configs[] = {
-        {"_matmul_dequant", kOpTypeMatMul, false, false},
-        {"_matmul_bias_dequant", kOpTypeMatMul, true, false},
-        {"_matmulv2_dequant", kOpTypeMatMulV2, false, false},
-        {"_matmulv2_bias_dequant", kOpTypeMatMulV2, true, false},
-        {"_matmulv2_offsetw_dequant", kOpTypeMatMulV2, false, true},
-        {"_matmulv2_bias_offsetw_dequant", kOpTypeMatMulV2, true, true},
-        {"_batchmatmul_dequant", kOpTypeBatchMatMul, false, false},
-        {"_batchmatmulv2_dequant", kOpTypeBatchMatMulV2, false, false},
-        {"_batchmatmulv2_bias_dequant", kOpTypeBatchMatMulV2, true, false},
-        {"_batchmatmulv2_offsetw_dequant", kOpTypeBatchMatMulV2, false, true},
-        {"_batchmatmulv2_bias_offsetw_dequant", kOpTypeBatchMatMulV2, true, true},
+        {"_matmul_2in_dequant", kOpTypeMatMul, 2},
+        {"_matmul_3in_dequant", kOpTypeMatMul, 3},
+        {"_matmulv2_2in_dequant", kOpTypeMatMulV2, 2},
+        {"_matmulv2_3in_dequant", kOpTypeMatMulV2, 3},
+        {"_matmulv2_4in_dequant", kOpTypeMatMulV2, 4},
+        {"_batchmatmul_2in_dequant", kOpTypeBatchMatMul, 2},
+        {"_batchmatmul_3in_dequant", kOpTypeBatchMatMul, 3},
+        {"_batchmatmulv2_2in_dequant", kOpTypeBatchMatMulV2, 2},
+        {"_batchmatmulv2_3in_dequant", kOpTypeBatchMatMulV2, 3},
+        {"_batchmatmulv2_4in_dequant", kOpTypeBatchMatMulV2, 4},
     };
     std::vector<PatternUniqPtr> patterns;
     for (const auto& cfg : configs) {
-        patterns.emplace_back(
-            BuildDequantPattern(prefix + cfg.suffix, cfg.opType, cfg.hasBias, cfg.hasOffsetW));
+        patterns.emplace_back(BuildDequantPattern(prefix + cfg.suffix, cfg.opType, cfg.inputCount));
     }
     return patterns;
-}
-
-void AppendPatterns(std::vector<PatternUniqPtr>& dst, std::vector<PatternUniqPtr>&& src)
-{
-    dst.insert(dst.end(), std::make_move_iterator(src.begin()), std::make_move_iterator(src.end()));
 }
 
 } // namespace
@@ -315,7 +316,9 @@ std::vector<PatternUniqPtr> MatMulUnsqueezeSqueezeFusionPass::Patterns()
                                        BuildBatchMatMulPatterns, BuildBatchMatMulV2Patterns};
     std::vector<PatternUniqPtr> patternGraphs;
     for (auto builder : builders) {
-        AppendPatterns(patternGraphs, builder("pattern"));
+        auto result = builder("pattern");
+        patternGraphs.insert(patternGraphs.end(), std::make_move_iterator(result.begin()),
+                             std::make_move_iterator(result.end()));
     }
     return patternGraphs;
 }
@@ -323,8 +326,6 @@ std::vector<PatternUniqPtr> MatMulUnsqueezeSqueezeFusionPass::Patterns()
 bool MatMulUnsqueezeSqueezeFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do MatMulUnsqueezeSqueezeFusionPass MeetRequirements.");
-    FUSION_PASS_CHECK(!IsDav3510Platform(kPassName),
-                      OPS_LOG_D(kPassName, "Current platform is not Dav3510, skip this fusion pass."), return false);
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kMatmulCaptureIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
@@ -408,7 +409,7 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
     auto builder = es::EsGraphBuilder("replacement");
 
     EsTensorHolder replaceInput[kMaxInputNum] = {nullptr, nullptr, nullptr, nullptr};
-    CreateReplaceInputs(matchedMatmulNode, builder, replaceInput);
+    int64_t nextInputIdx = CreateReplaceInputs(matchedMatmulNode, builder, replaceInput);
 
     EsTensorHolder rX1 = replaceInput[kX1InputIdx];
     EsTensorHolder rX2 = replaceInput[kX2InputIdx];
@@ -433,7 +434,8 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
 
     EsTensorHolder rY = rMatMul;
     if (isDequant_) {
-        rY = BuildDequantReplacement(builder, matchedMatmulNode, matchedDequantNode_, rMatMul, bothOneDim, outputDesc);
+        rY = BuildDequantReplacement(builder, matchedMatmulNode, matchedDequantNode_, rMatMul, bothOneDim, outputDesc,
+                                     nextInputIdx);
         FUSION_PASS_CHECK(rY.GetCTensorHolder() == nullptr,
                           OPS_LOG_E(kPassName, "Build dequant replacement failed."), return nullptr);
     } else if (!bothOneDim && (dimNumX1 == 1 || dimNumX2 == 1)) {
@@ -452,7 +454,6 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MatMulUnsqueezeSqueezeFusionPass)
-    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(MatMulUnsqueezeSqueezeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
