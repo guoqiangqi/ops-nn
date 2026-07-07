@@ -87,17 +87,17 @@ this->InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h,
             SyncAll();
             this->ProcessVector(tIdx);
             SyncAll();
-            this->ProcessDgateMM(tIdx);
+//            this->ProcessDgateMM(tIdx);
             SyncAll();
             if (true && GetBlockIdx() == 0) {
                 DumpTensor(this->workGm.dhPrevWsGm, 701, 10);
                 DumpTensor(this->workGm.dGhGm, 702, 30);
             }
             SyncAll();
-            this->AccumulateDhPrev();
+//            this->AccumulateDhPrev();
         }
         SyncAll();
-        this->StoreDhPrev();
+//        this->StoreDhPrev();
         if (true && GetBlockIdx() == 0) {
             DumpTensor(this->outputGm.dhPrevGm, 704, 10);
         }
@@ -112,11 +112,11 @@ this->InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h,
             DumpTensor(this->workGm.dGhGm, 912, TB * cols);      // d_gh for dwHhMM B
             DumpTensor(this->workGm.hPrevWsGm, 913, TB * H);     // h_prev for dwHhMM A
         }
-        this->ProcessDwIhMM();
+//        this->ProcessDwIhMM();
 
-        this->ProcessDwHhMM();
+//        this->ProcessDwHhMM();
         SyncAll();
-        this->ProcessDxMM();
+//        this->ProcessDxMM();
         SyncAll();
         if (true && GetBlockIdx() == 0) {
             DumpTensor(this->outputGm.dxGm, 803, 8);
@@ -124,9 +124,9 @@ this->InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h,
         SyncAll();
         int64_t TB = this->tiling->timeStep * this->tiling->batch;
         int64_t cols = this->tiling->hiddenSize * GRU_GATE_SIZE;
-        this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
+//        this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
         SyncAll();
-        this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
+//        this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
     }
 
     TPipe pipe;
