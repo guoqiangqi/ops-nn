@@ -34,7 +34,8 @@ const int PLACEHOLDER_INDEX_0 = 0;
 
 template <class T>
 struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
-    __aicore__ inline SwishNegOneDagCalc(LocalTensor<T>& dst, LocalTensor<T>& src1, float scale, uint32_t count)
+    __aicore__ inline SwishNegOneDagCalc(LocalTensor<T>& dst, LocalTensor<T>& src1, [[maybe_unused]] float scale,
+                                         uint32_t count)
     {
 #ifdef __CCE_AICORE__
         uint32_t dtypeSize = sizeof(float);
