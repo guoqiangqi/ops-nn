@@ -37,8 +37,8 @@ extern "C" {
 
 #define K_DIMENSION_INDEX 2
 #define DEQUANT_SCALE_ALIGN_SIZE 16
-#define TILING_N_INDEX 0
-#define TILING_K_INDEX 1
+#define TILING_N_INDEX 1
+#define TILING_K_INDEX 0
 #define TILING_N 8
 #define TILING_K 8
 #define M_MAX 256
