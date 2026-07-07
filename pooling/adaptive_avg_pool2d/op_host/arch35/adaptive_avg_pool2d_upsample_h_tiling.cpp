@@ -160,11 +160,9 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         computeInfo_.hoFactor = best;
     }
 
-    // For fp16/bf16, try half vfLen (ncFactor/2) whenever hoFactor is stuck at 1.
-    // This is critical for correctness on chips with smaller UB (e.g. 256KB):
-    // tiling may see a larger UB at compile time but the runtime UB is smaller,
-    // so ncFactor=vfLen buffers overflow. ncFactor=vfLen/2 halves buffer sizes
-    // and typically allows hoFactor>1, improving both correctness and performance.
+    // For fp16/bf16, try half vfLen (ncFactor/2) when hoFactor is stuck at 1. Halving the
+    // buffers usually unlocks hoFactor>1, and is also required for correctness on chips whose
+    // runtime UB is smaller than the compile-time UB (ncFactor=vfLen would overflow there).
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
     if (computeInfo_.xDtypeSize == UPSAMPLE_H_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
@@ -199,9 +197,8 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
             }
             computeInfo_.hoFactor = best;
         }
-        // Revert only if the reduced ncFactor gave no Ho benefit AND the original ncFactor=vfLen
-        // config actually fits UB. If the original overflowed UB, keep the reduced ncFactor
-        // (correctness), otherwise the final-config FATAL check below would fail.
+        // Revert only if the reduced ncFactor gave no Ho benefit AND the orig config fits UB
+        // (if it overflowed, keep the reduced one or the final FATAL check below would fail).
         if (computeInfo_.hoFactor <= origHoFactor && origFits) {
             computeInfo_.ncFactor = origNcFactor;
             computeInfo_.hiFactor = origHiFactor;
