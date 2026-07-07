@@ -27,12 +27,6 @@ constexpr uint64_t SPLIT_H_TRANS_ADDR_LEN = 16;
 constexpr uint64_t SPLIT_H_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
-// When the H downsampling ratio (hIn/hOut) is extremely large, SplitH's outBuf RMW
-// overhead still dominates (even with per-hiFactor batching) and the generic path
-// (BigKernel/SIMT) is faster. Benchmark max hIn/hOut=284, so this threshold never
-// affects targets. Also yield hOut=1 cases where the ratio check can't distinguish
-// pathological from normal — BigKernel handles single-row output more efficiently.
-constexpr uint64_t SPLIT_H_MAX_HRATIO = 350;
 
 namespace optiling {
 
@@ -63,15 +57,11 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_H_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
-    // Yield extreme-large-hIn/hOut ratio cases where RMW overhead still dominates even with
-    // hi-batching (benchmark max hIn/hOut=284). Also yield hOut=1 where the ratio test can't
-    // distinguish pathological from normal; BigKernel handles single-row output efficiently.
-    bool isHRatioBounded = (input_.hOut > 1) && (input_.hIn <= input_.hOut * SPLIT_H_MAX_HRATIO);
     // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
     // is typically more efficient due to simpler tiling and lower overhead. Yield to SmallKernel
     // (priority 4) in those cases to avoid performance regression.
-
-    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded && isHRatioBounded && IsMeetUbSize();
+    
+    bool isCapable = isWSmall && isWUpsampling  && isNcEnough && isWOutBounded  && IsMeetUbSize();
  
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
