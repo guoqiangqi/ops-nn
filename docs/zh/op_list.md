@@ -620,12 +620,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softplus_v2_grad/README.md">softplus_v2_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>完成softplus的反向传播。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2047,7 +2047,6 @@
     <td>AI Core</td>
     <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</td>
   </tr>
-  </tr>
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
@@ -3217,7 +3216,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>返回一个张量，其中输入张量self沿维度dim的每个子张量都经过归一化，使得子张量的p范数低于maxnorm值。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4378,6 +4377,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对indices指定的稀疏行执行FTRL-proximal V2优化器更新，原地更新var/accum/linear。对标TensorFlow的ResourceSparseApplyFtrlV2接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_ftrl_v2/README.md">apply_ftrl_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现ftrl v2优化器功能（含l2_shrinkage正则化）。</td>
   </tr>
   <tr>
     <td>optim</td>
