@@ -1,26 +1,21 @@
 import math
-
 import torch
-
 
 E4M3 = torch.float8_e4m3fn
 E5M2 = getattr(torch, "float8_e5m2", None)
 E8M0 = torch.float8_e8m0fnu
-
 FP32 = torch.float32
 BF16 = torch.bfloat16
 
-SUPPORTED_PAYLOAD_DTYPES = {E4M3}
-if E5M2 is not None:
-    SUPPORTED_PAYLOAD_DTYPES.add(E5M2)
-
-SUPPORTED_SCALE_DTYPES = {FP32, BF16, E8M0}
-
-OUTPUT_BLOCK_SIZE = 32
-OUTPUT_SCALE_SLOTS = 2
-OUTPUT_PHYSICAL_GROUP = 64
+INPUT_SLOT_SIZE = 32
+INPUT_GROUP_SIZE = 64
+OUTPUT_SLOT_SIZE = 32
+OUTPUT_GROUP_SIZE = 64
 
 __all__ = [
+    "QuantMatmulPrimitive",
+    "ActivationPrimitive",
+    "DynamicMxQuantPrimitive",
     "quant_matmul_golden",
     "activation_golden",
     "dynamic_mx_quant_golden",
@@ -30,355 +25,174 @@ __all__ = [
 ]
 
 
-def _cpu(tensor):
-    return tensor.detach().cpu()
+class QuantMatmulPrimitive:
 
-
-def _decode_payload(tensor, name):
-    if tensor.dtype not in SUPPORTED_PAYLOAD_DTYPES:
-        raise NotImplementedError(
-            f"{name} dtype {tensor.dtype} is unsupported. "
-            "Supported payload dtypes are E4M3 and E5M2. "
-            "FP4 and HIFLOAT4 are not supported yet."
-        )
-    return _cpu(tensor).float()
-
-
-def _decode_scale(tensor, name):
-    if tensor is None:
-        return None
-
-    if tensor.dtype not in SUPPORTED_SCALE_DTYPES:
-        raise NotImplementedError(
-            f"{name} dtype {tensor.dtype} is unsupported. "
-            "Supported scale dtypes are FP32, BF16, and E8M0. "
-            "HIFLOAT4_SCALE is not supported yet."
-        )
-    return _cpu(tensor).float()
-
-
-def _validate_format(tensor_format, name):
-    if tensor_format not in ("ND", "NZ"):
-        raise ValueError(f"{name} must be 'ND' or 'NZ'")
-
-
-def _ceil_div(value, divisor):
-    return (value + divisor - 1) // divisor
-
-
-def _expand_scale(scale, batch_shape, rows, cols, k_axis, name):
-    """Expand scale against the original, pre-transpose payload shape.
-
-    Dense scale has shape [..., rows, cols].
-
-    Packed scale stores one scale per BLOCK_SIZE=32 K elements. The final
-    partial K block is conceptually padded to 32 elements, then the expanded
-    scale is sliced back to the original payload shape.
-    """
-    if scale is None:
-        return None
-
-    dense_shape = batch_shape + (rows, cols)
-    if tuple(scale.shape) == dense_shape:
-        return scale
-
-    packed_rank = len(batch_shape) + 3
-    if scale.dim() != packed_rank:
-        raise ValueError(
-            f"{name} must have shape {dense_shape} or a packed scale layout"
-        )
-
-    if tuple(scale.shape[:-3]) != batch_shape:
-        raise ValueError(
-            f"{name} batch shape must be {batch_shape}, "
-            f"got {tuple(scale.shape[:-3])}"
-        )
-
-    k_size = cols if k_axis == -1 else rows
-    needed_blocks = _ceil_div(k_size, OUTPUT_BLOCK_SIZE)
-
-    if k_axis == -1:
-        scale_rows, groups, slots = scale.shape[-3:]
-        if scale_rows != rows or groups <= 0 or slots <= 0:
-            raise ValueError(f"invalid {name} packed layout")
-
-        expected_groups = _ceil_div(needed_blocks, slots)
-        if groups != expected_groups:
-            raise ValueError(
-                f"{name} packed group count must be {expected_groups}, "
-                f"got {groups}"
-            )
-
-        return (
-            scale.reshape(*batch_shape, rows, groups * slots)
-            .repeat_interleave(OUTPUT_BLOCK_SIZE, dim=-1)[..., :cols]
-        )
-
-    if k_axis == -2:
-        groups, scale_cols, slots = scale.shape[-3:]
-        if scale_cols != cols or groups <= 0 or slots <= 0:
-            raise ValueError(f"invalid {name} packed layout")
-
-        expected_groups = _ceil_div(needed_blocks, slots)
-        if groups != expected_groups:
-            raise ValueError(
-                f"{name} packed group count must be {expected_groups}, "
-                f"got {groups}"
-            )
-
-        prefix_dims = list(range(len(batch_shape)))
-        return (
-            scale.permute(*prefix_dims, -3, -1, -2)
-            .contiguous()
-            .reshape(*batch_shape, groups * slots, cols)
-            .repeat_interleave(OUTPUT_BLOCK_SIZE, dim=-2)[..., :rows, :]
-        )
-
-    raise ValueError(f"{name} k_axis must be -1 or -2")
-
-
-def quant_matmul_golden(
-    x1,
-    x2,
-    x2_scale,
-    *,
-    x1_scale=None,
-    bias=None,
-    x1_dtype=None,
-    x2_dtype=None,
-    x1scale_dtype=None,
-    x2scale_dtype=None,
-    transpose_x1=False,
-    transpose_x2=False,
-    x1_format="ND",
-    x2_format="ND",
-):
-    """Quantized matmul reference, returning FP32 [..., M, N].
-
-    The Python-call order is intentionally:
-        x1, x2, x2_scale, *, x1_scale=..., bias=...
-
-    x1/x2 support logical rank 2..6. NZ denotes format metadata for a
-    tensor exposing logical shape; raw physical FRACTAL_NZ tiles are not
-    decoded by this CPU golden. Packed scale follows the original payload
-    shape and pads only its final partial K block to 32 before slicing back.
-    """
-    del x1_dtype, x2_dtype, x1scale_dtype, x2scale_dtype
-
-    if not isinstance(transpose_x1, bool):
-        raise TypeError("transpose_x1 must be bool")
-    if not isinstance(transpose_x2, bool):
-        raise TypeError("transpose_x2 must be bool")
-
-    _validate_format(x1_format, "x1_format")
-    _validate_format(x2_format, "x2_format")
-
-    x1 = _decode_payload(x1, "x1")
-    x2 = _decode_payload(x2, "x2")
-    x1_scale = _decode_scale(x1_scale, "x1_scale")
-    x2_scale = _decode_scale(x2_scale, "x2_scale")
-
-    if not 2 <= x1.dim() <= 6 or not 2 <= x2.dim() <= 6:
-        raise ValueError("x1 and x2 logical rank must be in [2, 6]")
-
-    if tuple(x1.shape[:-2]) != tuple(x2.shape[:-2]):
-        raise ValueError(
-            "x1/x2 batch shapes must match exactly; "
-            "batch broadcasting is not supported"
-        )
-
-    # Scale follows the original payload layout. Apply it before transpose.
-    batch_shape = tuple(x1.shape[:-2])
-    x1_rows, x1_cols = x1.shape[-2:]
-    x2_rows, x2_cols = x2.shape[-2:]
-
-    x1_k_axis = -2 if transpose_x1 else -1
-    x2_k_axis = -1 if transpose_x2 else -2
-
-    x1_scale = _expand_scale(
-        x1_scale,
-        batch_shape,
-        x1_rows,
-        x1_cols,
-        x1_k_axis,
-        "x1_scale",
-    )
-    x2_scale = _expand_scale(
+    def __call__(
+        self,
+        x1,
+        x2,
         x2_scale,
-        batch_shape,
-        x2_rows,
-        x2_cols,
-        x2_k_axis,
-        "x2_scale",
-    )
+        *,
+        x1_scale=None,
+        bias=None,
+        x1_dtype=None,
+        x2_dtype=None,
+        x1scale_dtype=None,
+        x2scale_dtype=None,
+        transpose_x1=False,
+        transpose_x2=False,
+        x1_format="ND",
+        x2_format="ND",
+    ):
+        del x1_dtype, x2_dtype, x1scale_dtype, x2scale_dtype
 
-    if x1_scale is not None:
-        x1 = x1 * x1_scale
-    if x2_scale is not None:
-        x2 = x2 * x2_scale
+        if x1_format not in ("ND", "NZ") or x2_format not in ("ND", "NZ"):
+            raise ValueError("x1_format and x2_format must be ND or NZ")
 
-    if transpose_x1:
-        x1 = x1.transpose(-2, -1)
-    if transpose_x2:
-        x2 = x2.transpose(-2, -1)
+        x1 = self._prepare_input(x1, x1_scale, transpose_x1, "x1")
+        x2 = self._prepare_input(x2, x2_scale, transpose_x2, "x2")
 
-    m, k = x1.shape[-2:]
-    k2, n = x2.shape[-2:]
-    if k != k2:
-        raise ValueError(f"logical K mismatch: x1 K={k}, x2 K={k2}")
+        if x1.shape[-1] != x2.shape[-2]:
+            raise ValueError(f"logical K mismatch: {x1.shape[-1]} vs {x2.shape[-2]}")
 
-    output = x1 @ x2
+        y = x1 @ x2
 
-    if bias is None:
-        return output
+        if bias is None:
+            return y
+        if bias.dtype != FP32 or bias.shape != (y.shape[-1],):
+            raise ValueError(f"bias must be FP32 with shape {(y.shape[-1],)}")
+        return y + bias.detach().cpu()
 
-    if bias.dtype != FP32 or bias.dim() != 1 or bias.numel() != n:
-        raise ValueError(f"bias must be FP32 with shape {(n,)}")
+    def _prepare_input(self, x, scale, transpose, name):
+        x = self._decode_payload(x, name)
+        if x.dim() < 2:
+            raise ValueError(f"{name} must have at least two dimensions")
 
-    return output + _cpu(bias)
+        if transpose:
+            x = x.transpose(-2, -1)
 
+        if scale is None:
+            return x
 
-def activation_golden(x, activation_type="gelu_tanh"):
-    """FP32 activation followed by a BF16 cast."""
-    if x.dtype != FP32:
-        raise TypeError("activation input must be FP32")
-
-    x = _cpu(x)
-
-    if activation_type == "gelu_tanh":
-        coefficient = math.sqrt(2.0 / math.pi)
-        output = 0.5 * x * (
-            1.0
-            + torch.tanh(
-                coefficient * (x + 0.044715 * x.pow(3))
+        m, n = x.shape[-2:]
+        scale = self._decode_scale(scale, f"{name}_scale")
+        expected = (m, (n + INPUT_GROUP_SIZE - 1) // INPUT_GROUP_SIZE, 2)
+        if tuple(scale.shape) != expected:
+            raise ValueError(
+                f"{name}_scale must be {expected} for effective input "
+                f"shape [..., {m}, {n}], got {tuple(scale.shape)}"
             )
+
+        scale = scale.reshape(m, -1).repeat_interleave(INPUT_SLOT_SIZE, dim=1)
+        return x * scale[:, :n]
+
+    @staticmethod
+    def _decode_payload(x, name):
+        supported = {E4M3}
+        if E5M2 is not None:
+            supported.add(E5M2)
+        if x.dtype not in supported:
+            raise NotImplementedError(f"{name} supports E4M3/E5M2 only")
+        return x.detach().cpu().float()
+
+    @staticmethod
+    def _decode_scale(x, name):
+        if x.dtype not in (FP32, BF16, E8M0):
+            raise NotImplementedError(f"{name} supports FP32/BF16/E8M0 only")
+        # For E8M0, float() decodes the exponent-coded value into the
+        # arithmetic power-of-two scale used for multiplication.
+        return x.detach().cpu().float()
+
+
+class ActivationPrimitive:
+    """Primitive 2: activation. FP32 in, BF16 out."""
+
+    def __call__(self, x, activation_type="gelu_tanh"):
+        if x.dtype != FP32:
+            raise TypeError("activation input must be FP32")
+
+        x = x.detach().cpu()
+
+        if activation_type == "gelu_tanh":
+            y = 0.5 * x * (
+                1 + torch.tanh(math.sqrt(2 / math.pi) * (x + 0.044715 * x.pow(3)))
+            )
+        elif activation_type == "gelu_erf":
+            y = 0.5 * x * (1 + torch.erf(x / math.sqrt(2)))
+        elif activation_type == "swiglu":
+            if x.shape[-1] % 2:
+                raise ValueError("swiglu requires an even last dimension")
+            gate, up = x.chunk(2, dim=-1)
+            y = gate * torch.sigmoid(gate) * up
+        else:
+            raise NotImplementedError(f"unsupported activation_type: {activation_type}")
+
+        return y.to(BF16)
+
+
+class DynamicMxQuantPrimitive:
+    """Primitive 3: dynamic MX output quant. BF16 in, FP8 + E8M0 out."""
+
+    def __call__(
+        self,
+        x,
+        output_dtype=None,
+        *,
+        round_mode="rint",
+        scale_alg=0,
+        dst_type_max=0.0,
+    ):
+        if x.dtype != BF16:
+            raise TypeError("dynamic MX input must be BF16")
+        if round_mode != "rint":
+            raise NotImplementedError("round_mode supports rint only")
+        if dst_type_max != 0.0:
+            raise NotImplementedError("dst_type_max supports 0.0 only")
+        if scale_alg not in (0, 1):
+            raise NotImplementedError("scale_alg supports 0 and 1 only")
+
+        dtype = E4M3 if output_dtype in (None, 0, E4M3) else output_dtype
+        if dtype != E4M3 and dtype != E5M2:
+            raise NotImplementedError("output_dtype supports E4M3/E5M2 only")
+
+        x = x.detach().cpu().float()
+        if not torch.isfinite(x).all():
+            raise ValueError("dynamic MX input contains NaN or Inf")
+
+        n = x.shape[-1]
+        padded_n = ((n + OUTPUT_GROUP_SIZE - 1) // OUTPUT_GROUP_SIZE) * OUTPUT_GROUP_SIZE
+        x_pad = torch.nn.functional.pad(x, (0, padded_n - n))
+
+        blocks = x_pad.reshape(*x.shape[:-1], -1, OUTPUT_SLOT_SIZE)
+        amax = blocks.abs().amax(dim=-1)
+        safe_amax = torch.where(amax == 0, torch.ones_like(amax), amax)
+
+        if scale_alg == 0:
+            offset = 8 if dtype == E4M3 else 15
+            exponent = torch.floor(torch.log2(safe_amax)).to(torch.int32) - offset
+        else:
+            exponent = torch.ceil(
+                torch.log2(safe_amax / torch.finfo(dtype).max)
+            ).to(torch.int32)
+
+        exponent = torch.where(
+            amax == 0,
+            torch.full_like(exponent, -127),
+            exponent.clamp(-127, 127),
         )
-    elif activation_type == "gelu_erf":
-        output = 0.5 * x * (1.0 + torch.erf(x / math.sqrt(2.0)))
-    elif activation_type == "swiglu":
-        if x.shape[-1] % 2 != 0:
-            raise ValueError("swiglu requires an even last dimension")
-        gate, up = x.chunk(2, dim=-1)
-        output = gate * torch.sigmoid(gate) * up
-    else:
-        raise NotImplementedError(
-            "activation_type must be gelu_tanh, gelu_erf, or swiglu"
+        scale = torch.ldexp(torch.ones_like(amax), exponent)
+
+        y = (blocks / scale[..., None]).clamp(
+            torch.finfo(dtype).min,
+            torch.finfo(dtype).max,
         )
+        y = y.reshape_as(x_pad).to(dtype)[..., :n]
+        y_scale = scale.to(E8M0).reshape(*x.shape[:-1], -1, 2)
+        return y, y_scale
 
-    return output.to(BF16)
-
-
-def _resolve_output_dtype(output_dtype):
-    if output_dtype in (None, 0, E4M3):
-        return E4M3
-    if E5M2 is not None and output_dtype == E5M2:
-        return E5M2
-
-    raise NotImplementedError(
-        "dynamic MX output supports E4M3 and E5M2 only"
-    )
-
-
-def dynamic_mx_quant_golden(
-    x,
-    output_dtype=None,
-    *,
-    round_mode="rint",
-    scale_alg=0,
-    dst_type_max=0.0,
-):
-    """BF16 -> E4M3/E5M2 payload plus E8M0 scale.
-
-    The final N tail is zero-padded to a 64-element physical group for
-    quantization, then y is sliced back to the original N.
-    scale_alg=0: OCP path already used by this golden.
-    scale_alg=1: cuBLAS FP8/UE8M0 block-scale rule.
-    """
-    if x.dtype != BF16:
-        raise TypeError("dynamic MX input must be BF16")
-    if not 2 <= x.dim() <= 6:
-        raise ValueError("dynamic MX input rank must be in [2, 6]")
-    if round_mode != "rint":
-        raise NotImplementedError("round_mode other than rint is unsupported")
-    if scale_alg not in (0, 1):
-        raise NotImplementedError(
-            "scale_alg supports only 0 (OCP) and 1 (cuBLAS)"
-        )
-    if dst_type_max != 0.0:
-        raise NotImplementedError(
-            "dst_type_max other than 0.0 is unsupported"
-        )
-
-    output_dtype = _resolve_output_dtype(output_dtype)
-    x = _cpu(x).float()
-
-    if not torch.isfinite(x).all():
-        raise ValueError("dynamic MX input contains NaN or Inf")
-
-    n = x.shape[-1]
-    padded_n = _ceil_div(n, OUTPUT_PHYSICAL_GROUP) * OUTPUT_PHYSICAL_GROUP
-    prefix_shape = x.shape[:-1]
-
-    if padded_n == n:
-        padded_x = x
-    else:
-        padded_x = torch.zeros(
-            *prefix_shape,
-            padded_n,
-            dtype=x.dtype,
-            device=x.device,
-        )
-        padded_x[..., :n] = x
-
-    blocks = padded_x.reshape(
-        *prefix_shape,
-        padded_n // OUTPUT_BLOCK_SIZE,
-        OUTPUT_BLOCK_SIZE,
-    )
-    max_abs = blocks.abs().amax(dim=-1)
-    safe_max = torch.where(
-        max_abs > 0,
-        max_abs,
-        torch.ones_like(max_abs),
-    )
-
-    if scale_alg == 0:
-        # Existing OCP path: floor(log2(amax)) minus the payload exponent
-        # offset, yielding an E8M0 power-of-two block scale.
-        exponent_offset = 8 if output_dtype == E4M3 else 15
-        exponent = (
-            torch.floor(torch.log2(safe_max)).to(torch.int32)
-            - exponent_offset
-        )
-    else:
-        # cuBLAS FP8 block quantization:
-        # S_fp32 = amax / Amax(output_dtype), then UE8M0 rounds S upward
-        # to the next representable power of two.
-        target_max = torch.finfo(output_dtype).max
-        exponent = torch.ceil(
-            torch.log2(safe_max / target_max)
-        ).to(torch.int32)
-
-    exponent = torch.where(
-        max_abs > 0,
-        exponent.clamp(-127, 127),
-        torch.full_like(exponent, -127),
-    )
-
-    scale = torch.ldexp(torch.ones_like(max_abs), exponent)
-    payload = (blocks / scale[..., None]).clamp(
-        torch.finfo(output_dtype).min,
-        torch.finfo(output_dtype).max,
-    )
-
-    y = payload.reshape_as(padded_x).to(output_dtype)[..., :n]
-    y_scale = scale.to(E8M0).reshape(
-        *prefix_shape,
-        padded_n // OUTPUT_PHYSICAL_GROUP,
-        OUTPUT_SCALE_SLOTS,
-    )
-    return y, y_scale
-
+quant_matmul_golden = QuantMatmulPrimitive()
+activation_golden = ActivationPrimitive()
+dynamic_mx_quant_golden = DynamicMxQuantPrimitive()
 
 def npu_quant_matmul_activation_quant_golden(
     x1,
@@ -403,13 +217,12 @@ def npu_quant_matmul_activation_quant_golden(
     x1_format="ND",
     x2_format="ND",
 ):
-    """Fused CPU golden aligned with the NPU Python wrapper signature."""
+    """Thin composition of the three primitive ops."""
     del group_sizes
-
     if quant_mode != "mx":
-        raise NotImplementedError("quant_mode other than mx is unsupported")
+        raise NotImplementedError("quant_mode supports mx only")
 
-    matmul_output = quant_matmul_golden(
+    y = quant_matmul_golden(
         x1,
         x2,
         x2_scale,
@@ -424,20 +237,14 @@ def npu_quant_matmul_activation_quant_golden(
         x1_format=x1_format,
         x2_format=x2_format,
     )
-    activation_output = activation_golden(
-        matmul_output,
-        activation_type=activation_type,
-    )
+    y = activation_golden(y, activation_type)
     return dynamic_mx_quant_golden(
-        activation_output,
-        output_dtype=output_dtype,
+        y,
+        output_dtype,
         round_mode=round_mode,
         scale_alg=scale_alg,
         dst_type_max=dst_type_max,
     )
 
-
-quant_matmul_activation_quant_golden = (
-    npu_quant_matmul_activation_quant_golden
-)
+quant_matmul_activation_quant_golden = npu_quant_matmul_activation_quant_golden
 fusion_golden = npu_quant_matmul_activation_quant_golden
