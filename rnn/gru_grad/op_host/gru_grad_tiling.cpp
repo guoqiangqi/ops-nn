@@ -260,9 +260,9 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t r2 = TB * GATES_NUM * H;                // dghAll (all time steps)
     int64_t r3 = TB * H;                            // hPrevAll (all time steps)
     int64_t r4 = TB * params_.inputSize;            // xRevAll (all time steps)
-    int64_t r5 = params_.batch * H;                 // dhpStep (dhPrevWs, dgateMM C)
-    int64_t r6 = params_.batch * H;                 // dhFromH (dh_prev_from_h: ProcessVector -> AccumulateDhPrev)
-    int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * FP32_BYTES;
+    int64_t r5 = params_.batch * H;                 // dhpStep (dhPrevWs)
+    //int64_t r6 = params_.batch * H;
+    int64_t ws1 = (r1 + r2 + r3 + r4 + r5) * FP32_BYTES;
 
     size_t *ws = context_->GetWorkspaceSizes(1);
     ws[0] = ws1 + compileInfo_->sysWorkspaceSize;
@@ -419,7 +419,7 @@ void GruGradTiling::GetMatmulTiling()
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
     }
 
-    // ========== MM2a: dwIhMM — dw_ih = d_gi^T × x  [3H,T*B]×[T*B,I]=[3H,I] ==========
+    // ========== MM2a: dwIhMM — dw_ih = x^T × d_gi  [I,T*B]×[T*B,3H]=[I,3H] ==========
     {
         matmul_tiling::MultiCoreMatmulTiling dwIhMM;
         auto ret = dwIhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
@@ -473,11 +473,11 @@ void GruGradTiling::GetMatmulTiling()
         ret = dwHhMM.SetDim(params_.sysAivCoreNum);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetDim fail."), return);
-        ret = dwHhMM.SetOrgShape(params_.hiddenSize, params_.hiddenSize * GATES_NUM,
+        ret = dwHhMM.SetOrgShape(params_.hiddenSize * GATES_NUM, params_.hiddenSize,
                                params_.batch * params_.timeStep);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
-        ret = dwHhMM.SetShape(params_.hiddenSize, params_.hiddenSize * GATES_NUM,
+        ret = dwHhMM.SetShape(params_.hiddenSize * GATES_NUM, params_.hiddenSize,
                             params_.batch * params_.timeStep);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetShape fail."), return);
