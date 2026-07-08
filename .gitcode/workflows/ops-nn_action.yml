@@ -1,9 +1,6 @@
 name: ops-nn_action
  
 on:  
-  pr_comment:
-      types: [ created ]
-      keyword: '^(?:\/)?compile*'
   pull_request_comment:
     types: [created]
     branches: [ '*' ]
@@ -13,6 +10,10 @@ env:
   org_name: "cann"
   obs_path: "test/ops-nn/package/${{ env.MERGE_ID }}"
   repo_name: "ops-nn"
+  MERGE_ID: ${{atomgit.event.pull_request.number}}
+  TARGET_BRANCH: ${{atomgit.ref_name}}
+  SOURCE_BRANCH: ${{atomgit.head_ref}}
+  
   
 
 stages:
