@@ -821,8 +821,11 @@ ge::graphStatus QBMMV3StreamKTiling::GetPlatformInfo()
 ge::graphStatus QBMMV3StreamKTiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
+    // Avoid rejecting fallback paths before IsCapable; StreamK size is checked in PostTiling.
+    tilingDataSize_ = 0UL;
+    auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    return ret;
 }
 
 bool QBMMV3StreamKTiling::CheckDtype() const
