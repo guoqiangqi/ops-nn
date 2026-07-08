@@ -166,7 +166,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     // N-tail: last N-partition may have fewer real channels than singleCoreCo.
     {
-        uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * singleCoreCo_;
+        uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * tiling_->singleCoreCo;
         uint32_t coutEndTotal = (groupIdx_ + 1) * groupsPerCore * groupCout;
         if (coutStart >= tiling_->cout) {
             actualCo_ = 0;
