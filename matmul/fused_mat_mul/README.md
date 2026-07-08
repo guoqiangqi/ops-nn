@@ -32,7 +32,7 @@
     <col style="width: 190px">
     <col style="width: 145px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
@@ -40,7 +40,7 @@
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-      </tr></thread>
+      </tr></thead>
     <tbody>
       <tr>
         <td>x1</td>
@@ -103,12 +103,12 @@
     <col style="width: 300px">
     <col style="width: 430px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>调用方式</th>
         <th>样例代码</th>
         <th>说明</th>
-      </tr></thread>
+      </tr></thead>
     <tbody>
       <tr>
         <td>aclnn接口</td>

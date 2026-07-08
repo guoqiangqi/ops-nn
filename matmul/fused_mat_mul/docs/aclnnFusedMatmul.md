@@ -90,7 +90,7 @@ aclnnStatus aclnnFusedMatmul(
     <col style="width: 190px">
     <col style="width: 145px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
@@ -100,7 +100,7 @@ aclnnStatus aclnnFusedMatmul(
         <th>数据格式</th>
         <th>维度</th>
         <th>非连续</th>
-      </tr></thread>
+      </tr></thead>
     <tbody>
       <tr>
         <td>x1</td>
@@ -216,12 +216,12 @@ aclnnStatus aclnnFusedMatmul(
     <col style="width: 130px">
     <col style="width: 650px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>返回值</th>
         <th>错误码</th>
         <th>描述</th>
-      </tr></thread>
+      </tr></thead>
     <tbody>
       <tr>
         <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
@@ -267,12 +267,12 @@ aclnnStatus aclnnFusedMatmul(
     <col style="width: 130px">
     <col style="width: 650px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
         <th>描述</th>
-      </tr></thread>
+      </tr></thead>
     <tbody>
       <tr>
         <td>workspace</td>
