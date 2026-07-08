@@ -1268,7 +1268,10 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
                            (x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
                             x2Scale_->GetDataType() == op::DataType::DT_INT64);
     bool isPerblockFloatScale = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
-    if (isPerblockFloatScale) {
+    bool isFloatScale = x1Scale_ != nullptr && x2Scale_ != nullptr &&
+                       x1Scale_->GetDataType() == op::DataType::DT_FLOAT &&
+                       x2Scale_->GetDataType() == op::DataType::DT_FLOAT;
+    if (isPerblockFloatScale || isFloatScale) {
         return true;
     }
     if (x1Scale_ != nullptr) {
