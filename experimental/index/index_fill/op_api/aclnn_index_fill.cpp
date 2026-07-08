@@ -19,7 +19,6 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -126,34 +125,6 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static bool NeedTranspose(const aclTensor* self, int64_t dim)
-{
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
-        auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-        dim = dim >= 0 ? dim : dim + selfDimNum;
-        if (dim == selfDimNum - 1) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static const aclTensor* SwapDim(const aclTensor* self, aclOpExecutor* executor)
-{
-    // 交换self的首轴与尾轴
-    auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-    std::vector<int64_t> perm(selfDimNum);
-    for (int64_t i = 0; i < selfDimNum; ++i) {
-        perm[i] = i;
-    }
-    std::swap(perm[0], perm[selfDimNum - 1]);
-    auto valuePerm = executor->AllocIntArray(perm.data(), selfDimNum);
-    OP_CHECK_NULL(valuePerm, return nullptr);
-    auto selfTrans = l0op::Transpose(self, valuePerm, executor);
-    return selfTrans;
-}
-
 aclnnStatus ExecIndexFillGetWorkspaceSize(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclScalar* value, aclTensor* out, bool isInplace,
     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -196,13 +167,6 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     // 将value 转为和self同类型的Tensor
     auto valueTensor = uniqueExecutor.get()->ConvertToTensor(value, selfContiguous->GetDataType());
     CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // self为bool和int64时，暂时只支持非尾轴计算，遇到尾轴需转置首轴
-    bool needTranspose = NeedTranspose(selfContiguous, dim);
-    if (needTranspose) {
-        selfContiguous = SwapDim(selfContiguous, uniqueExecutor.get());
-        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        dim = 0;
-    }
 
     const aclTensor* indexFillOut = nullptr;
     if (isInplace && Ops::NN::AclnnUtil::IsRegbase()) {
@@ -214,10 +178,6 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    if (needTranspose) {
-        indexFillOut = SwapDim(indexFillOut, uniqueExecutor.get());
-        CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
     auto viewCopyResult = l0op::ViewCopy(indexFillOut, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
