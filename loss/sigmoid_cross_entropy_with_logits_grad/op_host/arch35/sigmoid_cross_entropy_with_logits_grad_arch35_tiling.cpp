@@ -28,7 +28,10 @@ static constexpr size_t IDX_DOUT = 2;
 static constexpr size_t WORKSPACE_NUM = 1;
 
 static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingContext* context) {
-    OP_LOGI(context->GetNodeName(), "Enter SigmoidCrossEntropyWithLogitsGradTilingFunc");
+    auto nodeName = context->GetNodeName();
+    if (nodeName != nullptr) {
+        OP_LOGI(nodeName, "Enter SigmoidCrossEntropyWithLogitsGradTilingFunc");
+    }
     auto predictShapePtr = context->GetInputShape(IDX_PREDICT);
     if (predictShapePtr == nullptr) { return ge::GRAPH_FAILED; }
     auto predictShape = predictShapePtr->GetStorageShape();
