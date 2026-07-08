@@ -1785,8 +1785,8 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::
     dxt.woExpand = (runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
     
     // 预计算kernel尺寸参数，避免kernel端重复计算
-    dxt.dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
-    dxt.hkWk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    dxt.dkHkWk =  static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
+    dxt.hkWk =  static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)

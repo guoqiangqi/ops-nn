@@ -195,7 +195,7 @@ __aicore__ inline void InitC04Params(Intf *self)
                 MASK_REG_WIDTH - AscendC::ONE_BLOCK_SIZE) >> 1;
             uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcBT>(c04UbBufSize);
             uint32_t tmpVal1 = self->ctx.dkHkWk_ << C04_SHIFT_SIZE;
-            uint32_t tmpVal2 = AlignUp((self->ctx.hkWk_ << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
+            uint32_t tmpVal2 = AlignUp((self->ctx.tiling_->hkWk << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
             uint32_t tmpVal3 = tmpVal1 > tmpVal2 ? tmpVal1 : tmpVal2;
             self->ctx.vecBlockN_ = ((c04UbPixNum / tmpVal3) >> 4) << 4; // >> 4 等价于除BLOCK_CUBE，<< 4 等价于乘BLOCK_CUBE
         }
@@ -290,8 +290,7 @@ __aicore__ inline void InitSingleShapeParams(Intf *self)
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
     // 使用预计算的hkWk值，避免kernel端重复计算
-    self->ctx.hkWk_ = self->ctx.tiling_->hkWk;
-    self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
+    self->ctx.singleShapeHWk_ = self->ctx.tiling_->hkWk;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
