@@ -43,8 +43,7 @@ backprop = softmax - labels                 # 形状 [N, C]
 ## 目录结构
 
 ```
-1804大队/
-├── README.md                                          # 算子 README（本文档）
+softmax_cross_entropy_with_logits/
 ├── op_host/
 │   ├── softmax_cross_entropy_with_logits_def.cpp      # OpDef 原型定义
 │   ├── softmax_cross_entropy_with_logits_proto.cpp    # InferShape / InferDataType
@@ -67,10 +66,7 @@ backprop = softmax - labels                 # 形状 [N, C]
 ├── examples/AclNNInvocation_float32_64x8192/
 ├── examples/AclNNInvocation_float16_64x8192/
 ├── examples/AclNNInvocation_float32_1x1024/
-├── docs/
-│   ├── design.md                                      # 算子设计文档
-│   ├── aclnnSoftmaxCrossEntropyWithLogits.md          # aclnn 接口文档
-│   └── test_delivery/                                 # 测试交付说明与自验证报告
+├── docs/aclnnSoftmaxCrossEntropyWithLogits.md         # aclnn 接口文档
 ├── tests/{st,ut}/                                     # 系统/单元测试
 └── CMakeLists.txt                                     # 构建接入
 ```

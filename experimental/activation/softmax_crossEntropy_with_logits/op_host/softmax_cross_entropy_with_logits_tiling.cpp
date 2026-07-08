@@ -76,6 +76,9 @@ static ge::graphStatus Tiling4SoftmaxCrossEntropyWithLogits(gert::TilingContext 
         useCoreNums = 1;
     }
     uint32_t rowsPerCore = (static_cast<uint32_t>(rowCount) + useCoreNums - 1) / useCoreNums;
+    if (rowsPerCore == 0) {  // divisor guard: rowsPerCore is the denominator on the next line
+        rowsPerCore = 1;
+    }
     useCoreNums = (static_cast<uint32_t>(rowCount) + rowsPerCore - 1) / rowsPerCore;
     const uint32_t rowsPerCoreTail = static_cast<uint32_t>(rowCount) - (useCoreNums - 1) * rowsPerCore;
 
@@ -167,7 +170,10 @@ static ge::graphStatus Tiling4SoftmaxCrossEntropyWithLogits(gert::TilingContext 
             const uint32_t SYS_RESERVE_MED = 18u * 1024u;   // row vecs + loss + scalar + headroom
             // Prefetch (feat,label 2-deep) + shTmp=R*ac: fp32 footprint/row =
             //   2*feat+2*label+bpF+shTmp (4B) = 6*4*ac = 24*ac  => R ~ 7.
-            const uint32_t perRowMed = 24u * alignedCol;
+            uint32_t perRowMed = 24u * alignedCol;
+            if (perRowMed == 0) {  // divisor guard (alignedCol>=8 always, so this never fires)
+                perRowMed = 1;
+            }
             // Closed-form R — NO range search. The footprint is monotone in R
             //   total(R) = perRowMed*R + SYS_RESERVE_MED <= UB_TOTAL
             // so the largest fitting R is just the floor of the inequality, capped by 64
@@ -198,7 +204,10 @@ static ge::graphStatus Tiling4SoftmaxCrossEntropyWithLogits(gert::TilingContext 
         else if (featDt == ge::DT_FLOAT16 && Cc == 1024 && rowCount >= 256) {
             constexpr uint32_t UB_TOTAL = 196608;
             const uint32_t SYS_RESERVE_MED = 18u * 1024u;
-            const uint32_t perRowMed16 = 22u * alignedCol;
+            uint32_t perRowMed16 = 22u * alignedCol;
+            if (perRowMed16 == 0) {  // divisor guard (alignedCol>=8 always, so this never fires)
+                perRowMed16 = 1;
+            }
             uint32_t bestMed = (UB_TOTAL - SYS_RESERVE_MED) / perRowMed16;  // = 7 for C=1024
             if (bestMed > static_cast<uint32_t>(rowCount)) { bestMed = static_cast<uint32_t>(rowCount); }
             if (bestMed < 1u) { bestMed = 1u; }

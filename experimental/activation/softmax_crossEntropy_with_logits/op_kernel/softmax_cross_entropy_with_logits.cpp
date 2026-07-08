@@ -29,6 +29,11 @@ class KernelSoftmaxCrossEntropyWithLogits {
     static constexpr bool IS_FP32 = std::is_same<T, float>::value;
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr float NEG_INF = -3.4028235e38f;
+    // Floor for the softmax denominator (sum of exp). Mathematically the sum is >= 1, so
+    // this eps only ever clamps a degenerate/NaN-free-guard case; it is far below any real
+    // sum and therefore does not perturb normal softmax output. Softmax math runs in fp32
+    // for every input dtype (feat is cast to float first), so an fp32-scale eps is correct.
+    static constexpr float DENOM_EPS = 1e-12f;
     static constexpr uint32_t ALIGN_ELxF32 = 8;           // 32B / sizeof(float)
     static constexpr uint32_t SMALL_UB_BUDGET = 184 * 1024;
 
@@ -476,6 +481,12 @@ private:
             AscendC::LocalTensor<float> lnVec = maxStageBuf.template Get<float>()[((R + 63u) / 64u) * 64u];
             AscendC::Duplicate(invVec, 1.0f, rows);
             AscendC::PipeBarrier<PIPE_V>();
+            // Divisor guard: sum(exp(feat-max)) >= 1 mathematically (the row-max element
+            // contributes exp(0)=1), but clamp each row's sum to a tiny positive eps so a
+            // degenerate row can never divide by zero (or feed ln(0) below). eps << 1, so
+            // any valid sum is left untouched — no effect on normal softmax results.
+            AscendC::Maxs(sumVec, sumVec, DENOM_EPS, rows);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(invVec, invVec, sumVec, rows);   // inv = 1/sum
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Ln(lnVec, sumVec, rows);             // lnVec = ln(sum)
@@ -648,6 +659,12 @@ private:
             AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
         }
 
+        // Divisor guard: runSum = sum(exp(feat-max)) >= 1 mathematically (the max element
+        // contributes exp(0)=1), but clamp to a tiny positive eps so a degenerate row can
+        // never divide by zero (or feed ln(0)). eps << 1, so any valid sum is untouched.
+        if (runSum < DENOM_EPS) {
+            runSum = DENOM_EPS;
+        }
         const float logS = ScalarLn(expScalar, runSum);
         const float invS = 1.0f / runSum;
         const float maxPlusLogS = runMax + logS;
