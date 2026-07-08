@@ -71,7 +71,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
     add_subdirectory(experimental/nn)
   else()
     # genop新增非experimental算子分类
-    add_subdirectory(${op_class})
+    # add_subdirectory(${op_class})
     add_subdirectory(nn)
   endif()
   ```
