@@ -159,8 +159,8 @@ __aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(c
 }
 
 CMCT_QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache(
-    const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN)
+__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache(const ProblemShape& problemShape,
+                                                                                      uint64_t curBaseM, uint64_t baseN)
 {
     if constexpr (FormatB != CubeFormat::ND) {
         if (curBaseM >= problemShape.m) {
@@ -215,8 +215,8 @@ __aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Init(
 }
 
 CMCT_QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWithBatch(
-    const Params& params, BlockSchedulerOp& bs)
+__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWithBatch(const Params& params,
+                                                                                            BlockSchedulerOp& bs)
 {
     uint64_t batchC3C4 = static_cast<uint64_t>(params.qbmmParams.batchC3) * params.qbmmParams.batchC4;
     uint64_t batchC2C3C4 = params.qbmmParams.batchC2 * batchC3C4;
@@ -300,17 +300,21 @@ __aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBa
     }
     // x1Scale/x2Scale batch offset. e8m0 is 1 byte and never packed, so no sizeShift here.
     // Per-batch element count = M(or N) * ceil(K/64) * 2, matching the MX scale stride in GetQuantOffset.
-    Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_) +=
-        batchAOffset_ * params.problemShape.m *
-        Cmct::Gemm::CeilDiv(params.problemShape.k, static_cast<int64_t>(MXFP_DIVISOR_SIZE)) * MXFP_MULTI_BASE_SIZE;
-    Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_) +=
-        batchBOffset_ * params.problemShape.n *
-        Cmct::Gemm::CeilDiv(params.problemShape.k, static_cast<int64_t>(MXFP_DIVISOR_SIZE)) * MXFP_MULTI_BASE_SIZE;
+    Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(
+        blockOffset_) += batchAOffset_ * params.problemShape.m *
+                         Cmct::Gemm::CeilDiv(params.problemShape.k, static_cast<int64_t>(MXFP_DIVISOR_SIZE)) *
+                         MXFP_MULTI_BASE_SIZE;
+    Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(
+        blockOffset_) += batchBOffset_ * params.problemShape.n *
+                         Cmct::Gemm::CeilDiv(params.problemShape.k, static_cast<int64_t>(MXFP_DIVISOR_SIZE)) *
+                         MXFP_MULTI_BASE_SIZE;
 }
 
 CMCT_QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
+__aicore__ inline void QuantMmBatchMX<CMCT_QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(const Params& params,
+                                                                                              BlockSchedulerOp& bs,
+                                                                                              uint64_t restBatch,
+                                                                                              bool isTailRound)
 {
     CoordClass coord(params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
                      params.qbmmParams.baseN, params.qbmmParams.baseK);
