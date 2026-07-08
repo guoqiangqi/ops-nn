@@ -1,9 +1,12 @@
 import math
+
 import torch
+
 
 E4M3 = torch.float8_e4m3fn
 E5M2 = getattr(torch, "float8_e5m2", None)
 E8M0 = torch.float8_e8m0fnu
+
 FP32 = torch.float32
 BF16 = torch.bfloat16
 
@@ -26,6 +29,18 @@ __all__ = [
 
 
 class QuantMatmulPrimitive:
+    """Primitive 1: FP8 quant matmul.
+
+    For each input:
+      1. Decode payload to FP32.
+      2. Check scale against the original input shape [..., m, n].
+      3. Expand scale [m, ceil(n / 64), 2] to [m, n].
+      4. If transpose flag is true, transpose both x and expanded scale.
+      5. Dequantize by multiplying x and expanded scale.
+
+    Input scale has no batch dimension. The same scale is broadcast to all
+    input batches.
+    """
 
     def __call__(
         self,
@@ -53,7 +68,7 @@ class QuantMatmulPrimitive:
         x2 = self._prepare_input(x2, x2_scale, transpose_x2, "x2")
 
         if x1.shape[-1] != x2.shape[-2]:
-            raise ValueError(f"logical K mismatch: {x1.shape[-1]} vs {x2.shape[-2]}")
+            raise ValueError(f"matmul K mismatch: {x1.shape[-1]} vs {x2.shape[-2]}")
 
         y = x1 @ x2
 
@@ -68,23 +83,27 @@ class QuantMatmulPrimitive:
         if x.dim() < 2:
             raise ValueError(f"{name} must have at least two dimensions")
 
-        if transpose:
-            x = x.transpose(-2, -1)
-
         if scale is None:
-            return x
+            return x.transpose(-2, -1) if transpose else x
 
         m, n = x.shape[-2:]
         scale = self._decode_scale(scale, f"{name}_scale")
         expected = (m, (n + INPUT_GROUP_SIZE - 1) // INPUT_GROUP_SIZE, 2)
         if tuple(scale.shape) != expected:
             raise ValueError(
-                f"{name}_scale must be {expected} for effective input "
+                f"{name}_scale must be {expected} for input "
                 f"shape [..., {m}, {n}], got {tuple(scale.shape)}"
             )
 
-        scale = scale.reshape(m, -1).repeat_interleave(INPUT_SLOT_SIZE, dim=1)
-        return x * scale[:, :n]
+        expanded_scale = scale.reshape(m, -1)
+        expanded_scale = expanded_scale.repeat_interleave(INPUT_SLOT_SIZE, dim=1)
+        expanded_scale = expanded_scale[:, :n]
+
+        if transpose:
+            x = x.transpose(-2, -1)
+            expanded_scale = expanded_scale.transpose(-2, -1)
+
+        return x * expanded_scale
 
     @staticmethod
     def _decode_payload(x, name):
@@ -99,8 +118,6 @@ class QuantMatmulPrimitive:
     def _decode_scale(x, name):
         if x.dtype not in (FP32, BF16, E8M0):
             raise NotImplementedError(f"{name} supports FP32/BF16/E8M0 only")
-        # For E8M0, float() decodes the exponent-coded value into the
-        # arithmetic power-of-two scale used for multiplication.
         return x.detach().cpu().float()
 
 
@@ -217,7 +234,7 @@ def npu_quant_matmul_activation_quant_golden(
     x1_format="ND",
     x2_format="ND",
 ):
-    """Thin composition of the three primitive ops."""
+    """Thin composition: QMM -> Activation -> Dynamic MX Quant."""
     del group_sizes
     if quant_mode != "mx":
         raise NotImplementedError("quant_mode supports mx only")
