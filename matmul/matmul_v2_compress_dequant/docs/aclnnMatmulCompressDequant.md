@@ -81,7 +81,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>x1</td>
       <td>输入</td>
       <td>表示矩阵乘的左输入。</td>
-      <td>-</td>
+      <td>m需小于等于256，k为64的整数倍且大于256.</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>bias</td>
       <td>输入</td>
       <td>参与矩阵乘计算的偏置项。</td>
-      <td>支持空指针传入。</td>
+      <td>n为64的整数倍且大于等于128。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2维，shape仅支持(1, n)或者(n)，其中n为输出shape(m, n)的n</td>
