@@ -23,6 +23,7 @@ using MaskReg = AscendC::MicroAPI::MaskReg;
 
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_MX_BLOCK_SIZE = 64;
+constexpr uint16_t MX_BLOCK_SIZE_U16 = 32;
 constexpr uint16_t DIGIT_TWO = 2;
 constexpr uint16_t SCALE2_ROW_SLOT_COUNT = 2;
 constexpr int32_t INPUT_QUEUE_DEPTH = 2;
@@ -408,7 +409,7 @@ __aicore__ __attribute__((noinline)) void GroupedDynamicMxQuantWithDualAxisBase<
             MicroAPI::Duplicate(scale2Slot1Part0, 0);
             MicroAPI::Duplicate(scale2Slot1Part1, 0);
 
-            for (uint16_t row = 0; row < regRow; ++row) {
+            for (uint16_t row = 0; row < MX_BLOCK_SIZE_U16; ++row) {
                 MicroAPI::DataCopy<XType, MicroAPI::PostLiteral::POST_MODE_UPDATE,
                     MicroAPI::LoadDist::DIST_DINTLV_B16>(x0, x1, xMaxCursor, regCol);
                 MicroAPI::And(x0Abs, (RegTensor<uint16_t>&)x0, absMaskRegTensor, mask);
@@ -417,13 +418,20 @@ __aicore__ __attribute__((noinline)) void GroupedDynamicMxQuantWithDualAxisBase<
                 MicroAPI::ReduceMaxWithDataBlock(y1MaxExp, y1MaxExp, mask);
                 MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     scale1MaxCursor, y1MaxExp, maxExpUreg, scaleCount);
-                if (row < MX_BLOCK_SIZE) {
-                    MicroAPI::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, mask);
-                    MicroAPI::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, mask);
-                } else {
-                    MicroAPI::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, mask);
-                    MicroAPI::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, mask);
-                }
+                MicroAPI::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, mask);
+                MicroAPI::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, mask);
+            }
+            for (uint16_t row = MX_BLOCK_SIZE_U16; row < regRow; ++row) {
+                MicroAPI::DataCopy<XType, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                    MicroAPI::LoadDist::DIST_DINTLV_B16>(x0, x1, xMaxCursor, regCol);
+                MicroAPI::And(x0Abs, (RegTensor<uint16_t>&)x0, absMaskRegTensor, mask);
+                MicroAPI::And(x1Abs, (RegTensor<uint16_t>&)x1, absMaskRegTensor, mask);
+                MicroAPI::Max(y1MaxExp, x0Abs, x1Abs, mask);
+                MicroAPI::ReduceMaxWithDataBlock(y1MaxExp, y1MaxExp, mask);
+                MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    scale1MaxCursor, y1MaxExp, maxExpUreg, scaleCount);
+                MicroAPI::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, mask);
+                MicroAPI::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, mask);
             }
             MicroAPI::StoreUnAlignPost(scale1MaxCursor, maxExpUreg, 0);
             MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
