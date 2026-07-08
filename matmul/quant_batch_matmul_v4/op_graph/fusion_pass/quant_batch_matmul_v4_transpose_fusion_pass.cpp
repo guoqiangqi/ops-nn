@@ -81,9 +81,6 @@ bool QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion()
         OP_LOGW(kFusedOpType, "Failed to get ge-compiler version");
         return false;
     }
-    // 90100000 对应 ge-compiler 版本号 9.1.0
-    // version_num = major * 10000000 + minor * 100000 + patch * 1000
-    //             = 9 * 10000000 + 1 * 100000 + 0 * 1000 = 90100000
     constexpr int32_t kMinGeCompilerVersion = 90100000;
     if (version >= kMinGeCompilerVersion) {
         return true;
@@ -95,122 +92,122 @@ constexpr int64_t kX1 = 0, kX2 = 1, kX2Scale = 4;
 static const std::vector<DataType> kLegalX1 = {DT_FLOAT8_E4M3FN}, kLegalX2 = {DT_FLOAT4_E2M1, DT_FLOAT},
                                    kLegalOut = {DT_BF16, DT_FLOAT16};
 
-static GNodePtr In(const GNode& n, int64_t i)
+static GNodePtr GetInputNode(const GNode& n, int64_t i)
 {
     return n.GetInDataNodesAndPortIndexs(i).first;
 }
 
-static bool IsTrans(const AscendString& t)
+static bool IsTrans(const AscendString& nodeType)
 {
-    return t == "Transpose" || t == "TransposeD";
+    return nodeType == "Transpose" || nodeType == "TransposeD";
 }
 
-static bool Legal(DataType d, const std::vector<DataType>& l)
+static bool Legal(DataType dtype, const std::vector<DataType>& legalDtypes)
 {
-    return std::find(l.begin(), l.end(), d) != l.end();
+    return std::find(legalDtypes.begin(), legalDtypes.end(), dtype) != legalDtypes.end();
 }
 
-static bool UpInputDesc(const GNode& n, int64_t i, TensorDesc& d)
+static bool UpInputDesc(const GNode& n, int64_t i, TensorDesc& desc)
 {
-    auto p = n.GetInDataNodesAndPortIndexs(i);
-    if (!p.first) {
+    auto peer = n.GetInDataNodesAndPortIndexs(i);
+    if (!peer.first) {
         return false;
     }
     TensorDesc inDesc;
-    if (p.first->GetInputDesc(0, inDesc) != GRAPH_SUCCESS) {
+    if (peer.first->GetInputDesc(0, inDesc) != GRAPH_SUCCESS) {
         return false;
     }
-    d = inDesc;
+    desc = inDesc;
     return true;
 }
 
-static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
+static bool UpDesc(const GNode& n, int64_t i, TensorDesc& desc)
 {
-    auto p = n.GetInDataNodesAndPortIndexs(i);
-    return p.first && p.first->GetOutputDesc(p.second, d) == GRAPH_SUCCESS;
+    auto peer = n.GetInDataNodesAndPortIndexs(i);
+    return peer.first && peer.first->GetOutputDesc(peer.second, desc) == GRAPH_SUCCESS;
 }
 
 static bool IsReshapeValid(const GNode& n)
 {
-    auto pack = In(n, 1);
-    AscendString t;
-    if (!pack || pack->GetType(t) != GRAPH_SUCCESS || t != "Pack") {
+    auto pack = GetInputNode(n, 1);
+    AscendString nodeType;
+    if (!pack || pack->GetType(nodeType) != GRAPH_SUCCESS || nodeType != "Pack") {
         return false;
     }
-    auto g = In(*pack, 0);
-    AscendString gt;
-    if (!g || g->GetType(gt) != GRAPH_SUCCESS || gt != "Gather") {
+    auto gather = GetInputNode(*pack, 0);
+    AscendString gatherType;
+    if (!gather || gather->GetType(gatherType) != GRAPH_SUCCESS || gatherType != "Gather") {
         return false;
     }
-    auto s = In(*g, 0);
-    AscendString st;
-    return s && s->GetType(st) == GRAPH_SUCCESS && st == "Shape";
+    auto shape = GetInputNode(*gather, 0);
+    AscendString shapeType;
+    return shape && shape->GetType(shapeType) == GRAPH_SUCCESS && shapeType == "Shape";
 }
 
 static bool IsSimpleReshape(const GNode& n)
 {
-    TensorDesc d;
-    if (!UpInputDesc(n, 0, d)) {
+    TensorDesc inputDesc;
+    if (!UpInputDesc(n, 0, inputDesc)) {
         return false;
     }
-    auto s = d.GetShape();
-    if (s.GetDimNum() != 2) {
+    auto shape = inputDesc.GetShape();
+    if (shape.GetDimNum() != 2) {
         return false;
     }
-    return s.GetDim(0) == 1 || s.GetDim(1) == 1;
+    return shape.GetDim(0) == 1 || shape.GetDim(1) == 1;
 }
 
 static bool X2ScaleOk(const GNode& n)
 {
-    auto x = In(n, kX2Scale);
-    if (!x) {
+    auto scaleInput = GetInputNode(n, kX2Scale);
+    if (!scaleInput) {
         return false;
     }
-    AscendString t;
-    if (x->GetType(t) != GRAPH_SUCCESS) {
+    AscendString nodeType;
+    if (scaleInput->GetType(nodeType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    if (IsTrans(nodeType)) {
         return true;
     }
-    if (IsTrans(t)) {
-        return true;
-    }
-    if (t == "Reshape") {
-        if (IsSimpleReshape(*x)) {
+    if (nodeType == "Reshape") {
+        if (IsSimpleReshape(*scaleInput)) {
             return true;
         }
-        return IsReshapeValid(*x);
+        return IsReshapeValid(*scaleInput);
     }
-    return true;
+    return false;
 }
 
 static bool CheckDtype(const GNode& n)
 {
-    int64_t d = DT_BF16;
-    if (n.GetAttr("dtype", d) != GRAPH_SUCCESS || !Legal(static_cast<DataType>(d), kLegalOut)) {
+    int64_t dtype = DT_BF16;
+    if (n.GetAttr("dtype", dtype) != GRAPH_SUCCESS || !Legal(static_cast<DataType>(dtype), kLegalOut)) {
         return false;
     }
-    TensorDesc d1;
-    if (UpDesc(n, kX1, d1)) {
-        auto dt = d1.GetDataType();
-        auto s = d1.GetOriginShape();
-        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX1)) {
+    TensorDesc x1Desc;
+    if (UpDesc(n, kX1, x1Desc)) {
+        auto x1DataType = x1Desc.GetDataType();
+        auto x1Shape = x1Desc.GetOriginShape();
+        if (x1DataType != DT_UNDEFINED && !Legal(x1DataType, kLegalX1)) {
             return false;
         }
-        if (s.GetDimNum() > 0 && s.GetDimNum() != 2) {
+        if (x1Shape.GetDimNum() > 0 && x1Shape.GetDimNum() != 2) {
             return false;
         }
     }
-    auto x2 = In(n, kX2);
-    if (!x2) {
+    auto x2Node = GetInputNode(n, kX2);
+    if (!x2Node) {
         return true;
     }
-    TensorDesc d2;
-    if (UpDesc(*x2, 0, d2)) {
-        auto dt = d2.GetDataType();
-        auto s = d2.GetOriginShape();
-        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX2)) {
+    TensorDesc x2Desc;
+    if (UpDesc(*x2Node, 0, x2Desc)) {
+        auto x2DataType = x2Desc.GetDataType();
+        auto x2Shape = x2Desc.GetOriginShape();
+        if (x2DataType != DT_UNDEFINED && !Legal(x2DataType, kLegalX2)) {
             return false;
         }
-        if (s.GetDimNum() > 0 && s.GetDimNum() != 2) {
+        if (x2Shape.GetDimNum() > 0 && x2Shape.GetDimNum() != 2) {
             return false;
         }
     }
@@ -219,17 +216,17 @@ static bool CheckDtype(const GNode& n)
 
 static bool IsTarget(const GNode& n)
 {
-    AscendString t;
-    if (n.GetType(t) != GRAPH_SUCCESS || t != "QuantBatchMatmulV4") {
+    AscendString nodeType;
+    if (n.GetType(nodeType) != GRAPH_SUCCESS || nodeType != "QuantBatchMatmulV4") {
         return false;
     }
     if (!CheckDtype(n)) {
         OP_LOGW(kFusedOpType, "CheckDtype failed for QuantBatchMatmulV4 node");
         return false;
     }
-    auto x2 = In(n, kX2);
-    AscendString x2t;
-    if (!x2 || x2->GetType(x2t) != GRAPH_SUCCESS || !IsTrans(x2t)) {
+    auto x2Node = GetInputNode(n, kX2);
+    AscendString x2NodeType;
+    if (!x2Node || x2Node->GetType(x2NodeType) != GRAPH_SUCCESS || !IsTrans(x2NodeType)) {
         OP_LOGD(kFusedOpType, "x2 input is not a Transpose node");
         return false;
     }
@@ -243,19 +240,19 @@ static bool IsTarget(const GNode& n)
 static bool ExtractPackGatherShapeChain(
     const GNode& reshapeNode, GNodePtr& packNode, GNodePtr& gatherNode, GNodePtr& shapeNode)
 {
-    packNode = In(reshapeNode, 1);
+    packNode = GetInputNode(reshapeNode, 1);
     if (!packNode) {
         OP_LOGW(kFusedOpType, "Failed to get pack node");
         return false;
     }
 
-    gatherNode = In(*packNode, 0);
+    gatherNode = GetInputNode(*packNode, 0);
     if (!gatherNode) {
         OP_LOGW(kFusedOpType, "Failed to get gather node");
         return false;
     }
 
-    shapeNode = In(*gatherNode, 0);
+    shapeNode = GetInputNode(*gatherNode, 0);
     if (!shapeNode) {
         OP_LOGW(kFusedOpType, "Failed to get shape node");
         return false;
@@ -359,8 +356,19 @@ static bool RelinkNode(
     return true;
 }
 
+static bool HasOtherConsumers(const GNodePtr& node)
+{
+    auto outputs = node->GetOutDataNodesAndPortIndexs(0);
+    return outputs.size() > 1;
+}
+
 static bool RemoveFusedNode(const GraphPtr& graph, const GNodePtr& nodeToRemove)
 {
+    if (HasOtherConsumers(nodeToRemove)) {
+        OP_LOGW(kFusedOpType, "Node has other consumers, skip removal");
+        return true;
+    }
+
     size_t inputSize = nodeToRemove->GetInputsSize();
     for (size_t i = 0; i < inputSize; ++i) {
         auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
@@ -408,59 +416,82 @@ static void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, con
     }
 }
 
+static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove,
+    const GNodePtr& node)
+{
+    if (node == nullptr || std::find(nodesToRemove.begin(), nodesToRemove.end(), node) != nodesToRemove.end()) {
+        return;
+    }
+    nodesToRemove.emplace_back(node);
+    nodesBeforeFuse.emplace_back(*node);
+}
+
+static void CollectFusionNodes(const GNode& qbmmNode, const GNodePtr& x2Trans, const GNodePtr& x2ScaleNode,
+    bool hasX2Scale, std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
+{
+    nodesBeforeFuse = {qbmmNode};
+    nodesToRemove.clear();
+    AddNodeToRemove(nodesBeforeFuse, nodesToRemove, x2Trans);
+    if (hasX2Scale) {
+        AddNodeToRemove(nodesBeforeFuse, nodesToRemove, x2ScaleNode);
+    }
+}
+
+static bool RelinkFusionNodes(const GraphPtr& graph, GNode& qbmmNode, const GNodePtr& x2Trans,
+    const GNodePtr& x2ScaleNode, bool hasX2Scale)
+{
+    if (!RelinkNode(graph, x2Trans, qbmmNode, kX2)) {
+        OP_LOGW(kFusedOpType, "Failed to relink x2 transpose node");
+        return false;
+    }
+    if (hasX2Scale && !RelinkNode(graph, x2ScaleNode, qbmmNode, kX2Scale)) {
+        OP_LOGW(kFusedOpType, "Failed to relink x2_scale node");
+        return false;
+    }
+    return true;
+}
+
+static bool RemoveFusionNodes(const GraphPtr& graph, const std::vector<GNodePtr>& nodesToRemove)
+{
+    for (const auto& node : nodesToRemove) {
+        if (!RemoveFusedNode(graph, node)) {
+            OP_LOGW(kFusedOpType, "Failed to remove fused node");
+            return false;
+        }
+    }
+    return true;
+}
+
 static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPassContext& passContext)
 {
-    std::vector<GNode> nodesBeforeFuse;
-    std::vector<GNodePtr> nodesToRemove;
-    nodesBeforeFuse.emplace_back(n);
-
-    auto x2Trans = In(n, kX2);
+    auto x2Trans = GetInputNode(n, kX2);
     if (!x2Trans) {
         OP_LOGW(kFusedOpType, "Failed to get x2 transpose node");
         return FAILED;
     }
-    nodesBeforeFuse.emplace_back(*x2Trans);
-    nodesToRemove.emplace_back(x2Trans);
 
-    auto x2ScaleNode = In(n, kX2Scale);
+    auto x2ScaleNode = GetInputNode(n, kX2Scale);
     AscendString x2ScaleType;
     bool hasX2ScaleTranspose =
         x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && IsTrans(x2ScaleType);
     bool hasX2ScaleReshape =
         x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && x2ScaleType == "Reshape";
+    bool hasX2Scale = hasX2ScaleTranspose || hasX2ScaleReshape;
 
     OP_LOGD(kFusedOpType, "hasX2ScaleTranspose: %d, hasX2ScaleReshape: %d", hasX2ScaleTranspose, hasX2ScaleReshape);
 
-    if (hasX2ScaleTranspose || hasX2ScaleReshape) {
-        if (!x2ScaleNode) {
-            OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
-            return FAILED;
-        }
-        nodesBeforeFuse.emplace_back(*x2ScaleNode);
-        nodesToRemove.emplace_back(x2ScaleNode);
-    }
+    std::vector<GNode> nodesBeforeFuse;
+    std::vector<GNodePtr> nodesToRemove;
+    CollectFusionNodes(n, x2Trans, x2ScaleNode, hasX2Scale, nodesBeforeFuse, nodesToRemove);
 
-    if (!RelinkNode(graph, x2Trans, n, kX2)) {
-        OP_LOGW(kFusedOpType, "Failed to relink x2 transpose node");
+    if (!RelinkFusionNodes(graph, n, x2Trans, x2ScaleNode, hasX2Scale)) {
         return FAILED;
-    }
-    OP_LOGD(kFusedOpType, "Successfully relinked x2 transpose node");
-
-    if (hasX2ScaleTranspose || hasX2ScaleReshape) {
-        if (!RelinkNode(graph, x2ScaleNode, n, kX2Scale)) {
-            OP_LOGW(kFusedOpType, "Failed to relink x2_scale node");
-            return FAILED;
-        }
-        OP_LOGD(kFusedOpType, "Successfully relinked x2_scale transpose/reshape node");
     }
 
     ReportTransposeFusion(nodesBeforeFuse, n, passContext);
 
-    for (const auto& node : nodesToRemove) {
-        if (!RemoveFusedNode(graph, node)) {
-            OP_LOGW(kFusedOpType, "Failed to remove fused node");
-            return FAILED;
-        }
+    if (!RemoveFusionNodes(graph, nodesToRemove)) {
+        return FAILED;
     }
 
     if (!FlipTransposeX2Attr(n)) {
