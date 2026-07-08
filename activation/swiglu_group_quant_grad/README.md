@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：SwigluGroupQuantGrad算子实现SwiGLU激活函数分组量化的反向梯度计算，用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
+- 接口功能：SwigluGroupQuantGrad算子实现SwiGLU激活函数分组量化的反向梯度计算。用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
 - 算子支持范围：支持MoE场景（传入groupIndex）和非MoE场景（groupIndex传空），支持可选的Clamp反向传播掩码，支持可选的Weight梯度计算。
 - 计算流程：
   - 步骤〇：GroupIndex处理（可选）→ 计算trunc
@@ -62,13 +62,17 @@
   $$  
     \mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \text{SiLU}(\mathbf{x}_0'[t, h])  
   $$  
-  其中：如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}} \cdot \mathbf{weight}$；如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}}$
+  其中：如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{y} \cdot \mathbf{weight}$；如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{y}$
 
 - Weight梯度计算公式（可选）：  
-  $$  
-    \mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]  
-  $$  
-  其中：$\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出，沿最后一维（H维度）求和。
+   $$  
+     \mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{y}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]  
+   $$  
+   其中：$\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出，沿最后一维（H维度）求和。
+
+   $$  
+     \mathbf{grad}_{\text{weight}}[t] = \mathbf{grad}_{\text{weight}}[t] \cdot \mathbb{I}(t < \text{trunc})  
+   $$
 
 - Clamp反向传播掩码公式（当clamp_limit > 0时）：  
   $$  
@@ -148,7 +152,7 @@
     <tr>
       <td>clampLimit</td>
       <td>属性</td>
-      <td><ul><li>Clamp阈值。</li><li>取值范围≥0.0。</li><li>clampLimit=0表示不启用Clamp反向传播掩码。</li></ul></td>
+      <td><ul><li>Clamp阈值。</li><li>取值范围为-1.0或>0.0。</li><li>clampLimit=-1.0表示不启用Clamp反向传播掩码，启用时clampLimit必须>0.0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -181,7 +185,7 @@
 
 - 可选参数约束：
   - weight提供时，必须同时提供yOrigin才能计算gradWeight
-  - weight的shape需与gradY的第一维一致
+  - weight的shape需与gradY的前n-1维一致
   - yOrigin的shape需与gradY一致
 
 - 数据类型约束：
@@ -190,8 +194,8 @@
   - groupIndex必须为INT64类型
 
 - Clamp约束：
-  - clampLimit必须 ≥ 0.0
-  - clampLimit=0表示不启用Clamp反向传播掩码
+  - clampLimit取值范围为-1.0或>0.0
+  - clampLimit=-1.0表示不启用Clamp反向传播掩码，启用时clampLimit必须>0.0
 
 ## 调用说明
 
