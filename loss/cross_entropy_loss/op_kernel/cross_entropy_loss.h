@@ -147,6 +147,7 @@ template <typename OriT>
 __aicore__ inline void CrossEntropyLoss<OriT>::GetNoneLoss()
 {
     uint32_t len = this->batchNum;
+    this->probOutBuf.SetSize(len);
     if (this->isSmoothing) {
         float smoothingScale = this->labelSmoothing / this->targetNum;
         AscendC::Muls(this->smoothingLossLocal, this->smoothingLossLocal, smoothingScale, len);
