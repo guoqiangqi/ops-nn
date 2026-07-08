@@ -241,7 +241,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     }
 
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->isArch3510) {
+    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
         return MM_HIGH_MODE;
     }
 
@@ -447,13 +447,13 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->socVersion = ascendcPlatform.GetSocVersion();
     NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isArch3510 = npuArch == NpuArch::DAV_3510;
+    compileInfo->npuArch = npuArch;
 
     OP_LOGI("FlatQuant", "parse compile info success soc:%d, aicNum:%ld, aivNum:%ld",
             static_cast<int>(compileInfo->socVersion), compileInfo->coreNum, compileInfo->aivNum);
     OP_CHECK_IF(compileInfo->coreNum <= 0,
                 OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "), return ge::GRAPH_FAILED);
-    if (compileInfo->isArch3510) {
+    if (compileInfo->npuArch == NpuArch::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->coreNum * 2), // aivNum must == aicNum*2
                     OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
                     return ge::GRAPH_FAILED);
