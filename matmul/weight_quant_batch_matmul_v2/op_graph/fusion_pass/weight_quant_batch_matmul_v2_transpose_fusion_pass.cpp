@@ -113,20 +113,20 @@ bool WeightQuantBatchMatmulV2TransposeNZFusionPass::CheckPlatForm()
     return true;
 }
 
-static GNodePtr In(const GNode& n, int64_t i)
+static GNodePtr GetInputNode(const GNode& n, int64_t i)
 {
     return n.GetInDataNodesAndPortIndexs(i).first;
 }
 
-static bool IsTrans(const AscendString& t)
+static bool IsTrans(const AscendString& nodeType)
 {
-    return t == "Transpose" || t == "TransposeD";
+    return nodeType == "Transpose" || nodeType == "TransposeD";
 }
 
-static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
+static bool UpDesc(const GNode& n, int64_t i, TensorDesc& desc)
 {
     auto p = n.GetInDataNodesAndPortIndexs(i);
-    return p.first && p.first->GetOutputDesc(p.second, d) == GRAPH_SUCCESS;
+    return p.first && p.first->GetOutputDesc(p.second, desc) == GRAPH_SUCCESS;
 }
 
 static bool IsSimpleReshape(const GNode& n)
@@ -240,11 +240,11 @@ static bool IsTarget(const GNode& n)
     }
 
     // Check if there are any transpose nodes to fuse
-    auto xNode = In(n, kX);
+    auto xNode = GetInputNode(n, kX);
     AscendString xType;
     bool hasXTranspose = xNode && xNode->GetType(xType) == GRAPH_SUCCESS && IsTrans(xType);
 
-    auto wNode = In(n, kWeight);
+    auto wNode = GetInputNode(n, kWeight);
     AscendString wType;
     bool hasWeightTranspose = wNode && wNode->GetType(wType) == GRAPH_SUCCESS && IsTrans(wType);
 
@@ -359,7 +359,7 @@ static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNo
 static Status FuseXTranspose(const GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
-    auto xTrans = In(n, kX);
+    auto xTrans = GetInputNode(n, kX);
     AscendString xType;
     bool hasXTranspose = xTrans && xTrans->GetType(xType) == GRAPH_SUCCESS && IsTrans(xType);
     if (!hasXTranspose) {
@@ -374,7 +374,7 @@ static Status FuseXTranspose(const GNode& n,
 static Status FuseScaleOffsetTranspose(const GNode& n, int64_t idx,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
-    auto node = In(n, idx);
+    auto node = GetInputNode(n, idx);
     if (!node) {
         if (idx == kAntiQuantScale) {
             OP_LOGW(kFusedOpType, "anti-quant scale node is null, abort fusion");
@@ -407,7 +407,7 @@ static Status FuseScaleOffsetTranspose(const GNode& n, int64_t idx,
 static Status FuseWeightTranspose(const GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
-    auto wTrans = In(n, kWeight);
+    auto wTrans = GetInputNode(n, kWeight);
     AscendString wType;
     bool hasWeightTranspose = wTrans && wTrans->GetType(wType) == GRAPH_SUCCESS && IsTrans(wType);
     if (!hasWeightTranspose) {
@@ -445,7 +445,7 @@ static Status BuildTransNodeMappings(const GNode& n,
         TransNodeMapping m;
         m.transNode = transNode;
         for (int64_t port : inputPorts) {
-            if (IsSameNode(In(n, port), transNode)) {
+            if (IsSameNode(GetInputNode(n, port), transNode)) {
                 m.targetPorts.push_back(port);
             }
         }
@@ -490,10 +490,20 @@ static Status UpdateAndRewireEdges(const GraphPtr& graph, GNode& n,
     return SUCCESS;
 }
 
+static bool HasOtherConsumers(const GNodePtr& node)
+{
+    auto outputs = node->GetOutDataNodesAndPortIndexs(0);
+    return outputs.size() > 1;
+}
+
 static Status RemoveFusedNodes(const GraphPtr& graph, const std::vector<GNodePtr>& nodesToRemove)
 {
     std::vector<GNodePtr> orphanConstNodes;
     for (const auto& node : nodesToRemove) {
+        if (HasOtherConsumers(node)) {
+            OP_LOGW(kFusedOpType, "Node has other consumers, skip removal");
+            continue;
+        }
         auto orphans = CollectOrphanConstNodes(node);
         orphanConstNodes.insert(orphanConstNodes.end(), orphans.begin(), orphans.end());
         if (!DisconnectNodeInputs(graph, node)) {
