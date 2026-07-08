@@ -57,17 +57,21 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_H_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
-    // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
-    // is typically more efficient due to simpler tiling and lower overhead. Yield to SmallKernel
-    // (priority 4) in those cases to avoid performance regression.
-    
-    bool isCapable = isWSmall && isWUpsampling  && isNcEnough && isWOutBounded  && IsMeetUbSize();
- 
+    // H-upsample with low magnification (hOut < 2*hIn), small kernel (kH*kW < 128),
+    // and NC < vfLen: SplitH's transpose/RMW overhead dominates. SmallKernel (priority 4)
+    // handles this shape class more efficiently with simpler tiling.
+    bool isHUpLowMag = (input_.hOut > input_.hIn) && (input_.hOut < SPLIT_H_DOUBLE * input_.hIn);
+    uint64_t nc = input_.nIn * input_.cIn;
+    bool isSmallKernelBetter = isHUpLowMag && (nc < computeInfo_.vfLen) &&
+                               (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded &&
+                     !isSmallKernelBetter && IsMeetUbSize();
+
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, result=%s",
+        "NC=%lu, isSmallKernelBetter=%s, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isCapable ? "true" : "false");
+        nc, isSmallKernelBetter ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
