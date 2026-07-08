@@ -619,12 +619,12 @@ __simd_vf__ inline void InterleaveKernelSplitNormal(__ubuf__ ReDstT* src0Ptr, __
     AscendC::Reg::RegTensor<ReDstT> dst0;
     AscendC::Reg::RegTensor<ReDstT> dst1;
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::Reg::DataCopy(src0, src0Ptr + i * vfLen);
-        AscendC::Reg::DataCopy(src1, src1Ptr + i * vfLen);
+        AscendC::Reg::LoadAlign(src0, src0Ptr + i * vfLen);
+        AscendC::Reg::LoadAlign(src1, src1Ptr + i * vfLen);
         // Interleave指令不支持hif8，需要伪装成uint8
         AscendC::Reg::Interleave(dst0, dst1, src0, src1);
-        AscendC::Reg::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
-        AscendC::Reg::DataCopy(dst1Ptr + i * doubleVfLen, dst1, preg);
+        AscendC::Reg::StoreAlign(dst0Ptr + i * doubleVfLen, dst0, preg);
+        AscendC::Reg::StoreAlign(dst1Ptr + i * doubleVfLen, dst1, preg);
     }
 }
 
@@ -640,11 +640,11 @@ __simd_vf__ inline void InterleaveKernelSplit1x1(__ubuf__ ReDstT* src0Ptr, __ubu
     AscendC::Reg::RegTensor<ReDstT> dst1;
     ReDstT scalarValue = 0;
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::Reg::DataCopy(src0, src0Ptr + i * vfLen);
+        AscendC::Reg::LoadAlign(src0, src0Ptr + i * vfLen);
         AscendC::Reg::Duplicate(src1, scalarValue);
         AscendC::Reg::Interleave(dst0, dst1, src0, src1);
-        AscendC::Reg::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
-        AscendC::Reg::DataCopy(dst1Ptr + i * doubleVfLen, dst1, preg);
+        AscendC::Reg::StoreAlign(dst0Ptr + i * doubleVfLen, dst0, preg);
+        AscendC::Reg::StoreAlign(dst1Ptr + i * doubleVfLen, dst1, preg);
     }
 }
 
@@ -676,14 +676,14 @@ __simd_vf__ inline void ExpandGatherIdxByStride(__ubuf__ IndexT* idxAddr, uint16
                                                  IndexT cinStride)
 {
     AscendC::Reg::RegTensor<IndexT> idxReg;
-    AscendC::Reg::DataCopy<IndexT>(idxReg, idxAddr);
+    AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
     AscendC::Reg::MaskReg maskReg = AscendC::Reg::UpdateMask<IndexT>(mask);
 
     uint16_t dstOffset = initialDstOffset;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         // cinG * hk * wk * [0, 1, ..., c0 - 1] + (i + 1) * hk * wk
         AscendC::Reg::Adds<IndexT, IndexT>(idxReg, idxReg, cinStride, maskReg);
-        AscendC::Reg::DataCopy<IndexT>(idxAddr + dstOffset, idxReg, maskReg);
+        AscendC::Reg::StoreAlign<IndexT>(idxAddr + dstOffset, idxReg, maskReg);
         dstOffset += numPerRepeat;
     }
 }
@@ -699,7 +699,7 @@ __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ Src
     AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>();
 
     // copy index from ub to reg
-    AscendC::Reg::DataCopy<IndexT>(idxReg, idxAddr);
+    AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
 
     for (uint16_t cout1GIdx = 0; cout1GIdx < cout1G; ++cout1GIdx) {
         for (uint16_t kIdx = 0; kIdx < hkWk; ++kIdx) {
@@ -708,9 +708,9 @@ __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ Src
                 uint32_t dstOffset = cout1GIdx * dstCout1GStride + kIdx * dstKStride + cin1GIdx * dstCin1GStride;
 
                 // gather data from ub to reg according to gather index
-                AscendC::Reg::DataCopyGather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, maskReg);
+                AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, maskReg);
                 // copy gather output data from reg to ub
-                AscendC::Reg::DataCopy<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
+                AscendC::Reg::StoreAlign<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
             }
         }
     }
@@ -727,27 +727,27 @@ __simd_vf__ inline void GatherDn2Nz4C04(__ubuf__ IndexT* idxAddr, __ubuf__ SrcBT
     AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>();
 
     // copy index from ub to reg
-    AscendC::Reg::DataCopy<IndexT>(idxReg, idxAddr);
+    AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
 
     for (uint16_t k1Idx = k1; k1Idx > 1; --k1Idx) {
         for (uint16_t n1Idx = 0; n1Idx < n1IterMax; ++n1Idx) {
             uint32_t srcOffset = n1Idx * srcN1Stride + (k1Idx - 1) * srcK1Stride;
             uint32_t dstOffset = n1Idx * dstN1Stride + (k1 - k1Idx) * dstK1Stride;
 
-            AscendC::Reg::DataCopyGather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, maskReg);
-            AscendC::Reg::DataCopy<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
+            AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, maskReg);
+            AscendC::Reg::StoreAlign<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
         }
     }
 
     AscendC::Reg::MaskReg tailMaskReg = AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>();
     // copy mask from ub to reg
-    AscendC::Reg::DataCopy<uint32_t>(tailMaskReg, maskAddr);
+    AscendC::Reg::LoadAlign<uint32_t>(tailMaskReg, maskAddr);
     for (uint16_t n1Idx = 0; n1Idx < n1IterMax; ++n1Idx) {
         uint32_t srcOffset = n1Idx * srcN1Stride;
         uint32_t dstOffset = n1Idx * dstN1Stride + (k1 - 1) * dstK1Stride;
 
-        AscendC::Reg::DataCopyGather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, tailMaskReg);
-        AscendC::Reg::DataCopy<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
+        AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, tailMaskReg);
+        AscendC::Reg::StoreAlign<SrcBT>(dstAddr + dstOffset, gatherReg, maskReg);
     }
 }
 
