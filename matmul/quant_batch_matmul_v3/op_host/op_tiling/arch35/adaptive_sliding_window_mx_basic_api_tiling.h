@@ -29,18 +29,28 @@ public:
     ge::graphStatus DoLibApiTiling() override;
 
 private:
+    struct MxL1EstimateParams {
+        uint64_t kL1;
+        uint64_t scaleKL1;
+        uint64_t baseM;
+        uint64_t baseN;
+        bool isAFullLoad;
+        uint32_t l1BufferNum;
+    };
+
     void Reset();
     void CalculateNBufferNum4MX();
     uint64_t GetHalfKFallbackScaleKL1(uint64_t kL1) const;
-    uint64_t GetFullCoverScaleKL1IfPossible(uint64_t kL1, uint64_t scaleKL1) const;
+    uint64_t GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params) const;
     bool CanReduceStepKToTwo(uint32_t stepK, uint64_t stepKTwoKL1) const;
-    uint64_t CalcFourBufferUsedL1Size4MX(uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN,
-                                         bool isAFullLoad) const;
+    uint32_t SelectL1BufferNum4MX(const MxL1EstimateParams& params) const;
+    uint64_t CalcUsedL1Size4MX(const MxL1EstimateParams& params) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
     void UpdateAFullLoadStatus();
-    bool CanOpenFourBufferByL1Estimate(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    bool CanOpenMultiBufferByL1Estimate(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
     bool IsWithoutBatchTilingData() const;
+    bool IsTripleL1BufferCapable() const;
     void SetWithoutBatchTilingData();
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
