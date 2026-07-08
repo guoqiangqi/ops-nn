@@ -1418,10 +1418,11 @@ static __aicore__ inline void SetGatherIdx4C04(Intf* self)
                                                  self->ctx.tiling_->c0BitsB) -
                            1;
     uint32_t mask = self->ctx.tiling_->c0;
+    uint16_t numPerRepeat = self->ctx.tiling_->c0;
     uint16_t dstOffset = self->ctx.tiling_->c0;
     auto cinStride = static_cast<typename Intf::IndexT>(self->ctx.dkHkWk_);
 
-    ExpandGatherIdxByStride<typename Intf::IndexT>(idxAddr, repeatTimes, mask, dstOffset, mask, cinStride);
+    ExpandGatherIdxByStride<typename Intf::IndexT>(idxAddr, repeatTimes, numPerRepeat, dstOffset, mask, cinStride);
 }
 
 template <class Intf>
