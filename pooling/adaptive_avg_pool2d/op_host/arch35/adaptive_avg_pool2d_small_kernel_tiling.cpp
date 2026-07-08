@@ -21,6 +21,9 @@ constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
 constexpr uint64_t KERNEL_SIZE_THR = 32;
 constexpr uint64_t HW_IN_THR = 256;
 constexpr uint64_t RESERVE_UB_SIZE = 0;
+constexpr uint64_t DOUBLE = 2;
+constexpr uint64_t TRANS_ADDR_LEN = 16;
+constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
 
 namespace optiling {
 
@@ -44,7 +47,7 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
     bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
-    bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / TILING_DOUBLE);
+    bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s",
@@ -63,7 +66,7 @@ void AdaptiveAvgPool2dSmallKernelTiling::CalMaxUbSplitSize()
     uint64_t wiDataLenAlign = Ops::Base::CeilAlign(wiDataLen, computeInfo_.alignNum);
 
     computeInfo_.inputQueSize = computeInfo_.ncFactor * hiDataLen * wiDataLenAlign * computeInfo_.xDtypeSize;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * woNumAlign, TILING_TRANS_ADDR_LEN);
+    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * woNumAlign, TRANS_ADDR_LEN);
     computeInfo_.resQue1Size = std::max(hiDataLen * wiDataLenAlign, outTransAlign) * computeInfo_.ncFactor *
                                sizeof(float);
     computeInfo_.resQue2Size = std::max(woNumAlign * hiDataLen, outTransAlign) * computeInfo_.ncFactor * sizeof(float);
@@ -117,7 +120,7 @@ void AdaptiveAvgPool2dSmallKernelTiling::BinarySearch(uint64_t& initFactor)
     uint64_t bestSplit = 1;
 
     while (left <= right) {
-        uint64_t mid = left + (right - left) / TILING_DOUBLE;
+        uint64_t mid = left + (right - left) / DOUBLE;
         initFactor = mid;
         if (IsMeetUbSize() && initFactor > 1) {
             bestSplit = mid;
@@ -212,11 +215,11 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
 
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > KERNEL_SIZE_THR) {
+    if (computeInfo_.xDtypeSize == DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > KERNEL_SIZE_THR) {
         uint64_t hi = Ops::Base::CeilDiv(computeInfo_.hoFactor * input_.hIn, input_.hOut);
         uint64_t wi = Ops::Base::CeilDiv(computeInfo_.woFactor * input_.wIn, input_.wOut);
         if (hi * wi < HW_IN_THR) {
-            computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
+            computeInfo_.ncFactor = computeInfo_.vfLen / DOUBLE;
             computeInfo_.woFactor = input_.wOut;
             computeInfo_.hoFactor = input_.hOut;
             OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling adjust vflen to 64 for type b16.");
@@ -301,7 +304,11 @@ void AdaptiveAvgPool2dSmallKernelTiling::PrintTilingData() const
 
 uint64_t AdaptiveAvgPool2dSmallKernelTiling::GetTilingKey() const
 {
-    return CalTilingKey(TPL_SMALL_KERNEL, computeInfo_);
+    int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
+    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < INT32_MAX_VALUE ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
+    uint64_t ncFactor = computeInfo_.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ? TPL_NC_FACTOR_64 :
+                                                                                                    TPL_NC_FACTOR_128;
+    return GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
 }
 
 ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
