@@ -131,9 +131,7 @@ class ActivationPrimitive:
         x = x.detach().cpu()
 
         if activation_type == "gelu_tanh":
-            y = 0.5 * x * (
-                1 + torch.tanh(math.sqrt(2 / math.pi) * (x + 0.044715 * x.pow(3)))
-            )
+            y = x/(1+math.exp(-1.5957691*(x+0.044715*pow(x,3))))
         elif activation_type == "gelu_erf":
             y = 0.5 * x * (1 + torch.erf(x / math.sqrt(2)))
         elif activation_type == "swiglu":
