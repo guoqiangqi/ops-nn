@@ -11,6 +11,7 @@
  * NOTE: Portions of this code were AI-generated and have been
  * technically reviewed for functional accuracy and security
  */
+#include <cstring>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -29,13 +30,13 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* reductionPtr = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, reductionPtr);
+    // reduction is a String attr ("none"/"mean"/"sum"); consistent with tiling and the aclnn launcher.
+    const char* reductionStr = attrs->GetAttrPointer<char>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
 
-    // reduction == none (0): per-sample loss, output 1D (N) for a 2D (N, C) input,
+    // reduction == none: per-sample loss, output 1D (N) for a 2D (N, C) input,
     // scalar for a 1D (C) input. reduction == mean/sum: scalar.
-    constexpr int64_t REDUCTION_NONE = 0;
-    if (*reductionPtr == REDUCTION_NONE && x1_shape->GetDimNum() >= 2) {
+    if (strcmp(reductionStr, "none") == 0 && x1_shape->GetDimNum() >= 2) {
         y_shape->SetDimNum(1);
         y_shape->SetDim(0, x1_shape->GetDim(0));
     } else {
