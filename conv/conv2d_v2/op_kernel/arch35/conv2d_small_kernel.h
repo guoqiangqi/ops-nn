@@ -106,7 +106,6 @@ protected:
     uint32_t al1ElemCount_;
     uint32_t bl1ElemCount_;
 
-
     uint32_t bl1OffBytes_;
     uint32_t biasL1OffBytes_;
     uint32_t scale0L1OffBytes_;
@@ -246,7 +245,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
-__aicore__ inline void   
+__aicore__ inline void
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt>::LoadFmapL1(GM_ADDR x)
 {
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
@@ -288,7 +287,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
-__aicore__ inline void   
+__aicore__ inline void
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt>::LoadWeightL1(GM_ADDR filter)
 {
     uint32_t n1Total = AlignB(tiling_->cout, GN0) / GN0;
@@ -398,7 +397,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
-__aicore__ inline void   
+__aicore__ inline void
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt>::LoadBiasToBT()
 {
     constexpr uint32_t BT_ALIGN = 64;
@@ -412,7 +411,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
-__aicore__ inline void   
+__aicore__ inline void
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt>::SetupLoad3DBase()
 {
     uint8_t padList[PAD_LIST_NUM] = {static_cast<uint8_t>(tiling_->padLeft), static_cast<uint8_t>(tiling_->padRight),
@@ -479,7 +478,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
 template <typename OutputT, uint64_t FixpipeIdx>
-__aicore__ inline QuantMode_t   
+__aicore__ inline QuantMode_t
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt>::GetQuantPreInt32()
 {
     // l0c (int32) -> ddr(fp16/int8) — for NPU_ARCH 5102
