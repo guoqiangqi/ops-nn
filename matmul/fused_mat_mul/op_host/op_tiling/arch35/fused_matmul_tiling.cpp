@@ -63,17 +63,25 @@ const std::vector<ge::DataType> DtypeSupportF16 = {
     // x1,              x2,             bias,              x3,           y
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}};
 
-std::string VectorToString(const std::vector<std::string>& FusedOpSupportList) {
-    std::string res = "[";
-    size_t size = FusedOpSupportList.size();
-    for (size_t i = 0; i < size; ++i) {
-        res += FusedOpSupportList[i];
-        if (i < size - 1) {
-            res += ", ";
+std::string JoinArrayValues(const std::array<std::vector<std::string>, 2>& arr) {
+    std::ostringstream oss;
+    oss << "[";
+    bool first_element = true;
+    for (const auto& vec : arr) {
+        for (const auto& str : vec) {
+            if (!first_element) {
+                oss << ",";
+            }
+            if (str.empty()) {
+                oss << "\" \"";
+            } else {
+                oss << str;
+            }
+            first_element = false;
         }
     }
-    res += "]";
-    return res;
+    oss << "]";
+    return oss.str();
 }
 
 FusedMatmulTrans GetTrans(bool aTrans, bool bTrans)
@@ -314,7 +322,7 @@ bool CheckFusedOpType(const gert::TilingContext& context)
 
     // check op type support
     const auto& builtInSupportedOps = (it->second)[1];
-    auto errorMessage = VectorToString(builtInSupportedOps);
+    auto errorMessage = JoinArrayValues(it->second);
     auto iter = std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType);
     if (iter == builtInSupportedOps.end()) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
