@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -10,7 +10,7 @@
  
  /*!
  * \file quant_matmul_activation_quant_infershape.cpp
- * \brief
+ * \brief InferShape and InferDataType for QuantMatmulActivationQuant
  */
 #include <string>
 
@@ -26,11 +26,16 @@ constexpr uint32_t X2_INDEX = 1;
 constexpr uint32_t X1_SCALE_INDEX = 2;
 constexpr uint32_t X2_SCALE_INDEX = 3;
 constexpr uint32_t BIAS_INDEX = 4;
+
+constexpr uint32_t Y_INDEX = 0;
+constexpr uint32_t Y_SCALE_INDEX = 1;
+
 constexpr int64_t ALIGN_NUM = 2;
-constexpr uint32_t SHAPE_DIM_ZERO = 0;
-constexpr uint32_t SHAPE_DIM_ONE = 0;
 constexpr int64_t MX_BLOCK_SIZE = 32;
-constexpr size_t QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE = 2;
+constexpr int64_t UNKNOWN_DIM = -1;
+constexpr int64_t UNKNOWN_DIM_NUM = -2;
+constexpr size_t QUANT_MATMUL_MIN_SHAPE_SIZE = 2;
+constexpr size_t QUANT_MATMUL_MAX_SHAPE_SIZE = 6;
 constexpr const char *OP_NAME = "QuantMatmulActivationQuant";
 
 const char *GetValidOpName(gert::InferShapeContext *context)
@@ -45,86 +50,128 @@ const char *GetValidOpName(gert::InferShapeContext *context)
     return OP_NAME;
 }
 
-// 暂不校验
-static ge::graphStatus IsInputTensorNull(gert::InferShapeContext* context)
-{
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_SCALE_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_SCALE_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOptionalInputShape(BIAS_INDEX));
-    return ge::GRAPH_SUCCESS;
-}
-
-// 暂时不做
 static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeContext* context)
 {
-    // OP_LOGI(context, "Begin to do InferShape4QuantMatmulActivationQuant");
+    OP_LOGI(context, "Begin to do InferShape4QuantMatmulActivationQuant");
 
-    // // 参数基础检查
-    // OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    // const char *opName = GetValidOpName(context);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    const char *opName = GetValidOpName(context);
     
-    // // 张量非空检查
-    // OP_CHECK_IF(
-    //     IsInputTensorNull(context) != ge::GRAPH_SUCCESS,
-    //     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-    //         opName, "x1, x2, x1Scale, x2Scale, bias", "null",
-    //         "x1, x2, x1Scale, x2Scale and bias can not be null"),
-    //     return ge::GRAPH_FAILED);
+    auto shape_x1 = context->GetInputShape(X1_INDEX);
+    auto shape_x2 = context->GetInputShape(X2_INDEX);
+    auto shape_x1_scale = context->GetInputShape(X1_SCALE_INDEX);
+    auto shape_x2_scale = context->GetInputShape(X2_SCALE_INDEX);
+    
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1_scale);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2_scale);
+    
+    auto dim_a = shape_x1->GetDimNum();
+    auto dim_b = shape_x2->GetDimNum();
+    bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
+    
+    auto out_shape_y = context->GetOutputShape(Y_INDEX);
+    auto out_shape_y_scale = context->GetOutputShape(Y_SCALE_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y);
+    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y_scale);
+    
+    
+    
+    if (!any_unknow_rank &&
+        (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
+        dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x1, x2",
+            Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
+            "the shape dims of x1 and x2 must be in the range of 2 to 6");
+        return ge::GRAPH_FAILED;
+    }
 
-    // auto shape_x1 = context->GetInputShape(X1_INDEX);
-    // auto shape_x2 = context->GetInputShape(X2_INDEX);
-    // auto dim_a = shape_x1->GetDimNum();
-    // auto dim_b = shape_x2->GetDimNum();
-    // bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
-    // if (!any_unknow_rank &&
-    //     (dim_a != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE)) {
-    //     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-    //         opName, "x1, x2",
-    //         Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
-    //         "the shape dims of x1 and x2 must be 2");
-    //     return ge::GRAPH_FAILED;
-    // }
-    // OP_LOGD(
-    //     opName, "x1_shape: %s", "x2_shape: %s",
-    //     Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
+    if (any_unknow_rank) {
+        out_shape_y->SetDimNum(1);
+        out_shape_y->SetDim(0, UNKNOWN_DIM_NUM);
+        out_shape_y_scale->SetDimNum(1);
+        out_shape_y_scale->SetDim(0, UNKNOWN_DIM_NUM);
+        OP_LOGD(opName, "Unknown Rank: y=[-2], y_scale=[-2]");
+        return ge::GRAPH_SUCCESS;
+    }
 
-    // // Output Shapes
-    // auto out_shape = context->GetOutputShape(0);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-    // auto out_scale_shape = context->GetOutputShape(1);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, out_scale_shape);
+    OP_LOGD(opName, "x1_shape: %s, x2_shape: %s",
+            Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
 
-    // int64_t N = shape_x2->GetDim(SHAPE_DIM_ZERO);
-    // int64_t dimSize = 0;
-    // dimSize = (N + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
-    // dimSize = (dimSize + ALIGN_NUM - 1) / ALIGN_NUM;
+    auto attrs = context->GetAttrs();
+    bool trans_x1 = false;
+    bool trans_x2 = false;
+    if (attrs != nullptr) {
+        const bool* trans_x1_ptr = attrs->GetAttrPointer<bool>(0);
+        const bool* trans_x2_ptr = attrs->GetAttrPointer<bool>(1);
+        if (trans_x1_ptr != nullptr) {
+            trans_x1 = *trans_x1_ptr;
+        }
+        if (trans_x2_ptr != nullptr) {
+            trans_x2 = *trans_x2_ptr;
+        }
+    }
 
-    // // y shape: [M,N]
-    // *out_shape = *shape_x1;
-    // out_shape->SetDim(SHAPE_DIM_ONE, N);
-    // OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(0))).c_str());
+    int64_t M = trans_x1 ? shape_x1->GetDim(dim_a - 1) : shape_x1->GetDim(dim_a - 2);
+    int64_t K = trans_x1 ? shape_x1->GetDim(dim_a - 2) : shape_x1->GetDim(dim_a - 1);
+    int64_t K_x2 = trans_x2 ? shape_x2->GetDim(dim_b - 1) : shape_x2->GetDim(dim_b - 2);
+    int64_t N = trans_x2 ? shape_x2->GetDim(dim_b - 2) : shape_x2->GetDim(dim_b - 1);
+    
+    if (K != UNKNOWN_DIM && K_x2 != UNKNOWN_DIM && K != K_x2) {
+        OP_LOGE(opName, "K dimension mismatch: x1.K=%ld, x2.K=%ld", K, K_x2);
+        return ge::GRAPH_FAILED;
+    }
+    
+    size_t num_dim = std::max(dim_a, dim_b);
+    out_shape_y->SetDimNum(num_dim);
+    
+    for (size_t i = 0; i < num_dim - 2; ++i) {
+        int64_t dim_a_val = (i < dim_a - 2) ? shape_x1->GetDim(i) : 1;
+        int64_t dim_b_val = (i < dim_b - 2) ? shape_x2->GetDim(i) : 1;
+        int64_t broadcast_dim = std::max(dim_a_val, dim_b_val);
+        out_shape_y->SetDim(i, broadcast_dim);
+    }
+    
+    out_shape_y->SetDim(num_dim - 2, M);
+    out_shape_y->SetDim(num_dim - 1, N);
+    
+    OP_LOGD(opName, "output y shape: %s", Ops::Base::ToString(*out_shape_y).c_str());
 
-    // // y_scale shape: [M, CeilDiv(N, 32), 2]
-    // *out_scale_shape = context->GetOutputShape(1);
-    // out_scale_shape->AppendDim(ALIGN_NUM);
-    // OP_LOGD(opName, "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(1))).c_str());
+    int64_t scale_n = UNKNOWN_DIM;
+    if (N != UNKNOWN_DIM && N != UNKNOWN_DIM_NUM) {
+        scale_n = (N + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
+        scale_n = (scale_n + ALIGN_NUM - 1) / ALIGN_NUM;
+    }
+    
+    size_t y_scale_dim = num_dim + 1;
+    out_shape_y_scale->SetDimNum(y_scale_dim);
+    
+    for (size_t i = 0; i < num_dim - 2; ++i) {
+        out_shape_y_scale->SetDim(i, out_shape_y->GetDim(i));
+    }
+    
+    out_shape_y_scale->SetDim(num_dim - 2, M);
+    out_shape_y_scale->SetDim(num_dim - 1, scale_n);
+    out_shape_y_scale->SetDim(num_dim, ALIGN_NUM);
+    
+    OP_LOGD(opName, "output y_scale shape: %s", Ops::Base::ToString(*out_shape_y_scale).c_str());
 
-    // OP_LOGI(context, "End InferShape4QuantMatmulActivationQuant");
+    OP_LOGI(context, "End InferShape4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
 }
 
-// 暂时不做
 static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataTypeContext *context) 
 {
-    // OP_LOGD(context, "Begin to do InferDataType4QuantMatmulActivationQuant");
+    OP_LOGD(context, "Begin to do InferDataType4QuantMatmulActivationQuant");
     
-    // OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    // context->SetOutputDataType(0, context->GetInputDataType(X1_INDEX));
-    // context->SetOutputDataType(1, ge::DT_FLOAT8_E8M0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    
+    context->SetOutputDataType(Y_INDEX, context->GetInputDataType(X1_INDEX));
+    context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT8_E8M0);
 
-    // OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant");
+    OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant");
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

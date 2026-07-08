@@ -27,6 +27,7 @@ struct QuantMatmulActivationQuantWeightNzParams {
     bool transposeX2;
     int64_t groupSize;
     const char* activationType;
+    int64_t y_dtype;
     const char* quantMode;
     const char* roundMode;
     int64_t scaleAlg;
@@ -39,7 +40,11 @@ static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2};
 
 constexpr uint32_t MX_X1_DIM = 2U;
+constexpr uint32_t MX_X1_DIM_MIN = 2U;
+constexpr uint32_t MX_X1_DIM_MAX = 6L;
 constexpr uint32_t MX_X2_DIM = 2U;
+constexpr uint32_t MX_X2_DIM_MIN = 4U;
+constexpr uint32_t MX_X2_DIM_MAX = 8L;
 constexpr uint32_t MX_X1_SCALE_DIM = 3U;
 constexpr uint32_t MX_X2_SCALE_DIM = 3U;
 constexpr uint32_t PERTENSOR_SCALE_DIM = 1U;

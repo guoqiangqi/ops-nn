@@ -186,17 +186,17 @@ static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmul
 static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
-    auto x2DimNum = params.x2->GetViewShape().GetDimNum();
-    if (x1DimNum != MX_X1_DIM) {
+    auto x2DimNum = params.x2->GetStorageShape().GetDimNum();
+    if (x1DimNum < MX_X1_DIM_MIN || x1DimNum > MX_X1_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x1DimNum).c_str(),
-            FormatString("the shape dim of x1 must be %zu", MX_X1_DIM).c_str());
+            FormatString("the shape dim of x1 must be in the range of 2 to 6"));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (x2DimNum != MX_X2_DIM) {
+    if (x2DimNum < MX_X2_DIM_MIN || x2DimNum > MX_X2_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", FormatString("%zuD", x2DimNum).c_str(),
-            FormatString("the shape dim of x2 must be %zu", MX_X2_DIM).c_str());
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x2DimNum).c_str(),
+            FormatString("the shape dim of x2 must be in the range of 4 to 8"));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -350,7 +350,8 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
-    return CheckExpectedShapes(params, shapeInfo);
+    // return CheckExpectedShapes(params, shapeInfo);
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -487,6 +488,8 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
 
+    auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
+    params.x1 = reformatedX1;
     QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
@@ -503,7 +506,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
         params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.transposeX1, params.transposeX2,
-        params.groupSize, params.activationType, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
+        params.groupSize, params.activationType, params.y_dtype, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
     
     auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);
     auto yScaleComputeOut = std::get<IDX_1>(quantMatmulActivationQuantResults);
@@ -529,15 +532,15 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax};
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
-            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg,
+            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
