@@ -134,14 +134,40 @@ private:
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    // 310P: DataCopyPad is banned (ASCENDC_REPORT_NOT_SUPPORT in dav_m200/).
+    // Use DataCopy with DataCopyParams (the legal GM->UB path per
+    // 310p-porting-skill data-copy.md Table 4). K is always 256-aligned
+    // (tiling constraint), so no tail handling needed.
+    // Pattern matches DcPadFallback in msd_v200.h.
+    DataCopyParams cp;
+    cp.blockCount = 1;
+    cp.blockLen   = static_cast<uint16_t>((kSize_ + 31U) / 32U);  // int8: bytes -> 32B blocks
+    cp.srcStride  = 0;
+    cp.dstStride  = 0;
+    DataCopy(dst, src, cp);
+#else
     DataCopyPadExtParams<int8_t> padParams;
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_), 1 , 1, 0};
     DataCopyPad(dst, src, xTensorParams, padParams);
+#endif
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(const GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src) {
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    // 310P: int4 packed as int8 in storage; kSize_/2 int8 bytes = kSize_ int4 elements.
+    // UB->GM via DataCopy with DataCopyParams (legal path per data-copy.md Table 4).
+    uint32_t byteLen = kSize_ / 2;  // int4 count -> int8 bytes
+    DataCopyParams cp;
+    cp.blockCount = 1;
+    cp.blockLen   = static_cast<uint16_t>((byteLen + 31U) / 32U);
+    cp.srcStride  = 0;
+    cp.dstStride  = 0;
+    DataCopy(dst, src, cp);
+#else
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_ / 2), 1, 1, 0};
     DataCopyPad(dst, src, xTensorParams);
+#endif
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {

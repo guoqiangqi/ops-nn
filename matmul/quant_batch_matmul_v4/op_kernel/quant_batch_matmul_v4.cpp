@@ -36,10 +36,19 @@
 #define QBMMV4_MSD_CLASS QuantBatchMatmulV4Msd
 #endif
 
+/* 310P unified core: ASCEND_IS_AIV / ASCEND_IS_AIC are both false in MIX mode
+ * (310p-porting-skill RULE 9 — MIX-core conditional dead). Preprocessing must
+ * run unconditionally on 310P. On A2/A3 only AIV cores do preprocessing. */
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    #define MSD_DO_PREPROCESS true
+#else
+    #define MSD_DO_PREPROCESS ASCEND_IS_AIV
+#endif
+
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
-        if (ASCEND_IS_AIV || (__CCE_AICORE__ == 200)) {                                                                                                         \
+        if (MSD_DO_PREPROCESS) {                                                                                                     \
             printf("MSD:blk=%d pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
@@ -75,9 +84,13 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     if (userWS == nullptr) {
         return;
     }
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    printf("V4:blk=%d 310P unified core\n", GetBlockIdx());
+#else
     if ASCEND_IS_AIV { 
         printf("V4:blk=%d AIV=1\n", GetBlockIdx()); 
     } else { printf("V4:blk=%d AIV=0\n", GetBlockIdx()); }
+#endif
     printf("V4:blk=%d kernel enter TRANS=%d QTYPE=%d OPT=%d WNZ=%d KTT=%d\n",
            GetBlockIdx(), TRANS, QUANT_TYPE, OPTION_ATTRS, WEIGHTNZ, KERNEL_TEMPLATE_TYPE);
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
