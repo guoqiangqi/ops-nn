@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void gru_grad(
     GruGradKernel<float> gruGradOp;
 
     // ② 注册三个 matmul: 参数两两成对 (对象, tiling) 追加
-    REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
+    //REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
                       gruGradOp.dgateMM, dgateMMTiling,
                       gruGradOp.dwIhMM, dwIhMMTiling,
                       gruGradOp.dwHhMM, dwHhMMTiling,
