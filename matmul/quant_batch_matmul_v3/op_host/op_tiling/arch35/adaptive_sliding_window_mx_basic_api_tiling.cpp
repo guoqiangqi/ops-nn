@@ -82,6 +82,11 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
     return IsTensorapiCapable() && inputParams_.batchC == 1UL;
 }
 
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsTripleL1BufferCapable() const
+{
+    return IsTensorapiCapable();
+}
+
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(
     uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const
 {
@@ -205,29 +210,33 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.stepKa = stepK;
     tilingData_.matmulTiling.stepKb = stepK;
     uint64_t scaleKL1 = GetHalfKFallbackScaleKL1(kL1);
-    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, scaleKL1, tilingData_.matmulTiling.baseM,
-                                                      tilingData_.matmulTiling.baseN, isAFullLoad_);
-    if (usedL1Size <= aicoreParams_.l1Size) {
-        // Once four-buffer fits, expand scaleKL1 to cover full K if the extra scale buffer still fits L1.
-        scaleKL1 = GetFullCoverScaleKL1IfPossible(kL1, scaleKL1);
-        tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
-        tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_FOUR_BUFFER;
+    MxL1EstimateParams estimateParams = {kL1, scaleKL1, tilingData_.matmulTiling.baseM,
+                                         tilingData_.matmulTiling.baseN, isAFullLoad_,
+                                         qmmv3_tiling_const::L1_TWO_BUFFER};
+    uint32_t l1BufferNum = SelectL1BufferNum4MX(estimateParams);
+    if (l1BufferNum != qmmv3_tiling_const::L1_TWO_BUFFER) {
+        estimateParams.l1BufferNum = l1BufferNum;
+        tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetFullCoverScaleKL1IfPossible(estimateParams));
+        tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(l1BufferNum);
         return;
     }
     const uint64_t stepKTwoKL1 = static_cast<uint64_t>(STEP_K_TWO) * tilingData_.matmulTiling.baseK;
-    // If stepK 3/4 blocks four-buffer from fitting L1 while two-buffer still cannot cover K,
-    // try stepK 2 to reduce per-round L1 usage and leave room for four-buffer.
+    // If stepK 3/4 blocks multi-buffer from fitting L1 while two-buffer still cannot cover K,
+    // try stepK 2 to reduce per-round L1 usage and leave room for multi-buffer.
     if ((stepK == 3U || stepK == 4U) && CanReduceStepKToTwo(stepK, stepKTwoKL1)) {
         kL1 = stepKTwoKL1;
         tilingData_.matmulTiling.stepKa = STEP_K_TWO;
         tilingData_.matmulTiling.stepKb = STEP_K_TWO;
         uint64_t candidateScaleKL1 = GetHalfKFallbackScaleKL1(kL1);
-        usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, candidateScaleKL1, tilingData_.matmulTiling.baseM,
-                                                 tilingData_.matmulTiling.baseN, isAFullLoad_);
-        if (usedL1Size <= aicoreParams_.l1Size) {
-            candidateScaleKL1 = GetFullCoverScaleKL1IfPossible(kL1, candidateScaleKL1);
-            tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(candidateScaleKL1);
-            tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_FOUR_BUFFER;
+        MxL1EstimateParams candidateParams = {kL1, candidateScaleKL1, tilingData_.matmulTiling.baseM,
+                                              tilingData_.matmulTiling.baseN, isAFullLoad_,
+                                              qmmv3_tiling_const::L1_TWO_BUFFER};
+        l1BufferNum = SelectL1BufferNum4MX(candidateParams);
+        if (l1BufferNum != qmmv3_tiling_const::L1_TWO_BUFFER) {
+            candidateParams.l1BufferNum = l1BufferNum;
+            tilingData_.matmulTiling.scaleKL1 =
+                static_cast<uint32_t>(GetFullCoverScaleKL1IfPossible(candidateParams));
+            tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(l1BufferNum);
             return;
         }
         kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
@@ -269,7 +278,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetHalfKFallbackScaleKL1(uint64_
     if (scaleKL1 % qmmv3_tiling_const::ESTIMATED_SCALE_K == 0UL) {
         return scaleKL1;
     }
-    // If scaleKL1 is between half-K and full-K, shrink it toward half-K to free L1 for four-buffer,
+    // If scaleKL1 is between half-K and full-K, shrink it toward half-K to free L1 for multi-buffer,
     // while keeping scaleFactor an integer multiple of kL1.
     uint64_t halfK = ops::CeilDiv(inputParams_.kSize, 2UL);
     if (scaleKL1 > halfK && scaleKL1 < inputParams_.kSize) {
@@ -279,15 +288,17 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetHalfKFallbackScaleKL1(uint64_
     return scaleKL1;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetFullCoverScaleKL1IfPossible(uint64_t kL1, uint64_t scaleKL1) const
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetFullCoverScaleKL1IfPossible(
+    const MxL1EstimateParams& params) const
 {
-    uint64_t fullCoverScaleKL1 = ops::CeilAlign(inputParams_.kSize, kL1);
-    if (fullCoverScaleKL1 <= scaleKL1) {
-        return scaleKL1;
+    uint64_t fullCoverScaleKL1 = ops::CeilAlign(inputParams_.kSize, params.kL1);
+    if (fullCoverScaleKL1 <= params.scaleKL1) {
+        return params.scaleKL1;
     }
-    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, fullCoverScaleKL1, tilingData_.matmulTiling.baseM,
-                                                      tilingData_.matmulTiling.baseN, isAFullLoad_);
-    return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : scaleKL1;
+    MxL1EstimateParams fullCoverParams = params;
+    fullCoverParams.scaleKL1 = fullCoverScaleKL1;
+    uint64_t usedL1Size = CalcUsedL1Size4MX(fullCoverParams);
+    return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : params.scaleKL1;
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype,
@@ -299,31 +310,47 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t out
     return GetSizeWithDataType(outerSize * kAligned, dataDtype) + GetSizeWithDataType(outerSize * scaleK, scaleDtype);
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcFourBufferUsedL1Size4MX(uint64_t kL1, uint64_t scaleKL1,
-                                                                            uint64_t baseM, uint64_t baseN,
-                                                                            bool isAFullLoad) const
+uint32_t AdaptiveSlidingWindowMXBasicAPITiling::SelectL1BufferNum4MX(const MxL1EstimateParams& params) const
 {
-    uint64_t usedL1Size = GetSizeWithDataType(baseN * kL1, inputParams_.bDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
+    MxL1EstimateParams candidateParams = params;
+    candidateParams.l1BufferNum = qmmv3_tiling_const::L1_FOUR_BUFFER;
+    if (CalcUsedL1Size4MX(candidateParams) <= aicoreParams_.l1Size) {
+        return qmmv3_tiling_const::L1_FOUR_BUFFER;
+    }
+    if (!IsTripleL1BufferCapable()) {
+        return qmmv3_tiling_const::L1_TWO_BUFFER;
+    }
+    candidateParams.l1BufferNum = qmmv3_tiling_const::L1_THREE_BUFFER;
+    if (CalcUsedL1Size4MX(candidateParams) <= aicoreParams_.l1Size) {
+        return qmmv3_tiling_const::L1_THREE_BUFFER;
+    }
+    return qmmv3_tiling_const::L1_TWO_BUFFER;
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcUsedL1Size4MX(const MxL1EstimateParams& params) const
+{
+    uint64_t usedL1Size = GetSizeWithDataType(params.baseN * params.kL1, inputParams_.bDtype) * params.l1BufferNum;
     // B-side MX scale follows the scaleKL1 window and is double-buffered separately from B data.
-    usedL1Size += GetSizeWithDataType(baseN * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
+    usedL1Size += GetSizeWithDataType(params.baseN * ops::CeilDiv(params.scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
                                       inputParams_.scaleDtype) *
                   qmmv3_tiling_const::L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(baseN, inputParams_.biasDtype) * qmmv3_tiling_const::L1_TWO_BUFFER;
+        usedL1Size += GetSizeWithDataType(params.baseN, inputParams_.biasDtype) * qmmv3_tiling_const::L1_TWO_BUFFER;
     }
-    if (isAFullLoad) {
-        usedL1Size += CalcMxFullKLoadSize(baseM, inputParams_.aDtype, inputParams_.perTokenScaleDtype);
+    if (params.isAFullLoad) {
+        usedL1Size += CalcMxFullKLoadSize(params.baseM, inputParams_.aDtype, inputParams_.perTokenScaleDtype);
     } else {
-        usedL1Size += GetSizeWithDataType(baseM * kL1, inputParams_.aDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
-        usedL1Size += GetSizeWithDataType(baseM * ops::CeilDiv(scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
+        usedL1Size += GetSizeWithDataType(params.baseM * params.kL1, inputParams_.aDtype) * params.l1BufferNum;
+        usedL1Size += GetSizeWithDataType(params.baseM *
+                                              ops::CeilDiv(params.scaleKL1, qmmv3_tiling_const::MX_GROUP_SIZE),
                                           inputParams_.perTokenScaleDtype) *
                       qmmv3_tiling_const::L1_TWO_BUFFER;
     }
     return usedL1Size;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CanOpenFourBufferByL1Estimate(bool isAFullLoad, uint64_t baseM,
-                                                                          uint64_t baseN) const
+bool AdaptiveSlidingWindowMXBasicAPITiling::CanOpenMultiBufferByL1Estimate(bool isAFullLoad, uint64_t baseM,
+                                                                           uint64_t baseN) const
 {
     if (!isAFullLoad) {
         const bool isAInnerKAligned = inputParams_.transA ||
@@ -342,12 +369,13 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CanOpenFourBufferByL1Estimate(bool i
         }
     }
     // This runs before final L1 tiling. Estimate with stepK=2 and capped scaleKL1 to decide whether
-    // isAFullLoad_ still leaves room for four-buffer.
+    // isAFullLoad_ still leaves room for 4-buffer or 3-buffer.
     uint64_t estimatedKL1 = static_cast<uint64_t>(STEP_K_TWO) * adaptiveWin_.baseK;
     uint64_t estimatedScaleKL1 = ops::CeilAlign(std::min(inputParams_.kSize, qmmv3_tiling_const::ESTIMATED_SCALE_K),
                                                 estimatedKL1);
-    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(estimatedKL1, estimatedScaleKL1, baseM, baseN, isAFullLoad);
-    return usedL1Size <= aicoreParams_.l1Size;
+    MxL1EstimateParams estimateParams = {estimatedKL1, estimatedScaleKL1, baseM, baseN, isAFullLoad,
+                                         qmmv3_tiling_const::L1_TWO_BUFFER};
+    return SelectL1BufferNum4MX(estimateParams) != qmmv3_tiling_const::L1_TWO_BUFFER;
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::ShouldKeepAFullLoadByRepeatLoadRatio() const
@@ -383,10 +411,10 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
     if (!isAFullLoadCandidate) {
         return;
     }
-    // Prefer A full-load when it still leaves enough L1 to enable four-buffer.
-    if (CanOpenFourBufferByL1Estimate(true, realBaseMSize, adaptiveWin_.baseN)) {
+    // Prefer A full-load when it still leaves enough L1 to enable 4-buffer or 3-buffer.
+    if (CanOpenMultiBufferByL1Estimate(true, realBaseMSize, adaptiveWin_.baseN)) {
         isAFullLoad_ = true;
-    } else if (CanOpenFourBufferByL1Estimate(false, adaptiveWin_.baseM, adaptiveWin_.baseN) &&
+    } else if (CanOpenMultiBufferByL1Estimate(false, adaptiveWin_.baseM, adaptiveWin_.baseN) &&
                !ShouldKeepAFullLoadByRepeatLoadRatio()) {
         // Keep A full-load disabled only when repeated A load is a small part of non-full-load GM traffic.
         return;
