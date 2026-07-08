@@ -458,7 +458,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
     std::cout << "[SwigluGroupGrad Tiling Debug] IsCapable called, return true" << std::endl;
-    return true;
+    return false;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
