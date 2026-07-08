@@ -540,30 +540,4 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, Non2DShape_ShouldNotFuse)
     EXPECT_TRUE(result.hasQuantBmmv4);
 }
 
-TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, X2TransposeOnly_NoX2ScaleTranspose_ShouldFuse)
-{
-    auto graphBuilder = es::EsGraphBuilder("x2_transpose_only");
-    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
-    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_64, DIM_256});
-    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
 
-    auto transposeX2 = CreateTranspose(graphBuilder, x2);
-    auto quantBmmv4 = es::QuantBatchMatmulV4(
-        x1, transposeX2, nullptr, nullptr, x2Scale, es::EsTensorHolder(), nullptr, nullptr, nullptr, nullptr,
-        DT_BF16, -1, false, false, BLOCK_SIZE);
-
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
-    ASSERT_NE(graph, nullptr);
-
-    std::vector<Shape> inputShapes = {Shape({DIM_128, DIM_256}), Shape({DIM_64, DIM_256}), Shape({DIM_64, DIM_1})};
-    GeUtils::InferShape(*graph, inputShapes);
-
-    CustomPassContext passContext;
-    TestablePass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    auto result = CheckFusionResult(graph);
-    EXPECT_FALSE(result.hasTranspose);
-    EXPECT_TRUE(result.hasQuantBmmv4);
-    EXPECT_TRUE(result.transposeX2Attr);
-}

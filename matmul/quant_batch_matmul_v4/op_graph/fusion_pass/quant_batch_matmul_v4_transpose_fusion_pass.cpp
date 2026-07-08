@@ -176,12 +176,12 @@ static bool X2ScaleOk(const GNode& n)
         }
         return IsReshapeValid(*scaleInput);
     }
-    return false;
+    return true;
 }
 
 static bool CheckDtype(const GNode& n)
 {
-    int64_t dtype = DT_BF16;
+    int64_t dtype = static_cast<int64_t>(DT_BF16);
     if (n.GetAttr("dtype", dtype) != GRAPH_SUCCESS || !Legal(static_cast<DataType>(dtype), kLegalOut)) {
         return false;
     }
