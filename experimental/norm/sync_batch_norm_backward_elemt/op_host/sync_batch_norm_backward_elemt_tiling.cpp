@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file sync_batch_norm_backward_elemt_tiling_arch35.cpp
+ * \file sync_batch_norm_backward_elemt_tiling.cpp
  * \brief
  */
 
