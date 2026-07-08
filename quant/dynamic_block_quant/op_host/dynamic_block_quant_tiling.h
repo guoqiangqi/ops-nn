@@ -56,7 +56,7 @@ TILING_DATA_FIELD_DEF(int64_t, colTailCoreNum);                            // �
 TILING_DATA_FIELD_DEF(int64_t, perCoreRowNum);                             // 每个核处理的行数
 TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT, tailRowList);           // 每个核在尾块中处理数据的行数
 TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT, tailColBlockStartList); // 每个核在尾块中处理数据的开始列
-TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT, tailColBlockEndList); // 每个核在尾块中处理数据的结束列
+TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT, tailColBlockEndList);   // 每个核在尾块中处理数据的结束列
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DynamicBlockQuant, DynamicBlockQuantTilingData)
