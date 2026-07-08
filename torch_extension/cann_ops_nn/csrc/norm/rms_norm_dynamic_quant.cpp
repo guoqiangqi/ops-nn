@@ -77,6 +77,37 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(
     return std::make_tuple(y, scale);
 }
 
+// MX 量化（骨架，待实现）
+std::tuple<at::Tensor, at::Tensor, at::Tensor> rms_norm_dynamic_quant_mx(
+    const at::Tensor& x,
+    const at::Tensor& gamma,
+    const c10::optional<at::Tensor>& beta,
+    double epsilon,
+    int64_t dst_type,
+    int64_t scale_alg,
+    const std::string& round_mode,
+    bool output_rstd)
+{
+    (void)scale_alg;
+    (void)round_mode;
+    (void)output_rstd;
+
+    TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
+    TORCH_CHECK(gamma.device().type() == at::kPrivateUse1, "gamma must be on NPU device");
+
+    std::vector<int64_t> y_shape(x.sizes().begin(), x.sizes().end());
+    std::vector<int64_t> red_shape(x.sizes().begin(), x.sizes().end() - 1);
+
+    // TODO: 根据 dst_type 确定 y 的 dtype (DT_FLOAT4_E2M1 / DT_FLOAT8_E4M3FN 等)
+    at::Tensor y = at::empty(y_shape, at::TensorOptions().dtype(at::kChar).device(at::kPrivateUse1));
+    at::Tensor mxscale = at::empty(red_shape, at::TensorOptions().dtype(at::kFloat).device(at::kPrivateUse1));
+    at::Tensor rstd = at::empty(red_shape, at::TensorOptions().dtype(at::kFloat).device(at::kPrivateUse1));
+
+    // TODO: ACLNN_CMD(aclnnRmsNormDynamicMxQuant, x, gamma, beta, epsilon, dst_type, y, mxscale, rstd);
+
+    return std::make_tuple(y, mxscale, rstd);
+}
+
 }  // namespace norm
 }  // namespace cann_ops_nn
 
@@ -84,4 +115,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
     m.def("rms_norm_dynamic_quant", &cann_ops_nn::norm::rms_norm_dynamic_quant,
           "RmsNormDynamicQuant INT8 quantization on NPU");
+    m.def("rms_norm_dynamic_quant_mx", &cann_ops_nn::norm::rms_norm_dynamic_quant_mx,
+          "RmsNormDynamicQuant MX quantization on NPU (reserved)");
 }

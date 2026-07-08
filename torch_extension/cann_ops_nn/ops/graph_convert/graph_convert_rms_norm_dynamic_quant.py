@@ -63,10 +63,38 @@ if _TORCHAIR_AVAILABLE:
             # scale_ge 复用给 rstd 占位，补齐 schema 的 3 输出
             return y_ge, scale_ge, scale_ge
 
-        # ==== MX 预留 ====
-        raise NotImplementedError(
-            f"RmsNormDynamicQuant graph mode: MX quant (dst_type={dst_type}) not yet implemented."
+        # ==== MX 路径 ====
+        # dst_type=35/36/40/41 走 GE 算子 RmsNormDynamicMxQuant
+        inputs_mx = {"x": x, "gamma": gamma}
+        if beta is not None:
+            inputs_mx["beta"] = beta
+
+        y_ge, mxscale_ge, rstd_ge = ge_op(
+            op_type="RmsNormDynamicMxQuant",
+            inputs=inputs_mx,
+            attrs={
+                "epsilon": attr.Float(epsilon),
+                "dst_type": attr.Int(dst_type),
+                "scale_alg": attr.Int(scale_alg),
+                "round_mode": attr.String(round_mode),
+                "output_rstd": attr.Bool(output_rstd),
+            },
+            outputs=["y", "mxscale", "rstd"],
+            ir=IrDef("RmsNormDynamicMxQuant")
+            .input("x", "DT_FLOAT16, DT_BF16")
+            .input("gamma", "DT_FLOAT16, DT_BF16, DT_FLOAT")
+            .optional_input("beta", "DT_FLOAT16, DT_BF16, DT_FLOAT")
+            .attr("epsilon", attr.Float(1e-6))
+            .attr("dst_type", attr.Int(40))
+            .attr("scale_alg", attr.Int(0))
+            .attr("round_mode", attr.String("rint"))
+            .attr("output_rstd", attr.Bool(False))
+            .output("y", "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
+            .output("mxscale", "DT_FLOAT8_E8M0")
+            .output("rstd", "DT_FLOAT")
         )
+        # mxscale → schema[1]=scale, 语义对齐
+        return y_ge, mxscale_ge, rstd_ge
 
 else:
     def convert_rms_norm_dynamic_quant(*args, **kwargs):

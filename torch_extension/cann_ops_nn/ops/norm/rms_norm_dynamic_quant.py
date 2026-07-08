@@ -108,7 +108,12 @@ def rms_norm_dynamic_quant(
         rstd = torch.empty(scale_shape, dtype=torch.float32, device=x.device)
         return y, scale, rstd
 
-    # ==== MX 预留 ====
-    raise NotImplementedError(
-        f"RmsNormDynamicQuant: MX quant (dst_type={dst_type}) not yet implemented."
+    # ==== MX 路径 ====
+    # dst_type=35/36/40/41 走 MX 量化
+    y_mx, mxscale, rstd_mx = op_module_norm.rms_norm_dynamic_quant_mx(
+        x, gamma, beta, epsilon, dst_type,
+        scale_alg, round_mode, output_rstd
     )
+    scale_shape = x.shape[:-1]
+    scale = torch.empty(scale_shape, dtype=torch.float32, device=x.device)  # MX 无 scale，占位
+    return y_mx, scale, rstd_mx
