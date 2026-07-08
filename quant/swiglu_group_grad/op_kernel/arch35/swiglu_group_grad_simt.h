@@ -258,7 +258,7 @@ private:
     __gm__ float* weightAddr_ = nullptr;
     __gm__ inType* yOriginAddr_ = nullptr;
     __gm__ float* gradWeightAddr_ = nullptr;
-    __gm__ int64_t* groupIndexAddr_ = nullptr;
+    GlobalTensor<int64_t> groupIndexGm_;
 
     const SwigluGroupGradSimtTilingData* td_ = nullptr;
     int64_t H_ = 0;
@@ -293,7 +293,7 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Init(
     }
 
     if constexpr (HGI) {
-        groupIndexAddr_ = reinterpret_cast<__gm__ int64_t*>(availTokenOptional);
+        groupIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(availTokenOptional));
     }
 
     trunc_ = ComputeTrunc();
@@ -307,7 +307,7 @@ __aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Comput
         trunc = 0;
         int64_t G = td_->groupIndexG;
         for (int64_t g = 0; g < G; g++) {
-            trunc += groupIndexAddr_[g];
+            trunc += groupIndexGm_.GetValue(g);
         }
         if (trunc > totalRows_) {
             trunc = totalRows_;
@@ -329,7 +329,6 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Process()
     AscendC::Simt::VF_CALL<ComputeGradSimt<inType, HC, HTK, HYO, HGI>>(
         AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_, gradWeightAddr_,
         H_, dim2H_, totalRows_, trunc_, c_);
-    PipeBarrier<PIPE_V>();
 }
 
 } // namespace SwigluGroupGradOps
