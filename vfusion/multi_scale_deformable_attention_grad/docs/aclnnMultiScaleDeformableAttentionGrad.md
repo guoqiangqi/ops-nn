@@ -43,7 +43,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
 ## aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize
 
 - **参数说明**：
-  <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 100%"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 300px">
