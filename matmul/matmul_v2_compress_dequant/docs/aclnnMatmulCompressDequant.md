@@ -81,7 +81,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>x1</td>
       <td>输入</td>
       <td>表示矩阵乘的左输入。</td>
-      <td>-</td>
+      <td>m需小于等于256，k为64的整数倍且大于256。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>x2</td>
       <td>输入</td>
       <td>表示压缩后的矩阵乘的右输入，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
-      <td>-</td>
+      <td>n为64的整数倍且大于等于128。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1</td>
