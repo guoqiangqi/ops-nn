@@ -31,7 +31,8 @@ __all__ = [
 class QuantMatmulPrimitive:
     """Primitive 1: FP8 quant matmul.
 
-    Rules:
+    Rules after applying transpose flag to both input and scale:
+
       x1 is the left input:
         x1       [..., m, n]
         x1_scale [m, ceil(n / 64), 2]
@@ -40,10 +41,7 @@ class QuantMatmulPrimitive:
         x2       [..., n, k]
         x2_scale [ceil(n / 64), k, 2]
 
-    If transpose flag is true:
-      1. expand scale according to the original input position rule;
-      2. transpose both x and expanded_scale;
-      3. multiply after transpose, relying on normal broadcasting.
+    Input scale has no batch dimension and is broadcast over input batches.
     """
 
     def __call__(
@@ -94,6 +92,10 @@ class QuantMatmulPrimitive:
         if scale is None:
             return x.transpose(-2, -1) if transpose else x
 
+        if transpose:
+            x = x.transpose(-2, -1)
+            scale = scale.transpose(-3, -2)
+
         m, n = x.shape[-2:]
         scale = self._decode_scale(scale, "x1_scale")
 
@@ -107,16 +109,19 @@ class QuantMatmulPrimitive:
         scale = scale.reshape(m, -1)
         scale = scale.repeat_interleave(INPUT_SLOT_SIZE, dim=1)[:, :n]
 
-        if transpose:
-            x = x.transpose(-2, -1)
-            scale = scale.transpose(-2, -1)
-
         return x * scale
 
     def _prepare_x2(self, x, scale, transpose):
         x = self._decode_payload(x, "x2")
         if x.dim() < 2:
             raise ValueError("x2 must have at least two dimensions")
+
+        if scale is None:
+            return x.transpose(-2, -1) if transpose else x
+
+        if transpose:
+            x = x.transpose(-2, -1)
+            scale = scale.transpose(-3, -2)
 
         n, k = x.shape[-2:]
         scale = self._decode_scale(scale, "x2_scale")
@@ -130,10 +135,6 @@ class QuantMatmulPrimitive:
 
         scale = scale.permute(0, 2, 1).reshape(-1, k)
         scale = scale.repeat_interleave(INPUT_SLOT_SIZE, dim=0)[:n, :]
-
-        if transpose:
-            x = x.transpose(-2, -1)
-            scale = scale.transpose(-2, -1)
 
         return x * scale
 
