@@ -31,15 +31,19 @@ __all__ = [
 class QuantMatmulPrimitive:
     """Primitive 1: FP8 quant matmul.
 
-    For each input:
-      1. Decode payload to FP32.
-      2. Check scale against the original input shape [..., m, n].
-      3. Expand scale [m, ceil(n / 64), 2] to [m, n].
-      4. If transpose flag is true, transpose both x and expanded scale.
-      5. Dequantize by multiplying x and expanded scale.
+    Rules:
+      x1 is the left input:
+        x1       [..., m, n]
+        x1_scale [m, ceil(n / 64), 2]
 
-    Input scale has no batch dimension. The same scale is broadcast to all
-    input batches.
+      x2 is the right input:
+        x2       [..., n, k]
+        x2_scale [ceil(n / 64), k, 2]
+
+    If transpose flag is true:
+      1. expand scale according to the original input position rule;
+      2. transpose both x and expanded_scale;
+      3. multiply after transpose, relying on normal broadcasting.
     """
 
     def __call__(
@@ -64,85 +68,92 @@ class QuantMatmulPrimitive:
         if x1_format not in ("ND", "NZ") or x2_format not in ("ND", "NZ"):
             raise ValueError("x1_format and x2_format must be ND or NZ")
 
-        x1 = self._prepare_input(x1, x1_scale, transpose_x1, "x1")
-        x2 = self._prepare_input(x2, x2_scale, transpose_x2, "x2")
+        x1 = self._prepare_x1(x1, x1_scale, transpose_x1)
+        x2 = self._prepare_x2(x2, x2_scale, transpose_x2)
 
         if x1.shape[-1] != x2.shape[-2]:
-            raise ValueError(f"matmul K mismatch: {x1.shape[-1]} vs {x2.shape[-2]}")
+            raise ValueError(
+                f"matmul K mismatch: {x1.shape[-1]} vs {x2.shape[-2]}"
+            )
 
         y = x1 @ x2
 
         if bias is None:
             return y
+
         if bias.dtype != FP32 or bias.shape != (y.shape[-1],):
             raise ValueError(f"bias must be FP32 with shape {(y.shape[-1],)}")
+
         return y + bias.detach().cpu()
 
-    def _prepare_input(self, x, scale, transpose, name):
-        x = self._decode_payload(x, name)
+    def _prepare_x1(self, x, scale, transpose):
+        x = self._decode_payload(x, "x1")
         if x.dim() < 2:
-            raise ValueError(f"{name} must have at least two dimensions")
+            raise ValueError("x1 must have at least two dimensions")
 
         if scale is None:
             return x.transpose(-2, -1) if transpose else x
 
         m, n = x.shape[-2:]
-        scale = self._decode_scale(scale, f"{name}_scale")
+        scale = self._decode_scale(scale, "x1_scale")
+
         expected = (m, (n + INPUT_GROUP_SIZE - 1) // INPUT_GROUP_SIZE, 2)
         if tuple(scale.shape) != expected:
             raise ValueError(
-                f"{name}_scale must be {expected} for input "
-                f"shape [..., {m}, {n}], got {tuple(scale.shape)}"
+                f"x1_scale must be {expected} for x1 shape [..., {m}, {n}], "
+                f"got {tuple(scale.shape)}"
             )
 
-        expanded_scale = scale.reshape(m, -1)
-        expanded_scale = expanded_scale.repeat_interleave(INPUT_SLOT_SIZE, dim=1)
-        expanded_scale = expanded_scale[:, :n]
+        scale = scale.reshape(m, -1)
+        scale = scale.repeat_interleave(INPUT_SLOT_SIZE, dim=1)[:, :n]
 
         if transpose:
             x = x.transpose(-2, -1)
-            expanded_scale = expanded_scale.transpose(-2, -1)
+            scale = scale.transpose(-2, -1)
 
-        return x * expanded_scale
+        return x * scale
+
+    def _prepare_x2(self, x, scale, transpose):
+        x = self._decode_payload(x, "x2")
+        if x.dim() < 2:
+            raise ValueError("x2 must have at least two dimensions")
+
+        n, k = x.shape[-2:]
+        scale = self._decode_scale(scale, "x2_scale")
+
+        expected = ((n + INPUT_GROUP_SIZE - 1) // INPUT_GROUP_SIZE, k, 2)
+        if tuple(scale.shape) != expected:
+            raise ValueError(
+                f"x2_scale must be {expected} for x2 shape [..., {n}, {k}], "
+                f"got {tuple(scale.shape)}"
+            )
+
+        scale = scale.permute(0, 2, 1).reshape(-1, k)
+        scale = scale.repeat_interleave(INPUT_SLOT_SIZE, dim=0)[:n, :]
+
+        if transpose:
+            x = x.transpose(-2, -1)
+            scale = scale.transpose(-2, -1)
+
+        return x * scale
 
     @staticmethod
     def _decode_payload(x, name):
         supported = {E4M3}
         if E5M2 is not None:
             supported.add(E5M2)
+
         if x.dtype not in supported:
             raise NotImplementedError(f"{name} supports E4M3/E5M2 only")
+
         return x.detach().cpu().float()
 
     @staticmethod
     def _decode_scale(x, name):
         if x.dtype not in (FP32, BF16, E8M0):
             raise NotImplementedError(f"{name} supports FP32/BF16/E8M0 only")
+
         return x.detach().cpu().float()
-
-
-class ActivationPrimitive:
-    """Primitive 2: activation. FP32 in, BF16 out."""
-
-    def __call__(self, x, activation_type="gelu_tanh"):
-        if x.dtype != FP32:
-            raise TypeError("activation input must be FP32")
-
-        x = x.detach().cpu()
-
-        if activation_type == "gelu_tanh":
-            y = x/(1+math.exp(-1.5957691*(x+0.044715*pow(x,3))))
-        elif activation_type == "gelu_erf":
-            y = 0.5 * x * (1 + torch.erf(x / math.sqrt(2)))
-        elif activation_type == "swiglu":
-            if x.shape[-1] % 2:
-                raise ValueError("swiglu requires an even last dimension")
-            gate, up = x.chunk(2, dim=-1)
-            y = gate * torch.sigmoid(gate) * up
-        else:
-            raise NotImplementedError(f"unsupported activation_type: {activation_type}")
-
-        return y.to(BF16)
 
 
 class DynamicMxQuantPrimitive:
