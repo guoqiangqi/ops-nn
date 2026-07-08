@@ -11,6 +11,7 @@
  * NOTE: Portions of this code were AI-generated and have been
  * technically reviewed for functional accuracy and security
  */
+#include <cstring>
 #include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
@@ -39,12 +40,22 @@ static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* conte
         C = static_cast<uint32_t>(x1_shape->GetStorageShape().GetDim(0));
     }
 
-    int32_t reduction = 1;
+    // The reduction attr is a String ("none"/"mean"/"sum"), matching the aclnn launcher and every
+    // other loss op in this repo. Map it to the int code (0/1/2) the kernel expects.
+    // (Previously declared/read as Int, which silently mis-decoded the string bytes and made the
+    // kernel always take the sum/scalar path -> none & mean ST cases failed.)
+    int32_t reduction = 1; // default: mean
     auto attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        const int64_t* reductionPtr = attrs->GetAttrPointer<int64_t>(0);
-        if (reductionPtr != nullptr) {
-            reduction = static_cast<int32_t>(*reductionPtr);
+        const char* reductionStr = attrs->GetAttrPointer<char>(0);
+        if (reductionStr != nullptr) {
+            if (strcmp(reductionStr, "none") == 0) {
+                reduction = 0;
+            } else if (strcmp(reductionStr, "sum") == 0) {
+                reduction = 2;
+            } else {
+                reduction = 1;
+            }
         }
     }
 
