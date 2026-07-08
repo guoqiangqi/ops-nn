@@ -52,6 +52,8 @@ constexpr size_t WORKSPACE_SIZE = 32;
 
 constexpr float FP4E2M1_MAX = 6.0;
 constexpr float FP4E1M2_MAX = 1.75;
+constexpr float FP8_E4M3FN_MAX = 448;
+constexpr float FP8_E5M2_MAX = 57344;
 
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = { ge::DT_FLOAT16, ge::DT_BF16 };
 const std::set<ge::DataType> GROUPIDX_SUPPORT_DTYPE_SET = { ge::DT_INT32 };
@@ -155,11 +157,19 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax), "If the dtype of output y is FLOAT4_E1M2, parameter dst_type_max must be within the range [1.75, 3.5] or equal to 0"),
         return ge::GRAPH_FAILED);
 
+    // 当dstTypeMax=0时，默认使用目标数据类型最大值，FP4E2M1最大值6、FP4E1M2最大值1.75、FP8_E4M3FN最大值448、FP8_E5M2最大值57344
     if (!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f)) {
         tilingParam.invDstTypeMax = 1.0 / tilingParam.dstTypeMax;
     } else {
-        // 当dstTypeMax=0时，默认使用目标数据类型最大值，当前为FP4E2M1最大值6、FP4E1M2最大值是1.75
-        tilingParam.invDstTypeMax = tilingParam.outDtype == ge::DT_FLOAT4_E2M1 ? 1.0 / FP4E2M1_MAX : 1.0 / FP4E1M2_MAX;
+        if (tilingParam.outDtype == ge::DT_FLOAT4_E2M1) {
+            tilingParam.invDstTypeMax = 1.0 / FP4E2M1_MAX;
+        } else if (tilingParam.outDtype == ge::DT_FLOAT4_E1M2) {
+            tilingParam.invDstTypeMax = 1.0 / FP4E1M2_MAX;
+        } else if (tilingParam.outDtype == ge::DT_FLOAT8_E4M3FN) {
+            tilingParam.invDstTypeMax = 1.0 / FP8_E4M3FN_MAX;
+        } else if (tilingParam.outDtype == ge::DT_FLOAT8_E5M2) {
+            tilingParam.invDstTypeMax = 1.0 / FP8_E5M2_MAX;
+        }
     }
     
     return ge::GRAPH_SUCCESS;

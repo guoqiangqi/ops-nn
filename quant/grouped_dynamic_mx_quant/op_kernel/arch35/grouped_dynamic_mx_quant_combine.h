@@ -69,10 +69,12 @@ private:
     int64_t blockRowCount_ = 0;
     int64_t groupNum_ = 0;
     int64_t totalCoreNum_ = 0;
+    float invDstTypeMax_ = 0.0;
 };
 
 template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax, RoundMode roundMode>
-__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR mxScale)
+__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::Init(GM_ADDR x, GM_ADDR groupIndex,
+    GM_ADDR y, GM_ADDR mxScale)
 {
 #if (__NPU_ARCH__ == 3510)
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -115,11 +117,14 @@ template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTyp
 __aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::Process()
 {
     // 调用grouped算子基本切分方式，传入使用的核数，当前核id，group数量，基本块的高、宽，-1轴方向的基本切分数据
-    this->ProcessBase(tilingData_->usedCoreNum, coreIdx_, groupNum_, blockColSize_, blockRowSize_, blockRowTailSize_, blockRowCount_);
+    this->ProcessBase(tilingData_->usedCoreNum, coreIdx_, groupNum_, blockColSize_, blockRowSize_,
+        blockRowTailSize_, blockRowCount_);
 }
 
 template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax, RoundMode roundMode>
-__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::ProcessOneLoop(const int64_t curBlockRowSize, const int64_t curBlockColSize, const int64_t blockRowIdx, const int64_t blockColIdx, const int64_t groupStart, const int64_t groupIdx)
+__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::ProcessOneLoop(
+    const int64_t curBlockRowSize, const int64_t curBlockColSize, const int64_t blockRowIdx, const int64_t blockColIdx,
+    const int64_t groupStart, const int64_t groupIdx)
 {
     int64_t xOffset = (groupStart + blockColIdx * blockColSize_) * rowSize_ + blockRowIdx * blockRowSize_;
     int64_t scaleOffset = (groupStart / 64 + groupIdx + blockColIdx) * rowSize_ * NUM_TWO + blockRowIdx * blockRowSize_ * NUM_TWO;
@@ -130,7 +135,8 @@ __aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, 
 }
 
 template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax, RoundMode roundMode>
-__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::CopyIn(int64_t offset, int64_t blockCount, int64_t dataLen)
+__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::CopyIn(
+    int64_t offset, int64_t blockCount, int64_t dataLen)
 {
     DataCopyExtParams inCopyParams_ = {
         static_cast<uint16_t>(blockCount),
@@ -206,7 +212,8 @@ __aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, 
 
 template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax, RoundMode roundMode>
 template <const int64_t padMode>
-__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::ComputeAll(int64_t dataLen, uint16_t loop0, uint16_t loop1, __ubuf__ T *xAddr, __ubuf__ uint8_t *mxScaleAddr, __ubuf__ uint8_t *yAddr)
+__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::ComputeAll(int64_t dataLen,
+    uint16_t loop0, uint16_t loop1, __ubuf__ T *xAddr, __ubuf__ uint8_t *mxScaleAddr, __ubuf__ uint8_t *yAddr)
 {
     int64_t offset = dataLen * BLOCK_SIZE;
      __VEC_SCOPE__
@@ -218,50 +225,16 @@ __aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, 
 
         Reg::MaskReg maskAll = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
 
-        MxQuantVfBase::ComputeMxScale<T, U, scaleAlg, dstTypeMax>(dataLen, loop0, xAddr, scaleReg0, reversedScaleReg0);
+        MxQuantVfBase::ComputeMxScale<T, U, scaleAlg, dstTypeMax>(dataLen, loop0, xAddr, scaleReg0, reversedScaleReg0, invDstTypeMax_);
         MxQuantVfBase::ComputeData(dataLen, loop0, xAddr, yAddr, reversedScaleReg0);
         if constexpr (padMode == 0) {
             Reg::Duplicate(scaleReg1, 0);
         } else {
-            MxQuantVfBase::ComputeMxScale<T, U, scaleAlg, dstTypeMax>(dataLen, loop1, xAddr + offset, scaleReg1, reversedScaleReg1);
+            MxQuantVfBase::ComputeMxScale<T, U, scaleAlg, dstTypeMax>(dataLen, loop1, xAddr + offset,
+                scaleReg1, reversedScaleReg1, invDstTypeMax_);
             MxQuantVfBase::ComputeData(dataLen, loop1, xAddr + offset, yAddr + offset, reversedScaleReg1);
         }
         Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScaleAddr, scaleReg0, scaleReg1, maskAll);
-    }
-}
-
-template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax, RoundMode roundMode>
-__aicore__ inline void GroupedDynamicMxQuantCombine<T, U, scaleAlg, dstTypeMax, roundMode>::ComputeData(int64_t dataLen, uint16_t loop, __ubuf__ T *xAddr, __ubuf__ uint8_t *yAddr, Reg::RegTensor<uint16_t> reversedScaleReg)
-{
-    Reg::RegTensor<T> xReg;
-    Reg::RegTensor<float> reversedScale0Reg;
-    Reg::RegTensor<float> reversedScale1Reg;
-    Reg::RegTensor<float> x0Reg;
-    Reg::RegTensor<float> x1Reg;
-    Reg::RegTensor<uint8_t> y0Reg;
-    Reg::RegTensor<uint8_t> y1Reg;
-
-    Reg::MaskReg maskAll = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
-
-
-    Reg::Cast<float, bfloat16_t, castTraitZero>(reversedScale0Reg, (Reg::RegTensor<bfloat16_t>&)reversedScaleReg, maskAll);
-    Reg::Cast<float, bfloat16_t, castTraitOne>(reversedScale1Reg, (Reg::RegTensor<bfloat16_t>&)reversedScaleReg, maskAll);
-    for (uint16_t loopIdx2 = 0; loopIdx2 < loop; loopIdx2++) {
-        Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(xReg, xAddr, dataLen);
-
-        Reg::Cast<float, T, castTraitZero>(x0Reg, xReg, maskAll);
-        Reg::Cast<float, T, castTraitOne>(x1Reg, xReg, maskAll);
-        Reg::Mul(x0Reg, x0Reg, reversedScale0Reg, maskAll);
-        Reg::Mul(x1Reg, x1Reg, reversedScale1Reg, maskAll);
-
-        Reg::Cast<U, float, castTrait32to8>((Reg::RegTensor<U>&)y0Reg, x0Reg, maskAll);
-        Reg::Cast<U, float, castTrait32to8>((Reg::RegTensor<U>&)y1Reg, x1Reg, maskAll);
-        Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)y0Reg, (Reg::RegTensor<uint32_t>&)y0Reg);
-        Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)y1Reg, (Reg::RegTensor<uint32_t>&)y1Reg);
-        Reg::Interleave((Reg::RegTensor<uint16_t>&)y0Reg, (Reg::RegTensor<uint16_t>&)y1Reg, (Reg::RegTensor<uint16_t>&)y0Reg, (Reg::RegTensor<uint16_t>&)y1Reg);
-        Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(y0Reg, (Reg::RegTensor<uint16_t>&)y0Reg);
-
-        Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(yAddr, y0Reg, dataLen, maskAll);
     }
 }
 
