@@ -125,53 +125,9 @@ public:
         this->PIPE_V_S();
 
         if constexpr (sizeof(T) == 8) {
-            for (uint32_t j = 0; j < this->N; j++) {
-                half val = this->wsLocal.GetValue(j);
-                wsPNLocal.SetValue(j * 2, val);
-                wsPNLocal.SetValue(j * 2 + 1, val);
-            }
-            
-            uint32_t copyTimes = HALF_ALIGNED_NUM;
-            for (uint32_t i = 0; i < copyTimes; i++) {
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * 2 * sizeof(half)), 0, 0, 0};
-                DataCopyPad(this->repeatGm[i * this->N * 2], wsPNLocal, copyParams);
-                this->PIPE_MTE3_S();
-            }
-
-            uint64_t mteTimes = this->pBlockLength / copyTimes;
-            uint64_t leftP = this->pBlockLength - mteTimes * copyTimes;
-
-            for (uint64_t i = 0; i <= mteTimes; i++) {
-                if (i == mteTimes && leftP == 0) {
-                    break;
-                }
-                uint64_t mteLength = (i == mteTimes ? leftP * this->N * 2 : copyTimes * this->N * 2);
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
-                DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
-                DataCopyPad(wsPNLocal[i * copyTimes * this->N * 2], this->repeatGm, copyParams, padParams);
-                this->PIPE_MTE2_S();
-            }
+            InitSelect8B(wsPNLocal);
         } else {
-            uint32_t copyTimes = HALF_ALIGNED_NUM;
-            for (uint32_t i = 0; i < copyTimes; i++) {
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(half)), 0, 0, 0};
-                DataCopyPad(this->repeatGm[i * this->N], this->wsLocal, copyParams);
-                this->PIPE_MTE3_S();
-            }
-
-            uint64_t mteTimes = this->pBlockLength / copyTimes;
-            uint64_t leftP = this->pBlockLength - mteTimes * copyTimes;
-
-            for (uint64_t i = 0; i <= mteTimes; i++) {
-                if (i == mteTimes && leftP == 0) {
-                    break;
-                }
-                uint64_t mteLength = (i == mteTimes ? leftP * this->N : copyTimes * this->N);
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
-                DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
-                DataCopyPad(wsPNLocal[i * copyTimes * this->N], this->repeatGm, copyParams, padParams);
-                this->PIPE_MTE2_S();
-            }
+            InitSelectOther(wsPNLocal);
         }
 
         CompareScalar(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, alignedElements);
@@ -180,6 +136,60 @@ public:
         if constexpr (sizeof(T) == 8) {
             uint32_t alignedTotalElements = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
             this->BroadcastValueTensor8B(this->valueTensorStart, alignedTotalElements);
+        }
+    }
+
+    __aicore__ inline void InitSelect8B(const LocalTensor<half>& wsPNLocal)
+    {
+        for (uint32_t j = 0; j < this->N; j++) {
+            half val = this->wsLocal.GetValue(j);
+            wsPNLocal.SetValue(j * 2, val);
+            wsPNLocal.SetValue(j * 2 + 1, val);
+        }
+
+        uint32_t copyTimes = HALF_ALIGNED_NUM;
+        for (uint32_t i = 0; i < copyTimes; i++) {
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * 2 * sizeof(half)), 0, 0, 0};
+            DataCopyPad(this->repeatGm[i * this->N * 2], wsPNLocal, copyParams);
+            this->PIPE_MTE3_S();
+        }
+
+        uint64_t mteTimes = this->pBlockLength / copyTimes;
+        uint64_t leftP = this->pBlockLength - mteTimes * copyTimes;
+
+        for (uint64_t i = 0; i <= mteTimes; i++) {
+            if (i == mteTimes && leftP == 0) {
+                break;
+            }
+            uint64_t mteLength = (i == mteTimes ? leftP * this->N * 2 : copyTimes * this->N * 2);
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
+            DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
+            DataCopyPad(wsPNLocal[i * copyTimes * this->N * 2], this->repeatGm, copyParams, padParams);
+            this->PIPE_MTE2_S();
+        }
+    }
+
+    __aicore__ inline void InitSelectOther(const LocalTensor<half>& wsPNLocal)
+    {
+        uint32_t copyTimes = HALF_ALIGNED_NUM;
+        for (uint32_t i = 0; i < copyTimes; i++) {
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(half)), 0, 0, 0};
+            DataCopyPad(this->repeatGm[i * this->N], this->wsLocal, copyParams);
+            this->PIPE_MTE3_S();
+        }
+
+        uint64_t mteTimes = this->pBlockLength / copyTimes;
+        uint64_t leftP = this->pBlockLength - mteTimes * copyTimes;
+
+        for (uint64_t i = 0; i <= mteTimes; i++) {
+            if (i == mteTimes && leftP == 0) {
+                break;
+            }
+            uint64_t mteLength = (i == mteTimes ? leftP * this->N : copyTimes * this->N);
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
+            DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
+            DataCopyPad(wsPNLocal[i * copyTimes * this->N], this->repeatGm, copyParams, padParams);
+            this->PIPE_MTE2_S();
         }
     }
 

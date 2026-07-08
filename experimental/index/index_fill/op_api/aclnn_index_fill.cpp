@@ -43,10 +43,9 @@ constexpr size_t MAX_DIM = 8;
 static const std::initializer_list<op::DataType> NULL_SUPPORT_LIST = {};
 
 static const std::initializer_list<op::DataType> DTYPE_910B_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
-    op::DataType::DT_INT64, op::DataType::DT_BOOL,    op::DataType::DT_BF16,
-    op::DataType::DT_INT8, op::DataType::DT_UINT8,    op::DataType::DT_INT16,
-    op::DataType::DT_DOUBLE};
+    op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT64,
+    op::DataType::DT_BOOL,  op::DataType::DT_BF16,    op::DataType::DT_INT8,  op::DataType::DT_UINT8,
+    op::DataType::DT_INT16, op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> DTYPE_INDEX_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
@@ -60,8 +59,7 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* index, const ac
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* self, int64_t dim, const aclTensor* out)
+static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out)
 {
     if (self->IsEmpty()) {
         return true;
@@ -91,7 +89,8 @@ static bool CheckShape(
 static bool CheckIndexDtypeValid(const aclTensor* index)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return false);
     }
     return true;
@@ -209,7 +208,7 @@ aclnnStatus aclnnIndexFill(void* workspace, uint64_t workspaceSize, aclOpExecuto
 aclnnStatus aclnnInplaceIndexFillGetWorkspaceSize(
     aclTensor* selfRef, int64_t dim, const aclTensor* index, const aclScalar* value, uint64_t* workspaceSize,
     aclOpExecutor** executor)
-{    
+{
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnInplaceIndexFill, DFX_IN(selfRef, dim, index, value), DFX_OUT(selfRef));
