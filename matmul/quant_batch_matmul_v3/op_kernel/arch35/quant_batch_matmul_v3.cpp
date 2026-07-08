@@ -268,8 +268,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
 
     if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
+#if IS_MX
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-#if IS_MX && IS_BLAZE
+#if IS_BLAZE
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
@@ -337,7 +338,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             }
         }
 #else
-#if IS_MX && IS_BLAZE
+#if IS_BLAZE
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
@@ -412,6 +413,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                     Cmct::Gemm::A_FULL_LOAD_MODE);
             }
         }
+#endif
 #endif
     } else {
         if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) { // Bias Mode = 0
