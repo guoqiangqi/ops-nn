@@ -52,6 +52,12 @@
   y = relu(x1 @ x2 + bias)
   $$
 
+  16cast32运算:
+
+  $$
+  y = cast\_float32(x1 @ x2 + bias)
+  $$
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedMatmul”接口执行计算。
@@ -126,7 +132,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>bias</td>
         <td>输入</td>
         <td>表示偏置项，对应公式中的bias。</td>
-        <td><li>仅当fusedOpType为""、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
+        <td><li>仅当fusedOpType为""、"16cast32"、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -172,7 +178,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType</td>
         <td>输入</td>
         <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
-        <td><li>融合模式取值必须是""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
+        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
