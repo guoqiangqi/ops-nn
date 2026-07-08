@@ -82,16 +82,11 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    Ascend910B (default): truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Ascend910_95: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
+    Source framework: truncates lower 11 bits, keeping 20 bits mantissa with rounding.
     """
     input_hf32 = data.view(np.int32)
-    if short_soc_version in ("Ascend910B",):
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
-    else:
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 13)
+    input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+    input_hf32 = np.left_shift(input_hf32, 12)
     return input_hf32.view(np.float32)
 
 
@@ -205,6 +200,10 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
     if bias is not None and isinstance(bias, np.ndarray):
         bias = torch.from_numpy(bias)
 
+    is_bias_split = False
+    if transposed and bias is not None and conv_dim == 3:
+        is_bias_split = True
+
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
         if not transposed:
             if conv_dim == 1 and len(padding) == 2:
@@ -245,10 +244,48 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             if bias is not None:
                 bias = bias.to(torch.float16).to(torch.float32)
 
-    out = torch.ops.aten.convolution(
-        input, weight, bias,
-        stride, padding, dilation, transposed, outputPadding, groups
-    )
+    if input_dtype_str in ('float32', 'bfloat16', 'float16'):
+        if transposed or cubeMathType in [1, 3]:
+            input = input.to(torch.float64)
+            weight = weight.to(torch.float64)
+            if bias is not None:
+                bias = bias.to(torch.float64)
+
+    if transposed:
+        conv_bias = None if is_bias_split else bias
+        if conv_dim == 1:
+            out = F.conv_transpose1d(input, weight, bias=conv_bias, stride=stride,
+                                     padding=padding, dilation=dilation, groups=groups,
+                                     output_padding=outputPadding)
+        elif conv_dim == 2:
+            out = F.conv_transpose2d(input, weight, bias=conv_bias, stride=stride,
+                                     padding=padding, dilation=dilation, groups=groups,
+                                     output_padding=outputPadding)
+        elif conv_dim == 3:
+            out = F.conv_transpose3d(input, weight, bias=None, stride=stride,
+                                     padding=padding, dilation=dilation, groups=groups,
+                                     output_padding=outputPadding)
+        else:
+            out = torch.ops.aten.convolution(
+                input, weight, conv_bias,
+                stride, padding, dilation, transposed, outputPadding, groups
+            )
+    else:
+        out = torch.ops.aten.convolution(
+            input, weight, bias,
+            stride, padding, dilation, transposed, outputPadding, groups
+        )
+
+    if is_bias_split and bias is not None:
+        if conv_dim == 1:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2)
+        elif conv_dim == 2:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3)
+        elif conv_dim == 3:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4)
+        else:
+            bias_expanded = bias
+        out = out + bias_expanded.to(out.dtype)
 
     if 'hifloat8' in input_dtype_str or 'hifloat8' in weight_dtype_str:
         from ttk.utilities import numpy_hifloat8
@@ -296,14 +333,26 @@ def aclnn_convolution_golden(
     if output_dtype == 'hifloat8':
         from ttk.utilities import numpy_hifloat8
         out = out.numpy().astype(numpy_hifloat8(), copy=False)
+    elif output_dtype == 'float8_e4m3fn':
+        out = out.to(torch.float8_e4m3fn)
     else:
         dtype_map = {
             "bfloat16": torch.bfloat16,
             "float16": torch.float16,
             "float32": torch.float32,
         }
-        target_dtype = dtype_map.get(output_dtype, torch.bfloat16)
-        out = out.to(target_dtype)
+        target_dtype = dtype_map.get(output_dtype, torch.float32)
+        
+        if cubeMathType == 2:
+            if target_dtype in (torch.float32, torch.float16, torch.bfloat16):
+                out = out.to(torch.float16)
+            else:
+                out = out.to(target_dtype)
+        else:
+            out = out.to(target_dtype)
+        
+        if out.dtype == torch.bfloat16:
+            out = out.to(torch.float16)
     
     return out
 
