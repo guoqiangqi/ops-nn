@@ -31,6 +31,7 @@
 
 namespace optiling {
 using namespace std;
+using namespace AdaptiveAvgPool2dOp;
 using Ops::NN::Optiling::TilingBaseClass;
 constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t MAX_THREAD = 1024;
