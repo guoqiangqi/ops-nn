@@ -1161,7 +1161,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorNpuArch()
 
 bool BatchMatmulV3BaseTiling::CheckVectorTranspose()
 {
-    if (args_.isATrans != false && args_.isBTrans != true) {
+    if (args_.isATrans || !args_.isBTrans) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: transpose condition is incorrect. "
                               "Bmm vector opt version not supported.");
         return false;
