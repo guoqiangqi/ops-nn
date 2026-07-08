@@ -17,12 +17,12 @@
  *
  * parse nodes matched in mapping and call graph DoFusion. fusion rule like this:
  *
- *        x        weight      scale       offset
- *        |          |          |           |
- *    transpose  transpose  transpose/   transpose/
- *        |          |      reshape      reshape
- *        |          |          |           |
- *        +----------+----------+-----------+
+ *        x        weight   antiquant_scale  antiquant_offset
+ *        |          |          |               |
+ *    transpose  transpose  transpose/       transpose/
+ *        |          |      reshape          reshape
+ *        |          |          |               |
+ *        +----------+----------+---------------+
  *                   |
  *          WeightQuantBatchMatmulV2
  *                   |
@@ -30,9 +30,9 @@
  *
  *            -------->
  *
- *        x        weight      scale       offset
- *        |          |          |           |
- *        +----------+----------+-----------+
+ *        x        weight   antiquant_scale  antiquant_offset
+ *        |          |          |               |
+ *        +----------+----------+---------------+
  *                   |
  *          WeightQuantBatchMatmulV2
  *        (flip transpose_x / transpose_weight)
@@ -49,13 +49,18 @@
 #include "platform/platform_info.h"
 #include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
 
+namespace ops {
 using namespace ge;
 using namespace fusion;
 
-namespace ops {
-
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 static const char* kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
+
+constexpr int64_t kX = 0;
+constexpr int64_t kWeight = 1;
+constexpr int64_t kAntiQuantScale = 2;
+constexpr int64_t kAntiQuantOffset = 3;
+constexpr int64_t kMatMulDimNum = 2;
 
 bool WeightQuantBatchMatmulV2TransposeFusionPass::IsTargetVersion()
 {
@@ -108,8 +113,6 @@ bool WeightQuantBatchMatmulV2TransposeNZFusionPass::CheckPlatForm()
     return true;
 }
 
-constexpr int64_t kX = 0, kWeight = 1, kAntiQuantScale = 2, kAntiQuantOffset = 3;
-
 static GNodePtr In(const GNode& n, int64_t i)
 {
     return n.GetInDataNodesAndPortIndexs(i).first;
@@ -143,18 +146,10 @@ static bool IsSimpleReshape(const GNode& n)
     if (inShape.GetDimNum() == 1 && outShape.GetDimNum() == 1) {
         return true;
     }
-    if (inShape.GetDimNum() != 2 && outShape.GetDimNum() != 2) {
+    if (inShape.GetDimNum() != kMatMulDimNum || outShape.GetDimNum() != kMatMulDimNum) {
         return false;
     }
-    if (inShape.GetDimNum() == 2) {
-        if (inShape.GetDim(0) < 0 || inShape.GetDim(1) < 0) {
-            return false;
-        }
-        if (inShape.GetDim(0) != 1 && inShape.GetDim(1) != 1) {
-            return false;
-        }
-    }
-    return true;
+    return inShape.GetDim(0) == 1 || inShape.GetDim(1) == 1;
 }
 
 static bool CheckDtype(const GNode& n)
@@ -614,7 +609,6 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
 
 } // namespace ops
 
-// 90100000 对应 ge-compiler 版本号 9.1.0 (9*10000000 + 1*100000 + 0*1000)
 #if GE_COMPILER_VERSION_NUM >= 90100000
 using namespace ge;
 using namespace fusion;
