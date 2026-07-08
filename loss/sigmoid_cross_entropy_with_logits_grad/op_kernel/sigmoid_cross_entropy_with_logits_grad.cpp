@@ -9,7 +9,7 @@
  */
 
 #include "kernel_operator.h"
-#include "arch35/sigmoid_cross_entropy_with_logits_grad_dag.h"
+#include "arch35/sigmoid_cross_entropy_with_logits_grad.h"
 #include "arch35/sigmoid_cross_entropy_with_logits_grad_tiling_data.h"
 
 using namespace AscendC;

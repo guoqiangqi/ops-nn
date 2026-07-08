@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_DAG_H_
-#define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_DAG_H_
+#ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
+#define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
 
 #include "kernel_operator.h"
 
