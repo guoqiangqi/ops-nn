@@ -22,9 +22,6 @@
 // require kernelHMax>=2 (== genuine downsampling, since hOut<hIn implies some window has 2 rows).
 constexpr uint64_t SPLIT_H_KERNEL_H_LINE = 2;
 constexpr uint64_t SPLIT_H_WIN_THRESHOLD = 256;
-constexpr uint64_t SPLIT_H_DOUBLE = 2;
-constexpr uint64_t SPLIT_H_TRANS_ADDR_LEN = 16;
-constexpr uint64_t SPLIT_H_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
 
@@ -32,20 +29,9 @@ namespace optiling {
 
 bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
 {
-    computeInfo_.xDtypeSize = ge::GetSizeByDataType(input_.xDtype);
-    if (computeInfo_.xDtypeSize == 0) {
-        OP_LOGE(context_->GetNodeName(), "Get xDtype size is 0, not support");
+    if (!InitComputeBase(computeInfo_)) {
         return false;
     }
-    computeInfo_.vfLen = Ops::Base::GetVRegSize(context_) / computeInfo_.xDtypeSize;
-    computeInfo_.alignNum = Ops::Base::GetUbBlockSize(context_) / computeInfo_.xDtypeSize;
-    computeInfo_.availableUbSize = input_.ubSize;
-    computeInfo_.ncFactor = computeInfo_.vfLen;
-    computeInfo_.hoFactor = 1;  // minimum for IsCapable; DoOpTiling optimizes
-    computeInfo_.hiFactor = 1;
-
-    computeInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
-    computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
     // SplitH targets W-upsampling cases (wOut>wIn) where the H direction is
     // a LARGE-kernel downsampling (hOut<=hIn, kernelHMax>=32). The naive approach
@@ -54,13 +40,13 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // writing outBuf once per (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor).
     bool isWSmall = (input_.wIn <= SPLIT_H_WIN_THRESHOLD);
     bool isWUpsampling = (input_.wOut > input_.wIn);
-    bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / SPLIT_H_DOUBLE);
+    bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
     // H-upsample with low magnification (hOut < 2*hIn), small kernel (kH*kW < 128),
     // and NC < vfLen: SplitH's transpose/RMW overhead dominates. SmallKernel (priority 4)
     // handles this shape class more efficiently with simpler tiling.
-    bool isHUpLowMag = (input_.hOut > input_.hIn) && (input_.hOut < SPLIT_H_DOUBLE * input_.hIn);
+    bool isHUpLowMag = (input_.hOut > input_.hIn) && (input_.hOut < TILING_DOUBLE * input_.hIn);
     uint64_t nc = input_.nIn * input_.cIn;
     bool isSmallKernelBetter = isHUpLowMag && (nc < computeInfo_.vfLen) &&
                                (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
@@ -87,7 +73,7 @@ void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
     computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
 
     // resQue1: TransOut destination [VL, outTransAlign] float
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, SPLIT_H_TRANS_ADDR_LEN);
+    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
     computeInfo_.resQue1Size = outTransAlign * vlNum * sizeof(float);
 
     // resQue2: CopyOut cast buffer [VL, outTransAlign] (for fp16/bf16 cast, unused for fp32)
@@ -103,19 +89,19 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     uint64_t vlNum = computeInfo_.ncFactor;
     uint64_t hoNum = computeInfo_.hoFactor;
     uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, SPLIT_H_TRANS_ADDR_LEN);
+    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
 
     // transBuf: transpose intermediate [hiFactor*wInAlign, VL] in T (batched window)
-    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, SPLIT_H_TRANS_ADDR_LEN);
+    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
     // sumBuf: [wOutAlign, VL] in float for accumulation per Ho
     uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
     // outBuf: output for all Ho [outTransAlign, VL] in float
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
     // wStartBuf + wKerSizeBuf: W-direction kernel indices
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * SPLIT_H_DOUBLE;
+    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
     // wiWoStartBuf + wiWoCountBuf: reverse mapping wi→wo for W-upsampling fast path
-    uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * SPLIT_H_DOUBLE;
+    uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
 
     uint64_t occupySize = computeInfo_.inputQueSize + computeInfo_.resQue1Size +
                           computeInfo_.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize + wiBufSize;
@@ -143,7 +129,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         uint64_t right = input_.hOut;
         uint64_t best = 1;
         while (left <= right) {
-            uint64_t mid = left + (right - left) / SPLIT_H_DOUBLE;
+            uint64_t mid = left + (right - left) / TILING_DOUBLE;
             computeInfo_.hoFactor = mid;
             if (IsMeetUbSize()) {
                 best = mid;
@@ -156,11 +142,11 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     }
 
     // For fp16/bf16 with large kernel, try half vfLen to fit larger hiFactor/hoFactor.
-    if (computeInfo_.xDtypeSize == SPLIT_H_DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
+    if (computeInfo_.xDtypeSize == TILING_DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
-        computeInfo_.ncFactor = computeInfo_.vfLen / SPLIT_H_DOUBLE;
+        computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         computeInfo_.hoFactor = 1;
         computeInfo_.hiFactor = computeInfo_.kernelHMax;
         while (computeInfo_.hiFactor > 1 && !IsMeetUbSize()) {
@@ -172,7 +158,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
             uint64_t right = input_.hOut;
             uint64_t best = 1;
             while (left <= right) {
-                uint64_t mid = left + (right - left) / SPLIT_H_DOUBLE;
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
                 computeInfo_.hoFactor = mid;
                 if (IsMeetUbSize()) {
                     best = mid;
@@ -192,17 +178,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     }
 
     // Try to reduce hoFactor to better utilize cores
-    CalUbBlockFactor(computeInfo_);
-    while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1) {
-        uint64_t lastBlockFactor = computeInfo_.blockFactor;
-        computeInfo_.hoFactor--;
-        CalUbBlockFactor(computeInfo_);
-        if (computeInfo_.blockFactor > lastBlockFactor) {
-            computeInfo_.hoFactor++;
-            CalUbBlockFactor(computeInfo_);
-            break;
-        }
-    }
+    OptimizeHoFactorForCores(computeInfo_);
 
     CalUbSplitSize();
     OP_CHECK_IF(
@@ -264,7 +240,7 @@ void AdaptiveAvgPool2dSplitHTiling::PrintTilingData() const
 uint64_t AdaptiveAvgPool2dSplitHTiling::GetTilingKey() const
 {
     int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
-    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < SPLIT_H_INT32_MAX_VALUE ?
+    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ?
                            TPL_INT32_UINT32 : TPL_INT64_UINT64;
     uint64_t ncFactor = computeInfo_.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
                         TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;

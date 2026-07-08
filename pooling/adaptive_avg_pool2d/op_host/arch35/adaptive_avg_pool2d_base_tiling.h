@@ -50,6 +50,9 @@ constexpr int64_t NONE_DIM = 0;
 constexpr int64_t OUTPUT_IDX_SHAPE = 0;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
+constexpr uint64_t TILING_DOUBLE = 2;
+constexpr uint64_t TILING_TRANS_ADDR_LEN = 16;
+constexpr uint64_t TILING_INT32_MAX_VALUE = 2147483647UL;
 
 struct BaseInput {
     uint64_t coreNum{0};
@@ -110,6 +113,45 @@ protected:
         computeInfo.blockFactor = Ops::Base::CeilDiv(computeInfo.totalOuter, input_.coreNum);
         computeInfo.useCoreNum = Ops::Base::CeilDiv(computeInfo.totalOuter, computeInfo.blockFactor);
         computeInfo.blockTail = computeInfo.totalOuter - (computeInfo.useCoreNum - 1) * computeInfo.blockFactor;
+    }
+
+    // Shared IsCapable() initialization for SplitW/SplitH/SplitC/UpsampleH.
+    // Computes dtype size, vector/align lengths, kernel sizes, and sets default factors.
+    template <typename ComputeT>
+    bool InitComputeBase(ComputeT& computeInfo)
+    {
+        computeInfo.xDtypeSize = ge::GetSizeByDataType(input_.xDtype);
+        if (computeInfo.xDtypeSize == 0) {
+            OP_LOGE(context_->GetNodeName(), "Get xDtype size is 0, not support");
+            return false;
+        }
+        computeInfo.vfLen = Ops::Base::GetVRegSize(context_) / computeInfo.xDtypeSize;
+        computeInfo.alignNum = Ops::Base::GetUbBlockSize(context_) / computeInfo.xDtypeSize;
+        computeInfo.availableUbSize = input_.ubSize;
+        computeInfo.ncFactor = computeInfo.vfLen;
+        computeInfo.hoFactor = 1;
+        computeInfo.hiFactor = 1;
+        computeInfo.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+        computeInfo.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
+        return true;
+    }
+
+    // Shared hoFactor core-utilization optimization for SplitW/SplitH/SplitC.
+    // Reduces hoFactor to increase totalOuter, improving multi-core utilization.
+    template <typename ComputeT>
+    void OptimizeHoFactorForCores(ComputeT& computeInfo)
+    {
+        CalUbBlockFactor(computeInfo);
+        while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1) {
+            uint64_t lastBlockFactor = computeInfo.blockFactor;
+            computeInfo.hoFactor--;
+            CalUbBlockFactor(computeInfo);
+            if (computeInfo.blockFactor > lastBlockFactor) {
+                computeInfo.hoFactor++;
+                CalUbBlockFactor(computeInfo);
+                break;
+            }
+        }
     }
 };
 
