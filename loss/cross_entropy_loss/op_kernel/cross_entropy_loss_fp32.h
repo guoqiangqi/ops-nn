@@ -148,6 +148,7 @@ __aicore__ inline void CrossEntropyLoss<float>::ProcessFp32()
     float smoothingLoss = 0.0;
     bool isIgnore = false;
     this->inputLocal = this->inQueue.template AllocTensor<float>();
+    this->castTmpBuf.SetSize(FP32_PER_BLOCK);
     for (size_t batchIdx = 0; batchIdx < this->batchNum; ++batchIdx) {
         this->reduceRes.SetValue(0, MIN_FLT);
         GetRowMax(this->inputLocal, offset);
