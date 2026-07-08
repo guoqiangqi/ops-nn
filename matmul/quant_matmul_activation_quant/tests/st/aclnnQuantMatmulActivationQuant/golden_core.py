@@ -157,6 +157,30 @@ class QuantMatmulPrimitive:
         return x.detach().cpu().float()
 
 
+class ActivationPrimitive:
+    """Primitive 2: activation. FP32 in, BF16 out."""
+
+    def __call__(self, x, activation_type="gelu_tanh"):
+        if x.dtype != FP32:
+            raise TypeError("activation input must be FP32")
+
+        x = x.detach().cpu()
+
+        if activation_type == "gelu_tanh":
+            y = x/(1+exp(-1.5957691*(x+0.044715*pow(x,3))))
+        elif activation_type == "gelu_erf":
+            y = 0.5 * x * (1 + torch.erf(x / math.sqrt(2)))
+        elif activation_type == "swiglu":
+            if x.shape[-1] % 2:
+                raise ValueError("swiglu requires an even last dimension")
+            gate, up = x.chunk(2, dim=-1)
+            y = gate * torch.sigmoid(gate) * up
+        else:
+            raise NotImplementedError(f"unsupported activation_type: {activation_type}")
+
+        return y.to(BF16)
+
+
 class DynamicMxQuantPrimitive:
     """Primitive 3: dynamic MX output quant. BF16 in, FP8 + E8M0 out."""
 
