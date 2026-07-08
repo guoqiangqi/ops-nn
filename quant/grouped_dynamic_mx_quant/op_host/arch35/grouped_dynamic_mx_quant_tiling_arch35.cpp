@@ -315,7 +315,7 @@ inline static ge::graphStatus SetTilingKeyParam(gert::TilingContext *context, Gr
     uint64_t dst_type_max = TPL_DST_TYPE_MAX_0;
     if(Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f) || Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 6.0f) || Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 7.0f)) {
         dst_type_max = TPL_DST_TYPE_MAX_1;
-    } else if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f) || Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 1.875f)) {
+    } else if (Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 1.875f)) {
         dst_type_max = TPL_DST_TYPE_MAX_2;
     }
 

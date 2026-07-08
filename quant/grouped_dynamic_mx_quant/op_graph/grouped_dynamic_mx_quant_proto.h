@@ -43,7 +43,7 @@ namespace ge {
 * Support MxFP4/MxFP8(OCP Microscaling Formats(Mx) Specification, count 0) or MxFP8(nvidia-cuBLAS, count 1) or MxFP4(Dynamic Dtype Range, count 2).
 * Defaults to 0.
 * @li dst_type_max: An Optional Float. Max_dtype takes the maximum value of the quant_data_type, or the provided value.
-* Only support in FLOAT4 mode, with a valid range of 0.0/6.0 to 12.0(FLOAT4_E2M1) or 1.75 to 3.5(FLOAT4_E1M2).
+* Only support in FLOAT4 mode, with a valid range of 0.0/6.0 to 12.0(FLOAT4_E2M1) or 0.0/1.75 to 3.5(FLOAT4_E1M2).
 * Defaults to 0.0.
 
 * @par Outputs:

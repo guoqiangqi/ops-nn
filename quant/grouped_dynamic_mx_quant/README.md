@@ -104,6 +104,37 @@
       - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，按对应维度上的分组组成输出`mxscale`。
 >>>>>>> cbf719188... improve grouped_dynamic_mx_quant performance
 
+  - 场景3，当`scaleAlg`为2时，只涉及FP4类型：
+    - 当`dstTypeMax = 0.0/6.0/7.0(FP4_E2M1)`或`dstTypeMax = 0.0/1.875(FP4_E1M2)`时：
+      - 将输入`x`在第0维上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
+      $$
+      shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两/三位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+      $$
+      $$
+      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+      $$
+      - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，按对应维度上的分组组成输出`mxscale`。
+    - 当`dstTypeMax != 0.0/6.0/7.0(FP4_E2M1)`或`dstTypeMax != 0.0/1.875(FP4_E1M2)`时：
+      - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+      - 找到该块中数值的最大绝对值:
+      $$
+      Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+      $$
+      - 将FP32映射到目标数据类型可表示的范围内，其中当`dst_type_max`为0时，$Amax(DType)$是目标精度能表示的最大值；当`dst_type_max`不为0时，$Amax(DType)$是`dst_type_max`传入值。
+      $$
+      S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+      $$
+      - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
+      - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
+      - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+        $$
+        E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
+        $$
+      - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+      - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+      - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
+      - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，按对应维度上的分组组成输出`mxscale`。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1010px"><colgroup>

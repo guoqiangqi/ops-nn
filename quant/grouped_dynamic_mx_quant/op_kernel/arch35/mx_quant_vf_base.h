@@ -1,0 +1,209 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file mx_quant_vf_base.h
+ * \brief scale_alg 计算方法公共函数
+ */
+
+#ifndef MX_QUANT_VF_BASE_H
+#define MX_QUANT_VF_BASE_H
+
+#include "grouped_dynamic_mx_quant_common.h"
+#include "grouped_dynamic_mx_quant_struct.h"
+
+namespace MxQuantVfBase {
+using namespace AscendC;
+
+template <typename T, typename U, const uint64_t scaleAlg, const uint64_t dstTypeMax>
+__aicore__ inline void ComputeMxScale(int64_t dataLen, uint16_t loop, __ubuf__ T *xAddr,
+                                      Reg::RegTensor<uint8_t>& scaleReg,
+                                      Reg::RegTensor<uint16_t>& reversedScaleReg)
+{
+    if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
+        ComputeMxScaleOCP<T, U>(dataLen, loop, xAddr, scaleReg, reversedScaleReg);
+    } else if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
+        ComputeMxScaleCuBLAS<T, U, TPL_SCALE_ALG_1>(dataLen, loop, xAddr, scaleReg, reversedScaleReg);
+    } else if constexpr (scaleAlg == TPL_SCALE_ALG_2) {
+        if constexpr (dstTypeMax == TPL_DST_TYPE_MAX_0) {
+            ComputeMxScaleCuBLAS<T, U, TPL_SCALE_ALG_2>(dataLen, loop, xAddr, scaleReg, reversedScaleReg);
+        } else {
+            ComputeMxScaleDynamicDtypeRange<T, U, dstTypeMax>(dataLen, loop, xAddr, scaleReg, reversedScaleReg);
+        }
+    }
+}
+
+template <typename T, typename U>
+__aicore__ inline void ComputeMxScaleOCP(int64_t dataLen, uint16_t loop, __ubuf__ T *xAddr,
+                                         Reg::RegTensor<uint8_t>& scaleReg, Reg::RegTensor<uint16_t>& reversedScaleReg)
+{
+    // ===== OCP 算法 =====
+    Reg::RegTensor<T> xReg;
+    Reg::RegTensor<bfloat16_t> xBf16Reg;
+    Reg::RegTensor<uint16_t> expReg;
+    Reg::RegTensor<uint16_t> expMaxReg;
+    Reg::RegTensor<uint16_t> mxScaleReg;
+
+    Reg::RegTensor<uint16_t> infReg;
+    Reg::RegTensor<uint16_t> fp8ExpMaxReg;
+    Reg::RegTensor<uint16_t> fp8NanReg;
+    Reg::RegTensor<uint16_t> zeroReg;
+    Reg::RegTensor<uint16_t> biasReg;
+    Reg::RegTensor<uint16_t> nanReg;
+    Reg::RegTensor<uint16_t> specialExpReg;
+
+    Reg::MaskReg invalidDataMask;
+    Reg::MaskReg infMask;
+    Reg::MaskReg specialDataMask;
+    Reg::MaskReg maskAll = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+
+    if constexpr (IsSame<U, fp8_e4m3fn_t>::value){
+        Reg::Duplicate(fp8ExpMaxReg, FP8_E4M3_MAX_EXP);
+    } else if constexpr (IsSame<U, fp8_e5m2_t>::value){
+        Reg::Duplicate(fp8ExpMaxReg, FP8_E5M2_MAX_EXP);
+    }
+    Reg::Duplicate(infReg, MAX_EXP_FOR_BF16);
+    Reg::Duplicate(fp8NanReg, MAX_EXP_FOR_FP8);
+    Reg::Duplicate(zeroReg, 0);
+    Reg::Duplicate(biasReg, BF16_EXP_BIAS);
+    Reg::Duplicate(nanReg, NAN_CUSTOMIZATION);
+    Reg::Duplicate(specialExpReg, SPECIAL_EXP_THRESHOLD);
+
+    Reg::Duplicate(expMaxReg, 0);
+    for(uint16_t loopIdx1 = 0; loopIdx1 < loop; loopIdx1++) {
+        Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(xReg, xAddr, dataLen);
+        if constexpr (IsSame<T, half>::value) {
+            Reg::Cast<bfloat16_t, T, castTraitHalf2Bf16>(xBf16Reg, xReg, maskAll);
+            Reg::And(expReg, (Reg::RegTensor<uint16_t>&)xBf16Reg, infReg, maskAll);
+        } else {
+            Reg::And(expReg, (Reg::RegTensor<uint16_t>&)xReg, infReg, maskAll);
+        }
+        Reg::Max(expMaxReg, expMaxReg, expReg, maskAll);
+    }
+    Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxReg, infReg, maskAll);
+    Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMaxReg, fp8ExpMaxReg, maskAll);
+    Reg::Sub(expMaxReg, expMaxReg, fp8ExpMaxReg, maskAll);
+    Reg::ShiftRights(mxScaleReg, expMaxReg, SHR_NUM_FOR_BF16, maskAll);
+    Reg::Select<uint16_t>(mxScaleReg, mxScaleReg, fp8NanReg, infMask);
+    Reg::Select<uint16_t>(mxScaleReg, zeroReg, mxScaleReg, invalidDataMask);
+    Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(scaleReg, mxScaleReg);
+    Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, expMaxReg, biasReg, maskAll);
+    Reg::Sub(reversedScaleReg, biasReg, expMaxReg, maskAll);
+    Reg::Select<uint16_t>(reversedScaleReg, reversedScaleReg, nanReg, infMask);
+    Reg::Select<uint16_t>(reversedScaleReg, zeroReg, reversedScaleReg, invalidDataMask);
+    Reg::Select<uint16_t>(reversedScaleReg, specialExpReg, reversedScaleReg, specialDataMask);
+}
+
+template <typename T, typename U, const uint64_t scaleAlg>
+__aicore__ inline void ComputeMxScaleCuBLAS(int64_t dataLen, uint16_t loop, __ubuf__ T *xAddr,
+                                            Reg::RegTensor<uint8_t>& scaleReg, Reg::RegTensor<uint16_t>& reversedScaleReg)
+{  
+    // ===== cuBLAS 算法 =====
+    Reg::RegTensor<T> xReg;
+    Reg::RegTensor<T> xAbsReg;
+    Reg::RegTensor<T> xMaxReg;
+    Reg::RegTensor<float> xMax0Reg;
+    Reg::RegTensor<float> xMax1Reg;
+    Reg::RegTensor<uint32_t> expMax0Reg;
+    Reg::RegTensor<uint32_t> expMax1Reg;
+    Reg::RegTensor<uint32_t> manMax0Reg;
+    Reg::RegTensor<uint32_t> manMax1Reg;
+    Reg::RegTensor<uint16_t> expMax0Reg16;
+    Reg::RegTensor<uint16_t> expMax1Reg16;
+    Reg::RegTensor<uint16_t> expMaxReg16;
+
+    Reg::RegTensor<uint16_t> absMaskReg;
+    Reg::RegTensor<float> dstTypeMaxReg;
+    Reg::RegTensor<uint32_t> manMaskReg;
+    Reg::RegTensor<uint16_t> infReg;
+    Reg::RegTensor<uint16_t> biasReg;
+    Reg::RegTensor<uint16_t> nanReg;
+    Reg::RegTensor<uint16_t> specialExpReg;
+
+    Reg::MaskReg maskAll = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+    Reg::MaskReg p0;
+    Reg::MaskReg p1;
+
+    if constexpr (IsSame<U, fp8_e4m3fn_t>::value) {
+        Reg::Duplicate(dstTypeMaxReg, FP8_E4M3_INV_MAX); // 1.0f / 448.0f
+    } else if constexpr (IsSame<U, fp8_e5m2_t>::value) {
+        Reg::Duplicate(dstTypeMaxReg, FP8_E5M2_INV_MAX);   // 1.0f / 57344.0f
+    } else if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+        Reg::Duplicate(dstTypeMaxReg, FP4_E2M1_INV_MAX);   // 1.0f / 6.0f
+    } else if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+        Reg::Duplicate(dstTypeMaxReg, FP4_E1M2_INV_MAX);   // 1.0f / 1.75f
+    }
+    Reg::Duplicate(absMaskReg, ABS_FOR_UINT16);
+    Reg::Duplicate(manMaskReg, MAN_FOR_FP32);
+    Reg::Duplicate(infReg, MAX_EXP_FOR_BF16);
+    Reg::Duplicate(biasReg, BF16_EXP_BIAS);
+    Reg::Duplicate(nanReg, NAN_CUSTOMIZATION);
+    Reg::Duplicate(specialExpReg, SPECIAL_EXP_THRESHOLD);
+
+    Reg::Duplicate(xMaxReg, 0);
+    for(int i = 0; i < loop; i++) {
+        Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(xReg, xAddr, dataLen);
+        Reg::And((Reg::RegTensor<uint16_t>&)xAbsReg, (Reg::RegTensor<uint16_t>&)xReg, absMaskReg, maskAll);
+        Reg::Max(xMaxReg, xMaxReg, xAbsReg, maskAll);
+    }
+
+    Reg::Cast<float, T, castTraitZero>(xMax0Reg, xMaxReg, maskAll);
+    Reg::Cast<float, T, castTraitOne>(xMax1Reg, xMaxReg, maskAll);
+
+    // 区分fp8/fp4
+    Reg::Mul(xMax0Reg, xMax0Reg, dstTypeMaxReg, maskAll);
+    Reg::Mul(xMax1Reg, xMax1Reg, dstTypeMaxReg, maskAll);
+
+    Reg::ShiftRights(expMax0Reg, (Reg::RegTensor<uint32_t>&)xMax0Reg, SHR_NUM_FOR_FP32, maskAll);
+    Reg::And(manMax0Reg, (Reg::RegTensor<uint32_t>&)xMax0Reg, manMaskReg, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expMax0Reg, NUMBER_ZERO, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expMax0Reg, NUMBER_TWO_FIVE_FOUR, p0);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, manMax0Reg, NUMBER_ZERO, p0);
+    Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expMax0Reg, NUMBER_ZERO, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, manMax0Reg, NUMBER_HALF, p1);
+    Reg::MaskXor(p0, p0, p1, maskAll);
+    Reg::Adds(manMax0Reg, expMax0Reg, 1, maskAll);
+    Reg::Select(expMax0Reg, manMax0Reg, expMax0Reg, p0);
+    Reg::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expMax0Reg16, expMax0Reg);
+
+    Reg::ShiftRights(expMax1Reg, (Reg::RegTensor<uint32_t>&)xMax1Reg, SHR_NUM_FOR_FP32, maskAll);
+    Reg::And(manMax1Reg, (Reg::RegTensor<uint32_t>&)xMax1Reg, manMaskReg, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expMax1Reg, NUMBER_ZERO, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expMax1Reg, NUMBER_TWO_FIVE_FOUR, p0);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, manMax1Reg, NUMBER_ZERO, p0);
+    Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expMax1Reg, NUMBER_ZERO, maskAll);
+    Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, manMax1Reg, NUMBER_HALF, p1);
+    Reg::MaskXor(p0, p0, p1, maskAll);
+    Reg::Adds(manMax1Reg, expMax1Reg, 1, maskAll);
+    Reg::Select(expMax1Reg, manMax1Reg, expMax1Reg, p0);
+    Reg::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expMax1Reg16, expMax1Reg);
+
+    Reg::Interleave(expMax0Reg16, expMax1Reg16, expMax0Reg16, expMax1Reg16);
+    Reg::ShiftLefts(expMaxReg16, expMax0Reg16, SHR_NUM_FOR_BF16, maskAll);
+    Reg::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(scaleReg, expMax0Reg16);
+
+    AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(p0, expMaxReg16, infReg, maskAll);
+    AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(p1, expMaxReg16, biasReg, maskAll);
+    AscendC::MicroAPI::Sub(reversedScaleReg, biasReg, expMaxReg16, maskAll);
+    AscendC::MicroAPI::Select<uint16_t>(reversedScaleReg, reversedScaleReg, nanReg, p0);
+    AscendC::MicroAPI::Select<uint16_t>(reversedScaleReg, specialExpReg, reversedScaleReg, p1);
+}
+
+template <typename T, typename U, const uint64_t dstTypeMax>
+__aicore__ inline void ComputeMxScaleDynamicDtypeRange(int64_t dataLen, uint16_t loop, __ubuf__ T *xAddr,
+                                                       Reg::RegTensor<uint8_t>& scaleReg, Reg::RegTensor<uint16_t>& reversedScaleReg)
+{
+    // ===== DynamicDtypeRange 算法 =====
+    // 区分0/6/7/1.875
+}
+
+} // namespace MxQuantVfBase
+
+#endif // MX_QUANT_VF_BASE_H

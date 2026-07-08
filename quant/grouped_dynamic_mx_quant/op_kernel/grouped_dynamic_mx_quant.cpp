@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "arch35/grouped_dynamic_mx_quant_base.h"
+#include "arch35/grouped_dynamic_mx_quant_combine.h"
 #include "arch35/grouped_dynamic_mx_quant_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -37,24 +37,22 @@ __aicore__ inline constexpr AscendC::RoundMode getRoundMode()
 
 template <uint64_t scaleAlg, uint64_t dstTypeMax, uint64_t dstType, uint64_t roundMode>
 __global__ __aicore__ void grouped_dynamic_mx_quant(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR mxScale,
-                                                    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(GroupedDynamicMxQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedDynamicMxQuantTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-#if (__NPU_ARCH__ == 3510)
+    #if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-#endif
+    #endif
 
-    if constexpr (dstType == TPL_DST_TYPE_0) {
-        TPipe pipe;
-        GroupedDynamicMxQuant::GroupedDynamicMxQuantFP8<DTYPE_X, DTYPE_Y, scaleAlg, dstTypeMax, getRoundMode<roundMode>()> op(&tilingData, &pipe);
-        op.Init(x, groupIndex, y, mxScale);
-        op.Process();
-    } 
+    TPipe pipe;
+    GroupedDynamicMxQuant::GroupedDynamicMxQuantCombine<DTYPE_X, DTYPE_Y, scaleAlg, dstTypeMax, getRoundMode<roundMode>()> op(&tilingData, &pipe);
+    op.Init(x, groupIndex, y, mxScale);
+    op.Process();
 
-#if (__NPU_ARCH__ == 3510)
+    #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-#endif
+    #endif
 }
