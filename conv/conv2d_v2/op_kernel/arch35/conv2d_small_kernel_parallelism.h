@@ -96,7 +96,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * cinL1_;
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapType);
 
-    this->bl1OffBytes_ = 2 * al1BufBytes_;  // 2 pingpong includes two blocks.
+    this->bl1OffBytes_ = 2 * al1BufBytes_; // 2 pingpong includes two blocks.
 
     this->bl1ElemCount_ = this->k1Total_ * this->n1PerCore_ * GN0 * this->GK0;
     uint32_t afterBl1 = this->bl1OffBytes_ + this->bl1ElemCount_ * sizeof(weightType);

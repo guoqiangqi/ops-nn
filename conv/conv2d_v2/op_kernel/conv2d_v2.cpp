@@ -113,8 +113,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     if constexpr (SmallKernel == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-        
-        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);     // 默认情况下是NCHW
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);     // Default format is NCHW
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
 
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z &&
@@ -142,7 +141,6 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             op.Init(tilingData);
             op.Process(x, filter, bias, y, nullptr);
         }
-        
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,

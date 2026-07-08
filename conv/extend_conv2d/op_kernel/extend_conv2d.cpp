@@ -122,8 +122,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     if constexpr (SmallKernel == 1 && weightFormat == ConvFormat::FRACTAL_Z &&
         OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
         (AscendC::IsSameType<DTYPE_X, half>::value || AscendC::IsSameType<DTYPE_X, int8_t>::value)) {
-
-        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);          // 默认情况下是NCHW
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);          // Default format is NCHW
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
 
         const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
@@ -144,7 +143,6 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             op.Init(tilingData);
             op.Process(x, filter, bias, y0, &extendParams);
         }
-
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
