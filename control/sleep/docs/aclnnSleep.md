@@ -1,0 +1,265 @@
+# aclnnSleep
+
+## 产品支持情况
+
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
+## 功能说明
+
+- 接口功能：让 NPU 设备休眠指定的时钟周期数。该算子通过 SIMT `clock()` 忙等待实现精确的延时控制，语义与 CUDA 的 `spin_kernel` / `torch.cuda._sleep` 一致。
+
+- 计算公式：
+
+  对于给定的时钟周期数 cycles，aclnnSleep 执行以下计算：
+
+  1. 获取当前 clock 计数器值作为起始时间：
+
+     $$
+     start = clock()
+     $$
+
+  2. 忙等待直到经过的 cycle 数达到指定值：
+
+     $$
+     while(clock() - start < cycles): spin
+     $$
+
+  3. 实际休眠时间（秒）与 clock 频率相关：
+
+     $$
+     t_{sleep} = \frac{cycles}{f_{clock}}
+     $$
+
+## 函数原型
+
+每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnSleepGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSleep"接口执行计算。
+
+```Cpp
+aclnnStatus aclnnSleepGetWorkspaceSize(
+  int64_t        cycles,
+  uint64_t*      workspaceSize,
+  aclOpExecutor** executor)
+```
+
+```Cpp
+aclnnStatus aclnnSleep(
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
+  aclrtStream    stream)
+```
+
+## aclnnSleepGetWorkspaceSize
+
+### 参数说明
+
+<table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 180px">
+  <col style="width: 120px">
+  <col style="width: 280px">
+  <col style="width: 320px">
+  <col style="width: 250px">
+  <col style="width: 120px">
+  <col style="width: 140px">
+  <col style="width: 140px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>cycles（int64_t）</td>
+      <td>输入</td>
+      <td>休眠的时钟周期数。</td>
+      <td>必须为正整数（cycles > 0）。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize（uint64_t*）</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>当前实现返回0。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor（aclOpExecutor**）</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+
+### 返回值
+
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+第一段接口会完成入参校验，出现以下场景时报错：
+
+<table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 150px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>cycles参数非正数（cycles <= 0）。</td>
+    </tr>
+  </tbody></table>
+
+## aclnnSleep
+
+### 参数说明
+
+<table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <col style="width: 200px">
+  <col style="width: 130px">
+  <col style="width: 770px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。当前实现无需workspace，可传入nullptr。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSleepGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。PyTorch集成时通过 c10_npu::getCurrentNPUStream().stream(false) 获取，对标 CUDA getCurrentCUDAStream()。</td>
+    </tr>
+  </tbody>
+  </table>
+
+### 返回值
+
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
+
+## 约束说明
+
+- 确定性计算：aclnnSleep默认确定性实现。
+- 输入属性限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_PARAM_INVALID。
+- 该算子无输入/输出张量。
+- 该算子使用忙等待机制，在休眠期间会占用NPU计算资源。
+- 实际休眠精度受clock频率影响。
+
+## 调用示例
+
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../../docs/zh/context/编译与运行样例.md)。
+
+<term>Ascend 950PR/Ascend 950DT</term>：
+
+```Cpp
+
+#include <iostream>
+#include "acl/acl.h"
+#include "aclnnop/aclnn_sleep.h"
+
+#define CHECK_RET(cond, return_expr) \
+  do {                               \
+    if (!(cond)) {                   \
+      return_expr;                   \
+    }                                \
+  } while (0)
+
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
+
+int Init(int32_t deviceId, aclrtStream* stream) {
+  auto ret = aclInit(nullptr);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtSetDevice(deviceId);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtCreateStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  return 0;
+}
+
+int main() {
+  int32_t deviceId = 0;
+  aclrtStream stream;
+  auto ret = Init(deviceId, &stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+  int64_t cycles = 1000000;
+  LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cycles);
+
+  uint64_t workspaceSize = 0;
+  aclOpExecutor* executor;
+  ret = aclnnSleepGetWorkspaceSize(cycles, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSleepGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+  void* workspaceAddr = nullptr;
+  if (workspaceSize > 0) {
+    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  }
+
+  ret = aclnnSleep(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSleep failed. ERROR: %d\n", ret); return ret);
+
+  ret = aclrtSynchronizeStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+  LOG_PRINT("aclnnSleep test passed.\n");
+
+  if (workspaceSize > 0) {
+    aclrtFree(workspaceAddr);
+  }
+  aclrtDestroyStream(stream);
+  aclrtResetDevice(deviceId);
+  aclFinalize();
+  return 0;
+}
+```
