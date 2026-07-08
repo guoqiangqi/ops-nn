@@ -1,0 +1,54 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+
+#include "kernel_operator.h"
+#include "dual_matmul_add_tiling_key.h"
+#include "../dual_matmul_add_tiling_data.h"
+#include "blaze/gemm/kernel/kernel_dual_matmul_add.h"
+
+using namespace AscendC;
+using namespace DualMatmulAdd;
+
+#define DUAL_MATMUL_ADD_DISPATCH(KernelClass, layoutA, layoutB)                                      \
+    do {                                                                                            \
+        KernelClass<layoutA, layoutB>::BlockMmad::Params mmadParams{x, wHigh, wLow,                  \
+            static_cast<uint64_t>(tilingData.kL1),                                                   \
+            tilingData.baseM, tilingData.baseN, tilingData.baseK};                                   \
+        DualMatmulAddEpilogue::Params epilogueParams{result, tilingData.scale};                     \
+        KernelClass<layoutA, layoutB>::ProblemShape problemShape{                                   \
+            tilingData.m, tilingData.n, tilingData.k, 1L};                                          \
+        KernelClass<layoutA, layoutB>::Params params{                                               \
+            problemShape, mmadParams, epilogueParams};                                              \
+        KernelClass<layoutA, layoutB> kernel;                                                       \
+        kernel(params);                                                                             \
+    } while (0)
+
+template <int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS>
+__global__ __aicore__ __mix__(1, 2) void dual_matmul_add(
+    GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR result,
+    GM_ADDR workspace, GM_ADDR tilingGm)
+{
+    REGISTER_TILING_DEFAULT(DualMatmulAddTilingData);
+    GET_TILING_DATA_WITH_STRUCT(DualMatmulAddTilingData, tilingData, tilingGm);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_AND_VECTOR);
+
+    constexpr bool aTran = (A_TRANS == DUAL_MATMUL_ADD_TRANS);
+    constexpr bool bTran = (B_TRANS == DUAL_MATMUL_ADD_TRANS);
+
+    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn,
+                                                 AscendC::Te::NDExtLayoutPtn>;
+    using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn,
+                                                 AscendC::Te::NDExtLayoutPtn>;
+    DUAL_MATMUL_ADD_DISPATCH(DualMatmulAddKernelFused, layoutA, layoutB);
+}
+
+#endif
