@@ -11,4 +11,6 @@
 
 add_kernel_sources(
     COMPUTE_UNITS ascend950
+    IMPL_MODE high_performance,high_precision,support_out_of_bound_index
+    AUTO_SYNC false
 )
