@@ -74,30 +74,8 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
     OP_LOGD(args.opName, "Hf32 flag is: %d, isAvoidTensorApi flag is: %d", args.isHf32, args.isAvoidTensorApi);
 }
 
-ge::graphStatus IsValidDtype(const MatMulV3Args& args)
-{
-    std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
-    if (args.hasBias) {
-        dtype.push_back(args.biasType);
-    }
-    const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
-        // x1,              x2,             y,              bias
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT},
-        {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}, // david supports bias-bf16
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT}};
-    for (auto& supported : dtypeSuportList) {
-        if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
-            return ge::GRAPH_SUCCESS;
-        }
-    }
-
-    if (args.hasBias) {
+ge::graphStatus InVaildDtypeError(bool hasBias) {
+    if (hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "a, b, c, bias",
             Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
@@ -127,44 +105,31 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
     }
 }
 
-ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
-                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM], const char* paramName)
+ge::graphStatus IsValidDtype(const MatMulV3Args &args)
 {
-    const size_t dimNum = storageShape.GetDimNum();
-    const size_t oriDimNum = oriShape.GetDimNum();
-    dims[0] = oriShape[oriDimNum - TWO_BATCH_DIM];
-    dims[1] = oriShape[oriDimNum - ONE_BATCH_DIM];
-    if (format == ge::FORMAT_ND) {
-        if (dimNum < TWO_BATCH_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
-                Ops::NN::FormatString("When the format of %s is %s, the shape dim of %s must be at least %llu",
-                                      paramName, "ND", paramName, TWO_BATCH_DIM)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-    } else {
-        if (dimNum < FOUR_BATCH_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
-                Ops::NN::FormatString("When the format of %s is %s, the shape dim of %s must be at least %llu",
-                                      paramName, "FRACTAL_NZ", paramName, FOUR_BATCH_DIM)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-        int64_t storageShape0 = storageShape[dimNum - THREE_BATCH_DIM] * storageShape[dimNum - TWO_BATCH_DIM];
-        int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
-        if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
-            ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                "MatMulV3", paramName, Ops::NN::FormatString("%s", Ops::Base::ToString(oriShape).c_str()).c_str(),
-                Ops::NN::FormatString("The NZ aligned %s of %s must be equal to %s of %s", "oriShape", paramName,
-                                      "storageShape", paramName)
-                    .c_str());
-            return ge::GRAPH_FAILED;
+    std::vector<ge::DataType> dtype = { args.aType, args.bType, args.cType };
+    if (args.hasBias) {
+        dtype.push_back(args.biasType);
+    }
+    const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
+        // x1,              x2,             y,              bias
+        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16 },
+        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT },
+        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16 },
+        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT },
+        { ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT },
+        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT },
+        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16 }, // david supports bias-bf16
+        { ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16 },
+        { ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT }
+    };
+    for (auto &supported : dtypeSuportList) {
+        if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+            return ge::GRAPH_SUCCESS;
         }
     }
-    return ge::GRAPH_SUCCESS;
+
+    return InVaildDtypeError(args.hasBias);
 }
 
 } // namespace
