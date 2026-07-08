@@ -17,9 +17,12 @@ from typing import Optional, Tuple
 
 class RmsNormDynamicQuantOpBuilder(OpBuilder):
     """
-    RmsNormDynamicQuant 算子的构建器
+    RmsNormDynamicQuant 算子构建器
 
-    基于 aclnnRmsNormDynamicQuant API 实现，融合 RMS Normalization 与 INT8 动态量化，
+    统一 INT8/MX 量化接口。通过 dst_type 区分：
+      dst_type=2  → INT8 量化 (当前实现)
+      dst_type=35, 36, 40, 41 → MX 量化 (预留)
+    输出并集: y, scale, rstd (3 个)
     """
 
     def __init__(self):
@@ -36,8 +39,11 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
             "Tensor? smooth_scales=None, "
             "Tensor? beta=None, "
             "float epsilon=1e-6, "
-            "int dst_type=2"
-            ") -> (Tensor y, Tensor scale)"
+            "int dst_type=2, "
+            "int scale_alg=0, "
+            "str round_mode=\"rint\", "
+            "bool output_rstd=False"
+            ") -> (Tensor y, Tensor scale, Tensor rstd)"
         )
 
     def register_meta(self):
@@ -49,7 +55,10 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
             beta: Optional[torch.Tensor] = None,
             epsilon: float = 1e-6,
             dst_type: int = 2,
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+            scale_alg: int = 0,
+            round_mode: str = "rint",
+            output_rstd: bool = False,
+        ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
             torch._check(x.dim() >= 2 and x.dim() <= 8,
                          lambda: f"x must be 2-8 dimensional, but got {x.dim()}-d")
             torch._check(gamma.dim() == 1,
@@ -64,7 +73,8 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
             scale_shape = x.shape[:-1]
             y = torch.empty(x.shape, dtype=torch.int8, device="meta")
             scale = torch.empty(scale_shape, dtype=torch.float32, device="meta")
-            return y, scale
+            rstd = torch.empty(scale_shape, dtype=torch.float32, device="meta")
+            return y, scale, rstd
 
 
 rms_norm_dynamic_quant_builder = RmsNormDynamicQuantOpBuilder()
@@ -79,10 +89,26 @@ def rms_norm_dynamic_quant(
     beta: Optional[torch.Tensor] = None,
     epsilon: float = 1e-6,
     dst_type: int = 2,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+    scale_alg: int = 0,
+    round_mode: str = "rint",
+    output_rstd: bool = False,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
-    NPU 上的 RmsNormDynamicQuant — 融合 RMS Normalization 与 INT8 动态量化
+    NPU 上的 RmsNormDynamicQuant — 统一量化入口，通过 dst_type 分流：
+      dst_type=2  → INT8: 返回 (y:int8, scale:fp32, rstd:unused)
+      dst_type>=40 → MX:  返回 (y, scale:unused, rstd) [预留]
     """
-    return op_module_norm.rms_norm_dynamic_quant(
-        x, gamma, smooth_scales, beta, epsilon, dst_type
+    if dst_type == 2:
+        y, scale = op_module_norm.rms_norm_dynamic_quant(
+            x, gamma, smooth_scales, beta, epsilon, dst_type,
+            scale_alg, round_mode, output_rstd
+        )
+        # INT8 路径 rstd 占位，补齐 schema 的 3 输出
+        scale_shape = x.shape[:-1]
+        rstd = torch.empty(scale_shape, dtype=torch.float32, device=x.device)
+        return y, scale, rstd
+
+    # ==== MX 预留 ====
+    raise NotImplementedError(
+        f"RmsNormDynamicQuant: MX quant (dst_type={dst_type}) not yet implemented."
     )

@@ -30,31 +30,42 @@ if _TORCHAIR_AVAILABLE:
         beta: Optional[Tensor] = None,
         epsilon: float = 1e-6,
         dst_type: int = 2,
+        scale_alg: int = 0,
+        round_mode: str = "rint",
+        output_rstd: bool = False,
         meta_outputs: TensorSpec = None,
     ):
-        inputs = {"x": x, "gamma": gamma}
-        if smooth_scales is not None:
-            inputs["smooth_scales"] = smooth_scales
-        if beta is not None:
-            inputs["beta"] = beta
+        if dst_type == 2:
+            inputs = {"x": x, "gamma": gamma}
+            if smooth_scales is not None:
+                inputs["smooth_scales"] = smooth_scales
+            if beta is not None:
+                inputs["beta"] = beta
 
-        return ge_op(
-            op_type="RmsNormDynamicQuant",
-            inputs=inputs,
-            attrs={
-                "epsilon": attr.Float(epsilon),
-                "dst_type": attr.Int(dst_type),
-            },
-            outputs=["y", "scale"],
-            ir=IrDef("RmsNormDynamicQuant")
-            .input("x", "DT_FLOAT16, DT_BF16")
-            .input("gamma", "DT_FLOAT16, DT_BF16")
-            .optional_input("smooth_scales", "DT_FLOAT16, DT_BF16")
-            .optional_input("beta", "DT_FLOAT16, DT_BF16")
-            .attr("epsilon", attr.Float(1e-6))
-            .attr("dst_type", attr.Int(2))
-            .output("y", "DT_INT8")
-            .output("scale", "DT_FLOAT")
+            y_ge, scale_ge = ge_op(
+                op_type="RmsNormDynamicQuant",
+                inputs=inputs,
+                attrs={
+                    "epsilon": attr.Float(epsilon),
+                    "dst_type": attr.Int(dst_type),
+                },
+                outputs=["y", "scale"],
+                ir=IrDef("RmsNormDynamicQuant")
+                .input("x", "DT_FLOAT16, DT_BF16")
+                .input("gamma", "DT_FLOAT16, DT_BF16")
+                .optional_input("smooth_scales", "DT_FLOAT16, DT_BF16")
+                .optional_input("beta", "DT_FLOAT16, DT_BF16")
+                .attr("epsilon", attr.Float(1e-6))
+                .attr("dst_type", attr.Int(2))
+                .output("y", "DT_INT8")
+                .output("scale", "DT_FLOAT")
+            )
+            # scale_ge 复用给 rstd 占位，补齐 schema 的 3 输出
+            return y_ge, scale_ge, scale_ge
+
+        # ==== MX 预留 ====
+        raise NotImplementedError(
+            f"RmsNormDynamicQuant graph mode: MX quant (dst_type={dst_type}) not yet implemented."
         )
 
 else:
