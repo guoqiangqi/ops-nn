@@ -101,6 +101,15 @@
 using namespace AscendC;
 using namespace matmul;
 
+#if (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2))
+#define IS_MX                                                                                                     \
+    ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
+     (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
+     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+#else
+#define IS_MX false
+#endif
+
 #if defined(ORIG_DTYPE_SCALE)
 #define CUBE_TEMPLATE_ND                                                                              \
     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
