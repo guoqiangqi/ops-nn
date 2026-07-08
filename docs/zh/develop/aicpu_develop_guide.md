@@ -63,18 +63,18 @@ ${op_name}                              # 替换为实际算子名的小写下�
 ```
 
  若```${op_class}```为全新算子分类需额外在`CMakeLists`中添加```add_subdirectory(${op_class})```，否则无法正常编译。
- 	 
- 	 ```
- 	 if(ENABLE_EXPERIMENTAL)
- 	   # genop新增experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(experimental/nn)
- 	 else()
- 	   # genop新增非experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(nn)
- 	 endif()
- 	 ```
+
+  ```bash
+  if(ENABLE_EXPERIMENTAL)
+      # genop新增experimenta算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(experimental/nn)
+  else()
+      # genop新增非experimental算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(nn)
+      endif()
+  ```
 
 ## 算子定义
 
@@ -169,7 +169,7 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
   // 获取input tensor的数据地址，例如输入的数据类型是int32
   auto input0_data = reinterpret_cast<int32_t*>(input0->GetData());
   // 获取tensor的shape
-  auto input0_shape = input->GetTensorShape();
+  auto input0_shape = input0->GetTensorShape();
 
   // 获取output tensor的数据地址，例如输出的数据类型是int32
   auto y = reinterpret_cast<int32_t*>(output->GetData());
