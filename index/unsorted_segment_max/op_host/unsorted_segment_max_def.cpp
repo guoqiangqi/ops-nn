@@ -59,7 +59,8 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false);
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "unsorted_segment_max");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
