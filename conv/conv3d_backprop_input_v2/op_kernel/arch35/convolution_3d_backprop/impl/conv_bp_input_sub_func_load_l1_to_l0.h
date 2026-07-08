@@ -254,7 +254,7 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<
             LoadToB2ReverseOnlyCommon(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
         }
     } else {
-        if (self->ctx.dkHkWk_ == 1) {
+        if (self->ctx.tiling_->dkHkWk == 1) {
             // dkhkwk == 1, 此时已提前做好transpose,且不需要逆序，直接读取数据
             LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
         } else {

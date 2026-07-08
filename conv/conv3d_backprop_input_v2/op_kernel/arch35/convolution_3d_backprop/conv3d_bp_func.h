@@ -192,7 +192,7 @@ __aicore__ inline void InitC04Params(Intf* self)
                                      AscendC::ONE_BLOCK_SIZE) >>
                                     1;
             uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcBT>(c04UbBufSize);
-            uint32_t tmpVal1 = self->ctx.dkHkWk_ << C04_SHIFT_SIZE;
+            uint32_t tmpVal1 = self->ctx.tiling_->dkHkWk << C04_SHIFT_SIZE;
             uint32_t tmpVal2 = AlignUp((self->ctx.hkWk_ << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
             uint32_t tmpVal3 = tmpVal1 > tmpVal2 ? tmpVal1 : tmpVal2;
             self->ctx.vecBlockN_ = ((c04UbPixNum / tmpVal3) >> 4)
@@ -289,8 +289,7 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
     // 使用预计算的hkWk值，避免kernel端重复计算
-    self->ctx.hkWk_ = self->ctx.tiling_->hkWk;
-    self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
+    self->ctx.singleShapeHWk_ = self->ctx.tiling_->hkWk;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
@@ -328,9 +327,8 @@ __aicore__ inline void InitParams(Intf* self)
     InitC04Params<Intf>(self);
 #endif
     // 使用预计算的hoExpand值，避免kernel端重复计算
-    self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        self->ctx.hoExpand_ = self->ctx.tiling_->ho;
+        self->ctx.tiling_->hoExpand = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
@@ -363,8 +361,8 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
         bMatrixByteSize = self->ctx.tiling_->baseN * self->ctx.curStepKb_ * self->ctx.tiling_->baseK *
                           sizeof(typename Intf::SrcBT);
     } else {
-        uint32_t hoSize = self->ctx.hoExpand_ < static_cast<uint64_t>(self->ctx.curHoSize_) ?
-                              static_cast<uint32_t>(self->ctx.hoExpand_) :
+        uint32_t hoSize = self->ctx.tiling_->hoExpand < static_cast<uint64_t>(self->ctx.curHoSize_) ?
+                              static_cast<uint32_t>(self->ctx.tiling_->hoExpand) :
                               self->ctx.curHoSize_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW * C04_COUT_SIZE *
@@ -684,7 +682,7 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
         uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
+        uint32_t Hp = self->ctx.tiling_->hoExpand + self->ctx.tiling_->backpropPadUp + backpropPadDown;
         uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
                       self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
