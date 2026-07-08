@@ -26,7 +26,7 @@ struct FlatQuantCompileInfo {
     int64_t aivNum;
     platform_ascendc::SocVersion socVersion;
     std::string socVersionStr = "";
-    NpuArch npuArch = NpuArch::DAV_3510;
+    NpuArch npuArch = NpuArch::DAV_2201;
 };
 
 BEGIN_TILING_DATA_DEF(FlatQuantTilingData)

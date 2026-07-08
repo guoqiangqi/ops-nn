@@ -446,8 +446,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
     compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->socVersion = ascendcPlatform.GetSocVersion();
-    NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->npuArch = npuArch;
+    compileInfo->npuArch = ascendcPlatform.GetCurNpuArch();
 
     OP_LOGI("FlatQuant", "parse compile info success soc:%d, aicNum:%ld, aivNum:%ld",
             static_cast<int>(compileInfo->socVersion), compileInfo->coreNum, compileInfo->aivNum);
