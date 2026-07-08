@@ -27,6 +27,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 using namespace std;
