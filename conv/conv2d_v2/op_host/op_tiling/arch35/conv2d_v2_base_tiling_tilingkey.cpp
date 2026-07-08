@@ -182,8 +182,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
-    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
-    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload && groupOk)) {
+    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 

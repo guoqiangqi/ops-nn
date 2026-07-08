@@ -62,7 +62,10 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     if (!this->coreActive_)
         return;
 
-    coutAligned_ = AlignB(this->tiling_->cout, GN0);
+    // Per-group cout: each core handles groupsPerCore groups.
+ 	uint32_t groupCoutPar = this->tiling_->cout / this->tiling_->groups;
+ 	uint32_t groupsPerCorePar = this->tiling_->groups / this->tiling_->groupDim;
+ 	coutAligned_ = AlignB(groupsPerCorePar * groupCoutPar, GN0);
 
     n1Total_ = coutAligned_ / GN0;
 
@@ -275,12 +278,20 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
-    uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->cinAligned_ * this->tiling_->hin *
-                            this->tiling_->win;
-    fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff,
-                            this->cinAligned_ * this->tiling_->hin * this->tiling_->win);
-    filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter),
-                              this->k1Total_ * n1Total_ * GN0 * this->GK0);
+    // Global buffers with group-axis offsets.
+ 	uint32_t groupCinProc  = this->tiling_->cin / this->tiling_->groups;
+ 	uint32_t groupCoutProc = this->tiling_->cout / this->tiling_->groups;
+ 	uint32_t groupsPerCoreProc = this->tiling_->groups / this->tiling_->groupDim;
+ 	uint32_t cinAlignedPerBlockProc = AlignB(groupsPerCoreProc * groupCinProc, this->GK0);
+ 	uint32_t paddedCinProc = (this->tiling_->groupDim - 1) * groupsPerCoreProc * groupCinProc + cinAlignedPerBlockProc;
+ 	uint64_t hwIn = static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
+ 	uint64_t groupFmapCinOff = static_cast<uint64_t>(this->groupIdx_) * groupsPerCoreProc * groupCinProc;
+ 	uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * paddedCinProc * hwIn;
+ 	fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
+ 	                        this->cinAligned_ * hwIn);
+ 	uint64_t groupWtOff = static_cast<uint64_t>(this->groupIdx_) * this->k1Total_ * n1Total_ * GN0 * this->GK0;
+ 	filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter) + groupWtOff,
+ 	                          this->k1Total_ * n1Total_ * GN0 * this->GK0);
 
     if (this->tiling_->hasBias) {
         this->LoadBiasToBT();
