@@ -81,7 +81,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>x1</td>
       <td>输入</td>
       <td>表示矩阵乘的左输入。</td>
-      <td>m需小于等于256，k为64的整数倍且大于256.</td>
+      <td>m需小于等于256，k为64的整数倍且大于256。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
