@@ -64,6 +64,7 @@ REGISTER_TILING_DATA_CLASS(DynamicQuantUpdateScatter, DynamicQuantUpdateScatterT
 struct DynamicQuantUpdateScatterCompileInfo {
     int64_t coreNum;
     int64_t ubSize;
+    bool isRegbase{false}; // arch35(Ascend950)走 regbase tiling 路径,由 TilingPrepare 按 soc 版本置位
 };
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_DYNAMIC_QUANT_TILING_H

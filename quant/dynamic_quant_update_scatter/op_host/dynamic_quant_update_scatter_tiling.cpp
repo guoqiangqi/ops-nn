@@ -13,6 +13,7 @@
  * \brief
  */
 #include "dynamic_quant_update_scatter_tiling.h"
+#include "dynamic_quant_update_scatter_tiling_arch35.h"
 
 using namespace ge;
 using namespace AscendC;
@@ -751,6 +752,13 @@ static ge::graphStatus TilingForDynamicQuantUpdateScatter(gert::TilingContext* c
 {
     OP_LOGD(context->GetNodeName(), "TilingForDynamicQuantUpdateScatter in");
 
+    // arch35(Ascend950)走 regbase tiling 路径(POD 直写裸 buffer),其余芯片保持 A2 逻辑不变。
+    auto compileInfo = reinterpret_cast<const DynamicQuantUpdateScatterCompileInfo*>(context->GetCompileInfo());
+    if (compileInfo != nullptr && compileInfo->isRegbase) {
+        OP_LOGD(context->GetNodeName(), "Enter Tiling4DynamicQuantUpdateScatterRegbase");
+        return Tiling4DynamicQuantUpdateScatterRegbase(context);
+    }
+
     auto dataShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, dataShape);
     auto indicesShape = context->GetInputShape(INDEX_INDICES);
@@ -774,6 +782,14 @@ static ge::graphStatus TilingPrepareForDynamicQuantUpdateScatter(gert::TilingPar
 
     auto compileInfoPtr = context->GetCompiledInfo<DynamicQuantUpdateScatterCompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfoPtr is null");
+
+    // arch35(Ascend950)走 regbase 路径:核数/UB 由 regbase tiling 运行时从 PlatformAscendC 取,
+    // 此处 skip A2 platform parse,仅置位 isRegbase。
+    compileInfoPtr->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    if (compileInfoPtr->isRegbase) {
+        OP_LOGD(context->GetNodeName(), "TilingPrepareForDynamicQuantUpdateScatter regbase soc, skip A2 platform parse");
+        return ge::GRAPH_SUCCESS;
+    }
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
