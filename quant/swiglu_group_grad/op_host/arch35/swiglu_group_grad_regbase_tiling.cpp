@@ -457,8 +457,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] IsCapable called, return true" << std::endl;
-    return true;
+    bool preferSimt = (inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2);
+    return !preferSimt;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
