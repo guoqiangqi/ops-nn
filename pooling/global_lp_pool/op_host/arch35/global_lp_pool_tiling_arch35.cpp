@@ -13,6 +13,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/log/log.h"
 #include "../../op_kernel/arch35/global_lp_pool_tiling_key.h"
 #include "../../op_kernel/arch35/global_lp_pool_tiling_data.h"
 #include "global_lp_pool_tiling_arch35.h"
@@ -429,9 +430,9 @@ ge::graphStatus SetAndPrintTilingData(gert::TilingContext* ctx, const TilingCtx&
     tilingData->p = tc.p;
     tilingData->invP = (tc.p != 0.0f) ? (1.0f / tc.p) : 0.0f;
 
-    fprintf(stderr,
+    OP_LOGD(ctx->GetNodeName(),
             "TILING: A=%ld R=%ld aUb=%ld/%ld rUb=%ld/%ld "
-            "cores=%d used=%d preUb=%ld postUb=%ld tmpUb=%ld cacheLvl=%ld p=%.1f invP=%.3f\n",
+            "cores=%d used=%d preUb=%ld postUb=%ld tmpUb=%ld cacheLvl=%ld p=%.1f invP=%.3f",
             tc.A, tc.R, tc.aUbFactor, tc.aUbFactorAlign, tc.rUbFactor, tc.rUbFactorAlign, (int)tc.coreNum,
             tc.usedCoreNum, tc.preReduceUbSize, tc.postReduceUbSize, tc.tmpBufUbSize, tc.cacheLevelStride, tc.p,
             (tc.p != 0.0f) ? (1.0f / tc.p) : 0.0f);
@@ -439,10 +440,10 @@ ge::graphStatus SetAndPrintTilingData(gert::TilingContext* ctx, const TilingCtx&
     return ge::GRAPH_SUCCESS;
 }
 
-// ─── FillEmpty* : EMPTY_A / EMPTY_R tiling data fillers ───                                                  
-// FillEmptyTilingCommon fills the fields shared by both empty paths;                                          
-// FillEmptyATilingData / FillEmptyRTilingData append the EMPTY_A / EMPTY_R                                    
-// specific fields respectively.  
+// ─── FillEmpty* : EMPTY_A / EMPTY_R tiling data fillers ───
+// FillEmptyTilingCommon fills the fields shared by both empty paths;
+// FillEmptyATilingData / FillEmptyRTilingData append the EMPTY_A / EMPTY_R
+// specific fields respectively.
 static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();

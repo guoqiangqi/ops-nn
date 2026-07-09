@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "kernel_operator.h"
-#include "arch35/global_lp_pool_tiling_data.h"
-#include "arch35/global_lp_pool_tiling_key.h"
-#include "arch35/global_lp_pool_kernel.h"
+#include "global_lp_pool_tiling_data.h"
+#include "global_lp_pool_tiling_key.h"
+#include "global_lp_pool_kernel.h"
 
 using namespace AscendC;
 
