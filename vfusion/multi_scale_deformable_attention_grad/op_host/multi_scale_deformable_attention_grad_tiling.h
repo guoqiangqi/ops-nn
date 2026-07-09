@@ -27,6 +27,7 @@ BEGIN_TILING_DATA_DEF(MultiScaleDeformableAttentionGradTilingData)
     TILING_DATA_FIELD_DEF(uint64_t, numPoints)
     TILING_DATA_FIELD_DEF(uint64_t, maxUbNum)
     TILING_DATA_FIELD_DEF(uint64_t, coreNum)
+    TILING_DATA_FIELD_DEF(uint64_t, isDeterministic)
     END_TILING_DATA_DEF;
 
     REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad, MultiScaleDeformableAttentionGradTilingData)

@@ -10,7 +10,8 @@
 
 /*!
  * \file multi_scale_deformable_attention_grad.cpp
- * \brief
+ * \brief A2 (ascend910b / ascend910_93) vector kernel entry. The arch35 (ascend950) SIMT entry
+ *        lives in arch35/multi_scale_deformable_attention_grad.cpp.
  */
 #include "multi_scale_deformable_attention_grad.h"
 

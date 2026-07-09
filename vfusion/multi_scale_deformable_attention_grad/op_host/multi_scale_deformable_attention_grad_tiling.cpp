@@ -83,10 +83,6 @@ namespace optiling {
 
     deterministicFlag = TilingContext->GetDeterministic() == 1 ? 1 : 0;
     OP_LOGD(TilingContext, "deterministicFlag is %lu.", deterministicFlag);
-    if (deterministicFlag == 1) {
-      core_num = 1;
-    }
-    OP_LOGD(TilingContext, "core_num is %lu.", core_num);
 
     uint32_t value_idx = 0U; // 0: first idex
     uint32_t sample_idx = 2U; // 2: levels idx
@@ -112,6 +108,13 @@ namespace optiling {
     max_ub_num = max_ub_num / data_align * data_align;
     uint64_t taskNum = ((num_query + max_ub_num - 1) / max_ub_num) * batch_size * num_heads * num_levels * num_point;
     core_used = std::min(core_num, taskNum);
+    if (deterministicFlag == 1) {
+      uint64_t totalBH = batch_size * num_heads;
+      core_used = std::min(core_used, totalBH);
+      if (core_used == 0) {
+        core_used = 1;
+      }
+    }
     OP_LOGD(TilingContext, "Tiling init finish.");
     return ge::GRAPH_SUCCESS;
   }
@@ -129,6 +132,7 @@ namespace optiling {
     TilingData.set_numPoints(num_point);
     TilingData.set_maxUbNum(max_ub_num);
     TilingData.set_coreNum(core_used);
+    TilingData.set_isDeterministic(deterministicFlag);
     size_t sysWorkspaceSize = WORKSPACE_16MBYTE_SIZE;
     size_t *currentWorkspace = TilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = sysWorkspaceSize;

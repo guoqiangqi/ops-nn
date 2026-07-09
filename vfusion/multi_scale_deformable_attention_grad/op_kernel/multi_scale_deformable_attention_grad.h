@@ -38,6 +38,7 @@ public:
         batchSize = tiling_data->batchSize;
         maxUbNum = tiling_data->maxUbNum;
         coreNum = tiling_data->coreNum;
+        isDeterministic = tiling_data->isDeterministic;
 
         numLevelsAlign = AlignUp(numLevels, dataAlign);
         numQueriesper = DivCeil(numQueries, maxUbNum);
@@ -46,7 +47,13 @@ public:
         numQueriesAlign = numQueries <= maxUbNum ? numQueriestail : maxUbNum;
 
         taskNum = batchSize * numHeads * numLevels * numPoints * numQueriesper;
-        taskNumPerCore = DivCeil(taskNum, coreNum);
+        if (isDeterministic) {
+            uint64_t taskPerBH = numLevels * numPoints * numQueriesper;
+            uint64_t totalBH = batchSize * numHeads;
+            taskNumPerCore = DivCeil(totalBH, coreNum) * taskPerBH;
+        } else {
+            taskNumPerCore = DivCeil(taskNum, coreNum);
+        }
 
         startOffset = curBlockIdx * taskNumPerCore;
         endOffset = (curBlockIdx + 1) * taskNumPerCore;
@@ -506,6 +513,7 @@ private:
     uint32_t coreNum;
     uint32_t embedDims;
     uint32_t curBlockIdx;
+    uint64_t isDeterministic = 0;
     uint32_t dataAlign, blockBytes;
     uint32_t hOffsetUb, baseOffsetUb, queryOffset, queryOffsetv;
     uint32_t gradHWeightId = 0, gradWWeightId = 1, topGradValueId = 2, gradWeightId = 3;

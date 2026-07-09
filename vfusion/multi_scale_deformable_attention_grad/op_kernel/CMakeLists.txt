@@ -11,3 +11,7 @@
 add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
 )
+add_kernel_sources(
+    KERNEL_SRC multi_scale_deformable_attention_grad_apt.cpp
+    COMPUTE_UNITS ascend950
+)
