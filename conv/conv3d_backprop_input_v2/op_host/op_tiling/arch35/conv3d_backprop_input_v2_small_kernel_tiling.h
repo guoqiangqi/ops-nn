@@ -38,9 +38,12 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     void InitBaseMNK(L0TilingParams& l0Params) override;
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
+    void SetTilingCondition(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+                            const L0TilingParams& l0Params) override;
 
 private:
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    bool IsSmallKernelL1Valid(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
 };
 
 } // namespace Conv

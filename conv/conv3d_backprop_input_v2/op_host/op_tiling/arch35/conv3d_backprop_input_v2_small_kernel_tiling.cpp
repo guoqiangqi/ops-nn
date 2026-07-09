@@ -22,6 +22,7 @@
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "conv3d_backprop_input_v2_small_kernel_tiling.h"
 
 namespace Ops {
@@ -69,16 +70,11 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
     CalStepK(l1Params, l0Params);
 
-    if (!Conv3DDXV2InnerProductTiling::IsL1ParamsValid(l1Params, l0Params)) {
-        Conv3DDXV2InnerProductTiling::LegalProtection(l1Params, l0Params);
-        if (Conv3DDXV2InnerProductTiling::IsL1ParamsValid(l1Params, l0Params)) {
-            SetSmallKernelCoreInfo(coreParams, l0Params);
-        } else {
-            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "small kernel params exceed max L1 limit size.");
-            return ge::GRAPH_FAILED;
-        }
+    if (!IsSmallKernelL1Valid(coreParams, l0Params)) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "small kernel params exceed max L1 limit size.");
+        return ge::GRAPH_FAILED;
     }
-    Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
+    SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
@@ -185,6 +181,49 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
     l1Params.stepKa = ONE_U32;
     l1Params.stepKb = ONE_U32;
     Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
+}
+
+void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& coreParams,
+                                                     const L1TilingParams& l1Params,
+                                                     const L0TilingParams& l0Params)
+{
+    loadB1Condition_ = TPL_SMALL_KERNEL;
+    loadB2Condition_ = TPL_REVERSE_ONLY;
+    kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
+    groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    tilingRunInfo_.enableVecTransFlag = false;
+}
+
+bool Conv3DDXV2SmallKernelTiling::IsSmallKernelL1Valid(const CoreTilingParams& coreParams,
+                                                       const L0TilingParams& l0Params)
+{
+    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
+    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
+    uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+                                              static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t cinAlign = Ops::Base::CeilAlign(coreParams.singleCoreCin, static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t localHoExpand = CalSmallKernelLocalHo(l0Params.baseM, runInfo_.dedx_w, runInfo_.kernel_h,
+                                                   runInfo_.dilation_h, hoExpand);
+    uint64_t a1Size = localHoExpand * woExpand * coutAlign * dtypeByteL0a_;
+    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign *
+                      dtypeByteL0b_;
+    uint64_t l1UsedSize = a1Size + b1Size;
+
+    if (hasBiasFlag_) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+                                         ge::GetSizeByDataType(ge::DT_INT32) :
+                                         ge::GetSizeByDataType(ge::DT_FLOAT16);
+        l1UsedSize = Ops::Base::CeilAlign(l1UsedSize, static_cast<uint64_t>(BYTE_BLOCK)) +
+                     cinAlign * dtypeByteBtBuffer;
+    }
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        l1UsedSize = Ops::Base::CeilAlign(l1UsedSize, static_cast<uint64_t>(BYTE_BLOCK)) +
+                     cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
+    }
+
+    OP_LOGD(context_->GetNodeName(), "Small kernel L1 estimate: a1=%lu, b1=%lu, total=%lu, l1=%lu", a1Size, b1Size,
+            l1UsedSize, platformInfo_.l1_size);
+    return l1UsedSize < platformInfo_.l1_size;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);

@@ -193,12 +193,21 @@ bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
         return false;
     }
     // L1支持A矩阵和B矩阵全载
+    if (runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_r < 0 || runInfo_.backprop_pad_u < 0 ||
+        runInfo_.backprop_pad_d < 0 || runInfo_.backprop_pad_l > PAD_DIM_UP ||
+        runInfo_.backprop_pad_r > PAD_DIM_UP || runInfo_.backprop_pad_u > PAD_DIM_UP ||
+        runInfo_.backprop_pad_d > PAD_DIM_UP) {
+        return false;
+    }
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
     uint64_t coutAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
+    if (cinAlign < static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w) {
+        return false;
+    }
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
     uint64_t maxSingleCoreCin = std::min(cinAlign, static_cast<uint64_t>(MAX_BASE_MN));
