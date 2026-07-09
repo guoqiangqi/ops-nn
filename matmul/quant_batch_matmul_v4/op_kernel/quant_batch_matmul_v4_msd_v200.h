@@ -18,45 +18,78 @@
 
 using namespace AscendC;
 
-/* ── DataCopyPad fallback for 310P (DataCopyPad is banned on V200) ──
- * Per 310p-porting-skill: use DataCopy with block-aligned params.
- * Pass-by-value: LocalTensor/GlobalTensor are lightweight handles.
+/* ── DataCopyPad replacements for 310P (DataCopyPad is banned on V200) ──
+ * Per 310p-porting-skill api-replacement-table.md:
+ *   - GM→UB: DataCopyPadCustom — aligned DataCopy + Duplicate tail zeroing
+ *   - UB→GM: DataCopyCustom    — aligned DataCopy + needBack rollback
+ *   - GM→L1: direct DataCopy(DataCopyParams) — legal per data-copy.md
+ *            Table 4 (GM→A1/B1 on 310P). Data is always 32B-aligned due
+ *            to tiling constraints (K%256==0, curSingleM even for int4).
+ *
+ * Key difference from the old DcPadFallback: DcPadFallback silently
+ * over-read GM to fill UB tail with garbage. DataCopyPadCustom zeros
+ * the tail via Duplicate, matching A2/A3 DataCopyPad(isPad=false)
+ * behaviour where the tail stays at its previous (zero) value.
  */
-template <typename DstT, typename SrcT>
-__aicore__ inline void DcPadFallback(DstT dst, SrcT src, const DataCopyExtParams& p)
+
+/* GM → UB: replaces DataCopyPad. Zeros stale UB tail for non-aligned data. */
+template <typename T>
+__aicore__ inline void DataCopyPadCustom(LocalTensor<T> dst, GlobalTensor<T> src,
+                                         const DataCopyExtParams& params)
 {
-    DataCopyParams cp;
-    cp.blockCount = p.blockCount;
-    cp.blockLen   = static_cast<uint16_t>((p.blockLen + 31U) / 32U);
-    cp.srcStride  = static_cast<uint16_t>((p.srcStride + 31U) / 32U);
-    cp.dstStride  = static_cast<uint16_t>((p.dstStride + 31U) / 32U);
-    DataCopy(dst, src, cp);
+    uint32_t elem        = params.blockLen / sizeof(T);
+    uint32_t numPerBlock = 32U / sizeof(T);
+    uint32_t alignElem   = (elem + numPerBlock - 1U) / numPerBlock * numPerBlock;
+
+    if (alignElem == elem) {
+        /* Aligned: single burst, no tail */
+        DataCopyParams cp = {static_cast<uint16_t>(params.blockCount),
+                             static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        DataCopy(dst, src, cp);
+    } else {
+        /* Non-aligned: per-row aligned copy, then zero stale tail */
+        DataCopyParams cp = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        for (uint16_t i = 0; i < params.blockCount; ++i) {
+            DataCopy(dst[i * alignElem], src[i * elem], cp);
+        }
+        Duplicate(dst[(params.blockCount - 1) * alignElem + elem],
+                  static_cast<T>(0), alignElem - elem);
+        PipeBarrier<PIPE_V>();
+    }
 }
 
-/* 2D copy fallback (replaces DataCopyPad2DA8W4 from msd.h) */
-/* GM → UB: 5 args */
+/* UB → GM: replaces DataCopyPad. needBack rollback for non-aligned tail. */
 template <typename T>
-__aicore__ inline void DcPad2D(LocalTensor<T> dst, GlobalTensor<T> src,
-                               uint32_t dim1, uint32_t dim0, uint32_t srcDim0)
+__aicore__ inline void DataCopyCustom(GlobalTensor<T> dst, LocalTensor<T> src,
+                                      uint32_t calCount)
 {
-    DataCopyParams cp;
-    cp.blockCount = static_cast<uint16_t>(dim1);
-    cp.blockLen   = static_cast<uint16_t>((dim0 * sizeof(T) + 31U) / 32U);
-    cp.srcStride  = static_cast<uint16_t>(((srcDim0 - dim0) * sizeof(T) + 31U) / 32U);
-    cp.dstStride  = 0;
-    DataCopy(dst, src, cp);
-}
-/* UB → GM: 6 args */
-template <typename T>
-__aicore__ inline void DcPad2D(GlobalTensor<T> dst, LocalTensor<T> src,
-                               uint32_t dim1, uint32_t dim0, uint32_t srcDim0, uint32_t dstDim0)
-{
-    DataCopyParams cp;
-    cp.blockCount = static_cast<uint16_t>(dim1);
-    cp.blockLen   = static_cast<uint16_t>((dim0 * sizeof(T) + 31U) / 32U);
-    cp.srcStride  = static_cast<uint16_t>((srcDim0 * sizeof(T)) / 32U);
-    cp.dstStride  = static_cast<uint16_t>(((dstDim0 - dim0) * sizeof(T)) / 32U);
-    DataCopy(dst, src, cp);
+    constexpr uint32_t numPerBlock = 32U / sizeof(T);
+    if (calCount % numPerBlock == 0) {
+        /* Aligned: single burst */
+        DataCopyParams cp;
+        cp.blockLen = static_cast<uint16_t>(calCount / numPerBlock);
+        DataCopy(dst, src, cp);
+    } else {
+        /* Non-aligned: copy aligned part, then rollback last block */
+        uint32_t numAligned = calCount / numPerBlock * numPerBlock;
+        if (calCount * sizeof(T) < 32U) {
+            for (uint32_t i = 0; i < calCount; ++i) {
+                dst.SetValue(i, src.GetValue(i));
+            }
+            return;
+        }
+        DataCopy(dst, src, numAligned);
+        event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventID);
+        WaitFlag<HardEvent::MTE3_S>(eventID);
+        uint32_t rollbackEle    = calCount - numAligned;
+        uint32_t rollbackDstIdx = numAligned - numPerBlock;
+        uint32_t rollbackSrcIdx = rollbackDstIdx + rollbackEle;
+        for (uint32_t i = 0; i < numPerBlock; ++i) {
+            src.SetValue(rollbackDstIdx + i, src.GetValue(rollbackSrcIdx + i));
+        }
+        DataCopy(dst[calCount - numPerBlock], src[rollbackDstIdx], numPerBlock);
+    }
 }
 
 /* ── scale encoder: FP32 → uint64 for VDEQ16 (no std::memcpy in kernel) ── */
@@ -290,7 +323,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     /* ── load x2_scale (uint64) to UB for VDEQ16 ── */
     LocalTensor<uint64_t> scaleU64 = scaleU64Buf_.Get<uint64_t>();
     DataCopyExtParams scaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-    DcPadFallback(scaleU64, x2ScaleGlobal_[nIdx * baseN_], scaleParams);
+    DataCopyPadCustom(scaleU64, x2ScaleGlobal_[nIdx * baseN_], scaleParams);
     SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
     WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
     PipeBarrier<PIPE_V>();
@@ -318,13 +351,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* GM → L1 (one K-chunk at a time) */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
-            DataCopyExtParams x1Dc{1, static_cast<uint32_t>(curSingleM * curK * sizeof(int4b_t)), 0, 0, 0};
-            DataCopyExtParams x2Dc{1, static_cast<uint32_t>(curSingleN * curK * sizeof(int4b_t)), 0, 0, 0};
-            DcPadFallback(x1L1, x1Global_[x1Offset + kChunkOff], x1Dc);
+            DataCopy(x1L1, x1Global_[x1Offset + kChunkOff],
+                     DataCopyParams{1, static_cast<uint16_t>((curSingleM * curK * sizeof(int4b_t) + 31U) / 32U), 0, 0});
             if constexpr (bTrans) {
-                DcPadFallback(x2L1, x2Global_[x2Offset + kChunkOff], x2Dc);
+                DataCopy(x2L1, x2Global_[x2Offset + kChunkOff],
+                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK * sizeof(int4b_t) + 31U) / 32U), 0, 0});
             } else {
-                DcPadFallback(x2L1, x2Global_[x2Offset + kChunkOff * nSize_], x2Dc);
+                DataCopy(x2L1, x2Global_[x2Offset + kChunkOff * nSize_],
+                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK * sizeof(int4b_t) + 31U) / 32U), 0, 0});
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
@@ -378,8 +412,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
         mmOutUb = vecInQueue_.DeQue<half>();
-        DcPadFallback(mmOutGlobal_[workSpaceOffset], mmOutUb,
-                    DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
+        DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
         vecInQueue_.FreeTensor(mmOutUb);
 
     } else {
@@ -395,10 +428,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
-            DataCopyExtParams x1Dc{1, static_cast<uint32_t>(curSingleM * groupSize_ * sizeof(int4b_t)), 0, 0, 0};
-            DataCopyExtParams x2Dc{1, static_cast<uint32_t>(curSingleN * groupSize_ * sizeof(int4b_t)), 0, 0, 0};
-            DcPadFallback(x1L1, x1Global_[x1Offset + kOff], x1Dc);
-            DcPadFallback(x2L1, x2Global_[x2Offset + kOff * nSize_], x2Dc);
+            DataCopy(x1L1, x1Global_[x1Offset + kOff],
+                     DataCopyParams{1, static_cast<uint16_t>((curSingleM * groupSize_ * sizeof(int4b_t) + 31U) / 32U), 0, 0});
+            DataCopy(x2L1, x2Global_[x2Offset + kOff * nSize_],
+                     DataCopyParams{1, static_cast<uint16_t>((curSingleN * groupSize_ * sizeof(int4b_t) + 31U) / 32U), 0, 0});
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
@@ -423,7 +456,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* per-group VDEQ16 with per-group scale */
             LocalTensor<uint64_t> grpScale = scaleU64Buf_.Get<uint64_t>();
             DataCopyExtParams grpScaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-            DcPadFallback(grpScale, x2ScaleGlobal_[kOff + x2Offset], grpScaleParams);
+            DataCopyPadCustom(grpScale, x2ScaleGlobal_[kOff + x2Offset], grpScaleParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
@@ -451,8 +484,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
             if (loopK == 0) {
-                DcPadFallback(mmOutGlobal_[workSpaceOffset], mmOutUb,
-                            DataCopyExtParams{1, static_cast<uint32_t>(curSingleM * curSingleN * sizeof(half)), 0, 0, 0});
+                DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
             } else {
                 /* accumulate fp16 in UB then write back.
                  * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
@@ -460,13 +492,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                  * deadlock waiting for a free slot. Use tmpBuff_ instead. */
                 uint32_t accCount = curSingleM * curSingleN;
                 LocalTensor<half> prevUb = tmpBuff_.GetWithOffset<half>(accCount, 0);
-                DcPadFallback(prevUb, mmOutGlobal_[workSpaceOffset],
+                DataCopyPadCustom(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
-                DcPadFallback(mmOutGlobal_[workSpaceOffset], tmpHalf,
-                            DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0});
+                DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
@@ -507,16 +538,29 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (taskRation != 0 && vecCount_ % taskRation != subBlockIdx_) { continue; }
             if (offsetM + vecBaseM >= curCubeSingleM) { curVecBaseM = curCubeSingleM - offsetM; }
             LocalTensor<half> mmOutLocal = vecInQueue_.AllocTensor<half>();
-            DcPad2D(mmOutLocal, mmOutGlobal_[mmOutOffset + offsetM * 2 * curVecBaseN],
-                              curVecBaseM, curVecBaseN, curVecBaseN * 2);
-            DcPad2D(mmOutLocal[curVecBaseM * alignBaseN],
-                              mmOutGlobal_[mmOutOffset + (offsetM * 2 + 1) * curVecBaseN],
-                              curVecBaseM, curVecBaseN, curVecBaseN * 2);
+            /* GM→UB 2D: per-row DataCopyPadCustom with alignBaseN dst stride.
+             * Source rows are interleaved (srcDim0 = curVecBaseN * 2).
+             * Each row padded to alignBaseN to match consumer's computeSize. */
+            DataCopyExtParams mmRowParams{1, static_cast<uint32_t>(curVecBaseN * sizeof(half)), 0, 0, 0};
+            for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                DataCopyPadCustom(mmOutLocal[r * alignBaseN],
+                                  mmOutGlobal_[mmOutOffset + (offsetM * 2) * curVecBaseN + r * curVecBaseN * 2],
+                                  mmRowParams);
+            }
+            for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN],
+                                  mmOutGlobal_[mmOutOffset + (offsetM * 2 + 1) * curVecBaseN + r * curVecBaseN * 2],
+                                  mmRowParams);
+            }
             vecInQueue_.EnQue(mmOutLocal);
             ComputeDequant(mIdx, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
             LocalTensor<yType> yLocal = vecOutQueue_.DeQue<yType>();
-            DcPad2D(yGlobal_[outOffset + offsetM * nSize_ + offsetN], yLocal,
-                              curVecBaseM, curVecBaseN, alignBaseN, nSize_);
+            /* UB→GM 2D: per-row DataCopyCustom with alignBaseN src stride,
+             * nSize_ dst stride. */
+            for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                DataCopyCustom(yGlobal_[outOffset + (offsetM + r) * nSize_ + offsetN],
+                               yLocal[r * alignBaseN], curVecBaseN);
+            }
             vecOutQueue_.FreeTensor(yLocal);
         }
         yOffsetInQueue_.FreeTensor(yOffsetInUb_);
@@ -571,9 +615,9 @@ __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::DataCopyYOffset(
     uint32_t curBaseN, uint32_t alignBaseN, uint64_t yOffset)
 {
-    DataCopyExtParams yOffsetParams{1, static_cast<uint32_t>(curBaseN * sizeof(float)), 1, 1, 0};
+    DataCopyExtParams yOffsetParams{1, static_cast<uint32_t>(curBaseN * sizeof(float)), 0, 0, 0};
     LocalTensor<float> yOffsetLocal = yOffsetInQueue_.AllocTensor<float>();
-    DcPadFallback(yOffsetLocal, yOffsetGlobal_[yOffset], yOffsetParams);
+    DataCopyPadCustom(yOffsetLocal, yOffsetGlobal_[yOffset], yOffsetParams);
     yOffsetInQueue_.EnQue(yOffsetLocal);
     yOffsetInUb_ = yOffsetInQueue_.DeQue<float>();
 }
@@ -582,17 +626,20 @@ template <typename xType, typename wType, typename scaleType, typename yType,
           QuantType quantType, bool bTrans, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::DataCopyX1ScaleAndBrcb(
-    uint32_t mIdx, uint32_t curVecBaseM, uint32_t alignBaseN, uint32_t offsetM)
+    uint32_t mIdx, uint32_t curBaseM, uint32_t alignBaseN, uint32_t offsetM)
 {
     uint64_t x1ScaleOffset = mIdx * baseM_ / 2 + offsetM;
-    DataCopyExtParams x1ScaleParams{1, static_cast<uint32_t>(curVecBaseM * sizeof(float)), 0, 0, 0};
+    DataCopyExtParams x1ScaleParams{1, static_cast<uint32_t>(curBaseM * sizeof(float)), 0, 0, 0};
     LocalTensor<float> x1ScaleLocal = x1ScaleInQueue_.AllocTensor<float>();
-    DcPadFallback(x1ScaleLocal, x1ScaleGlobal_[x1ScaleOffset], x1ScaleParams);
+    DataCopyPadCustom(x1ScaleLocal, x1ScaleGlobal_[x1ScaleOffset], x1ScaleParams);
+    
     x1ScaleInQueue_.EnQue(x1ScaleLocal);
+
     x1ScaleLocal = x1ScaleInQueue_.DeQue<float>();
     auto scaleTmp = x1ScaleLocal;
-    const uint32_t broadCastDst[2] = {curVecBaseM, alignBaseN};
-    const uint32_t broadCastSrc[2] = {curVecBaseM, 1};
+
+    const uint32_t broadCastDst[2] = {curBaseM, alignBaseN};
+    const uint32_t broadCastSrc[2] = {curBaseM, 1};
     BroadCast<float, 2, 1>(buffer3_, scaleTmp, broadCastDst, broadCastSrc, buffer5_);
     x1ScaleInQueue_.FreeTensor(x1ScaleLocal);
 }
