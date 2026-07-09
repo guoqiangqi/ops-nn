@@ -209,14 +209,14 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAndScatter(
     int64_t rowOffset, int64_t hoStart, int64_t hoCount)
 {
-    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
+    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
+    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -295,7 +295,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
 
         for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
             int64_t hi = hiBase + hiOff;
-
             while (hoCursor < hoNum) {
                 int64_t hoGlobal = hoGlobalStart + hoCursor;
                 int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;

@@ -253,15 +253,14 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
     int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
-    int64_t hoNum = blockPara.hoNum;
     int64_t hIn = this->tilingData_->hIn;
+    int64_t hoNum = blockPara.hoNum;
     int64_t hOut = this->tilingData_->hOut;
 
     this->CalWKernelInfo();
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-
     this->ClearOutBuf();
 
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
@@ -303,7 +302,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
+        int64_t hStart = (hoGlobal * hIn) / hOut;
+        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
