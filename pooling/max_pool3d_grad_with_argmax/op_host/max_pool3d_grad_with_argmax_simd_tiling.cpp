@@ -474,8 +474,12 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::PrintSplitData() const
     OP_LOGI("MaxPool3DGradWithArgmaxNCDHW", "%s", info.str().c_str());
 }
 
-void MaxPool3DGradWithArgmaxNCDHWTiling::SetTilingData()
+ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::SetTilingData()
 {
+    OP_LOGD(context_->GetNodeName(), "Enter MaxPool3DGradWithArgmaxTilingSimt DoOpTiling.");
+    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData*
+        tilingData = context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     tilingData->dArgmax = inputData.dGrad;
     tilingData->hArgmax = inputData.hGrad;
     tilingData->wArgmax = inputData.wGrad;
@@ -515,6 +519,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SetTilingData()
     tilingData->dProBatchSize = baseData.dProBatchSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
@@ -529,6 +534,8 @@ ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
 
 ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::PostTiling()
 {
+    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData*
+        tilingData = context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;

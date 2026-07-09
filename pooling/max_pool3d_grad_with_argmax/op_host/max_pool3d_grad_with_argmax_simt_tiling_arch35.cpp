@@ -27,6 +27,7 @@ bool MaxPool3DGradWithArgmaxTilingSimt::IsCapable() { return true; }
 ge::graphStatus MaxPool3DGradWithArgmaxTilingSimt::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter MaxPool3DGradWithArgmaxTilingSimt DoOpTiling.");
+    MaxPool3DGradWithArgmaxTilingDataV35* tilingData_ = context_->GetTilingData<MaxPool3DGradWithArgmaxTilingDataV35>();
     tilingData_->nDim = inputData.nX;
     tilingData_->cDim = inputData.cX;
     tilingData_->dInDim = inputData.dX;
