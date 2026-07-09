@@ -1,4 +1,4 @@
-# ForeachAddList
+﻿# ForeachAddList
 
 ## 产品支持情况
 
@@ -80,7 +80,7 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输出支持非连续Tensor。
 
 ## 调用说明
 
