@@ -15,13 +15,10 @@
 namespace cann_ops_nn {
 namespace norm {
 
-std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(
-    const at::Tensor& x,
-    const at::Tensor& gamma,
-    const c10::optional<at::Tensor>& smooth_scales,
-    const c10::optional<at::Tensor>& beta,
-    double epsilon,
-    int64_t dst_type)
+std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(const at::Tensor& x, const at::Tensor& gamma,
+                                                          const c10::optional<at::Tensor>& smooth_scales,
+                                                          const c10::optional<at::Tensor>& beta, double epsilon,
+                                                          int64_t dst_type)
 {
     // 1. 设备检查
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
@@ -30,18 +27,15 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(
     // 2. 维度检查
     TORCH_CHECK(x.dim() >= 2 && x.dim() <= 8, "x must be 2-8 dimensional, but got ", x.dim());
     TORCH_CHECK(gamma.dim() == 1, "gamma must be 1-dimensional, but got ", gamma.dim());
-    TORCH_CHECK(
-        gamma.size(0) == x.size(-1),
-        "gamma size (", gamma.size(0), ") must match x last dimension (", x.size(-1), ")");
+    TORCH_CHECK(gamma.size(0) == x.size(-1), "gamma size (", gamma.size(0), ") must match x last dimension (",
+                x.size(-1), ")");
 
     // 3. 数据类型检查
     auto input_dtype = x.scalar_type();
-    TORCH_CHECK(
-        input_dtype == at::kHalf || input_dtype == at::kBFloat16,
-        "x dtype must be float16 or bfloat16, but got ", input_dtype);
-    TORCH_CHECK(
-        gamma.scalar_type() == input_dtype,
-        "gamma dtype must match x dtype: ", input_dtype, " vs ", gamma.scalar_type());
+    TORCH_CHECK(input_dtype == at::kHalf || input_dtype == at::kBFloat16,
+                "x dtype must be float16 or bfloat16, but got ", input_dtype);
+    TORCH_CHECK(gamma.scalar_type() == input_dtype, "gamma dtype must match x dtype: ", input_dtype, " vs ",
+                gamma.scalar_type());
 
     if (smooth_scales.has_value() && smooth_scales.value().defined()) {
         TORCH_CHECK(smooth_scales.value().device().type() == at::kPrivateUse1, "smooth_scales must be on NPU");
@@ -71,8 +65,8 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(
     return std::make_tuple(y, scale);
 }
 
-}  // namespace norm
-}  // namespace cann_ops_nn
+} // namespace norm
+} // namespace cann_ops_nn
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {

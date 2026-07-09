@@ -11,7 +11,6 @@
 from typing import Optional, Tuple
 
 import torch
-import torch_npu
 from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
@@ -28,7 +27,7 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
         super().__init__("rms_norm_dynamic_quant")
 
     def sources(self) -> list:
-        return ['csrc/norm/rms_norm_dynamic_quant.cpp']
+        return ["csrc/norm/rms_norm_dynamic_quant.cpp"]
 
     def schema(self) -> str:
         return (
@@ -52,16 +51,26 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
             epsilon: float = 1e-6,
             dst_type: int = 2,
         ) -> Tuple[torch.Tensor, torch.Tensor]:
-            torch._check(x.dim() >= 2 and x.dim() <= 8,
-                         lambda: f"x must be 2-8 dimensional, but got {x.dim()}-d")
-            torch._check(gamma.dim() == 1,
-                         lambda: f"gamma must be 1-dimensional, but got {gamma.dim()}-d")
-            torch._check(gamma.shape[0] == x.shape[-1],
-                         lambda: f"gamma size mismatch: {gamma.shape[0]} vs {x.shape[-1]}")
-            torch._check(x.dtype in (torch.float16, torch.bfloat16),
-                         lambda: f"x dtype must be float16 or bfloat16, but got {x.dtype}")
-            torch._check(gamma.dtype == x.dtype,
-                         lambda: f"gamma dtype mismatch: {x.dtype} vs {gamma.dtype}")
+            torch._check(
+                x.dim() >= 2 and x.dim() <= 8,
+                lambda: f"x must be 2-8 dimensional, but got {x.dim()}-d",
+            )
+            torch._check(
+                gamma.dim() == 1,
+                lambda: f"gamma must be 1-dimensional, but got {gamma.dim()}-d",
+            )
+            torch._check(
+                gamma.shape[0] == x.shape[-1],
+                lambda: f"gamma size mismatch: {gamma.shape[0]} vs {x.shape[-1]}",
+            )
+            torch._check(
+                x.dtype in (torch.float16, torch.bfloat16),
+                lambda: f"x dtype must be float16 or bfloat16, but got {x.dtype}",
+            )
+            torch._check(
+                gamma.dtype == x.dtype,
+                lambda: f"gamma dtype mismatch: {x.dtype} vs {gamma.dtype}",
+            )
 
             scale_shape = x.shape[:-1]
             y = torch.empty(x.shape, dtype=torch.int8, device="meta")
