@@ -130,6 +130,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
         return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
     }
+    return true;
 }
 
 template <typename BaseT>
@@ -304,69 +305,67 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
         OP_LOGI(this->inputParams_.opName, "  x2 dim[%zu]: %ld", i, x2Shape.GetDim(i));
     }
     
-    // todo: x1和x2中K的校验
-    // auto x2KDimValue =
-    //     static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(1) : x2Shape.GetDim(0));
-    // auto x1KDimValue =
-    //     static_cast<uint64_t>(this->inputParams_.transA ? x1Shape.GetDim(0) : x1Shape.GetDim(1));
-    // OP_CHECK_IF(
-    //     x1KDimValue != x2KDimValue,
-    //     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-    //         this->inputParams_.opName, "x1K, x2K",
-    //         FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
-    //         "the K dimension of x1 must be equal to the K dimension of x2"),
-    //     return false);
+    auto x2KDimValue =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(1) : x2Shape.GetDim(0));
+    auto x1KDimValue =
+        static_cast<uint64_t>(this->inputParams_.transA ? x1Shape.GetDim(0) : x1Shape.GetDim(1));
+    OP_CHECK_IF(
+        x1KDimValue != x2KDimValue,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            this->inputParams_.opName, "x1K, x2K",
+            FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
+            "the K dimension of x1 must be equal to the K dimension of x2"),
+        return false);
     return true;
 }
 
-// 暂不校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
     const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const
 {
-    // auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
-    // auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
-    // OP_CHECK_IF(
-    //     x1ScaleDimNum != MX_X1_SCALE_DIM,
-    //     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-    //         this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
-    //         "when the quant mode is mx, the shape dim of x1Scale must be 3"),
-    //     return false);
-    // OP_CHECK_IF(
-    //     x2ScaleDimNum != MX_X2_SCALE_DIM,
-    //     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-    //         this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
-    //         "when the quant mode is mx, the shape dim of x2Scale must be 3"),
-    //     return false);
-    // auto x2ScaleNDim =
-    //     static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(0) : x2ScaleShape.GetDim(1));
-    // auto x2ScaleKDim =
-    //     static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(1) : x2ScaleShape.GetDim(0));
-    // auto x1ScaleMDim =
-    //     static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(1) : x1ScaleShape.GetDim(0));
-    // auto x1ScaleKDim =
-    //     static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(0) : x1ScaleShape.GetDim(1));
-    // auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(MX_X1_SCALE_DIM - 1));
-    // auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(MX_X2_SCALE_DIM - 1));
-    // auto expectedKDimValue = ops::CeilDiv(this->inputParams_.kSize, MXFP_BASEK_FACTOR);
-    // OP_CHECK_IF(
-    //     x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
-    //         x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-    //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-    //         this->inputParams_.opName, "x2Scale",
-    //         FormatString("[%lu, %lu, %lu]", x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim).c_str(),
-    //         FormatString("when the quant mode is mx, the shape of x2Scale must be [%lu, %lu, 2]",
-    //             expectedKDimValue, this->inputParams_.nSize).c_str()),
-    //     return false);
-    // OP_CHECK_IF(
-    //     x1ScaleMDim != this->inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
-    //         x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-    //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-    //         this->inputParams_.opName, "x1Scale",
-    //         FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
-    //         FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
-    //             expectedKDimValue, this->inputParams_.mSize).c_str()),
-    //     return false);
+    auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
+    auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
+    OP_CHECK_IF(
+        x1ScaleDimNum != MX_X1_SCALE_DIM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
+            "when the quant mode is mx, the shape dim of x1Scale must be 3"),
+        return false);
+    OP_CHECK_IF(
+        x2ScaleDimNum != MX_X2_SCALE_DIM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
+            "when the quant mode is mx, the shape dim of x2Scale must be 3"),
+        return false);
+    auto x2ScaleNDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(0) : x2ScaleShape.GetDim(1));
+    auto x2ScaleKDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(1) : x2ScaleShape.GetDim(0));
+    auto x1ScaleMDim =
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(1) : x1ScaleShape.GetDim(0));
+    auto x1ScaleKDim =
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(0) : x1ScaleShape.GetDim(1));
+    auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(MX_X1_SCALE_DIM - 1));
+    auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(MX_X2_SCALE_DIM - 1));
+    auto expectedKDimValue = ops::CeilDiv(this->inputParams_.kSize, MXFP_BASEK_FACTOR);
+    OP_CHECK_IF(
+        x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
+            x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            this->inputParams_.opName, "x2Scale",
+            FormatString("[%lu, %lu, %lu]", x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim).c_str(),
+            FormatString("when the quant mode is mx, the shape of x2Scale must be [%lu, %lu, 2]",
+                expectedKDimValue, this->inputParams_.nSize).c_str()),
+        return false);
+    OP_CHECK_IF(
+        x1ScaleMDim != this->inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
+            x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            this->inputParams_.opName, "x1Scale",
+            FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
+            FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
+                expectedKDimValue, this->inputParams_.mSize).c_str()),
+        return false);
     return true;
 }
 
