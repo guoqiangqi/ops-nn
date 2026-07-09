@@ -35,12 +35,12 @@ struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_
 
 template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_ADD> {
-    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionAdd<OutType, InType>>;
+    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionAdd<InType, InType, OutType>>;
 };
 
 template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_MUL> {
-    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionMul<OutType, InType>>;
+    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionMul<InType, InType, OutType>>;
 };
 
 template <class OutType, class InType>
@@ -48,8 +48,15 @@ struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_
     using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::DefaultFusion<OutType, InType>>;
 };
 
+template <int8_t InnerPrecise, uint64_t OpType, class OutType>
+struct IterBatchMmOutTypeSelector {
+    static constexpr bool useHighPrecision =
+        InnerPrecise == 0 && (OpType == OP_TYPE_ADD || OpType == OP_TYPE_MUL);
+    using type = AscendC::Std::conditional_t<useHighPrecision, float, OutType>;
+};
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          MatMulL0C2Out FIXPIPE_OPT = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OPTYPE = 0>
+          MatMulL0C2Out FIXPIPE_OPT = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OPTYPE = 0,
+          int8_t INNER_PRECISE = 1>
 __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                      GM_ADDR workspaceGM,
                                                      const BatchMatMulV3IterBatchBasicTilingData& tilingData)
@@ -63,6 +70,7 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+    using MmOutType = typename IterBatchMmOutTypeSelector<INNER_PRECISE, FUSED_OPTYPE, OutType>::type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
@@ -72,11 +80,11 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulIterBatch<FIXPIPE_OPT, AscendC::Shape<_0, _0, _0, _0>, FUSED_OPTYPE>;
-    using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
+    using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, MmOutType, LayoutC, BiasType, LayoutC,
                                               L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = typename BlockEpilogueSelector<FIXPIPE_OPT, OutType, OutType, FUSED_OPTYPE>::type;
+    using BlockEpilogue = typename BlockEpilogueSelector<FIXPIPE_OPT, OutType, MmOutType, FUSED_OPTYPE>::type;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;

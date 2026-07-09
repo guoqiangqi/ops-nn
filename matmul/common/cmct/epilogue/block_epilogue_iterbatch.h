@@ -156,6 +156,14 @@ public:
                             fusionOp_(inLocal_[stageOffset], outputLocalTmp_, fusionOffset,
                                       static_cast<int64_t>(blockShapeM), static_cast<int64_t>(blockShapeN),
                                       static_cast<int64_t>(n_), stageSize);
+                            AscendC::LocalTensor<DataTypeOut> outputLocal;
+                            if constexpr (AscendC::Std::is_same_v<DataTypeOut, DataTypeIn>) {
+                                outputLocal = outputLocal_;
+                            } else {
+                                outputLocal = inLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
+                                AscendC::Cast(outputLocal, outputLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                                AscendC::PipeBarrier<PIPE_V>();
+                            }
                             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
                             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
                             AscendC::DataCopyExtParams copyParams{
@@ -164,7 +172,7 @@ public:
                                 static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeOut) /
                                                       UB_ALIGN_SIZE),
                                 static_cast<uint32_t>((n_ - blockShapeN) * sizeof(DataTypeOut)), 0};
-                            AscendC::DataCopyPad<DataTypeOut>(tmpGlobal[offsetCGMOfCopyOut + offset], outputLocal_,
+                            AscendC::DataCopyPad<DataTypeOut>(tmpGlobal[offsetCGMOfCopyOut + offset], outputLocal,
                                                               copyParams);
                             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENTID_MTE3_V);
                             stageOffset += stageSize;
@@ -196,7 +204,9 @@ public:
             fusionOp_.Init(params.fusionParams, ubLocal_, static_cast<int64_t>(batchL0 * mL0), nL0, ubOffset,
                            stageSize_, m_, needNdDma_);
             outputLocalTmp_ = ubLocal_[ubOffset];
-            outputLocal_ = outputLocalTmp_.template ReinterpretCast<DataTypeOut>();
+            if constexpr (AscendC::Std::is_same_v<DataTypeOut, DataTypeIn>) {
+                outputLocal_ = outputLocalTmp_.template ReinterpretCast<DataTypeOut>();
+            }
         }
         ASCENDC_ASSERT(sizeof(DataTypeIn) >= sizeof(DataTypeOut), {
             KERNEL_LOG(KERNEL_EORROR, "Unsupport dtype size %zu, %zu!", sizeof(DataTypeIn), sizeof(DataTypeOut));
