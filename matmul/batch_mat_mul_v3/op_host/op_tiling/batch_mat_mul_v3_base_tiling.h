@@ -40,7 +40,7 @@ struct BatchShapeInfo {
     bool biasWithBatch = false;
 };
 
-enum class TilingCalcSelect //选择不同的计算Tiling的方法
+enum class TilingCalcSelect // 选择不同的计算Tiling的方法
 {
     ALL = 0,
     COMMON = 1,
@@ -51,14 +51,14 @@ enum class TilingEnableMultiBatchL1FullLoad : int32_t // 互斥flag, 对应不�
 {
     IS_FALSE = 0,
     IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
+    MAX = 10 // 模板类别不能超过10个
 };
 
 enum class TilingEnableMultiBatch : int32_t // 互斥flag, 对应不同全载模板选择
 {
     IS_FALSE = 0,
     IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
+    MAX = 10 // 模板类别不能超过10个
 };
 
 enum class TilingEnableLoadMode : int32_t // 互斥flag, 对应不同全载模板选择
@@ -67,21 +67,21 @@ enum class TilingEnableLoadMode : int32_t // 互斥flag, 对应不同全载模�
     AL1_FULL_LOAD = 1,
     BL1_FULL_LOAD = 2,
     VECTOR_FULL_LOAD = 3,
-    MAX = 10 //模板类别不能超过10个
+    MAX = 10 // 模板类别不能超过10个
 };
 
 enum class TilingEnableMultiBatchOut : int32_t // 互斥flag, 对应不同全载模板选择
 {
     IS_FALSE = 0,
     IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
+    MAX = 10 // 模板类别不能超过10个
 };
 
 enum class TilingEnableMixNd2Nz : int32_t // 互斥flag, 对应不同全载模板选择
 {
     IS_TRUE = 0,
     IS_FALSE = 1,
-    MAX = 10 //模板类别不能超过10个
+    MAX = 10 // 模板类别不能超过10个
 };
 
 struct TilingEnable {
