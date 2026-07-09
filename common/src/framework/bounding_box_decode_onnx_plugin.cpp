@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cerrno>
+#include <cstdlib>
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
 #include "error_util.h"
@@ -15,6 +17,21 @@
 using json = nlohmann::json;
 namespace domi {
 const int kTypeFloat = 1;
+
+static bool StrToFloat(const std::string& str, float& value)
+{
+    if (str.empty()) {
+        return false;
+    }
+    errno = 0;
+    char* end_ptr = nullptr;
+    const float parsed = std::strtof(str.c_str(), &end_ptr);
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
 
 template <typename T>
 void GetAttrListFromJson(json& attr, std::vector<T>& val, std::string& dtype)
@@ -54,7 +71,10 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
 
           if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
             wh_ratio_clip_str = attr["f"];  // float type in json has accuracy loss, so we use string type to store it
-            wh_ratio_clip = atof(wh_ratio_clip_str.c_str());
+            if (!StrToFloat(wh_ratio_clip_str, wh_ratio_clip)) {
+              OP_LOGE("bounding_box_decode", "invalid wh_ratio_clip value: %s", wh_ratio_clip_str.c_str());
+              return FAILED;
+            }
             op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
           }
         }
