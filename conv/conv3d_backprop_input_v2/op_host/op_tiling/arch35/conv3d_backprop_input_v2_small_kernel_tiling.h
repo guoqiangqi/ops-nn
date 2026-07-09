@@ -44,6 +44,9 @@ protected:
 private:
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     bool IsSmallKernelL1Valid(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
+    // for small kernel optimize
+    uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
+    bool CheckSmallKernelEnable();
 };
 
 } // namespace Conv
