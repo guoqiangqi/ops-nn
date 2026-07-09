@@ -13,17 +13,19 @@ try:
     from typing import Optional
 
     import torch
-    import torchair
     from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
-    from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
     _TORCHAIR_AVAILABLE = False
 
 if _TORCHAIR_AVAILABLE:
+
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.rms_norm_dynamic_quant.default)
     def convert_rms_norm_dynamic_quant(
         x: Tensor,
@@ -56,10 +58,11 @@ if _TORCHAIR_AVAILABLE:
             .attr("epsilon", attr.Float(1e-6))
             .attr("dst_type", attr.Int(2))
             .output("y", "DT_INT8")
-            .output("scale", "DT_FLOAT")
+            .output("scale", "DT_FLOAT"),
         )
 
 else:
+
     def convert_rms_norm_dynamic_quant(*args, **kwargs):
         raise RuntimeError(
             "RmsNormDynamicQuant graph converter: torchair is not available."
