@@ -58,7 +58,7 @@ private:
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout>
-__aicore__ inline void 
+__aicore__ inline void
 Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout>::Init(
     const Conv2DTilingData& tiling)
 {
@@ -151,7 +151,8 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout>
 __aicore__ inline void
 Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout>::LoadFmapL1Chunk(
-    uint32_t bufIdx, uint32_t curHi, uint32_t hiLoadOff, uint32_t padTop, uint32_t padBottom, uint32_t cinOff, uint32_t curCin)
+    uint32_t bufIdx, uint32_t curHi, uint32_t hiLoadOff, uint32_t padTop, uint32_t padBottom, uint32_t cinOff,
+    uint32_t curCin)
 {
     uint32_t loadRows = curHi - padBottom;
     uint32_t elemCount = curHi * this->orgWin_ * curCin;
@@ -193,9 +194,8 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout>
-__aicore__ inline void 
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout>::LoadWeightL1Block(
-    uint32_t kOff, uint32_t curK)
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout>::LoadWeightL1Block(uint32_t kOff, uint32_t curK)
 {
     uint32_t k1Block = CeilDiv(curK, this->GK0);
     uint32_t k1Start = kOff / this->GK0;
@@ -220,9 +220,10 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout>
-__aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout>::SetupLoad3DForChunk(
-    uint32_t curHi, uint32_t mOff, uint32_t curM, uint32_t padTop, uint32_t padBottom)
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout>::SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff,
+                                                                                    uint32_t curM, uint32_t padTop,
+                                                                                    uint32_t padBottom)
 {
     uint8_t padList[PAD_LIST_NUM] = {static_cast<uint8_t>(this->tiling_->padLeft),
                                      static_cast<uint8_t>(this->tiling_->padRight), static_cast<uint8_t>(padTop),
@@ -276,7 +277,7 @@ __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, bi
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout>
-__aicore__ inline void 
+__aicore__ inline void
 Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout>::Process(
     GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams)
 {
