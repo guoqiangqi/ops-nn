@@ -47,8 +47,10 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    int64_t cycles = 1000000;
-    LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cycles);
+    int64_t cyclesValue = 1000000;
+    LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cyclesValue);
+
+    aclScalar* cycles = aclCreateScalar(&cyclesValue, ACL_INT64);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
@@ -70,6 +72,7 @@ int main()
 
     LOG_PRINT("aclnnSleep test passed.\n");
 
+    aclDestroyScalar(cycles);
     if (workspaceSize > static_cast<uint64_t>(0)) {
         aclrtFree(workspaceAddr);
     }

@@ -44,17 +44,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1) inline void SleepSpin(int64_t cycles)
 #endif
 
 template <uint32_t schMode>
-__global__ __aicore__ void sleep(GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void sleep(GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SleepTilingData);
     GET_TILING_DATA_WITH_STRUCT(SleepTilingData, tilingData, tiling);
 
-    int64_t cycles = tilingData.cycles;
-    if (cycles <= 0) {
+    int64_t sleepCycles = tilingData.cycles;
+    if (sleepCycles <= 0) {
         return;
     }
 
 #if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510 && !defined(__CCE_KT_TEST__)
-    asc_vf_call<SleepSpin>(dim3(1), cycles);
+    asc_vf_call<SleepSpin>(dim3(1), sleepCycles);
 #endif
 }

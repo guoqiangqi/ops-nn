@@ -57,14 +57,17 @@ TEST_F(sleep_kernel_test, normal_cycles)
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = 1000000;
 
-    auto KernelSleep = [](GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(workspace, tiling);
+    uint8_t* cyclesGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
+
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
+        ::sleep<0>(cycles, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSleep, blockDim, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelSleep, blockDim, cyclesGM, workspace, (uint8_t*)(tilingData));
 
+    AscendC::GmFree(cyclesGM);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
@@ -77,18 +80,20 @@ TEST_F(sleep_kernel_test, minimum_cycles)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* cyclesGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
 
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = 1;
 
-    auto KernelSleep = [](GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(workspace, tiling);
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
+        ::sleep<0>(cycles, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSleep, blockDim, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelSleep, blockDim, cyclesGM, workspace, (uint8_t*)(tilingData));
 
+    AscendC::GmFree(cyclesGM);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
@@ -101,18 +106,20 @@ TEST_F(sleep_kernel_test, zero_cycles_early_return)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* cyclesGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
 
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = 0;
 
-    auto KernelSleep = [](GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(workspace, tiling);
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
+        ::sleep<0>(cycles, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSleep, blockDim, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelSleep, blockDim, cyclesGM, workspace, (uint8_t*)(tilingData));
 
+    AscendC::GmFree(cyclesGM);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
@@ -125,18 +132,20 @@ TEST_F(sleep_kernel_test, negative_cycles_early_return)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* cyclesGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
 
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = -100;
 
-    auto KernelSleep = [](GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(workspace, tiling);
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
+        ::sleep<0>(cycles, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSleep, blockDim, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(KernelSleep, blockDim, cyclesGM, workspace, (uint8_t*)(tilingData));
 
+    AscendC::GmFree(cyclesGM);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }

@@ -25,7 +25,11 @@ class Sleep : public OpDef {
 public:
     explicit Sleep(const char* name) : OpDef(name)
     {
-        this->Attr("cycles").AttrType(REQUIRED).Int();
+        this->Input("cycles")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->AICore().AddConfig("ascend950");
     }
 };
