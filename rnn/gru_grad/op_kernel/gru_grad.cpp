@@ -52,6 +52,11 @@ extern "C" __global__ __aicore__ void gru_grad(
                       gruGradOp.dwIhMM, dwIhMMTiling,
                       gruGradOp.dwHhMM, dwHhMMTiling,
                       gruGradOp.dxMM, dxMMTiling); */
+    REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
+                      gruGradOp.dgateMM, dgateMMTiling,
+                      gruGradOp.dwIhMM, dwIhMMTiling,
+                      gruGradOp.dwHhMM, dwHhMMTiling,
+                      gruGradOp.dxMM, dxMMTiling);
 
     gruGradOp.Init(x, w_input, w_hidden, init_h, output_h,
                    reset_gate, update_gate, new_gate, h_n, dy, dh, batch_sizes,

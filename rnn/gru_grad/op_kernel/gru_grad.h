@@ -83,35 +83,34 @@ public:
     }
 
     __aicore__ inline void Process() {
-        // ===== ProcessVector: 逐时间步反向 =====
+        // ===== 逐时间步反向: Vector + dgateMM + AccumulateDhPrev =====
         for (int64_t tIdx = this->tiling->timeStep - 1; tIdx >= 0; tIdx--) {
             SyncAll();
             this->ProcessVector(tIdx);
             SyncAll();
+            this->ProcessDgateMM(tIdx);
+            SyncAll();
+            this->AccumulateDhPrev();
+            SyncAll();
         }
         SyncAll();
+        this->StoreDhPrev();
+        SyncAll();
 
-        // ===== Dump ProcessVector outputs (仅 blockIdx=0, 大 shape 抽前256) =====
-        if (GetBlockIdx() == 0) {
-            int64_t TB = this->tiling->timeStep * this->tiling->batch;
-            int64_t I = this->tiling->inputSize;
-            int64_t H = this->tiling->hiddenSize;
-            int64_t cols = H * GRU_GATE_SIZE;
-            const int64_t MAX_DUMP = 256;
+        // ===== Weight matmuls (一次性) =====
+        this->ProcessDwIhMM();
+        SyncAll();
+        this->ProcessDwHhMM();
+        SyncAll();
+        this->ProcessDxMM();
+        SyncAll();
 
-            int64_t dgiSz = (TB * cols < MAX_DUMP) ? (TB * cols) : MAX_DUMP;
-            int64_t dghSz = (TB * cols < MAX_DUMP) ? (TB * cols) : MAX_DUMP;
-            int64_t xRevSz = (TB * I < MAX_DUMP) ? (TB * I) : MAX_DUMP;
-            int64_t hpSz = (TB * H < MAX_DUMP) ? (TB * H) : MAX_DUMP;
-            int64_t dhSz = (this->tiling->batch * H < MAX_DUMP) ? (this->tiling->batch * H) : MAX_DUMP;
-
-            DumpTensor(this->workGm.dGiGm,     910, dgiSz);
-            DumpTensor(this->workGm.xRevWsGm,   911, xRevSz);
-            DumpTensor(this->workGm.dGhGm,      912, dghSz);
-            DumpTensor(this->workGm.hPrevWsGm,  913, hpSz);
-            DumpTensor(this->workGm.dhFromHGm,  914, dhSz);
-            DumpTensor(this->outputGm.dhPrevGm, 915, dhSz);
-        }
+        // ===== Bias reduce =====
+        int64_t TB = this->tiling->timeStep * this->tiling->batch;
+        int64_t cols = this->tiling->hiddenSize * GRU_GATE_SIZE;
+        this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
+        SyncAll();
+        this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
     }
 
     TPipe pipe;
