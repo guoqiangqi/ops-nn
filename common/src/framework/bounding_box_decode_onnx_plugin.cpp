@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include <cerrno>
 #include <cstdlib>
 #include "onnx_common.h"
@@ -48,7 +47,6 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
   std::string wh_ratio_clip_str;
   std::string dtype = "ints";
   ge::AscendString attrs_string;
-
   if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
     json attrs = json::parse(attrs_string.GetString());
     for (json attr : attrs["attribute"]) {

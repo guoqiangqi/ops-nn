@@ -177,7 +177,6 @@ extern const ge::AscendString kAscendEltwiseModeAsc;
 #endif
 
 #ifndef OPS_MAKE_SHARED
-
 #define OPS_MAKE_SHARED(exec_expr0, exec_expr1)          \
     do {                                                                 \
         try {                                                            \
@@ -187,7 +186,6 @@ extern const ge::AscendString kAscendEltwiseModeAsc;
             exec_expr1;                                                  \
         }                                                                \
     } while (0)
->>>>>>> e19a14357 (Security code remediation)
 #endif
 
 #ifndef OPS_CHECK_NOTNULL
