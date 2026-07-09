@@ -52,7 +52,6 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
-constexpr uint32_t SMALL_KERNEL_DISABLE_HW_THRESHOLD = 8064;
 } // namespace
 
 namespace Ops {
