@@ -206,11 +206,11 @@ private:
 
         DataCopyPadParams padParams{false, 0, 0, 0};
 
-        DataCopyParams xCopyParams;
+        DataCopyExtParams xCopyParams;
         xCopyParams.blockCount = 1;
         xCopyParams.srcStride = 0;
         xCopyParams.dstStride = 0;
-        DataCopyParams xFoldCopyParams;
+        DataCopyExtParams xFoldCopyParams;
         xFoldCopyParams.blockCount = 1;
         xFoldCopyParams.srcStride = 0;
         xFoldCopyParams.dstStride = 0;
@@ -367,7 +367,7 @@ private:
     {
         // 搬入 x（当前N分块，curN个元素）
         DataCopyPadParams padParams{false, 0, 0, 0};
-        DataCopyParams xCopy;
+        DataCopyExtParams xCopy;
         xCopy.blockCount = 1;
         xCopy.blockLen = static_cast<uint32_t>(curN * sizeof(T_X));
         xCopy.srcStride = 0;

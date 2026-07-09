@@ -151,7 +151,7 @@ public:
             }
             // 计算 Y
             DataCopyPadParams padParams{false, 0, 0, 0};
-            DataCopyParams xDataCopyParams;
+            DataCopyExtParams xDataCopyParams;
             xDataCopyParams.blockCount = 1;
             xDataCopyParams.srcStride = 0;
             xDataCopyParams.dstStride = 0;
@@ -323,11 +323,11 @@ public:
     __aicore__ inline void ComputeOneLineXSquareSum(LocalTensor<float>& rstdLocal, int64_t offset, uint32_t rowIndex)
     {
         DataCopyPadParams padParams{false, 0, 0, 0};
-        DataCopyParams xDataCopyParams;
+        DataCopyExtParams xDataCopyParams;
         xDataCopyParams.blockCount = 1;
         xDataCopyParams.srcStride = 0;
         xDataCopyParams.dstStride = 0;
-        DataCopyParams xFoldDataCopyParams;
+        DataCopyExtParams xFoldDataCopyParams;
         xFoldDataCopyParams.blockCount = 1;
         xFoldDataCopyParams.srcStride = 0;
         xFoldDataCopyParams.dstStride = 0;
