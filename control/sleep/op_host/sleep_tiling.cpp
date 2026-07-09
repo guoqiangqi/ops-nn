@@ -53,24 +53,20 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetData cycles failed"), return ge::GRAPH_FAILED);
     int64_t cycles = *cyclesPtr;
 
-    OP_CHECK_IF(cycles <= 0,
-                OP_LOGE(context, "cycles must be positive, got: %ld", cycles),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(cycles <= 0, OP_LOGE(context, "cycles must be positive, got: %ld", cycles), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(cycles > CYCLES_UPPER_LIMIT,
                 OP_LOGE(context, "cycles exceeds upper limit %ld, got: %ld", CYCLES_UPPER_LIMIT, cycles),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     SleepTilingData* tiling = context->GetTilingData<SleepTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
 
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SleepTilingData), 0, sizeof(SleepTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SleepTilingData), 0, sizeof(SleepTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);

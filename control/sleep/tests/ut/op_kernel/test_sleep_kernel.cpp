@@ -35,14 +35,8 @@ using namespace std;
 
 class sleep_kernel_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "sleep_kernel_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "sleep_kernel_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "sleep_kernel_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "sleep_kernel_test TearDown" << endl; }
 };
 
 // 正常 cycles：kernel 应正常执行（CPU stub 下 SIMT 路径不编译，仅验证不崩溃）
@@ -59,9 +53,7 @@ TEST_F(sleep_kernel_test, normal_cycles)
 
     uint8_t* cyclesGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
 
-    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(cycles, workspace, tiling);
-    };
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) { ::sleep<0>(cycles, workspace, tiling); };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -85,9 +77,7 @@ TEST_F(sleep_kernel_test, minimum_cycles)
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = 1;
 
-    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(cycles, workspace, tiling);
-    };
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) { ::sleep<0>(cycles, workspace, tiling); };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -111,9 +101,7 @@ TEST_F(sleep_kernel_test, zero_cycles_early_return)
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = 0;
 
-    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(cycles, workspace, tiling);
-    };
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) { ::sleep<0>(cycles, workspace, tiling); };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -137,9 +125,7 @@ TEST_F(sleep_kernel_test, negative_cycles_early_return)
     SleepTilingData* tilingData = reinterpret_cast<SleepTilingData*>(tiling);
     tilingData->cycles = -100;
 
-    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sleep<0>(cycles, workspace, tiling);
-    };
+    auto KernelSleep = [](GM_ADDR cycles, GM_ADDR workspace, GM_ADDR tiling) { ::sleep<0>(cycles, workspace, tiling); };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
