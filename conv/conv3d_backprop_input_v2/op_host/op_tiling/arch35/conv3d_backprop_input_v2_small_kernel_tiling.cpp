@@ -22,8 +22,14 @@
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
-#include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "conv3d_backprop_input_v2_small_kernel_tiling.h"
+#include <kernel_operator_mm_intf.h>
+
+namespace {
+    constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
+    constexpr uint8_t REVERSE_ONLY = 2;
+    constexpr uint8_t NO_SPLIT_KERNEL = 0;
+} // namespace
 
 namespace Ops {
 namespace NN {
@@ -70,10 +76,6 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
     CalStepK(l1Params, l0Params);
 
-    if (!IsSmallKernelL1Valid(coreParams, l0Params)) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "small kernel params exceed max L1 limit size.");
-        return ge::GRAPH_FAILED;
-    }
     SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
@@ -187,9 +189,9 @@ void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& cor
                                                      const L1TilingParams& l1Params,
                                                      const L0TilingParams& l0Params)
 {
-    loadB1Condition_ = TPL_SMALL_KERNEL;
-    loadB2Condition_ = TPL_REVERSE_ONLY;
-    kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
+    loadB1Condition_ = ENABLE_SMALL_KERNEL;
+    loadB2Condition_ = REVERSE_ONLY;
+    kernelSplitMode_ = NO_SPLIT_KERNEL;
     groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     tilingRunInfo_.enableVecTransFlag = false;
 }
