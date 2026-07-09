@@ -30,13 +30,13 @@ protected:
 
 private:
     bool CheckDtypeSupported();
-    bool CreateFilterTranspose(
-        ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& filter,
-        ge::es::EsTensorHolder& transFilter, ge::TensorDesc& transFltDesc);
+    bool CreateFilterTranspose(ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& filter,
+                               ge::es::EsTensorHolder& transFilter, ge::TensorDesc& transFilterDesc);
 
     ge::TensorDesc biasDesc;
     ge::TensorDesc offsetWDesc;
     bool hasBias = false;
+    bool hasOffsetW = false;
     std::vector<int64_t> outputPadding = {0, 0, 0, 0, 0};
     int64_t offsetX = 0;
 };

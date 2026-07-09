@@ -33,10 +33,7 @@ constexpr size_t CONV2D_BP_INPUT_INPUT_NUM = 3;
 
 } // namespace
 
-AscendString Conv2DBackpropInputToV2FusionPass::GetNodeType() const
-{
-    return PASS_NAME;
-}
+AscendString Conv2DBackpropInputToV2FusionPass::GetNodeType() const { return PASS_NAME; }
 
 bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
 {
@@ -44,62 +41,56 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
     ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
-                                              convBpAttr.dataFormat);
+                                             convBpAttr.dataFormat);
 
     return true;
 }
-
 
 bool Conv2DBackpropInputToV2FusionPass::BuildConv3DBackpropInputNode(
     EsGraphBuilder& builder, const GNode& convBpInputNode, EsTensorHolder& iInputSize,
     UnsqueezeNodeInfo& unsqueezeFilterInfo, UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
     const std::string& nodeNamePrefix, GNode& outNode, TensorDesc& output3DDesc)
 {
-    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
+    auto* graph = builder.GetCGraphBuilder()->GetGraph();
+    OP_CHECK_IF(graph == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Get graph failed in BuildConv3DBackpropInputNode"), return false);
 
-    output3DDesc.SetFormat(ConvBackpropFusionUtilsPass::Get3DFormat(outputDesc.GetFormat()));
-    output3DDesc.SetOriginFormat(ConvBackpropFusionUtilsPass::Get3DFormat(outputDesc.GetOriginFormat()));
-    output3DDesc.SetDataType(outputDesc.GetDataType());
-    output3DDesc.SetShape(ConvBackpropFusionUtilsPass::Get3DShape(outputDesc.GetShape(), outputDesc.GetFormat()));
-    output3DDesc.SetOriginShape(ConvBackpropFusionUtilsPass::Get3DShape(outputDesc.GetOriginShape(), outputDesc.GetOriginFormat()));
+    ConvBackpropFusionUtilsPass::ExpandOutputDesc(outputDesc, output3DDesc);
 
     std::string conv3dBpInputName = nodeNamePrefix + "_to_Conv3DBackpropInput";
-    outNode = CompliantNodeBuilder(cGraph)
-        .OpType("Conv3DBackpropInput")
-        .Name(conv3dBpInputName.c_str())
-        .IrDefInputs({
-            {"input_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+    outNode = CompliantNodeBuilder(graph)
+                  .OpType("Conv3DBackpropInput")
+                  .Name(conv3dBpInputName.c_str())
+                  .IrDefInputs({{"input_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                  .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                  .Build();
 
     auto* inputSizeProducer = iInputSize.GetProducer();
-    OP_CHECK_IF(inputSizeProducer == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "Input_size producer is nullptr"), return false);
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *inputSizeProducer,
-        iInputSize.GetProducerOutIndex(), outNode,
-        static_cast<int32_t>(INPUT_SIZE_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for input_size failed"), return false);
+    OP_CHECK_IF(inputSizeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Input_size producer is nullptr"),
+                return false);
+    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*graph, *inputSizeProducer, iInputSize.GetProducerOutIndex(), outNode,
+                                         static_cast<int32_t>(INPUT_SIZE_INDEX)) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for input_size failed"), return false);
 
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeFilterInfo.node,
-        0, outNode, static_cast<int32_t>(FILTER_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze filter failed"), return false);
+    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*graph, unsqueezeFilterInfo.node, 0, outNode,
+                                         static_cast<int32_t>(FILTER_INDEX)) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze filter failed"), return false);
 
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeGradOutputInfo.node,
-        0, outNode, static_cast<int32_t>(GRAD_OUTPUT_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze grad_output failed"), return false);
+    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*graph, unsqueezeGradOutputInfo.node, 0, outNode,
+                                         static_cast<int32_t>(GRAD_OUTPUT_INDEX)) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze grad_output failed"), return false);
 
-    SetConv3DBackpropInputAttrsAndDescs(outNode, unsqueezeFilterInfo.outDesc,
-                                         unsqueezeGradOutputInfo.outDesc, output3DDesc);
+    SetConv3DBackpropInputAttrsAndDescs(outNode, unsqueezeFilterInfo.outDesc, unsqueezeGradOutputInfo.outDesc,
+                                        output3DDesc);
 
     return true;
 }
 
 void Conv2DBackpropInputToV2FusionPass::SetConv3DBackpropInputAttrsAndDescs(
-    GNode& outNode, const TensorDesc& unsqueezeFilterOutDesc,
-    const TensorDesc& unsqueezeGradOutputOutDesc, const TensorDesc& output3DDesc)
+    GNode& outNode, const TensorDesc& unsqueezeFilterOutDesc, const TensorDesc& unsqueezeGradOutputOutDesc,
+    const TensorDesc& output3DDesc)
 {
     outNode.SetAttr("strides", convBpAttr.strides);
     outNode.SetAttr("pads", convBpAttr.pads);
@@ -120,44 +111,43 @@ GraphUniqPtr Conv2DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
 
-    OP_CHECK_IF(!GetNodeDesc(convBpInputNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
+    OP_CHECK_IF(!GetNodeDesc(convBpInputNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"),
+                return nullptr);
 
-    OP_CHECK_IF(!GetNodeAttrs(convBpInputNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
+    OP_CHECK_IF(!GetNodeAttrs(convBpInputNode), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"),
+                return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
     auto [iInputSize, iFilter, iGradOutput] = builder.CreateInputs<CONV2D_BP_INPUT_INPUT_NUM>();
 
     std::string nodeNamePrefix;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeNamePrefix(convBpInputNode, nodeNamePrefix),
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(convBpInputNode, nodeNamePrefix),
                 OP_LOGE(GetNodeType().GetString(), "Get node name failed"), return nullptr);
 
     UnsqueezeNodeInfo unsqueezeFilterInfo;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(builder, iFilter, input1Desc,
-                 nodeNamePrefix + "_Unsqueeze_0", unsqueezeFilterInfo, GetNodeType()),
-                 OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
+                    builder, iFilter, input1Desc, nodeNamePrefix + "_Unsqueeze_0", unsqueezeFilterInfo, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
 
     UnsqueezeNodeInfo unsqueezeGradOutputInfo;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(builder, iGradOutput, input2Desc,
-                 nodeNamePrefix + "_Unsqueeze_1", unsqueezeGradOutputInfo, GetNodeType()),
-                 OP_LOGE(GetNodeType().GetString(), "Create unsqueeze grad_output node failed"), return nullptr);
+    OP_CHECK_IF(
+        !ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
+            builder, iGradOutput, input2Desc, nodeNamePrefix + "_Unsqueeze_1", unsqueezeGradOutputInfo, GetNodeType()),
+        OP_LOGE(GetNodeType().GetString(), "Create unsqueeze grad_output node failed"), return nullptr);
 
     GNode conv3dBpInputNode;
     TensorDesc output3DDesc;
-    OP_CHECK_IF(!BuildConv3DBackpropInputNode(builder, convBpInputNode, iInputSize,
-                 unsqueezeFilterInfo, unsqueezeGradOutputInfo,
-                 nodeNamePrefix, conv3dBpInputNode, output3DDesc),
-                 OP_LOGE(GetNodeType().GetString(), "Build Conv3DBackpropInput node failed"), return nullptr);
+    OP_CHECK_IF(!BuildConv3DBackpropInputNode(builder, convBpInputNode, iInputSize, unsqueezeFilterInfo,
+                                              unsqueezeGradOutputInfo, nodeNamePrefix, conv3dBpInputNode, output3DDesc),
+                OP_LOGE(GetNodeType().GetString(), "Build Conv3DBackpropInput node failed"), return nullptr);
 
     GNode squeezeNode;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, conv3dBpInputNode, output3DDesc,
-                 outputDesc, nodeNamePrefix, squeezeNode, GetNodeType()),
-                 OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, conv3dBpInputNode, output3DDesc, outputDesc,
+                                                               nodeNamePrefix, squeezeNode, GetNodeType()),
+                OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
-    auto rSqueezeOutput = EsTensorHolder(
-        builder.GetCGraphBuilder()->GetTensorHolderFromNode(squeezeNode, OUTPUT_INDEX));
-    std::vector<EsTensorHolder> outputs = {rSqueezeOutput};
+    auto squeezeOutput = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(squeezeNode, OUTPUT_INDEX));
+    std::vector<EsTensorHolder> outputs = {squeezeOutput};
     OP_LOGD(GetNodeType().GetString(), "Conv2DBackpropInput trans to Conv3DBackpropInput fusion success!");
     return builder.BuildAndReset(outputs);
 }

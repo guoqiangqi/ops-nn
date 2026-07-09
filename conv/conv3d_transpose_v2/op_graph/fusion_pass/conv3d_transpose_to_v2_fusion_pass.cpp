@@ -24,7 +24,6 @@ namespace {
 const AscendString PASS_NAME = "Conv3DTransposeToV2FusionPass";
 const AscendString CONV3D_TRANSPOSE = "Conv3DTranspose";
 
-
 constexpr size_t INPUT_SIZE_INDEX = 0;
 constexpr size_t X_INDEX = 1;
 constexpr size_t FILTER_INDEX = 2;
@@ -41,12 +40,9 @@ constexpr int64_t DEFAULT_OFFSET_X = 0;
 const std::vector<int64_t> DEFAULT_OUTPUT_PADDING = {0, 0, 0, 0, 0};
 const std::vector<int64_t> DEFAULT_OFFSET_W_VALUE = {0};
 const std::vector<int32_t> FILTER_TRANSPOSE_PERM_NCDHW_TO_NDHWC = {0, 2, 3, 4, 1};
-}
+} // namespace
 
-AscendString Conv3DTransposeToV2FusionPass::GetNodeType() const
-{
-    return PASS_NAME;
-}
+AscendString Conv3DTransposeToV2FusionPass::GetNodeType() const { return PASS_NAME; }
 
 bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 {
@@ -54,6 +50,7 @@ bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
 
     hasBias = false;
+    hasOffsetW = false;
     biasDesc = TensorDesc();
     offsetWDesc = TensorDesc();
 
@@ -63,6 +60,7 @@ bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
     }
     if (node.GetInputsSize() > OFFSET_W_INDEX) {
         node.GetInputDesc(OFFSET_W_INDEX, offsetWDesc);
+        hasOffsetW = true;
     }
 
     return true;
@@ -84,12 +82,12 @@ bool Conv3DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
 bool Conv3DTransposeToV2FusionPass::CheckDtypeSupported()
 {
     auto xDtype = input1Desc.GetDataType();
-    auto fltDtype = input2Desc.GetDataType();
+    auto filterDtype = input2Desc.GetDataType();
     auto yDtype = outputDesc.GetDataType();
 
     OP_CHECK_IF(xDtype == DT_HIFLOAT8 || xDtype == DT_FLOAT8_E4M3FN,
                 OP_LOGE(GetNodeType().GetString(), "x dtype is not supported"), return false);
-    OP_CHECK_IF(fltDtype == DT_HIFLOAT8 || fltDtype == DT_FLOAT8_E4M3FN,
+    OP_CHECK_IF(filterDtype == DT_HIFLOAT8 || filterDtype == DT_FLOAT8_E4M3FN,
                 OP_LOGE(GetNodeType().GetString(), "filter dtype is not supported"), return false);
     OP_CHECK_IF(yDtype == DT_HIFLOAT8 || yDtype == DT_FLOAT8_E4M3FN,
                 OP_LOGE(GetNodeType().GetString(), "y dtype is not supported"), return false);
@@ -98,7 +96,7 @@ bool Conv3DTransposeToV2FusionPass::CheckDtypeSupported()
         auto biasDtype = biasDesc.GetDataType();
         OP_CHECK_IF(biasDtype != DT_FLOAT16 && biasDtype != DT_BF16 && biasDtype != DT_FLOAT,
                     OP_LOGE(GetNodeType().GetString(), "bias dtype is not supported"), return false);
-        OP_CHECK_IF(biasDtype != fltDtype && biasDtype != DT_FLOAT,
+        OP_CHECK_IF(biasDtype != filterDtype && biasDtype != DT_FLOAT,
                     OP_LOGE(GetNodeType().GetString(), "bias dtype must match filter dtype or be float32"),
                     return false);
     }
@@ -108,24 +106,21 @@ bool Conv3DTransposeToV2FusionPass::CheckDtypeSupported()
 
 bool Conv3DTransposeToV2FusionPass::CheckTransposeNeeded()
 {
-    auto filterFormat = input1Desc.GetOriginFormat();
+    auto filterFormat = input2Desc.GetOriginFormat();
     OP_CHECK_IF(filterFormat != FORMAT_NCDHW,
-                OP_LOGD(GetNodeType().GetString(), "filter format is not NCDHW, no transpose needed"),
-                return false);
+                OP_LOGD(GetNodeType().GetString(), "filter format is not NCDHW, no transpose needed"), return false);
 
     OP_CHECK_IF(convBpAttr.groups != GROUPS_SINGLE,
-                OP_LOGD(GetNodeType().GetString(), "groups=%lld, should be %lld",
-                        convBpAttr.groups, GROUPS_SINGLE), return false);
-
-    auto fltDtype = input1Desc.GetDataType();
-    OP_CHECK_IF(fltDtype != DT_FLOAT && fltDtype != DT_FLOAT16,
-                OP_LOGD(GetNodeType().GetString(), "filter dtype must be float16 or float32"),
+                OP_LOGD(GetNodeType().GetString(), "groups=%lld, should be %lld", convBpAttr.groups, GROUPS_SINGLE),
                 return false);
 
-    auto filterShape = input1Desc.GetShape().GetDims();
+    auto filterDtype = input2Desc.GetDataType();
+    OP_CHECK_IF(filterDtype != DT_FLOAT && filterDtype != DT_FLOAT16,
+                OP_LOGD(GetNodeType().GetString(), "filter dtype must be float16 or float32"), return false);
+
+    auto filterShape = input2Desc.GetShape().GetDims();
     for (size_t i = 0; i < filterShape.size(); ++i) {
-        OP_CHECK_IF(filterShape[i] < 0,
-                    OP_LOGD(GetNodeType().GetString(), "filter shape must be specified"),
+        OP_CHECK_IF(filterShape[i] < 0, OP_LOGD(GetNodeType().GetString(), "filter shape must be specified"),
                     return false);
     }
 
@@ -136,32 +131,27 @@ bool Conv3DTransposeToV2FusionPass::CheckTransposeNeeded()
     uint64_t wk = filterShape[W_DIM_NCDHW_INDEX];
 
     OP_CHECK_IF(dk * hk * wk <= MIN_KERNEL_VOLUME,
-                OP_LOGD(GetNodeType().GetString(), "dk*hk*wk=%lu, too small", dk * hk * wk),
-                return false);
+                OP_LOGD(GetNodeType().GetString(), "dk*hk*wk=%lu, too small", dk * hk * wk), return false);
 
     OP_CHECK_IF((cin != CIN_SPECIAL_VALUE && cin < CIN_MIN_THRESHOLD) || cin <= hk * wk,
                 OP_LOGD(GetNodeType().GetString(), "cin=%lu, hk*wk=%lu, condition not met", cin, hk * wk),
                 return false);
 
-    bool ratioOk = (cout > cin) ? (cout < COUT_CIN_RATIO_THRESHOLD * cin)
-                                : (cin < COUT_CIN_RATIO_THRESHOLD * cout);
-    OP_CHECK_IF(!ratioOk,
-                OP_LOGD(GetNodeType().GetString(), "cout/cin ratio not in range"),
-                return false);
+    bool ratioOk = (cout > cin) ? (cout < COUT_CIN_RATIO_THRESHOLD * cin) : (cin < COUT_CIN_RATIO_THRESHOLD * cout);
+    OP_CHECK_IF(!ratioOk, OP_LOGD(GetNodeType().GetString(), "cout/cin ratio not in range"), return false);
 
     return true;
 }
 
-bool Conv3DTransposeToV2FusionPass::CreateFilterTranspose(
-    EsGraphBuilder& builder, const EsTensorHolder& filter,
-    EsTensorHolder& transFilter, TensorDesc& transFltDesc)
+bool Conv3DTransposeToV2FusionPass::CreateFilterTranspose(EsGraphBuilder& builder, const EsTensorHolder& filter,
+                                                          EsTensorHolder& transFilter, TensorDesc& transFilterDesc)
 {
-    auto config = TransposeNodeConfig::Create(
-        filter, FILTER_TRANSPOSE_PERM_NCDHW_TO_NDHWC, "filter_transpose", Format::FORMAT_NDHWC);
+    auto config = TransposeNodeConfig::Create(filter, FILTER_TRANSPOSE_PERM_NCDHW_TO_NDHWC, "filter_transpose",
+                                              Format::FORMAT_NDHWC);
 
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateTransposeNode(
-                    builder, config, transFilter, transFltDesc, GetNodeType()),
-                OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
+    OP_CHECK_IF(
+        !ConvBackpropFusionUtilsPass::CreateTransposeNode(builder, config, transFilter, transFilterDesc, GetNodeType()),
+        OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
 
     return true;
 }
@@ -170,14 +160,13 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
 
-    OP_CHECK_IF(!GetNodeDesc(convTransposeNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
+    OP_CHECK_IF(!GetNodeDesc(convTransposeNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"),
+                return nullptr);
 
-    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
+    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"),
+                return nullptr);
 
-    OP_CHECK_IF(!CheckDtypeSupported(),
-                OP_LOGE(GetNodeType().GetString(), "Dtype check failed"), return nullptr);
+    OP_CHECK_IF(!CheckDtypeSupported(), OP_LOGE(GetNodeType().GetString(), "Dtype check failed"), return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
 
@@ -186,38 +175,43 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
 
     bool needTranspose = CheckTransposeNeeded();
     EsTensorHolder finalFilter = filter;
-    TensorDesc transFltDesc;
+    TensorDesc transFilterDesc;
 
     if (needTranspose) {
         EsTensorHolder transFilter;
-        OP_CHECK_IF(!CreateFilterTranspose(builder, filter, transFilter, transFltDesc),
+        OP_CHECK_IF(!CreateFilterTranspose(builder, filter, transFilter, transFilterDesc),
                     OP_LOGE(GetNodeType().GetString(), "Create filter transpose failed"), return nullptr);
         finalFilter = transFilter;
     }
     EsTensorHolder bias;
     EsTensorHolder defaultOffsetW;
     if (hasBias) {
-        //创建bias的输入节点
+        // 创建bias的输入节点
         bias = builder.CreateInput(static_cast<int64_t>(BIAS_INDEX));
     }
-    auto conv3dTransposeV2 = Conv3DTransposeV2(
-        inputSize, x, finalFilter, bias, defaultOffsetW,
-        convBpAttr.strides, convBpAttr.pads,
-        convBpAttr.dilations, convBpAttr.groups,
-        convBpAttr.dataFormat.c_str(), outputPadding, offsetX, convBpAttr.hf32);
+    if (hasOffsetW) {
+        // 创建offset_w的输入节点
+        defaultOffsetW = builder.CreateInput(static_cast<int64_t>(OFFSET_W_INDEX));
+    }
+    auto conv3dTransposeV2 = Conv3DTransposeV2(inputSize, x, finalFilter, bias, defaultOffsetW, convBpAttr.strides,
+                                               convBpAttr.pads, convBpAttr.dilations, convBpAttr.groups,
+                                               convBpAttr.dataFormat.c_str(), outputPadding, offsetX, convBpAttr.hf32);
 
     auto* v2Node = conv3dTransposeV2.GetProducer();
-    OP_CHECK_IF(v2Node == nullptr,
-                OP_LOGE(GetNodeType().GetString(), "Create Conv3DTransposeV2 node failed"), return nullptr);
+    OP_CHECK_IF(v2Node == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Conv3DTransposeV2 node failed"),
+                return nullptr);
 
     v2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     v2Node->SetAttr("enable_hf32", convBpAttr.hf32);
 
     v2Node->UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
     v2Node->UpdateInputDesc(X_INDEX, input1Desc);
-    v2Node->UpdateInputDesc(FILTER_INDEX, needTranspose ? transFltDesc : input2Desc);
+    v2Node->UpdateInputDesc(FILTER_INDEX, needTranspose ? transFilterDesc : input2Desc);
     if (hasBias) {
         v2Node->UpdateInputDesc(BIAS_INDEX, biasDesc);
+    }
+    if (hasOffsetW) {
+        v2Node->UpdateInputDesc(OFFSET_W_INDEX, offsetWDesc);
     }
     v2Node->UpdateOutputDesc(OUTPUT_INDEX, outputDesc);
 
@@ -226,7 +220,6 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     return builder.BuildAndReset(outputs);
 }
 
-REG_DECOMPOSE_PASS(Conv3DTransposeToV2FusionPass, {CONV3D_TRANSPOSE})
-    .Stage(CustomPassStage::kCompatibleInherited);
+REG_DECOMPOSE_PASS(Conv3DTransposeToV2FusionPass, {CONV3D_TRANSPOSE}).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops

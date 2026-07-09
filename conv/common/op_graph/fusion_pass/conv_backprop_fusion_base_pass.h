@@ -63,7 +63,7 @@ protected:
 
     virtual ge::AscendString GetNodeType() const = 0;
 
-    virtual bool CheckTransposeNeeded() { return true; }
+    virtual bool CheckTransposeNeeded() { return false; }
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;

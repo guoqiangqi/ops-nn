@@ -41,23 +41,22 @@ void SetPlatform(const std::string& soc)
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-es::EsTensorHolder CreateConv3DTransposeNode(
-    es::EsGraphBuilder& builder, const char* opType,
-    const es::EsTensorHolder& inputSize, const es::EsTensorHolder& x,
-    const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
-    std::vector<int64_t> strides, std::vector<int64_t> pads,
-    std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
-    DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat)
+es::EsTensorHolder CreateConv3DTransposeNode(es::EsGraphBuilder& builder, const char* opType,
+                                             const es::EsTensorHolder& inputSize, const es::EsTensorHolder& x,
+                                             const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
+                                             std::vector<int64_t> strides, std::vector<int64_t> pads,
+                                             std::vector<int64_t> dilations, int64_t groups,
+                                             const std::string& dataFormat, DataType outDtype,
+                                             const std::vector<int64_t>& outShape, Format outFormat)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
                     .OpType(opType)
                     .Name(opType)
-                    .IrDefInputs(
-                        {{"input_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                    .IrDefInputs({{"input_size", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .InstanceOutputDataType("y", outDtype)
                     .InstanceOutputShape("y", outShape)
@@ -117,10 +116,9 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, patternTest)
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -139,10 +137,9 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unsupportedPlatformFail)
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -160,10 +157,9 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, bf16FusionSuccess)
     auto filter = builder.CreateInput(2, "filter", DT_BF16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_BF16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_BF16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_BF16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -181,10 +177,9 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, fp32FusionSuccess)
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT, FORMAT_NCDHW, {32, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -193,41 +188,39 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, fp32FusionSuccess)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
 }
 
-// Test 5: mc62cm12APlatformSuccess
-TEST_F(Conv3DTransposeToV2FusionPassTest, mc62cm12APlatformSuccess)
+// Test 5: transposeSuccess - filter NCDHW fp16, all conditions met, Transpose node created
+TEST_F(Conv3DTransposeToV2FusionPassTest, transposeSuccess)
 {
-    SetPlatform("MC62CM12A");
-    auto builder = es::EsGraphBuilder("mc62cm12APlatformSuccess");
+    auto builder = es::EsGraphBuilder("transposeSuccess");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
-    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
-    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
+    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 64, 16, 16, 16});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {64, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
-    // 匹配产品失败
-    EXPECT_EQ(pass.Run(graph, ctx), 1343242304);
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
 }
 
-// Test 6: noTransposeCase - filter format is NDHWC, no transpose needed
-TEST_F(Conv3DTransposeToV2FusionPassTest, noTransposeCase)
+// Test 6: noTranspose_filterNotNCDHW - filter format is NDHWC
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_filterNotNCDHW)
 {
-    auto builder = es::EsGraphBuilder("noTransposeCase");
+    auto builder = es::EsGraphBuilder("noTranspose_filterNotNCDHW");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NDHWC, {2, 16, 16, 16, 32});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NDHWC, {32, 3, 3, 3, 64});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NDHWC", DT_FLOAT16, {2, 18, 18, 18, 64}, FORMAT_NDHWC);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", DT_FLOAT16, {2, 18, 18, 18, 64},
+                                       FORMAT_NDHWC);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -237,19 +230,18 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, noTransposeCase)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-// Test 7: groupsNotMatchCase - groups > 1, no transpose
-TEST_F(Conv3DTransposeToV2FusionPassTest, groupsNotMatchCase)
+// Test 7: noTranspose_groupsNotOne - groups > 1
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_groupsNotOne)
 {
-    auto builder = es::EsGraphBuilder("groupsNotMatchCase");
+    auto builder = es::EsGraphBuilder("noTranspose_groupsNotOne");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        2, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 2, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -259,19 +251,39 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, groupsNotMatchCase)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-// Test 8: filterKernelTooSmallCase - dk*hk*wk <= 1, no transpose
-TEST_F(Conv3DTransposeToV2FusionPassTest, filterKernelTooSmallCase)
+// Test 8: noTranspose_filterDtypeNotSupported - filter dtype is bf16, only fp16/fp32 trigger transpose
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_filterDtypeNotSupported)
 {
-    auto builder = es::EsGraphBuilder("filterKernelTooSmallCase");
+    auto builder = es::EsGraphBuilder("noTranspose_filterDtypeNotSupported");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
-    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
+    auto x = builder.CreateInput(1, "x", DT_BF16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
+    auto filter = builder.CreateInput(2, "filter", DT_BF16, FORMAT_NCDHW, {32, 32, 3, 3, 3});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT, FORMAT_ND, {32});
+
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_BF16, {2, 32, 18, 18, 18},
+                                       FORMAT_NCDHW);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
+}
+
+// Test 9: noTranspose_kernelVolumeTooSmall - dk*hk*wk <= 1
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_kernelVolumeTooSmall)
+{
+    auto builder = es::EsGraphBuilder("noTranspose_kernelVolumeTooSmall");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 64, 16, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 1, 1, 1});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 64, 16, 16, 16}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 32, 16, 16, 16},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -281,19 +293,18 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, filterKernelTooSmallCase)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-// Test 9: cinTooSmallCase - cin < 32 and cin != 16, no transpose
-TEST_F(Conv3DTransposeToV2FusionPassTest, cinTooSmallCase)
+// Test 10: noTranspose_cinTooSmall - cin=8 < 32 and cin != 16
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_cinTooSmall)
 {
-    auto builder = es::EsGraphBuilder("cinTooSmallCase");
+    auto builder = es::EsGraphBuilder("noTranspose_cinTooSmall");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 8, 16, 16, 16});
-    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {8, 64, 3, 3, 3});
-    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {12, 8, 3, 3, 3});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {8});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 12, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -303,19 +314,39 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, cinTooSmallCase)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-// Test 10: coutCinRatioOutOfRangeCase - cout/cin ratio not in range, no transpose
-TEST_F(Conv3DTransposeToV2FusionPassTest, coutCinRatioOutOfRangeCase)
+// Test 11: noTranspose_cinLeqHkWk - cin=32 <= hk*wk=36
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_cinLeqHkWk)
 {
-    auto builder = es::EsGraphBuilder("coutCinRatioOutOfRangeCase");
+    auto builder = es::EsGraphBuilder("noTranspose_cinLeqHkWk");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
-    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 128, 3, 3, 3});
-    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {128});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {64, 32, 3, 6, 6});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {32});
 
-    auto y = CreateConv3DTransposeNode(
-        builder, "Conv3DTranspose", inputSize, x, filter, bias,
-        {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-        1, "NCDHW", DT_FLOAT16, {2, 128, 18, 18, 18}, FORMAT_NCDHW);
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 21, 21},
+                                       FORMAT_NCDHW);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
+}
+
+// Test 12: noTranspose_coutCinRatioOutOfRange - cout/cin ratio > 1.5
+TEST_F(Conv3DTransposeToV2FusionPassTest, noTranspose_coutCinRatioOutOfRange)
+{
+    auto builder = es::EsGraphBuilder("noTranspose_coutCinRatioOutOfRange");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {64, 32, 3, 3, 3});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {32});
+
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;

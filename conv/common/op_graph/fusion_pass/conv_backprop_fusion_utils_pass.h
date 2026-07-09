@@ -116,40 +116,31 @@ public:
 
     static bool CheckSocAndIntrinsic(const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch);
 
-    static bool GetNodeNamePrefix(const ge::GNode& node, std::string& nodeNamePrefix);
+    static bool GetNodeName(const ge::GNode& node, std::string& nodeName);
 
     static int64_t GetAiCoreCount();
 
     static bool IsSupportedDtype(ge::DataType dtype, const std::set<ge::DataType>& supportedDtypes);
 
-    static bool CreateTransposeNode(
-        ge::es::EsGraphBuilder& builder,
-        const TransposeNodeConfig& config,
-        ge::es::EsTensorHolder& output,
-        ge::TensorDesc& outDesc,
-        const ge::AscendString& opType);
+    static bool CreateTransposeNode(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
+                                    ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
+                                    const ge::AscendString& opType);
 
     static int32_t GetExpandAxis(ge::Format format2D);
     static ge::Format Get3DFormat(ge::Format format2D);
     static std::string Get3DDataFormatStr(const std::string& format2D);
     static ge::Shape Get3DShape(const ge::Shape& shape2D, ge::Format format2D);
-    static bool CreateUnsqueezeNode(ge::es::EsGraphBuilder& builder,
-                                     ge::es::EsTensorHolder& inputHolder,
-                                     const ge::TensorDesc& inputDesc,
-                                     const std::string& nodeName,
-                                     UnsqueezeNodeInfo& outInfo,
-                                     const ge::AscendString& opType);
-    static bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder,
-                                   ge::GNode& inputNode,
-                                   const ge::TensorDesc& output3DDesc,
-                                   const ge::TensorDesc& output2DDesc,
-                                   const std::string& nodeNamePrefix,
-                                   ge::GNode& outNode,
-                                   const ge::AscendString& opType);
+    static bool CreateUnsqueezeNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& inputHolder,
+                                    const ge::TensorDesc& inputDesc, const std::string& nodeName,
+                                    UnsqueezeNodeInfo& outInfo, const ge::AscendString& opType);
+    static bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder, ge::GNode& inputNode,
+                                 const ge::TensorDesc& output3DDesc, const ge::TensorDesc& output2DDesc,
+                                 const std::string& nodeNamePrefix, ge::GNode& outNode, const ge::AscendString& opType);
 
-    static void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads,
-                             std::vector<int64_t>& dilations, std::string& dataFormat,
-                             std::vector<int64_t>* outputPadding = nullptr);
+    static void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads, std::vector<int64_t>& dilations,
+                            std::string& dataFormat, std::vector<int64_t>* outputPadding = nullptr);
+
+    static void ExpandOutputDesc(const ge::TensorDesc& output2DDesc, ge::TensorDesc& output3DDesc);
 };
 
 } // namespace ConvBackpropFusionUtils
