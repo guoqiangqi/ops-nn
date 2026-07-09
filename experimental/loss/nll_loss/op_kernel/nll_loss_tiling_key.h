@@ -1,0 +1,13 @@
+#ifndef __NLLLOSS_TILING_KEY_H__
+#define __NLLLOSS_TILING_KEY_H__
+
+#include "nll_loss_tiling_data.h"
+#include "ascendc/host_api/tiling/template_argument.h"
+
+ASCENDC_TPL_ARGS_DECL(
+    NllLoss,
+    ASCENDC_TPL_UINT_DECL(
+        schMode, 2, ASCENDC_TPL_UI_LIST, NLLLOSS_TPL_SCH_MODE_0, NLLLOSS_TPL_SCH_MODE_1, NLLLOSS_TPL_SCH_MODE_2));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(
+    schMode, ASCENDC_TPL_UI_LIST, NLLLOSS_TPL_SCH_MODE_0, NLLLOSS_TPL_SCH_MODE_1, NLLLOSS_TPL_SCH_MODE_2)));
+#endif
