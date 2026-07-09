@@ -127,6 +127,7 @@ ge::graphStatus AdaLayerNormTiling::RunBigKernelTiling()
     epsilon = *tilingContext->GetAttrs()->GetAttrPointer<float>(0);
 
     auto compileInfo = reinterpret_cast<const AdaLayerNormCompileInfo*>(tilingContext->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     int32_t coreNumPlatform = compileInfo->coreNum;
     int32_t needCoreNum = SplitCore(coreNumPlatform, compileInfo->isRegBase);
     if (compileInfo->isRegBase) {

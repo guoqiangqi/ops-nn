@@ -527,11 +527,11 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetPlatformInfo()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling GetPlatformInfo.");
-    if (context_->GetCompileInfo() == nullptr) {
+    auto compileInfo = reinterpret_cast<const AddRmsNormQuantCompileInfo*>(context_->GetCompileInfo());
+    if (compileInfo == nullptr) {
         OP_LOGD(nodeName.c_str(), "GetPlatformInfo return nullptr, need re get later.");
         tilingParams.needGetCompileInfo = true;
     } else {
-        auto compileInfo = reinterpret_cast<const AddRmsNormQuantCompileInfo*>(context_->GetCompileInfo());
         tilingParams.totalCoreNum = compileInfo->totalCoreNum;
         tilingParams.maxUbSize = compileInfo->maxUbSize;
         tilingParams.needGetCompileInfo = false;

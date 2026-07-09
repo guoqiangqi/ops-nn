@@ -234,6 +234,7 @@ static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* con
     OP_LOGD("Tiling4AddRmsNormQuantNotRegbase", "Enter Tiling4AddRmsNormQuantNotRegbase");
 
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormQuantCompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, ptrCompileInfo);
     uint32_t numCore;
     InitPlatformParams(context, ptrCompileInfo, numCore);
 
