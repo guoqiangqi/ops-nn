@@ -71,10 +71,10 @@ ge::fusion::PatternUniqPtr BuildPatternWithInputCount(const std::string& pattern
     EsTensorHolder bias = nullptr;
     EsTensorHolder offsetW = nullptr;
     int64_t inputIdx = kBiasInputIdx;
-    if (inputCount >= 3) {
+    if (inputCount >= kThreeInputNum) {
         bias = graphBuilder.CreateInput(inputIdx++);
     }
-    if (inputCount >= 4) {
+    if (inputCount >= kFourInputNum) {
         offsetW = graphBuilder.CreateInput(inputIdx);
     }
 
