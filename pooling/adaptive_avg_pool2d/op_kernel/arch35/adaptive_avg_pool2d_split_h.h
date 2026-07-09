@@ -43,24 +43,20 @@ public:
     __aicore__ inline void Process();
 
 private:
-    // Unique accumulate functions
     __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst);
     __aicore__ inline void AccumulateRowsToHoWUpsample(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd);
     __aicore__ inline void CalWiToWoInfo();
-    // Shadowed functions (compact wOut stride instead of wOutAlign_)
+    // Shadows base: compact wOut stride instead of wOutAlign_
     __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal);
     __aicore__ inline void TransOut(int64_t hoNum);
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
-    // Extra buffers unique to SplitH (wi→wo reverse mapping for W-upsampling)
+    // wi→wo reverse mapping buffers for W-upsampling
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
     TBuf<QuePosition::VECCALC> wiWoCountBuf_;
 };
 
-// =============================================================================
-// Init
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
@@ -76,9 +72,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
 }
 
-// =============================================================================
-// CalWiToWoInfo: compute reverse mapping wi→wo for W-upsampling fast path.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInfo()
 {
@@ -136,10 +129,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInf
     }
 }
 
-// =============================================================================
-// AccumulateRowsToHoWUpsample: fast path for wOut > wIn (W upsampling).
-//   Uses compact wOut stride (not wOutAlign_).
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoWUpsample(
     int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd)
@@ -205,10 +194,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     }
 }
 
-// =============================================================================
-// AccumulateRowsToHo: reduce input rows [rowLoStart, rowLoEnd) for Ho segment.
-//   Uses compact wOut stride (not wOutAlign_).
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHo(
     int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst)
@@ -306,9 +291,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     }
 }
 
-// =============================================================================
-// CalAvgOneHo (shadowed): compact wOut stride (not wOutAlign_).
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(int64_t kernelH, int64_t hoLocal)
 {
@@ -350,9 +332,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHo(
     }
 }
 
-// =============================================================================
-// TransOut (shadowed): compact wOut stride + early Cast for fp16/bf16.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int64_t hoNum)
 {
@@ -381,9 +360,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
     }
 }
 
-// =============================================================================
-// CopyOut (shadowed): single-block compact CopyOut per nc.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
     int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum)
@@ -417,9 +393,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
     this->resQue1_.FreeTensor(resOutLocal);
 }
 
-// =============================================================================
-// ProcessOneBlock: process one (ncIdx, hoIdx) block for H downsampling.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBlock(
     const BlockParam& blockPara)
@@ -485,9 +458,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
-// =============================================================================
-// Process: main entry point
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Process()
 {

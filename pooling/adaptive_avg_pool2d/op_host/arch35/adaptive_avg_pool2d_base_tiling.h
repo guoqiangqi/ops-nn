@@ -9,10 +9,8 @@
  */
 
 /*!
- * \file adaptive_pool2d_tiling.h
+ * \file adaptive_avg_pool2d_base_tiling.h
  * \brief
- * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (51) USING BLANK LINES.
- *
  */
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
@@ -125,9 +123,6 @@ protected:
     uint64_t CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize);
     ge::graphStatus CheckOutDims();
 
-    // Shared block/tail partitioning across NC and Ho, identical for all Split-family
-    // templates (SplitW/SplitH/SplitC/UpsampleH). Templated on the per-template
-    // ComputeInfo struct; only reads/writes fields common to all of them.
     template <typename ComputeT>
     void CalUbBlockFactor(ComputeT& computeInfo)
     {
@@ -142,8 +137,6 @@ protected:
         computeInfo.blockTail = computeInfo.totalOuter - (computeInfo.useCoreNum - 1) * computeInfo.blockFactor;
     }
 
-    // Shared IsCapable() initialization for SplitW/SplitH/SplitC/UpsampleH.
-    // Computes dtype size, vector/align lengths, kernel sizes, and sets default factors.
     template <typename ComputeT>
     bool InitComputeBase(ComputeT& computeInfo)
     {
@@ -163,8 +156,6 @@ protected:
         return true;
     }
 
-    // Shared hoFactor core-utilization optimization for SplitW/SplitH/SplitC.
-    // Reduces hoFactor to increase totalOuter, improving multi-core utilization.
     template <typename ComputeT>
     void OptimizeHoFactorForCores(ComputeT& computeInfo)
     {
@@ -181,8 +172,7 @@ protected:
         }
     }
 
-    // Shared queue size calculation for all Split-family templates.
-    // wInVal is input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
+    // wInVal: input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
     template <typename ComputeT>
     void CalCommonUbSplitSize(ComputeT& ci, uint64_t wInVal)
     {
@@ -197,8 +187,7 @@ protected:
         ci.resQue2Size = outTransAlign * vlNum * sizeof(float);
     }
 
-    // Shared UB occupancy calculation. Returns total buffer size excluding strategy-specific
-    // extra buffers (e.g. SplitH's wiBuf). Caller adds extras before comparing to availableUbSize.
+    // Returns total excluding strategy-specific extras (e.g. SplitH's wiBuf).
     template <typename ComputeT>
     uint64_t CalCommonUbOccupy(const ComputeT& ci, uint64_t wInVal) const
     {
@@ -218,7 +207,6 @@ protected:
                transBufSize + sumBufSize + outBufSize + wBufSize;
     }
 
-    // Shared tiling key computation. kernelType is the TPL_*_KERNEL constant.
     uint64_t CalCommonTilingKey(uint64_t kernelType, const CommonComputeInfo& ci) const
     {
         int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
@@ -229,8 +217,7 @@ protected:
         return GET_TPL_TILING_KEY(kernelType, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
     }
 
-    // Standard UB optimization pipeline shared by SplitH and SplitW:
-    // ShrinkHiFactor → BinarySearchMaxHoFactor → TryHalfNcFactor → OptimizeHoFactorForCores.
+    // Pipeline: ShrinkHiFactor → BinarySearchMaxHoFactor → TryHalfNcFactor → OptimizeHoFactorForCores.
     template <typename ComputeT, typename MeetUbFunc>
     void StandardUbOptimization(ComputeT& ci, MeetUbFunc meetUb)
     {
@@ -243,8 +230,6 @@ protected:
         OptimizeHoFactorForCores(ci);
     }
 
-    // Binary search to maximize wInFactor within UB budget. Used by SplitC.
-    // ComputeT must have a wInFactor member.
     template <typename ComputeT, typename MeetUbFunc>
     void BinarySearchMaxWInFactor(ComputeT& ci, uint64_t maxWIn, MeetUbFunc meetUb)
     {
@@ -267,7 +252,6 @@ protected:
         }
     }
 
-    // Try halving ncFactor for SplitC to fit larger wInFactor/hoFactor.
     template <typename ComputeT, typename MeetUbFunc>
     void TryHalfNcFactorSplitC(ComputeT& ci, MeetUbFunc meetUb)
     {

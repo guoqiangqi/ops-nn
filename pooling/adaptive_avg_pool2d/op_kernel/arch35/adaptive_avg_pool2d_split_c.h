@@ -43,25 +43,21 @@ public:
     __aicore__ inline void Process();
 
 private:
-    // Wi-chunk CopyIn/Transpose (hides base class default versions with different signatures)
+    // Shadows base CopyIn/Transpose with wi-chunk versions (different signatures)
     __aicore__ inline void CopyInputBatch(
         int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch,
         int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign);
     __aicore__ inline void TransInputBatch(int64_t hiBatch, uint32_t wChunkAlign);
-    // Unique accumulate functions (chunk-aware)
     __aicore__ inline void AccumulateW(
         int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void AccumulateWHUpsample(
         int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
-    // SplitC uses wInFactor (chunk width) alignment, not full wIn alignment
+    // Uses wInFactor (chunk width) alignment, not full wIn
     uint32_t wInFactorAlign_;
 };
 
-// =============================================================================
-// Init
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
@@ -74,9 +70,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     this->InitBuffers(wBufSize, wInFactorAlign_);
 }
 
-// =============================================================================
-// CopyIn: load a [hiBatch, wiLen] tile (one wi-chunk) for VL NC channels.
-// =============================================================================
+// CopyInputBatch: [hiBatch, wiLen] tile for VL NC channels
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CopyInputBatch(
     int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch,
@@ -108,9 +102,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CopyInputBat
     this->inputQue_.EnQue(xLocal);
 }
 
-// =============================================================================
 // TransInputBatch: [VL, hiBatch*wChunkAlign] → [hiBatch*wChunkAlign, VL]
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::TransInputBatch(
     int64_t hiBatch, uint32_t wChunkAlign)
@@ -126,9 +118,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::TransInputBa
     this->inputQue_.FreeTensor(xLocal);
 }
 
-// =============================================================================
-// AccumulateW: chunk-aware W accumulation with overlap clipping.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
     int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen)
@@ -156,7 +145,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        // Clip wo range to only positions overlapping current chunk [chunkStart, chunkEnd)
+        // Clip wo range to positions overlapping current chunk [chunkStart, chunkEnd)
         uint16_t woFirst = 0;
         uint16_t woLast = woNum;
         for (uint16_t wo = 0; wo < woNum; wo++) {
@@ -202,9 +191,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
     }
 }
 
-// =============================================================================
-// AccumulateWHUpsample: wi-driven scatter for H-upsampling + W-downsampling.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWHUpsample(
     int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen)
@@ -261,9 +247,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWH
     }
 }
 
-// =============================================================================
-// ProcessOneBlock: process one (ncIdx, hoIdx) block, streaming wi-chunks.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBlock(
     const BlockParam& blockPara)
@@ -333,9 +316,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
-// =============================================================================
-// Process: main entry point
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Process()
 {

@@ -33,7 +33,7 @@ using namespace AscendC;
 using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 
-// Unified constants (replace per-template SW_/SC_/SH_/UH_ prefixed versions)
+// Unified constants
 constexpr static uint64_t AAP_TRANS_ADDR_LEN = 16;
 constexpr static uint64_t AAP_TRANS_LEN_B32 = 8;
 constexpr static uint32_t AAP_UB_BLOCK_SIZE = platform::GetUbBlockSize();
@@ -53,20 +53,14 @@ struct BlockParam {
     int64_t hoNum;
 };
 
-// =============================================================================
-// Base class: parameterized on data type T, index type ID_T, NC_FACTOR, and
-// the tiling data struct TilingT. All 4 vectorized templates share this base.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 class AdaptiveAvgPool2dPoolingBase {
 protected:
     __aicore__ inline AdaptiveAvgPool2dPoolingBase(const TilingT* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe) {};
 
-    // ---- Shared helper functions ----
     __aicore__ inline void CalBlockPara(int64_t curBlockIdx, BlockParam& blockPara);
 
-    // Shared Init Part 1: core check, HW computation, block partitioning, GM setup.
     // Returns false if this core should skip (blockIdx >= useCoreNum).
     __aicore__ inline bool InitCommon(GM_ADDR x, GM_ADDR y)
     {
@@ -90,9 +84,7 @@ protected:
         return true;
     }
 
-    // Shared Init Part 2: compute buffer sizes and InitBuffer for all 8 common buffers.
-    // wBufSize: alignment varies (dataBlock for SplitW/H/C, vfLen for UpsampleH).
-    // wInAlignForTrans: wInAlign_ for SplitW/H/UpsampleH, wInFactorAlign_ for SplitC.
+    // wBufSize alignment varies by strategy; wInAlignForTrans is wInFactorAlign_ for SplitC.
     __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans)
     {
         uint64_t transRowAlign = ops::CeilAlign(
@@ -123,17 +115,14 @@ protected:
     __aicore__ inline void CalWKernelInfo();
     __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal);
 
-    // ---- Default TransOut/CopyOut (padded wOutAlign_ row stride, per-Ho write) ----
-    // Used by SplitW, SplitC, UpsampleH. SplitH shadows with compact version.
+    // Default TransOut/CopyOut use padded wOutAlign_ row stride. SplitH shadows with compact version.
     __aicore__ inline void TransOut(int64_t hoNum);
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
 
-    // ---- Default CopyInputBatch/TransInputBatch (full-width wIn) ----
-    // Used by SplitW, SplitH, UpsampleH. SplitC shadows with wi-chunk version.
+    // Default CopyInputBatch/TransInputBatch load full-width wIn. SplitC shadows with wi-chunk version.
     __aicore__ inline void CopyInputBatch(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch);
     __aicore__ inline void TransInputBatch(int64_t hiBatch);
 
-    // ---- Shared members ----
     TPipe* pipe_ = nullptr;
     TQue<QuePosition::VECIN, 1> inputQue_;
     TQue<QuePosition::VECOUT, 1> resQue1_;
@@ -163,9 +152,6 @@ protected:
                          typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
-// =============================================================================
-// CalBlockPara
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalBlockPara(
     int64_t curBlockIdx, BlockParam& blockPara)
@@ -177,9 +163,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     blockPara.hoNum = (blockPara.hoIdx == (tilingData_->hoOuter - 1)) ? tilingData_->hoTail : tilingData_->hoFactor;
 }
 
-// =============================================================================
-// TransposeB32: [rowNum, colNum] → [colNum, rowNum] for 32-bit elements
-// =============================================================================
+// TransposeB32: [rowNum, colNum] → [colNum, rowNum]
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 template <typename U>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransposeB32(
@@ -228,9 +212,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// =============================================================================
-// TransposeB16: [rowNum, colNum] → [colNum, rowNum] for 16-bit elements
-// =============================================================================
+// TransposeB16: [rowNum, colNum] → [colNum, rowNum]
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransposeB16(
     LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
@@ -271,9 +253,6 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// =============================================================================
-// ClearOutBuf: zero [hoFactor*wOutAlign, VL] float accumulator
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::ClearOutBuf()
 {
@@ -297,9 +276,6 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// =============================================================================
-// CalWKernelInfo: compute W-direction window start/size for all wOut outputs
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalWKernelInfo()
 {
@@ -356,10 +332,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// =============================================================================
-// CalAvgOneHo: divide outBuf segment hoLocal by (kernelH * kernelW[wo]).
-// Uses padded wOutAlign_ row stride. SplitH shadows with compact wOut stride.
-// =============================================================================
+// SplitH shadows this with compact wOut stride.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalAvgOneHo(
     int64_t kernelH, int64_t hoLocal)
@@ -402,10 +375,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// =============================================================================
-// Default TransOut: outBuf_ [hoNum*wOutAlign, VL] float → resQue1_ [VL, ...]
-// Padded row stride. SplitH shadows with compact wOut stride + early Cast.
-// =============================================================================
+// SplitH shadows with compact wOut stride + early Cast.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransOut(int64_t hoNum)
 {
@@ -418,10 +388,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     resQue1_.EnQue(dstLocal);
 }
 
-// =============================================================================
-// Default CopyOut: per-Ho DataCopyPad with Cast for fp16/bf16.
 // SplitH shadows with single-block compact CopyOut.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CopyOut(
     int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum)
@@ -475,10 +442,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     resQue1_.FreeTensor(resOutLocal);
 }
 
-// =============================================================================
-// Default CopyInputBatch: load full-width wIn H-rows. SplitC shadows with
-// wi-chunk version (wiBase/wiLen/wChunkAlign parameters).
-// =============================================================================
+// SplitC shadows with wi-chunk version (wiBase/wiLen/wChunkAlign parameters).
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CopyInputBatch(
     int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch)
@@ -509,10 +473,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     inputQue_.EnQue(xLocal);
 }
 
-// =============================================================================
-// Default TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL]
-// SplitC shadows with wChunkAlign version.
-// =============================================================================
+// TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL]. SplitC shadows with wChunkAlign version.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransInputBatch(int64_t hiBatch)
 {

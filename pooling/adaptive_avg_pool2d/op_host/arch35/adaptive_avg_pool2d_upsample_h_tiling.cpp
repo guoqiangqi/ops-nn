@@ -10,11 +10,7 @@
 
 /*!
  * \file adaptive_avg_pool2d_upsample_h_tiling.cpp
- * \brief UpsampleH tiling: optimized for H upsampling + W downsampling (hOut>hIn, wOut<=wIn).
- *        H upsampling means each input row is reused by many output rows; we batch-load
- *        input H rows (hiFactor) and for each row compute all Ho windows that cover it
- *        in a single vector pass, accumulating into a per-Ho accumulator in UB.
- *        This avoids the SmallKernel's totalOuter explosion (hoFactor=1, ncOuter*woOuter*hoOuter).
+ * \brief
  */
 
 #include <cstdint>
@@ -74,7 +70,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
-    // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned (for zeroing-mask DataCopy)
+    // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t wBufBase = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
     uint64_t vfLenI32 = Ops::Base::GetVRegSize(context_) / sizeof(int32_t);
@@ -101,12 +97,10 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
-        // Does the original ncFactor=vfLen config actually fit UB?
         bool origFits = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ShrinkHiFactor(computeInfo_, meetUb);
         BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-        // Revert only if the reduced ncFactor gave no Ho benefit AND the orig config fits UB
         if (computeInfo_.hoFactor <= origHoFactor && origFits) {
             computeInfo_.ncFactor = origNcFactor;
             computeInfo_.hiFactor = origHiFactor;
@@ -114,8 +108,6 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         }
     }
 
-    // Try to reduce hoFactor to better utilize cores, but only if totalOuter is small
-    // enough that block overhead won't dominate. For large NC cases, keep hoFactor max.
     CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1 &&
            computeInfo_.totalOuter <= input_.coreNum * 4) {
@@ -130,7 +122,6 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     }
 
     CalUbSplitSize();
-    // Verify final configuration fits UB
     if (!IsMeetUbSize()) {
         OP_LOGE(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "

@@ -57,9 +57,6 @@ private:
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 };
 
-// =============================================================================
-// Init
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
@@ -71,9 +68,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_A
     this->InitBuffers(wBufSize, this->wInAlign_);
 }
 
-// =============================================================================
-// AccumulateW: for one transposed H row, for each Wo sum its W window into outBuf
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::AccumulateW(int64_t rowOffset, int64_t hoLocal)
 {
@@ -124,11 +118,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
     }
 }
 
-// =============================================================================
-// WReduceOneRow: W pre-reduction for one transposed H row into sumBuf.
-//   For each wo, sum its W window from input into sumBuf[wo].
-//   Called once per hi, result reused by all Ho that cover this hi.
-// =============================================================================
+// W pre-reduction once per hi; result reused by all Ho that cover this hi.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceOneRow(int64_t rowOffset)
 {
@@ -178,10 +168,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceOn
     }
 }
 
-// =============================================================================
-// ScatterSumToHo: add pre-reduced sumBuf to outBuf[hoLocal] for all wo.
-//   outBuf[ho][wo] += sumBuf[wo]
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ScatterSumToHo(int64_t hoLocal)
 {
@@ -220,12 +206,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ScatterSu
     }
 }
 
-// =============================================================================
-// WReduceAndScatter: fused W pre-reduction + scatter to multiple Ho.
-//   For each wo, compute W-reduction in register, then immediately scatter
-//   to all hoCount Ho outputs starting from hoStart. Keeps sumReg in register
-//   across Ho iterations, avoiding sumBuf read overhead.
-// =============================================================================
+// Fused W-reduction + scatter: keeps sumReg in register across Ho iterations.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAndScatter(
     int64_t rowOffset, int64_t hoStart, int64_t hoCount)
@@ -256,7 +237,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
             uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * this->vlNum_;
             uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
 
-            // W-reduction: sum kernelW input elements into sumReg
             MicroAPI::Duplicate(sumReg, 0.0f);
             for (uint16_t k = 0; k < kernelW; k++) {
                 uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
@@ -264,7 +244,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
             }
 
-            // Scatter: add sumReg (kept in register) to all Ho positions
             for (uint16_t j = 0; j < hoCnt; j++) {
                 uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) *
                                      this->wOutAlign_ * this->vlNum_ + static_cast<uint32_t>(wo) * this->vlNum_;
@@ -292,11 +271,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
     }
 }
 
-// =============================================================================
-// ProcessOneBlock: process one (ncIdx, hoIdx) block.
-//   For H-upsampling (hOut>hIn), each hi is reused by many Ho outputs.
-//   Fast path: W pre-reduce once per hi, then scatter to all Ho in register.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(
     const BlockParam& blockPara)
@@ -337,7 +311,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
                 }
             }
 
-            // W pre-reduce + scatter: compute W-reduction once, scatter to all Ho in register
             int64_t hoScatterStart = hoCursor;
             int64_t hoScatterCount = 0;
             for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
@@ -370,9 +343,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
     this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
-// =============================================================================
-// Process: main entry point
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Process()
 {

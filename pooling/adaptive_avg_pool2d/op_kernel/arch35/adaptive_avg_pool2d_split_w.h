@@ -44,9 +44,6 @@ private:
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 };
 
-// =============================================================================
-// Init
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
@@ -58,14 +55,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     this->InitBuffers(wBufSize, this->wInAlign_);
 }
 
-// =============================================================================
-// AccumulateW: for one transposed H row (at rowOffset = hi*wInAlign), for each wo
-//   sum input[rowOffset + wStart : +wEnd] into outBuf[hoLocal segment][wo*VL].
-//   The inner k<kernelW loop handles arbitrarily large downsampling W windows.
-//   Scalar W-kernel indices are read directly from UB pointers inside the vector
-//   scope (legal; stack-array dynamic indexing would trigger "Unsupported Inst
-//   must be hoisted").
-// =============================================================================
+// Scalar W-kernel indices are read from UB pointers inside the vector scope
+// (stack-array dynamic indexing would trigger "Unsupported Inst must be hoisted").
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(int64_t rowOffset, int64_t hoLocal)
 {
@@ -116,9 +107,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(
     }
 }
 
-// =============================================================================
-// ProcessOneBlock: process one (ncIdx, hoIdx) block.
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBlock(
     const BlockParam& blockPara)
@@ -187,9 +175,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBl
     this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
-// =============================================================================
-// Process: main entry point
-// =============================================================================
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::Process()
 {
