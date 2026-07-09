@@ -60,7 +60,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        y[index] = x1[index] + x2[index] * alphaVal;
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Simt::PRINTF("zhaozhongyao %d\n", 0);
+            y[index] = fmaf(x2[index], alphaVal, x1[index]);
+            AscendC::Simt::PRINTF("zzy index=%d,x1=%f,x2=%f,alpha=%f,y=%f\n", index,x1[index],x2[index],alphaVal,y[index]);
+        } else {
+            y[index] = x1[index] + x2[index] * alphaVal;
+        }
     }
 }
 
