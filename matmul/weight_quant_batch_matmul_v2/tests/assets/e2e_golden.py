@@ -9,16 +9,31 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""
+weight_quant_batch_matmul_v2 E2E golden implementation.
+
+This module contains V2 E2E TestSpec class.
+"""
+
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from golden_util import (
+# Import common utilities
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st"
+    ),
+)
+from matmul_golden_util import (
     torch_to_numpy,
     numpy_to_torch,
     torch_dtype_to_str,
     _get_torch_dtype_map,
 )
+
+# Import kernel compute
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kernel_golden import wqbmm_kernel_compute
 
 

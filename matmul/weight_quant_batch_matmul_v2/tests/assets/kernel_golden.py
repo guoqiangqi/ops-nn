@@ -9,31 +9,181 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""
+weight_quant_batch_matmul_v2 kernel golden implementation.
+
+This module contains V2 kernel compute functions and TestSpec class.
+"""
+
 import os
 import sys
+import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from golden_util import (
+# Import common utilities
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st"
+    ),
+)
+from matmul_golden_util import (
     nz_to_nd,
     dtype_to_str,
     get_intermediate_dtype,
-    determine_antiquant_mode,
-    prepare_weight,
-    prepare_scale,
-    prepare_offset,
-    matmul_and_finalize,
-    finalize,
-    truncate,
     transpose_last_two_dims,
     u64_to_deq_scale,
     ceil_div,
     sanitize_e8m0_scale,
     get_input_range,
-    change_antiquant_dtype,
-    antiquant_scale_generate,
-    quant_scale_generate,
-    np,
+    np_bfloat16,
 )
+
+
+# ============================================================================
+# V2-specific utilities
+# ============================================================================
+
+
+def determine_antiquant_mode(
+    antiquant_scale_dtype, antiquant_scale, antiquant_group_size
+):
+    """根据 scale dtype 和 shape 判断反量化模式（MX/T/G/C）。"""
+    if antiquant_scale_dtype == "float8_e8m0":
+        return "MX"
+    shape = antiquant_scale.shape if hasattr(antiquant_scale, "shape") else ()
+    shape_size = int(np.prod(shape)) if shape else 0
+    if shape_size <= 1:
+        return "T"
+    if antiquant_group_size > 0:
+        return "G"
+    return "C"
+
+
+def prepare_weight(weight, inter_dtype, is_f8_weight, transpose_weight):
+    """准备 weight：转换为 fp32，按需截断到中间精度，可选转置。"""
+    weight_f = weight.astype(np.float32)
+    if inter_dtype == np.float16:
+        weight_f = weight_f.astype(np.float16).astype(np.float32)
+    elif inter_dtype == np_bfloat16 and is_f8_weight:
+        weight_f = weight_f.astype(np_bfloat16).astype(np.float32)
+    if transpose_weight:
+        weight_f = transpose_last_two_dims(weight_f)
+    return weight_f
+
+
+def prepare_scale(antiquant_scale, inter_dtype, is_f8_weight, transpose_weight):
+    """准备 antiquant scale：转为 fp32，f8+bf16 时额外截断，可选转置。"""
+    scale_f = antiquant_scale.astype(np.float32)
+    if is_f8_weight and inter_dtype == np_bfloat16:
+        scale_f = scale_f.astype(np_bfloat16).astype(np.float32)
+    if transpose_weight and scale_f.ndim >= 2:
+        scale_f = transpose_last_two_dims(scale_f)
+    return scale_f
+
+
+def prepare_offset(antiquant_offset, inter_dtype, transpose_weight):
+    """准备 antiquant offset：截断到中间精度，可选转置。"""
+    offset_f = antiquant_offset.astype(np.float32)
+    if inter_dtype is not None:
+        offset_f = offset_f.astype(inter_dtype).astype(np.float32)
+    if transpose_weight and offset_f.ndim >= 2:
+        offset_f = transpose_last_two_dims(offset_f)
+    return offset_f
+
+
+def truncate(arr, inter_dtype):
+    """将数组截断到指定中间精度（模拟硬件精度损失）。"""
+    if inter_dtype is None:
+        return arr
+    return arr.astype(inter_dtype).astype(np.float32)
+
+
+def matmul_and_finalize(
+    x_f, weight_f, bias, inter_dtype, transpose_x, x_dtype_str, out_dtype_str
+):
+    """公共尾部：转置 x，截断 x/weight，矩阵乘法，后处理。"""
+    if transpose_x:
+        x_f = transpose_last_two_dims(x_f)
+    x_f = truncate(x_f, inter_dtype)
+    weight_f = truncate(weight_f, inter_dtype)
+    out = np.matmul(x_f, weight_f)
+    return finalize(out, bias, x_dtype_str, out_dtype_str)
+
+
+def finalize(out, bias, x_dtype_str, out_dtype_str):
+    """后处理：加 bias，bf16 往返截断，转换为输出 dtype。"""
+    if bias is not None:
+        out = out + bias.astype(np.float32)
+    if x_dtype_str == "bfloat16" and out_dtype_str != "int8":
+        out = out.astype(np_bfloat16).astype(np.float32)
+    from matmul_golden_util import cast_output_dtype
+
+    return cast_output_dtype(out, out_dtype_str)
+
+
+def change_antiquant_dtype(antiquant_offset, x_dtype, input_data_range=None):
+    """将 antiquant_offset 转换为与 x 相同的 dtype，按范围重新生成整数值。"""
+    if antiquant_offset.dtype == x_dtype:
+        return antiquant_offset
+    if x_dtype.name not in ("float16", "bfloat16"):
+        return antiquant_offset
+    left, right = -128, 127
+    if input_data_range is not None:
+        left = max(int(np.ceil(input_data_range[0])), -128)
+        right = min(int(np.ceil(input_data_range[1])), 127)
+    if left == right:
+        return np.full(antiquant_offset.shape, left, dtype=x_dtype)
+    return np.random.randint(left, right, size=antiquant_offset.shape).astype(x_dtype)
+
+
+def antiquant_scale_generate(antiquant_scale, input_ranges, testcase_name):
+    """为 uint64/int64 scale 生成随机 fp16 值并打包为 uint64 格式。
+
+    生成后检测 NaN/Inf，有问题则警告并用安全范围重新生成。
+    """
+    scale_shape = antiquant_scale.shape
+    left, right = -65504, 65504
+    if input_ranges is not None:
+        try:
+            if len(input_ranges) >= 3:
+                rng = input_ranges[2]
+            elif len(input_ranges) >= 2:
+                rng = input_ranges[1]
+            else:
+                rng = input_ranges[0]
+            left, right = rng[0], rng[1]
+        except (TypeError, IndexError):
+            pass
+    fp32_scale = (
+        np.random.uniform(low=left, high=right, size=scale_shape)
+        .astype(np.float16)
+        .astype(np.float32)
+    )
+    if np.any(np.isnan(fp32_scale)) or np.any(np.isinf(fp32_scale)):
+        import warnings
+
+        warnings.warn(
+            f"[{testcase_name}] uint64 scale contains NaN/Inf "
+            f"(original range ({left}, {right})). "
+            f"Regenerating with safe range (-5, 5)."
+        )
+        fp32_scale = (
+            np.random.uniform(low=-5, high=5, size=scale_shape)
+            .astype(np.float16)
+            .astype(np.float32)
+        )
+    from matmul_golden_util import pack_u64_scale
+
+    return pack_u64_scale(fp32_scale, None)
+
+
+def quant_scale_generate(scale_shape):
+    """为 int8 输出量化生成随机 scale 和 offset 并打包为 uint64 格式。"""
+    fp32_scale = np.random.uniform(low=-5, high=5, size=scale_shape).astype(np.float32)
+    fp32_offset = np.random.uniform(low=-5, high=5, size=scale_shape).astype(np.float32)
+    from matmul_golden_util import pack_u64_scale
+
+    return pack_u64_scale(fp32_scale, fp32_offset)
 
 
 def wqbmm_kernel_compute(

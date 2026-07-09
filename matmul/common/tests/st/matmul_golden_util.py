@@ -9,11 +9,25 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import warnings
+"""
+Common utilities for matmul golden implementations.
 
+This module contains shared utilities used across different matmul operators:
+- dtype definitions and conversions
+- NZ format conversions
+- torch↔numpy conversions
+- Basic utilities (ceil_div, transpose, etc.)
+- Common scale/offset utilities
+"""
+
+import warnings
 import numpy as np
 import en_dtypes
 import ml_dtypes
+
+# ============================================================================
+# dtype definitions
+# ============================================================================
 
 np_fp4_e2m1 = en_dtypes.float4_e2m1
 np_fp4_e1m2 = en_dtypes.float4_e1m2
@@ -66,58 +80,31 @@ def _get_torch_dtype_map():
             "float32": torch.float32,
             "bfloat16": torch.bfloat16,
             "int8": torch.int8,
+            "int32": torch.int32,
         }
     return TORCH_DTYPE_MAP
 
 
 # ============================================================================
-# torch <-> numpy 转换工具
+# dtype conversion functions
 # ============================================================================
 
 
-def torch_to_numpy(tensor):
-    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 等特殊类型。"""
-    import torch
-
-    if tensor is None:
-        return None
-    tensor = tensor.detach().cpu()
-    if tensor.dtype == torch.bfloat16:
-        return tensor.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
-    return tensor.numpy()
+def dtype_to_str(dtype):
+    """将 numpy dtype 对象转换为字符串名称。"""
+    return _DTYPE_TO_STR.get(dtype, str(dtype))
 
 
-def numpy_to_torch(arr, dtype=None):
-    """将 numpy array 转换为 PyTorch tensor，支持指定目标 dtype。"""
-    import torch
-
-    if arr is None:
-        return None
-    if arr.dtype == ml_dtypes.bfloat16:
-        t = torch.from_numpy(arr.view(np.int16).copy()).view(torch.bfloat16)
-    else:
-        t = torch.from_numpy(arr.copy())
-    if dtype is not None:
-        t = t.to(dtype)
-    return t
-
-
-def torch_dtype_to_str(dtype):
-    """将 PyTorch dtype 转换为字符串表示（如 torch.float16 → "float16"）。"""
-    import torch
-
-    dtype_map = {
-        torch.float16: "float16",
-        torch.float32: "float32",
-        torch.bfloat16: "bfloat16",
-        torch.int8: "int8",
-        torch.int32: "int32",
-    }
-    return dtype_map.get(dtype, str(dtype).replace("torch.", ""))
+def cast_output_dtype(arr, dtype_name):
+    """将数组转换为目标 dtype，支持字符串或 dtype 对象。"""
+    target = _STR_TO_DTYPE.get(dtype_name)
+    if target is not None:
+        return arr.astype(target)
+    return arr.astype(dtype_name)
 
 
 # ============================================================================
-# NZ -> ND 转换（自实现，不依赖测试框架）
+# NZ format conversion
 # ============================================================================
 
 
@@ -163,33 +150,54 @@ def nz_to_nd(data, target_shape):
 
 
 # ============================================================================
-# 共享辅助函数
+# torch↔numpy conversions
 # ============================================================================
 
 
-def dtype_to_str(dtype):
-    """将 numpy dtype 对象转换为字符串名称。"""
-    return _DTYPE_TO_STR.get(dtype, str(dtype))
+def torch_to_numpy(tensor):
+    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 等特殊类型。"""
+    import torch
+
+    if tensor is None:
+        return None
+    tensor = tensor.detach().cpu()
+    if tensor.dtype == torch.bfloat16:
+        return tensor.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
+    return tensor.numpy()
 
 
-def cast_output_dtype(arr, dtype_name):
-    """将数组转换为目标 dtype，支持字符串或 dtype 对象。"""
-    target = _STR_TO_DTYPE.get(dtype_name)
-    if target is not None:
-        return arr.astype(target)
-    return arr.astype(dtype_name)
+def numpy_to_torch(arr, dtype=None):
+    """将 numpy array 转换为 PyTorch tensor，支持指定目标 dtype。"""
+    import torch
+
+    if arr is None:
+        return None
+    if arr.dtype == ml_dtypes.bfloat16:
+        t = torch.from_numpy(arr.view(np.int16).copy()).view(torch.bfloat16)
+    else:
+        t = torch.from_numpy(arr.copy())
+    if dtype is not None:
+        t = t.to(dtype)
+    return t
 
 
-def truncate(arr, inter_dtype):
-    """将数组截断到指定中间精度（模拟硬件精度损失）。"""
-    if inter_dtype is None:
-        return arr
-    return arr.astype(inter_dtype).astype(np.float32)
+def torch_dtype_to_str(dtype):
+    """将 PyTorch dtype 转换为字符串表示（如 torch.float16 → "float16"）。"""
+    import torch
+
+    dtype_map = {
+        torch.float16: "float16",
+        torch.float32: "float32",
+        torch.bfloat16: "bfloat16",
+        torch.int8: "int8",
+        torch.int32: "int32",
+    }
+    return dtype_map.get(dtype, str(dtype).replace("torch.", ""))
 
 
-def transpose_last_two_dims(arr):
-    """交换数组的最后两个维度（等价于矩阵转置）。"""
-    return np.swapaxes(arr, -2, -1)
+# ============================================================================
+# Basic utilities
+# ============================================================================
 
 
 def ceil_div(a, b):
@@ -197,6 +205,16 @@ def ceil_div(a, b):
     if b == 0:
         return 0
     return (a + b - 1) // b
+
+
+def transpose_last_two_dims(arr):
+    """交换数组的最后两个维度（等价于矩阵转置）。"""
+    return np.swapaxes(arr, -2, -1)
+
+
+def gen_axes_for_transpose(offset, base):
+    """生成多维转置的轴序列，保留前 offset 个维度，交换最后两个维度。"""
+    return [x for x in range(offset)] + [x + offset for x in base]
 
 
 def get_intermediate_dtype(x_dtype_str):
@@ -208,83 +226,24 @@ def get_intermediate_dtype(x_dtype_str):
     return None
 
 
+def truncate(arr, inter_dtype):
+    """将数组截断到指定中间精度（模拟硬件精度损失）。"""
+    if inter_dtype is None:
+        return arr
+    return arr.astype(inter_dtype).astype(np.float32)
+
+
+# ============================================================================
+# Common scale/offset utilities
+# ============================================================================
+
+
 def u64_to_deq_scale(u64_scale):
     """从 uint64 打包格式解码出 float32 dequantization scale。"""
     shape = u64_scale.shape
     deq_u32 = u64_scale.astype(np.uint32).copy()
     deq_u32 &= np.uint32(0xFFFFE000)
     return deq_u32.view(np.float32).reshape(shape)
-
-
-def determine_antiquant_mode(
-    antiquant_scale_dtype, antiquant_scale, antiquant_group_size
-):
-    """根据 scale dtype 和 shape 判断反量化模式（MX/T/G/C）。"""
-    if antiquant_scale_dtype == "float8_e8m0":
-        return "MX"
-    shape = antiquant_scale.shape if hasattr(antiquant_scale, "shape") else ()
-    shape_size = int(np.prod(shape)) if shape else 0
-    if shape_size <= 1:
-        return "T"
-    if antiquant_group_size > 0:
-        return "G"
-    return "C"
-
-
-def prepare_weight(weight, inter_dtype, is_f8_weight, transpose_weight):
-    """准备 weight：转换为 fp32，按需截断到中间精度，可选转置。"""
-    weight_f = weight.astype(np.float32)
-    if inter_dtype == np.float16:
-        weight_f = weight_f.astype(np.float16).astype(np.float32)
-    elif inter_dtype == np_bfloat16 and is_f8_weight:
-        weight_f = weight_f.astype(np_bfloat16).astype(np.float32)
-    if transpose_weight:
-        weight_f = transpose_last_two_dims(weight_f)
-    return weight_f
-
-
-def prepare_scale(antiquant_scale, inter_dtype, is_f8_weight, transpose_weight):
-    """准备 antiquant scale：转为 fp32，f8+bf16 时额外截断，可选转置。"""
-    scale_f = antiquant_scale.astype(np.float32)
-    if is_f8_weight and inter_dtype == np_bfloat16:
-        scale_f = scale_f.astype(np_bfloat16).astype(np.float32)
-    if transpose_weight and scale_f.ndim >= 2:
-        scale_f = transpose_last_two_dims(scale_f)
-    return scale_f
-
-
-def prepare_offset(antiquant_offset, inter_dtype, transpose_weight):
-    """准备 antiquant offset：截断到中间精度，可选转置。"""
-    offset_f = truncate(antiquant_offset.astype(np.float32), inter_dtype)
-    if transpose_weight and offset_f.ndim >= 2:
-        offset_f = transpose_last_two_dims(offset_f)
-    return offset_f
-
-
-def matmul_and_finalize(
-    x_f, weight_f, bias, inter_dtype, transpose_x, x_dtype_str, out_dtype_str
-):
-    """公共尾部：转置 x，截断 x/weight，矩阵乘法，后处理。"""
-    if transpose_x:
-        x_f = transpose_last_two_dims(x_f)
-    x_f = truncate(x_f, inter_dtype)
-    weight_f = truncate(weight_f, inter_dtype)
-    out = np.matmul(x_f, weight_f)
-    return finalize(out, bias, x_dtype_str, out_dtype_str)
-
-
-def finalize(out, bias, x_dtype_str, out_dtype_str):
-    """后处理：加 bias，bf16 往返截断，转换为输出 dtype。"""
-    if bias is not None:
-        out = out + bias.astype(np.float32)
-    if x_dtype_str == "bfloat16" and out_dtype_str != "int8":
-        out = out.astype(np_bfloat16).astype(np.float32)
-    return cast_output_dtype(out, out_dtype_str)
-
-
-# ============================================================================
-# 输入预处理辅助函数
-# ============================================================================
 
 
 def sanitize_e8m0_scale(tensor, input_index, input_ranges, testcase_name):
@@ -336,65 +295,6 @@ def get_input_range(input_ranges, index):
     return None
 
 
-def change_antiquant_dtype(antiquant_offset, x_dtype, input_data_range=None):
-    """将 antiquant_offset 转换为与 x 相同的 dtype，按范围重新生成整数值。"""
-    if antiquant_offset.dtype == x_dtype:
-        return antiquant_offset
-    if x_dtype.name not in ("float16", "bfloat16"):
-        return antiquant_offset
-    left, right = -128, 127
-    if input_data_range is not None:
-        left = max(int(np.ceil(input_data_range[0])), -128)
-        right = min(int(np.ceil(input_data_range[1])), 127)
-    if left == right:
-        return np.full(antiquant_offset.shape, left, dtype=x_dtype)
-    return np.random.randint(left, right, size=antiquant_offset.shape).astype(x_dtype)
-
-
-def antiquant_scale_generate(antiquant_scale, input_ranges, testcase_name):
-    """为 uint64/int64 scale 生成随机 fp16 值并打包为 uint64 格式。
-
-    生成后检测 NaN/Inf，有问题则警告并用安全范围重新生成。
-    """
-    scale_shape = antiquant_scale.shape
-    left, right = -65504, 65504
-    if input_ranges is not None:
-        try:
-            if len(input_ranges) >= 3:
-                rng = input_ranges[2]
-            elif len(input_ranges) >= 2:
-                rng = input_ranges[1]
-            else:
-                rng = input_ranges[0]
-            left, right = rng[0], rng[1]
-        except (TypeError, IndexError):
-            pass
-    fp32_scale = (
-        np.random.uniform(low=left, high=right, size=scale_shape)
-        .astype(np.float16)
-        .astype(np.float32)
-    )
-    if np.any(np.isnan(fp32_scale)) or np.any(np.isinf(fp32_scale)):
-        warnings.warn(
-            f"[{testcase_name}] uint64 scale contains NaN/Inf "
-            f"(original range ({left}, {right})). "
-            f"Regenerating with safe range (-5, 5)."
-        )
-        fp32_scale = (
-            np.random.uniform(low=-5, high=5, size=scale_shape)
-            .astype(np.float16)
-            .astype(np.float32)
-        )
-    return pack_u64_scale(fp32_scale, None)
-
-
-def quant_scale_generate(scale_shape):
-    """为 int8 输出量化生成随机 scale 和 offset 并打包为 uint64 格式。"""
-    fp32_scale = np.random.uniform(low=-5, high=5, size=scale_shape).astype(np.float32)
-    fp32_offset = np.random.uniform(low=-5, high=5, size=scale_shape).astype(np.float32)
-    return pack_u64_scale(fp32_scale, fp32_offset)
-
-
 def pack_u64_scale(fp32_scale, fp32_offset=None):
     """将 fp32 scale（和可选 offset）打包为 uint64 格式。"""
     u32_scale = np.ascontiguousarray(fp32_scale).view(np.uint32).copy()
@@ -405,3 +305,100 @@ def pack_u64_scale(fp32_scale, fp32_offset=None):
         s9 = s9.astype(np.uint64) & np.uint64(0x1FF)
         u64 |= s9 << np.uint64(37)
     return u64
+
+
+# ============================================================================
+# V4-specific utilities (shared across operators if needed)
+# ============================================================================
+
+
+def get_effective_group_size(group_size):
+    """从编码的 groupSize 中提取 K 方向的分组大小。
+
+    groupSize 编码格式: (groupSizeM << 32) | (groupSizeN << 16) | groupSizeK
+    每个字段占 16 位，共占用 int64 的低 48 位。
+    """
+    if group_size < 0:
+        return 32
+    gsK = group_size & 0xFFFF
+    if gsK > 0:
+        return gsK
+    return 32
+
+
+def decode_group_size(group_size):
+    """从编码的 groupSize 中提取 (gsM, gsN, gsK) 三元组。"""
+    if group_size <= 0:
+        return 128, 128, 128
+    gsK = group_size & 0xFFFF
+    gsN = (group_size >> 16) & 0xFFFF
+    gsM = (group_size >> 32) & 0xFFFF
+    if gsM == 0:
+        gsM = 128
+    if gsN == 0:
+        gsN = 128
+    if gsK == 0:
+        gsK = 128
+    return gsM, gsN, gsK
+
+
+def generate_u64_scale(shape):
+    """生成随机 uint64 scale，模拟硬件 fixpipe 精度。"""
+    fp32_scale = np.random.uniform(low=-5, high=5, size=shape).astype(np.float32)
+    u32 = np.ascontiguousarray(fp32_scale).view(np.uint32).copy()
+    u32 &= np.uint32(0xFFFFE000)
+    u64 = u32.astype(np.uint64)
+    return u64
+
+
+# ============================================================================
+# V3-specific utilities (shared across operators if needed)
+# ============================================================================
+
+
+def unpack_groupsize(group_size):
+    """解包 group_size 为 (gs_m, gs_n, gs_k)。"""
+    gs_m = (group_size >> 32) & 0xFFFF
+    gs_n = (group_size >> 16) & 0xFFFF
+    gs_k = group_size & 0xFFFF
+    if gs_m == 0:
+        gs_m = 1
+    if gs_n == 0:
+        gs_n = 1
+    if gs_k == 0:
+        gs_k = 1
+    return gs_m, gs_n, gs_k
+
+
+def u64_to_offset(u64_scale):
+    """从 uint64 scale 中提取 offset（bits 37-45）。"""
+    raw = (u64_scale.astype(np.uint64) >> np.uint64(37)) & np.uint64(0x1FF)
+    raw = raw.astype(np.int64)
+    sign_mask = np.int64(0x100)
+    raw = np.where(raw & sign_mask, raw - np.int64(0x200), raw)
+    return raw.astype(np.float32).reshape(u64_scale.shape)
+
+
+def scale_generate(fp32_array):
+    """生成 scale（高 19 位截断）。"""
+    u32 = fp32_array.view(np.uint32).copy()
+    u32 &= np.uint32(0xFFFFE000)
+    return u32.view(np.float32)
+
+
+def f32_2_s9(array):
+    """将 float32 转换为 s9 格式（9-bit signed integer）。"""
+    return np.clip(np.round(array), -256, 255)
+
+
+def needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype):
+    """判断是否需要生成 scale（高 19 位截断）。"""
+    if x1_dtype not in ("int8", "int4"):
+        return False
+    if scale_dtype in ("uint64", "int64"):
+        return False
+    if x2_scale.shape[0] != 1:
+        return False
+    if bias_dtype in ("bfloat16", "float32"):
+        return False
+    return True
