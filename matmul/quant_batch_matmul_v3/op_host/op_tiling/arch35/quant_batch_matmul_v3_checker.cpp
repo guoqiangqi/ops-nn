@@ -988,20 +988,6 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape& biasShape, con
                             "dimension 1 of bias must be equal to n"),
                         return false);
     }
-    OP_TILING_CHECK((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
-                     inputParams_.aDtype == ge::DT_HIFLOAT8) &&
-                        inputParams_.scaleDtype == ge::DT_FLOAT &&
-                        static_cast<uint64_t>(scaleShape.GetDim(0)) == inputParams_.nSize &&
-                        inputParams_.nSize != 1UL && pertokenShape != nullptr &&
-                        inputParams_.perTokenScaleDtype == ge::DT_FLOAT &&
-                        pertokenShape->GetStorageShape().GetDim(0) == 1L && inputParams_.mSize != 1UL,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "bias", "not null",
-                        "when the dtype of input is FLOAT8/HIFLOAT8, the dtype of scale is FLOAT, scale dimension 0 is "
-                        "n, pertokenScale exists, the dtype of pertokenScale is FLOAT, pertokenScale dimension 0 is 1, "
-                        "and m and n are not 1, bias must be null"),
-                    return false);
-
     return true;
 }
 

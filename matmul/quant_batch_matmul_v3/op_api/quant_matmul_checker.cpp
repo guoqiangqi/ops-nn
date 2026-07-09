@@ -1766,17 +1766,7 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
         }
     }
     if (bias_ != nullptr) {
-        if (x1Scale_->GetViewShape().GetDim(0) == 1L && x1MDim_ != 1L &&
-            x2Scale_->GetViewShape().GetDim(0) == x2NDim_ && x2NDim_ != 1L) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                apiName_, GetInputName(BIAS_NAME, interfaceType_).c_str(), "not null",
-                FormatString("when the shape of %s is [1] and the shape of %s is [%ld], bias must be null",
-                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_)
-                    .c_str());
-            return false;
-        } else {
-            CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_FLOAT, apiName_), false);
-        }
+        CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_FLOAT, apiName_), false);
     }
     if (x2Offset_ != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
