@@ -153,13 +153,13 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
 
 def _asymmetric_2d_fallback(gradOutput, input, weight, stride, padding,
                 dilation, groups, transposed, outputPadding, outputMask, biasSizes):
-    pad_top, pad_bottom, pad_left, pad_right = int(padding[0], padding[1], padding[2], padding[3])
+    pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[1]), int(padding[2]), int(padding[3])
     N, C, H, W = input.shape
     gradInput = gradWeight = gradBias = None
 
     if outputMask[0]:
         if not transposed:
-            gI = torch.nn.functinal.conv_transpose2d(
+            gI = torch.nn.functional.conv_transpose2d(
                 gradOutput.double(), weight.double(), bias=None,
                 stride=stride, padding=[pad_top, pad_left],
                 dilation=dilation, groups=groups)
@@ -172,7 +172,7 @@ def _asymmetric_2d_fallback(gradOutput, input, weight, stride, padding,
             gradInput = gI.float()
         else:
             input_var = torch.autograd.Variable(input.double(), requires_grad=True)
-            fwd = torch.nn.functinal.conv2d(
+            fwd = torch.nn.functional.conv2d(
                 input_var, weight.double(), bias=None,
                 stride=stride, padding=[pad_top, pad_left],
                 dilation=dilation, groups=groups)
@@ -182,14 +182,14 @@ def _asymmetric_2d_fallback(gradOutput, input, weight, stride, padding,
             gradInput = input_var.grad.detach().float()
 
     if outputMask[1] or outputMask[2]:
-        inp_padded = torch.nn.functinal.pad(
+        inp_padded = torch.nn.functional.pad(
             input.double(), (pad_left, pad_right, pad_top, pad_bottom), value=0)
         weight_var = torch.autograd.Variable(weight.double(), requires_grad=outputMask[1])
         bias_var = None
         if outputMask[2] and biasSizes is not None and len(biasSizes) > 0:
             bias_var = torch.autograd.Variable(
                 torch.zeros(biasSizes[0], dtype=torch.float64), requires_grad=True)
-        fwd = torch.nn.functinal.conv2d(
+        fwd = torch.nn.functional.conv2d(
             inp_padded, weight_var, bias=bias_var,
             stride=stride, padding=0, dilation=dilation, groups=groups)
         if fwd.shape != gradOutput.shape:
@@ -203,7 +203,7 @@ def _asymmetric_2d_fallback(gradOutput, input, weight, stride, padding,
     if outputMask[1] and gradWeight is None:
         gradWeight = torch.zeros_like(weight)
     if outputMask[2] and gradBias is None and biasSizes is not None and len(biasSizes) > 0:
-        gradBias = torch.zeros(biasSizes, dtype=torch.float32)
+        gradBias = torch.zeros(biasSizes[0], dtype=torch.float32)
     return (gradInput, gradWeight, gradBias)
 
 
