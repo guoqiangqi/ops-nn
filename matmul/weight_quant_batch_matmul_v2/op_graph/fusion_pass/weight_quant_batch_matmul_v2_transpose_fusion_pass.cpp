@@ -197,7 +197,7 @@ static bool CheckShape(const ge::GNode& n)
         return false;
     }
     auto xShape = xDesc.GetOriginShape();
-    if (xShape.GetDimNum() != 2) {
+    if (xShape.GetDimNum() != kMatMulDimNum) {
         OP_LOGD(kFusedOpType, "Input x shape must be 2D, got %zu", xShape.GetDimNum());
         return false;
     }
@@ -208,7 +208,7 @@ static bool CheckShape(const ge::GNode& n)
         return false;
     }
     auto wShape = wDesc.GetOriginShape();
-    if (wShape.GetDimNum() != 2) {
+    if (wShape.GetDimNum() != kMatMulDimNum) {
         OP_LOGD(kFusedOpType, "Input weight shape must be 2D, got %zu", wShape.GetDimNum());
         return false;
     }
