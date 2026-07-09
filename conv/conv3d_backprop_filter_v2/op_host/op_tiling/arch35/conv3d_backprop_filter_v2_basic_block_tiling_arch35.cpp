@@ -144,7 +144,7 @@ int32_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor(int32_t groups)
 {
     int64_t mag_factor0 = MathUtil::Lcm(runInfo_.ci / groups, BLOCK_CUBE) / (runInfo_.ci / groups);
     int64_t mag_factor1 = MathUtil::Lcm(runInfo_.co / groups, BLOCK_CUBE) / (runInfo_.co / groups);
-    return static_cast<int32_t> std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
+    return static_cast<int32_t>(std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups)));
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
