@@ -157,6 +157,12 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     ciPerGroup = Ops::Base::CeilAlign(ciPerGroup, static_cast<int64_t>(BLOCK_CUBE));
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
 
+    //判断扩维因子
+    if (runInfo_.mag_factor <= 1) {
+        disableGroupEnlarge();
+        return;
+    }
+
     // 先计算是否超过l0c大小
     bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE >
                          platformInfo_.l0c_size;
