@@ -1,0 +1,256 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "gemm_to_matmul_fusion_pass.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "es_nn_ops.h"
+#include "es_math_ops.h"
+#include "platform/platform_info.h"
+#include "common/inc/error_util.h"
+#include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
+#include "ge/es_graph_builder.h"
+#include "ge/compliant_node_builder.h"
+
+using namespace ge;
+using namespace ge::es;
+using namespace ge::fusion;
+using namespace fe;
+using namespace ops;
+
+namespace ops {
+namespace {
+
+constexpr char kPassName[] = "GemmToMatmulFusionPass";
+constexpr char kOpTypeGemm[] = "GEMM";
+constexpr int32_t kGemmInputAIdx = 0;
+constexpr int32_t kGemmInputBIdx = 1;
+constexpr int32_t kGemmInputCIdx = 2;
+constexpr int32_t kGemmInputAlphaIdx = 3;
+constexpr int32_t kGemmInputBetaIdx = 4;
+constexpr int32_t kGemmOutputYIdx = 0;
+constexpr char kIntrinsicFixPipeL0c2Out[] = "Intrinsic_fix_pipe_l0c2out";
+
+es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& matchedNode, int64_t inputIdx,
+                                  DataType dstDtype)
+{
+    auto castOutput = es::Cast(input, dstDtype);
+    GNode castNode = *castOutput.GetProducer();
+    TensorDesc castInDesc;
+    matchedNode.GetInputDesc(inputIdx, castInDesc);
+    castNode.UpdateInputDesc(0, castInDesc);
+    TensorDesc castOutDesc;
+    castNode.GetOutputDesc(0, castOutDesc);
+    castOutDesc.SetShape(castInDesc.GetShape());
+    castOutDesc.SetOriginShape(castInDesc.GetShape());
+    castOutDesc.SetDataType(dstDtype);
+    castNode.UpdateOutputDesc(0, castOutDesc);
+    return castOutput;
+}
+
+bool ValidateNodeInputs(const GNode& matchedNode)
+{
+    TensorDesc aDesc;
+    TensorDesc bDesc;
+    TensorDesc outputDesc;
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
+    return true;
+}
+
+} // namespace
+
+std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
+{
+    std::vector<PatternUniqPtr> patterns;
+    auto graphBuilder = es::EsGraphBuilder("pattern");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto a = graphBuilder.CreateInput(kGemmInputAIdx);
+    auto b = graphBuilder.CreateInput(kGemmInputBIdx);
+    auto c = graphBuilder.CreateInput(kGemmInputCIdx);
+    auto alpha = graphBuilder.CreateInput(kGemmInputAlphaIdx);
+    auto beta = graphBuilder.CreateInput(kGemmInputBetaIdx);
+
+    auto gemmNode = es::CompliantNodeBuilder(graph)
+                        .OpType(kOpTypeGemm)
+                        .Name(kOpTypeGemm)
+                        .IrDefInputs({
+                            {"a", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            {"b", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            {"c", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            {"alpha", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            {"beta", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                        })
+                        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .IrDefAttrs({
+                            {"transpose_a", CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
+                            {"transpose_b", CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(false)},
+                        })
+                        .Build();
+
+    AddEdgeAndUpdatePeerDesc(*graph, *a.GetProducer(), a.GetProducerOutIndex(), gemmNode, kGemmInputAIdx);
+    AddEdgeAndUpdatePeerDesc(*graph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, kGemmInputBIdx);
+    AddEdgeAndUpdatePeerDesc(*graph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, kGemmInputCIdx);
+    AddEdgeAndUpdatePeerDesc(*graph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode, kGemmInputAlphaIdx);
+    AddEdgeAndUpdatePeerDesc(*graph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode, kGemmInputBetaIdx);
+
+    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, kGemmOutputYIdx));
+    auto graph = graphBuilder.BuildAndReset({output});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*output.GetProducer(), kCaptureTensorIdx});
+    patterns.emplace_back(std::move(pattern));
+    return patterns;
+}
+
+bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+{
+    OPS_LOG_D(kPassName, "Begin to do GemmToMatmulFusionPass MeetRequirements.");
+    NodeIo nodeIo;
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
+    GNode matchedNode = nodeIo.node;
+    FUSION_PASS_CHECK(!ValidateNodeInputs(matchedNode), OPS_LOG_E(kPassName, "Validate node inputs failed."),
+                      return false);
+
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    FUSION_PASS_CHECK(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
+
+    const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map;
+    if (intrinsicMap.find(kIntrinsicFixPipeL0c2Out) == intrinsicMap.end()) {
+        OPS_LOG_D(kPassName, "Don't need change gemm to matmul in this soc version.");
+        return false;
+    }
+    return true;
+}
+
+// clang-format off
+//                                        a            b
+//                                        |            |
+//                                     (cast_a)    (cast_b)  cast int8->fp16 if output dtype is fp32
+//  a  b  c  alpha beta                     \        /
+//  \  \  |    /    /                         matmul    alpha    c     beta
+//        gemm               ===>                \       /        \     /
+//          |                                       mul             mul
+//        output                                       \           /
+//                                                          add
+//                                                            |
+//                                                         output
+// clang-format on
+std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+{
+    NodeIo nodeIo;
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
+    GNode matchedNode = nodeIo.node;
+
+    bool transposeA = false;
+    bool transposeB = false;
+    if (matchedNode.GetAttr("transpose_a", transposeA) != GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get gemm's transpose_a.");
+    }
+    if (matchedNode.GetAttr("transpose_b", transposeB) != GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get gemm's transpose_b.");
+    }
+
+    TensorDesc aInDesc;
+    TensorDesc bInDesc;
+    TensorDesc cInDesc;
+    TensorDesc alphaInDesc;
+    TensorDesc betaInDesc;
+    TensorDesc outDesc;
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aInDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bInDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cInDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaInDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input alpha desc failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBetaIdx, betaInDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input beta desc failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return nullptr);
+
+    DataType aDtype = aInDesc.GetDataType();
+    DataType bDtype = bInDesc.GetDataType();
+    DataType outDtype = outDesc.GetDataType();
+    bool needInputCast = (aDtype == DT_INT8 && bDtype == DT_INT8 && outDtype == DT_FLOAT);
+
+    auto builder = es::EsGraphBuilder("replacement");
+
+    auto rA = builder.CreateInput(kGemmInputAIdx);
+    auto rB = builder.CreateInput(kGemmInputBIdx);
+    auto rC = builder.CreateInput(kGemmInputCIdx);
+    auto rAlpha = builder.CreateInput(kGemmInputAlphaIdx);
+    auto rBeta = builder.CreateInput(kGemmInputBetaIdx);
+    rA.GetProducer()->UpdateOutputDesc(0, aInDesc);
+    rB.GetProducer()->UpdateOutputDesc(0, bInDesc);
+    rC.GetProducer()->UpdateOutputDesc(0, cInDesc);
+    rAlpha.GetProducer()->UpdateOutputDesc(0, alphaInDesc);
+    rBeta.GetProducer()->UpdateOutputDesc(0, betaInDesc);
+
+    es::EsTensorHolder matmulA = rA;
+    es::EsTensorHolder matmulB = rB;
+    TensorDesc matmulAInDesc = aInDesc;
+    TensorDesc matmulBInDesc = bInDesc;
+    if (needInputCast) {
+        OPS_LOG_D(kPassName, "Gemm input dtype is int8, output dtype is fp32, cast input to fp16.");
+        matmulA = CreateCastNode(rA, matchedNode, kGemmInputAIdx, DT_FLOAT16);
+        matmulB = CreateCastNode(rB, matchedNode, kGemmInputBIdx, DT_FLOAT16);
+        matmulAInDesc.SetDataType(DT_FLOAT16);
+        matmulBInDesc.SetDataType(DT_FLOAT16);
+    }
+
+    auto matmulOutput = CreateMatMulLikeNode(builder, kOpTypeMatMulV2, matmulA, matmulB, nullptr, nullptr);
+    GNode matmulNode = *matmulOutput.GetProducer();
+    matmulNode.UpdateInputDesc(kX1InputIdx, matmulAInDesc);
+    matmulNode.UpdateInputDesc(kX2InputIdx, matmulBInDesc);
+    matmulNode.UpdateOutputDesc(0, outDesc);
+    matmulNode.SetAttr("transpose_x1", transposeA);
+    matmulNode.SetAttr("transpose_x2", transposeB);
+    matmulNode.SetAttr("offset_x", int64_t(0));
+    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, matmulNode, kPassName),
+                      OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
+
+    auto mul1Output = es::Mul(matmulOutput, rAlpha);
+    GNode mul1Node = *mul1Output.GetProducer();
+    mul1Node.UpdateInputDesc(0, outDesc);
+    mul1Node.UpdateInputDesc(1, alphaInDesc);
+    mul1Node.UpdateOutputDesc(0, outDesc);
+
+    auto mul2Output = es::Mul(rC, rBeta);
+    GNode mul2Node = *mul2Output.GetProducer();
+    mul2Node.UpdateInputDesc(0, cInDesc);
+    mul2Node.UpdateInputDesc(1, betaInDesc);
+    mul2Node.UpdateOutputDesc(0, cInDesc);
+
+    auto addOutput = es::Add(mul1Output, mul2Output);
+    GNode addNode = *addOutput.GetProducer();
+    addNode.UpdateInputDesc(0, outDesc);
+    addNode.UpdateInputDesc(1, cInDesc);
+    addNode.UpdateOutputDesc(0, outDesc);
+
+    return builder.BuildAndReset({addOutput});
+}
+
+REG_FUSION_PASS(GemmToMatmulFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+
+} // namespace ops
