@@ -350,6 +350,15 @@ static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* con
 
     int64_t rank = static_cast<int64_t>(maximum_bro_shape.size());
 
+    // Squeezed rank must not exceed the maximum template rank (kRank=8); the
+    // rank>4 dispatch below uses DoTiling<8>, whose TilingData arrays and the
+    // stack buffers in FillIOStrides/ComputeStrides are sized kRank. A rank>8
+    // shape would overflow those fixed-size arrays.
+    OP_CHECK_IF(rank > FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8,
+                OP_LOGE(context, "Squeezed rank %ld exceeds maximum supported rank %d",
+                        rank, FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8),
+                return ge::GRAPH_FAILED);
+
     bool isEmpty = false;
     for (auto d : maximum_bro_shape) {
         if (d == 0) { isEmpty = true; break; }

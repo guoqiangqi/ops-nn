@@ -73,6 +73,7 @@ using std::vector;
     TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     add1.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
+namespace {
 string GetTime()
 {
     time_t timep;
@@ -165,6 +166,7 @@ int CreateOppInGraph(
 
     return SUCCESS;
 }
+}  // namespace
 
 int main(int argc, char* argv[])
 {
