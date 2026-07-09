@@ -140,17 +140,17 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
         GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
         CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
 
-    if (npuArch == NpuArch::DAV_3510) {
+    if (npuArch == NpuArch::DAV_RESV) {
+        if (std::equal(dtype.begin(), dtype.end(), DtypeSupportF16.begin())) {
+            return true;
+        }
+    } else {
         for (auto& supported : DavidDtypeSupportListB16) {
             if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
                 return true;
             }
         }
         if (isSupportF32 && std::equal(dtype.begin(), dtype.end(), DtypeSupportF32.begin())) {
-            return true;
-        }
-    } else if (npuArch == NpuArch::DAV_RESV) {
-        if (std::equal(dtype.begin(), dtype.end(), DtypeSupportF16.begin())) {
             return true;
         }
     }
