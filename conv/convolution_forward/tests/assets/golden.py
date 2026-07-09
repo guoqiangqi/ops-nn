@@ -82,11 +82,16 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    Source framework: truncates lower 11 bits, keeping 20 bits mantissa with rounding.
+    Ascend910B (default): truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
+    Ascend910_95: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
     """
     input_hf32 = data.view(np.int32)
-    input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-    input_hf32 = np.left_shift(input_hf32, 12)
+    if short_soc_version in ("Ascend910B",):
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+    else:
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 13)
     return input_hf32.view(np.float32)
 
 
@@ -171,9 +176,26 @@ def decode_scale_tensor(scale_tensor):
     return np.array(scale_tensor, dtype=np.float32)
 
 
+def _calculate_padding_2d(grad_output_shape, output_shape, weight_shape,
+                          stride, padding, dilation, output_padding):
+    YH, YW = grad_output_shape[2], grad_output_shape[3]
+    kh, kw = weight_shape[2], weight_shape[3]
+    Hi, Wi = output_shape[2], output_shape[3]
+    stride_h, stride_w = stride[0], stride[1]
+    dilation_h, dilation_w = dilation[0], dilation[1]
+    filter_dilated_h = (kh - 1) * dilation_h + 1
+    filter_dilated_w = (kw - 1) * dilation_w + 1
+    padding_2 = [padding[0], padding[2]]
+    op_h = Hi - (YH - 1) * stride_h + 2 * padding_2[0] - filter_dilated_h
+    op_w = Wi - (YW - 1) * stride_w + 2 * padding_2[1] - filter_dilated_w
+    output_padding_new = [max(0, op_h), max(0, op_w)]
+    return padding_2, output_padding_new
+
+
 def _compute_conv_forward(input, weight, bias, stride, padding, 
                           dilation, groups, conv_dim, transposed=False, 
-                          outputPadding=0, cubeMathType=0, short_soc_version=None):
+                          outputPadding=0, cubeMathType=0, short_soc_version=None,
+                          output_shape=None):
     stride = ensure_list(stride, conv_dim)
     dilation = ensure_list(dilation, conv_dim)
     outputPadding = ensure_list(outputPadding, conv_dim)
@@ -204,6 +226,7 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
     if transposed and bias is not None and conv_dim == 3:
         is_bias_split = True
 
+    is_torch_pad = True
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
         if not transposed:
             if conv_dim == 1 and len(padding) == 2:
@@ -218,10 +241,10 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             else:
                 padding = ensure_list(padding, conv_dim)
         else:
-            if conv_dim == 1 and len(padding) == 2:
-                padding = [(padding[0] + padding[1]) // 2]
-            elif conv_dim == 2 and len(padding) == 4:
+            if conv_dim == 2 and len(padding) == 4:
                 padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2]
+            elif conv_dim == 1 and len(padding) == 2:
+                padding = [(padding[0] + padding[1]) // 2]
             elif conv_dim == 3 and len(padding) == 6:
                 padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2, (padding[4] + padding[5]) // 2]
             else:
@@ -261,6 +284,9 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             out = F.conv_transpose2d(input, weight, bias=conv_bias, stride=stride,
                                      padding=padding, dilation=dilation, groups=groups,
                                      output_padding=outputPadding)
+            if output_shape is not None and (not is_torch_pad):
+                Hi, Wi = output_shape[2], output_shape[3]
+                out = out[:, :, :Hi, :Wi]
         elif conv_dim == 3:
             out = F.conv_transpose3d(input, weight, bias=None, stride=stride,
                                      padding=padding, dilation=dilation, groups=groups,
@@ -323,9 +349,16 @@ def aclnn_convolution_golden(
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
     
+    output_tensor_indexes = kwargs.get("output_tensor_indexes", [3])
+    output_tensor_index = output_tensor_indexes[0] if isinstance(output_tensor_indexes, (list, tuple)) else output_tensor_indexes
+    tensor_view_shapes = kwargs.get('tensor_view_shapes', None)
+    output_shape = None
+    if tensor_view_shapes is not None and output_tensor_index < len(tensor_view_shapes):
+        output_shape = tensor_view_shapes[output_tensor_index]
+    
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, outputPadding,
-                                cubeMathType, short_soc_version)
+                                cubeMathType, short_soc_version, output_shape)
     
     output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
     output_dtype = kwargs.get('tensor_dtypes')[output_tensor_index]
