@@ -115,12 +115,6 @@ static bool UpInputDesc(const ge::GNode& n, int64_t i, ge::TensorDesc& desc)
     return true;
 }
 
-static bool UpDesc(const ge::GNode& n, int64_t i, ge::TensorDesc& desc)
-{
-    auto peer = n.GetInDataNodesAndPortIndexs(i);
-    return peer.first && peer.first->GetOutputDesc(peer.second, desc) == ge::GRAPH_SUCCESS;
-}
-
 static bool IsReshapeValid(const ge::GNode& n)
 {
     auto pack = GetInputNode(n, 1);
@@ -180,30 +174,28 @@ static bool CheckDtype(const ge::GNode& n)
         return false;
     }
     ge::TensorDesc x1Desc;
-    if (UpDesc(n, kX1, x1Desc)) {
-        auto x1DataType = x1Desc.GetDataType();
-        auto x1Shape = x1Desc.GetOriginShape();
-        if (x1DataType != ge::DT_UNDEFINED && !Legal(x1DataType, kLegalX1)) {
-            return false;
-        }
-        if (x1Shape.GetDimNum() > 0 && x1Shape.GetDimNum() != kMatMulDimNum) {
-            return false;
-        }
+    if (n.GetInputDesc(kX1, x1Desc) != ge::GRAPH_SUCCESS) {
+        return false;
     }
-    auto x2Node = GetInputNode(n, kX2);
-    if (!x2Node) {
-        return true;
+    auto x1DataType = x1Desc.GetDataType();
+    if (x1DataType != ge::DT_UNDEFINED && !Legal(x1DataType, kLegalX1)) {
+        return false;
+    }
+    auto x1Shape = x1Desc.GetOriginShape();
+    if (x1Shape.GetDimNum() != kMatMulDimNum) {
+        return false;
     }
     ge::TensorDesc x2Desc;
-    if (UpDesc(*x2Node, 0, x2Desc)) {
-        auto x2DataType = x2Desc.GetDataType();
-        auto x2Shape = x2Desc.GetOriginShape();
-        if (x2DataType != ge::DT_UNDEFINED && !Legal(x2DataType, kLegalX2)) {
-            return false;
-        }
-        if (x2Shape.GetDimNum() > 0 && x2Shape.GetDimNum() != kMatMulDimNum) {
-            return false;
-        }
+    if (n.GetInputDesc(kX2, x2Desc) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    auto x2DataType = x2Desc.GetDataType();
+    if (x2DataType != ge::DT_UNDEFINED && !Legal(x2DataType, kLegalX2)) {
+        return false;
+    }
+    auto x2Shape = x2Desc.GetOriginShape();
+    if (x2Shape.GetDimNum() != kMatMulDimNum) {
+        return false;
     }
     return true;
 }
@@ -319,15 +311,15 @@ static bool RelinkNode(const ge::GraphPtr& graph, const ge::GNodePtr& nodeToRemo
         return false;
     }
 
-    auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
-    if (!dataNode) {
-        OP_LOGW(kFusedOpType, "Failed to get input data node of node to relink");
+    ge::TensorDesc dataDesc;
+    if (nodeToRemove->GetInputDesc(0, dataDesc) != ge::GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to get input desc of node to relink");
         return false;
     }
 
-    ge::TensorDesc dataDesc;
-    if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != ge::GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to get output desc of data node");
+    auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
+    if (!dataNode) {
+        OP_LOGW(kFusedOpType, "Failed to get input data node of node to relink");
         return false;
     }
 
