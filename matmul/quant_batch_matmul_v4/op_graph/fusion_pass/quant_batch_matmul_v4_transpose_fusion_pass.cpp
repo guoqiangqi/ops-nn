@@ -64,7 +64,6 @@
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
-#include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
@@ -537,7 +536,4 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
 
 } // namespace ops
 
-// 90100000 对应 ge-compiler 版本号 9.1.0 (9*10000000 + 1*100000 + 0*1000)
-#if GE_COMPILER_VERSION_NUM >= 90100000
 REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
-#endif
