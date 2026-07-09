@@ -5,6 +5,9 @@ on:
     types: [created]
     branches: [ '*' ]
     comments: [ '^(?:\/)?compile*' ]
+  pr_comment:
+      types: [ created ]
+      keyword: '^(?:\/)?compile*'
 
 env:
   org_name: "cann"
