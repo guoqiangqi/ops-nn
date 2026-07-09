@@ -43,9 +43,9 @@
 
 ```Cpp
 aclnnStatus aclnnSleepGetWorkspaceSize(
-  int64_t        cycles,
-  uint64_t*      workspaceSize,
-  aclOpExecutor** executor)
+  const aclScalar* cycles,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
 ```
 
 ```Cpp
@@ -83,10 +83,10 @@ aclnnStatus aclnnSleep(
     </tr></thead>
   <tbody>
     <tr>
-      <td>cycles（int64_t）</td>
+      <td>cycles（aclScalar*）</td>
       <td>输入</td>
       <td>休眠的时钟周期数。</td>
-      <td>必须为正整数（cycles > 0）。</td>
+      <td>必须为正整数（cycles > 0），且不超过上限 1e11（约 60 秒 @ 1.6GHz）。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -137,7 +137,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>cycles参数非正数（cycles <= 0）。</td>
+      <td>cycles参数非正数（cycles <= 0）或超过上限（cycles > 1e11）。</td>
     </tr>
   </tbody></table>
 
@@ -187,8 +187,9 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh
 ## 约束说明
 
 - 确定性计算：aclnnSleep默认确定性实现。
-- 输入属性限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_PARAM_INVALID。
-- 该算子无输入/输出张量。
+- 输入限制：cycles必须为正整数（0 < cycles <= 1e11），否则返回ACLNN_ERR_PARAM_INVALID。
+- cycles以aclScalar*传入，内部转换为单元素INT64 Tensor。
+- 该算子无输出张量。
 - 该算子使用忙等待机制，在休眠期间会占用NPU计算资源。
 - 实际休眠精度受clock频率影响。
 
@@ -232,8 +233,9 @@ int main() {
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  int64_t cycles = 1000000;
-  LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cycles);
+  int64_t cyclesValue = 1000000;
+  aclScalar* cycles = aclCreateScalar(&cyclesValue, ACL_INT64);
+  LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cyclesValue);
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -254,6 +256,7 @@ int main() {
 
   LOG_PRINT("aclnnSleep test passed.\n");
 
+  aclDestroyScalar(cycles);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }

@@ -10,7 +10,7 @@
 
 /*!
  * \file sleep_infershape.cpp
- * \brief Sleep operator infershape — no tensors to infer
+ * \brief Sleep operator infershape — no output tensors to infer
  */
 
 #include "register/op_impl_registry.h"
@@ -20,7 +20,10 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeSleep([[maybe_unused]] gert::InferShapeContext* context) { return GRAPH_SUCCESS; }
+static ge::graphStatus InferShapeSleep([[maybe_unused]] gert::InferShapeContext* context)
+{
+    return GRAPH_SUCCESS;
+}
 
 static ge::graphStatus InferDataTypeSleep([[maybe_unused]] gert::InferDataTypeContext* context)
 {

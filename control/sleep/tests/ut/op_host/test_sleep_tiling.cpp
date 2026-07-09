@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,7 +12,7 @@
 #include <vector>
 #include "log/log.h"
 #include "ut_op_util.h"
-#include "kernel_run_context_facker.h"
+#include "kernel_run_context_faker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -67,10 +67,15 @@ static gert::KernelRunContextHolder RunTiling(int64_t cycles, const std::string&
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
+    gert::StorageShape cyclesShape({1});
+    int64_t cyclesValue = cycles;
+
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
+                      .NodeIoNum(1, 0)
+                      .InputShape({&cyclesShape})
+                      .InputDataType({ge::DT_INT64})
+                      .ConstInputData({reinterpret_cast<uint8_t*>(&cyclesValue), sizeof(int64_t)})
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeAttrs({{"cycles", Ops::NN::AnyValue::CreateFrom<int64_t>(cycles)}})
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
                       .Build();
@@ -130,6 +135,18 @@ TEST_F(SleepTilingTest, cycles_zero_failed)
 TEST_F(SleepTilingTest, cycles_negative_failed)
 {
     int64_t cycles = -100;
+    auto holder = RunTiling(cycles, "Ascend950");
+
+    std::string opType("Sleep");
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+}
+
+TEST_F(SleepTilingTest, cycles_exceed_upper_limit_failed)
+{
+    int64_t cycles = 100000000000LL + 1; // 1e11 + 1
     auto holder = RunTiling(cycles, "Ascend950");
 
     std::string opType("Sleep");

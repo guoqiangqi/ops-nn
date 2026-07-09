@@ -17,6 +17,8 @@
  * A5 (Ascend 950): SIMT clock() returns core-cycle ticks in the same
  * domain as the user-supplied N.  Cycles are passed directly — no
  * conversion needed.  Other platforms are not yet supported.
+ *
+ * cycles 从 input tensor（INT64 标量）读取，而非属性。
  */
 
 #include "log/log.h"
@@ -30,6 +32,7 @@
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr int64_t CYCLES_UPPER_LIMIT = 100000000000LL; // 1e11 cycles, ~60s @ 1.6GHz
 
 struct SleepCompileInfo {};
 
@@ -43,14 +46,19 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
 {
-    auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* cyclesPtr = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetAttr cycles failed"), return ge::GRAPH_FAILED);
+    const gert::Tensor* cyclesTensor = context->GetInputTensor(0);
+    OP_CHECK_IF(cyclesTensor == nullptr, OP_LOGE(context, "GetInputTensor cycles failed"), return ge::GRAPH_FAILED);
+
+    const int64_t* cyclesPtr = cyclesTensor->GetData<int64_t>();
+    OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetData cycles failed"), return ge::GRAPH_FAILED);
     int64_t cycles = *cyclesPtr;
 
     OP_CHECK_IF(cycles <= 0,
                 OP_LOGE(context, "cycles must be positive, got: %ld", cycles),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(cycles > CYCLES_UPPER_LIMIT,
+                OP_LOGE(context, "cycles exceeds upper limit %ld, got: %ld", CYCLES_UPPER_LIMIT, cycles),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
