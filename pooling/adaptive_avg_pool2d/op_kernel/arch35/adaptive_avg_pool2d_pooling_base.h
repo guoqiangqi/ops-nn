@@ -65,6 +65,55 @@ protected:
 
     // ---- Shared helper functions ----
     __aicore__ inline void CalBlockPara(int64_t curBlockIdx, BlockParam& blockPara);
+
+    // Shared Init Part 1: core check, HW computation, block partitioning, GM setup.
+    // Returns false if this core should skip (blockIdx >= useCoreNum).
+    __aicore__ inline bool InitCommon(GM_ADDR x, GM_ADDR y)
+    {
+        if (GetBlockIdx() >= tilingData_->useCoreNum) {
+            return false;
+        }
+        inHW_ = tilingData_->hIn * tilingData_->wIn;
+        outHW_ = tilingData_->hOut * tilingData_->wOut;
+        vlNum_ = tilingData_->ncFactor;
+        ubAlignNum_ = AAP_UB_BLOCK_SIZE / sizeof(T);
+        wInAlign_ = ops::CeilAlign(static_cast<uint32_t>(tilingData_->wIn), ubAlignNum_);
+        wOutAlign_ = ops::CeilAlign(static_cast<uint32_t>(tilingData_->wOut), ubAlignNum_);
+        int64_t curHandleBlockNum = tilingData_->blockFactor;
+        if (GetBlockIdx() == tilingData_->useCoreNum - 1) {
+            curHandleBlockNum = tilingData_->blockTail;
+        }
+        startBlockIdx_ = GetBlockIdx() * tilingData_->blockFactor;
+        endBlockIdx_ = startBlockIdx_ + curHandleBlockNum;
+        xGm_.SetGlobalBuffer((__gm__ T*)x);
+        yGm_.SetGlobalBuffer((__gm__ T*)y);
+        return true;
+    }
+
+    // Shared Init Part 2: compute buffer sizes and InitBuffer for all 8 common buffers.
+    // wBufSize: alignment varies (dataBlock for SplitW/H/C, vfLen for UpsampleH).
+    // wInAlignForTrans: wInAlign_ for SplitW/H/UpsampleH, wInFactorAlign_ for SplitC.
+    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans)
+    {
+        uint64_t transRowAlign = ops::CeilAlign(
+            static_cast<uint64_t>(tilingData_->hiFactor) * wInAlignForTrans,
+            static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+        uint64_t transBufSize = transRowAlign * vlNum_ * sizeof(T);
+        uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
+        uint64_t outRowAlign = ops::CeilAlign(
+            static_cast<uint64_t>(tilingData_->hoFactor) * wOutAlign_,
+            static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+        uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
+        pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
+        pipe_->InitBuffer(resQue1_, 1, tilingData_->resQue1Size);
+        pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        pipe_->InitBuffer(transBuf_, transBufSize);
+        pipe_->InitBuffer(sumBuf_, sumBufSize);
+        pipe_->InitBuffer(outBuf_, outBufSize);
+        pipe_->InitBuffer(wStartBuf_, wBufSize);
+        pipe_->InitBuffer(wKerSizeBuf_, wBufSize);
+    }
+
     template <typename U>
     __aicore__ inline void TransposeB32(
         LocalTensor<U> dst, LocalTensor<U> src, uint32_t rowNum, uint32_t colNum);

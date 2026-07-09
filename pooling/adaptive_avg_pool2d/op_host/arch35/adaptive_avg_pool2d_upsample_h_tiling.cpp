@@ -67,50 +67,19 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
 
 void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
 {
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t vlNum = computeInfo_.ncFactor;
-
-    // inputQue: [VL, hiFactor, wInAlign] in T for batched CopyIn (whole H window at once)
-    computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
-
-    // resQue1: TransOut destination [VL, outTransAlign] float
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-    computeInfo_.resQue1Size = outTransAlign * vlNum * sizeof(float);
-
-    // resQue2: CopyOut cast buffer [VL, outTransAlign] (for fp16/bf16 cast, unused for fp32)
-    computeInfo_.resQue2Size = outTransAlign * vlNum * sizeof(float);
+    CalCommonUbSplitSize(computeInfo_, input_.wIn);
 }
 
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned (for zeroing-mask DataCopy)
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-
-    // transBuf: transpose intermediate [hiFactor*wInAlign, VL] in T (batched window)
-    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-    // sumBuf: [wOutAlign, VL] in float for accumulation per Ho
-    uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
-    // outBuf: output for all Ho [outTransAlign, VL] in float
-    uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-    // wStartBuf + wKerSizeBuf: W-direction kernel indices
-    // Align to vfLen (int32 vector width) so CalWKernelInfo's zeroing-mask DataCopy
-    // does not overflow when wOut is not a multiple of vfLen.
+    uint64_t wBufBase = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
     uint64_t vfLenI32 = Ops::Base::GetVRegSize(context_) / sizeof(int32_t);
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
-
-    uint64_t occupySize = computeInfo_.inputQueSize + computeInfo_.resQue1Size +
-                          computeInfo_.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize;
-    return occupySize <= computeInfo_.availableUbSize;
+    uint64_t wBufUpsample = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
+    return (baseOccupy - wBufBase + wBufUpsample) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
@@ -190,12 +159,7 @@ void AdaptiveAvgPool2dUpsampleHTiling::PrintTilingData() const
 
 uint64_t AdaptiveAvgPool2dUpsampleHTiling::GetTilingKey() const
 {
-    int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
-    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ?
-                           TPL_INT32_UINT32 : TPL_INT64_UINT64;
-    uint64_t ncFactor = computeInfo_.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
-                        TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;
-    return GET_TPL_TILING_KEY(TPL_UPSAMPLE_H_KERNEL, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
+    return CalCommonTilingKey(TPL_UPSAMPLE_H_KERNEL, computeInfo_);
 }
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::PostTiling()

@@ -16,38 +16,10 @@
 #ifndef ADAPTIVE_AVG_POOL2D_SPLIT_W_TILING_H
 #define ADAPTIVE_AVG_POOL2D_SPLIT_W_TILING_H
 
-#include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "op_host/tiling_base.h"
-#include "util/math_util.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "adaptive_avg_pool2d_base_tiling.h"
 #include "../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 
 namespace optiling {
-using Ops::NN::Optiling::TilingBaseClass;
-using namespace std;
-using namespace AdaptiveAvgPool2dOp;
-
-class AdaptiveAvgPool2dSplitWTiling : public AdaptivePool2dBaseTiling
-{
-public:
-    explicit AdaptiveAvgPool2dSplitWTiling(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context)
-    {}
-    ~AdaptiveAvgPool2dSplitWTiling() override
-    {}
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
-
-private:
-    bool IsMeetUbSize();
-    void CalUbSplitSize();
-    ge::graphStatus SetTilingData();
-    void PrintTilingData() const;
-    CommonComputeInfo computeInfo_;
-};
-
+DECLARE_SPLIT_TILING_CLASS(AdaptiveAvgPool2dSplitWTiling, CommonComputeInfo)
 } // namespace optiling
 #endif // ADAPTIVE_AVG_POOL2D_SPLIT_W_TILING_H
