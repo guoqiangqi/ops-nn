@@ -20,29 +20,37 @@ class SigmoidCrossEntropyWithLogitsGrad : public OpDef {
 public:
     explicit SigmoidCrossEntropyWithLogitsGrad(const char* name) : OpDef(name)
     {
-        static const std::vector<ge::DataType> kSupportedDtypes = {
-            ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT
-        };
-        static const std::vector<ge::Format> kSupportedFormats = {
-            ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-        };
+        static const std::vector<ge::DataType> kSupportedDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+        static const std::vector<ge::Format> kSupportedFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
-        this->Input("predict").ParamType(REQUIRED).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
-        this->Input("target").ParamType(REQUIRED).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
-        this->Input("dout").ParamType(REQUIRED).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
+        this->Input("predict")
+            .ParamType(REQUIRED)
+            .DataType(kSupportedDtypes)
+            .Format(kSupportedFormats)
+            .UnknownShapeFormat(kSupportedFormats);
+        this->Input("target")
+            .ParamType(REQUIRED)
+            .DataType(kSupportedDtypes)
+            .Format(kSupportedFormats)
+            .UnknownShapeFormat(kSupportedFormats);
+        this->Input("dout")
+            .ParamType(REQUIRED)
+            .DataType(kSupportedDtypes)
+            .Format(kSupportedFormats)
+            .UnknownShapeFormat(kSupportedFormats);
 
-        this->Output("gradient").ParamType(REQUIRED).DataType(kSupportedDtypes)
-            .Format(kSupportedFormats).UnknownShapeFormat(kSupportedFormats);
+        this->Output("gradient")
+            .ParamType(REQUIRED)
+            .DataType(kSupportedDtypes)
+            .Format(kSupportedFormats)
+            .UnknownShapeFormat(kSupportedFormats);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
-              .DynamicFormatFlag(false)
-              .DynamicRankSupportFlag(true)
-              .DynamicShapeSupportFlag(true)
-              .PrecisionReduceFlag(true);
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

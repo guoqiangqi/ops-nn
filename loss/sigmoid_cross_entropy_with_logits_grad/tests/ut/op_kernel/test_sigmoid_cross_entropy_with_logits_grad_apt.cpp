@@ -24,20 +24,14 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_grad(
-    GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-    GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_grad(GM_ADDR predict, GM_ADDR target,
+                                                                             GM_ADDR dout, GM_ADDR gradient,
+                                                                             GM_ADDR workspace, GM_ADDR tiling);
 
 class sigmoid_cross_entropy_with_logits_grad_kernel_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "sigmoid_cross_entropy_with_logits_grad_kernel_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "sigmoid_cross_entropy_with_logits_grad_kernel_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "sigmoid_cross_entropy_with_logits_grad_kernel_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "sigmoid_cross_entropy_with_logits_grad_kernel_test TearDown" << endl; }
 };
 
 TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic)
@@ -54,21 +48,19 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    SigmoidCrossEntropyWithLogitsGradTilingData* tilingData =
-        reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
+    SigmoidCrossEntropyWithLogitsGradTilingData*
+        tilingData = reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
     tilingData->totalLength = numElements;
     tilingData->tileNum = 256;
 
-    auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-                       GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout,
-                                                  gradient, workspace, tiling);
+    auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, GM_ADDR workspace,
+                       GM_ADDR tiling) {
+        ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout, gradient, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFn, 1, predict, target, dout,
-                gradient, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(kernelFn, 1, predict, target, dout, gradient, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(target);
@@ -92,21 +84,19 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_another)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    SigmoidCrossEntropyWithLogitsGradTilingData* tilingData =
-        reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
+    SigmoidCrossEntropyWithLogitsGradTilingData*
+        tilingData = reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
     tilingData->totalLength = numElements;
     tilingData->tileNum = 256;
 
-    auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
-                       GM_ADDR gradient, GM_ADDR workspace, GM_ADDR tiling) {
-        ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout,
-                                                  gradient, workspace, tiling);
+    auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, GM_ADDR workspace,
+                       GM_ADDR tiling) {
+        ::sigmoid_cross_entropy_with_logits_grad(predict, target, dout, gradient, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFn, 1, predict, target, dout,
-                gradient, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(kernelFn, 1, predict, target, dout, gradient, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(target);

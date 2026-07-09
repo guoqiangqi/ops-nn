@@ -87,7 +87,8 @@ uint32_t GetDataTypeSize(DataType dt)
     return dataTypeSize;
 }
 
-int32_t GenData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type, float value)
+int32_t GenData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
+                float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -112,13 +113,12 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-int CreateOppInGraph(
-    DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
-    Graph& graph)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
-    auto sigmoidCrossEntropyWithLogitsGrad1 =
-        op::SigmoidCrossEntropyWithLogitsGrad("sigmoidCrossEntropyWithLogitsGrad1");
+    auto sigmoidCrossEntropyWithLogitsGrad1 = op::SigmoidCrossEntropyWithLogitsGrad(
+        "sigmoidCrossEntropyWithLogitsGrad1");
 
     std::vector<int64_t> predictShape = {4, 2};
     auto placeholder1 = op::Data("placeholder1").set_attr_index(0);
@@ -173,7 +173,6 @@ int CreateOppInGraph(
     graph.AddOp(placeholder3);
     sigmoidCrossEntropyWithLogitsGrad1.set_input_dout(placeholder3);
     inputs.push_back(placeholder3);
-
 
     TensorDesc gradient_desc = TensorDesc(ge::Shape(predictShape), FORMAT_ND, inDtype);
     sigmoidCrossEntropyWithLogitsGrad1.update_output_desc_gradient(gradient_desc);

@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -23,9 +23,8 @@ class SigmoidBceGradKernel {
 public:
     __aicore__ inline SigmoidBceGradKernel() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient,
-        uint64_t totalLength, uint32_t tileNum)
+    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, uint64_t totalLength,
+                                uint32_t tileNum)
     {
         this->totalLength_ = totalLength;
         this->tileNum_ = tileNum;
@@ -66,9 +65,7 @@ public:
     }
 
 private:
-    __aicore__ inline uint32_t AlignUp(uint32_t n) {
-        return (n + TILE_ALIGN - 1) / TILE_ALIGN * TILE_ALIGN;
-    }
+    __aicore__ inline uint32_t AlignUp(uint32_t n) { return (n + TILE_ALIGN - 1) / TILE_ALIGN * TILE_ALIGN; }
 
     __aicore__ inline void CopyIn(int64_t offset, int32_t len)
     {
@@ -114,12 +111,8 @@ private:
 
     // dx = (sigmoid(predict) - target) * dout
     template <typename CT>
-    __aicore__ inline void ComputeCore(
-        AscendC::LocalTensor<CT>& predict,
-        AscendC::LocalTensor<CT>& target,
-        AscendC::LocalTensor<CT>& dout,
-        AscendC::LocalTensor<CT>& out,
-        int32_t len)
+    __aicore__ inline void ComputeCore(AscendC::LocalTensor<CT>& predict, AscendC::LocalTensor<CT>& target,
+                                       AscendC::LocalTensor<CT>& dout, AscendC::LocalTensor<CT>& out, int32_t len)
     {
         AscendC::LocalTensor<CT> sig = tmpBufE_.Get<CT>();
         Sigmoid<CT>(predict, sig, len);
@@ -128,10 +121,7 @@ private:
     }
 
     template <typename CT>
-    __aicore__ inline void Sigmoid(
-        AscendC::LocalTensor<CT>& input,
-        AscendC::LocalTensor<CT>& output,
-        int32_t len)
+    __aicore__ inline void Sigmoid(AscendC::LocalTensor<CT>& input, AscendC::LocalTensor<CT>& output, int32_t len)
     {
         AscendC::Muls(output, input, static_cast<CT>(-1.0f), len);
         AscendC::Exp(output, output, len);

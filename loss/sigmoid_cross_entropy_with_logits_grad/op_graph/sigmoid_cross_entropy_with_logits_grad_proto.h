@@ -45,5 +45,5 @@ REG_OP(SigmoidCrossEntropyWithLogitsGrad)
     .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OP_END_FACTORY_REG(SigmoidCrossEntropyWithLogitsGrad)
 
-}  // namespace ge
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_NN_SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
+} // namespace ge
+#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
