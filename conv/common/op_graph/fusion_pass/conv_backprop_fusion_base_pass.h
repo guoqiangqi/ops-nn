@@ -25,6 +25,7 @@ struct ConvBackpropAttrs {
     std::string dataFormat;
     int64_t opImplModeEnum = 0;
     bool hf32 = false;
+    bool from_depthwise = false;
 
     void Reset()
     {
@@ -35,6 +36,7 @@ struct ConvBackpropAttrs {
         dataFormat = "";
         opImplModeEnum = 0;
         hf32 = false;
+        from_depthwise = false;
     }
 };
 
@@ -47,7 +49,6 @@ public:
     explicit ConvBackpropFusionBasePass(const std::vector<ge::AscendString>& opTypes) : DecomposePass(opTypes) {}
 
 protected:
-
     virtual void InitMember();
 
     virtual bool CheckSocAndIntrinsic();
@@ -58,13 +59,11 @@ protected:
 
     virtual bool GetNodeAttrs(const ge::GNode& node);
 
-    virtual bool UpdateNodeInputDescInfo(ge::GNode *node);
+    virtual bool UpdateNodeInputDescInfo(ge::GNode* node);
 
     virtual ge::AscendString GetNodeType() const = 0;
 
     virtual bool CheckTransposeNeeded() = 0;
-
-    virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpInputNode) = 0;
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;

@@ -125,7 +125,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -368,7 +368,6 @@ int main() {
   std::vector<float> out1HostData(6, 0);
   std::vector<float> out2HostData(3, 0);
   std::vector<float> alphaValueHostData = {1.2f};
-  float alphaValue = 1.2f;
   // 创建input1 aclTensor
   ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

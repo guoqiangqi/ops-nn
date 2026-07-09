@@ -60,6 +60,36 @@
 
   其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
 
+- swiglu_mode为2时的计算公式：
+
+  计算逻辑与swiglu_mode为1时相同（同为GPT-OSS变体SwiGLU，使用clamp_limit、glu_alpha和glu_bias）：
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clamp\_limit)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clamp\_limit, max=clamp\_limit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(glu\_alpha * x\_glu)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + glu\_bias)
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  与swiglu_mode为1的区别在于x\_glu与x\_linear的切分方式：swiglu_mode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）；swiglu_mode为1时为奇偶索引交错切分。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 951px"><colgroup>
@@ -81,49 +111,49 @@
        <tr>
       <td>x</td>
       <td>输入</td>
-      <td>输入待处理的数据，公式中的x。</td>
+      <td>输入待处理的数据，公式中的x。输入不支持包含±inf或nan。</td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>weight_scale</td>
       <td>输入</td>
-      <td>-</td>
+      <td>输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>activation_scale</td>
       <td>输入</td>
-      <td>激活函数的反量化scale。</td>
+      <td>激活函数的反量化scale。输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>Matmul的bias，公式中的bias。</td>
+      <td>Matmul的bias，公式中的bias。输入不支持包含±inf或nan。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>quant_scale</td>
       <td>输入</td>
-      <td>量化的scale，公式中的quant_scale。</td>
+      <td>量化的scale，公式中的quant_scale。输入不支持包含±inf或nan。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>quant_offset</td>
       <td>输入</td>
-      <td>量化的offset。</td>
+      <td>量化的offset。输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
      </tr>
       <tr>
       <td>group_index</td>
       <td>输入</td>
-      <td>MoE分组需要的group_index。</td>
+      <td>MoE分组需要的group_index。输入不支持包含±inf或nan。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -165,7 +195,7 @@
        <tr>
       <td>swiglu_mode</td>
       <td>属性</td>
-      <td>表示swiglu的计算模式。</td>
+      <td>表示swiglu的计算模式，取值0/1/2：0为传统swiglu；1为变体swiglu（奇偶分块）；2为变体swiglu（连续前后半分块）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>

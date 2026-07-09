@@ -32,8 +32,13 @@ static ge::graphStatus Tiling4ForeachAddScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
+// addcmul_list / addcdiv_list 共用：ascend950 走 regbase 模板（ForeachRegbaseTilingTernaryScalarList）；
+// A2/A3 保持原 ForeachCommonTiling 完全不变。
+static ge::graphStatus Tiling4ForeachAddcPointwiseList(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -41,13 +46,14 @@ static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* cont
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
+{
+    return Tiling4ForeachAddcPointwiseList(context);
+}
+
 static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
+    return Tiling4ForeachAddcPointwiseList(context);
 }
 
 static ge::graphStatus Tiling4ForeachAddcmulScalarTiling(gert::TilingContext* context)
@@ -78,33 +84,6 @@ static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* contex
 static ge::graphStatus Tiling4ForeachMulScalarListTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachPowListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_TENSOR_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachPowScalarAndTensorTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
@@ -143,10 +122,7 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ForeachBaseClass::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ForeachBaseClass::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus ForeachBaseClass::GetWorkspaceSize()
 {
@@ -270,18 +246,6 @@ IMPL_OP_OPTILING(ForeachLogInplace)
 
 IMPL_OP_OPTILING(ForeachMulScalarList)
     .Tiling(Tiling4ForeachMulScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachPowList)
-    .Tiling(Tiling4ForeachPowListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachPowScalarAndTensor)
-    .Tiling(Tiling4ForeachPowScalarAndTensorTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachPowScalarList)
-    .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSqrt)

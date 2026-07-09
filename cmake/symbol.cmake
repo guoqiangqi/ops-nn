@@ -26,6 +26,9 @@ function(gen_ophost_symbol)
     ${OPHOST_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
             ${OPHOST_NAME}_obj
+            -Wl,--no-as-needed
+            acl_rt
+            -Wl,--as-needed
             -Wl,-Bsymbolic
     )
 
@@ -140,7 +143,6 @@ function(gen_opgraph_symbol)
             c_sec
             -Wl,--no-as-needed
             register
-            nnopbase
             -Wl,--as-needed
             -Wl,--whole-archive
             rt2_registry_static

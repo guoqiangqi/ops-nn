@@ -19,7 +19,7 @@
 
 - 计算公式：
   $$
-  foundInf = \begin{cases}1.0, & 当 Inf \in  scaledGrads 或 NaN \in scaledGrads,\\
+  foundInf = \begin{cases}1.0, & 当(Inf \in  scaledGrads)或(NaN \in scaledGrads),\\
     foundInf, &其他.
   \end{cases}
   $$
@@ -73,7 +73,7 @@
 
 ## 约束说明
 
-无
+- inplace操作的输入/输出不支持非连续Tensor。
 
 ## 调用说明
 
