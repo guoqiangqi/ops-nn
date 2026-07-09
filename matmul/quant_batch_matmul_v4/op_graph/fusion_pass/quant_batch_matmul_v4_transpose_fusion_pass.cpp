@@ -520,7 +520,6 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
     }
 
     OP_LOGD(kFusedOpType, "Found %zu QuantBatchMatmulV4 nodes to fuse", tg.size());
-    passContext.SetPassName(kFusedOpType);
     bool changed = false;
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing QuantBatchMatmulV4 node");
