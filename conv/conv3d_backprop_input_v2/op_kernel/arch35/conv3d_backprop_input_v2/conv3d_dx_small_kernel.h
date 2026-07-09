@@ -120,7 +120,7 @@ private:
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
         nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
         uint64_t smallTotalCnt = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
-        usedCoreNum_ = std::min(smallTotalCnt, tiling_->coreNum);
+        usedCoreNum_ = min(smallTotalCnt, tiling_->coreNum);
         calRound_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt / usedCoreNum_;
         tailCnt_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt - calRound_ * usedCoreNum_;
         uint64_t localHoExpand = CalSmallKernelLocalHo(tiling_->baseM, tiling_->wi, tiling_->hk,
@@ -137,7 +137,7 @@ private:
     {
         uint64_t hiCount = DivCeil(maxM + wi - 1, wi);
         uint64_t receptiveHo = hiCount + (hk - 1) * dilationH;
-        return std::min(receptiveHo, hoExpand);
+        return min(receptiveHo, hoExpand);
     }
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
