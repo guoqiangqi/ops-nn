@@ -10,5 +10,5 @@
 
 add_kernel_sources(
     KERNEL_SRC dynamic_rnn_910b.cpp
-    COMPUTE_UNITS ascend910b ascend910_93
+    COMPUTE_UNITS ascend910b ascend910_93 ascend950
 )
