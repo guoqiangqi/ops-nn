@@ -29,7 +29,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("x2")  // x2 是 NZ 格式
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN})
+            .DataType({ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN})
             .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
             this->Input("x1_scale")
