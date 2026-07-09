@@ -13,8 +13,8 @@
  * \brief ascendantiquantv2 kernel base
  */
 
-#ifndef QUANTIZE_H
-#define QUANTIZE_H
+#ifndef ASCEND_ANTI_QUANT_V2_COMMON_H_
+#define ASCEND_ANTI_QUANT_V2_COMMON_H_
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
