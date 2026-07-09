@@ -69,7 +69,6 @@ public:
                                 GM_ADDR dw_input, GM_ADDR dw_hidden,
                                 GM_ADDR db_input, GM_ADDR db_hidden,
                                 const GruGradTilingData* __restrict tiling, GM_ADDR workspace) {
-        if (GetBlockIdx() == 0) { AscendC::printf("INIT\n"); }
         this->tiling = tiling;
         // 取出各 matmul 的 TCubeTiling (host 侧 GetMatmulTiling 填充)
         this->dgateMMTiling = tiling->dgateMMParam;
@@ -81,55 +80,38 @@ public:
                                 reset_gate, update_gate, new_gate, h_n, dy, dh, batch_sizes,
                                 dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, workspace);
         this->InitVectorBuf();
-        if (GetBlockIdx() == 0) { AscendC::printf("INIT-DONE\n"); }
     }
 
     __aicore__ inline void Process() {
-        if (GetBlockIdx() == 0) { AscendC::printf("PROC\n"); }
+        // ===== ProcessVector: 逐时间步反向 =====
         for (int64_t tIdx = this->tiling->timeStep - 1; tIdx >= 0; tIdx--) {
             SyncAll();
             this->ProcessVector(tIdx);
             SyncAll();
-//            this->ProcessDgateMM(tIdx);
-            SyncAll();
-            if (true && GetBlockIdx() == 0) {
-                DumpTensor(this->workGm.dhPrevWsGm, 701, 10);
-                DumpTensor(this->workGm.dGhGm, 702, 30);
-            }
-            SyncAll();
-//            this->AccumulateDhPrev();
         }
         SyncAll();
-//        this->StoreDhPrev();
-        if (true && GetBlockIdx() == 0) {
-            DumpTensor(this->outputGm.dhPrevGm, 704, 10);
-        }
-        SyncAll();
+
+        // ===== Dump ProcessVector outputs (仅 blockIdx=0, 大 shape 抽前256) =====
         if (GetBlockIdx() == 0) {
             int64_t TB = this->tiling->timeStep * this->tiling->batch;
             int64_t I = this->tiling->inputSize;
             int64_t H = this->tiling->hiddenSize;
             int64_t cols = H * GRU_GATE_SIZE;
-            DumpTensor(this->workGm.dGiGm, 910, TB * cols);      // d_gi for dwIhMM B
-            DumpTensor(this->workGm.xRevWsGm, 911, TB * I);       // xRev for dwIhMM A
-            DumpTensor(this->workGm.dGhGm, 912, TB * cols);      // d_gh for dwHhMM B
-            DumpTensor(this->workGm.hPrevWsGm, 913, TB * H);     // h_prev for dwHhMM A
-        }
-//        this->ProcessDwIhMM();
+            const int64_t MAX_DUMP = 256;
 
-//        this->ProcessDwHhMM();
-        SyncAll();
-//        this->ProcessDxMM();
-        SyncAll();
-        if (true && GetBlockIdx() == 0) {
-            DumpTensor(this->outputGm.dxGm, 803, 8);
+            int64_t dgiSz = (TB * cols < MAX_DUMP) ? (TB * cols) : MAX_DUMP;
+            int64_t dghSz = (TB * cols < MAX_DUMP) ? (TB * cols) : MAX_DUMP;
+            int64_t xRevSz = (TB * I < MAX_DUMP) ? (TB * I) : MAX_DUMP;
+            int64_t hpSz = (TB * H < MAX_DUMP) ? (TB * H) : MAX_DUMP;
+            int64_t dhSz = (this->tiling->batch * H < MAX_DUMP) ? (this->tiling->batch * H) : MAX_DUMP;
+
+            DumpTensor(this->workGm.dGiGm,     910, dgiSz);
+            DumpTensor(this->workGm.xRevWsGm,   911, xRevSz);
+            DumpTensor(this->workGm.dGhGm,      912, dghSz);
+            DumpTensor(this->workGm.hPrevWsGm,  913, hpSz);
+            DumpTensor(this->workGm.dhFromHGm,  914, dhSz);
+            DumpTensor(this->outputGm.dhPrevGm, 915, dhSz);
         }
-        SyncAll();
-        int64_t TB = this->tiling->timeStep * this->tiling->batch;
-        int64_t cols = this->tiling->hiddenSize * GRU_GATE_SIZE;
-//        this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
-        SyncAll();
-//        this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
     }
 
     TPipe pipe;
@@ -239,8 +221,8 @@ private:
     TCubeTiling dwIhMMTiling;
     TCubeTiling dwHhMMTiling;
     TCubeTiling dxMMTiling;
-    int64_t vecBTile_{0};   // B-tile size (host B_tile)
-    int64_t vecHTile_{0};   // H-tile size (host D_tile, 32B aligned)
+    int64_t vecBTile_{0};
+    int64_t vecHTile_{0};
 
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y) {
         return (y == 0) ? x : (x + y - 1) / y;
@@ -252,8 +234,8 @@ private:
         t.mCoreLoop = static_cast<int32_t>(this->Ceil(param.M, param.singleCoreM));
         t.nCoreLoop = static_cast<int32_t>(this->Ceil(param.N, param.singleCoreN));
 
+        // K-split cores: compute M/N index from blockIdx
         int64_t blockIdx = GetBlockIdx();
-        // K-split cores: clamp to valid M/N range
         t.mCoreIndx = (t.mCoreLoop <= 1) ? 0 : (blockIdx / t.nCoreLoop);
         t.nCoreIndx = (t.nCoreLoop <= 1) ? 0 : (blockIdx % t.nCoreLoop);
 
@@ -328,7 +310,7 @@ private:
         //   R3 hPrevAll [TB,H]  -> hPrevWsGm
         //   R4 xRev    [TB,I]   -> xRevWsGm
         //   R5 dhp     [B,H]    -> dhPrevWsGm
-        // (no R6)
+        //   R6 dhFromH [B,H]    -> dhFromHGm
         auto ws = reinterpret_cast<__gm__ float*>(workspace);
         int64_t off = 0;
         int64_t TB = T * B;
@@ -337,7 +319,7 @@ private:
         this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TB * H);                  off += TB * H;                  // R3
         this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TB * I);                   off += TB * I;                  // R4
         this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);                                                      // R5
-        //this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);                   // R6
+        this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);
     }
 
     // MM1: grad_h_prev = d_gh × w_hh  [B,3H]×[3H,H]=[B,H]
@@ -379,13 +361,10 @@ private:
 
     // ====== vector phase ======
 
-    // UB buffer 初始化 — host B_tile*D_tile 作为基线，保证 >= 实际单核需求
+    // UB buffer 初始化 — host 预计算 B_tile/D_tile 确保 vec + matmul 不溢出
     __aicore__ inline void InitVectorBuf() {
-        int64_t singleM = this->dgateMMTiling.singleCoreM;
-        int64_t H_aligned = ((this->tiling->hiddenSize + 7) / 8) * 8;
-        // debug: force vecBTile_=1 to test UB
-        this->vecBTile_ = 1;
-        this->vecHTile_ = this->tiling->singleCoreN;   // host D_tile (32B对齐)
+        this->vecBTile_ = this->tiling->singleCoreM;   // host B_tile
+        this->vecHTile_ = this->tiling->singleCoreN;   // host D_tile
         int64_t blkAligned = this->vecBTile_ * this->vecHTile_;
 
         this->pipe.InitBuffer(this->vbGradH, blkAligned * FLOAT_BYTES);
@@ -432,7 +411,7 @@ private:
                                       int64_t gmStride) {
         DataCopyExtParams cp(static_cast<uint16_t>(rows),
             static_cast<uint32_t>(length * sizeof(T)),
-            static_cast<uint32_t>(gmStride),
+            static_cast<uint32_t>(gmStride * sizeof(T)),  // srcStride: gap from end to next start (bytes)
             static_cast<uint32_t>(0), 0);
         DataCopyPadExtParams<T> pp(true, 0,
             static_cast<uint8_t>(alignedLen - length), 0); // tail pad=0
@@ -450,7 +429,7 @@ private:
         DataCopyExtParams cp(static_cast<uint16_t>(rows),
             static_cast<uint32_t>(length * sizeof(T)),
             static_cast<uint32_t>(0),  // srcStride=0: UB is 32B-block aligned, consecutive blocks
-            static_cast<uint32_t>(gmStride),
+            static_cast<uint32_t>(gmStride * sizeof(T)),  // dstStride: gap from end to next start (bytes)
             static_cast<uint32_t>(ubOffset * sizeof(T)));
         DataCopyPad(gm[gmOffset], ub, cp);
     }
@@ -478,44 +457,70 @@ private:
     // d_gi = [d_reset, d_update, d_i_new]    (gru.py:37)
     // d_gh = [d_reset, d_update, d_i_new*r]  (gru.py:38)
     __aicore__ inline void ProcessVector(int64_t tIdx) {
-        if (GetBlockIdx() == 0) { AscendC::printf("PVEC%lld\n", tIdx); }
-        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) { return; }
         const int64_t B = this->tiling->batch, H = this->tiling->hiddenSize;
         const int64_t I = this->tiling->inputSize, T = this->tiling->timeStep;
-        const int64_t singleM = this->dgateMMTiling.singleCoreM;
         const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
         const int64_t I_aligned = ((I + 7) / 8) * 8;
         const int64_t revT = T - 1 - tIdx;
-        const int64_t gm3H = H * GRU_GATE_SIZE;  // 3H per batch row in workspace
+        const int64_t gm3H = H * GRU_GATE_SIZE;
+        // gmStride: gap from end of one row's gate to start of next row's same gate (in elements)
+        // = full_row_stride(3*H) - copy_length(hLen) = 3*H - hLen ≈ 2*H
+        // For multi-row copies, this gap ensures correct B-row stride in gate tensors
+        // ===== B 分核: 计算本核 baseOffset 和 mCnt =====
+        // 前 formerCoreNum 个核多处理一个 B (当 B % blockDim != 0 时)
+        int64_t blockIdx = GetBlockIdx();
+        int64_t blockDim = GetBlockNum();
+        int64_t B_per_core = (B + blockDim - 1) / blockDim;
+        int64_t formerCoreNum = this->tiling->formerCoreNum;
+        int64_t baseOffset;
+        int64_t mCnt;
 
-        int64_t mStart = 0, mCnt = 0;
-        if (!this->GetCoreRows(singleM, mStart, mCnt)) { return; }
-        int64_t bTiles = (mCnt + bTile - 1) / bTile;   // B-tile count for this core
-        int64_t hTiles = (H + hTile - 1) / hTile;       // H-tile count
+        if (formerCoreNum == 0) {
+            // B 恰好整除: 每个核 B_per_core 个
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else if (blockIdx < formerCoreNum) {
+            // 前 formerCoreNum 个核多处理一个 B
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else {
+            // 剩余核少处理一个 B
+            mCnt = B_per_core - 1;
+            baseOffset = formerCoreNum * B_per_core + (blockIdx - formerCoreNum) * (B_per_core - 1);
+        }
+
+        if (mCnt <= 0) return;
+
+        // ===== B/H tile 切分: 在 baseOffset 基础上进一步分块 =====
+        int64_t bTiles = (mCnt + bTile - 1) / bTile;
+        int64_t hTiles = (H + hTile - 1) / hTile;
+        // gmGateStride per h-tile: gap from end of one row's gate to start of next row's same gate
+        // = full_row_stride(3H) - copy_length(hLen), varies per h-tile
 
         for (int64_t bT = 0; bT < bTiles; bT++) {
             int64_t bOff = bT * bTile;
             int64_t bRows = bTile;
-            if (bT == bTiles - 1) bRows = mCnt - bOff;  // last B-tile tail
-            int64_t blkAligned = bRows * hTile;          // UB allocation unit
+            if (bT == bTiles - 1) bRows = mCnt - bOff;
 
             for (int64_t hT = 0; hT < hTiles; hT++) {
                 int64_t hOff = hT * hTile;
                 int64_t hLen = hTile;
-                if (hT == hTiles - 1) hLen = H - hOff;  // last H-tile tail
-                int64_t hAligned = ((hLen + 7) / 8) * 8;
-                int64_t blkTile = bRows * hLen;          // actual VEC size for this tile
-                int64_t ghOff = tIdx * B * H + (mStart + bOff) * H + hOff;
-                int64_t gmOffGi = revT * B * gm3H + (mStart + bOff) * gm3H + hOff;
+                if (hT == hTiles - 1) hLen = H - hOff;
+                int64_t hAligned = ((hLen + 7) / 8) * 8;   // 32B aligned UB stride
+                int64_t blkAligned = bRows * hAligned;      // VEC size including padding
+                int64_t ghOff   = tIdx * B * H + (baseOffset + bOff) * H + hOff;
+                int64_t gmOffGi = revT * B * gm3H + (baseOffset + bOff) * gm3H + hOff;
+                // gap: end of row[i] gate to start of row[i+1] same gate = 3H - hLen (elements)
+                int64_t gmGateStride = gm3H - hLen;
 
                 // ---- grad_h_t = dy[t] + dh_next ----
                 CopyInRow(this->inputGm.dyGm, this->ubGradH, ghOff, 0, bRows, hLen, hAligned, 0);
                 if (tIdx == T - 1)
-                    CopyInRow(this->inputGm.dhGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->inputGm.dhGm, this->ubTmp, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 else
-                    CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 PipeBarrier<PIPE_ALL>();
-                Add(this->ubGradH, this->ubGradH, this->ubTmp, blkTile);
+                Add(this->ubGradH, this->ubGradH, this->ubTmp, blkAligned);
 
                 // ---- load gates + h_prev ----
                 CopyInRow(this->inputGm.updateGateGm, this->ubUpdate, ghOff, 0, bRows, hLen, hAligned, 0);
@@ -523,76 +528,85 @@ private:
                 CopyInRow(this->inputGm.resetGateGm,  this->ubReset,  ghOff, 0, bRows, hLen, hAligned, 0);
                 CopyInRow(this->inputGm.hNGm,         this->ubHN,     ghOff, 0, bRows, hLen, hAligned, 0);
                 if (tIdx == 0)
-                    CopyInRow(this->inputGm.initHGm, this->ubHPrev, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->inputGm.initHGm, this->ubHPrev, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 else
-                    CopyInRow(this->inputGm.outputHGm, this->ubHPrev, (tIdx - 1) * B * H + (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->inputGm.outputHGm, this->ubHPrev, (tIdx - 1) * B * H + (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 PipeBarrier<PIPE_ALL>();
-                Duplicate(this->ubGate, 1.0f, blkTile);
+                Duplicate(this->ubGate, 1.0f, blkAligned);
 
                 // ==== 1) d_i_new ====
-                Sub(this->ubTmp, this->ubGate, this->ubUpdate, blkTile);
-                Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkTile);
-                Mul(this->ubTmp, this->ubNew, this->ubNew, blkTile);
-                Sub(this->ubTmp, this->ubGate, this->ubTmp, blkTile);
-                Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, blkTile);
+                Sub(this->ubTmp,  this->ubGate, this->ubUpdate, blkAligned);
+                Mul(this->ubTmp2, this->ubGradH, this->ubTmp,  blkAligned);
+                Mul(this->ubTmp,  this->ubNew,   this->ubNew,   blkAligned);
+                Sub(this->ubTmp,  this->ubGate,  this->ubTmp,   blkAligned);
+                Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, blkAligned);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dGiGm, this->ubDHPrevFromH, gmOffGi + 2 * H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                CopyOutRow(this->workGm.dGiGm, this->ubDHPrevFromH, gmOffGi + 2 * H, 0, bRows, hLen, gmGateStride, hAligned);
 
                 // ==== 2) d_reset ====
-                Mul(this->ubTmp, this->ubDHPrevFromH, this->ubHN, blkTile);
-                Mul(this->ubTmp2, this->ubTmp, this->ubReset, blkTile);
-                Sub(this->ubTmp, this->ubGate, this->ubReset, blkTile);
-                Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, blkTile);
+                Mul(this->ubTmp,  this->ubDHPrevFromH, this->ubHN,    blkAligned);
+                Mul(this->ubTmp2, this->ubTmp,  this->ubReset, blkAligned);
+                Sub(this->ubTmp,  this->ubGate, this->ubReset, blkAligned);
+                Mul(this->ubTmp3, this->ubTmp2, this->ubTmp,   blkAligned);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
-                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gmGateStride, hAligned);
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gmGateStride, hAligned);
+                if (GetBlockIdx() == 0 && bT == 0 && hT == 0) { AscendC::printf("gh=%f dr=%f\n", this->ubGradH.GetValue(0), this->ubTmp3.GetValue(0)); }
 
                 // ==== 3) d_update ====
-                Sub(this->ubTmp, this->ubHPrev, this->ubNew, blkTile);
-                Mul(this->ubTmp2, this->ubGradH, this->ubTmp, blkTile);
-                Mul(this->ubTmp, this->ubTmp2, this->ubUpdate, blkTile);
-                Sub(this->ubTmp2, this->ubGate, this->ubUpdate, blkTile);
-                Mul(this->ubTmp3, this->ubTmp, this->ubTmp2, blkTile);
+                // NOTE: PipeBarrier<PIPE_ALL>() ensures MTE3 from step2 CopyOutRow(ubTmp3)
+                // completes before VEC Mul(ubTmp3) below overwrites it
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi + H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
-                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi + H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                Sub(this->ubTmp,  this->ubHPrev, this->ubNew,    blkAligned);
+                Mul(this->ubTmp2, this->ubGradH, this->ubTmp,    blkAligned);
+                Mul(this->ubTmp,  this->ubTmp2, this->ubUpdate,  blkAligned);
+                Sub(this->ubTmp2, this->ubGate,  this->ubUpdate, blkAligned);
+                Mul(this->ubTmp3, this->ubTmp,   this->ubTmp2,   blkAligned);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi + H, 0, bRows, hLen, gmGateStride, hAligned);
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi + H, 0, bRows, hLen, gmGateStride, hAligned);
 
-                // ==== 4) drh ====
-                Mul(this->ubTmp3, this->ubDHPrevFromH, this->ubReset, blkTile);
+                // ==== 4) drh = d_i_new * r ====
+                // NOTE: PipeBarrier<PIPE_ALL>() ensures MTE3 from step3 CopyOutRow(ubTmp3)
+                // completes before VEC Mul(ubTmp) below potentially reuses the pipeline
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi + 2 * H, 0, bRows, hLen, gm3H * (int64_t)sizeof(float), hAligned);
+                // NOTE: use ubTmp NOT ubTmp3 to avoid data hazard with step3 CopyOutRow
+                // (step3 MTE3 still reading ubTmp3 for d_update when this Mul would overwrite it)
+                Mul(this->ubTmp, this->ubDHPrevFromH, this->ubReset, blkAligned);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp, gmOffGi + 2 * H, 0, bRows, hLen, gmGateStride, hAligned);
 
-                // ==== dh_prev_from_h -> dhFromHGm (GM) ====
-                Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkTile);
+                // ==== dh_prev_from_h → dhFromHGm (GM，供 AccumulateDhPrev 读取) ====
+                Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkAligned);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dhFromHGm, this->ubDHPrevFromH, (mStart + bOff) * H + hOff, 0, bRows, hLen, H * (int64_t)sizeof(float), hAligned);
+                CopyOutRow(this->workGm.dhFromHGm, this->ubDHPrevFromH, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, H, hAligned);
                 PipeBarrier<PIPE_MTE3>();
             } // hT
 
-            // ---- h_prev -> hPrevWsGm (H分块) ----
+            // ---- h_prev → hPrevWsGm (H分块) ----
             for (int64_t hT = 0; hT < hTiles; hT++) {
                 int64_t hOff = hT * hTile, hLen = hTile;
                 if (hT == hTiles - 1) hLen = H - hOff;
                 int64_t hAligned = ((hLen + 7) / 8) * 8;
-                Duplicate(this->ubTmp2, 0.0f, bRows * hLen);
+                Duplicate(this->ubTmp2, 0.0f, bRows * hAligned);
                 PipeBarrier<PIPE_V>();
                 if (tIdx == 0)
-                    CopyInRow(this->inputGm.initHGm, this->ubTmp2, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->inputGm.initHGm, this->ubTmp2, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 else
-                    CopyInRow(this->inputGm.outputHGm, this->ubTmp2, (tIdx - 1) * B * H + (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                    CopyInRow(this->inputGm.outputHGm, this->ubTmp2, (tIdx - 1) * B * H + (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 PipeBarrier<PIPE_MTE2>();
-                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, (revT * B + mStart + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
+                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, (revT * B + baseOffset + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
                 PipeBarrier<PIPE_MTE3>();
             }
 
-            // ---- x[t] -> xRevWsGm (I分块) ----
+            // ---- x[t] → xRevWsGm (I分块) ----
             for (int64_t iOff = 0; iOff < I; iOff += I_aligned) {
                 int64_t iLen = (I - iOff < I_aligned) ? (I - iOff) : I_aligned;
                 Duplicate(this->ubTmp2, 0.0f, bRows * iLen);
                 PipeBarrier<PIPE_V>();
-                CopyInRow(this->inputGm.xGm, this->ubTmp2, tIdx * B * I + (mStart + bOff) * I + iOff, 0, bRows, iLen, iLen, 0);
+                CopyInRow(this->inputGm.xGm, this->ubTmp2, tIdx * B * I + (baseOffset + bOff) * I + iOff, 0, bRows, iLen, iLen, 0);
                 PipeBarrier<PIPE_MTE2>();
-                CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, (revT * B + mStart + bOff) * I + iOff, 0, bRows, iLen, 0, iLen);
+                CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, (revT * B + baseOffset + bOff) * I + iOff, 0, bRows, iLen, 0, iLen);
                 PipeBarrier<PIPE_MTE3>();
             }
         } // bT
@@ -600,15 +614,34 @@ private:
 
     // grad_h_prev = dgateMM_result + dh_prev_from_h (gru.py:42)
     __aicore__ inline void AccumulateDhPrev() {
-        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) { return; }
+        const int64_t B = this->tiling->batch;
         const int64_t H = this->tiling->hiddenSize;
-        const int64_t singleM = this->dgateMMTiling.singleCoreM;
         const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
-        int64_t mStart = 0, mCnt = 0;
-        if (!this->GetCoreRows(singleM, mStart, mCnt)) { return; }
+
+        // ===== B 分核: 与 ProcessVector 一致 =====
+        int64_t blockIdx = GetBlockIdx();
+        int64_t blockDim = GetBlockNum();
+        int64_t B_per_core = (B + blockDim - 1) / blockDim;
+        int64_t formerCoreNum = this->tiling->formerCoreNum;
+        int64_t baseOffset;
+        int64_t mCnt;
+
+        if (formerCoreNum == 0) {
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else if (blockIdx < formerCoreNum) {
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else {
+            mCnt = B_per_core - 1;
+            baseOffset = formerCoreNum * B_per_core + (blockIdx - formerCoreNum) * (B_per_core - 1);
+        }
+
+        if (mCnt <= 0) return;
+
+        // ===== B/H tile 切分 =====
         int64_t bTiles = (mCnt + bTile - 1) / bTile;
         int64_t hTiles = (H + hTile - 1) / hTile;
-
         for (int64_t bT = 0; bT < bTiles; bT++) {
             int64_t bOff = bT * bTile, bRows = bTile;
             if (bT == bTiles - 1) bRows = mCnt - bOff;
@@ -616,12 +649,12 @@ private:
                 int64_t hOff = hT * hTile, hLen = hTile;
                 if (hT == hTiles - 1) hLen = H - hOff;
                 int64_t hAligned = ((hLen + 7) / 8) * 8;
-                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
-                CopyInRow(this->workGm.dhFromHGm, this->ubTmp2, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->workGm.dhFromHGm,  this->ubTmp2,(baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 PipeBarrier<PIPE_ALL>();
-                Add(this->ubTmp3, this->ubTmp, this->ubTmp2, bRows * hLen);
+                Add(this->ubTmp3, this->ubTmp, this->ubTmp2, bRows * hAligned);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dhPrevWsGm, this->ubTmp3, (mStart + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
+                CopyOutRow(this->workGm.dhPrevWsGm, this->ubTmp3, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
                 PipeBarrier<PIPE_MTE3>();
             }
         }
@@ -629,15 +662,34 @@ private:
 
     // t=0 的 grad_h_prev 写回输出 dh_prev
     __aicore__ inline void StoreDhPrev() {
-        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) { return; }
+        const int64_t B = this->tiling->batch;
         const int64_t H = this->tiling->hiddenSize;
-        const int64_t singleM = this->dgateMMTiling.singleCoreM;
         const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
-        int64_t mStart = 0, mCnt = 0;
-        if (!this->GetCoreRows(singleM, mStart, mCnt)) { return; }
+
+        // ===== B 分核: 与 ProcessVector 一致 =====
+        int64_t blockIdx = GetBlockIdx();
+        int64_t blockDim = GetBlockNum();
+        int64_t B_per_core = (B + blockDim - 1) / blockDim;
+        int64_t formerCoreNum = this->tiling->formerCoreNum;
+        int64_t baseOffset;
+        int64_t mCnt;
+
+        if (formerCoreNum == 0) {
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else if (blockIdx < formerCoreNum) {
+            mCnt = B_per_core;
+            baseOffset = blockIdx * B_per_core;
+        } else {
+            mCnt = B_per_core - 1;
+            baseOffset = formerCoreNum * B_per_core + (blockIdx - formerCoreNum) * (B_per_core - 1);
+        }
+
+        if (mCnt <= 0) return;
+
+        // ===== B/H tile 切分 =====
         int64_t bTiles = (mCnt + bTile - 1) / bTile;
         int64_t hTiles = (H + hTile - 1) / hTile;
-
         for (int64_t bT = 0; bT < bTiles; bT++) {
             int64_t bOff = bT * bTile, bRows = bTile;
             if (bT == bTiles - 1) bRows = mCnt - bOff;
@@ -645,9 +697,9 @@ private:
                 int64_t hOff = hT * hTile, hLen = hTile;
                 if (hT == hTiles - 1) hLen = H - hOff;
                 int64_t hAligned = ((hLen + 7) / 8) * 8;
-                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
+                CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, hAligned, 0);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->outputGm.dhPrevGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
+                CopyOutRow(this->outputGm.dhPrevGm, this->ubTmp, (baseOffset + bOff) * H + hOff, 0, bRows, hLen, 0, hAligned);
                 PipeBarrier<PIPE_MTE3>();
             }
         }
