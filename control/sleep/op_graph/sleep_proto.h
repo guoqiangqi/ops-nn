@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING, NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -19,9 +19,9 @@ namespace ge {
 * @brief Inserts a device-side delay into the current stream by busy-spinning
 * on the AI Core clock for the specified number of cycles.
 
-* @par Attributes:
-* cycles: A required int64. Number of AI Core clock cycles to busy-spin.
-* Must be a positive integer (cycles > 0).
+* @par Inputs:
+* cycles: A required int64 scalar tensor. Number of AI Core clock cycles
+* to busy-spin. Must be a positive integer (0 < cycles <= 1e11).
 
 * @par Outputs:
 * None.
@@ -34,9 +34,7 @@ namespace ge {
 * during the sleep period. Actual sleep precision depends on the clock
 * frequency of the target platform.
 */
-REG_OP(Sleep)
-    .REQUIRED_ATTR(cycles, Int)
-    .OP_END_FACTORY_REG(Sleep)
+REG_OP(Sleep).INPUT(cycles, TensorType({DT_INT64})).OP_END_FACTORY_REG(Sleep)
 } // namespace ge
 
 #endif // OPS_OP_PROTO_INC_SLEEP_OPS_H_

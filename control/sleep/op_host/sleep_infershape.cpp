@@ -20,10 +20,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeSleep([[maybe_unused]] gert::InferShapeContext* context)
-{
-    return GRAPH_SUCCESS;
-}
+static ge::graphStatus InferShapeSleep([[maybe_unused]] gert::InferShapeContext* context) { return GRAPH_SUCCESS; }
 
 static ge::graphStatus InferDataTypeSleep([[maybe_unused]] gert::InferDataTypeContext* context)
 {

@@ -16,12 +16,8 @@ using namespace ge;
 
 class SleepInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SleepInferShapeTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "SleepInferShapeTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SleepInferShapeTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SleepInferShapeTest TearDown" << std::endl; }
 };
 
 TEST_F(SleepInferShapeTest, InferShape_success)
@@ -31,9 +27,7 @@ TEST_F(SleepInferShapeTest, InferShape_success)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(0, 0)
-                      .Build();
+    auto holder = gert::InferShapeContextFaker().NodeIoNum(0, 0).Build();
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
@@ -45,9 +39,7 @@ TEST_F(SleepInferShapeTest, InferDataType_success)
     auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->infer_datatype;
     ASSERT_NE(inferDataTypeFunc, nullptr);
 
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(0, 0)
-                      .Build();
+    auto holder = gert::InferDataTypeContextFaker().NodeIoNum(0, 0).Build();
 
     EXPECT_EQ(inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
 }

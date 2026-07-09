@@ -25,12 +25,8 @@ using namespace ge;
 
 class SleepTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SleepTilingTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "SleepTilingTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SleepTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SleepTilingTest TearDown" << std::endl; }
 };
 
 static void InitPlatformInfo(gert::TilingContext* tilingContext, const std::string& socVersion)
