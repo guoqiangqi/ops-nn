@@ -139,8 +139,8 @@ template <uint64_t optiMode, uint64_t scaleAlg, uint64_t roundMode, uint64_t isO
 __global__ __aicore__ void dynamic_mx_quant(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(DynamicMxQuant4OptimizeTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("NOT TAIL AXIS TILING DATA", DynamicMxQuantTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TAIL AXIS WITH BLOCKSIZE 32 TILING DATA", DynamicMxQuantTailAxisTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("(TILING_KEY_VAR == 4096) || (TILING_KEY_VAR == 8192) || (TILING_KEY_VAR == 4098) || (TILING_KEY_VAR == 4099)", DynamicMxQuantTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("(TILING_KEY_VAR == 33) || (TILING_KEY_VAR == 65) || (TILING_KEY_VAR == 97)", DynamicMxQuantTailAxisTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
 #if (__NPU_ARCH__ == 3510)
