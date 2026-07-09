@@ -13,7 +13,6 @@ try:
     from typing import Optional
 
     import torch
-    import torchair
     from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
