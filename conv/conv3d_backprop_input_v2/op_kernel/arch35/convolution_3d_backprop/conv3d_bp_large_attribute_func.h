@@ -56,7 +56,6 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
 {
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;
-    // 使用预计算的膨胀参数，避免kernel端重复计算
     uint32_t khDilation = self->ctx.tiling_->khDilation;
     uint32_t kwDilation = self->ctx.tiling_->kwDilation;
     uint32_t woExpand = self->ctx.tiling_->woExpand;
@@ -124,7 +123,6 @@ static __aicore__ inline void UpdateWkComputeStatus(Intf* self)
         return;
     }
 
-    // 使用预计算的膨胀参数，避免kernel端重复计算
     uint32_t kwDilation = self->ctx.tiling_->kwDilation;
     uint32_t woExpand = self->ctx.tiling_->woExpand;
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) %
@@ -157,7 +155,6 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf* self)
     }
 
     bool isKNeedCompute = false;
-    // 使用预计算的膨胀参数，避免kernel端重复计算
     uint32_t khDilation = self->ctx.tiling_->khDilation;
     int32_t curHoIdx = self->ctx.curHoIdx_ + khDilation - 1;
     for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
