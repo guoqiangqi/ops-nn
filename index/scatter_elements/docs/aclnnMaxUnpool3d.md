@@ -24,11 +24,11 @@
     $$
 
   - 输入为5维，各维度分别为N、C、D、H、W，（其中C（Channels）表示特征图通道）时：
-    
+
     $$
     outRef[N][C][indices[N][C][i]] = self[N][C][i]
     $$
-    
+
     其中outRef、indices和self是最后两轴合为一轴，经过reshape得到的，i∈[0,D*H*W)。
 
 ## 函数原型
@@ -38,20 +38,20 @@
 ```Cpp
 aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(
   const aclTensor*     self,
-  const aclTensor*     indices, 
+  const aclTensor*     indices,
   const aclIntArray*   outputSize,
   const aclIntArray*   stride,
   const aclIntArray*   padding,
-  aclTensor*           outRef, 
-  uint64_t*            workspaceSize, 
+  aclTensor*           outRef,
+  uint64_t*            workspaceSize,
   aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnMaxUnpool3d(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -92,7 +92,7 @@ aclnnStatus aclnnMaxUnpool3d(
           <li>当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">4-5</td>
       <td class="tg-0pky">√</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnMaxUnpool3d(
           <li>当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">4-5</td>
       <td class="tg-0pky">√</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnMaxUnpool3d(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -246,7 +246,7 @@ aclnnStatus aclnnMaxUnpool3d(
 ## aclnnMaxUnpool3d
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
   <col style="width: 167px">
   <col style="width: 134px">
@@ -281,7 +281,7 @@ aclnnStatus aclnnMaxUnpool3d(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
