@@ -141,7 +141,7 @@ enum class ForeachReturnType : uint8_t {
 };
 class ForeachCommonTiling {
 public:
-    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context) {};
     /**
      ** function: Init
      */
