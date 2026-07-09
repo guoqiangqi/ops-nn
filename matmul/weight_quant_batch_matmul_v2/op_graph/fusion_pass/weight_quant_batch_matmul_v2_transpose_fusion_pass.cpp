@@ -118,36 +118,44 @@ static ge::GNodePtr GetInputNode(const ge::GNode& n, int64_t i) { return n.GetIn
 
 static bool IsTrans(const ge::AscendString& nodeType) { return nodeType == "Transpose" || nodeType == "TransposeD"; }
 
-static bool UpDesc(const ge::GNode& n, int64_t i, ge::TensorDesc& desc)
+static bool UpInputDesc(const ge::GNode& n, int64_t i, ge::TensorDesc& desc)
 {
-    auto p = n.GetInDataNodesAndPortIndexs(i);
-    return p.first && p.first->GetOutputDesc(p.second, desc) == ge::GRAPH_SUCCESS;
+    auto peer = n.GetInDataNodesAndPortIndexs(i);
+    if (!peer.first) {
+        return false;
+    }
+    ge::TensorDesc inDesc;
+    if (peer.first->GetInputDesc(0, inDesc) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    desc = inDesc;
+    return true;
 }
 
-static bool IsSimpleReshape(const ge::GNode& n)
+static bool IsSimpleReshape(const ge::GNode& reshapeNode, const ge::GNode& qbmmNode, int64_t qbmmPort)
 {
-    ge::TensorDesc inDesc;
-    if (!UpDesc(n, 0, inDesc)) {
+    ge::TensorDesc inputDesc;
+    if (!UpInputDesc(reshapeNode, 0, inputDesc)) {
         return false;
     }
-    auto inShape = inDesc.GetShape();
+    auto inputShape = inputDesc.GetShape();
 
-    ge::TensorDesc outDesc;
-    if (n.GetOutputDesc(0, outDesc) != ge::GRAPH_SUCCESS) {
+    ge::TensorDesc outputDesc;
+    if (qbmmNode.GetInputDesc(qbmmPort, outputDesc) != ge::GRAPH_SUCCESS) {
         return false;
     }
-    auto outShape = outDesc.GetShape();
+    auto outputShape = outputDesc.GetShape();
 
-    if (inShape.GetDimNum() == 1 && outShape.GetDimNum() == 1) {
+    if (inputShape.GetDimNum() == 1 && outputShape.GetDimNum() == 1) {
         return true;
     }
-    if (inShape.GetDimNum() != kMatMulDimNum && outShape.GetDimNum() != kMatMulDimNum) {
+    if (inputShape.GetDimNum() != kMatMulDimNum && outputShape.GetDimNum() != kMatMulDimNum) {
         return false;
     }
-    if (inShape.GetDimNum() != kMatMulDimNum) {
+    if (inputShape.GetDimNum() != kMatMulDimNum) {
         return false;
     }
-    return inShape.GetDim(0) == 1 || inShape.GetDim(1) == 1;
+    return inputShape.GetDim(0) == 1 || inputShape.GetDim(1) == 1;
 }
 
 static bool CheckDtype(const ge::GNode& n)
@@ -233,15 +241,24 @@ static bool IsTarget(const ge::GNode& n)
     }
 
     auto xNode = GetInputNode(n, kX);
-    ge::AscendString xType;
-    bool hasXTranspose = xNode && xNode->GetType(xType) == ge::GRAPH_SUCCESS && IsTrans(xType);
-
+    if (!xNode) {
+        OP_LOGW(kFusedOpType, "the input node x of WeightQuantBatchMatmulV2 is null");
+        return false;
+    }
     auto wNode = GetInputNode(n, kWeight);
+    if (!wNode) {
+        OP_LOGW(kFusedOpType, "the input node weight of WeightQuantBatchMatmulV2 is null");
+        return false;
+    }
+
+    ge::AscendString xType;
+    bool hasXTranspose = xNode->GetType(xType) == ge::GRAPH_SUCCESS && IsTrans(xType);
+
     ge::AscendString wType;
-    bool hasWeightTranspose = wNode && wNode->GetType(wType) == ge::GRAPH_SUCCESS && IsTrans(wType);
+    bool hasWeightTranspose = wNode->GetType(wType) == ge::GRAPH_SUCCESS && IsTrans(wType);
 
     if (!hasXTranspose && !hasWeightTranspose) {
-        OP_LOGD(kFusedOpType, "No transpose nodes found on x or weight inputs, skip fusion");
+        OP_LOGW(kFusedOpType, "there is not transpose before input x and weight");
         return false;
     }
 
@@ -365,7 +382,7 @@ static ge::Status FuseScaleOffsetTranspose(const ge::GNode& n, int64_t idx, std:
         return ge::SUCCESS;
     }
     if (t == "Reshape") {
-        if (!IsSimpleReshape(*node)) {
+        if (!IsSimpleReshape(*node, n, idx)) {
             OP_LOGW(kFusedOpType, "anti-quant scale/offset reshape is not simple, abort fusion");
             return ge::GRAPH_NOT_CHANGED;
         }
@@ -431,8 +448,8 @@ static ge::Status BuildTransNodeMappings(const ge::GNode& n, const std::vector<g
         }
         m.srcNode = srcNode;
         m.srcPort = srcPort;
-        if (srcNode->GetOutputDesc(srcPort, m.srcDesc) != ge::GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to get source output desc");
+        if (transNode->GetInputDesc(0, m.srcDesc) != ge::GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to get input desc of node to relink");
             return ge::GRAPH_NOT_CHANGED;
         }
         mappings.push_back(std::move(m));
