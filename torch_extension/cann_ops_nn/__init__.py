@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 try:
     import torch
     import torch_npu
-    from . import ops
 except ImportError as e:
     logger.error(f"导入cann_ops_nn失败: {e}，请检查torch/torch_npu是否已安装")
     raise
