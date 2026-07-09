@@ -85,7 +85,8 @@ __aicore__ inline void Nz2NdMulsAndGatherMask(LocalTensor<C_T> tensorND, LocalTe
         copyParams.dstRepeatSize = alignedN / NUM_TWO;
         copyParams.srcRepeatSize = 8;
         for (size_t inLoop = 0; inLoop < NfractalNum; inLoop++) {
-            Copy(tensorND[inLoop * BLOCK_SIZE], tensorNZ[inLoop * ubProcessM * BLOCK_SIZE], mask, repeatTimes, copyParams);
+            Copy(tensorND[inLoop * BLOCK_SIZE], tensorNZ[inLoop * ubProcessM * BLOCK_SIZE], mask, repeatTimes,
+                 copyParams);
         }
     }
 
@@ -97,9 +98,8 @@ __aicore__ inline void Nz2NdMulsAndGatherMask(LocalTensor<C_T> tensorND, LocalTe
         params.src0RepeatStride = alignedN / c0Size;
         params.src1RepeatStride = 0;
         params.repeatTimes = ubProcessM;
-        GatherMask(tensorND, tensorND, 7, true, nBlocks, params, rsvdCnt);        
+        GatherMask(tensorND, tensorND, 7, true, nBlocks, params, rsvdCnt);
     }
-
 
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
