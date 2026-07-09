@@ -23,18 +23,23 @@
 namespace ge {
 
 /**
- * @brief SoftShrinkGrad: backward gradient for SoftShrink activation.
- *
- * @par Inputs:
- * @li input_grad: upstream gradient. ND format. float16/float32/bfloat16.
- * @li input_x: forward input. ND format. Same dtype and shape as input_grad.
- *
- * @par Outputs:
- * @li output_y: output gradient. Same dtype and shape as input_grad.
- *
- * @par Attributes:
- * @li lambd: Float. Soft threshold, default 0.5, must be >= 0.
- */
+* @brief Calculate the reversed outputs of the function "soft_shrink".
+
+* @par Inputs:
+* Two inputs, including:
+* @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
+*     float16, float32, bfloat16. \n
+* @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D. \n
+
+* @par Attributes:
+* lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
+
+* @par Outputs:
+* output_y: A Tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D. \n
+
+* @par Third-party framework compatibility
+* Compatible with the Pytorch operator SoftShrinkGrad. \n
+*/
 REG_OP(SoftshrinkGrad)
     .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
