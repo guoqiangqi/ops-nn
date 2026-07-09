@@ -72,13 +72,12 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::AccumulateW(int64_t rowOffset, int64_t hoLocal)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
@@ -123,13 +122,12 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceOneRow(int64_t rowOffset)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    LocalTensor<float> sumLocal = this->sumBuf_.template Get<float>();
-    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    LocalTensor<float> sumLocal = this->sumBuf_.template Get<float>();
     __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
@@ -212,13 +210,12 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
     int64_t rowOffset, int64_t hoStart, int64_t hoCount)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
@@ -278,8 +275,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
     int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
-    int64_t hoNum = blockPara.hoNum;
     int64_t hIn = this->tilingData_->hIn;
+    int64_t hoNum = blockPara.hoNum;
     int64_t hOut = this->tilingData_->hOut;
 
     this->ClearOutBuf();
@@ -290,10 +287,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
     int64_t hoCursor = 0;
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
-        int64_t hiBatch = this->tilingData_->hiFactor;
-        if (hiBase + hiBatch > hiMax) {
-            hiBatch = hiMax - hiBase;
-        }
+        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ?
+                          (hiMax - hiBase) : this->tilingData_->hiFactor;
         this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
 
         this->TransInputBatch(hiBatch);
@@ -332,9 +327,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = (hoGlobal * hIn) / hOut;
-        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-        int64_t kernelH = hEnd - hStart;
+        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
@@ -356,8 +349,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Process()
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
 
-    BlockParam blockPara;
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
+        BlockParam blockPara;
         this->CalBlockPara(curIdx, blockPara);
         ProcessOneBlock(blockPara);
     }

@@ -113,7 +113,10 @@ protected:
         LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum);
     __aicore__ inline void ClearOutBuf();
     __aicore__ inline void CalWKernelInfo();
-    __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal);
+    __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal, uint32_t wStride);
+    __aicore__ inline void CalAvgOneHo(int64_t kernelH, int64_t hoLocal) {
+        CalAvgOneHo(kernelH, hoLocal, wOutAlign_);
+    }
 
     // Default TransOut/CopyOut use padded wOutAlign_ row stride. SplitH shadows with compact version.
     __aicore__ inline void TransOut(int64_t hoNum);
@@ -332,10 +335,9 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-// SplitH shadows this with compact wOut stride.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalAvgOneHo(
-    int64_t kernelH, int64_t hoLocal)
+    int64_t kernelH, int64_t hoLocal, uint32_t wStride)
 {
     LocalTensor<float> outLocal = outBuf_.Get<float>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
@@ -344,7 +346,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
-    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wOutAlign_ * vlNum_;
+    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wStride * vlNum_;
     uint16_t woNum = static_cast<uint16_t>(tilingData_->wOut);
     int32_t kh = static_cast<int32_t>(kernelH);
 

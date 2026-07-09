@@ -124,12 +124,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
@@ -271,10 +270,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t wInTile = this->tilingData_->wInFactor;
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
-        int64_t hiBatch = this->tilingData_->hiFactor;
-        if (hiBase + hiBatch > hiMax) {
-            hiBatch = hiMax - hiBase;
-        }
+        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ?
+                          (hiMax - hiBase) : this->tilingData_->hiFactor;
 
         for (int64_t wiBase = 0; wiBase < wIn; wiBase += wInTile) {
             int64_t wiLen = wInTile;
@@ -306,9 +303,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = (hoGlobal * hIn) / hOut;
-        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-        int64_t kernelH = hEnd - hStart;
+        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
@@ -323,8 +318,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Process()
         return;
     }
 
-    BlockParam blockPara;
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
+        BlockParam blockPara;
         this->CalBlockPara(curIdx, blockPara);
         ProcessOneBlock(blockPara);
     }
