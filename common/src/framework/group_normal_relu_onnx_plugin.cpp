@@ -8,8 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cerrno>
-#include <cstdlib>
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
 #include "error_util.h"
@@ -17,19 +15,18 @@
 using namespace ge;
 using json = nlohmann::json;
 namespace domi {
-static bool StrToFloat(const std::string& str, float& value)
+static Status ParseGroupNormReluAttr(json& attr, int& num_groups, float& eps)
 {
-    if (str.empty()) {
-        return false;
+    if (attr["name"] == "eps") {
+        std::string eps_str = attr["f"];
+        if (!StrToFloat(eps_str, eps)) {
+            OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
+            return FAILED;
+        }
+    } else if (attr["name"] == "num_groups") {
+        num_groups = attr["i"];
     }
-    errno = 0;
-    char* end_ptr = nullptr;
-    const float parsed = std::strtof(str.c_str(), &end_ptr);
-    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
-        return false;
-    }
-    value = parsed;
-    return true;
+    return SUCCESS;
 }
 
 static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Operator& op_dest)
@@ -40,16 +37,10 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
     try {
         if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
             json attrs = json::parse(attrs_string.GetString());
-            
+
             for (json& attr : attrs["attribute"]) {
-                if (attr["name"] == "eps") {
-                    std::string eps_str = attr["f"];
-                    if (!StrToFloat(eps_str, eps)) {
-                        OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
-                        return FAILED;
-                    }
-                } else if (attr["name"] == "num_groups") {
-                    num_groups = attr["i"];
+                if (ParseGroupNormReluAttr(attr, num_groups, eps) != SUCCESS) {
+                    return FAILED;
                 }
             }
         }

@@ -8,8 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cerrno>
-#include <cstdlib>
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
 #include "error_util.h"
@@ -17,21 +15,6 @@
 using json = nlohmann::json;
 namespace domi {
 const int kTypeFloat = 1;
-
-static bool StrToFloat(const std::string& str, float& value)
-{
-    if (str.empty()) {
-        return false;
-    }
-    errno = 0;
-    char* end_ptr = nullptr;
-    const float parsed = std::strtof(str.c_str(), &end_ptr);
-    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
-        return false;
-    }
-    value = parsed;
-    return true;
-}
 
 template <typename T>
 void GetAttrListFromJson(json& attr, std::vector<T>& val, std::string& dtype)
@@ -42,40 +25,43 @@ void GetAttrListFromJson(json& attr, std::vector<T>& val, std::string& dtype)
     }
 }
 
+static Status ParseBoundingBoxDecodeAttr(json& attr, std::vector<int64_t>& max_shape, std::vector<float>& means,
+                                         std::vector<float>& stds, ge::Operator& op_dest)
+{
+    std::string dtype;
+    if (attr["name"] == "max_shape") {
+        dtype = "ints";
+        GetAttrListFromJson(attr, max_shape, dtype);
+    } else if (attr["name"] == "means") {
+        dtype = "floats";
+        GetAttrListFromJson(attr, means, dtype);
+    } else if (attr["name"] == "stds") {
+        dtype = "floats";
+        GetAttrListFromJson(attr, stds, dtype);
+    } else if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
+        // float type in json has accuracy loss, so we use string type to store it
+        std::string wh_ratio_clip_str = attr["f"];
+        float wh_ratio_clip = 0.016f;
+        if (!StrToFloat(wh_ratio_clip_str, wh_ratio_clip)) {
+            OP_LOGE("bounding_box_decode", "invalid wh_ratio_clip value: %s", wh_ratio_clip_str.c_str());
+            return FAILED;
+        }
+        op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
+    }
+    return SUCCESS;
+}
+
 static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Operator& op_dest) {
   std::vector<int64_t> max_shape;
   std::vector<float> means;
   std::vector<float> stds;
-  float wh_ratio_clip = 0.016f;
-  std::string wh_ratio_clip_str;
-  std::string dtype = "ints";
   ge::AscendString attrs_string;
   try {
       if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
         json attrs = json::parse(attrs_string.GetString());
         for (json attr : attrs["attribute"]) {
-          if (attr["name"] == "max_shape") {
-            dtype = "ints";
-            GetAttrListFromJson(attr, max_shape, dtype);
-          }
-
-          if (attr["name"] == "means") {
-            dtype = "floats";
-            GetAttrListFromJson(attr, means, dtype);
-          }
-
-          if (attr["name"] == "stds") {
-            dtype = "floats";
-            GetAttrListFromJson(attr, stds, dtype);
-          }
-
-          if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
-            wh_ratio_clip_str = attr["f"];  // float type in json has accuracy loss, so we use string type to store it
-            if (!StrToFloat(wh_ratio_clip_str, wh_ratio_clip)) {
-              OP_LOGE("bounding_box_decode", "invalid wh_ratio_clip value: %s", wh_ratio_clip_str.c_str());
-              return FAILED;
-            }
-            op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
+          if (ParseBoundingBoxDecodeAttr(attr, max_shape, means, stds, op_dest) != SUCCESS) {
+            return FAILED;
           }
         }
       }
