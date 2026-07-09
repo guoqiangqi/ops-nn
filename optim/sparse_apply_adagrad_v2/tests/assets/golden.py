@@ -18,18 +18,30 @@ __golden__ = {
 }
 
 
+def _restore_dtype(arr_np, dtype_name):
+    if dtype_name == 'bfloat16':
+        try:
+            import ml_dtypes
+            return arr_np.astype(ml_dtypes.bfloat16)
+        except ImportError:
+            return arr_np.astype(np.float32)
+    if dtype_name == 'float16':
+        return arr_np.astype(np.float16)
+    return arr_np
+
+
 def sparse_apply_adagrad_v2_golden(var, accum, lr, epsilon, grad, indices,
                                     *, update_slots=True, use_locking=False, **kwargs):
     '''
-    Golden function for sparse_apply_adagrad_v2.
-    All the parameters (names and order) follow @sparse_apply_adagrad_v2_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
+    Golden function for sparse_apply_adagrad_v2 (scatter-update semantics, matching canndev TBE).
 
-    Mathematical formula:
-        For each index idx_i in indices and corresponding gradient row g_i:
-        if update_slots == True:
-            accum[idx_i] += g_i * g_i
-        var[idx_i] -= lr * g_i / (sqrt(accum[idx_i]) + epsilon)
+    Each index is processed independently based on the ORIGINAL var/accum values.
+    Results are written back via scatter-update (last-write-wins for duplicate indices).
+
+    Mathematical formula (per index i, based on original accum/var):
+        accum_new[i] = accum_orig[indices[i]] + grad[i]^2   (if update_slots)
+        var_new[i]   = var_orig[indices[i]] - lr * grad[i] / (sqrt(accum_new[i]) + epsilon)
+    Write-back: accum[indices[i]] = accum_new[i], var[indices[i]] = var_new[i] (scatter overwrite)
 
     Args:
         var: numpy.ndarray, shape=[first_dim, inner_dim...], variable to update
@@ -37,101 +49,63 @@ def sparse_apply_adagrad_v2_golden(var, accum, lr, epsilon, grad, indices,
         lr: numpy.ndarray, scalar tensor (shape [] or (1,)), learning rate
         epsilon: numpy.ndarray, scalar tensor (shape [] or (1,)), stability constant
         grad: numpy.ndarray, shape=[N, inner_dim...], sparse gradient
-        indices: numpy.ndarray, shape=[N], index vector (int32)
+        indices: numpy.ndarray, shape=[N], index vector (int32/int64)
         update_slots: bool, whether to update accumulator
         use_locking: bool, whether to use locking (no effect in Golden)
         **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
-        Tuple of (var_out, accum_out): updated variable and accumulator
+        Tuple of (var_out, accum_out): updated variable and accumulator (numpy.ndarray)
     '''
-    # Determine original dtype
     orig_dtype = var.dtype
+    dtype_name = str(orig_dtype)
+    need_convert = dtype_name in ('bfloat16', 'float16')
 
-    # Extract scalar values from lr and epsilon
     lr_val = float(lr.item()) if hasattr(lr, 'item') else float(lr)
     epsilon_val = float(epsilon.item()) if hasattr(epsilon, 'item') else float(epsilon)
 
-    # Convert to float32 for computation if needed (bf16/fp16)
-    need_convert = orig_dtype.name in ('bfloat16', 'float16')
-
     if need_convert:
-        var_f32 = var.astype(np.float32)
-        accum_f32 = accum.astype(np.float32)
-        grad_f32 = grad.astype(np.float32)
+        var_np = var.astype(np.float32)
+        accum_np = accum.astype(np.float32)
+        grad_np = grad.astype(np.float32)
     else:
-        var_f32 = var.copy()
-        accum_f32 = accum.copy()
-        grad_f32 = grad.copy()
+        var_np = var.copy()
+        accum_np = accum.copy()
+        grad_np = np.array(grad, copy=False)
 
-    # Make copies for inplace update
-    var_out = var_f32.copy()
-    accum_out = accum_f32.copy()
+    var_out = var_np.copy()
+    accum_out = accum_np.copy()
 
-    # Flatten indices
-    indices_arr = indices.flatten()
+    indices_arr = np.asarray(indices).flatten()
+    first_dim = var_np.shape[0]
     N = len(indices_arr)
 
     if N == 0:
-        # Empty indices - no update, just return copies
         if need_convert:
-            return var_out.astype(orig_dtype, copy=False), accum_out.astype(orig_dtype, copy=False)
+            return _restore_dtype(var_out, dtype_name), _restore_dtype(accum_out, dtype_name)
         return var_out, accum_out
 
-    # Iterate over sparse indices
+    # 方式D: 基于原始值独立计算，scatter 覆盖写回
     for i in range(N):
         idx = int(indices_arr[i])
-
-        # Skip out-of-bounds indices (consistent with README spec and kernel behavior)
-        if idx < 0 or idx >= var_f32.shape[0]:
+        if idx < 0 or idx >= first_dim:
             continue
 
-        # Get gradient row
-        g = grad_f32[i]
+        g = grad_np[i]
 
         if update_slots:
-            # accum[idx] += grad[i]^2
-            accum_out[idx] = accum_out[idx] + g * g
+            accum_new = accum_np[idx] + g * g
+        else:
+            accum_new = accum_np[idx]
 
-        # var[idx] -= lr * grad[i] / (sqrt(accum[idx]) + epsilon)
-        var_out[idx] = var_out[idx] - lr_val * g / (np.sqrt(accum_out[idx]) + epsilon_val)
+        var_new = var_np[idx] - lr_val * g / (np.sqrt(accum_new) + epsilon_val)
 
-    # Restore original dtype
+        accum_out[idx] = accum_new
+        var_out[idx] = var_new
+
     if need_convert:
-        var_out = var_out.astype(orig_dtype, copy=False)
-        accum_out = accum_out.astype(orig_dtype, copy=False)
+        var_out = _restore_dtype(var_out, dtype_name)
+        accum_out = _restore_dtype(accum_out, dtype_name)
 
     return var_out, accum_out
-
-
-# ===== 复盘反思日志 =====
-"""
-## Golden 脚本生成复盘
-
-### 执行过程回顾
-1. 从 SE 文档 §6 提取 golden 函数实现，确认使用 numpy 框架
-2. 适配 TTK golden 脚本格式：
-   - 函数签名遵循 REG_OP 参数顺序（不含输出）
-   - 属性参数 update_slots/use_locking 作为 keyword-only 参数
-   - 添加 **kwargs 接收 TTK 框架额外信息
-3. 处理 bfloat16/float16 → float32 转换和还原
-4. 处理 lr/epsilon 标量 Tensor：使用 .item() 提取标量值
-    5. 处理 indices 为 int32 的情况
-6. 返回 tuple (var_out, accum_out) 对应双输出
-
-### 决策犹豫点
-1. **lr/epsilon 如何提取标量值**：numpy 标量 Tensor 可能是 shape () 或 (1,)，
-   .item() 方法可以统一处理两种情况
-2. **accum 更新顺序**：SE 文档公式先更新 accum，再更新 var。
-   但 var 的更新依赖已更新的 accum 值，所以顺序是固定的
-3. **原地更新语义**：Golden 函数使用 copy() 而不是原地修改输入，
-   确保输入不被污染
-
-### 改进建议
-1. **重复索引处理**：当前 Golden 按顺序遍历所有索引，
-   当 indices 有重复值时，同一行会被多次更新（与 TF 实现一致）。
-   但这种行为需要特殊用例覆盖
-2. **lr/epsilon dtype**：当 dtype 为 float16/bfloat16 时，lr 和 epsilon 的
-   标量值可能在转换过程中精度损失。建议后续关注低精度场景的 golden 准确性
-"""

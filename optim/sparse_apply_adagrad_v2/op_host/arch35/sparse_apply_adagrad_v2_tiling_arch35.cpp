@@ -52,13 +52,17 @@ static bool GetUpdateSlotsAttr(gert::TilingContext* context)
     return *updateSlotsPtr;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, int64_t N, int64_t innerDim)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    // 用户 workspace: accumOutBuf (N*innerDim floats) + varOutBuf (N*innerDim floats)
+    size_t userWorkspaceSize = static_cast<size_t>(N) * static_cast<size_t>(innerDim) * sizeof(float) * 2;
+
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
+    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize) + userWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -170,7 +174,7 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
 
     bool updateSlots = GetUpdateSlotsAttr(context);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    OP_CHECK_IF(GetWorkspaceSize(context, N, innerDim) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
 
     SparseApplyAdagradV2TilingData* tiling = context->GetTilingData<SparseApplyAdagradV2TilingData>();
