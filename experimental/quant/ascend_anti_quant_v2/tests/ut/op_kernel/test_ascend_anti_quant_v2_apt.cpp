@@ -21,7 +21,6 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../op_kernel/ascend_anti_quant_v2_apt.cpp"
-#include <cstdint>
 
 using namespace std;
 
