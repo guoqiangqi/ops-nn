@@ -65,47 +65,13 @@ private:
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
-    if (GetBlockIdx() >= this->tilingData_->useCoreNum) {
+    if (!this->InitCommon(x, y)) {
         return;
     }
-    this->inHW_ = this->tilingData_->hIn * this->tilingData_->wIn;
-    this->outHW_ = this->tilingData_->hOut * this->tilingData_->wOut;
-
-    this->vlNum_ = this->tilingData_->ncFactor;
-    this->ubAlignNum_ = AAP_UB_BLOCK_SIZE / sizeof(T);
     wInFactorAlign_ = ops::CeilAlign(static_cast<uint32_t>(this->tilingData_->wInFactor), this->ubAlignNum_);
-    this->wOutAlign_ = ops::CeilAlign(static_cast<uint32_t>(this->tilingData_->wOut), this->ubAlignNum_);
-
-    int64_t curHandleBlockNum = this->tilingData_->blockFactor;
-    if (GetBlockIdx() == this->tilingData_->useCoreNum - 1) {
-        curHandleBlockNum = this->tilingData_->blockTail;
-    }
-    this->startBlockIdx_ = GetBlockIdx() * this->tilingData_->blockFactor;
-    this->endBlockIdx_ = this->startBlockIdx_ + curHandleBlockNum;
-
-    this->xGm_.SetGlobalBuffer((__gm__ T*)x);
-    this->yGm_.SetGlobalBuffer((__gm__ T*)y);
-
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    uint64_t transRowAlign = ops::CeilAlign(
-        static_cast<uint64_t>(this->tilingData_->hiFactor) * wInFactorAlign_,
-        static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-    uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
-    uint64_t sumBufSize = static_cast<uint64_t>(this->wOutAlign_) * this->vlNum_ * sizeof(float);
-    uint64_t outRowAlign = ops::CeilAlign(
-        static_cast<uint64_t>(this->tilingData_->hoFactor) * this->wOutAlign_,
-        static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-    uint64_t outBufSize = outRowAlign * this->vlNum_ * sizeof(float);
-
-    this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
-    this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
-    this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
-    this->pipe_->InitBuffer(this->transBuf_, transBufSize);
-    this->pipe_->InitBuffer(this->sumBuf_, sumBufSize);
-    this->pipe_->InitBuffer(this->outBuf_, outBufSize);
-    this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
-    this->pipe_->InitBuffer(this->wKerSizeBuf_, wBufSize);
+    this->InitBuffers(wBufSize, wInFactorAlign_);
 }
 
 // =============================================================================

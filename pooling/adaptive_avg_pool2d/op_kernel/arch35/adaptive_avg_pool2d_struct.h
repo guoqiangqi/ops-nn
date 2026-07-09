@@ -150,7 +150,7 @@ public:
     int64_t batchCount = 1;
 };
 
-class AdaptivePool2dSplitHTilingData {
+class AdaptivePool2dCommonSplitTilingData {
 public:
     int64_t hIn = 1;
     int64_t wIn = 1;
@@ -171,26 +171,9 @@ public:
     int64_t resQue2Size = 1;
 };
 
-class AdaptivePool2dSplitWTilingData {
-public:
-    int64_t hIn = 1;
-    int64_t wIn = 1;
-    int64_t hOut = 1;
-    int64_t wOut = 1;
-    int64_t useCoreNum = 1;
-    int64_t blockFactor = 1;
-    int64_t blockTail = 1;
-    int64_t ncFactor = 1;
-    int64_t hoFactor = 1;
-    int64_t hiFactor = 1;
-    int64_t ncOuter = 1;
-    int64_t hoOuter = 1;
-    int64_t ncTail = 1;
-    int64_t hoTail = 1;
-    int64_t inputQueSize = 1;
-    int64_t resQue1Size = 1;
-    int64_t resQue2Size = 1;
-};
+using AdaptivePool2dSplitHTilingData = AdaptivePool2dCommonSplitTilingData;
+using AdaptivePool2dSplitWTilingData = AdaptivePool2dCommonSplitTilingData;
+using AdaptivePool2dUpsampleHTilingData = AdaptivePool2dCommonSplitTilingData;
 
 class AdaptivePool2dSplitCTilingData {
 public:
@@ -205,27 +188,6 @@ public:
     int64_t hoFactor = 1;
     int64_t hiFactor = 1;
     int64_t wInFactor = 1;
-    int64_t ncOuter = 1;
-    int64_t hoOuter = 1;
-    int64_t ncTail = 1;
-    int64_t hoTail = 1;
-    int64_t inputQueSize = 1;
-    int64_t resQue1Size = 1;
-    int64_t resQue2Size = 1;
-};
-
-class AdaptivePool2dUpsampleHTilingData {
-public:
-    int64_t hIn = 1;
-    int64_t wIn = 1;
-    int64_t hOut = 1;
-    int64_t wOut = 1;
-    int64_t useCoreNum = 1;
-    int64_t blockFactor = 1;
-    int64_t blockTail = 1;
-    int64_t ncFactor = 1;
-    int64_t hoFactor = 1;
-    int64_t hiFactor = 1;
     int64_t ncOuter = 1;
     int64_t hoOuter = 1;
     int64_t ncTail = 1;

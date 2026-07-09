@@ -63,49 +63,16 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
 
 void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
 {
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t vlNum = computeInfo_.ncFactor;
-
-    // inputQue: [VL, hiFactor, wInAlign] in T for batched CopyIn (whole H window at once)
-    computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
-
-    // resQue1: TransOut destination [VL, outTransAlign] float
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-    computeInfo_.resQue1Size = outTransAlign * vlNum * sizeof(float);
-
-    // resQue2: CopyOut cast buffer [VL, outTransAlign] (for fp16/bf16 cast, unused for fp32)
-    computeInfo_.resQue2Size = outTransAlign * vlNum * sizeof(float);
+    CalCommonUbSplitSize(computeInfo_, input_.wIn);
 }
 
 bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-
-    // transBuf: transpose intermediate [hiFactor*wInAlign, VL] in T (batched window)
-    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-    // sumBuf: [wOutAlign, VL] in float for accumulation per Ho
-    uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
-    // outBuf: output for all Ho [outTransAlign, VL] in float
-    uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-    // wStartBuf + wKerSizeBuf: W-direction kernel indices
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    // wiWoStartBuf + wiWoCountBuf: reverse mapping wi→wo for W-upsampling fast path
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
     uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-
-    uint64_t occupySize = computeInfo_.inputQueSize + computeInfo_.resQue1Size +
-                          computeInfo_.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize + wiBufSize;
-    return occupySize <= computeInfo_.availableUbSize;
+    return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
@@ -113,18 +80,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
-    computeInfo_.ncFactor = computeInfo_.vfLen;
-
-    ShrinkHiFactor(computeInfo_, meetUb);
-    BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-
-    // For fp16/bf16 with large kernel, try half vfLen to fit larger hiFactor/hoFactor.
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-        TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-    }
-
-    // Try to reduce hoFactor to better utilize cores
-    OptimizeHoFactorForCores(computeInfo_);
+    StandardUbOptimization(computeInfo_, meetUb);
 
     CalUbSplitSize();
     OP_CHECK_IF(
@@ -147,12 +103,7 @@ void AdaptiveAvgPool2dSplitHTiling::PrintTilingData() const
 
 uint64_t AdaptiveAvgPool2dSplitHTiling::GetTilingKey() const
 {
-    int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
-    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ?
-                           TPL_INT32_UINT32 : TPL_INT64_UINT64;
-    uint64_t ncFactor = computeInfo_.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
-                        TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;
-    return GET_TPL_TILING_KEY(TPL_SPLIT_H_KERNEL, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
+    return CalCommonTilingKey(TPL_SPLIT_H_KERNEL, computeInfo_);
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::PostTiling()

@@ -178,6 +178,110 @@ protected:
             }
         }
     }
+
+    // Shared queue size calculation for all Split-family templates.
+    // wInVal is input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
+    template <typename ComputeT>
+    void CalCommonUbSplitSize(ComputeT& ci, uint64_t wInVal)
+    {
+        uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, ci.alignNum);
+        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, ci.alignNum);
+        uint64_t hoNum = ci.hoFactor;
+        uint64_t hiNum = ci.hiFactor;
+        uint64_t vlNum = ci.ncFactor;
+        ci.inputQueSize = vlNum * hiNum * wInAlign * ci.xDtypeSize;
+        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
+        ci.resQue1Size = outTransAlign * vlNum * sizeof(float);
+        ci.resQue2Size = outTransAlign * vlNum * sizeof(float);
+    }
+
+    // Shared UB occupancy calculation. Returns total buffer size excluding strategy-specific
+    // extra buffers (e.g. SplitH's wiBuf). Caller adds extras before comparing to availableUbSize.
+    template <typename ComputeT>
+    uint64_t CalCommonUbOccupy(const ComputeT& ci, uint64_t wInVal) const
+    {
+        uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
+        uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, ci.alignNum);
+        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, ci.alignNum);
+        uint64_t vlNum = ci.ncFactor;
+        uint64_t hoNum = ci.hoFactor;
+        uint64_t hiNum = ci.hiFactor;
+        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
+        uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
+        uint64_t transBufSize = transRowAlign * vlNum * ci.xDtypeSize;
+        uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
+        uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
+        uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+        return ci.inputQueSize + ci.resQue1Size + ci.resQue2Size +
+               transBufSize + sumBufSize + outBufSize + wBufSize;
+    }
+
+    // Shared tiling key computation. kernelType is the TPL_*_KERNEL constant.
+    uint64_t CalCommonTilingKey(uint64_t kernelType, const CommonComputeInfo& ci) const
+    {
+        int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
+        uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ?
+                               TPL_INT32_UINT32 : TPL_INT64_UINT64;
+        uint64_t ncFactor = ci.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
+                            TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;
+        return GET_TPL_TILING_KEY(kernelType, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
+    }
+
+    // Standard UB optimization pipeline shared by SplitH and SplitW:
+    // ShrinkHiFactor → BinarySearchMaxHoFactor → TryHalfNcFactor → OptimizeHoFactorForCores.
+    template <typename ComputeT, typename MeetUbFunc>
+    void StandardUbOptimization(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        ci.ncFactor = ci.vfLen;
+        ShrinkHiFactor(ci, meetUb);
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+        if (ci.xDtypeSize == TILING_DOUBLE && ci.kernelHMax * ci.kernelWMax > 32) {
+            TryHalfNcFactor(ci, input_.hOut, meetUb);
+        }
+        OptimizeHoFactorForCores(ci);
+    }
+
+    // Binary search to maximize wInFactor within UB budget. Used by SplitC.
+    // ComputeT must have a wInFactor member.
+    template <typename ComputeT, typename MeetUbFunc>
+    void BinarySearchMaxWInFactor(ComputeT& ci, uint64_t maxWIn, MeetUbFunc meetUb)
+    {
+        ci.wInFactor = maxWIn;
+        if (!meetUb()) {
+            uint64_t left = 1;
+            uint64_t right = maxWIn;
+            uint64_t best = 1;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.wInFactor = mid;
+                if (meetUb()) {
+                    best = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+            ci.wInFactor = best;
+        }
+    }
+
+    // Try halving ncFactor for SplitC to fit larger wInFactor/hoFactor.
+    template <typename ComputeT, typename MeetUbFunc>
+    void TryHalfNcFactorSplitC(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origNcFactor = ci.ncFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+        ci.hoFactor = 1;
+        BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+        if (ci.hoFactor <= origHoFactor) {
+            ci.ncFactor = origNcFactor;
+            ci.hoFactor = origHoFactor;
+            ci.wInFactor = origWInFactor;
+        }
+    }
 };
 
 template <typename TilingDataT>
@@ -276,6 +380,25 @@ void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
         ci.hoFactor = origHoFactor;
     }
 }
+
+#define DECLARE_SPLIT_TILING_CLASS(ClassName, ComputeInfoType)             \
+class ClassName : public AdaptivePool2dBaseTiling                          \
+{                                                                          \
+public:                                                                    \
+    explicit ClassName(gert::TilingContext* context)                        \
+        : AdaptivePool2dBaseTiling(context) {}                             \
+    ~ClassName() override {}                                               \
+    bool IsCapable() override;                                             \
+    ge::graphStatus DoOpTiling() override;                                 \
+    uint64_t GetTilingKey() const override;                                \
+    ge::graphStatus PostTiling() override;                                 \
+private:                                                                   \
+    bool IsMeetUbSize();                                                   \
+    void CalUbSplitSize();                                                 \
+    ge::graphStatus SetTilingData();                                       \
+    void PrintTilingData() const;                                          \
+    ComputeInfoType computeInfo_;                                          \
+};
 
 } // namespace optiling
 
