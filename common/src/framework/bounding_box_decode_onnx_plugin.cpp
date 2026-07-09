@@ -51,34 +51,35 @@ static Status ParseBoundingBoxDecodeAttr(json& attr, std::vector<int64_t>& max_s
     return SUCCESS;
 }
 
-static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Operator& op_dest) {
-  std::vector<int64_t> max_shape;
-  std::vector<float> means;
-  std::vector<float> stds;
-  ge::AscendString attrs_string;
-  try {
-      if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
-        json attrs = json::parse(attrs_string.GetString());
-        for (json attr : attrs["attribute"]) {
-          if (ParseBoundingBoxDecodeAttr(attr, max_shape, means, stds, op_dest) != SUCCESS) {
-            return FAILED;
-          }
+static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Operator& op_dest)
+{
+    std::vector<int64_t> max_shape;
+    std::vector<float> means;
+    std::vector<float> stds;
+    ge::AscendString attrs_string;
+    try {
+        if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
+            json attrs = json::parse(attrs_string.GetString());
+            for (json attr : attrs["attribute"]) {
+                if (ParseBoundingBoxDecodeAttr(attr, max_shape, means, stds, op_dest) != SUCCESS) {
+                    return FAILED;
+                }
+            }
         }
-      }
-      if (max_shape.empty() || means.empty() || stds.empty()) {
-        return FAILED;
-      }
+        if (max_shape.empty() || means.empty() || stds.empty()) {
+            return FAILED;
+        }
 
-      op_dest.SetAttr("max_shape", max_shape);
-      op_dest.SetAttr("means", means);
-      op_dest.SetAttr("stds", stds);
-  } catch (const json::parse_error& e) {
-      OP_LOGE("bounding_box_decode", "JSON parse error: %s", e.what());
-      return FAILED;
-  } catch (const json::exception& e) {
-      OP_LOGE("bounding_box_decode", "JSON processing error: %s", e.what());
-      return FAILED;
-  }
+        op_dest.SetAttr("max_shape", max_shape);
+        op_dest.SetAttr("means", means);
+        op_dest.SetAttr("stds", stds);
+    } catch (const json::parse_error& e) {
+        OP_LOGE("bounding_box_decode", "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (const json::exception& e) {
+        OP_LOGE("bounding_box_decode", "JSON processing error: %s", e.what());
+        return FAILED;
+    }
 
     return SUCCESS;
 }
