@@ -248,9 +248,8 @@ public:
             ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
             needCoreNum = GetNeedCoreNum(ascendcPlatform.GetCoreNumAiv());
         } else {
-            if (compileInfoPtr == nullptr) {
-                return ge::GRAPH_FAILED;
-            }
+            OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The compileInfoPtr is null."),
+                        return ge::GRAPH_FAILED);
             ubSizePlatForm = compileInfoPtr->ubSize;
             needCoreNum = GetNeedCoreNum(compileInfoPtr->aivCoreNum);
         }
