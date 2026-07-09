@@ -297,10 +297,10 @@ private:
     {
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             AscendC::LocalTensor<int4b_t> int4_y = int4_y_que_.DeQue<int4b_t>();
-            DataCopyExtParams copyExtParams;
-            copyExtParams.blockLen = numel * sizeof(int4b_t) / SIZE_INT4;
-            copyExtParams.blockCount = 1;
-            DataCopyPad(gm_y_int4[offset], int4_y, copyExtParams);
+            DataCopyExtParams copyParams;
+            copyParams.blockLen = numel * sizeof(int4b_t) / SIZE_INT4;
+            copyParams.blockCount = 1;
+            DataCopyPad(gm_y_int4[offset], int4_y, copyParams);
             int4_y_que_.FreeTensor(int4_y);
         } else {
             AscendC::LocalTensor<int8_t> int8_y = int8_y_que_.DeQue<int8_t>();
