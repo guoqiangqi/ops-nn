@@ -19,8 +19,8 @@ class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeFu
     : public ge::fusion::FusionBasePass {
 public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
+    static bool IsTargetVersion();
 protected:
-    virtual bool IsTargetVersion();
     virtual bool CheckPlatForm();
 };
 

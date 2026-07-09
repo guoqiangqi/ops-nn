@@ -613,6 +613,6 @@ ge::Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(ge::GraphPtr& graph,
 // version_num = major * 10000000 + minor * 100000 + patch * 1000
 //             = 9 * 10000000 + 1 * 100000 + 0 * 1000 = 90100000
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
-REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeFusionPass).Stage(ops::WeightQuantBatchMatmulV2TransposeFusionPass::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(ops::WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(ops::WeightQuantBatchMatmulV2TransposeFusionPass::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
 #endif
