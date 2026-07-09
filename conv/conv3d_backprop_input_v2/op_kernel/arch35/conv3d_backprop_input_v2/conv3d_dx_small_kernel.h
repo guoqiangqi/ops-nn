@@ -120,7 +120,7 @@ private:
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
         nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
         uint64_t smallTotalCnt = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
-        usedCoreNum_ = std::min(smallTotalCnt, tiling_->coreNum);
+        usedCoreNum_ = min(smallTotalCnt, tiling_->coreNum);
         calRound_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt / usedCoreNum_;
         tailCnt_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt - calRound_ * usedCoreNum_;
         uint64_t localHoExpand = CalSmallKernelLocalHo(tiling_->baseM, tiling_->wi, tiling_->hk,
@@ -128,8 +128,12 @@ private:
         a1ElemCount_ = static_cast<uint32_t>(localHoExpand * woExpand_ * coutAlign_);
         b1OffBytes_ = a1ElemCount_ * sizeof(dedyType);
         b1ElemCount_ = static_cast<uint32_t>(hkWk_ * coutAlign_ * smallCinAlign);
-        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE;
-        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE;
+        l0Pbuffer_ = min(tiling_->al0Pbuffer, tiling_->bl0Pbuffer);
+        if (l0Pbuffer_ == 0) {
+            l0Pbuffer_ = 1;
+        }
+        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
+        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk,
@@ -137,7 +141,7 @@ private:
     {
         uint64_t hiCount = DivCeil(maxM + wi - 1, wi);
         uint64_t receptiveHo = hiCount + (hk - 1) * dilationH;
-        return std::min(receptiveHo, hoExpand);
+        return min(receptiveHo, hoExpand);
     }
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
