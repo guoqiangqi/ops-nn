@@ -161,8 +161,9 @@ ge::graphStatus GruGradTiling::DoOpTiling()
     // 2) D 对齐: hiddenSize 向上对齐到 8 (32B / 4B = 8 FP32 elements)
     int64_t D_aligned = (params_.hiddenSize + DEFAULT_ALIGNED_FP32 - 1) / DEFAULT_ALIGNED_FP32 * DEFAULT_ALIGNED_FP32;
 
-    // 3) B 轴按核切分: 每核负责 B_per_core 行
-    int64_t B_per_core = (params_.batch + params_.sysAivCoreNum - 1) / params_.sysAivCoreNum;
+    // 3) B 轴按核切分: 每核负责 B_per_core 行 (使用 aicCoreNum, 与 kernel GetBlockNum 一致)
+    int64_t B_per_core = (params_.batch + params_.sysAicCoreNum - 1) / params_.sysAicCoreNum;
+    formerCoreNum = params_.batch % params_.sysAicCoreNum;
 
     // 4) 判断 D 是否需要切分, 计算 B_tile
     int64_t B_tile_max = elementsPerPart / D_aligned;
@@ -220,6 +221,7 @@ ge::graphStatus GruGradTiling::DoOpTiling()
     params_.baseM = 0;
     params_.mCnt = B_tile_cnt;
     params_.nCnt = D_tile_cnt;
+    
 
     // ===================== 后续 matmul / reduce / split =====================
     GetMatmulTiling();
@@ -261,8 +263,8 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t r3 = TB * H;                            // hPrevAll (all time steps)
     int64_t r4 = TB * params_.inputSize;            // xRevAll (all time steps)
     int64_t r5 = params_.batch * H;                 // dhpStep (dhPrevWs)
-    //int64_t r6 = params_.batch * H;
-    int64_t ws1 = (r1 + r2 + r3 + r4 + r5) * FP32_BYTES;
+    int64_t r6 = params_.batch * H;
+    int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * FP32_BYTES;
 
     size_t *ws = context_->GetWorkspaceSizes(1);
     ws[0] = ws1 + compileInfo_->sysWorkspaceSize;
@@ -641,6 +643,7 @@ void GruGradTiling::SetTilingData()
     tilingData_.set_nCnt(params_.nCnt);
     tilingData_.set_baseM(params_.baseM);
     tilingData_.set_baseN(params_.baseN);
+    tilingData_.set_formerCoreNum(formerCoreNum);
     tilingData_.set_singleCoreReduceN(params_.singleCoreReduceN);
     tilingData_.set_singleCoreReduceNTail(params_.singleCoreReduceNTail);
     tilingData_.set_baseReduceN(params_.baseReduceN);
