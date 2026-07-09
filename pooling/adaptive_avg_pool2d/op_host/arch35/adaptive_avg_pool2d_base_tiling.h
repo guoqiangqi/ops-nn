@@ -19,6 +19,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 
 #include <array>
+#include <sstream>
 #include "log/log.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
@@ -54,6 +55,29 @@ constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 constexpr uint64_t TILING_DOUBLE = 2;
 constexpr uint64_t TILING_TRANS_ADDR_LEN = 16;
 constexpr uint64_t TILING_INT32_MAX_VALUE = 2147483647UL;
+
+struct CommonComputeInfo {
+    uint64_t xDtypeSize{0};
+    uint64_t useCoreNum{0};
+    uint64_t totalOuter{0};
+    uint64_t blockFactor{0};
+    uint64_t blockTail{0};
+    uint64_t ncFactor{0};
+    uint64_t hoFactor{0};
+    uint64_t hiFactor{0};
+    uint64_t ncOuter{0};
+    uint64_t hoOuter{0};
+    uint64_t ncTail{0};
+    uint64_t hoTail{0};
+    uint64_t kernelHMax{0};
+    uint64_t kernelWMax{0};
+    uint64_t vfLen{0};
+    uint64_t alignNum{0};
+    uint64_t availableUbSize{0};
+    uint64_t inputQueSize{0};
+    uint64_t resQue1Size{0};
+    uint64_t resQue2Size{0};
+};
 
 struct BaseInput {
     uint64_t coreNum{0};
@@ -155,6 +179,103 @@ protected:
         }
     }
 };
+
+template <typename TilingDataT>
+ge::graphStatus FillCommonTilingData(gert::TilingContext* context,
+                                     const BaseInput& input, const CommonComputeInfo& computeInfo)
+{
+    TilingDataT* tilingData = context->GetTilingData<TilingDataT>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    tilingData->hIn = static_cast<int64_t>(input.hIn);
+    tilingData->wIn = static_cast<int64_t>(input.wIn);
+    tilingData->hOut = static_cast<int64_t>(input.hOut);
+    tilingData->wOut = static_cast<int64_t>(input.wOut);
+    tilingData->useCoreNum = static_cast<int64_t>(computeInfo.useCoreNum);
+    tilingData->blockFactor = static_cast<int64_t>(computeInfo.blockFactor);
+    tilingData->blockTail = static_cast<int64_t>(computeInfo.blockTail);
+    tilingData->ncFactor = static_cast<int64_t>(computeInfo.ncFactor);
+    tilingData->hoFactor = static_cast<int64_t>(computeInfo.hoFactor);
+    tilingData->hiFactor = static_cast<int64_t>(computeInfo.hiFactor);
+    tilingData->ncOuter = static_cast<int64_t>(computeInfo.ncOuter);
+    tilingData->hoOuter = static_cast<int64_t>(computeInfo.hoOuter);
+    tilingData->ncTail = static_cast<int64_t>(computeInfo.ncTail);
+    tilingData->hoTail = static_cast<int64_t>(computeInfo.hoTail);
+    tilingData->inputQueSize = static_cast<int64_t>(computeInfo.inputQueSize);
+    tilingData->resQue1Size = static_cast<int64_t>(computeInfo.resQue1Size);
+    tilingData->resQue2Size = static_cast<int64_t>(computeInfo.resQue2Size);
+    return ge::GRAPH_SUCCESS;
+}
+
+inline void PrintCommonTilingData(gert::TilingContext* context,
+                                   const BaseInput& input, const CommonComputeInfo& computeInfo)
+{
+    std::ostringstream info;
+    info << "nc: " << input.nIn * input.cIn;
+    info << ", hIn: " << input.hIn;
+    info << ", wIn: " << input.wIn;
+    info << ", hOut: " << input.hOut;
+    info << ", wOut: " << input.wOut;
+    info << ", useCoreNum: " << computeInfo.useCoreNum;
+    info << ", blockFactor: " << computeInfo.blockFactor;
+    info << ", blockTail: " << computeInfo.blockTail;
+    info << ", ncFactor: " << computeInfo.ncFactor;
+    info << ", hoFactor: " << computeInfo.hoFactor;
+    info << ", hiFactor: " << computeInfo.hiFactor;
+    info << ", ncOuter: " << computeInfo.ncOuter;
+    info << ", hoOuter: " << computeInfo.hoOuter;
+    info << ", inputQueSize: " << computeInfo.inputQueSize;
+    info << ", resQue1Size: " << computeInfo.resQue1Size;
+    info << ", resQue2Size: " << computeInfo.resQue2Size;
+    OP_LOGI(context->GetNodeName(), "%s", info.str().c_str());
+}
+
+template <typename MeetUbFunc>
+void ShrinkHiFactor(CommonComputeInfo& ci, MeetUbFunc meetUb)
+{
+    ci.hoFactor = 1;
+    ci.hiFactor = ci.kernelHMax;
+    while (ci.hiFactor > 1 && !meetUb()) {
+        ci.hiFactor--;
+    }
+}
+
+template <typename MeetUbFunc>
+void BinarySearchMaxHoFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
+{
+    ci.hoFactor = maxHo;
+    if (!meetUb()) {
+        uint64_t left = 1;
+        uint64_t right = maxHo;
+        uint64_t best = 1;
+        while (left <= right) {
+            uint64_t mid = left + (right - left) / TILING_DOUBLE;
+            ci.hoFactor = mid;
+            if (meetUb()) {
+                best = mid;
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+        ci.hoFactor = best;
+    }
+}
+
+template <typename MeetUbFunc>
+void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
+{
+    uint64_t origNcFactor = ci.ncFactor;
+    uint64_t origHiFactor = ci.hiFactor;
+    uint64_t origHoFactor = ci.hoFactor;
+    ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+    ShrinkHiFactor(ci, meetUb);
+    BinarySearchMaxHoFactor(ci, maxHo, meetUb);
+    if (ci.hoFactor <= origHoFactor) {
+        ci.ncFactor = origNcFactor;
+        ci.hiFactor = origHiFactor;
+        ci.hoFactor = origHoFactor;
+    }
+}
 
 } // namespace optiling
 

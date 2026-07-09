@@ -93,69 +93,15 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling DoOpTiling start.");
 
+    auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;
 
-    // hiFactor: number of input H rows batch-loaded at once. Ideally = kernelHMax so a
-    // whole H window loads in one CopyIn + Transpose. Shrink until the batch fits UB
-    // even with the minimum hoFactor=1.
-    computeInfo_.hoFactor = 1;
-    computeInfo_.hiFactor = computeInfo_.kernelHMax;
-    while (computeInfo_.hiFactor > 1 && !IsMeetUbSize()) {
-        computeInfo_.hiFactor--;
-    }
-
-    // Maximize hoFactor within the remaining UB budget.
-    computeInfo_.hoFactor = input_.hOut;
-    if (!IsMeetUbSize()) {
-        uint64_t left = 1;
-        uint64_t right = input_.hOut;
-        uint64_t best = 1;
-        while (left <= right) {
-            uint64_t mid = left + (right - left) / TILING_DOUBLE;
-            computeInfo_.hoFactor = mid;
-            if (IsMeetUbSize()) {
-                best = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-        computeInfo_.hoFactor = best;
-    }
+    ShrinkHiFactor(computeInfo_, meetUb);
+    BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     // For fp16/bf16 with large kernel, try half vfLen to fit more Ho.
     if (computeInfo_.xDtypeSize == TILING_DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-        uint64_t origNcFactor = computeInfo_.ncFactor;
-        uint64_t origHiFactor = computeInfo_.hiFactor;
-        uint64_t origHoFactor = computeInfo_.hoFactor;
-        computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
-        computeInfo_.hoFactor = 1;
-        computeInfo_.hiFactor = computeInfo_.kernelHMax;
-        while (computeInfo_.hiFactor > 1 && !IsMeetUbSize()) {
-            computeInfo_.hiFactor--;
-        }
-        computeInfo_.hoFactor = input_.hOut;
-        if (!IsMeetUbSize()) {
-            uint64_t left = 1;
-            uint64_t right = input_.hOut;
-            uint64_t best = 1;
-            while (left <= right) {
-                uint64_t mid = left + (right - left) / TILING_DOUBLE;
-                computeInfo_.hoFactor = mid;
-                if (IsMeetUbSize()) {
-                    best = mid;
-                    left = mid + 1;
-                } else {
-                    right = mid - 1;
-                }
-            }
-            computeInfo_.hoFactor = best;
-        }
-        if (computeInfo_.hoFactor <= origHoFactor) {
-            computeInfo_.ncFactor = origNcFactor;
-            computeInfo_.hiFactor = origHiFactor;
-            computeInfo_.hoFactor = origHoFactor;
-        }
+        TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
     }
 
     // Try to reduce hoFactor to better utilize cores.
@@ -172,50 +118,12 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dSplitWTiling::SetTilingData()
 {
-    AdaptivePool2dSplitWTilingData* tilingData = context_->GetTilingData<AdaptivePool2dSplitWTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
-
-    tilingData->hIn = static_cast<int64_t>(input_.hIn);
-    tilingData->wIn = static_cast<int64_t>(input_.wIn);
-    tilingData->hOut = static_cast<int64_t>(input_.hOut);
-    tilingData->wOut = static_cast<int64_t>(input_.wOut);
-    tilingData->useCoreNum = static_cast<int64_t>(computeInfo_.useCoreNum);
-    tilingData->blockFactor = static_cast<int64_t>(computeInfo_.blockFactor);
-    tilingData->blockTail = static_cast<int64_t>(computeInfo_.blockTail);
-    tilingData->ncFactor = static_cast<int64_t>(computeInfo_.ncFactor);
-    tilingData->hoFactor = static_cast<int64_t>(computeInfo_.hoFactor);
-    tilingData->hiFactor = static_cast<int64_t>(computeInfo_.hiFactor);
-    tilingData->ncOuter = static_cast<int64_t>(computeInfo_.ncOuter);
-    tilingData->hoOuter = static_cast<int64_t>(computeInfo_.hoOuter);
-    tilingData->ncTail = static_cast<int64_t>(computeInfo_.ncTail);
-    tilingData->hoTail = static_cast<int64_t>(computeInfo_.hoTail);
-    tilingData->inputQueSize = static_cast<int64_t>(computeInfo_.inputQueSize);
-    tilingData->resQue1Size = static_cast<int64_t>(computeInfo_.resQue1Size);
-    tilingData->resQue2Size = static_cast<int64_t>(computeInfo_.resQue2Size);
-    return ge::GRAPH_SUCCESS;
+    return FillCommonTilingData<AdaptivePool2dSplitWTilingData>(context_, input_, computeInfo_);
 }
 
 void AdaptiveAvgPool2dSplitWTiling::PrintTilingData() const
 {
-    std::ostringstream info;
-    info << "nc: " << input_.nIn * input_.cIn;
-    info << ", hIn: " << input_.hIn;
-    info << ", wIn: " << input_.wIn;
-    info << ", hOut: " << input_.hOut;
-    info << ", wOut: " << input_.wOut;
-    info << ", useCoreNum: " << computeInfo_.useCoreNum;
-    info << ", blockFactor: " << computeInfo_.blockFactor;
-    info << ", blockTail: " << computeInfo_.blockTail;
-    info << ", ncFactor: " << computeInfo_.ncFactor;
-    info << ", hoFactor: " << computeInfo_.hoFactor;
-    info << ", hiFactor: " << computeInfo_.hiFactor;
-    info << ", ncOuter: " << computeInfo_.ncOuter;
-    info << ", hoOuter: " << computeInfo_.hoOuter;
-    info << ", inputQueSize: " << computeInfo_.inputQueSize;
-    info << ", resQue1Size: " << computeInfo_.resQue1Size;
-    info << ", resQue2Size: " << computeInfo_.resQue2Size;
-
-    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
+    PrintCommonTilingData(context_, input_, computeInfo_);
 }
 
 uint64_t AdaptiveAvgPool2dSplitWTiling::GetTilingKey() const
