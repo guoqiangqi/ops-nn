@@ -64,6 +64,7 @@
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
+#include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
@@ -349,11 +350,7 @@ static bool RelinkNode(const ge::GraphPtr& graph, const ge::GNodePtr& nodeToRemo
     return true;
 }
 
-static bool HasOtherConsumers(const ge::GNodePtr& node)
-{
-    auto outputs = node->GetOutDataNodesAndPortIndexs(0);
-    return outputs.size() > 1;
-}
+static bool HasOtherConsumers(const ge::GNodePtr& node) { return !node->GetOutDataNodesAndPortIndexs(0).empty(); }
 
 static bool RemoveFusedNode(const ge::GraphPtr& graph, const ge::GNodePtr& nodeToRemove)
 {
@@ -478,6 +475,10 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, ge::GNode& 
     std::vector<ge::GNodePtr> nodesToRemove;
     CollectFusionNodes(n, x2Trans, x2ScaleNode, hasX2Scale, nodesBeforeFuse, nodesToRemove);
 
+    if (!FlipTransposeX2Attr(n)) {
+        return ge::FAILED;
+    }
+
     if (!RelinkFusionNodes(graph, n, x2Trans, x2ScaleNode, hasX2Scale)) {
         return ge::FAILED;
     }
@@ -485,10 +486,6 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, ge::GNode& 
     ReportTransposeFusion(nodesBeforeFuse, n, passContext);
 
     if (!RemoveFusionNodes(graph, nodesToRemove)) {
-        return ge::FAILED;
-    }
-
-    if (!FlipTransposeX2Attr(n)) {
         return ge::FAILED;
     }
 
@@ -500,8 +497,11 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
     if (!IsTargetVersion()) {
         return ge::GRAPH_NOT_CHANGED;
     }
+    if (graph == nullptr || !graph->IsValid()) {
+        OP_LOGW(kFusedOpType, "Graph is null or invalid, skip fusion pass.");
+        return ge::GRAPH_NOT_CHANGED;
+    }
     OP_LOGD(kFusedOpType, "Enter QuantBatchMatmulV4TransposeFusionPass");
-    ge::Graph orig = *graph;
 
     std::vector<ge::GNode> tg;
     for (auto& n : graph->GetDirectNode()) {
@@ -516,6 +516,7 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
     }
 
     OP_LOGD(kFusedOpType, "Found %zu QuantBatchMatmulV4 nodes to fuse", tg.size());
+    passContext.SetPassName(kFusedOpType);
     bool changed = false;
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing QuantBatchMatmulV4 node");
@@ -525,7 +526,6 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
             continue;
         }
         if (status != ge::GRAPH_NOT_CHANGED) {
-            *graph = orig;
             return status;
         }
     }
@@ -536,4 +536,8 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
 
 } // namespace ops
 
-REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
+#if GE_COMPILER_VERSION_NUM >= 90100000
+REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass)
+    .Stage(ops::QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited :
+                                                                           ge::CustomPassStage::kAfterInferShape);
+#endif

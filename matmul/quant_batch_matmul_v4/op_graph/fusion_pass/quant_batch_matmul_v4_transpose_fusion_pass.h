@@ -18,9 +18,9 @@ namespace ops {
 class __attribute__((visibility("default"))) QuantBatchMatmulV4TransposeFusionPass : public ge::fusion::FusionBasePass {
 public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
+    static bool IsTargetVersion();
 
 protected:
-    virtual bool IsTargetVersion();
 };
 
 } // namespace ops
