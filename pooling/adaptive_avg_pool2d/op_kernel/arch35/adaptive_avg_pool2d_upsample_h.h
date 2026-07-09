@@ -107,8 +107,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
                 for (uint16_t k = 0; k < kernelW; k++) {
-                    uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                    uint32_t inputOffset1 = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
+                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
                 MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);

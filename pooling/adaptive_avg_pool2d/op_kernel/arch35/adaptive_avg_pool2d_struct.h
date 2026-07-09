@@ -152,16 +152,16 @@ public:
 
 class AdaptivePool2dCommonSplitTilingData {
 public:
+    int64_t useCoreNum = 1;    
     int64_t hIn = 1;
-    int64_t wIn = 1;
-    int64_t hOut = 1;
-    int64_t wOut = 1;
-    int64_t useCoreNum = 1;
+    int64_t wIn = 1;  
     int64_t blockFactor = 1;
     int64_t blockTail = 1;
     int64_t ncFactor = 1;
     int64_t hoFactor = 1;
     int64_t hiFactor = 1;
+    int64_t hOut = 1;
+    int64_t wOut = 1; 
     int64_t ncOuter = 1;
     int64_t hoOuter = 1;
     int64_t ncTail = 1;
