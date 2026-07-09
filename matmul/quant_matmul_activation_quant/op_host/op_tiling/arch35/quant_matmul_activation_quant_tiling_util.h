@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -96,10 +96,10 @@ public:
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
     static bool CheckDtype(
         gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
-        const QuantBatchMatmulV3CompileInfo& compileInfo);
+        const QuantMatmulActivationQuantCompileInfo& compileInfo);
     static bool CheckShape(
         gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
-        const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
+        const QuantMatmulActivationQuantCompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
         const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
         const std::vector<int64_t>& dimValueOfMKN);
     static uint64_t GetKernelType(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,

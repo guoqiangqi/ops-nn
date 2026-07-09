@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file quant_matmul_activation_quant_utils.h
+ * \file quant_matmul_activation_quant_host_utils.h
  * \brief
  */
 
-#ifndef QUANT_MATMUL_ACTIVATION_QUANT_UTILS_H
-#define QUANT_MATMUL_ACTIVATION_QUANT_UTILS_H
+#ifndef QUANT_MATMUL_ACTIVATION_QUANT_HOST_UTILS_H
+#define QUANT_MATMUL_ACTIVATION_QUANT_HOST_UTILS_H
 
 #include <map>
 
@@ -32,8 +32,7 @@ constexpr uint32_t ATTR_INDEX_TRANSPOSE_X1 = 0;
 constexpr uint32_t ATTR_INDEX_TRANSPOSE_X2 = 1;
 constexpr uint32_t ATTR_INDEX_GROUP_SIZE = 2;
 constexpr uint32_t ATTR_INDEX_ACTIVATION_TYPE = 3;
-constexpr uint32_t ATTR_INDEX_Y_DTYPE = 4;
-// constexpr uint32_t ATTR_INDEX_AXIS = 3;
+constexpr uint32_t ATTR_INDEX_Y_TYPE = 4;
 constexpr uint32_t ATTR_INDEX_QUANT_MODE = 5;
 constexpr uint32_t ATTR_INDEX_ROUND_MODE = 6;
 constexpr uint32_t ATTR_INDEX_SCALE_ALG = 7;
@@ -48,12 +47,9 @@ constexpr size_t LAST_FOURTH_DIM_INDEX = 4;
 
 constexpr uint32_t X1_MINIMUM_DIMENSION_LENGTH = 2;
 constexpr uint32_t X2_MINIMUM_DIMENSION_LENGTH = 2;
-constexpr uint32_t X1_MAXMUM_DIMENSION_LENGTH = 6;
-constexpr uint32_t X2_MAXMUM_DIMENSION_LENGTH = 6;
+constexpr uint32_t X1_MAXIMUM_DIMENSION_LENGTH = 6;
+constexpr uint32_t X2_MAXIMUM_DIMENSION_LENGTH = 6;
 
-// 下面的参数是否使用待定
-constexpr uint64_t DEFAULT_VALUE_OF_BATCHC = 1;
-constexpr uint64_t USE_BASIC_API = 1UL;
 constexpr uint32_t MX_X1_SCALE_DIM = 3;
 constexpr uint32_t MX_X2_SCALE_DIM = 3;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;

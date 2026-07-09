@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,7 +20,6 @@
 #include "quant_adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "quant_base_block_calculator.h"
 #include "quant_l1_tiling_data_calculator.h"
-#include "quant_matmul_activation_quant_tiling_strategy.h"
 
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -39,9 +38,10 @@ constexpr uint8_t L1_FOUR_BUFFER = 4;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
+constexpr int32_t MX_BASIC_API_ASW = 1L;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
-constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
+constexpr int32_t TILING_PRIORITY = MX_BASIC_API_ASW;
 } // namespace
 
 namespace optiling {

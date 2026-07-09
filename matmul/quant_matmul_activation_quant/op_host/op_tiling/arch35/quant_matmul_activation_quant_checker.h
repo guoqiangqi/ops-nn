@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -39,19 +39,9 @@ protected:
     bool CheckDtype4WeightNz() const;
     bool MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const;
     bool MxScaleShapeCheck(const gert::Shape &scaleShape) const;
-    bool CheckInputValidInPerblockMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
-                                       const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
-    bool CheckDimValidInPerblockMode(size_t x1ShapeLen, size_t x2ShapeLen,
-                                     size_t pertokenShapeLen, size_t scaleShapeLen) const;
-    bool CheckBatchValidInPerblockMode(const gert::Shape& scaleShape, const gert::Shape& pertoken,
-                                       const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
                                          const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
                                          const std::vector<int64_t> &dimValueOfMKN) const;
-    bool CheckShapeValidInPerblockMode(const gert::Shape& scaleShape,
-                                       const gert::Shape& pertoken, const gert::Shape& x1Shape,
-                                       const gert::Shape& x2Shape) const;
-    bool CheckGroupValidInPerblockMode() const;
     bool PerTokenDimValueCheck(const gert::Shape &scaleShape, const gert::StorageShape *pertokenShape) const;
     bool CheckShapeInRangeForOptionalInputs(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
                                             const gert::StorageShape *pertokenShape,

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file platform_util.cc
+ * \file platform_util.cpp
  * \brief function of platform_util
  */
 
@@ -41,7 +41,7 @@ bool QuantMatmulActivationQuantPlatformUtil::IsAdvancedArch(NpuArch arch)
   return std::find(AdvancedArch.begin(), AdvancedArch.end(), arch) != AdvancedArch.end();
 }
 
-void QuantMatmulActivationQuantPlatformUtil::ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
+void QuantMatmulActivationQuantPlatformUtil::ParseRuntimePlatformInfo(optiling::QuantMatmulActivationQuantCompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
   (void) op_name;
   platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ubSize);
   platform_info.GetLocalMemSize(fe::LocalMemType::L1, compileInfo.l1Size);
