@@ -22,8 +22,8 @@
 #include "platform_util.h"
 
 namespace optiling {
-void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos& platform_info, const string& lable, const string& mem_type,
-                                   uint64_t& size)
+void PlatformUtil::GetLocalMemSize(
+    fe::PlatFormInfos& platform_info, const string& lable, const string& mem_type, uint64_t& size)
 {
     std::string temp_str;
     size = 0;
@@ -45,16 +45,18 @@ void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos& platform_info, const strin
 
 bool PlatformUtil::IsAdvancedArch(NpuArch arch)
 {
-  return std::find(AdvancedArch.begin(), AdvancedArch.end(), arch) != AdvancedArch.end();
+    return std::find(AdvancedArch.begin(), AdvancedArch.end(), arch) != AdvancedArch.end();
 }
 
-void PlatformUtil::ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
-  (void) op_name;
-  platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ubSize);
-  platform_info.GetLocalMemSize(fe::LocalMemType::L1, compileInfo.l1Size);
-  platform_info.GetLocalMemSize(fe::LocalMemType::L2, compileInfo.l2Size);
-  platform_info.GetLocalMemSize(fe::LocalMemType::L0_A, compileInfo.l0aSize);
-  platform_info.GetLocalMemSize(fe::LocalMemType::L0_B, compileInfo.l0bSize);
-  platform_info.GetLocalMemSize(fe::LocalMemType::L0_C, compileInfo.l0cSize);
+void PlatformUtil::ParseRuntimePlatformInfo(
+    optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char* op_name, fe::PlatFormInfos& platform_info)
+{
+    (void)op_name;
+    platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ubSize);
+    platform_info.GetLocalMemSize(fe::LocalMemType::L1, compileInfo.l1Size);
+    platform_info.GetLocalMemSize(fe::LocalMemType::L2, compileInfo.l2Size);
+    platform_info.GetLocalMemSize(fe::LocalMemType::L0_A, compileInfo.l0aSize);
+    platform_info.GetLocalMemSize(fe::LocalMemType::L0_B, compileInfo.l0bSize);
+    platform_info.GetLocalMemSize(fe::LocalMemType::L0_C, compileInfo.l0cSize);
 }
-}
+} // namespace optiling
