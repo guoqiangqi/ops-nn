@@ -462,14 +462,14 @@ __aicore__ inline void DataCopyCustomQuant(U dstTensorV1, R srcTensor, uint32_t 
 {
 #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    DataCopyExtParams copyParams;
-    copyParams.blockLen = count * sizeof(T);
-    copyParams.blockCount = 1;
+    DataCopyExtParams copyExtParams;
+    copyExtParams.blockLen = count * sizeof(T);
+    copyExtParams.blockCount = 1;
     if constexpr (is_same<U, AscendC::LocalTensor<T>>::value) {
         DataCopyPadParams padParams;
-        DataCopyPad(dstTensorV1, srcTensor, copyParams, padParams);
+        DataCopyPad(dstTensorV1, srcTensor, copyExtParams, padParams);
     } else {
-        DataCopyPad(dstTensorV1, srcTensor, copyParams);
+        DataCopyPad(dstTensorV1, srcTensor, copyExtParams);
     }
 #else
     // only support count greater than 32byte
