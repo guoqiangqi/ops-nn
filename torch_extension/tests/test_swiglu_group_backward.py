@@ -12,6 +12,16 @@ import pytest
 import torch
 
 
+def _torchair_available():
+    try:
+        from torchair.configs.compiler_config import CompilerConfig  # noqa: F401
+        import torchair  # noqa: F401
+
+        return True
+    except BaseException:
+        return False
+
+
 def _npu_available():
     try:
         import torch_npu  # noqa: F401
@@ -167,11 +177,11 @@ def test_swiglu_group_backward_eager_matches_cpu_with_optional_inputs():
 
 
 @pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
-def test_swiglu_group_backward_torch_compile_graph_matches_eager():
+@pytest.mark.skipif(not _torchair_available(), reason="torchair is not available")
+def test_swiglu_group_backward_torch_compile_graph_matches_direct():
     import cann_ops_nn
     import torch_npu  # noqa: F401
 
-    pytest.importorskip("torchair")
     import torchair
     from torchair.configs.compiler_config import CompilerConfig
 

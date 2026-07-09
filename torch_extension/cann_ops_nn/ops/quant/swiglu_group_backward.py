@@ -115,5 +115,5 @@ try:
             attrs={"clamp_limit": attr.Float(clamp_limit)},
             outputs=["grad_x", "grad_weight"],
         )
-except Exception:
+except BaseException:
     pass
