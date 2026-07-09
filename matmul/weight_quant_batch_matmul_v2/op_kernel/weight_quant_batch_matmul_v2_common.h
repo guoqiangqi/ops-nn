@@ -664,6 +664,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2Common<
             unaryRepeatParams.srcRepStride = 1;
 
             Duplicate(dstTensor, static_cast<antiQuantCalType>(0), dstTensor.GetSize());
+            PipeBarrier<PIPE_V>();
             if constexpr (IsSameType<xType, bfloat16_t>::value) {
                 Cast(
                     dstTensor, srcTensor, RoundMode::CAST_NONE, BLOCK_CUBE, srcTensor.GetSize() / BLOCK_CUBE,
