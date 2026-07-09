@@ -77,7 +77,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "acts_ulq_input_grad_apt");
+            .ExtendCfgInfo("opFile.value", "acts_ulq_input_grad");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
