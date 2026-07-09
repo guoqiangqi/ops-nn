@@ -2581,15 +2581,17 @@ static bool CheckBiasParams(gert::TilingContext* context, const OtherParams& oth
         OP_CHECK_IF(
             biasDtype != ge::DT_INT32,
             OP_LOGE_FOR_INVALID_DTYPE(op_name, "biasDtype", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
-                                        FormatString("bias dtype has incorrect value %s, should be INT32 in quant mode",
-                                        ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str()).c_str()),
+                                      FormatString("bias dtype has incorrect value %s, should be INT32 in quant mode",
+                                                   ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
+                                          .c_str()),
             return false);
     } else {
         OP_CHECK_IF(
             biasDtype != ge::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE(op_name, "biasDtype", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
-                                        FormatString("bias dtype has incorrect value %s, should be FP32",
-                                        ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str()).c_str()),
+                                      FormatString("bias dtype has incorrect value %s, should be FP32",
+                                                   ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
+                                          .c_str()),
             return false);
     }
 
