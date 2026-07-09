@@ -52,8 +52,19 @@ __aicore__ inline void DataCopyPadCustom(LocalTensor<T> dst, GlobalTensor<T> src
         for (uint16_t i = 0; i < params.blockCount; ++i) {
             DataCopy(dst[i * alignElem], src[i * elem], cp);
         }
-        Duplicate(dst[(params.blockCount - 1) * alignElem + elem],
-                  static_cast<T>(0), alignElem - elem);
+        /* Duplicate on 310P supports half/int16/uint16/int32/uint32/float but
+         * NOT uint64_t. For 4B+ types, reinterpret as uint32_t (always
+         * supported) and scale count by sizeof ratio. For 2B types, use
+         * Duplicate directly. */
+        if constexpr (sizeof(T) >= sizeof(uint32_t)) {
+            auto tailDst = dst[(params.blockCount - 1) * alignElem + elem]
+                           .ReinterpretCast<uint32_t>();
+            Duplicate(tailDst, static_cast<uint32_t>(0),
+                      (alignElem - elem) * (sizeof(T) / sizeof(uint32_t)));
+        } else {
+            Duplicate(dst[(params.blockCount - 1) * alignElem + elem],
+                      static_cast<T>(0), alignElem - elem);
+        }
         PipeBarrier<PIPE_V>();
     }
 }
