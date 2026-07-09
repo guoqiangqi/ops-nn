@@ -1159,7 +1159,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorNpuArch()
     return true;
 }
 
-bool BatchMatMulV3BaseTiling::CheckVectorTranspose()
+bool BatchMatmulV3BaseTiling::CheckVectorTranspose()
 {
     if (args_.isATrans || !args_.isBTrans) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: transA should be false, transB should be true. "
