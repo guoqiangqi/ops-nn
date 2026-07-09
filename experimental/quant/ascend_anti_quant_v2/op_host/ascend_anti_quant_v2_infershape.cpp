@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file ascend_quant_v2.cc
+ * \file ascend_anti_quant_v2_infershape.cpp
  * \brief
  */
 #include "log/log.h"
