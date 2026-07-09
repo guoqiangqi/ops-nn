@@ -72,7 +72,7 @@ $$
 
 ## 约束说明
 
-- 本算子仅支持 Ascend 950PR / Ascend 950DT 产品（Atlas A5 推理系列，DAV_3510 架构）。
+- 本算子仅支持 Ascend 950PR/Ascend 950DT 产品。
 - `var`、`accum`、`accumUpdate`、`grad` 的 shape 必须**完全相同**，不支持广播。
 - `var`、`accum`、`accumUpdate`、`grad` 的 dtype 必须**完全一致**，`lr`、`rho`、`epsilon` 的 dtype 也需与之一致。
 - 不支持 0 维标量 Tensor 作为 var / accum / accumUpdate / grad。
