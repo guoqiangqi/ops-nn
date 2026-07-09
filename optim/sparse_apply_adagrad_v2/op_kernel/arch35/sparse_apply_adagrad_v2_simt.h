@@ -18,6 +18,8 @@
 #include "simt_api/common_functions.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "sparse_apply_adagrad_v2_tiling_data.h"
 #include "sparse_apply_adagrad_v2_tiling_key.h"
 
@@ -32,6 +34,10 @@ __simt_callee__ inline float CastToFloat32(T val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
+    } else if constexpr (std::is_same_v<T, half>) {
+        return __half2float(val);
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        return __bfloat162float(val);
     } else {
         return static_cast<float>(val);
     }
@@ -42,38 +48,48 @@ __simt_callee__ inline T CastFromFloat32(float val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
+    } else if constexpr (std::is_same_v<T, half>) {
+        return __float2half_rn(val);
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        return __float2bfloat16_rn(val);
     } else {
         return static_cast<T>(val);
     }
 }
 
 template <typename T, typename Tindex>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAdagradV2Kernel(
-    int64_t N, int64_t innerDim, int64_t firstDim, T lr_val, T epsilon_val, int32_t updateSlots, __gm__ T* var,
-    __gm__ T* accum, __gm__ T* grad, __gm__ Tindex* indices)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpSparseApplyAdagradV2Kernel(
+    int64_t N, int64_t innerDim, int64_t firstDim,
+    T lr_val, T epsilon_val, int32_t updateSlots,
+    __gm__ T* var, __gm__ T* accum, __gm__ T* grad, __gm__ Tindex* indices)
 {
     float lr_f32 = CastToFloat32<T>(lr_val);
     float epsilon_f32 = CastToFloat32<T>(epsilon_val);
 
+    // 单 Pass：顺序处理每个稀疏条目，直接原地更新 var/accum GM
+    // 重复索引时，后续条目读到的是已更新的 GM 值，与 TF 顺序语义一致
     for (int64_t i = 0; i < N; i++) {
         Tindex index = indices[i];
         if (index < 0 || static_cast<int64_t>(index) >= firstDim) {
-            asc_syncthreads();
             continue;
         }
         int64_t rowOffset = static_cast<int64_t>(index) * innerDim;
         int64_t gradOffset = i * innerDim;
 
-        for (int64_t j = static_cast<int64_t>(threadIdx.x); j < innerDim; j += static_cast<int64_t>(blockDim.x)) {
+        for (int64_t j = static_cast<int64_t>(threadIdx.x);
+             j < innerDim;
+             j += static_cast<int64_t>(blockDim.x))
+        {
             float gradF32 = CastToFloat32<T>(grad[gradOffset + j]);
+            float accumF32 = CastToFloat32<T>(accum[rowOffset + j]);
 
             float accumNew;
             if (updateSlots != 0) {
-                float accumF32 = CastToFloat32<T>(accum[rowOffset + j]);
                 accumNew = accumF32 + gradF32 * gradF32;
                 accum[rowOffset + j] = CastFromFloat32<T>(accumNew);
             } else {
-                accumNew = CastToFloat32<T>(accum[rowOffset + j]);
+                accumNew = accumF32;
             }
 
             float sqrtVal = sqrtf(accumNew);
@@ -83,13 +99,15 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
             float varF32 = CastToFloat32<T>(var[rowOffset + j]);
             var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
         }
-        asc_syncthreads();
+        __syncthreads();
     }
 }
 
 template <typename T, typename Tindex>
-__aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR indices,
-                               const SparseApplyAdagradV2TilingData* tilingData)
+__aicore__ inline void Process(
+    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR epsilon,
+    GM_ADDR grad, GM_ADDR indices,
+    const SparseApplyAdagradV2TilingData* tilingData)
 {
     if (tilingData->N == 0) {
         return;
@@ -106,8 +124,14 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR e
     __gm__ Tindex* indices_gm = (__gm__ Tindex*)indices;
 
     asc_vf_call<OpSparseApplyAdagradV2Kernel<T, Tindex>>(
-        dim3(THREAD_NUM), tilingData->N, tilingData->innerDim, tilingData->firstDim, lr_val, epsilon_val,
-        tilingData->updateSlots, var_gm, accum_gm, grad_gm, indices_gm);
+        dim3(THREAD_NUM),
+        tilingData->N,
+        tilingData->innerDim,
+        tilingData->firstDim,
+        lr_val, epsilon_val,
+        tilingData->updateSlots,
+        var_gm, accum_gm, grad_gm, indices_gm
+    );
 }
 
 } // namespace NsSparseApplyAdagradV2
