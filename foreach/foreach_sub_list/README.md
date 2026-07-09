@@ -65,7 +65,7 @@
       <td>alpha</td>
       <td>输入</td>
       <td>表示进行相减运算的第二个输入的系数，对应公式中的`alpha`。元素个数为1。</td>
-      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、DOUBLE、INT64</td>
+      <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -81,7 +81,7 @@
 
 ## 约束说明
 
-无
+- 输出不支持非连续Tensor。
 
 ## 调用说明
 
@@ -89,4 +89,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_sub_list](examples/test_aclnn_foreach_sub_list.cpp) | 通过[aclnnForeachSubList](docs/aclnnForeachSubList.md)接口方式调用ForeachSubList算子。 |
 | aclnn接口  | [test_aclnn_foreach_sub_list_v2](examples/test_aclnn_foreach_sub_list_v2.cpp) | 通过[aclnnForeachSubListV2](docs/aclnnForeachSubListV2.md)接口方式调用ForeachSubList算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_sub_list_proto.h)构图方式调用ForeachSubList算子。         |

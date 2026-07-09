@@ -63,21 +63,19 @@ static const std::string PASS_NAME = "DynamicQuantUpdateScatterV2FusionPass";
 
 using UniqueGraphPtr = std::unique_ptr<Graph>;
 
-static es::EsTensorHolder BuildPatternReshapeNode(
-    es::EsGraphBuilder& builder, const es::EsTensorHolder& x, const es::EsTensorHolder& shape)
+static es::EsTensorHolder BuildPatternReshapeNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x,
+                                                  const es::EsTensorHolder& shape)
 {
     static int counter = 0;
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     std::string name = "Reshape_" + std::to_string(counter++);
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Reshape")
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
@@ -89,10 +87,10 @@ static es::EsTensorHolder BuildPatternConstNode(es::EsGraphBuilder& builder)
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     std::string name = "Const_" + std::to_string(counter++);
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Const")
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
@@ -102,11 +100,11 @@ static es::EsTensorHolder BuildNegNode(es::EsGraphBuilder& builder, const es::Es
     std::string name = "Neg_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Neg")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Neg")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -117,11 +115,11 @@ static es::EsTensorHolder BuildUnsqueezeNode(es::EsGraphBuilder& builder, const 
     std::string name = "Unsqueeze_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Unsqueeze")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Unsqueeze")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -132,11 +130,11 @@ static es::EsTensorHolder BuildIdentityNode(es::EsGraphBuilder& builder, const e
     std::string name = "Identity_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Identity")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Identity")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -147,15 +145,13 @@ static es::EsTensorHolder BuildBitcastNode(es::EsGraphBuilder& builder, const es
     std::string name = "Bitcast_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Bitcast")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"type", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
-             es::CreateFrom(static_cast<int64_t>(dt))}
-        })
-        .Build();
+                     .OpType("Bitcast")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .IrDefAttrs({{"type", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                                   es::CreateFrom(static_cast<int64_t>(dt))}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -172,58 +168,47 @@ static DynamicQuantV2Result BuildDynamicQuantV2Node(es::EsGraphBuilder& builder,
     std::string name = "DynamicQuantV2_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("DynamicQuantV2")
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
-            {"group_index", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({
-            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-            {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-            {"offset", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
-        })
-        .Build();
+                     .OpType("DynamicQuantV2")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"smooth_scales", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                   {"group_index", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+                                    {"scale", es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+                                    {"offset", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
-    return {
-        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
-        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
-        es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))
-    };
+    return {es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)),
+            es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 1)),
+            es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 2))};
 }
 
-static es::EsTensorHolder BuildScatterNode(
-    es::EsGraphBuilder& builder, const es::EsTensorHolder& var,
-    const es::EsTensorHolder& indices, const es::EsTensorHolder& updates, const char* reduce)
+static es::EsTensorHolder BuildScatterNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& var,
+                                           const es::EsTensorHolder& indices, const es::EsTensorHolder& updates,
+                                           const char* reduce)
 {
     static int counter = 0;
     std::string name = "Scatter_" + std::to_string(counter++);
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Scatter")
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String",
-             es::CreateFrom(ge::AscendString(reduce))},
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
-             es::CreateFrom(static_cast<int64_t>(0))}
-        })
-        .Build();
+                     .OpType("Scatter")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .IrDefAttrs({{"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+                                   es::CreateFrom(ge::AscendString(reduce))},
+                                  {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+                                   es::CreateFrom(static_cast<int64_t>(0))}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *var.GetProducer(), var.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *indices.GetProducer(), indices.GetProducerOutIndex(), node, 1);
     es::AddEdgeAndUpdatePeerDesc(*graph, *updates.GetProducer(), updates.GetProducerOutIndex(), node, 2);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
-static void MakePatternForDynamicQuantUpdateScatterV2(
-    std::vector<PatternUniqPtr>& pattern_graphs, bool has_identity)
+static void MakePatternForDynamicQuantUpdateScatterV2(std::vector<PatternUniqPtr>& pattern_graphs, bool has_identity)
 {
     std::string pattern_name = has_identity ? "patternDQUSv2WithIdentity" : "patternDQUSv2";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
@@ -244,8 +229,8 @@ static void MakePatternForDynamicQuantUpdateScatterV2(
     // The actual graph has 2 Reshapes after Bitcast (dynamic_const shape + static Const shape)
     auto y = BuildPatternReshapeNode(graph_builder, dqv2.y, BuildPatternConstNode(graph_builder));
     y = BuildBitcastNode(graph_builder, y, DT_INT32);
-    y = BuildPatternReshapeNode(graph_builder, y, BuildPatternConstNode(graph_builder));  // dynamic shape reshape
-    y = BuildPatternReshapeNode(graph_builder, y, BuildPatternConstNode(graph_builder));  // static shape reshape
+    y = BuildPatternReshapeNode(graph_builder, y, BuildPatternConstNode(graph_builder)); // dynamic shape reshape
+    y = BuildPatternReshapeNode(graph_builder, y, BuildPatternConstNode(graph_builder)); // static shape reshape
     y = BuildScatterNode(graph_builder, scatter_var0, indices, y, "update");
 
     // Post-Scatter path: Scatter → Reshape → Bitcast → Reshape
@@ -277,16 +262,26 @@ static bool IsAllInputDtypeRight(const std::vector<DataType>& input_dtypes)
     DataType input0_dtype = input_dtypes[2];
     DataType input1_dtype = input_dtypes[3];
     DataType input2_dtype = input_dtypes[4];
-    OP_LOGE_IF(
-        (x_dtype != DT_FLOAT16) && (x_dtype != DT_BF16), false, PASS_NAME.c_str(), "x dtype is not right.");
-    OP_LOGE_IF(
-        (indices_dtype != DT_INT32), false, PASS_NAME.c_str(), "indices dtype is not right.");
-    OP_LOGE_IF(
-        (input0_dtype != DT_INT32), false, PASS_NAME.c_str(), "var dtype is not right.");
-    OP_LOGE_IF(
-        (input1_dtype != DT_FLOAT), false, PASS_NAME.c_str(), "var_scale dtype is not right.");
-    OP_LOGE_IF(
-        (input2_dtype != DT_FLOAT), false, PASS_NAME.c_str(), "var_offset dtype is not right.");
+    if (x_dtype != DT_FLOAT16 && x_dtype != DT_BF16) {
+        OPS_LOG_I(PASS_NAME.c_str(), "x dtype is not right.");
+        return false;
+    }
+    if (indices_dtype != DT_INT32) {
+        OPS_LOG_I(PASS_NAME.c_str(), "indices dtype is not right.");
+        return false;
+    }
+    if (input0_dtype != DT_INT32) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var dtype is not right.");
+        return false;
+    }
+    if (input1_dtype != DT_FLOAT) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var_scale dtype is not right.");
+        return false;
+    }
+    if (input2_dtype != DT_FLOAT) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var_offset dtype is not right.");
+        return false;
+    }
     return true;
 }
 
@@ -295,10 +290,14 @@ static bool IsAllOutputDtypeRight(const std::vector<DataType>& output_dtypes)
     OPS_LOG_I(PASS_NAME.c_str(), "Begin check all output dtype");
     DataType quant_out_dtype = output_dtypes[0];
     DataType var_out_dtype = output_dtypes[1];
-    OP_LOGE_IF(
-        (quant_out_dtype != DT_INT4), false, PASS_NAME.c_str(), "it is not int4 dynamic quant.");
-    OP_LOGE_IF(
-        (var_out_dtype != DT_INT4), false, PASS_NAME.c_str(), "var out dtype is not right.");
+    if (quant_out_dtype != DT_INT4) {
+        OPS_LOG_I(PASS_NAME.c_str(), "it is not int4 dynamic quant.");
+        return false;
+    }
+    if (var_out_dtype != DT_INT4) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var out dtype is not right.");
+        return false;
+    }
     return true;
 }
 
@@ -312,12 +311,13 @@ static bool IsTargetPlatform()
         false, PASS_NAME.c_str(), "Get platform_info failed.");
 
     const string soc = platform_info.str_info.short_soc_version;
-    bool is_platform910b = soc == "Ascend910b";
+    bool is_platform910b = soc == "Ascend910B";
     bool is_platform910_93 = soc == "Ascend910_93";
     OPS_LOG_I(PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    OP_LOGE_IF(
-        !is_platform910b && !is_platform910_93, false, PASS_NAME.c_str(),
-        "Platform is not support, only work on 910b or 910_93.");
+    if (!is_platform910b && !is_platform910_93) {
+        OPS_LOG_I(PASS_NAME.c_str(), "Platform is not support, only work on 910b or 910_93.");
+        return false;
+    }
     return true;
 }
 
@@ -328,8 +328,8 @@ static bool IsAllNodeNotNull(const std::vector<NodeIo>& input_nodes)
     AscendString node_type;
     for (const auto& input_node : input_nodes) {
         input_node.node.GetType(node_type);
-        OP_LOGE_IF(
-            &input_node.node == nullptr, false, PASS_NAME.c_str(), "node %s can't be null.", node_type.GetString());
+        OP_LOGE_IF(&input_node.node == nullptr, false, PASS_NAME.c_str(), "node %s can't be null.",
+                   node_type.GetString());
     }
     OPS_LOG_I(PASS_NAME.c_str(), "All nodes not null.");
     return true;
@@ -344,14 +344,23 @@ static bool IsAllInputShapeRight(std::vector<Shape>& input_shapes)
     Shape input1_shape = input_shapes[3];
     Shape input2_shape = input_shapes[4];
 
-    OP_LOGE_IF(x_shape.GetDims().size() != IDX_3, false, PASS_NAME.c_str(), "x shape is not right.");
-    OP_LOGE_IF(
-        ((x_shape.GetDims().at(IDX_2) % IDX_8) != 0) || (x_shape.GetDims().at(IDX_2) > FULL_LOAD_H_SIZE),
-        false, PASS_NAME.c_str(), "h size is not right.");
-    OP_LOGE_IF(input0_shape.GetDims().size() != IDX_4, false, PASS_NAME.c_str(), "var shape is not right.");
-    OP_LOGE_IF(
-        (input0_shape.GetDims().at(IDX_2) != IDX_1) || ((input0_shape.GetDims().at(IDX_3) * IDX_8) != x_shape.GetDims().at(IDX_2)),
-        false, PASS_NAME.c_str(), "var size is not right.");
+    if (x_shape.GetDims().size() != IDX_3) {
+        OPS_LOG_I(PASS_NAME.c_str(), "x shape is not right.");
+        return false;
+    }
+    if ((x_shape.GetDims().at(IDX_2) % IDX_8) != 0 || x_shape.GetDims().at(IDX_2) > FULL_LOAD_H_SIZE) {
+        OPS_LOG_I(PASS_NAME.c_str(), "h size is not right.");
+        return false;
+    }
+    if (input0_shape.GetDims().size() != IDX_4) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var shape is not right.");
+        return false;
+    }
+    if (input0_shape.GetDims().at(IDX_2) != IDX_1 ||
+        input0_shape.GetDims().at(IDX_3) * IDX_8 != x_shape.GetDims().at(IDX_2)) {
+        OPS_LOG_I(PASS_NAME.c_str(), "var size is not right.");
+        return false;
+    }
     return true;
 }
 
@@ -388,8 +397,8 @@ static Status InferShape(UniqueGraphPtr& replaceGraph, const std::vector<Subgrap
     return GeUtils::InferShape(*replaceGraph, input_shapes);
 }
 
-static void GetInputShapeAndDtype(
-    std::vector<Shape>& input_shapes, std::vector<DataType>& input_dtypes, const std::vector<NodeIo>& input_nodes)
+static void GetInputShapeAndDtype(std::vector<Shape>& input_shapes, std::vector<DataType>& input_dtypes,
+                                  const std::vector<NodeIo>& input_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin get input_shape and input_dtype.");
     for (const auto& input_node : input_nodes) {
@@ -405,12 +414,9 @@ static void GetInputShapeAndDtype(
             // indices input (shared across all Scatters, port 1)
             input_shapes[1] = tensor_desc.GetShape();
             input_dtypes[1] = tensor_desc.GetDataType();
-        } else if (node_type == "Scatter" && input_node.index == 0) {
-            // var input directly to Scatter (no Identity case)
-            input_shapes[2] = tensor_desc.GetShape();
-            input_dtypes[2] = tensor_desc.GetDataType();
-        } else if (node_type == "Identity") {
-            // Identity before Scatter var input (inplace scatter case)
+        } else if (node_type == "Identity" || node_type == "Scatter" && input_node.index == 0) {
+            // var | var_scale | var_offset input directly to Scatter (no Identity case)
+            // or Identity before Scatter var input (inplace scatter case)
             // These carry the var/var_scale/var_offset shapes
             if (input_shapes[2].GetDims().empty()) {
                 input_shapes[2] = tensor_desc.GetShape();
@@ -426,8 +432,8 @@ static void GetInputShapeAndDtype(
     }
 }
 
-static void GetOutputDtype(
-    std::vector<DataType>& output_dtypes, const std::vector<NodeIo>& input_nodes, const std::vector<NodeIo>& output_nodes)
+static void GetOutputDtype(std::vector<DataType>& output_dtypes, const std::vector<NodeIo>& input_nodes,
+                           const std::vector<NodeIo>& output_nodes)
 {
     OPS_LOG_I(PASS_NAME.c_str(), "Begin get output_dtype.");
     for (const auto& input_node : input_nodes) {
@@ -540,10 +546,14 @@ UniqueGraphPtr DynamicQuantUpdateScatterV2FusionPass::Replacement(const std::uni
     auto r_In1 = replace_graph_builder.CreateInput(3);
     auto r_In2 = replace_graph_builder.CreateInput(4);
 
+    // Bitcast var from DT_INT32 → DT_INT4 inside replacement graph
+    auto r_In0_i4 = BuildBitcastNode(replace_graph_builder, r_In0, DT_INT4);
+
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
 
-    es::DynamicQuantUpdateScatterV2Output dynamic_quant_update_scatter_v2 = es::DynamicQuantUpdateScatterV2(r_x, r_indices, r_In0, r_In1, r_In2);
+    es::DynamicQuantUpdateScatterV2Output dynamic_quant_update_scatter_v2 = es::DynamicQuantUpdateScatterV2(
+        r_x, r_indices, r_In0_i4, r_In1, r_In2);
 
     std::vector<es::EsTensorHolder> replace_outputs;
     replace_outputs.emplace_back(dynamic_quant_update_scatter_v2.ref_var);
@@ -552,8 +562,8 @@ UniqueGraphPtr DynamicQuantUpdateScatterV2FusionPass::Replacement(const std::uni
 
     UniqueGraphPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
 
-    OP_LOGW_IF(
-        InferShape(replaceGraph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(), "Infershape for replacement failed.");
+    OP_LOGW_IF(InferShape(replaceGraph, subgraph_inputs) != SUCCESS, PASS_NAME.c_str(),
+               "Infershape for replacement failed.");
     return replaceGraph;
 }
 

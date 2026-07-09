@@ -68,6 +68,14 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
+    // Batch一致性控制，当开关等级level设置为2、3时，开启一致性，拒绝切k
+    if (context_->GetDeterministicLevel() > 1) {
+        OP_LOGI(args_.opName, 
+                "Skip BatchMatMulV3 StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
+                context_->GetDeterministicLevel());
+        return false;
+    }
+    
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch) {
@@ -110,8 +118,8 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
     runInfo_.tailInfo.kCnt = ops::FloorDiv(blocksPerBatch, mnCnt);
     runInfo_.singleCoreK = MathUtil::CeilDivision(args_.kValue, runInfo_.tailInfo.kCnt);
     l0C2Out_ = GetL0C2OutFlag();
-    uint64_t baseKAlignValue =
-        !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
+                                                                   BASIC_BLOCK_SIZE_16;
     uint64_t kValueMax = ops::FloorAlign(
         L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
     runInfo_.baseK = std::min(runInfo_.singleCoreK, kValueMax);
@@ -128,8 +136,8 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
 
 std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize =
-        compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 + RPC_WORKSIZE * MB_SIZE;
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
+                           RPC_WORKSIZE * MB_SIZE;
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }

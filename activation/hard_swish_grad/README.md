@@ -20,7 +20,7 @@
   out_{i} = gradOutput_{i} \times gradSelf_{i}
   $$
 
-  其中 gradSelf 的计算公式为：
+  其中gradSelf的计算公式为：
 
   $$
   gradSelf_{i} = \begin{cases}
@@ -73,7 +73,7 @@
 
 ## 约束说明
 
-- 确定性计算：aclnnHardswishBackward默认确定性实现。
+无
 
 ## 调用说明
 

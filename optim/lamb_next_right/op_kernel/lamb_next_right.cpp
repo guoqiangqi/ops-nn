@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -22,9 +22,9 @@ using namespace AscendC;
 using namespace Ops::Base;
 
 template <uint64_t schMode>
-__global__ __aicore__ void lamb_next_right(
-    GM_ADDR input_square, GM_ADDR input_mul2, GM_ADDR mul2_x, GM_ADDR mul3_x, GM_ADDR truediv1_recip, GM_ADDR add2_y,
-    GM_ADDR y1, GM_ADDR y2, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void lamb_next_right(GM_ADDR input_square, GM_ADDR input_mul2, GM_ADDR mul2_x, GM_ADDR mul3_x,
+                                           GM_ADDR truediv1_recip, GM_ADDR add2_y, GM_ADDR y1, GM_ADDR y2,
+                                           GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (std::is_same<DTYPE_INPUT_SQUARE, half>::value) {

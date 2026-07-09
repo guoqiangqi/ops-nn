@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -77,8 +77,8 @@ struct LambNextMVCompute {
     // next_v = v*b2 + g^2*(1-b2)
     using NextV = Bind<Vec::Add<U>, Bind<Vec::Mul<U>, V, B2>, Bind<Vec::Mul<U>, G2, OmB2>>;
     using VUnbias = Bind<Vec::Div<U>, NextV, Rd1>;
-    using SqrtVeps = Bind<Vec::Sqrt<U>, Bind<Vec::Add<U>, VUnbias, Eps>>;       // sqrt(v_unbiased+eps)
-    using SqrtVAddEps = Bind<Vec::Add<U>, Bind<Vec::Sqrt<U>, VUnbias>, Eps>;    // sqrt(v_unbiased)+eps
+    using SqrtVeps = Bind<Vec::Sqrt<U>, Bind<Vec::Add<U>, VUnbias, Eps>>;    // sqrt(v_unbiased+eps)
+    using SqrtVAddEps = Bind<Vec::Add<U>, Bind<Vec::Sqrt<U>, VUnbias>, Eps>; // sqrt(v_unbiased)+eps
     // next_m = m*b1 + g*(1-b1)
     using NextM = Bind<Vec::Add<U>, Bind<Vec::Mul<U>, M, B1>, Bind<Vec::Mul<U>, G, OmB1>>;
     using MUnbias = Bind<Vec::Div<U>, NextM, Rd0>;

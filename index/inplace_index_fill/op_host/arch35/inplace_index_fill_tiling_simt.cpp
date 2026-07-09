@@ -27,10 +27,7 @@ namespace optiling {
 // ============================================================================
 // IsCapable：SIMT 模板是兜底模板，无条件接受
 // ============================================================================
-bool InplaceIndexFillTilingSimt::IsCapable()
-{
-    return true;
-}
+bool InplaceIndexFillTilingSimt::IsCapable() { return true; }
 
 // ============================================================================
 // CalcSimtUsedCoreNum：计算 SIMT 计算侧需要的核数
@@ -51,7 +48,9 @@ int64_t InplaceIndexFillTilingSimt::CalcSimtUsedCoreNum()
         simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
     }
 
-    return simtUsedCoreNum;
+    // numel < threadNum（小张量）时 numel/threadNum 整除为 0，会导致 blockDim=0 使
+    // kernel launch 失败；非空张量至少需要 1 个核（空张量已在 DoOpTiling 开头单独处理）
+    return std::max<int64_t>(simtUsedCoreNum, 1);
 }
 
 // ============================================================================
@@ -105,9 +104,8 @@ ge::graphStatus InplaceIndexFillTilingSimt::GetWorkspaceSize()
 uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 {
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT);
-    uint64_t dtypeMode = (inputData.xDtypeSize <= 4)
-        ? static_cast<uint64_t>(TPL_MODE_DTYPE_B32)
-        : static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
+    uint64_t dtypeMode = (inputData.xDtypeSize <= 4) ? static_cast<uint64_t>(TPL_MODE_DTYPE_B32) :
+                                                       static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     return GET_TPL_TILING_KEY(templateMode, dtypeMode);
 }
 
@@ -134,13 +132,9 @@ void InplaceIndexFillTilingSimt::DumpTilingInfo()
 {
     auto* tilingData = context_->GetTilingData<InplaceIndexFillSimtTilingData>();
     std::ostringstream info;
-    info << "tilingKeySimt: " << tilingData->tilingKeySimt
-         << ", p: " << tilingData->p
-         << ", n: " << tilingData->n
-         << ", q: " << tilingData->q
-         << ", indicesNum: " << tilingData->indicesNum
-         << ", usedCoreNum: " << tilingData->usedCoreNum
-         << ", simtUsedCoreNum: " << tilingData->simtUsedCoreNum;
+    info << "tilingKeySimt: " << tilingData->tilingKeySimt << ", p: " << tilingData->p << ", n: " << tilingData->n
+         << ", q: " << tilingData->q << ", indicesNum: " << tilingData->indicesNum
+         << ", usedCoreNum: " << tilingData->usedCoreNum << ", simtUsedCoreNum: " << tilingData->simtUsedCoreNum;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
