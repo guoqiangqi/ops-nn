@@ -140,9 +140,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-int32_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor()
+int32_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor(int32_t groups)
 {
-    int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
     int64_t mag_factor0 = MathUtil::Lcm(runInfo_.ci / groups, BLOCK_CUBE) / (runInfo_.ci / groups);
     int64_t mag_factor1 = MathUtil::Lcm(runInfo_.co / groups, BLOCK_CUBE) / (runInfo_.co / groups);
     return static_cast<int32_t> std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
@@ -156,7 +155,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
 
-    runInfo_.mag_factor = CalcRealGroupMagFactor();
+    runInfo_.mag_factor = CalcRealGroupMagFactor(groups);
     // 判断扩维因子
     if (runInfo_.mag_factor <= 1) {
         disableGroupEnlarge();
