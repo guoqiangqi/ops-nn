@@ -43,8 +43,6 @@ public:
               .DynamicRankSupportFlag(true)
               .DynamicShapeSupportFlag(true)
               .PrecisionReduceFlag(true);
-
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

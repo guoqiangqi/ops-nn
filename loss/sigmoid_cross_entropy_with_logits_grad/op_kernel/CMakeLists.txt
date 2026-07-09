@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend950
+    COMPUTE_UNITS ascend950
 )
