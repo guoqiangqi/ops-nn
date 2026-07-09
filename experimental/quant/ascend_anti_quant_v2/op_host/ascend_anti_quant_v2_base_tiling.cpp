@@ -581,7 +581,6 @@ void AscendAntiQuantV2Base::CalcTilingKey()
 {
     uint32_t zeroPointType = hasOffset_ ? static_cast<uint32_t>(TPL_HAS_OFFSET) : static_cast<uint32_t>(TPL_NO_OFFSET);
     uint32_t sqrtModeKey = static_cast<uint32_t>(sqrtMode_);
-    std::cout << "mode_ = " << mode_ <<std::endl;
     tilingKey_ = GET_TPL_TILING_KEY(mode_, zeroPointType, sqrtModeKey);
 }
 
