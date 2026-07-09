@@ -43,6 +43,7 @@ constexpr int64_t DIGIT_101 = 101;
 constexpr int64_t DIGIT_102 = 102;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t BLOCK_PER_GROUP = 2;
+
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
@@ -132,6 +133,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
                 return ge::GRAPH_FAILED);
 
     // scaleAlg=2 仅支持 FP4_E2M1 类型 (Dynamic Dtype Range算法)
+
     OP_CHECK_IF(tilingParams.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context_->GetNodeName(), "scale_alg", std::to_string(tilingParams.scaleAlg),
