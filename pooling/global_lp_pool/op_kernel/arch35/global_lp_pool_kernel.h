@@ -183,8 +183,8 @@ private:
     }
 
     // ─── ProcessOneChunkVf ────────────────────────────────────────────────
-    __aicore__ inline void ProcessOneChunkVf(int64_t aOff, int64_t aLen, int64_t rIdx, int64_t rLen,
-                                             int32_t tmpBufIdx, bool needZeroTail)
+    __aicore__ inline void ProcessOneChunkVf(int64_t aOff, int64_t aLen, int64_t rIdx, int64_t rLen, int32_t tmpBufIdx,
+                                             bool needZeroTail)
     {
         auto preIn = preInQue_.AllocTensor<D_T>();
         CopyInChunk(preIn, aOff, aLen, rIdx, rLen);
@@ -206,7 +206,8 @@ private:
             if (rIdx < bisectionTail_) {
                 int64_t tailIdx = rIdx + bisectionPos_;
                 int64_t rLenTail = (rUbFactor_ < (axisShape1_ - tailIdx * rUbFactor_)) ?
-                                       rUbFactor_ : (axisShape1_ - tailIdx * rUbFactor_);
+                                       rUbFactor_ :
+                                       (axisShape1_ - tailIdx * rUbFactor_);
                 ProcessOneChunkVf(aOff, aLen, rIdx, rLenMain, 0, true);
                 ProcessOneChunkVf(aOff, aLen, tailIdx, rLenTail, 1, true);
                 MergeTmpBufVf();
@@ -249,8 +250,8 @@ private:
 
     // ─── CastToFloatVf: D_T→float cast (LoadAlign+Cast+StoreAlign) ──
     template <bool kNeedCast>
-    __aicore__ inline void CastToFloatVf(LocalTensor<float>& workBuf, LocalTensor<D_T>& preIn,
-                                          int64_t totalF32, int32_t totalCount)
+    __aicore__ inline void CastToFloatVf(LocalTensor<float>& workBuf, LocalTensor<D_T>& preIn, int64_t totalF32,
+                                         int32_t totalCount)
     {
         if constexpr (kNeedCast) {
             uintptr_t srcBase = reinterpret_cast<uintptr_t>(preIn.GetPhyAddr());
@@ -287,8 +288,8 @@ private:
     }
 
     // ─── GeneralPowerVf: |x|^p for p∉{1,2} — Abs→Ln→Muls→Exp chain ──
-    __aicore__ inline void GeneralPowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum,
-                                           uint32_t pwrRemaining, float pVal)
+    __aicore__ inline void GeneralPowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum, uint32_t pwrRemaining,
+                                          float pVal)
     {
         __VEC_SCOPE__
         {
@@ -333,8 +334,7 @@ private:
     }
 
     // ─── PowerVf: |x|^p dispatcher (p=1 → Abs, p=2 → Mul, else → GeneralPowerVf) ──
-    __aicore__ inline void PowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum,
-                                    uint32_t pwrRemaining, float pVal)
+    __aicore__ inline void PowerVf(__ubuf__ float* pwrAddr, uint16_t pwrLoopNum, uint32_t pwrRemaining, float pVal)
     {
         if (pVal == 1.0f) {
             AbsLoopVf(pwrAddr, pwrLoopNum, pwrRemaining);
@@ -378,14 +378,13 @@ private:
     }
     // ─── PostCastAndStoreVf (eliminates 3× duplicate cast+store in PostElewiseVf) ──
     template <typename DT, bool kNeedCast>
-    __aicore__ inline void PostCastAndStoreVf(AscendC::Reg::RegTensor<float>& f32Reg,
-                                              AscendC::Reg::MaskReg mask,
+    __aicore__ inline void PostCastAndStoreVf(AscendC::Reg::RegTensor<float>& f32Reg, AscendC::Reg::MaskReg mask,
                                               __ubuf__ DT* outPtr, int32_t off)
     {
         if constexpr (kNeedCast) {
             static constexpr AscendC::Reg::CastTrait kCtNarrow = {
-                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-                AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+                AscendC::RoundMode::CAST_RINT};
             AscendC::Reg::RegTensor<DT> b16Reg;
             AscendC::Reg::Cast<DT, float, kCtNarrow>(b16Reg, f32Reg, mask);
             AscendC::Reg::StoreAlign<DT, AscendC::Reg::StoreDist::DIST_PACK_B32>(outPtr + off, b16Reg, mask);
@@ -400,8 +399,8 @@ private:
     // (VF constraint: no runtime if/else inside VF scope → bisheng segfault).
     // ══════════════════════════════════════════════════════════════════════
     template <bool kNeedCast>
-    __aicore__ inline void PostElewiseVfBody(__ubuf__ float* rootPtr, __ubuf__ D_T* outPtr,
-                                              uint32_t laneN, float invPVal, uint16_t repeatTime)
+    __aicore__ inline void PostElewiseVfBody(__ubuf__ float* rootPtr, __ubuf__ D_T* outPtr, uint32_t laneN,
+                                             float invPVal, uint16_t repeatTime)
     {
         if (invPVal == 1.0f) {
             __VEC_SCOPE__

@@ -307,16 +307,25 @@ ge::graphStatus CheckCacheBufConstraint(TilingCtx& tc)
     }
     // Host-side FindNearestPower2 and CalLog2 (no AscendC intrinsics)
     auto hpFindNearestPower2 = [](int64_t v) -> int64_t {
-        if (v <= 0) return 0;
-        if (v <= 2) return 1;
-        if (v <= 4) return 2;
+        if (v <= 0)
+            return 0;
+        if (v <= 2)
+            return 1;
+        if (v <= 4)
+            return 2;
         int64_t n = v - 1, p = 0;
-        while (n > 0) { n >>= 1; p++; }
+        while (n > 0) {
+            n >>= 1;
+            p++;
+        }
         return static_cast<int64_t>(1) << (p - 1);
     };
     auto hpCalLog2 = [](int64_t v) -> int64_t {
         int64_t r = 0;
-        while (v > 1) { v >>= 1; r++; }
+        while (v > 1) {
+            v >>= 1;
+            r++;
+        }
         return r;
     };
     int64_t bisectionPos = hpFindNearestPower2(tc.rLoopCntTotal);
@@ -447,14 +456,17 @@ ge::graphStatus SetAndPrintTilingData(gert::TilingContext* ctx, const TilingCtx&
 static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr) return;
+    if (td == nullptr)
+        return;
     td->axisNum = 2;
     td->axisShape[0] = tc.A;
     td->axisShape[1] = tc.R;
-    for (int32_t i = 2; i < 9; ++i) td->axisShape[i] = 1;
+    for (int32_t i = 2; i < 9; ++i)
+        td->axisShape[i] = 1;
     td->axisStride[0] = (tc.R > 0) ? tc.R : 1;
     td->axisStride[1] = 1;
-    for (int32_t i = 2; i < 9; ++i) td->axisStride[i] = 0;
+    for (int32_t i = 2; i < 9; ++i)
+        td->axisStride[i] = 0;
     td->aSplitAxisIdx = 0;
     td->rSplitAxisIdx = 1;
     td->innerAProd = INNER_A_PROD;
@@ -469,7 +481,8 @@ static void FillEmptyATilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr) return;
+    if (td == nullptr)
+        return;
     td->usedCoreNum = 0;
     td->aLoopCntTotal = 0;
     td->aSplitChunkCnt = 0;
@@ -493,7 +506,8 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr) return;
+    if (td == nullptr)
+        return;
     int64_t totalA = tc.A;
     int64_t maxInitElem = MAX_INNER_A_INIT / tc.dtypeSize;
     int64_t atmp = std::min(maxInitElem, CeilDiv(totalA, static_cast<int64_t>(tc.coreNum)));
@@ -529,16 +543,23 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 // ─── ComputeNormalTiling: extracted from ComputeTiling for size control ──
 static ge::graphStatus ComputeNormalTiling(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    if (CalcAUbFactor(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (CalcRFromBudget(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (TryExpandA(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (CalcAUbFactor(tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (CalcRFromBudget(tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (TryExpandA(tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
     CalcBufferSizes(tc);
     CalcMultiCoreSplit(tc);
-    if (CheckCacheBufConstraint(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (SetAndPrintTilingData(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (CheckCacheBufConstraint(tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (SetAndPrintTilingData(ctx, tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1);
-    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -551,22 +572,29 @@ static ge::graphStatus ComputeEmptyTiling(gert::TilingContext* ctx, TilingCtx& t
         FillEmptyRTilingData(ctx, tc);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(1, 0);
-    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
     uint32_t blockDim = (td != nullptr) ? static_cast<uint32_t>(td->usedCoreNum) : 0;
-    if (ctx->SetBlockDim(blockDim) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
+    if (ctx->SetBlockDim(blockDim) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
     return ge::GRAPH_SUCCESS;
 }
 
 // ─── Main entry: ComputeTiling ───
 ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
 {
-    if (ctx == nullptr) return ge::GRAPH_FAILED;
+    if (ctx == nullptr)
+        return ge::GRAPH_FAILED;
     TilingCtx tc;
-    if (GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (FusedAxis(tc) != ge::GRAPH_SUCCESS) return ge::GRAPH_FAILED;
-    if (tc.isEmptyA || tc.isEmptyR) return ComputeEmptyTiling(ctx, tc);
+    if (GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (FusedAxis(tc) != ge::GRAPH_SUCCESS)
+        return ge::GRAPH_FAILED;
+    if (tc.isEmptyA || tc.isEmptyR)
+        return ComputeEmptyTiling(ctx, tc);
     return ComputeNormalTiling(ctx, tc);
 }
 
