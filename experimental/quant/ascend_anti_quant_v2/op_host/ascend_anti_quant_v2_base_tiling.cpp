@@ -84,7 +84,6 @@ ge::graphStatus AscendAntiQuantV2Base::GetCompileInfo()
     auto compileInfo = context_->GetCompileInfo<AscendAntiQuantV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->vectorCoreNum;
-    // coreNum_ = 39;
     ubSize_ = compileInfo->ubSize;
     OP_CHECK_IF(
         (coreNum_ <= 0 || ubSize_ <= 0),
