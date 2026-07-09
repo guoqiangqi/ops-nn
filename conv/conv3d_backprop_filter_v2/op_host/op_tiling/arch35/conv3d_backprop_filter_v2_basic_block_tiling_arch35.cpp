@@ -140,6 +140,15 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+int64_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor()
+{
+    int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
+    int64_t mag_factor0 = MathUtil::Lcm(runInfo_.ci / groups, BLOCK_CUBE) / (runInfo_.ci / groups);
+    int64_t mag_factor1 = MathUtil::Lcm(runInfo_.co / groups, BLOCK_CUBE) / (runInfo_.co / groups);
+    return std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
+}
+
+
 void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 {
     int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
@@ -148,24 +157,20 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
 
-    int64_t mag_factor0 = MathUtil::Lcm(runInfo_.ci / groups, BLOCK_CUBE) / (runInfo_.ci / groups);
-    int64_t mag_factor1 = MathUtil::Lcm(runInfo_.co / groups, BLOCK_CUBE) / (runInfo_.co / groups);
-    runInfo_.mag_factor = static_cast<int32_t>(
-        std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups)));
-    int64_t ciPerGroup = runInfo_.mag_factor * runInfo_.ci / groups;
-    int64_t coPerGroup = runInfo_.mag_factor * runInfo_.co / groups;
-    ciPerGroup = Ops::Base::CeilAlign(ciPerGroup, static_cast<int64_t>(BLOCK_CUBE));
-    coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
-
+    runInfo_.mag_factor = CalcRealGroupMagFactor();
     //判断扩维因子
     if (runInfo_.mag_factor <= 1) {
         disableGroupEnlarge();
         return;
     }
 
+    int64_t ciPerGroup = runInfo_.mag_factor * runInfo_.ci / groups;
+    int64_t coPerGroup = runInfo_.mag_factor * runInfo_.co / groups;
+    ciPerGroup = Ops::Base::CeilAlign(ciPerGroup, static_cast<int64_t>(BLOCK_CUBE));
+    coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
+
     // 先计算是否超过l0c大小
-    bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE >
-                         platformInfo_.l0c_size;
+    bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > platformInfo_.l0c_size;
     if (exceedL0cSize) {
         disableGroupEnlarge();
         return;
@@ -173,8 +178,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 
     uint32_t blockBaseM = static_cast<uint32_t>(coPerGroup);
     uint32_t blockBaseN = static_cast<uint32_t>(ciPerGroup * runInfo_.kh * runInfo_.kw);
-    mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
-                                          static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
+    mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo, static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
 
     // 验证baseK
     uint32_t blockBaseK = GetBaseK(blockBaseM, blockBaseN);
@@ -186,13 +190,11 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 
     // kd != 1 或者 nValue( = cinG * hk * wk) 和 OUT_ALIGN_BYTE
     // 不对齐的时，kernel侧的搬运是按stride=8对齐搬运的，tiling判断是否超UB时候useBaseN需要对齐 OUT_ALIGN_BYTE
-    if (runInfo_.kd != 1 ||
-        ((static_cast<uint64_t>(runInfo_.ci) / groups * runInfo_.kh * runInfo_.kw) % OUT_ALIGN_BYTE) != 0) {
+    if (runInfo_.kd != 1 || ((static_cast<uint64_t>(runInfo_.ci) / groups * runInfo_.kh * runInfo_.kw) % OUT_ALIGN_BYTE) != 0) {
         useBaseN = ciPerGroup * Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.kh * runInfo_.kw), OUT_ALIGN_BYTE);
     }
     // 计算是否超UB大小
-    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH >
-                        platformInfo_.ub_size;
+    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH > platformInfo_.ub_size;
     // 需要确保扩维后基本块能全载
     bool exceedBasicBlock = (blockBaseM > BASIC_BLOCK_SIZE_256) || (blockBaseN > BASIC_BLOCK_SIZE_256);
     // 需要确保扩维后不超L1大小，如果超过L1大小，需要调整基本块，导致和kernel侧重排逻辑不兼容
