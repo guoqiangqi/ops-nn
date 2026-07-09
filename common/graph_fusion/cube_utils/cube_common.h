@@ -10,6 +10,7 @@
 
 #ifndef COMMON_GRAPH_FUSION_CUBE_UTILS_CUBE_COMMON_H_
 #define COMMON_GRAPH_FUSION_CUBE_UTILS_CUBE_COMMON_H_
+#include <exception>
 #include <map>
 #include <queue>
 #include <stack>
@@ -176,15 +177,17 @@ extern const ge::AscendString kAscendEltwiseModeAsc;
 #endif
 
 #ifndef OPS_MAKE_SHARED
-#define OPS_MAKE_SHARED(exec_expr0, exec_expr1)   \
-  do {                                            \
-    try {                                         \
-      exec_expr0;                                 \
-    } catch (...) {                               \
-      OPS_LOG_E("PostCube", "Make shared failed"); \
-      exec_expr1;                                 \
-    }                                             \
-  } while (0)
+
+#define OPS_MAKE_SHARED(exec_expr0, exec_expr1)          \
+    do {                                                                 \
+        try {                                                            \
+            exec_expr0;                                                  \
+        } catch (const std::exception& e) {                              \
+            OPS_LOG_E("PostCube", "Make shared failed: %s", e.what());   \
+            exec_expr1;                                                  \
+        }                                                                \
+    } while (0)
+>>>>>>> e19a14357 (Security code remediation)
 #endif
 
 #ifndef OPS_CHECK_NOTNULL

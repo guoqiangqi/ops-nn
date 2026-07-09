@@ -8,12 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cerrno>
+#include <cstdlib>
 #include "onnx_common.h"
 #include "nlohmann/json.hpp"
 
 using namespace ge;
 using json = nlohmann::json;
 namespace domi {
+static bool StrToFloat(const std::string& str, float& value)
+{
+    if (str.empty()) {
+        return false;
+    }
+    errno = 0;
+    char* end_ptr = nullptr;
+    const float parsed = std::strtof(str.c_str(), &end_ptr);
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     AscendString attrs_string;
@@ -24,7 +41,10 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
         for (json& attr : attrs["attribute"]) {
             if (attr["name"] == "eps") {
                 std::string eps_str = attr["f"];
-                eps = atof(eps_str.c_str());
+                if (!StrToFloat(eps_str, eps)) {
+                    OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
+                    return FAILED;
+                }
             } else if (attr["name"] == "num_groups") {
                 num_groups = attr["i"];
             }
