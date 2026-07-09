@@ -92,6 +92,18 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
     }
 }
 
+TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
+{
+    bool isTBMM = strcmp(context_->GetNodeType(), "TransposeBatchMatMul") == 0;
+
+    apiLevel_ = (isTBMM && !args_.isAvoidTensorApi) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_BASIC_LEVEL;
+
+    // DAV_RESV当前只支持基础API
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        apiLevel_ = TBMMApiLevel::TBMM_BASIC_LEVEL;
+    }
+}
+
 ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
@@ -103,6 +115,10 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
+    if (batchSplitMode_ == TBMMBatchSplit::BATCH_SPLIT_FALSE)
+    {
+        CheckApiLevelAndModel();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -133,6 +149,7 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TBMMTilingKey()
+                             .SetApiLevel(apiLevel_)
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
