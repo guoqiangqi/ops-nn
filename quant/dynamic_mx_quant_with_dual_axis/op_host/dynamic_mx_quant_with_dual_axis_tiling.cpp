@@ -51,6 +51,7 @@ constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t RESERVED_UB_SIZE = 1024;
 constexpr float FP4E2M1_MAX = 6.0;
 
+
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {
