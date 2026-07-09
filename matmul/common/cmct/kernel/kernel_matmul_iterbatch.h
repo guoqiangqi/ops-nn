@@ -108,12 +108,6 @@ class KernelMatMulIterBatch<
                MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>,
                typename BlockMmadBuilder_::BlockMatmulPolicy> ||
            AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_1, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
-           AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_1, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
-           AscendC::Std::is_same_v<
                MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
                typename BlockMmadBuilder_::BlockMatmulPolicy>))>> {
 public:

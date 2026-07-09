@@ -44,16 +44,6 @@ struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_
 };
 
 template <class OutType, class InType>
-struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_1, OutType, InType, OP_TYPE_ADD> {
-    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionAdd<InType, InType, OutType>>;
-};
-
-template <class OutType, class InType>
-struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_1, OutType, InType, OP_TYPE_MUL> {
-    using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionMul<InType, InType, OutType>>;
-};
-
-template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_RELU> {
     using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::DefaultFusion<OutType, InType>>;
 };
@@ -106,8 +96,7 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
                      {aGM, bGM, cGM, biasGM},                                  // gm addr
                      {},                                                       // epilogue args
                      {&tilingData}};
-    if constexpr (FIXPIPE_OPT == MatMulL0C2Out::ND_FIXPIPE_1_1 ||
-                  FIXPIPE_OPT == MatMulL0C2Out::ND_FIXPIPE_1_2) {
+    if constexpr (FIXPIPE_OPT == MatMulL0C2Out::ND_FIXPIPE_1_2) {
         if constexpr (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL) {
             // For fused Add/Mul IterBatch, this wrapper's fifth argument carries x3GM.
             params.epilogueParams = {cGM, {workspaceGM}};
