@@ -159,10 +159,14 @@ static bool X2ScaleOk(const ge::GNode& n)
         return true;
     }
     if (nodeType == "Reshape") {
-        if (IsSimpleReshape(*scaleInput)) {
-            return true;
+        if (!IsSimpleReshape(*scaleInput)) {
+            return false;
         }
-        return IsReshapeValid(*scaleInput);
+        auto pack = GetInputNode(*scaleInput, 1);
+        if (pack != nullptr) {
+            return IsReshapeValid(*scaleInput);
+        }
+        return true;
     }
     return true;
 }
@@ -282,6 +286,14 @@ static bool RemovePackGatherShapeChain(const ge::GraphPtr& graph, const ge::GNod
     if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != ge::GRAPH_SUCCESS) {
         OP_LOGW(kFusedOpType, "Failed to remove edge between shape and gather");
         return false;
+    }
+
+    auto [dataNode, dataOutputIdx] = shapeNode->GetInDataNodesAndPortIndexs(0);
+    if (dataNode) {
+        if (graph->RemoveEdge(*dataNode, dataOutputIdx, *shapeNode, 0) != ge::GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge between data and shape");
+            return false;
+        }
     }
 
     if (graph->RemoveNode(*packNode) != ge::GRAPH_SUCCESS) {
