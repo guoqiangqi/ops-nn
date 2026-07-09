@@ -383,17 +383,27 @@ private:
         const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign)
     {
         InitL1ZeroFilter(b1);
-        Dn2NzParams params;
-        params.dnNum = static_cast<uint32_t>(hkWk_);
-        params.dValue = tiling_->cout;
-        params.nValue = curN;
-        params.srcDnMatrixStride = tiling_->cin;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
-        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
-        params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
-        params.dstNzNStride = 1;
         uint64_t srcOffset = static_cast<uint64_t>(nStart);
-        DataCopy(b1, filterGm_[srcOffset], params);
+        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::FRACTALZ) {
+            DataCopyPadExtParams<typename Intf::SrcBT> padParams;
+            DataCopyExtParams dataCopyParams;
+            dataCopyParams.blockCount = 1;
+            dataCopyParams.blockLen = AlignUp16(curCinSize) * AlignUp(curCoutSize, self->ctx.tiling_->c0) *
+                                    self->ctx.hkWk_ * sizeof(typename Intf::SrcBT);
+            dataCopyParams.srcStride = 0;
+            DataCopyPad<typename Intf::SrcBT>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
+        } else {
+            Dn2NzParams params;
+            params.dnNum = static_cast<uint32_t>(hkWk_);
+            params.dValue = tiling_->cout;
+            params.nValue = curN;
+            params.srcDnMatrixStride = tiling_->cin;
+            params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
+            params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+            params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
+            params.dstNzNStride = 1;
+            DataCopy(b1, filterGm_[srcOffset], params);
+        }
     }
 
     template <typename channelWiseType>
