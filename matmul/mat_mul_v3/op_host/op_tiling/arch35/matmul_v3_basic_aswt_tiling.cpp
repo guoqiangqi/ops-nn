@@ -284,8 +284,9 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
 void MatMulV3BasicAswtTiling::CheckIsSplitN()
 {
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
-        apiLevel_ = runInfo_.baseM * runInfo_.baseN * runInfo_.stepN * args_.aDtypeSize * runInfo_.mixInfo.ubDB
-                > compileInfo_.ubSize ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
+        apiLevel_ = runInfo_.baseM * ops::CeilAlign(runInfo_.baseN * runInfo_.stepN, BASIC_ALIGN_32) *
+                args_.cDtypeSize * runInfo_.mixInfo.ubDB > compileInfo_.ubSize
+                ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
     }
 
     return;
