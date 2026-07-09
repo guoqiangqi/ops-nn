@@ -90,21 +90,27 @@ private:
     __aicore__ inline void CopyOut(int64_t gmOffset, int64_t currentNum);
 
     // float32 direct computation
-    __aicore__ inline void ComputeFloat32(LocalTensor<float>& xFloat, LocalTensor<float>& yFloat, int64_t alignedNum);
+    __aicore__ inline void ComputeFloat32(LocalTensor<float>& xFloat,
+                                           LocalTensor<float>& yFloat,
+                                           int64_t alignedNum);
     // 非 fp32 dtype（half/bf16/int32）走 cast-to-fp32 路径
     template <typename SrcT>
-    __aicore__ inline void ComputeCastFp32(LocalTensor<SrcT>& xLocal, LocalTensor<SrcT>& yLocal, int64_t currentNum,
-                                           int64_t alignedNum);
+    __aicore__ inline void ComputeCastFp32(LocalTensor<SrcT>& xLocal,
+                                            LocalTensor<SrcT>& yLocal,
+                                            int64_t currentNum,
+                                            int64_t alignedNum);
     // int8: int8->half->compute in half->ceil negative->half->int8
-    __aicore__ inline void ComputeInt8(LocalTensor<int8_t>& xLocal, LocalTensor<int8_t>& yLocal, int64_t alignedNum);
+    __aicore__ inline void ComputeInt8(LocalTensor<int8_t>& xLocal,
+                                        LocalTensor<int8_t>& yLocal,
+                                        int64_t alignedNum);
 
 private:
     TPipe pipe;
     TQue<QuePosition::VECIN, 1> inputQueue;
     TQue<QuePosition::VECOUT, 1> outputQueue;
-    TBuf<QuePosition::VECCALC> tmpBuf1_; // exp/cast intermediate (fp32)
-    TBuf<QuePosition::VECCALC> tmpBuf2_; // max(0,x)/calc workspace (fp32)
-    TBuf<QuePosition::VECCALC> tmpBuf3_; // int8 正分支 RTZ 后的 fp16 结果
+    TBuf<QuePosition::VECCALC> tmpBuf1_;  // exp/cast intermediate (fp32)
+    TBuf<QuePosition::VECCALC> tmpBuf2_;  // max(0,x)/calc workspace (fp32)
+    TBuf<QuePosition::VECCALC> tmpBuf3_;  // int8 正分支 RTZ 后的 fp16 结果
 
     GlobalTensor<T> xGM_;
     GlobalTensor<T> yGM_;

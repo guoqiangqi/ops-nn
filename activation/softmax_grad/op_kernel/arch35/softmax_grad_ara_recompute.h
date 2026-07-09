@@ -283,7 +283,7 @@ private:
                     // copy out
                     if constexpr (IsSameType<T, float>::value) {
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, x1Reg, pregMask);
-                    } else { // fp16、bf16
+                    } else {  // fp16、bf16
                         RegTensor<T> xFp16;
                         Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
                         DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMask);

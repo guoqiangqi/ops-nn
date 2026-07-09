@@ -175,8 +175,9 @@ int main()
     }
 
     std::vector<uint16_t> resultData1(size, 0);
-    ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), y2DeviceAddr,
-                      size * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        resultData1.data(), resultData1.size() * sizeof(resultData1[0]), y2DeviceAddr, size * sizeof(resultData1[0]),
+        ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("y2 result[%ld] is: 0x%04x\n", i, resultData1[i]);

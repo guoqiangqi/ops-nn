@@ -1661,7 +1661,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> vregGamma;
-        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+ 	    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
             MaskReg preg;
             uint32_t ubOffSet = idx * eleNumPerC;

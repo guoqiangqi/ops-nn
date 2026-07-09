@@ -35,13 +35,14 @@ private:
     __aicore__ inline void DataCopyOutNonPad(LocalTensor<T>& outputLocal, int64_t outputPointIdx, uint16_t blockCount,
                                              uint32_t validDataLen);
     __aicore__ inline void ReduceMeanMultiWindow(int64_t outputPointIdx, int64_t windowNum);
-    __aicore__ inline void ReduceSumMultiWindow(const Index& startIndex, const Index& endIndex,
-                                                LocalTensor<float>& sumBufLocal, int64_t outputPointIdx,
-                                                int64_t nOffset, int64_t windowNum);
-    __aicore__ inline void ReduceSumRow(const Index& startIndex, LocalTensor<float>& sumBufLocal,
-                                        LocalTensor<T>& inputLocal, int64_t outputPointIdx, int64_t windowNum);
-    __aicore__ inline void ReduceSumRowRepeat(const Index& startIndex, LocalTensor<float>& sumBufLocal,
-                                              LocalTensor<T>& inputLocal, int64_t windowNum);
+    __aicore__ inline void ReduceSumMultiWindow(
+        const Index& startIndex, const Index& endIndex, LocalTensor<float>& sumBufLocal, int64_t outputPointIdx,
+        int64_t nOffset, int64_t windowNum);
+    __aicore__ inline void ReduceSumRow(
+        const Index& startIndex, LocalTensor<float>& sumBufLocal, LocalTensor<T>& inputLocal,
+        int64_t outputPointIdx, int64_t windowNum);
+    __aicore__ inline void ReduceSumRowRepeat(
+        const Index& startIndex, LocalTensor<float>& sumBufLocal, LocalTensor<T>& inputLocal, int64_t windowNum);
 
     int64_t windowWNum;
     PoolMem<T, QUEUE_DEPTH> poolMem;

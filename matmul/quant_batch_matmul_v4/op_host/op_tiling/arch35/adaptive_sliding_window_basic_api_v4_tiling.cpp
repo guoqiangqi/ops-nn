@@ -337,9 +337,9 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckCoreNum() const
     auto aicNum = compileInfoPtr_->aicNum;
     auto aivNum = compileInfoPtr_->aivNum;
     if (aivNum != CORE_RATIO * aicNum) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
-                                               std::to_string(aicNum) + ", " + std::to_string(aivNum),
-                                               "aicNum:aivNum must be 1:2");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "aicNum, aivNum", std::to_string(aicNum) + ", " + std::to_string(aivNum),
+            "aicNum:aivNum must be 1:2");
         return false;
     }
     return true;

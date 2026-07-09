@@ -267,8 +267,7 @@ public:
                 } else {
                     AscendC::MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop);
                 }
-                AscendC::MicroAPI::CompareScalar<OFFSET_T, CMPMODE::LT>(cmpMask, inReg, static_cast<OFFSET_T>(0),
-                                                                        pregLoop);
+                AscendC::MicroAPI::CompareScalar<OFFSET_T, CMPMODE::LT>(cmpMask, inReg, static_cast<OFFSET_T>(0), pregLoop);
                 AscendC::MicroAPI::Or(invalidMask, invalidMask, cmpMask, pregLoop);
                 AscendC::MicroAPI::CompareScalar<OFFSET_T, CMPMODE::GE>(
                     cmpMask, inReg, static_cast<OFFSET_T>(outputShapeValue), pregLoop);

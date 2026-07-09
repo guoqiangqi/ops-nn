@@ -113,6 +113,12 @@ private:
         CommonCopyIn<DTYPE_X>(xLocal, xGm, maskOffset * updatesLineNum, 1, maskCount * updatesLineNum);
     }
 
+    __aicore__ inline void CopyIn(uint32_t maskOffset, uint32_t maskCount)
+    {
+        CommonCopyIn<bool>(maskLocal, maskGm, maskOffset, 1, maskCount);
+        CommonCopyIn<DTYPE_X>(xLocal, xGm,  maskOffset * updatesLineNum, 1, maskCount * updatesLineNum);
+    }
+
     __aicore__ inline void Compute(uint32_t& updateOffset, uint32_t maskCount)
     {
         aviUpdates = 0;
@@ -131,7 +137,7 @@ private:
         } else {
             CommonCopyIn<DTYPE_X>(updatesLocal, updatesGm, updateOffset, aviUpdates, updatesLineNum);
         }
-
+        
         updateOffset = updateOffset + tempUpdateLength;
         updatesIndex += aviUpdates;
     }

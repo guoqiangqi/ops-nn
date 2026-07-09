@@ -320,7 +320,7 @@ void ScatterUpdateTiling::SetSimdTilingData(ScatterUpdateTilingData* tilingData)
     std::copy(std::begin(simdProcessColTail_), std::end(simdProcessColTail_), tilingData->simdProcessColTail);
 }
 
-void ScatterUpdateTiling::SetDeterSimdSplitCol(ScatterUpdateTilingData* tilingData)
+void ScatterUpdateTiling::SetDeterSimdSplitCol(ScatterUpdateTilingData *tilingData)
 {
     tilingData->updateColMany = updateColMany_;
     tilingData->updateUbProNum = updateUbProNum_;
@@ -573,7 +573,7 @@ void ScatterUpdateTiling::IsUpdateColMany()
         updateColMany_ = true;
         updateOneColAlign_ = updateColUbFactor_;
         updateColUbFactor_ = Ops::Base::FloorAlign(updateColUbFactorCur, updateOneColAlign_);
-        updateUbProNum_ = Ops::Base::CeilDiv(updateColUbFactor_, updateOneColAlign_);
+        updateUbProNum_ =  Ops::Base::CeilDiv(updateColUbFactor_, updateOneColAlign_);
     }
 }
 
@@ -610,11 +610,9 @@ void ScatterUpdateTiling::DoDeterministicTiling()
                 Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE) / varTypeSize_);
         } else {
             updateColUbFactor_ = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE) / varTypeSize_;
-            indicesUbFactor_ = Ops::Base::FloorAlign(ubSize_ - updateColUbFactor_ * varTypeSize_, UB_AGLIN_VALUE) /
-                               indicesDtypeSize_;
-            indicesUbFactor_ = std::min(
-                indicesUbFactor_,
-                Ops::Base::CeilAlign(indicesSize_ * indicesDtypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_);
+            indicesUbFactor_= Ops::Base::FloorAlign(ubSize_ - updateColUbFactor_ * varTypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_;
+            indicesUbFactor_ =
+                std::min(indicesUbFactor_, Ops::Base::CeilAlign(indicesSize_ * indicesDtypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_);
             IsUpdateColMany();
         }
         indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);

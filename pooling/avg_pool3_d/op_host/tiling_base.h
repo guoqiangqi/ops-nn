@@ -110,6 +110,11 @@ protected:
 
     int64_t DefaultTilingInfoDump()
     {
+        OP_LOGD(context_, "%ld", DefaultTilingInfoDump());
+    }
+
+    int64_t DefaultTilingInfoDump()
+    {
         auto buf = (uint32_t*)context_->GetRawTilingData()->GetData();
         auto bufLen = context_->GetRawTilingData()->GetDataSize();
         std::ostringstream oss;

@@ -93,11 +93,9 @@ protected:
     }
 
     template <typename T>
-    __aicore__ inline void CommonCopyOut(GlobalTensor<T>& selfGm, uint32_t offset, LocalTensor<T>& selfLocal,
-                                         uint16_t blockCount, uint32_t blockLen)
+    __aicore__ inline void CommonCopyOut(GlobalTensor<T>& selfGm, uint32_t offset, LocalTensor<T>& selfLocal, uint16_t blockCount, uint32_t blockLen)
     {
-        DataCopyExtParams copyParams{static_cast<uint16_t>(blockCount), static_cast<uint32_t>(blockLen * sizeof(T)), 0,
-                                     0, 0};
+        DataCopyExtParams copyParams{static_cast<uint16_t>(blockCount), static_cast<uint32_t>(blockLen * sizeof(T)), 0, 0, 0};
         DataCopyPad(selfGm[offset], selfLocal, copyParams);
     }
 

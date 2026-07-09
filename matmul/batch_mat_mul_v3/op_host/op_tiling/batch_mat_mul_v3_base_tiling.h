@@ -157,6 +157,7 @@ protected:
 private:
     // CheckVectorComputationCondition的子检查函数
     bool CheckVectorNpuArch();
+    bool CheckVectorTranspose();
     bool CheckVectorShapeDims();
     bool CheckVectorDtypeAndKAxis();
     bool CheckVectorBatchBroadcast();
@@ -170,14 +171,14 @@ private:
         uint64_t batchSize;
         uint64_t bRowsPerBatch;
     };
-    bool CalcVectorShapeInfo(VectorShapeInfo& shapeInfo) const;
+    bool CalcVectorShapeInfo(VectorShapeInfo &shapeInfo) const;
     struct VectorCoreParams {
         uint64_t coreData;
         uint64_t rowsPerCore;
         uint64_t alignedDimSizeLast;
     };
-    bool CalcVectorCoreParams(const VectorShapeInfo& shapeInfo, VectorCoreParams& coreParams) const;
-    void SetVectorTilingParams(const VectorShapeInfo& shapeInfo, const VectorCoreParams& coreParams);
+    bool CalcVectorCoreParams(const VectorShapeInfo &shapeInfo, VectorCoreParams &coreParams) const;
+    void SetVectorTilingParams(const VectorShapeInfo &shapeInfo, const VectorCoreParams &coreParams);
 
 protected:
     BatchShapeInfo batchInfo_;

@@ -143,8 +143,8 @@ __aicore__ inline void DynamicMxQuantPost::Init(GM_ADDR mxScale, GM_ADDR workspa
         }
     } else {
         lastSize_ = axisSize_ * postAxisSize_;
-        lastSizeAlign_ = (axisSize_ * postAxisSize_ + FP8_OUT_ELE_PER_BLK - 1) / FP8_OUT_ELE_PER_BLK *
-                         FP8_OUT_ELE_PER_BLK;
+        lastSizeAlign_ =
+            (axisSize_ * postAxisSize_ + FP8_OUT_ELE_PER_BLK - 1) / FP8_OUT_ELE_PER_BLK * FP8_OUT_ELE_PER_BLK;
         lastPadSize_ = (axisSize_ + DIGIT_TWO - 1) / DIGIT_TWO * DIGIT_TWO * postAxisSize_;
 
         rowPerLoop_ = SCALE_BUFFER_SIZE / lastSizeAlign_;
@@ -452,9 +452,9 @@ __aicore__ inline void DynamicMxQuantPost::CopyOut(int64_t scaleGmOffset, int64_
     scaleQueue.FreeTensor(scale);
 }
 
-__aicore__ inline void DynamicMxQuantPost::ComputeInterleaveVF(__local_mem__ uint8_t* localAddr1,
-                                                               __local_mem__ uint8_t* localAddr2,
-                                                               __local_mem__ uint8_t* scaleAddr, uint32_t elementNum)
+__aicore__ inline void DynamicMxQuantPost::ComputeInterleaveVF(
+    __local_mem__ uint8_t* localAddr1, __local_mem__ uint8_t* localAddr2, __local_mem__ uint8_t* scaleAddr,
+    uint32_t elementNum)
 {
     uint32_t dtypeSize = sizeof(uint8_t);
     uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;

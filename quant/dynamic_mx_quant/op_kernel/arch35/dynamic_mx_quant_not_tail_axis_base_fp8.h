@@ -201,8 +201,8 @@ __aicore__ inline int64_t DynamicMxQuantBaseFP8<T, U, isTail>::BlockCountInCurCo
 
 template <typename T, typename U, const bool isTail>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE>
-__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(__ubuf__ T* xAddr, uint64_t offset,
-                                                                     Reg::RegTensor<T>& x, Reg::MaskReg& mask)
+__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(
+    __ubuf__ T* xAddr, uint64_t offset, Reg::RegTensor<T>& x, Reg::MaskReg& mask)
 {
     Reg::UnalignReg uReg;
     Reg::DataCopyUnAlignPre(uReg, xAddr + offset);

@@ -415,10 +415,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) inline void Dequantize(
 template <typename T, typename U>
 __aicore__ inline void KernelUSSDeterministic<T, U>::ThirdUbProcess()
 {
-    asc_vf_call<Dequantize<T, U>>(dim3(MAX_THREAD), (__gm__ float*)(workspaceMValue_.GetPhyAddr()),
-                                  (__gm__ uint64_t*)(workspaceNValue_.GetPhyAddr()),
-                                  (__gm__ int32_t*)(workspaceOutput_.GetPhyAddr()), (__gm__ T*)(yGm_.GetPhyAddr()),
-                                  segmentNum_, innerDim_, blockId_, GetBlockNum());
+    asc_vf_call<Dequantize<T,U>>(dim3(MAX_THREAD), (__gm__ float*)(workspaceMValue_.GetPhyAddr()), 
+        (__gm__ uint64_t*)(workspaceNValue_.GetPhyAddr()), (__gm__ int32_t*)(workspaceOutput_.GetPhyAddr()),
+        (__gm__ T*)(yGm_.GetPhyAddr()), segmentNum_, innerDim_, blockId_, GetBlockNum());
 }
 
 } // namespace UnsortedSegmentSum

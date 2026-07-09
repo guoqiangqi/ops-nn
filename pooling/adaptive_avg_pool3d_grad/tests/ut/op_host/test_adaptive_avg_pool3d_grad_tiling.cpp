@@ -17,11 +17,11 @@
 #include <vector>
 #include <gtest/gtest.h>
 
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
-#include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "ut_op_util.h"
 #include "ut_op_common.h"
@@ -223,7 +223,7 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
                                                     gert::StorageShape xGradShape, ge::DataType dtype,
                                                     uint64_t expect_tiling_key)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -312,7 +312,7 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
     auto raw_tiling = tiling_context->GetRawTilingData();
     ASSERT_NE(raw_tiling, nullptr);
 
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AdaptiveAvgPool3dGradTiling950Test, adaptive_avg_pool3d_grad_tilingkey_258_ascend950)

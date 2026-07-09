@@ -211,11 +211,17 @@ uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
+{
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+}
+
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
     uint64_t kernelType = GetKernelType();
-    return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), kernelType, GetApiLevel(compileInfo_.npuArch));
+    return GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
+        kernelType, GetApiLevel(compileInfo_.npuArch));
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()

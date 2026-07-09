@@ -76,7 +76,7 @@ static aclnnStatus CheckArrayDataAvgPoolBackWard(const aclIntArray* kernelSize, 
     for (uint64_t i = 0; i < kernelSize->Size(); i++) {
         auto halfKsize = (*kernelSize)[i] / 2;
         auto padSize = (*padding)[i];
-        if (padding->Size() == 1 && i == 1) {
+        if (padding->Size() == 1 && i==1){
             padSize = (*padding)[0];
         }
         if (halfKsize < padSize) {
@@ -1197,9 +1197,9 @@ aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
         static const std::string dataFormats = "NCHW";
         static const std::string paddingMode = "CALCULATED";
         const bool globalPooling = false;
-        auto avgPool2dBackwardResult = l0op::AvgPoolV2Grad(self4d, shapeOrigInput, gradOutput4d, kernelSize, stride,
-                                                           paddingMode, padding, dataFormats, globalPooling, ceilMode,
-                                                           !countIncludePad, divisorOverride, uniqueExecutor.get());
+        auto avgPool2dBackwardResult = l0op::AvgPoolV2Grad(
+            self4d, shapeOrigInput, gradOutput4d, kernelSize, stride, paddingMode, padding, dataFormats,
+            globalPooling, ceilMode, !countIncludePad, divisorOverride, uniqueExecutor.get());
         CHECK_RET(avgPool2dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 类型转换NCHW->NCL
         auto arrayTransOutRet = HandleGradInput(gradInput, avgPool2dBackwardResult, uniqueExecutor.get());

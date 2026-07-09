@@ -21,13 +21,13 @@
 
 using namespace Cmct::Gemm;
 
-#define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                            \
-    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType,           \
-              int8_t precisionMode, bool aTrans, bool bTrans, CubeFormat bFormat, class l0cDtype, class blockType, \
+#define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                                \
+    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType,               \
+              int8_t precisionMode, bool aTrans, bool bTrans, CubeFormat bFormat, class l0cDtype, class blockType,     \
               const MatmulConfig& mmCfg>
-#define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                       \
-    aType, bType, scaleType, biasType, ptScaleType, cType, precisionMode, aTrans, bTrans, bFormat, l0cDtype, \
-        blockType, mmCfg
+#define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                                 \
+    aType, bType, scaleType, biasType, ptScaleType, cType, precisionMode, aTrans, bTrans, bFormat, l0cDtype, blockType,\
+    mmCfg
 
 namespace TransposeQuantBatchMatMulAdvanced {
 using AscendC::AIC;
@@ -89,8 +89,8 @@ public:
     using MmType = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
             precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
-        AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg, MatmulCallBackFunc<nullptr, nullptr, nullptr>,
-                            AscendC::Impl::Detail::MatmulWithScalePolicy>,
+        AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg,
+                           MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg, AscendC::MatmulCallBackFunc<nullptr, nullptr, nullptr>,
                             AscendC::TQBmmCustomMatmulPolicy>>::type;
     MmType mm;
@@ -162,7 +162,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     pipe_ = pipe;
     tilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
     if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
-                  precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+        precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         if ASCEND_IS_AIV {
             return;
         }

@@ -45,9 +45,17 @@
 #define MAT_MUL_1V1_ND_ALIG_FIXPIPE 1
 #define MAT_MUL_1V2_ND_ALIG_FIXPIPE 2
 
-enum class MatMulV3ATrans : std::uint8_t { A_NO_TRANS = MAT_MUL_NO_TRANS, A_TRANS = MAT_MUL_TRANS };
+enum class MatMulV3ATrans : std::uint8_t
+{
+    A_NO_TRANS = MAT_MUL_NO_TRANS,
+    A_TRANS = MAT_MUL_TRANS
+};
 
-enum class MatMulV3BTrans : std::uint8_t { B_NO_TRANS = MAT_MUL_NO_TRANS, B_TRANS = MAT_MUL_TRANS };
+enum class MatMulV3BTrans : std::uint8_t
+{
+    B_NO_TRANS = MAT_MUL_NO_TRANS,
+    B_TRANS = MAT_MUL_TRANS
+};
 
 enum class MatMulV3ApiLevel : std::uint8_t {
     HIGH_LEVEL = MAT_MUL_HIGH_LEVEL,

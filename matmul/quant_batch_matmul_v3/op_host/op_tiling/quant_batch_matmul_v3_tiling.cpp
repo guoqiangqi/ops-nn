@@ -558,11 +558,11 @@ bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
     if (scaleShape.GetDimNum() != 1 || pertokenShape->GetStorageShape().GetDimNum() != 1) {
         return false;
     }
-
+    
     return true;
 }
 
-bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
+bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const
 {
     int64_t mul = 1;
     int64_t mulBound = 1;
@@ -573,9 +573,9 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape& shape, ui
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
         if (!(npuArch == NpuArch::DAV_2201 && inputSupport)) {
-            OP_TILING_CHECK(
-                i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
-                CUBE_INNER_ERR_REPORT(inputParams_.opName, "Last dimension of %s should not be larger than 65535 \
+            OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
+                            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                                "Last dimension of %s should not be larger than 65535 \
                                                 but actual is %ld. If user is using the graph mode to call the method, \
                                                 please enable the QuantBatchMatmulV3TransposeFusionPass.",
                                       dimName, curDim),
@@ -1272,11 +1272,14 @@ int32_t QuantBatchMatmulV3Tiling::CalcND2NZSpace() const
     return nd2nzSpace;
 }
 
-void QuantBatchMatmulV3Tiling::PrintTilingData() { OP_LOGD(inputParams_.opName, "%ld", PrintTilingDataImpl()); }
+void QuantBatchMatmulV3Tiling::PrintTilingData()
+{
+    OP_LOGD(inputParams_.opName, "%ld", PrintTilingDataImpl());
+}
 
 int64_t QuantBatchMatmulV3Tiling::PrintTilingDataImpl()
 {
-    auto& tiling = tilingData_.matmulTiling;
+    auto &tiling = tilingData_.matmulTiling;
     std::stringstream ss;
     ss << " usedCoreNum: " << tiling.usedCoreNum << " M: " << tiling.M << " N: " << tiling.N << " Ka: " << tiling.Ka
        << " Kb: " << tiling.Kb << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
@@ -1287,16 +1290,20 @@ int64_t QuantBatchMatmulV3Tiling::PrintTilingDataImpl()
        << " iterateOrder: " << ((tiling.iterateOrder == 1) ? "orderM" : "orderN") << " shareMode: " << tiling.shareMode
        << " dbL0A: " << tiling.dbL0A << " dbL0B: " << tiling.dbL0B << " dbL0C: " << tiling.dbL0C
        << " usedL1Size: " << tiling.shareL1Size << " usedL0CSize: " << tiling.shareL0CSize
-       << " usedUBSize: " << tiling.shareUbSize << " batchM: " << tiling.batchM << " batchN: " << tiling.batchN
-       << " singleBatchM: " << tiling.singleBatchM << " singleBatchN: " << tiling.singleBatchN;
+       << " usedUBSize: " << tiling.shareUbSize << " batchM: " << tiling.batchM
+       << " batchN: " << tiling.batchN << " singleBatchM: " << tiling.singleBatchM
+       << " singleBatchN: " << tiling.singleBatchN;
     return 0;
 }
 
-void QuantBatchMatmulV3Tiling::PrintTbeTiling() { OP_LOGD(inputParams_.opName, "%ld", PrintTbeTilingImpl()); }
+void QuantBatchMatmulV3Tiling::PrintTbeTiling()
+{
+    OP_LOGD(inputParams_.opName, "%ld", PrintTbeTilingImpl());
+}
 
 int64_t QuantBatchMatmulV3Tiling::PrintTbeTilingImpl()
 {
-    optiling::CacheTilingData& tiling = tbeTiling_;
+    optiling::CacheTilingData &tiling = tbeTiling_;
     std::stringstream ss;
     ss << "tiling_id: " << tiling.tiling_id << " n_cub: " << tiling.n_cub << " db_cub: " << tiling.db_cub
        << " m_l0: " << tiling.m_l0 << " k_l0: " << tiling.k_l0 << " n_l0: " << tiling.n_l0

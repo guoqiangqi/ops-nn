@@ -116,30 +116,32 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     if (args.hasBias && args.hasX3Input) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias, x3",
-            Ops::NN::FormatString("%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
-                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
-                                  Ops::Base::ToString(args.biasType).c_str(), Ops::Base::ToString(args.x3Type).c_str())
+            Ops::NN::FormatString(
+                "%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str(),
+                Ops::Base::ToString(args.x3Type).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y, bias, x3",
-                                  "dtype support list")
+            Ops::NN::FormatString(
+                "The dtypes of %s must be within the range %s", "x1, x2, y, bias, x3", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias",
-            Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
-                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
-                                  Ops::Base::ToString(args.biasType).c_str())
+            Ops::NN::FormatString(
+                "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y, bias",
-                                  "dtype support list")
+            Ops::NN::FormatString(
+                "The dtypes of %s must be within the range %s", "x1, x2, y, bias", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y",
-            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
-                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str())
+            Ops::NN::FormatString(
+                "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
             Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y", "dtype support list")
                 .c_str());

@@ -141,8 +141,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyInX1X2(uint64_t gmOffset, int32_t rowCount, int32_t elementCount,
-                                      DataCopyPadParams& padParams)
+    __aicore__ inline void CopyInX1X2(uint64_t gmOffset, int32_t rowCount, int32_t elementCount, DataCopyPadParams& padParams)
     {
         LocalTensor<T> x1x2LocalIn = inRowsQue.template AllocTensor<T>();
 
@@ -444,11 +443,9 @@ private:
             PipeBarrier<PIPE_V>();
             for (int32_t rid = 0; rid < nums; ++rid) {
                 if (layernormResExist) {
-                    Mul(xLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], yLocalFp32,
-                        this->numLastDim); // xLocalFp32 <-- y * scales1
-                } else {
-                    Div(xLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], yLocalFp32,
-                        this->numLastDim); // xLocalFp32 <-- y / scales1
+                Mul(xLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], yLocalFp32, this->numLastDim); // xLocalFp32 <-- y * scales1
+            } else{
+                Div(xLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], yLocalFp32, this->numLastDim); // xLocalFp32 <-- y / scales1
                 }
             }
             PipeBarrier<PIPE_V>();
@@ -518,11 +515,9 @@ private:
             PipeBarrier<PIPE_V>();
             for (int32_t rid = 0; rid < nums; ++rid) {
                 if (layernormResExist) {
-                    Mul(yLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], scales1Fp32,
-                        this->numLastDim);
+                    Mul(yLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], scales1Fp32, this->numLastDim);
                 } else {
-                    Div(yLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], scales1Fp32,
-                        this->numLastDim);
+                    Div(yLocalFp32[rid * alignedStride], xLocalFp32[rid * alignedStride], scales1Fp32, this->numLastDim);
                 }
             }
             PipeBarrier<PIPE_V>();

@@ -137,25 +137,25 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPre
         offset += blockCount * this->postAxisSize_;
         if (calcMode_ == MODE_ZERO) {
             if (this->roundMode_ == MODE_RINT) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_ZERO>(this->postAxisSize_, blockCount,
-                                                                                   xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_ZERO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_FLOOR) {
-                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_ZERO>(this->postAxisSize_, blockCount,
-                                                                                    xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_ZERO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_ROUND) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_ZERO>(this->postAxisSize_, blockCount,
-                                                                                    xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_ZERO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             }
         } else if (calcMode_ == MODE_TWO) {
             if (this->roundMode_ == MODE_RINT) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_TWO>(this->postAxisSize_, blockCount,
-                                                                                  xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT, MODE_TWO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_FLOOR) {
-                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_TWO>(this->postAxisSize_, blockCount,
-                                                                                   xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR, MODE_TWO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_ROUND) {
-                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_TWO>(this->postAxisSize_, blockCount,
-                                                                                   xAddr, mxScaleAddr, yAddr);
+                ComputeOcp<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND, MODE_TWO>(
+                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
             }
         } else {
             if (this->roundMode_ == MODE_RINT) {
@@ -180,15 +180,15 @@ template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeCuBLAS(
     int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
 {
-    static constexpr Reg::CastTrait castTraitZero = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                     Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait castTraitZero = {
+        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
     uint16_t rowsSingleLoop = 0;
     if (blockCount < static_cast<int64_t>(vfLen) / dataLen) {
         rowsSingleLoop = static_cast<uint16_t>(blockCount);
     } else {
         rowsSingleLoop = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / dataLen);
-    }                                                                             // 单次处理能处理的行数
+    } // 单次处理能处理的行数
     uint16_t dataLenSingleLoop = rowsSingleLoop * static_cast<uint16_t>(dataLen); // 单次处理长度
     uint16_t regLoop = Ceil(static_cast<uint16_t>(blockCount), rowsSingleLoop);   // 循环数
     uint16_t rowsTailLoop = static_cast<uint16_t>(blockCount) % rowsSingleLoop;   // 尾循环处理的行数
@@ -288,8 +288,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         mask32 = Reg::UpdateMask<uint32_t>(maskNum);
         if constexpr (IsSame<T, bfloat16_t>::value) {
             Reg::Interleave(xMaxReg, zeroReg, xMaxReg, zeroReg);
-            Reg::Cast<float, T, castTraitZero>((Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<T>&)xMaxReg,
-                                               mask16);
+            Reg::Cast<float, T, castTraitZero>(
+                (Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<T>&)xMaxReg, mask16);
             Reg::Mul((Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)xFP32MaxReg, dstTypeMaxReg, mask32);
         } else {
             Reg::Mul((Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)xMaxReg, dstTypeMaxReg, mask32);
@@ -362,7 +362,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         rowsSingleLoop = static_cast<uint16_t>(blockCount);
     } else {
         rowsSingleLoop = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / dataLen);
-    }                                                                             // 单次处理能处理的行数
+    } // 单次处理能处理的行数
     uint16_t dataLenSingleLoop = rowsSingleLoop * static_cast<uint16_t>(dataLen); // 单次处理长度
     uint16_t regLoop = Ceil(static_cast<uint16_t>(blockCount), rowsSingleLoop);   // 循环数
     uint16_t rowsTailLoop = static_cast<uint16_t>(blockCount) % rowsSingleLoop;   // 尾循环处理的行数

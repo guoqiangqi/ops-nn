@@ -71,8 +71,10 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
     }
     bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
-                                             IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
+    bool capable =
+        !isFp8OrHif8TTBiasMix &&
+        ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
+         IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
@@ -97,6 +99,19 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const { retu
 const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const { return &tilingData_; }
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) const
+{
+    if (npuArch != NpuArch::DAV_3510) {
+        return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+    }
+    const bool isTensorapiCapable = IsTensorapiCapable();
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !isTensorapiCapable) {
+        return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+    }
+    return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
 {
     switch (npuArch) {
         case NpuArch::DAV_3510: {

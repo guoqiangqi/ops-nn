@@ -818,8 +818,7 @@ void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling)
     tiling.set_updatesDim1(updatesDim1);
 }
 
-void ScatterElementsV2Tiling::LogTilingData() const
-{
+void ScatterElementsV2Tiling::LogTilingData() const {
     OP_LOGD(tilingContext, "batchSize: %lu.", batchSize);
     OP_LOGD(tilingContext, "realDim: %lu.", realDim);
     OP_LOGD(tilingContext, "mode: %d.", mode);

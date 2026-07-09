@@ -628,28 +628,12 @@ OP_TYPE_REGISTER(Conv3DBackpropFilterV2);
 void GetConv3DBackpropAdapterParam(const aclTensor* input, const aclIntArray* stride, const aclIntArray* padding,
                                    const aclIntArray* dilation, aclOpExecutor* executor, AdaptParam* params)
 {
-    if (stride->Size() == DIM_3) {
-        FVector<int64_t> newStrides{1, 1, 1, 1, 1};
-        FVector<int64_t> newDilation{1, 1, 1, 1, 1};
-        if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || (!Ops::NN::AclnnUtil::IsRegbase())) {
-            newStrides = {1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
-            newDilation = {1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
-        } else {
-            newStrides = {1, (*stride)[0], (*stride)[1], (*stride)[2], 1};
-            newDilation = {1, (*dilation)[0], (*dilation)[1], (*dilation)[2], 1};
-        }
-
-        FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1],
-                                (*padding)[1], (*padding)[2], (*padding)[2]};
-        if (padding->Size() == 6) { // pad dim = 6
-            newPad = {(*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3], (*padding)[4], (*padding)[5]};
-        }
-        params->adaptStride = executor->AllocIntArray(newStrides.data(), 5); // conv3D stride dim = 5
-        OP_CHECK(params->adaptStride != nullptr, OP_LOGD("newStrides alloc failed."), return );
-        params->adaptDilation = executor->AllocIntArray(newDilation.data(), 5); // conv3D Dilation dim = 5;
-        OP_CHECK(params->adaptDilation != nullptr, OP_LOGD("newDilation alloc failed."), return );
-        params->adaptPad = executor->AllocIntArray(newPad.data(), 6); // conv3D Pad dim = 6;
-        OP_CHECK(params->adaptPad != nullptr, OP_LOGD("newPad alloc failed."), return );
+  if (stride->Size() == DIM_3) {
+    FVector<int64_t> newStrides {1, 1, 1, 1, 1};
+    FVector<int64_t> newDilation {1, 1, 1, 1, 1};
+    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || (!Ops::NN::AclnnUtil::IsRegbase())) {
+      newStrides = {1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
+      newDilation = {1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "stride", std::to_string(stride->Size()).c_str(),
                                      std::to_string(DIM_3).c_str());
@@ -731,12 +715,73 @@ bool IsConv3DBackpropFilterV2(const ConvBackpropParams& params)
     return CheckV2BasicBlockSupport(params);
 }
 
-bool IsInputTransdataWhiteListCase(const ConvBackpropParams& params)
-{
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        return false;
+static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *outBackprop,const aclIntArray *stride5,
+ 	                                                 const aclIntArray *pad6, const aclIntArray *dilation5, int groups){
+  OP_LOGD("enter CheckPreNHTransposeEnable");
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    OP_LOGD("unsupported soc, NH transpose disable.");
+    return false;
+  }
+
+  if (groups > 1 || input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    OP_LOGD("groups > 1 or unsupported format , NH transpose disable.");
+    return false;
+  }
+
+  auto xDataType = input->GetDataType();
+  if (xDataType != op::DataType::DT_FLOAT) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
+    return false;
+  }
+
+  auto inputShape = input->GetOriginalShape();
+  auto dedyShape = outBackprop->GetOriginalShape();
+  uint64_t inputN = inputShape[N_DIM_NCDHW_INDEX];
+  uint64_t inputC = inputShape[C_DIM_NCDHW_INDEX];
+  uint64_t inputD = inputShape[D_DIM_NCDHW_INDEX];
+  uint64_t inputH = inputShape[H_DIM_NCDHW_INDEX];
+  uint64_t inputW = inputShape[W_DIM_NCDHW_INDEX];
+  uint64_t dedyW = dedyShape[W_DIM_NCDHW_INDEX];
+  uint64_t dedyC = dedyShape[C_DIM_NCDHW_INDEX];
+
+  if (dedyW == 0) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
+    return false;
+  }
+  // check input
+  if (inputD != 1 || inputH != 1) {
+    OP_LOGD("inputD or inputH is 1, NH transpose disable.");
+    return false;
+  }
+  // check stride,dilation,padding
+  if (stride5->Size() == CONV3D_DIM) {
+    auto strideData = stride5->GetData();
+    auto strideD = strideData[D_DIM_NCDHW_INDEX];
+    auto strideH = strideData[H_DIM_NCDHW_INDEX];
+    auto strideW = strideData[W_DIM_NCDHW_INDEX];
+    if (strideD != 1 || strideH != 1 || strideW >63) {
+      OP_LOGD("strideD=%d, strideH=%d, strideW=%d (max=63), NH transpose disable.", strideD, strideH, strideW);
+      return false;
     }
+  }
+  if (dilation5->Size() == CONV3D_DIM) {
+    auto dilationData = dilation5->GetData();
+    auto dilationD = dilationData[D_DIM_NCDHW_INDEX];
+    auto dilationH = dilationData[H_DIM_NCDHW_INDEX];
+    auto dilationW = dilationData[W_DIM_NCDHW_INDEX];
+    if (dilationD != 1 || dilationH != 1 || dilationW >255) {
+      OP_LOGD("dilationD=%d, dilationH=%d, dilationW=%d (max=255), NH transpose disable.", dilationD, dilationH, dilationW);
+      return false;
+    }
+  }
+  auto padData = pad6->GetData();
+  for (uint64_t i = 0; i < pad6->Size(); i++) {
+    if (padData[i] != 0){
+      OP_LOGD("pad[%d]=[%d] (must equal to 0), NH transpose disable.", i, padData[i]);
+      return false;
+    }
+  }
 
     int64_t deterministicValue = 0;
     aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
@@ -1095,9 +1140,8 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
     return CheckN2HNativeAttrAvailable(weight, output);
 }
 
-bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
-                                   int groups)
-{
+static bool CheckWeightPreTransposeEnable(const aclTensor *weight, const aclTensor *input,
+                                          const aclIntArray *stride5, int groups) {
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;

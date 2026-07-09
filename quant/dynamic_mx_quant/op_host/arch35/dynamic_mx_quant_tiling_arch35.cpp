@@ -169,79 +169,88 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     OP_CHECK_NULL_WITH_CONTEXT(context, attrRoundMode);
     std::string roundModeStr = attrRoundMode;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
-    OP_CHECK_IF((roundMode == RoundModeList::MODE_UNDEFINED),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode", roundModeStr,
-                                                      "The value of round_mode must be [rint, round, floor]"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "round_mode", roundModeStr,
-                    "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter round_mode must be rint"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (roundMode == RoundModeList::MODE_UNDEFINED),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "round_mode", roundModeStr, "The value of round_mode must be [rint, round, floor]"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "round_mode", roundModeStr,
+            "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter round_mode must be rint"),
+        return ge::GRAPH_FAILED);
     tilingParam.roundMode = static_cast<int64_t>(roundMode);
 
     auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstType);
     tilingParam.dstType = static_cast<int64_t>(*attrDstType);
     int64_t checkDstType = static_cast<int64_t>(*attrDstType);
-    OP_CHECK_IF((yDtype == ge::DT_FLOAT4_E2M1 && checkDstType != ge::DT_FLOAT4_E2M1) ||
-                    (yDtype == ge::DT_FLOAT4_E1M2 && checkDstType != ge::DT_FLOAT4_E1M2) ||
-                    (yDtype == ge::DT_FLOAT8_E4M3FN && checkDstType != ge::DT_FLOAT8_E4M3FN) ||
-                    (yDtype == ge::DT_FLOAT8_E5M2 && checkDstType != ge::DT_FLOAT8_E5M2),
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "y, dst_type",
-                    ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " + std::to_string(checkDstType),
-                    "The dtypes of y and dst_type must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (yDtype == ge::DT_FLOAT4_E2M1 && checkDstType != ge::DT_FLOAT4_E2M1) ||
+            (yDtype == ge::DT_FLOAT4_E1M2 && checkDstType != ge::DT_FLOAT4_E1M2) ||
+            (yDtype == ge::DT_FLOAT8_E4M3FN && checkDstType != ge::DT_FLOAT8_E4M3FN) ||
+            (yDtype == ge::DT_FLOAT8_E5M2 && checkDstType != ge::DT_FLOAT8_E5M2),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "y, dst_type",
+            ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " + std::to_string(checkDstType),
+            "The dtypes of y and dst_type must be the same"),
+        return ge::GRAPH_FAILED);
 
     auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSize);
     tilingParam.blockSize = static_cast<int64_t>(*attrBlockSize);
-    OP_CHECK_IF(tilingParam.blockSize <= 0 || tilingParam.blockSize > DYNAMIC_MX_QUANT_MAX_BLOCK_SIZE,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
-                                                      std::to_string(tilingParam.blockSize),
-                                                      "The value of block_size must be within the range (0, 1024]"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingParam.blockSize % ATTR_BLOCK_SIZE != 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
-                                                      std::to_string(tilingParam.blockSize),
-                                                      "The value of block_size must be a multiple of 32"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.blockSize <= 0 || tilingParam.blockSize > DYNAMIC_MX_QUANT_MAX_BLOCK_SIZE,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "block_size", std::to_string(tilingParam.blockSize),
+            "The value of block_size must be within the range (0, 1024]"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.blockSize % ATTR_BLOCK_SIZE != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "block_size", std::to_string(tilingParam.blockSize),
+            "The value of block_size must be a multiple of 32"),
+        return ge::GRAPH_FAILED);
 
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
-    OP_CHECK_IF(xDtype == ge::DT_FLOAT && tilingParam.blockSize != ATTR_BLOCK_SIZE,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "block_size", std::to_string(tilingParam.blockSize),
-                    "If the dtype of input x is FLOAT, parameter block_size must be 32"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDtype == ge::DT_FLOAT && tilingParam.blockSize != ATTR_BLOCK_SIZE,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "block_size", std::to_string(tilingParam.blockSize),
+            "If the dtype of input x is FLOAT, parameter block_size must be 32"),
+        return ge::GRAPH_FAILED);
 
     auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
     tilingParam.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
     OP_CHECK_IF(
         tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 2,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
-                                              "The value of scale_alg must be [0, 1, 2]"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
+            "The value of scale_alg must be [0, 1, 2]"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tilingParam.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E2M1,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
-                    "If the dtype of output y is FLOAT4_E2M1, parameter scale_alg must be 0 or 2"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E2M1,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
+            "If the dtype of output y is FLOAT4_E2M1, parameter scale_alg must be 0 or 2"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (tilingParam.scaleAlg == 1 || tilingParam.scaleAlg == 2) && yDtype == ge::DT_FLOAT4_E1M2,
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg), "0"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
-                    "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter scale_alg must be 0 or 1"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
+            "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter scale_alg must be 0 or 1"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         tilingParam.scaleAlg == 2 && tilingParam.blockSize != ATTR_BLOCK_SIZE,
@@ -259,29 +268,13 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
         tilingParam.invDstTypeMax = 1.0 / FP4E2M1_MAX;
     }
 
-    OP_CHECK_IF(tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
-                    tilingParam.dstTypeMax > 12,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax),
-                    "The value of dst_type_max must be within the range [6, 12] or equal to 0"),
-                return ge::GRAPH_FAILED);
-
-    auto* attrMaxLowBound = attrs->GetAttrPointer<float>(INDEX_ATTR_MAX_LOW_BOUND);
-    if (attrMaxLowBound != nullptr) {
-        tilingParam.maxLowBound = static_cast<float>(*attrMaxLowBound);
-    }
-
-    OP_CHECK_IF(tilingParam.scaleAlg != 1 && !Ops::Base::IsFloatEqual(tilingParam.maxLowBound, 0.0f),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "max_low_bound",
-                                                      std::to_string(tilingParam.maxLowBound),
-                                                      "max_low_bound must be 0 when scale_alg != 1"),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(tilingParam.maxLowBound < 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "max_low_bound",
-                                                      std::to_string(tilingParam.maxLowBound),
-                                                      "max_low_bound must be non-negative"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
+            tilingParam.dstTypeMax > 12,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax),
+            "The value of dst_type_max must be within the range [6, 12] or equal to 0"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -291,18 +284,22 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
-    OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype),
-                                          "[DT_FLOAT16, DT_BF16, DT_FLOAT]"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype),
+            "[DT_FLOAT16, DT_BF16, DT_FLOAT]"),
+        return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype),
-                                          "[DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2]"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype),
+            "[DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2]"),
+        return ge::GRAPH_FAILED);
 
     auto outputMxScalePtr = context->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputMxScalePtr);
@@ -323,17 +320,19 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
 
     OP_CHECK_IF(
         xShape.GetDimNum() < 1 || xShape.GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()),
-                                                 "The shape dim of x must be within the range [1, 7]"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()),
+            "The shape dim of x must be within the range [1, 7]"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tilingParam.axis >= static_cast<int64_t>(xShape.GetDimNum()) ||
-                    tilingParam.axis < static_cast<int64_t>(-1 * xShape.GetDimNum()),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(tilingParam.axis),
-                                                      "The value of axis must be within the range [-" +
-                                                          std::to_string(xShape.GetDimNum()) + ", " +
-                                                          std::to_string(xShape.GetDimNum() - 1) + "]"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.axis >= static_cast<int64_t>(xShape.GetDimNum()) ||
+            tilingParam.axis < static_cast<int64_t>(-1 * xShape.GetDimNum()),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "axis", std::to_string(tilingParam.axis),
+            "The value of axis must be within the range [-" + std::to_string(xShape.GetDimNum()) + ", " +
+                std::to_string(xShape.GetDimNum() - 1) + "]"),
+        return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
@@ -350,11 +349,12 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(xShape != yShape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y",
-                                                       Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(yShape),
-                                                       "The shapes of x and y must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape != yShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "x, y", Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(yShape),
+            "The shapes of x and y must be the same"),
+        return ge::GRAPH_FAILED);
 
     auto axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
     xShape.SetDim(axis, Ops::Base::CeilDiv(xShape.GetDim(axis), tilingParam.blockSize));
@@ -363,20 +363,22 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShapePtr);
     auto mxScaleShape = mxScaleShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(mxScaleShape.GetDimNum() != xShape.GetDimNum() + 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "mxscale",
-                                                         std::to_string(mxScaleShape.GetDimNum()),
-                                                         "The shape dim of mxscale must be the shape dim of x plus 1"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        mxScaleShape.GetDimNum() != xShape.GetDimNum() + 1,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "mxscale", std::to_string(mxScaleShape.GetDimNum()),
+            "The shape dim of mxscale must be the shape dim of x plus 1"),
+        return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
     newScaleShape.SetDim(axis, (xShape.GetDim(axis) + DIGIT_TWO - 1) / DIGIT_TWO);
     newScaleShape.AppendDim(DIGIT_TWO);
 
-    OP_CHECK_IF(newScaleShape != mxScaleShape,
-                OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "mxscale", Shape2String(mxScaleShape),
-                                          Shape2String(newScaleShape)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        newScaleShape != mxScaleShape,
+        OP_LOGE_FOR_INVALID_SHAPE(
+            context->GetNodeName(), "mxscale", Shape2String(mxScaleShape), Shape2String(newScaleShape)),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -417,8 +419,9 @@ static ge::graphStatus SetCalcMode(const gert::TilingContext* context, DynamicMx
             tilingParam.calcMode = MODE_THREE;
         }
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
-                                              "The value of scale_alg must be [0, 1, 2]");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
+            "The value of scale_alg must be [0, 1, 2]");
         return ge::GRAPH_FAILED;
     }
 
@@ -462,8 +465,9 @@ static ge::graphStatus BaseCalc(const gert::TilingContext* context, DynamicMxQua
     tilingParam.quantAxisSize = dimSize;
     OP_CHECK_IF(
         tilingParam.isFp32Input && dimSize < ATTR_BLOCK_SIZE,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", std::to_string(dimSize),
-                                              "FP32 input with quantization axis size less than 32 is not supported"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(dimSize),
+            "FP32 input with quantization axis size less than 32 is not supported"),
         return ge::GRAPH_FAILED);
     for (size_t i = tilingParam.axis + 1; i < xShape.GetDimNum(); i++) {
         tilingParam.postAxisSize *= xShape.GetDim(i);
@@ -564,10 +568,10 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
 
     // fp32 输入：UB 需要同时存放 fp32 数据（4B）和 bf16 中转 buffer（2B），
     // 等效 6 字节/元素；其它 dtype（fp16/bf16）保持 2 字节/元素。
-    int64_t bytesPerElem = (inDtype == DT_FLOAT) ? (BYTES_OF_INPUT_TYPE_FP32 + BYTES_OF_BF16_SCRATCH) :
-                                                   BYTES_OF_INPUT_TYPE;
-    int64_t maxUbAvailable = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / bytesPerElem / EXIST_NODE_NUM /
-                             tilingParam.blockSize;
+    int64_t bytesPerElem =
+        (inDtype == DT_FLOAT) ? (BYTES_OF_INPUT_TYPE_FP32 + BYTES_OF_BF16_SCRATCH) : BYTES_OF_INPUT_TYPE;
+    int64_t maxUbAvailable =
+        (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / bytesPerElem / EXIST_NODE_NUM / tilingParam.blockSize;
     // 计算ubFactor
     SpliteUB(tilingParam, maxUbAvailable);
     int64_t multiples = 1;
@@ -630,10 +634,11 @@ static bool IsOptForNotLastQuantAxis(const gert::TilingContext* context, const D
     if (tilingParam.postAxisSize <= tilingParam.nAlignNum) { // 小尾轴
         // 小尾轴时，not_tail_axis_opti会多个轴一起处理，性能更好
         if (tilingParam.blockSize != N_ALIGN32) {
-            OP_LOGD(context->GetNodeName(),
-                    "small tail optimization template blockSize[%ld] not supported in this optimization branch, only "
-                    "support 32",
-                    tilingParam.blockSize);
+            OP_LOGD(
+                context->GetNodeName(),
+                "small tail optimization template blockSize[%ld] not supported in this optimization branch, only "
+                "support 32",
+                tilingParam.blockSize);
             return false;
         }
     }
@@ -724,8 +729,9 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     tilingParam.isFp32Input = (inDtypeEarly == DT_FLOAT);
     tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
 
-    OP_CHECK_IF(BaseCalc(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The base calculation failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        BaseCalc(context, tilingParam) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "The base calculation failed."), return ge::GRAPH_FAILED);
 
     // 尾轴+block32 场景优先判断，避免被 IsOptForNotLastQuantAxis 误拦截
     // （IsOptForNotLastQuantAxis 不检查 isTailAxis，会导致尾轴 case 路由到 optimize 路径，
@@ -745,8 +751,9 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
         return regbaseTiling.DoTiling();
     }
 
-    OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Dotiling failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Dotiling failed."),
+        return ge::GRAPH_FAILED);
 
     DynamicMxQuantTilingData tilingData;
     SetTilingData(tilingData, tilingParam);

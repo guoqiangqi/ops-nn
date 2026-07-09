@@ -67,9 +67,9 @@ aclnnStatus UniqueWithCountsExt2(const aclTensor* self, bool sorted, bool return
 {
     L0_DFX(UniqueWithCountsExt2, self, sorted, returnInverse, dim, valueOut, inverseOut, countsOut);
 
-    if (CheckSupport4UniqueDim(self)) {
-        return UniqueDimAiCore(self, sorted, returnInverse, dim, valueOut, inverseOut, countsOut, executor);
-    }
+  if (CheckSupport4UniqueDim(self)) {
+    return UniqueDimAiCore(self, sorted, returnInverse, dim, valueOut, inverseOut, countsOut, executor);
+  }
 
     const aclScalar* dimScalar = executor->AllocScalar(dim);
     const aclTensor* dimTensor = executor->ConvertToTensor(dimScalar, op::DataType::DT_INT64);

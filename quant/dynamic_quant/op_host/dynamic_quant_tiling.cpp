@@ -108,8 +108,8 @@ private:
     ge::graphStatus CheckOpOutputShape(const gert::TilingContext* context);
     ge::graphStatus CheckAttrs(const gert::TilingContext* context) const;
     ge::graphStatus CheckOpShape(const gert::TilingContext* context);
-    ge::graphStatus CheckOpDim(const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim,
-                               uint32_t shape2Dim);
+    ge::graphStatus CheckOpDim(
+        const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim, uint32_t shape2Dim);
     ge::graphStatus CheckOpParams(const gert::TilingContext* context);
     void ResetLargeTilingParams();
     void SetTilingData(gert::TilingContext* context, ge::DataType xDtype);
@@ -210,17 +210,19 @@ ge::graphStatus DynamicQuantTiling::CheckOpInputShape(const gert::TilingContext*
     int64_t xDimLast = xShape->GetStorageShape().GetDim(xDimNum - 1);
 
     if (yDtype == ge::DT_INT4) {
-        OP_CHECK_IF((xDimLast % EVEN_FACTOR),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "x", Ops::Base::ToString(xShape->GetStorageShape()),
-                        "When the yDtype is DT_INT4, the tail axis of x must be an even number"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (xDimLast % EVEN_FACTOR),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(xShape->GetStorageShape()),
+                    "When the yDtype is DT_INT4, the tail axis of x must be an even number"),
+            return ge::GRAPH_FAILED);
     }
 
     auto smoothShape = context->GetOptionalInputShape(SMOOTH_INDEX);
     if (smoothShape != nullptr) {
-        OP_CHECK_IF((CheckSmoothShape(context, xDimLast) != ge::GRAPH_SUCCESS),
-                    OP_LOGE(context, "smooth shape check failed!"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (CheckSmoothShape(context, xDimLast) != ge::GRAPH_SUCCESS),
+            OP_LOGE(context, "smooth shape check failed!"), return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -231,42 +233,41 @@ ge::graphStatus DynamicQuantTiling::CheckSmoothShape(const gert::TilingContext* 
     if (groupShape != nullptr) {
         size_t groupDimNum = groupShape->GetStorageShape().GetDimNum();
         groupNum = groupShape->GetStorageShape().GetDim(groupDimNum > 0U ? groupDimNum - 1U : 0U);
-        OP_CHECK_IF((groupNum > MAX_EXPERT_NUM),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNum),
-                                                          "The value of groupNum must be less than or equal to 1024"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (groupNum > MAX_EXPERT_NUM),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNum),
+                                           "The value of groupNum must be less than or equal to 1024"),
+            return ge::GRAPH_FAILED);
     }
 
     auto smoothShape = context->GetOptionalInputShape(SMOOTH_INDEX);
     size_t smoothDimNum = smoothShape->GetStorageShape().GetDimNum();
     // 针对moe场景下的校验
     if (groupNum >= 1U) {
-        OP_CHECK_IF((smoothDimNum != MOE_SMOOTH_NUM),
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum),
-                        "When groupNum is more than 0, the shape dim of smooth_scales must be equal to 2"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (smoothDimNum != MOE_SMOOTH_NUM),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum),
+                                          "When groupNum is more than 0, the shape dim of smooth_scales must be equal to 2"),
+            return ge::GRAPH_FAILED);
         int64_t smoothDimFirst = smoothShape->GetStorageShape().GetDim(0);
         if (groupNum != static_cast<uint32_t>(smoothDimFirst)) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                context->GetNodeName(), "smooth_scales, group_index",
-                std::to_string(smoothDimFirst) + ", " + std::to_string(groupNum),
-                "The value of smooth_scales first dim and group_num must be the same");
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "smooth_scales, group_index",
+                                            std::to_string(smoothDimFirst) + ", " + std::to_string(groupNum),
+                                            "The value of smooth_scales first dim and group_num must be the same");
             return ge::GRAPH_FAILED;
         }
     } else {
         if (smoothDimNum != 1U) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "smooth_scales",
-                                                     std::to_string(smoothDimNum),
-                                                     "The shape dim of smooth_scales must be 1");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum),
+                                          "The shape dim of smooth_scales must be 1");
             return ge::GRAPH_FAILED;
         }
     }
     int64_t smoothDimLast = smoothShape->GetStorageShape().GetDim(smoothDimNum - 1);
     if (xDimLast != smoothDimLast) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, smooth_scales",
-                                               std::to_string(xDimLast) + ", " + std::to_string(smoothDimLast),
-                                               "last dim of x and smooth_scales must be equal");
+                                            std::to_string(xDimLast) + ", " + std::to_string(smoothDimLast),
+                                            "last dim of x and smooth_scales must be equal");
         return ge::GRAPH_FAILED;
     }
     hasSmooth = true;
@@ -302,8 +303,9 @@ ge::graphStatus DynamicQuantTiling::CheckOpOutputShape(const gert::TilingContext
 
 ge::graphStatus DynamicQuantTiling::CheckOpShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input shape check failed!"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "input shape check failed!"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((CheckOpOutputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "output shape check failed!"),
                 return ge::GRAPH_FAILED);

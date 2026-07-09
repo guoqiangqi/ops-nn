@@ -117,11 +117,13 @@ public:
             para.abRec = 1.0f / static_cast<float>(td_->tileLength);
             para.rRec = 1.0f / static_cast<float>(td_->N);
             if constexpr (IsOutRstd) {
-                WelfordFinalize<true>(meanTensor[cacheCount], varianceTensor[cacheCount], mean_, variance_, shared_,
-                                      para);
+                WelfordFinalize<true>(
+                    meanTensor[cacheCount], varianceTensor[cacheCount], mean_, variance_,
+                    shared_, para);
             } else {
-                WelfordFinalize<true>(meanTensor[cacheCount], lastoutTensor[cacheCount], mean_, variance_, shared_,
-                                      para);
+                WelfordFinalize<true>(
+                    meanTensor[cacheCount], lastoutTensor[cacheCount], mean_, variance_,
+                    shared_, para);
             }
 
             // Normalize
@@ -189,12 +191,13 @@ private:
         para.rLength = elemCnt;
         para.rLengthWithPadding = elemCnt;
         if constexpr (IsOutRstd) {
-            Normalize<U, T, false>(yTensor, lastoutTensor[cacheCount], meanTensor[cacheCount],
-                                   varianceTensor[cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon,
-                                   para);
+            Normalize<U, T, false>(
+                yTensor, lastoutTensor[cacheCount], meanTensor[cacheCount],
+                varianceTensor[cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else {
-            Normalize<U, T, false>(yTensor, rstdTensor[cacheCount], meanTensor[cacheCount], lastoutTensor[cacheCount],
-                                   xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+            Normalize<U, T, false>(
+                yTensor, rstdTensor[cacheCount], meanTensor[cacheCount],
+                lastoutTensor[cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         }
 
         inQueueX.FreeTensor(xTensor);

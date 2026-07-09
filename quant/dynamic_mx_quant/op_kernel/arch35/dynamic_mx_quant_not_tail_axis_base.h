@@ -211,16 +211,16 @@ __aicore__ inline int64_t DynamicMxQuantBase<T, U, ISTAIL>::BlockCountInCurCompu
 
 template <typename T, typename U, const bool ISTAIL>
 template <typename ComType>
-__aicore__ inline void DynamicMxQuantBase<T, U, ISTAIL>::LoadData(__ubuf__ T* xAddr, uint64_t offset,
-                                                                  Reg::RegTensor<ComType>& x, Reg::MaskReg& mask)
+__aicore__ inline void DynamicMxQuantBase<T, U, ISTAIL>::LoadData(
+    __ubuf__ T* xAddr, uint64_t offset, Reg::RegTensor<ComType>& x, Reg::MaskReg& mask)
 {
     Reg::UnalignReg uReg;
     if constexpr (IsSame<T, half>::value) {
         Reg::RegTensor<T> xFP16;
         Reg::DataCopyUnAlignPre(uReg, xAddr + offset);
         Reg::DataCopyUnAlign(xFP16, uReg, xAddr + offset);
-        static constexpr Reg::CastTrait castTraitHalf2Fp32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                              Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitHalf2Fp32 = {
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
         Reg::UnPack((Reg::RegTensor<uint32_t>&)xFP16, (Reg::RegTensor<uint16_t>&)xFP16);
         Reg::Cast<ComType, T, castTraitHalf2Fp32>(x, xFP16, mask);
     } else {

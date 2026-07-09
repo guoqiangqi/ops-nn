@@ -122,7 +122,8 @@ ge::graphStatus ExtractMatmulDims(const gert::TilingContext* context, uint32_t& 
             constexpr size_t kMin2D = 2;
             constexpr size_t kDimOffsetToN4D = 4;
             if (outNdim >= kMin4D) {
-                n = static_cast<uint32_t>(outShape.GetDim(outNdim - kDimOffsetToN4D) * outShape.GetDim(outNdim - 1));
+                n = static_cast<uint32_t>(outShape.GetDim(outNdim - kDimOffsetToN4D) *
+                                          outShape.GetDim(outNdim - 1));
             } else if (outNdim >= kMin2D) {
                 n = static_cast<uint32_t>(outShape.GetDim(outNdim - 1));
             }
@@ -145,7 +146,7 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context, uint32
         OP_LOGE("MatMulV2CompressDequant", "context is null.");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = static_cast<const MatmulV2CompressDequantCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const MatmulV2CompressDequantCompileInfo *>(context->GetCompileInfo());
     uint32_t coreNum = static_cast<uint32_t>(compileInfo->aivNum);
 
     size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024); // 24M same as ppmatmul tiling
@@ -214,7 +215,7 @@ ge::graphStatus TilingForMatmulV2CompressDequant(gert::TilingContext* context)
     auto* attrs = context->GetAttrs();
     const auto* compressInfoVec = attrs->GetAttrPointer<gert::ContinuousVector>(COMPRESS_INFO_ATTR_IDX);
     compressInfoCount = compressInfoVec->GetSize();
-    compressInfoData = static_cast<const int64_t*>(compressInfoVec->GetData());
+    compressInfoData = static_cast<const int64_t *>(compressInfoVec->GetData());
 
     (void)ExtractMatmulDims(context, batchSize, m, k, n, compressInfoData, compressInfoCount);
 
@@ -227,7 +228,7 @@ ge::graphStatus TilingForMatmulV2CompressDequant(gert::TilingContext* context)
     }
     TbmmEinsumTilingFunc(context, batchSize, m, k, n, tilingKVal, tilingNVal);
 
-    auto compileInfo = static_cast<const MatmulV2CompressDequantCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const MatmulV2CompressDequantCompileInfo *>(context->GetCompileInfo());
 
     // ---- Workspace ----
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);

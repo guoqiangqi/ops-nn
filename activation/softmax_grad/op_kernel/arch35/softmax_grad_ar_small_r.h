@@ -185,7 +185,7 @@ private:
 
                     if constexpr (xToFp32_) {
                         MicroAPI::DataCopy(tmpAddrTy + xOffset, x1Reg, pregMask);
-                    } else { // fp16、bf16
+                    } else {  // fp16、bf16
                         RegTensor<T> xFp16;
                         MicroAPI::Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
                         MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);

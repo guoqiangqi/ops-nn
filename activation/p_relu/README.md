@@ -60,7 +60,7 @@ $$out_i=\mathrm{PRelu}(x_i)=\max(0, x_i) + weight \times \min(0, x_i)$$
     </tr>
   </tbody></table>
 
- - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 ## 约束说明
 

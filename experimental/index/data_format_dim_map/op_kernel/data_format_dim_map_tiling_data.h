@@ -8,20 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
+/*!
+ * \file fused_sgd_tiling_data.h
+ * \brief tiling data struct
  */
 
-#ifndef _DATA_FORMAT_DIM_MAP_TILING_DATA_H_
-#define _DATA_FORMAT_DIM_MAP_TILING_DATA_H_
+#ifndef _FUSED_SGD_TILING_DATA_H_
+#define _FUSED_SGD_TILING_DATA_H_
 
-struct DataFormatDimMapTilingData {
-    int64_t totalNum = 0;
-    int64_t blockFactor = 0;
-    int64_t ubFactor = 0;
-    int32_t formatLen = 0;
-    int32_t expandedTable[10];
+#include <cstdint>
+
+struct FusedSgdTilingData {
+    float weightDecay;
+    float momentum;
+    float lr;
+    float dampening;
+    uint64_t nesterov;
+    uint64_t maximize;
+    uint64_t isFirstStep;
+    uint64_t useGradScale;
+    uint64_t useMomentum;
+    uint64_t tensorNum;
+    uint64_t tensorsPerCore;
+    uint64_t usedCoreNum;
+    uint64_t coreCalcMax;
 };
-
 #endif

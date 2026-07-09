@@ -162,6 +162,46 @@ bool ConvTbcBackwardChecker::CheckTbcCubeMathType()
             "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
             params_.cubeMathType);
     return false;
+  }
+
+  // input(TBC1) weigth(LC1C0) bias(C0):
+  OP_CHECK(inputTensor_.input->GetViewShape().GetDim(2) == inputTensor_.weight->GetViewShape().GetDim(1),
+           OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "Input[2] , weight[1]",
+           (std::to_string(inputTensor_.input->GetViewShape().GetDim(2)) + "," 
+              + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
+              "the dim of Input[2] and the dim of weight[1] must be the same"), return false);
+  OP_CHECK(inputTensor_.bias->GetViewShape().GetDim(0) == inputTensor_.weight->GetViewShape().GetDim(2),
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "bias, weight", 
+      (std::to_string(inputTensor_.bias->GetViewShape().GetDim(0)) + "," 
+      + std::to_string(inputTensor_.weight->GetViewShape().GetDim(2))).c_str(), 
+      "Dim of bias and weight[2] must be the same"), return false);
+  // pad >= 0
+  OP_CHECK(params_.pad >= 0,
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "pad",
+           std::to_string(params_.pad).c_str(), "the value of pad must be greater than or equal to 0"),return false);
+  // self 与input, weight shape 必须满足约束
+  // 约束1：self shape必须与conv_tbc计算出的output match： self(T+2*pad+1-L,B,C0)
+  auto t = inputTensor_.input->GetViewShape().GetDim(0) + 2 * params_.pad + 1 - inputTensor_.weight->GetViewShape().GetDim(0);
+  auto b = inputTensor_.input->GetViewShape().GetDim(1);
+  auto c0 = inputTensor_.weight->GetViewShape().GetDim(2);
+  OP_CHECK(t >= 0, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "input[0], weight[0]",
+              (std::to_string(inputTensor_.input->GetViewShape().GetDim(0)) + "," 
+               + std::to_string(inputTensor_.weight->GetViewShape().GetDim(0))).c_str(),
+              "(dim of input[0]) + 2*pad + 1 - (dim of weight[0]) should be greater than or equal to 0"),return false);
+  OP_CHECK(inputTensor_.self->GetViewShape().GetDim(0) == t && inputTensor_.self->GetViewShape().GetDim(1) == b &&
+           inputTensor_.self->GetViewShape().GetDim(2) == c0,
+           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "self",
+            op::ToString(inputTensor_.self->GetViewShape()).GetString(),
+            ("the shape of self should be [" + std::to_string(t) +  "," + std::to_string(b) + ","
+             + std::to_string(c0) + "]").c_str()),return false);
+
+  // input和gradInput的shape必须一致
+  OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.input, outputTensor_.gradInput, return false);
+  // weight和gradWeight的shape必须一致
+  OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.weight, outputTensor_.gradWeight, return false);
+  // bias和gradBias的shape必须一致
+  OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.bias, outputTensor_.gradBias, return false);
+  return true;
 }
 
 aclnnStatus ConvTbcBackwardChecker::CheckTbcParams()

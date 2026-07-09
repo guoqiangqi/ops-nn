@@ -47,7 +47,9 @@ bool AdaptiveSlidingWindowTilingV4::CheckDtype() const
         new (std::nothrow) QuantBatchMatmulV4Checker4MmadS8S4(context_, inputParams_));
     OP_TILING_CHECK(checker == nullptr, OP_LOGE(inputParams_.opName, "failed to instantiate checker"), return false);
 
-    OP_TILING_CHECK(!checker->CheckDtype(), OP_LOGE(inputParams_.opName, "CheckDtype fail"), return false);
+    OP_TILING_CHECK(!checker->CheckDtype(),
+        OP_LOGE(inputParams_.opName, "CheckDtype fail"),
+        return false);
 
     return true;
 }
@@ -173,12 +175,12 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     inputParams_.batchA = GetBatchSize(x1Shape);
     inputParams_.batchB = GetBatchSize(x2Shape);
     AnalyzeBatchInfo(x1Shape, x2Shape);
-    OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "batchA, batchB",
-                        std::to_string(inputParams_.batchA) + ", " + std::to_string(inputParams_.batchB),
-                        "batch dim can not be broadcasted or the batch dims of output do not match with input"),
-                    return false);
+    OP_TILING_CHECK(
+        !InferOutBatchDim(x1Shape, x2Shape),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "batchA, batchB",
+            std::to_string(inputParams_.batchA) + ", " + std::to_string(inputParams_.batchB),
+            "batch dim can not be broadcasted or the batch dims of output do not match with input"),
+        return false);
     if (scaleShape != nullptr && !SetQuantMode(scaleShape->GetStorageShape(), pertokenShape)) {
         return false;
     }

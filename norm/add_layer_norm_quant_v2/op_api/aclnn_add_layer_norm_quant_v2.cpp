@@ -133,8 +133,8 @@ static bool CheckDtypeValidV2(const aclTensor* x1, const aclTensor* x2, const ac
 }
 
 static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const aclTensor* beta,
-                            const aclTensor* scales1Optional, const aclTensor* zeroPoints1Optional,
-                            const aclTensor* outScales1Out, bool isDynQuant)
+    const aclTensor* scales1Optional, const aclTensor* zeroPoints1Optional,
+    const aclTensor* outScales1Out, bool isDynQuant)
 {
     OP_CHECK_MAX_DIM(x1, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(gamma, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -142,23 +142,29 @@ static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const a
     size_t x1DimNums = x1->GetViewShape().GetDimNum();
     size_t gammaDimNums = gamma->GetViewShape().GetDimNum();
 
-    OP_CHECK((gamma->GetViewShape() == beta->GetViewShape()),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta shape must be same as gamma"), return false);
+    OP_CHECK(
+        (gamma->GetViewShape() == beta->GetViewShape()),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta shape must be same as gamma"),
+        return false);
 
     if (!isDynQuant) {
         bool isPerTensor = (nullptr != scales1Optional) &&
-                           (gammaDimNums == 2 && gamma->GetViewShape().GetDim(0) == 1 &&
-                            gamma->GetViewShape().GetDim(1) == x1->GetViewShape().GetDim(x1DimNums - 1) &&
-                            scales1Optional->GetViewShape().GetDimNum() == 1 &&
-                            scales1Optional->GetViewShape().GetShapeSize() == 1);
-        bool isPerChannel = (nullptr != scales1Optional) && (scales1Optional->GetViewShape() == gamma->GetViewShape());
-        OP_CHECK((isPerTensor || isPerChannel),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid gamma/scales1 shape combination for static quantization"),
-                 return false);
+            (gammaDimNums == 2 && gamma->GetViewShape().GetDim(0) == 1 &&
+             gamma->GetViewShape().GetDim(1) == x1->GetViewShape().GetDim(x1DimNums - 1) &&
+             scales1Optional->GetViewShape().GetDimNum() == 1 &&
+             scales1Optional->GetViewShape().GetShapeSize() == 1);
+        bool isPerChannel = (nullptr != scales1Optional) &&
+            (scales1Optional->GetViewShape() == gamma->GetViewShape());
+        OP_CHECK(
+            (isPerTensor || isPerChannel),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid gamma/scales1 shape combination for static quantization"),
+            return false);
     } else {
         size_t reduceDimNum = outScales1Out->GetViewShape().GetDimNum();
-        OP_CHECK((x1DimNums >= 2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In dyn quant, x1.dims() >= 2 should be followed"),
-                 return false);
+        OP_CHECK(
+            (x1DimNums >= 2),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In dyn quant, x1.dims() >= 2 should be followed"),
+            return false);
 
         OP_CHECK((x1DimNums == (1 + reduceDimNum)),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of outScales1Out should equals to (x1DimNum - 1)"),
@@ -185,14 +191,14 @@ static bool CheckOptCombValidV2(const aclTensor* scales1Optional, const aclTenso
 
     if (isDynQuant) {
         bool validDynQuantComb = (s1Exist && (!z1Exist)) || ((!s1Exist) && (!z1Exist));
-        OP_CHECK((validDynQuantComb),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input combination in dyn quant mode"),
-                 return false);
+        OP_CHECK(
+            (validDynQuantComb),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input combination in dyn quant mode"), return false);
     } else {
         bool validStcQuantComb = (s1Exist && z1Exist) || (s1Exist && (!z1Exist));
-        OP_CHECK((validStcQuantComb),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input combination in stc quant mode"),
-                 return false);
+        OP_CHECK(
+            (validStcQuantComb),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input combination in stc quant mode"), return false);
     }
     return true;
 }
@@ -221,12 +227,14 @@ static bool CheckShapeEqsV2(const aclTensor* x1, const aclTensor* x2, const aclT
              return false);
 
     bool weightShapeEqs = ShapeEqs2OptV2(scales1Optional, zeroPoints1Optional);
-    OP_CHECK(weightShapeEqs, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensors scales1/zeroPoints1 shape not same."),
-             return false);
+    OP_CHECK(
+        weightShapeEqs, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensors scales1/zeroPoints1 shape not same."),
+        return false);
 
     bool weightShapeEqs2 = ShapeEqs2OptV2(scales2Optional, zeroPoints2Optional);
-    OP_CHECK(weightShapeEqs2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensors scales2/zeroPoints2 shape not same."),
-             return false);
+    OP_CHECK(
+        weightShapeEqs2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensors scales2/zeroPoints2 shape not same."),
+        return false);
 
     bool biasShapeEqs = ShapeEqs2OptV2(gamma, biasOptional) || ShapeEqs2OptV2(x1, biasOptional);
     OP_CHECK(biasShapeEqs, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of bias is not same as x1 or gamma."), return false);
@@ -261,8 +269,7 @@ static aclnnStatus CheckParamsV2(const aclTensor* x1, const aclTensor* x2, const
               ACLNN_ERR_PARAM_INVALID);
 
     // 4. 查 x1, gamma, outScales1Out 的等量关系
-    CHECK_RET(CheckShapeRelV2(x1, gamma, beta, scales1Optional, zeroPoints1Optional, outScales1Out, isDynQuant),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeRelV2(x1, gamma, beta, scales1Optional, zeroPoints1Optional, outScales1Out, isDynQuant), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 查 所有shape 的等量关系
     CHECK_RET(CheckShapeEqsV2(x1, x2, gamma, beta, biasOptional, scales1Optional, scales2Optional, zeroPoints1Optional,

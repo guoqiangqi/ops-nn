@@ -115,11 +115,9 @@ bool MatmulCompressTilingBase::GetTilingKey()
     return true;
 }
 
-ge::graphStatus MatmulCompressTilingBase::DoTiling()
-{
-    OP_TILING_CHECK(context_->GetInputDesc(0) == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Desc of input matmul A should not be nullptr!"),
-                    return ge::GRAPH_FAILED);
+ge::graphStatus MatmulCompressTilingBase::DoTiling() {
+    OP_TILING_CHECK(context_->GetInputDesc(0) == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), 
+                    "Desc of input matmul A should not be nullptr!"), return ge::GRAPH_FAILED);
     auto inputDType = context_->GetInputDesc(0)->GetDataType();
     params_.sizeInDtype = ge::GetSizeByDataType(inputDType);
     ;
@@ -186,8 +184,9 @@ ge::graphStatus MatmulCompressTilingBase::PostTiling()
     matmulCompressTilingDataArch20_.compressOverlapN = tilingData_.compressOverlapN;
     // TilingData Memory Copy
     size_t tilingDataSize = sizeof(MatmulCompressTilingDataArch20);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           static_cast<void*>(&matmulCompressTilingDataArch20_), tilingDataSize);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        static_cast<void*>(&matmulCompressTilingDataArch20_), tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

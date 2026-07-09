@@ -222,8 +222,8 @@ __aicore__ inline void CalcElement(AscendC::Reg::RegTensor<inType>& in, AscendC:
     AscendC::Reg::MaskReg zeroNegMask;
     AscendC::Reg::RegTensor<int32_t> negZero;
     AscendC::Reg::Duplicate(negZero, FP32_NEG_ZERO_BITS);
-    AscendC::Reg::CompareScalar<int32_t, AscendC::CMPMODE::EQ>(zeroNegMask, (AscendC::Reg::RegTensor<int32_t>&)in,
-                                                               FP32_NEG_ZERO_BITS, mask);
+    AscendC::Reg::CompareScalar<int32_t, AscendC::CMPMODE::EQ>(
+        zeroNegMask, (AscendC::Reg::RegTensor<int32_t>&)in, FP32_NEG_ZERO_BITS, mask);
     if constexpr (IsSame<outType, fp4x2_e2m1_t>::value) {
         AscendC::Reg::RegTensor<int32_t> exp1;
         AscendC::Reg::RegTensor<int32_t> exp2;

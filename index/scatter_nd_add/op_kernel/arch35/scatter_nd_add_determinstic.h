@@ -32,9 +32,9 @@ static constexpr MicroAPI::CastTrait castTraitFp32ToVarT = {MicroAPI::RegLayout:
                                                             MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
-__simd_vf__ inline void QuantizeForSumVf(__ubuf__ float* sumAddr, __ubuf__ float* rValueAddr,
-                                         __ubuf__ int32_t* quantaSumAddr, uint16_t rowLen, uint16_t loopCnt,
-                                         uint32_t afterAxis, uint32_t afterAxisAlignFp32, uint32_t vfLen, float scaling)
+__simd_vf__ inline void QuantizeForSumVf(
+    __ubuf__ float* sumAddr, __ubuf__ float* rValueAddr, __ubuf__ int32_t* quantaSumAddr, uint16_t rowLen,
+    uint16_t loopCnt, uint32_t afterAxis, uint32_t afterAxisAlignFp32, uint32_t vfLen, float scaling)
 {
     AscendC::MicroAPI::RegTensor<float> dataReg;
     AscendC::MicroAPI::RegTensor<float> rValueReg;
@@ -65,10 +65,10 @@ __simd_vf__ inline void QuantizeForSumVf(__ubuf__ float* sumAddr, __ubuf__ float
 }
 
 template <typename T>
-__simd_vf__ inline void InverseQuantizeVf(__ubuf__ int32_t* sumQuanToIntAddr, __ubuf__ float* rValueAddr,
-                                          __ubuf__ T* invQuantDataAddr, uint16_t rowLen, uint16_t loopCnt,
-                                          uint32_t colLen, uint32_t afterAxisAlignFp32, uint32_t afterAxisAlignSize,
-                                          uint32_t vfLen, float scaleValue)
+__simd_vf__ inline void InverseQuantizeVf(
+    __ubuf__ int32_t* sumQuanToIntAddr, __ubuf__ float* rValueAddr, __ubuf__ T* invQuantDataAddr, uint16_t rowLen,
+    uint16_t loopCnt, uint32_t colLen, uint32_t afterAxisAlignFp32, uint32_t afterAxisAlignSize, uint32_t vfLen,
+    float scaleValue)
 {
     AscendC::MicroAPI::RegTensor<int32_t> dataReg;
     AscendC::MicroAPI::RegTensor<float> rReg;

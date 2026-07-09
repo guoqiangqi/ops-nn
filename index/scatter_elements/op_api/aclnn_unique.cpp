@@ -55,14 +55,31 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
     op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
     op::DataType::DT_BF16};
 
-static int64_t GetTensorElementsNum(const aclTensor* tensor)
-{
+static int64_t GetTensorElementsNum(const aclTensor* tensor) {
     int64_t num = 1;
     auto shape = tensor->GetViewShape();
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         num *= shape.GetDim(i);
     }
     return num;
+}
+
+static const aclIntArray* GetFlattenShape(const aclTensor* self, aclOpExecutor* executor) {
+    int64_t valuePerm[1] = {GetTensorElementsNum(self)};
+    return executor->AllocIntArray(valuePerm, 1);
+}
+
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, return false);  
+  } else {
+    auto supportList = GetDtypeSupportListV1(ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_DTYPE_SUPPORT_LIST);
+    // 检查self的数据类型是否在Unique算子的支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+  }
+  // 检查inverseOut数据类型
+  OP_CHECK_DTYPE_NOT_MATCH(inverseOut, op::DataType::DT_INT64, return false);
+  return true;
 }
 
 static const aclIntArray* GetFlattenShape(const aclTensor* self, aclOpExecutor* executor)
@@ -113,9 +130,9 @@ static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND_RE
     op::DataType::DT_UINT64, op::DataType::DT_UINT32,  op::DataType::DT_UINT16, op::DataType::DT_UINT8,
     op::DataType::DT_BF16,   op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
-bool SupportAicore4Unique(const aclTensor* self)
-{
-    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore Unique only support arch 3510."), return false);
+bool SupportAicore4Unique(const aclTensor* self) {
+    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore Unique only support arch 3510."),
+             return false);
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE),
              OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
     return true;
@@ -170,11 +187,11 @@ aclnnStatus ComputeUniqueViaAicore(const aclTensor* selfContiguous, bool returnI
         auto newData = executor->AllocTensor(sumIdx->GetViewShape(), sumIdx->GetDataType(), sumIdx->GetViewFormat());
         CHECK_RET(newData != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto inverseIdx = l0op::ScatterElements(newData, sortedIndices, sumIdx, 0, "none", executor);
-
+        
         // 将一维inverse indices reshape回原始多维shape
         auto inverseIdxReshape = l0op::Reshape(inverseIdx, selfContiguous->GetViewShape(), executor);
         OP_CHECK_NULL(inverseIdxReshape, return ACLNN_ERR_INNER_NULLPTR);
-
+        
         const aclTensor* viewCopyInverseIdx = nullptr;
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdxReshape, inverseOut, executor);

@@ -425,17 +425,15 @@ int main()
     aclDestroyTensor(dhPrev);
     aclDestroyTensor(dcPrev);
 
-    // 释放tensorList
-    aclDestroyTensorList(paramsList);
-    aclDestroyTensorList(initHcList);
-    aclDestroyTensorList(hList);
-    aclDestroyTensorList(cList);
-    aclDestroyTensorList(iList);
-    aclDestroyTensorList(jList);
-    aclDestroyTensorList(fList);
-    aclDestroyTensorList(oList);
-    aclDestroyTensorList(tanhCtList);
-    aclDestroyTensorList(dparamsList);
+  // 释放 aclTensor
+  aclDestroyTensor(x);
+  aclDestroyTensor(y);
+  aclDestroyTensor(dy);
+  aclDestroyTensor(dh);
+  aclDestroyTensor(dc);
+  aclDestroyTensor(dx);
+  aclDestroyTensor(dhPrev);
+  aclDestroyTensor(dcPrev);
 
     // 释放 Device 资源
     aclrtFree(xDeviceAddr);

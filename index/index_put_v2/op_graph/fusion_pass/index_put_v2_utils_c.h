@@ -26,6 +26,19 @@ constexpr int32_t kSortPortLinearIndex = 1;
 constexpr int32_t kSortPortPosIdx = 2;
 constexpr int32_t kSortPortValues = 3;
 
+static inline EsCTensorHolder *EsIndexPutV3(
+    EsCTensorHolder *selfRef,
+    EsCTensorHolder *values,
+    EsCTensorHolder *masks,
+    EsCTensorHolder **indices,
+    int64_t indices_num,
+    bool accumulate,
+    bool deterministic) {
+  ES_ASSERT_NOTNULL(selfRef);
+  ES_ASSERT_NOTNULL(values);
+  ES_ASSERT_NOTNULL(masks);
+  ES_ASSERT_NOTNULL(indices);
+
 static inline EsCTensorHolder* EsIndexPutV3(EsCTensorHolder* selfRef, EsCTensorHolder* values, EsCTensorHolder* masks,
                                             EsCTensorHolder** indices, int64_t indices_num, bool accumulate,
                                             bool deterministic)
@@ -38,33 +51,15 @@ static inline EsCTensorHolder* EsIndexPutV3(EsCTensorHolder* selfRef, EsCTensorH
     auto& builder = selfRef->GetOwnerBuilder();
     auto ge_graph = builder.GetGraph();
 
-    auto node = ge::es::CompliantNodeBuilder(ge_graph)
-                    .OpType("IndexPutV3")
-                    .Name(builder.GenerateNodeName("IndexPutV3").GetString())
-                    .IrDefInputs({
-                        {"selfRef", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                        {"values", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                        {"masks", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                        {"indices", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
-                    })
-                    .InstanceDynamicInputNum("indices", static_cast<int32_t>(indices_num))
-                    .IrDefOutputs({
-                        {"selfRef", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
-                    })
-                    .IrDefAttrs({
-                        {"accumulate", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                         ge::es::CreateFrom(accumulate)},
-                        {"deterministic", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                         ge::es::CreateFrom(deterministic)},
-                    })
-                    .Build();
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, selfRef->GetProducer(), selfRef->GetOutIndex(), node, kPortSelfRef));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, values->GetProducer(), values->GetOutIndex(), node, kPortValues));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, masks->GetProducer(), masks->GetOutIndex(), node, kPortMasks));
 
     ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, selfRef->GetProducer(), selfRef->GetOutIndex(),
                                                              node, kPortSelfRef));
     ES_ASSERT_GRAPH_SUCCESS(
-        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, values->GetProducer(), values->GetOutIndex(), node, kPortValues));
-    ES_ASSERT_GRAPH_SUCCESS(
-        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, masks->GetProducer(), masks->GetOutIndex(), node, kPortMasks));
+        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indices[i]->GetProducer(), indices[i]->GetOutIndex(), node, static_cast<int32_t>(kPortIndicesBase + i)));
+  }
 
     for (int64_t i = 0; i < indices_num; ++i) {
         ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, indices[i]->GetProducer(),
@@ -111,15 +106,11 @@ static inline EsCTensorHolder* EsIndexPutWithSortV2(EsCTensorHolder* self, EsCTe
                     })
                     .Build();
 
-    // 3. Connect inputs to node
-    ES_ASSERT_GRAPH_SUCCESS(
-        ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, self->GetProducer(), self->GetOutIndex(), node, kSortPortSelf));
-    ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, linear_index->GetProducer(),
-                                                             linear_index->GetOutIndex(), node, kSortPortLinearIndex));
-    ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, pos_idx->GetProducer(), pos_idx->GetOutIndex(),
-                                                             node, kSortPortPosIdx));
-    ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, values->GetProducer(), values->GetOutIndex(),
-                                                             node, kSortPortValues));
+  // 3. Connect inputs to node
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, self->GetProducer(), self->GetOutIndex(), node, kSortPortSelf));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, linear_index->GetProducer(), linear_index->GetOutIndex(), node, kSortPortLinearIndex));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, pos_idx->GetProducer(), pos_idx->GetOutIndex(), node, kSortPortPosIdx));
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, values->GetProducer(), values->GetOutIndex(), node, kSortPortValues));
 
     // 4. Return TensorHolder from node output
     return builder.GetTensorHolderFromNode(std::move(node), 0);

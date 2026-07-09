@@ -41,7 +41,7 @@ private:
     TYPE_T idxLoopSize = 0;
     TYPE_T updateLoopSize = 0;
     int32_t updateCount = 0;
-    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 2> inQueue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> inQueue_;
 };
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
@@ -66,8 +66,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         return;
     }
     this->pipe_.Reset();
-    this->pipe_.InitBuffer(inQueue_, 2,
-                           Ops::Base::CeilAlign(this->tiling_.afterAxisFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(inQueue_, 2, Ops::Base::CeilAlign(this->tiling_.afterAxisFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
 
     if (this->blockIdx == this->tiling_.usedCoreNumBefore - 1) {
         this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount;

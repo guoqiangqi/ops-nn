@@ -341,8 +341,9 @@ private:
             if (cachedPartialCount == cachedPartialCountMax || i == copyTimes - 1) {
                 if (cachedPartialCount > 1) {
                     PipeBarrier<PIPE_V>();
-                    ReduceSum<P>(tempLocal[partialStartOffset], tempLocal[partialStartOffset],
-                                 tempLocal[partialStartOffset], cachedPartialCount);
+                    ReduceSum<P>(
+                        tempLocal[partialStartOffset], tempLocal[partialStartOffset], tempLocal[partialStartOffset],
+                        cachedPartialCount);
                 }
                 PipeBarrier<PIPE_V>();
                 Add(tempLocal, tempLocal, tempLocal[partialStartOffset], 1);

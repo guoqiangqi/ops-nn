@@ -59,15 +59,9 @@ inline void ScatterNdUpdateArch32Tiling::SetTilingKeyMode()
     tilingContext_->SetTilingKey(tilingKey_);
 }
 
-inline bool ScatterNdUpdateArch32Tiling::IsLinearIndex(uint64_t totalLength) const
-{
-    return totalLength <= MAX_LENGTH_INT32;
-}
+inline bool ScatterNdUpdateArch32Tiling::IsLinearIndex(uint64_t totalLength) const { return totalLength <= MAX_LENGTH_INT32; }
 
-inline bool ScatterNdUpdateArch32Tiling::IsSort(uint64_t totalLength) const
-{
-    return totalLength <= MAX_FLOAT_EXPRESS_INT32;
-}
+inline bool ScatterNdUpdateArch32Tiling::IsSort(uint64_t totalLength) const { return totalLength <= MAX_FLOAT_EXPRESS_INT32; }
 
 inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, uint64_t indexDim)
 {
@@ -77,8 +71,7 @@ inline void ScatterNdUpdateArch32Tiling::Tiling4LinearIndex(uint64_t indexRow, u
         indicesMask_[i] = strides;
         strides *= varRefShape.GetDim(i);
     }
-    uint64_t coeff = isInt64Indices_ ? (2 * indexDim + LINEAR_INDEX_COEFF_OFFSET) :
-                                       (indexDim + LINEAR_INDEX_COEFF_OFFSET);
+    uint64_t coeff = isInt64Indices_ ? (2 * indexDim + LINEAR_INDEX_COEFF_OFFSET) : (indexDim + LINEAR_INDEX_COEFF_OFFSET);
     uint64_t maxBlockLength = ubSize_ / coeff / sizeof(int);
     blockLength_ = (maxBlockLength / ALIGNED_SIZE) * ALIGNED_SIZE;
     blockLength_ = std::min(blockLength_, (uint64_t)SORT_BLOCK_LENGTH);
@@ -181,8 +174,7 @@ inline uint64_t ScatterNdUpdateArch32Tiling::Tiling4HpScatterShape()
 inline void ScatterNdUpdateArch32Tiling::Tiling4HpIndexTile(uint64_t updateUbBytes)
 {
     uint64_t ubForIndex = (ubSize_ > updateUbBytes) ? (ubSize_ - updateUbBytes) : 0;
-    uint64_t coeff = isInt64Indices_ ? (2 * indexDim_ + LINEAR_INDEX_COEFF_OFFSET) :
-                                       (indexDim_ + LINEAR_INDEX_COEFF_OFFSET);
+    uint64_t coeff = isInt64Indices_ ? (2 * indexDim_ + LINEAR_INDEX_COEFF_OFFSET) : (indexDim_ + LINEAR_INDEX_COEFF_OFFSET);
     if (coeff == 0) {
         coeff = 1;
     }

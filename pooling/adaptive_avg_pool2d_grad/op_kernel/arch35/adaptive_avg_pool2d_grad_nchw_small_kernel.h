@@ -55,13 +55,12 @@ public:
     __aicore__ inline void TransposeB32(LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum);
 
 private:
-    __aicore__ inline void AccumulateOutputRowsForInputPointRegFp32(LocalTensor<COMPUTE_TYPE> srcLocal,
-                                                                    LocalTensor<COMPUTE_TYPE> dstLocal, int64_t inBase,
-                                                                    COMPUTE_TYPE scale, int64_t stH, int64_t edH,
-                                                                    int64_t stW, int64_t edW);
+    __aicore__ inline void AccumulateOutputRowsForInputPointRegFp32(
+        LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal, int64_t inBase, COMPUTE_TYPE scale,
+        int64_t stH, int64_t edH, int64_t stW, int64_t edW);
 
-    __aicore__ inline void ComputeFp32Core(LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal,
-                                           uint32_t dstElemCount);
+    __aicore__ inline void ComputeFp32Core(
+        LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal, uint32_t dstElemCount);
 
 private:
     TPipe pipe_;
@@ -376,8 +375,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                     const int64_t outBase = outRow * highAxisLocalStride_;
-                    __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
-                                                              .GetPhyAddr();
+                    __local_mem__ COMPUTE_TYPE* dstAddr =
+                        (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
                     MicroAPI::DataCopy(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
@@ -407,8 +406,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                     const int64_t outBase = outRow * highAxisLocalStride_;
-                    __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
-                                                              .GetPhyAddr();
+                    __local_mem__ COMPUTE_TYPE* dstAddr =
+                        (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
                     MicroAPI::DataCopy(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
@@ -443,8 +442,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
     __local_mem__ INDEX* coverHAddr = reinterpret_cast<__local_mem__ INDEX*>(coverHLocal.GetPhyAddr());
 
     LocalTensor<COMPUTE_TYPE> invCoverWLocal = invCoverWRegBuf_.Get<COMPUTE_TYPE>();
-    __local_mem__ COMPUTE_TYPE* invCoverWAddr = reinterpret_cast<__local_mem__ COMPUTE_TYPE*>(
-        invCoverWLocal.GetPhyAddr());
+    __local_mem__ COMPUTE_TYPE* invCoverWAddr =
+        reinterpret_cast<__local_mem__ COMPUTE_TYPE*>(invCoverWLocal.GetPhyAddr());
 
     const INDEX wTileStart = static_cast<INDEX>(wAxisIndex_ * tiling_->wOutputInner);
     const INDEX wTileEnd = static_cast<INDEX>(wTileStart + wOutputActual_);
@@ -553,7 +552,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
             for (int64_t wi = 0; wi < curBatchCount; ++wi) {
                 const int64_t cw = static_cast<int64_t>(coverWAddr[wi]);
                 invCoverWAddr[wi] = (cw > 0) ? static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(cw)) :
-                                               static_cast<COMPUTE_TYPE>(0.0f);
+                                                static_cast<COMPUTE_TYPE>(0.0f);
             }
 
             for (int64_t shLocal = 0; shLocal < curHBatchCount; ++shLocal) {

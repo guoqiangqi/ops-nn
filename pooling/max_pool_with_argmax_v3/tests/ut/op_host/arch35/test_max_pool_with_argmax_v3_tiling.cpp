@@ -38,7 +38,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
                             std::vector<int64_t> dilation, ge::DataType dtype, int64_t index_dtype, bool ceil_mode,
                             std::string data_format, uint64_t except_tilingkey, std::string expect)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -134,7 +134,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NCHW_Test1)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
@@ -229,7 +229,7 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NCHW_Test1)
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test2)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
@@ -325,7 +325,7 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test2)
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test3)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64}, {2, 3, 64}};
     gert::StorageShape yShape = {{2, 3, 1}, {2, 3, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1}, {2, 3, 1}};
@@ -409,12 +409,12 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test3)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test4)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 0, 64}, {2, 3, 0, 64}};
     gert::StorageShape yShape = {{2, 3, 0, 1}, {2, 3, 0, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 0, 1}, {2, 3, 0, 1}};
@@ -498,12 +498,12 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test4)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test5)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 0}, {2, 3, 1, 0}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 0}, {2, 3, 1, 0}};
@@ -587,12 +587,12 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test5)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test6)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
@@ -676,12 +676,12 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test6)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test7)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
@@ -765,12 +765,12 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test7)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test8)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{2, 3, 64, 64}, {2, 3, 64, 64}};
     gert::StorageShape yShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
     gert::StorageShape argmaxShape = {{2, 3, 1, 1}, {2, 3, 1, 1}};
@@ -854,7 +854,7 @@ TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NHWC_Test8)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPoolWithArgmaxV3Tiling, MaxPoolWithArgmaxV3Tiling_NCHW_Test9)

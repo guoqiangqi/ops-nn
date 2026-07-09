@@ -355,6 +355,59 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
+  }
+  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
+  CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  const aclTensor* alphaTensor = nullptr;
+  bool is91095 = Ops::NN::AclnnUtil::IsRegbase();
+  bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+    GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+    GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) && dim == 0 &&
+    self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
+    (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
+    (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
+  if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !is91095) {
+    selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    sourceContiguous = l0op::Cast(sourceContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+    CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    alphaTensor = uniqueExecutor.get()->ConvertToTensor(alpha, op::DataType::DT_FLOAT);
+  } else if ((self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) && useNewOp) {
+    // 由于算子内部升精度计算，因此不能将高精度传入的aclScalar先降低精度，再算子内部升精度，会造成精度损失，因此在aclnn处将alpha作为float的tensor
+    alphaTensor = uniqueExecutor.get()->ConvertToTensor(alpha, op::DataType::DT_FLOAT);
+  } else {
+    alphaTensor = uniqueExecutor.get()->ConvertToTensor(alpha, self->GetDataType());
+  }
+  CHECK_RET(alphaTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
+  CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  const aclTensor* indexAddOut = nullptr;
+
+  if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
+ 	  indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
+ 	} else if (useNewOp) {
+    indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                       uniqueExecutor.get());
+  } else if (IsAICoreSupport(self)) {
+    indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                              uniqueExecutor.get());
+  } else {
+    indexAddOut = l0op::InplaceIndexAddAiCpu(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                             uniqueExecutor.get());
+  }
+  CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  if (self->GetDataType() == op::DataType::DT_BF16 && !is91095) {
+    indexAddOut = l0op::Cast(indexAddOut, op::DataType::DT_BF16, uniqueExecutor.get());
+  }
+  CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto viewCopyResult = l0op::ViewCopy(indexAddOut, out, uniqueExecutor.get());
+  CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // 固定写法，获取计算过程中需要使用的workspace大小
+  *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+  uniqueExecutor.ReleaseTo(executor);
+  return ACLNN_SUCCESS;
 }
 
 aclnnStatus aclnnIndexAdd(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

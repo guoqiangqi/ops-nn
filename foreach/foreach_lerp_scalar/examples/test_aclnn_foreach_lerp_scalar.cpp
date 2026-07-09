@@ -79,54 +79,54 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape1 = {2, 3};
-    std::vector<int64_t> selfShape2 = {1, 3};
-    std::vector<int64_t> otherShape1 = {2, 3};
-    std::vector<int64_t> otherShape2 = {1, 3};
-    std::vector<int64_t> outShape1 = {2, 3};
-    std::vector<int64_t> outShape2 = {1, 3};
-    void* input1DeviceAddr = nullptr;
-    void* input2DeviceAddr = nullptr;
-    void* other1DeviceAddr = nullptr;
-    void* other2DeviceAddr = nullptr;
-    void* out1DeviceAddr = nullptr;
-    void* out2DeviceAddr = nullptr;
-    aclTensor* input1 = nullptr;
-    aclTensor* input2 = nullptr;
-    aclTensor* other1 = nullptr;
-    aclTensor* other2 = nullptr;
-    aclScalar* weight = nullptr;
-    aclTensor* out1 = nullptr;
-    aclTensor* out2 = nullptr;
-    std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
-    std::vector<float> input2HostData = {7, 8, 9};
-    std::vector<float> other1HostData = {4, 6, 7, 8, 4, 3};
-    std::vector<float> other2HostData = {5, 2, 1};
-    std::vector<float> out1HostData(6, 0);
-    std::vector<float> out2HostData(3, 0);
-    float weightValue = 0.5f;
-    // 创建input1 aclTensor
-    ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建input2 aclTensor
-    ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建other1 aclTensor
-    ret = CreateAclTensor(other1HostData, otherShape1, &other1DeviceAddr, aclDataType::ACL_FLOAT, &other1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建other2 aclTensor
-    ret = CreateAclTensor(other2HostData, otherShape2, &other2DeviceAddr, aclDataType::ACL_FLOAT, &other2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建weight aclScalar
-    weight = aclCreateScalar(&weightValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(weight != nullptr, return ret);
-    // 创建out1 aclTensor
-    ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建out2 aclTensor
-    ret = CreateAclTensor(out2HostData, outShape2, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  std::vector<int64_t> selfShape1 = {2, 3};
+  std::vector<int64_t> selfShape2 = {1, 3};
+  std::vector<int64_t> otherShape1 = {2, 3};
+  std::vector<int64_t> otherShape2 = {1, 3};
+  std::vector<int64_t> outShape1 = {2, 3};
+  std::vector<int64_t> outShape2 = {1, 3};
+  void* input1DeviceAddr = nullptr;
+  void* input2DeviceAddr = nullptr;
+  void* other1DeviceAddr = nullptr;
+  void* other2DeviceAddr = nullptr;
+  void* out1DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr;
+  aclTensor* input1 = nullptr;
+  aclTensor* input2 = nullptr;
+  aclTensor* other1 = nullptr;
+  aclTensor* other2 = nullptr;
+  aclScalar* weight = nullptr;
+  aclTensor* out1 = nullptr;
+  aclTensor* out2 = nullptr;
+  std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
+  std::vector<float> input2HostData = {7, 8, 9};
+  std::vector<float> other1HostData = {4, 6, 7, 8, 4, 3};
+  std::vector<float> other2HostData = {5, 2, 1};
+  std::vector<float> out1HostData(6, 0);
+  std::vector<float> out2HostData(3, 0);
+  float weightValue = 0.5f;
+  // 创建input1 aclTensor
+  ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建input2 aclTensor
+  ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建other1 aclTensor
+  ret = CreateAclTensor(other1HostData, otherShape1, &other1DeviceAddr, aclDataType::ACL_FLOAT, &other1);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建other2 aclTensor
+  ret = CreateAclTensor(other2HostData, otherShape2, &other2DeviceAddr, aclDataType::ACL_FLOAT, &other2);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建weight aclScalar
+  weight = aclCreateScalar(&weightValue, aclDataType::ACL_FLOAT);
+  CHECK_RET(weight != nullptr, return ret);
+  // 创建out1 aclTensor
+  ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建out2 aclTensor
+  ret = CreateAclTensor(out2HostData, outShape2, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     std::vector<aclTensor*> tempInput1{input1, input2};
     aclTensorList* tensorListInput1 = aclCreateTensorList(tempInput1.data(), tempInput1.size());

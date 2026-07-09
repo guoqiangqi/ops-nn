@@ -120,6 +120,11 @@ public:
 
     int64_t PrintTilingKeyLogImpl() const
     {
+        OP_LOGI("WeightQuantBatchMatmulV2", "%ld", PrintTilingKeyLogImpl());
+    }
+
+    int64_t PrintTilingKeyLogImpl() const
+    {
         std::stringstream ss;
         ss << "socVersionType: " << static_cast<uint32_t>(this->socVersionType)
            << " quantizationScenario: " << static_cast<uint32_t>(this->quantizationScenario)

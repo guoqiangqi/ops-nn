@@ -48,8 +48,8 @@ public:
         cols_ = tiling_->cols;
         blockFactor_ = tiling_->blockFactorDx;
 
-        colsAlignBlock_ = IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) :
-                                                          AlignUp(cols_, HALF_NUM_BLOCK);
+        colsAlignBlock_ =
+            IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
         if constexpr (IsSameType<T_DX, hifloat8_t>::value || IsSameType<T_DX, int8_t>::value) {
             colsAlignHiFP8_ = AlignUp(cols_, HIFP8_NUM_BLOCK);
         }
@@ -207,9 +207,8 @@ public:
                     if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(
-                            dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
-                    } else if constexpr (IsSameType<T_DX, int8_t>::value) {
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
+                    } else if constexpr(IsSameType<T_DX, int8_t>::value){
                         RegTensor<T_DX> dxRegInt8;
                         RegTensor<half> dxRegFp16;
                         RegTensor<int32_t> dxRegInt32;
@@ -217,8 +216,7 @@ public:
                         Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
                         Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(
-                            dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
                     }
                 }
             }
@@ -342,12 +340,11 @@ public:
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
                     // 利用shiftleft将非对齐位置补0
-                    ShiftLefts((RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg,
-                               static_cast<int16_t>(0), pregTail);
-                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL), xTailRegshiftLeft,
-                             maskRegAll);
-                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg,
-                             maskRegAll);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
+                        pregTail);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL), xTailRegshiftLeft, maskRegAll);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg, maskRegAll);
                 }
             }
         } else if (colsTail == V_LENGTH) {
@@ -359,8 +356,7 @@ public:
                 MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg,
-                             maskRegAll);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg, maskRegAll);
                 }
             }
         } else if (colsTail > 0) {
@@ -376,10 +372,10 @@ public:
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
                     // 利用shiftleft将非对齐位置补0
-                    ShiftLefts((RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg,
-                               static_cast<int16_t>(0), pregTail);
-                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), xTailRegshiftLeft,
-                             maskRegAll);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
+                        pregTail);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), xTailRegshiftLeft, maskRegAll);
                 }
             }
         }

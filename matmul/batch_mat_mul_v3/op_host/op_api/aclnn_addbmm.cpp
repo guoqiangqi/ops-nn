@@ -208,8 +208,7 @@ static inline bool isAddBmmProcessEmptyTensor(const aclTensor* batch1, const acl
     return (batch1->GetViewShape())[SECOND_DIM] == 0 || (batch2->GetViewShape())[THIRD_DIM] == 0;
 }
 
-static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const aclTensor* batch1,
-                                                 const aclTensor* batch2, aclOpExecutor* executor)
+static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, aclOpExecutor* executor)
 {
     // 获取shape信息
     op::Shape batch1Shape = batch1->GetViewShape();
@@ -454,8 +453,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(const aclTensor* self, co
     if (std::abs(alpha->ToFloat()) == 0.0f) {
         // beta == 0    self不参与计算
         if (std::abs(beta->ToFloat()) == 0.0f) {
-            matmulGraph = std::make_shared<AddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
-                                                                   executor);
+            matmulGraph = std::make_shared<AddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
             return matmulGraph;
         }
         // beta != 0
@@ -466,8 +464,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(const aclTensor* self, co
 
     // alpha != 0 && beta == 0    self不参与计算，走计算图3，即不调用add算子
     if (std::abs(beta->ToFloat()) == 0.0f) {
-        matmulGraph = std::make_shared<AddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
-                                                         executor);
+        matmulGraph = std::make_shared<AddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
 

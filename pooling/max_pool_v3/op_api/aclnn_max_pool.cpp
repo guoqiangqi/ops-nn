@@ -259,26 +259,74 @@ static aclnnStatus CheckDilationsValue(const aclIntArray& dilationsRef)
     return ACLNN_SUCCESS;
 }
 
+// dilations目前算子只支持取值1
+static aclnnStatus CheckDilationsValue(const aclIntArray& dilationsRef) {
+  if (dilationsRef.Size() == SIZE_1) {
+    const int64_t dilationsHW = dilationsRef[0];
+    OP_CHECK((dilationsHW == 1),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation value along each spatial axis only support 1, but got %ld",
+                     dilationsHW),
+             return ACLNN_ERR_PARAM_INVALID);
+  } else if (dilationsRef.Size() == SIZE_2) {
+    const int64_t dilationsH = dilationsRef[0];
+    const int64_t dilationsW = dilationsRef[INDEX_1];
+    OP_CHECK(((dilationsH == 1) && (dilationsW == 1)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation value along each spatial axis only support 1, but got %ld, %ld",
+                     dilationsH, dilationsW),
+             return ACLNN_ERR_PARAM_INVALID);
+  } else if (dilationsRef.Size() == SIZE_4) {
+    const int64_t dilationsHL = dilationsRef[0];
+    const int64_t dilationsHR = dilationsRef[INDEX_1];
+    const int64_t dilationsWL = dilationsRef[INDEX_2];
+    const int64_t dilationsWR = dilationsRef[INDEX_3];
+    OP_CHECK(((dilationsHL == 1) && (dilationsHR == 1) && (dilationsWL == 1) && (dilationsWR == 1)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "dilation value along each spatial axis only support 1, but got %ld, %ld, %ld, %ld", dilationsHL,
+                     dilationsHR, dilationsWL, dilationsWR),
+             return ACLNN_ERR_PARAM_INVALID);
+  }
+  return ACLNN_SUCCESS;
+}
+
 // 检查参数列表长度和数值是否满足要求
 static aclnnStatus CheckParamsLogic(const aclIntArray* kernelShape, const aclIntArray* strides, const int64_t autoPad,
-                                    const aclIntArray* pads, const aclIntArray* dilations)
-{
-    OP_CHECK(CheckAttrSize1Or2(kernelShape),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of kernelShape must be one or two, but got %zu.",
-                     kernelShape->Size()),
-             return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(
-        CheckAttrSize0Or1Or2(strides),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of strides must be zero, one or two, but got %zu.", strides->Size()),
-        return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(
-        CheckAttrSize0Or1Or2Or4(pads),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of pads must be zero, one, two or four, but got %zu.", pads->Size()),
-        return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(CheckAttrSize0Or1Or2Or4(dilations),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of dilations must be zero, one, two or four, but got %zu.",
-                     dilations->Size()),
-             return ACLNN_ERR_PARAM_INVALID);
+                                    const aclIntArray* pads, const aclIntArray* dilations) {
+  OP_CHECK(CheckAttrSize1Or2(kernelShape),
+           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                   "The size of kernelShape must be one or two, but got %zu.",
+                   kernelShape->Size()),
+           return ACLNN_ERR_PARAM_INVALID);
+  OP_CHECK(CheckAttrSize0Or1Or2(strides),
+           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                   "The size of strides must be zero, one or two, but got %zu.",
+                   strides->Size()),
+           return ACLNN_ERR_PARAM_INVALID);
+  OP_CHECK(CheckAttrSize0Or1Or2Or4(pads),
+           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                   "The size of pads must be zero, one, two or four, but got %zu.",
+                   pads->Size()),
+           return ACLNN_ERR_PARAM_INVALID);
+  OP_CHECK(CheckAttrSize0Or1Or2Or4(dilations),
+           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                   "The size of dilations must be zero, one, two or four, but got %zu.",
+                   dilations->Size()),
+           return ACLNN_ERR_PARAM_INVALID);
+
+  if (dilations->Size() == SIZE_4) {
+    OP_LOGW("The size of dilations is four, which is not recommended, consider using zero, one or two instead.");
+  }
+
+  const int64_t autoPadDefault = 0;
+  if (autoPad != autoPadDefault) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "value of autoPad must be zero representing NOTSET, but got autoPad:%ld", autoPad);
+    return ACLNN_ERR_PARAM_INVALID;
+  }
+
+  const aclIntArray& dilationsRef = *dilations;
+  aclnnStatus ret = CheckDilationsValue(dilationsRef);
+  if (ret != ACLNN_SUCCESS) {
+    return ret;
+  }
 
     if (dilations->Size() == SIZE_4) {
         OP_LOGW("The size of dilations is four, which is not recommended, consider using zero, one or two instead.");
@@ -460,23 +508,12 @@ static const aclTensor* OuttoNDProcess(const aclTensor* output, aclOpExecutor* e
     return outTrans;
 }
 
-static const aclTensor* ExecMaxPoolV3(const aclTensor* self, const aclTensor* selfContiguous,
-                                      const aclIntArray* kernelShape, const aclIntArray* strides,
-                                      const aclIntArray* pads, const int64_t ceilMode, aclTensor* out,
-                                      aclOpExecutor* executor)
-{
-    // 如果self是3D，需要扩到4D再调用MaxPoolV3接口
-    const bool isSelf3D = self->GetViewShape().GetDimNum() == DIMENTION_3;
-    auto selfUnsqueezed = isSelf3D ? View3Das4D(selfContiguous, executor) : selfContiguous;
-    CHECK_RET(selfUnsqueezed != nullptr, nullptr);
-
-    const aclTensor* selfProcsResult = selfUnsqueezed;
-    bool isDavid = Ops::NN::AclnnUtil::IsRegbase();
-    if (!isDavid) {
-        // ND格式-> 5HD格式 NHWC/ NCHW
-        selfProcsResult = Selfto5HDProcess(selfUnsqueezed, executor);
-        CHECK_RET(selfProcsResult != nullptr, nullptr);
-    }
+static const aclTensor* ExecMaxPoolV3(const aclTensor* self, const aclTensor* selfContiguous, const aclIntArray* kernelShape,
+                                         const aclIntArray* strides, const aclIntArray* pads, const int64_t ceilMode, aclTensor* out, aclOpExecutor* executor) {
+  // 如果self是3D，需要扩到4D再调用MaxPoolV3接口
+  const bool isSelf3D = self->GetViewShape().GetDimNum() == DIMENTION_3;
+  auto selfUnsqueezed = isSelf3D ? View3Das4D(selfContiguous, executor) : selfContiguous;
+  CHECK_RET(selfUnsqueezed != nullptr, nullptr);
 
     // 调用MaxPoolV3算子，得到计算结果
     op::Format storageFormat = selfUnsqueezed->GetStorageFormat();
@@ -512,7 +549,7 @@ static const aclTensor* ExecMaxPoolV3(const aclTensor* self, const aclTensor* se
 static inline const aclTensor* View3Das5D(const aclTensor* input, aclOpExecutor* executor)
 {
     // CHW -> unsqueeze -> reformat -> 1C1HW(NCDHW, N=1, D=1)
-    // unsqueeze input into 5D
+    // unsqueeze input into 5D 
     FVector<int64_t> dimData{0, 2}; // Unsqueeze at dimension 0, 2
     const aclIntArray* dim2 = executor->AllocIntArray(dimData.data(), 2);
     auto unsqueezedInput = l0op::UnsqueezeNd(input, dim2, executor);
@@ -618,11 +655,8 @@ static inline bool ExecMaxPool3DCapable(const aclIntArray* kernelShape, const ac
     return padLengthFlag && supportMaxPool3DWithArgmaxV2 && kLengthFlag;
 }
 
-static const aclTensor* ExecMaxPool3DWithArgmaxV2(const aclTensor* self, const aclTensor* selfContiguous,
-                                                  const aclIntArray* kernelShape, const aclIntArray* strides,
-                                                  const aclIntArray* pads, const int64_t ceilMode, aclTensor* out,
-                                                  aclOpExecutor* executor)
-{
+static const aclTensor* ExecMaxPool3DWithArgmaxV2(const aclTensor* self, const aclTensor* selfContiguous, const aclIntArray* kernelShape,
+                                         const aclIntArray* strides, const aclIntArray* pads, const int64_t ceilMode, aclTensor* out, aclOpExecutor* executor) {
     // 如果self是3d，需要扩到5d，再调用MaxPool3DWithArgmaxV2接口
     const bool isSelf3D = self->GetViewShape().GetDimNum() == DIMENTION_3;
     auto selfUnsqueezed = isSelf3D ? View3Das5D(selfContiguous, executor) : View4Das5D(selfContiguous, executor);

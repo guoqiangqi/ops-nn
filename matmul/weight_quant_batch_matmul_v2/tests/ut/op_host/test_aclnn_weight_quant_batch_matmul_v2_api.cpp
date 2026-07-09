@@ -147,8 +147,8 @@ aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& 
     return tensor;
 }
 
-static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                                   const ContiguousType& ctgsType)
+static aclTensor* CreateTensorDesc(
+    const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format, const ContiguousType& ctgsType)
 {
     vector<int64_t> strides;
     vector<int64_t> originalShape;
@@ -2675,7 +2675,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend950[] = {
      CONTIGUOUS,
      CONTIGUOUS,
      CONTIGUOUS},
-    {"Ascend950_case_a16mxf4_nd_invalid_shape",
+     {"Ascend950_case_a16mxf4_nd_invalid_shape",
      {2, 64},
      {64, 129},
      {2, 129},

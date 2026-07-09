@@ -80,30 +80,33 @@ struct BasicRunInfoTiling {
 
 enum class BiasMode : uint32_t { EXCLUEDE_FROM_TEMPLATE = 0, CUBE_BIAS_BF16_TEMPLATE = 1, CUBE_BIAS_FP16_TEMPLATE = 2 };
 
-enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
+enum class QMMApiLevel : uint32_t {
+    HIGH_LEVEL = 0,
+    BASIC_LEVEL = 1,
+    BLAZE_LEVEL = 2
+};
 
+// Blaze Tensor API kernel gate; must stay aligned with IS_BLAZE in quant_batch_matmul_v3.cpp.
 inline bool IsTensorapiCapable()
 {
     char pkgName[] = "asc-devkit";
     int32_t versionNum = 0;
-    // asc-devkit 9.1.0版本引入tensor api
-    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+    constexpr int32_t kMinTensorApiAscDevkitVersion = 90100000;
+    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= kMinTensorApiAscDevkitVersion;
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ? ge::DT_INT8 :
-                                                                                                   inputParams.aDtype;
-    bool isCubePerTensor = inputParams.isPerTensor &&
-                           ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 &&
-                             !inputParams.isPertoken) ||
-                            ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 ||
-                              aDtype == ge::DT_HIFLOAT8) &&
-                             (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64)));
-    bool isCubePerChannel = inputParams.isPerChannel &&
-                            (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64 ||
-                             inputParams.cDtype == ge::DT_INT32);
+    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ?
+        ge::DT_INT8 : inputParams.aDtype;
+    bool isCubePerTensor =
+        inputParams.isPerTensor &&
+        ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 || aDtype == ge::DT_HIFLOAT8) &&
+          (inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64)));
+    bool isCubePerChannel =
+        inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
+                                     inputParams.scaleDtype == ge::DT_INT64 || inputParams.cDtype == ge::DT_INT32);
     return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
 }
 
@@ -119,12 +122,13 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.isPerBlock && (inputParams.bFormat == ge::FORMAT_ND || inputParams.bFormat == ge::FORMAT_FRACTAL_NZ);
+    return inputParams.isPerBlock && inputParams.bFormat == ge::FORMAT_ND;
 }
 
 inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
 {
-    bool isFp8OrHif8Input = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+    bool isFp8OrHif8Input = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                            inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
                             inputParams.aDtype == ge::DT_HIFLOAT8;
     bool isPertensorDoubleScale = inputParams.isDoubleScale && inputParams.isPerTensor && !inputParams.isPerChannel;
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;

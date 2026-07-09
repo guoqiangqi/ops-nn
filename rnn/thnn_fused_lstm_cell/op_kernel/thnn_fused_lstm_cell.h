@@ -354,59 +354,6 @@ public:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ProcessHy()
-    {
-        Mul(ubs[BUF13], ubs[BUF14], ubs[BUF4], info.x);
-        if constexpr (Std::is_same<dtype, half>::value) {
-            PipeBarrier<PIPE_V>();
-            Cast(ubsHalf[BUF16], ubs[BUF13], RoundMode::CAST_RINT, info.x);
-        }
-
-        que.EnQue<TPosition::VECOUT, TPosition::GM, float>(ubTotal);
-        ubTotal = que.DeQue<TPosition::VECOUT, TPosition::GM, float>();
-    }
-
-    __aicore__ inline void ProcessCopyOut()
-    {
-        // it、gt、ft、ot -> gm
-        CopyOut(ubs[BUF3], storageGM[info.iOffset]);
-        CopyOut(ubs[BUF6], storageGM[info.gOffset]);
-        CopyOut(ubs[BUF11], storageGM[info.fOffset]);
-        CopyOut(ubs[BUF15], storageGM[info.oOffset]);
-        // hy、cy -> gm
-        CopyOut(ubs[BUF13], hyGM[info.commonOffset]);
-        CopyOut(ubs[BUF1], cyGM[info.commonOffset]);
-
-        que.FreeTensor(ubTotal);
-    }
-
-    __aicore__ inline void ProcessCopyOutHalf()
-    {
-        // it、gt、ft、ot -> gm
-        CopyOut(ubsHalf[BUF2], storageGM[info.iOffset]);
-        CopyOut(ubsHalf[BUF7], storageGM[info.gOffset]);
-        CopyOut(ubsHalf[BUF10], storageGM[info.fOffset]);
-        CopyOut(ubsHalf[BUF14], storageGM[info.oOffset]);
-        // hy、cy -> gm
-        CopyOut(ubsHalf[BUF16], hyGM[info.commonOffset]);
-        CopyOut(ubsHalf[BUF17], cyGM[info.commonOffset]);
-
-        que.FreeTensor(ubTotal);
-    }
-
-    __aicore__ inline void CopyIn(const LocalTensor<dtype>& ub, const GlobalTensor<dtype>& gm)
-    {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(info.x * sizeof(dtype)), 0, 0, 0};
-        DataCopyPadExtParams<dtype> padParams{false, 0, 0, 0};
-        DataCopyPad(ub, gm, copyParams, padParams);
-    }
-
-    __aicore__ inline void CopyOut(const LocalTensor<dtype>& ub, const GlobalTensor<dtype>& gm)
-    {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(info.x * sizeof(dtype)), 0, 0, 0};
-        DataCopyPad(gm, ub, copyParams);
-    }
-
 public:
     const ThnnFusedLstmCellTilingData& tilingData;
     TPipe pipe;

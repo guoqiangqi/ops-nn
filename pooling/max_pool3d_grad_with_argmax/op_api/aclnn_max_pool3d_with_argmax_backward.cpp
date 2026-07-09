@@ -240,8 +240,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
                                const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
                                const aclIntArray* dilation, aclTensor* gradInput)
 {
-    CHECK_RET(CheckNotNullPtr(gradOutput, self, indices, kernelSize, stride, padding, dilation, gradInput),
-              ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(
+        CheckNotNullPtr(gradOutput, self, indices, kernelSize, stride, padding, dilation, gradInput),
+        ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckParamsValid(kernelSize, stride, padding, dilation), ACLNN_ERR_PARAM_INVALID);

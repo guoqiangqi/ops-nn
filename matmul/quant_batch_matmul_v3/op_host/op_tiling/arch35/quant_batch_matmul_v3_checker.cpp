@@ -589,11 +589,10 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
              static_cast<uint64_t>(scaleShape.GetDim(x2ShapeLen - 1))),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             inputParams_.opName, "scale, x2",
-            FormatString("[%ld, %ld], [%ld, %ld]", scaleShape.GetDim(x2ShapeLen - 2), scaleShape.GetDim(x2ShapeLen - 1),
-                         x2Shape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 1))
-                .c_str(),
-            "when the quantization mode is G-B or B-B, the last two dimensions of scale must be equal to the last two "
-            "dimensions of x2 ceildivided by 128"),
+            FormatString("[%ld, %ld], [%ld, %ld]",
+                         scaleShape.GetDim(x2ShapeLen - 2), scaleShape.GetDim(x2ShapeLen - 1),
+                         x2Shape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 1)).c_str(),
+            "when the quantization mode is G-B or B-B, the last two dimensions of scale must be equal to the last two dimensions of x2 ceildivided by 128"),
         return false);
     int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
     int64_t x1KIndex = inputParams_.transA ? (x1ShapeLen - 2) : (x1ShapeLen - 1);

@@ -221,7 +221,7 @@ __aicore__ inline void GroupNormGradCFullLoad<T, U>::ComputeMode1Dx(int32_t task
     this->ComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     float s = 1.0f / this->eleNumPerG_;
     float C2 = (sum2 * this->meanScalar_ + (0 - sum1)) * this->rstdScalar_ * this->rstdScalar_ * this->rstdScalar_ * s;
-    float C3 = (0 - C2) * this->meanScalar_ + (0 - sum2 * this->rstdScalar_ * s);
+    float C3 = (0 - C2) * this->meanScalar_  + (0 - sum2 * this->rstdScalar_ * s);
     this->outQueDbeta_.FreeTensor(dbetaTensor);
     this->outQueDs_.FreeTensor(dsTensor);
     LocalTensor<T> xTensor;

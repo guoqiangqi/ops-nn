@@ -45,7 +45,10 @@ __aicore__ FORCE_INLINE uint32_t RoundUpKernel(const uint32_t val, const uint32_
     return (val + align - 1) / align * align;
 }
 
-__aicore__ FORCE_INLINE uint32_t MinKernel(const uint32_t a, const uint32_t b) { return a < b ? a : b; }
+__aicore__ FORCE_INLINE uint32_t MinKernel(const uint32_t a, const uint32_t b)
+{
+    return a < b ? a : b;
+}
 
 #if defined(__DAV_C100__) || defined(__DAV_M200__)
 
@@ -61,13 +64,15 @@ public:
         SetMasknorm();
     }
 
-    __aicore__ FORCE_INLINE void Init(__gm__ uint8_t* __restrict__ A, __gm__ uint8_t* __restrict__ B,
-                                      __gm__ uint8_t* __restrict__ bias, __gm__ uint8_t* __restrict__ scale,
-                                      __gm__ uint8_t* __restrict__ compress_index, __gm__ uint8_t* __restrict__ C,
-                                      int32_t b, int32_t m, int32_t k, int32_t n, int32_t m0, int32_t k0, int32_t n0,
-                                      int32_t m_loop, int32_t k_loop, int32_t n_loop, int32_t core_loop,
-                                      int32_t swizzl_cnt, int32_t copress_tiling_k, int32_t copress_tiling_n,
-                                      int32_t compress_overlap_n)
+    __aicore__ FORCE_INLINE void Init(
+        __gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
+        __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
+        __gm__ uint8_t *__restrict__ compress_index, __gm__ uint8_t *__restrict__ C,
+        int32_t b, int32_t m, int32_t k, int32_t n,
+        int32_t m0, int32_t k0, int32_t n0,
+        int32_t m_loop, int32_t k_loop, int32_t n_loop,
+        int32_t core_loop, int32_t swizzl_cnt,
+        int32_t copress_tiling_k, int32_t copress_tiling_n, int32_t compress_overlap_n)
     {
         gm_a.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE*>(A));
         gm_b.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE*>(B));
@@ -109,7 +114,7 @@ public:
         ub_scale = buf.template GetBuffer<BufferType::ASCEND_UB, DESCALE_TYPE>(0);
     }
 
-    __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint32_t& m_idx, uint32_t& n_idx)
+    __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint32_t &m_idx, uint32_t &n_idx)
     {
         uint32_t in_batch_idx = loop_idx % (m_loop_ * n_loop_);
         if constexpr (SWIZZL_DIR == 0) {
@@ -184,7 +189,7 @@ public:
             src_offset_index = (b_idx * n_compress_num * k_compress_num +
                                 n_idx * CeilDivKernel(n0_, copress_tiling_n_ * BLOCK_SIZE_16) * k_compress_num) *
                                kByteSizeBits;
-            load_unzip_index_from_gm(((__gm__ IN_DTYPE*)(gm_compress_index.GetPhyAddr() + src_offset_index)),
+            load_unzip_index_from_gm(((__gm__ IN_DTYPE *)(gm_compress_index.GetPhyAddr() + src_offset_index)),
                                      (uint64_t)index_k_all);
             for (uint32_t k_idx = 0; k_idx < k_loop_; ++k_idx) {
                 uint32_t k_actual = k_idx == k_loop_ - 1 ? k_ - k_idx * k0_ : k0_;
@@ -249,11 +254,11 @@ public:
                     if (n_idx == (n_loop_ - 1) && (compress_overlap_n_ > 0)) {
                         for (uint32_t i = 0; i < k0_round / BLOCK_SIZE_32; i++) {
                             dst_offset = n_round * i * BLOCK_SIZE_32;
-                            src_offset = k_part_idx * k_part_len * n0_ + i * n0_ * BLOCK_SIZE_32 +
-                                         compress_overlap_n_ * CUBE_BLOCK_SIZE_INT8;
+                            src_offset = k_part_idx * k_part_len * n0_ + i * n0_ * BLOCK_SIZE_32 + compress_overlap_n_ * CUBE_BLOCK_SIZE_INT8;
                             l1_to_l0_b<ArchType::ASCEND_V200, IN_DTYPE, true, DataFormat::ZN, DataFormat::NZ>(
-                                l0_b[dst_offset], l1_b[src_offset], n_round, BLOCK_SIZE_32, 1, n0_ / 16, 1,
-                                n_round / BLOCK_SIZE_16);
+                                l0_b[dst_offset],
+                                l1_b[src_offset],
+                                n_round, BLOCK_SIZE_32, 1, n0_ / 16, 1, n_round / BLOCK_SIZE_16);
                         }
                     } else {
                         src_offset = k_part_idx * k_part_len * n_round;
@@ -267,8 +272,12 @@ public:
                     WAIT_FLAG(MTE1, M, l0_event);
                     if (k_idx == 0 && k_part_idx == 0) {
                         AscendC::PipeBarrier<PIPE_MTE2>();
-                        gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(ub_bias, gm_bias[n_idx * n0_], 0, 1,
-                                                                   n_round / kByteSizeBits, 0, 0);
+                        gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(ub_bias, gm_bias[n_idx * n0_],
+                                                                   0,
+                                                                   1,
+                                                                   n_round / kByteSizeBits,
+                                                                   0,
+                                                                   0);
                         SET_FLAG(MTE2, V, EVENT_ID0);
                         WAIT_FLAG(MTE2, V, EVENT_ID0);
                         for (uint32_t i = 0; i < n_round / BLOCK_SIZE_16; i++) {
@@ -292,8 +301,12 @@ public:
             }
             curr_core_loop = curr_core_loop + 1;
             AscendC::PipeBarrier<PIPE_MTE2>();
-            gm_to_ub<ArchType::ASCEND_V200, DESCALE_TYPE>(ub_scale, gm_scale[n_idx * n0_], 0, 1, n_round / kHalfBlkSize,
-                                                          0, 0);
+            gm_to_ub<ArchType::ASCEND_V200, DESCALE_TYPE>(ub_scale, gm_scale[n_idx * n0_],
+                                                          0,
+                                                          1,
+                                                          n_round / kHalfBlkSize,
+                                                          0,
+                                                          0);
             SET_FLAG(M, V, EVENT_ID0);
             WAIT_FLAG(M, V, EVENT_ID0);
             WAIT_FLAG(MTE3, V, EVENT_ID0);

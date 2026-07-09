@@ -58,11 +58,11 @@ static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor*
     return l0op::Contiguous(opt, executor);
 }
 
-aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd,
-                                                  const aclTensor* gamma, const aclTensor* scalesX,
-                                                  const aclTensor* offsetXOptional, const char* quantMode, bool divMode,
-                                                  aclTensor* dxOut, aclTensor* dgammaOut, uint64_t* workspaceSize,
-                                                  aclOpExecutor** executor)
+aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(
+    const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
+    const aclTensor* scalesX, const aclTensor* offsetXOptional,
+    const char* quantMode, bool divMode,
+    aclTensor* dxOut, aclTensor* dgammaOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnRmsNormGradQuantGetWorkspaceSize.");

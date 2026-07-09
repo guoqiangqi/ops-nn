@@ -157,19 +157,21 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CalcSingleLutSize(const ge::DataType bD
                                                            uint64_t& singleLutSize) const
 {
     auto dtypeBitLengthIterator = DTYPE_BIT_LENGTH_MAP.find(x2TableDtype);
-    OP_TILING_CHECK(dtypeBitLengthIterator == DTYPE_BIT_LENGTH_MAP.end(),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Table",
-                                                          ge::TypeUtils::DataTypeToSerialString(x2TableDtype).c_str(),
-                                                          "dtype not found in bit length map"),
-                    return false);
+    OP_TILING_CHECK(
+        dtypeBitLengthIterator == DTYPE_BIT_LENGTH_MAP.end(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "x2Table",
+            ge::TypeUtils::DataTypeToSerialString(x2TableDtype).c_str(), "dtype not found in bit length map"),
+        return false);
     uint64_t bitLength = dtypeBitLengthIterator->second;
 
     auto dtypeIdxSizeIterator = DTYPE_INDEX_SIZE_MAP.find(bDtype);
-    OP_TILING_CHECK(dtypeIdxSizeIterator == DTYPE_INDEX_SIZE_MAP.end(),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
-                                                          ge::TypeUtils::DataTypeToSerialString(bDtype).c_str(),
-                                                          "dtype not found in index size map"),
-                    return false);
+    OP_TILING_CHECK(
+        dtypeIdxSizeIterator == DTYPE_INDEX_SIZE_MAP.end(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "x2",
+            ge::TypeUtils::DataTypeToSerialString(bDtype).c_str(), "dtype not found in index size map"),
+        return false);
     uint64_t idxSize = dtypeIdxSizeIterator->second;
 
     singleLutSize = ops::CeilAlign(idxSize * bitLength, LUT_ALIGN_BIT_LENGTH) / bitLength;
@@ -256,24 +258,25 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape*
     if (inputParams_.isLut && (inputParams_.bDtype == ge::DT_INT4 || inputParams_.bDtype == ge::DT_INT2 ||
                                inputParams_.bDtype == ge::DT_UINT1)) {
         auto it = DTYPE_NUMS_IN_BYTE_MAP.find(inputParams_.bDtype);
-        OP_TILING_CHECK(
-            it == DTYPE_NUMS_IN_BYTE_MAP.end(),
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
-                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                                                  "dtype not found in nums map"),
-            return false);
+        OP_TILING_CHECK(it == DTYPE_NUMS_IN_BYTE_MAP.end(),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "x2",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                            "dtype not found in nums map"),
+                        return false);
 
         OP_TILING_CHECK(
             x2Inner % DTYPE_NUMS_IN_BYTE_MAP.at(inputParams_.bDtype) != 0,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2", "x2Inner",
                                                    "The last dim of x2 must be a multiple of dtypesPerByte"),
             return false);
-        OP_TILING_CHECK(inputParams_.groupSizeK == 0 || inputParams_.groupSizeN == 0,
-                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                            inputParams_.opName, "groupSizeK, groupSizeN",
-                            std::to_string(inputParams_.groupSizeK) + ", " + std::to_string(inputParams_.groupSizeN),
-                            "When in LUT mode, the values of groupSizeK and groupSizeN can not be 0"),
-                        return false);
+        OP_TILING_CHECK(
+            inputParams_.groupSizeK == 0 || inputParams_.groupSizeN == 0,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                inputParams_.opName, "groupSizeK, groupSizeN",
+                std::to_string(inputParams_.groupSizeK) + ", " + std::to_string(inputParams_.groupSizeN),
+                "When in LUT mode, the values of groupSizeK and groupSizeN can not be 0"),
+            return false);
         OP_TILING_CHECK(!CheckX2TableShape(),
                         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2Table", "x2TableShape",
                                                                "shape validation failed"),
@@ -310,18 +313,17 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::ExtraInputCheck() const
         auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
         auto x2Desc = context_->GetInputDesc(GetX2Idx());
         auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
-        OP_TILING_CHECK(
-            x1Format != ge::Format::FORMAT_ND || x2Format != ge::Format::FORMAT_FRACTAL_NZ,
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                inputParams_.opName, "x1, x2", Ops::Base::ToString(x1Format) + ", " + Ops::Base::ToString(x2Format),
-                "When in LUT mode, the format of x1 must be ND and the format of x2 must be FRACTAL_NZ"),
-            return false);
+        OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND || x2Format != ge::Format::FORMAT_FRACTAL_NZ,
+                        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                            inputParams_.opName, "x1, x2",
+                            Ops::Base::ToString(x1Format) + ", " + Ops::Base::ToString(x2Format),
+                            "When in LUT mode, the format of x1 must be ND and the format of x2 must be FRACTAL_NZ"),
+                        return false);
 
         // LUT场景，tranA/transB为false
         OP_TILING_CHECK(
             inputParams_.transA || inputParams_.transB,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "transposeX1, transposeX2",
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "transposeX1, transposeX2",
                 std::string(inputParams_.transA ? "true" : "false") + ", " + (inputParams_.transB ? "true" : "false"),
                 "When in LUT mode, the values of transposeX1 and transposeX2 must be false"),
             return false);
@@ -342,10 +344,11 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckOffset(const gert::StorageShape* o
 {
     if (offsetShape != nullptr) {
         // 当outDtype不为INT8时，x2Offset不存在
-        OP_TILING_CHECK(inputParams_.cDtype != ge::DT_INT8,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Offset", "non-null",
-                                                              "When the dtype of y is not INT8, x2Offset must be null"),
-                        return false);
+        OP_TILING_CHECK(
+            inputParams_.cDtype != ge::DT_INT8,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Offset", "non-null",
+                                                  "When the dtype of y is not INT8, x2Offset must be null"),
+            return false);
         // x2Offset维数只能是1维
         OP_TILING_CHECK(
             offsetShape->GetStorageShape().GetDimNum() != 1,

@@ -308,6 +308,9 @@ aclnnStatus aclnnDynamicMxQuant(
   - mxscaleOut.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2。
   - mxscaleOut.shape[-1] = 2。
   - 其他维度与输入x一致。
+- 当x的数据类型为FLOAT时：
+  - blocksize必须为32。
+  - 量化轴的维度不能小于32。
 
 ## 调用示例
 

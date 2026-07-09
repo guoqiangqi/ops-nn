@@ -1117,8 +1117,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     auto ubEndSrc = ubEndAddr;
     auto ubEndDst = ubEndAddr;
 
-    __VEC_SCOPE__
-    {
+    __VEC_SCOPE__ {
         RegTensorType index;
         RegCastType indexCast;
         RegTensorType vregBegin;
@@ -1143,8 +1142,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             } else {
                 pMask = MicroAPI::UpdateMask<IDX_T>(sregBegin);
             }
-            MicroAPI::DataCopyGather(vregBegin, (__local_mem__ IDX_T*)(ubBeginSrc), indexCast, pMask);
-            MicroAPI::DataCopy((__local_mem__ IDX_T*)ubBeginDst, vregBegin, pMask);
+            MicroAPI::DataCopyGather(vregBegin, (__local_mem__ IDX_T *)(ubBeginSrc), indexCast, pMask);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubBeginDst, vregBegin, pMask);
             ubBeginSrc = ubBeginSrc + srcStride;
             ubBeginDst = ubBeginDst + perVfProcessNum;
         }
@@ -1157,8 +1156,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             } else {
                 pMask = MicroAPI::UpdateMask<IDX_T>(sregEnd);
             }
-            MicroAPI::DataCopyGather(vregEnd, (__local_mem__ IDX_T*)(ubEndSrc), indexCast, pMask);
-            MicroAPI::DataCopy((__local_mem__ IDX_T*)ubEndDst, vregEnd, pMask);
+            MicroAPI::DataCopyGather(vregEnd, (__local_mem__ IDX_T *)(ubEndSrc), indexCast, pMask);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubEndDst, vregEnd, pMask);
             ubEndSrc = ubEndSrc + srcStride;
             ubEndDst = ubEndDst + perVfProcessNum;
         }

@@ -19,7 +19,6 @@
 #include <vector>
 #include <string>
 #include <cstdint>
-#include "tiling/platform/platform_ascendc.h"
 #include "conv3d_api_tiling.h"
 #include "conv3d_tiling_utils.h"
 #include "conv3d_common_utils.h"
@@ -127,17 +126,21 @@ public:
     void GetNumBlocksInit();
     void NumBlocksDecision();
     void CoreNumBlocksDecision();
-    void InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes& numBlocksRes);
-    void NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes& numBlocksResTmp,
-                                    const std::vector<std::vector<uint32_t>>& inputRanges, uint32_t rangeIdx,
-                                    std::vector<uint32_t>& record);
-    bool ValidateOptimizedTilingContract(const optiling::Conv3dOpsTiling::NumBlocksRes& numBlocksRes) const;
-    bool ValidateAxisContract(uint64_t wholeDim, uint64_t realWholeDim, uint32_t dim, const char* axisName) const;
-    uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim, uint32_t doDim, uint32_t groupDim);
-    void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t>& inputRange, const std::vector<uint32_t>& mixRange);
-    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t>& inputRange) const;
-    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t>& groupRange) const;
-    void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingdata);
+    void InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes) const;
+    void NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksResTmp,
+                                   const std::vector<std::vector<uint32_t>> &inputRanges,
+                                   uint32_t rangeIdx,
+                                   std::vector<uint32_t> &record);
+    bool ValidateOptimizedTilingContract(const optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes) const;
+    bool ValidateAxisContract(uint64_t wholeDim, uint64_t realWholeDim,
+                              uint32_t dim, const char *axisName) const;
+    uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim,
+                           uint32_t doDim, uint32_t groupDim);
+    void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
+                           const std::vector<uint32_t> &mixRange);
+    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
+    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
+    void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
 
     // Checks and computations (return bool for success/failure)
     bool GetGroupConvOpt();

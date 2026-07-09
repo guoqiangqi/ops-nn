@@ -48,13 +48,13 @@ constexpr CubeFormat format_x2 = CubeFormat::ND;
 constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, false, 0, false, false, false, true, true,
                                                                        false, false, false);
 
-#define TQBMM_IMPL_CLASS_COMMON_TRNAS(transposeX1, transposeX2, precisionMode, templateClass, ...)            \
-    do {                                                                                                      \
-        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_X1_SCALE, DTYPE_Y, precisionMode, \
-                      transposeX1, transposeX2, format_x2, DTYPE_LOC_LOCAL, __VA_ARGS__>                      \
-            op;                                                                                               \
-        op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                             \
-        op.Process();                                                                                         \
+#define TQBMM_IMPL_CLASS_COMMON_TRNAS(transposeX1, transposeX2, precisionMode, templateClass, ...)                     \
+    do {                                                                                                               \
+        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_X1_SCALE, DTYPE_Y, precisionMode,          \
+                      transposeX1, transposeX2, format_x2, DTYPE_LOC_LOCAL, __VA_ARGS__>                               \
+            op;                                                                                                        \
+        op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                                      \
+        op.Process();                                                                                                  \
     } while (0)
 
 template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t PRECISION_MODE>

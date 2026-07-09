@@ -170,12 +170,12 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
         if constexpr (bTrans) {
             scaleK *= CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE);
         }
-        offset_.offsetPerTokenScale = mOffset * tilingData_->cBatchDimAll * pertokenScaleK +
-                                      offset_.batchOffset * pertokenScaleK;
-        offset_.offsetScale = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N * MXFP_MULTI_BASE_SIZE *
-                                  CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka),
-                                          MXFP_DIVISOR_SIZE) +
-                              nOffset * scaleK;
+        offset_.offsetPerTokenScale =
+            mOffset * tilingData_->cBatchDimAll * pertokenScaleK + offset_.batchOffset * pertokenScaleK;
+        offset_.offsetScale =
+            offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N * MXFP_MULTI_BASE_SIZE *
+                CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE) +
+            nOffset * scaleK;
     } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         offset_.offsetScale = nOffset;
     } else {

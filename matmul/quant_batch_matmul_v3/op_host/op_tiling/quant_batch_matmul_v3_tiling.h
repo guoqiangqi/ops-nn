@@ -82,12 +82,12 @@ protected:
     ge::graphStatus CalcUbTiling(uint32_t baseN, uint32_t baseM);
     void SpiltSingleCore(int32_t& singleCoreM, int32_t& singleCoreN);
     void SpiltForWorkSpaceLimit(int32_t singleCoreM, int32_t singleCoreN, int32_t blockDim);
-    bool SetBlockDimsAndSingleCore(AscendC::tiling::TCubeTiling& mt);
-    bool CalcUsedL1AndUBSize(int32_t aL1Size, int32_t bL1Size, bool& fallback);
-    bool CheckShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const;
+    bool SetBlockDimsAndSingleCore(AscendC::tiling::TCubeTiling &mt);
+    bool CalcUsedL1AndUBSize(int32_t aL1Size, int32_t bL1Size, bool &fallback);
+    bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;
     bool CheckInputInBoundary() const;
-    ge::graphStatus InitTilingData(matmul_tiling::MatmulApiTilingBase& mm, bool fallback = false);
-    void Int4LowerAxisAlign(uint64_t& baseM, uint64_t& baseN) const;
+    ge::graphStatus InitTilingData(matmul_tiling::MatmulApiTilingBase &mm, bool fallback = false);
+    void Int4LowerAxisAlign(uint64_t &baseM, uint64_t &baseN) const;
     uint64_t CalcL1SizeForBiasAndScale();
     int32_t CalcND2NZSpace() const;
     void ConstructCacheParams(BatchmatmulCompileParas& compileParams, BatchmatmulRunParas& runParams) const;

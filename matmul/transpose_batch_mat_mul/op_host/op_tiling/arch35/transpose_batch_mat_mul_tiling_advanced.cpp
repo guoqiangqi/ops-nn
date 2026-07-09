@@ -131,8 +131,9 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
     }
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
         args.opName, "x1, x2, y",
-        Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
-                              Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str())
+        Ops::NN::FormatString(
+            "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+            Ops::Base::ToString(args.cType).c_str())
             .c_str(),
         Ops::NN::FormatString(
             "The dtypes of %s must be within the range %s", "x1, x2, y",
@@ -147,8 +148,9 @@ ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args& args)
     if ((args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ)) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args.opName, "x1, y",
-            Ops::NN::FormatString("%s, %s", (args.aFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND",
-                                  (args.outFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND")
+            Ops::NN::FormatString(
+                "%s, %s", (args.aFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND",
+                (args.outFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND")
                 .c_str(),
             Ops::NN::FormatString("The formats of %s must be %s", "x1, y", "ND").c_str());
         return ge::GRAPH_FAILED;

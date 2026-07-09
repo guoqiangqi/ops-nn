@@ -273,13 +273,9 @@ aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor* self, int64_t 
         return ACLNN_SUCCESS;
     }
 
-    // 算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
-    if (self->IsEmpty()) {
-        // 根据实际支持情况补充
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
+  if (Ops::NN::AclnnUtil::IsRegbase() && CheckType(self->GetDataType(), DTYPE_950_SUPPORT_LIST)) {
+    return IndexFillAiCore(self, dim, index, value, out, workspaceSize, executor, uniqueExecutor);
+  }
 
     float fillVal = value->ToFloat();
     auto selfDim = self->GetViewShape().GetDimNum();

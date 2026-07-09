@@ -44,23 +44,21 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
                                                       "The value of transposeX1 must be false"),
                 return false);
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "false",
-                                                      "When the format of x2 is ND, transposeX2 must be true"),
-                return false);
-    OP_CHECK_IF(
-        inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
-            inputParams_.transB,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "transposeX2", "true",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "false",
+            "When the format of x2 is ND, transposeX2 must be true"),
+        return false);
+    OP_CHECK_IF(inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "true",
             "When the quantization mode is pergroup and the format of x2 is FRACTAL_NZ, transposeX2 must be false"),
         return false);
 
     if (inputParams_.antiQuantType == QuantType::MX) {
-        OP_CHECK_IF(inputParams_.groupSize != MX_GROUP_SIZE,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",
-                                                          std::to_string(inputParams_.groupSize).c_str(),
-                                                          "groupSize must be 32 when the quantization mode is MX"),
-                    return false);
+        OP_CHECK_IF(
+            inputParams_.groupSize != MX_GROUP_SIZE,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                "groupSize must be 32 when the quantization mode is MX"),
+            return false);
     } else {
         OP_CHECK_IF(
             inputParams_.groupSize <= 0 || inputParams_.kSize < inputParams_.groupSize,
@@ -71,33 +69,32 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
     }
 
     OP_CHECK_IF(inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",
-                                                      std::to_string(inputParams_.groupSize).c_str(),
-                                                      "groupSize must be aligned to 32"),
-                return false);
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "groupSize must be aligned to 32"),
+             return false);
     // A8W4 Nz场景要求n为32B对齐
-    OP_CHECK_IF(
-        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
-                                              "nSize must be aligned to 8 when the format of x2 is FRACTAL_NZ"),
-        return false);
+    OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
+                "nSize must be aligned to 8 when the format of x2 is FRACTAL_NZ"),
+            return false);
     return true;
 }
 
 bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
     if (inputParams_.antiQuantType == QuantType::MX) {
-        OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE_MX > 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
-                        "kSize must be aligned to 8 when the quantization mode is MX"),
-                    return false);
+        OP_CHECK_IF(
+            inputParams_.kSize % K_ALIGN_SIZE_MX > 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
+                "kSize must be aligned to 8 when the quantization mode is MX"),
+            return false);
     } else {
-        OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "kSize",
-                                                          std::to_string(inputParams_.kSize).c_str(),
-                                                          "kSize must be aligned to 32 and greater than 32"),
-                    return false);
+        OP_CHECK_IF(
+            inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
+                "kSize must be aligned to 32 and greater than 32"),
+            return false);
     }
 
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
@@ -130,15 +127,15 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
 bool QuantBatchMatmulV4RegBase::CheckCoreNum() const
 {
     if (aivNum_ == 0 || aicNum_ == 0) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
-                                               std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
-                                               "aicNum and aivNum must be greater than 0");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "aicNum, aivNum", std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
+            "aicNum and aivNum must be greater than 0");
         return false;
     }
     if (aivNum_ != CORE_RATIO * aicNum_) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
-                                               std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
-                                               "aicNum:aivNum must be 1:2");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "aicNum, aivNum", std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
+            "aicNum:aivNum must be 1:2");
         return false;
     }
     return true;

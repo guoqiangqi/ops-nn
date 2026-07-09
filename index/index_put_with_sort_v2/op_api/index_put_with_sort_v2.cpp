@@ -200,12 +200,12 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef, const aclTensor
 
     int64_t indexNums = 0;
     for (size_t i = 0; i < indexCount; i++) {
-        if ((*indices)[i]) {
-            indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
-            if (indexNums > 0) {
-                break;
-            }
-        }
+      if ((*indices)[i]) {
+          indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+          if (indexNums > 0) {
+            break;
+          }
+      }
     }
     if (selfDtype == ge::DT_INT8 && indexNums < MIN_INDEX_NUM) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: SelfDtype is INT8 And Too few indexes!");
@@ -215,7 +215,8 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef, const aclTensor
     return true;
 }
 
-bool IsSortV2SpecialScene(const aclTensor* selfRef, const aclTensorList* indices, const bool& usePutV2SpeOpt)
+bool IsSortV2SpecialScene(const aclTensor* selfRef,
+    const aclTensorList* indices, const bool& usePutV2SpeOpt)
 {
     if (!usePutV2SpeOpt) {
         return false;
@@ -232,11 +233,10 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef, const aclTensorList* indices
         headElementsCount *= static_cast<int64_t>(selfShape.GetDim(i));
     }
     for (size_t i = 0; i < indexCount; i++) {
-        if ((*indices)[i]) {
-            indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
-            if (indexNums > 0) {
-                break;
-            }
+      if ((*indices)[i]) {
+        indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+        if (indexNums > 0) {
+            break;
         }
     }
 
@@ -261,11 +261,10 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices, const
     int64_t selfTypeSize = ge::GetSizeByDataType(selfDtype);
     int64_t selfSize = selfShapeSize * selfTypeSize;
     for (size_t i = 0; i < indexCount; i++) {
-        if ((*indices)[i]) {
-            if ((*indices)[i]->GetViewShape().GetShapeSize() > 0) {
-                indexAxisNums++;
-                indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
-            }
+      if ((*indices)[i]) {
+        if ((*indices)[i]->GetViewShape().GetShapeSize() > 0) {
+            indexAxisNums++;
+            indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
         }
     }
 
@@ -327,8 +326,7 @@ bool IsUseSortedV2OptScene(const bool isAiCpu, const aclTensor* self, const aclT
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2SpecialScene(self, indices, usePutV2SpeOpt) &&
-        !IsSortV2Scene(self, indices, accumulate)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2SpecialScene(self, indices, usePutV2SpeOpt) && !IsSortV2Scene(self, indices, accumulate)) {
         return false;
     }
 

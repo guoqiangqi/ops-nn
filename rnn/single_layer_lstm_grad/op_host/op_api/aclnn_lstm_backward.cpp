@@ -1115,18 +1115,10 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, con
         const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, curInputSize};
         bool ok = true;
         switch (typeIdx) {
-            case LSTM_CONFIG_NO_BIAS_NO_BIDIR:
-                ok = ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
-                break;
-            case LSTM_CONFIG_BIDIR_ONLY:
-                ok = ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
-                break;
-            case LSTM_CONFIG_BIAS_ONLY:
-                ok = ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
-                break;
-            case LSTM_CONFIG_BIAS_BIDIR:
-                ok = ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
-                break;
+            case LSTM_CONFIG_NO_BIAS_NO_BIDIR: ok = ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim); break;
+            case LSTM_CONFIG_BIDIR_ONLY: ok = ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim); break;
+            case LSTM_CONFIG_BIAS_ONLY: ok = ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim); break;
+            case LSTM_CONFIG_BIAS_BIDIR: ok = ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim); break;
         }
         if (!ok)
             return false;
@@ -1538,8 +1530,7 @@ aclnnStatus PrepareLSTMBackwardNoneInputs(const aclTensor* input, const aclTenso
     if (dy == nullptr) {
         auto dyShape = input->GetViewShape();
         auto dyType = input->GetDataType();
-        dyShape[HIDDEN_DIM_INDEX] = bidirectional ? dhShape[HIDDEN_DIM_INDEX] * BI_DIRECTION :
-                                                    dhShape[HIDDEN_DIM_INDEX];
+        dyShape[HIDDEN_DIM_INDEX] = bidirectional ? dhShape[HIDDEN_DIM_INDEX] * BI_DIRECTION : dhShape[HIDDEN_DIM_INDEX];
         const aclTensor* dyAlloc = executor->AllocTensor(dyShape, dyType, Format::FORMAT_ND);
         CHECK_RET(dyAlloc != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
         FVector<int64_t> dyReshapeVec{dyShape[0], dyShape[1], dyShape[2]};

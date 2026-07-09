@@ -127,6 +127,26 @@ static bool IsAxesContiguous(const aclTensor* tensor, int64_t startAxis, int64_t
         validStride *= viewShape.GetDim(i);
     }
     return true;
+  }
+
+  auto viewShape = tensor->GetViewShape();
+  auto viewStrides = tensor->GetViewStrides();
+  int64_t dimNum = viewShape.GetDimNum();
+  if (endAxis > dimNum) {
+    return false;
+  }
+
+  int64_t validStride = 1;
+  for (int64_t i = endAxis - 1; i >= startAxis; i--) {
+    if (viewShape.GetDim(i) == 1) {
+      continue;
+    }
+    if (viewStrides[i] != validStride) {
+      return false;
+    }
+    validStride *= viewShape.GetDim(i);
+  }
+  return true;
 }
 
 // arch32 (910b/910_93) 仅支持 var.stride[0] 非连续、其余 stride 全部连续的窄子集。
@@ -156,11 +176,16 @@ static bool IsSupportNonContiguousArch32(const aclTensor* varRef, int64_t indexA
 
 // 判断 varRef 是否满足：总体非连续，非索引轴部分连续
 // indexAxisNum: 索引轴的数量（varRef 的前 indexAxisNum 个维度是索引轴）
-static bool IsSupportNonContiguous(const aclTensor* varRef, int64_t indexAxisNum)
-{
-    if (varRef == nullptr || indexAxisNum < 0) {
-        return false;
-    }
+static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum) {
+  if (varRef == nullptr || indexAxisNum < 0) {
+    return false;
+  }
+  
+  auto viewShape = varRef->GetViewShape();
+  int64_t varRefDimNum = viewShape.GetDimNum();
+  if (indexAxisNum > varRefDimNum) {
+    return false;
+  }
 
     auto viewShape = varRef->GetViewShape();
     int64_t varRefDimNum = viewShape.GetDimNum();

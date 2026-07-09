@@ -234,65 +234,9 @@ static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const 
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t axis, aclOpExecutor* executor)
-{
-    auto dimSize = (int64_t)(self->GetViewShape().GetDimNum());
-    std::vector<int64_t> perm(dimSize);
-
-    for (int64_t i = 0; i < dimSize; i++) {
-        perm[i] = i;
-    }
-
-    std::swap(perm[axis], perm[0]);
-    auto valuePerm = executor->AllocIntArray(perm.data(), dimSize);
-    OP_CHECK(valuePerm != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
-
-    auto selfTransposed = l0op::Transpose(self, valuePerm, executor);
-    OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
-
-    return selfTransposed;
-}
-
-static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t& dim, const aclTensor* index,
-                                              const aclTensor* source, aclOpExecutor* uniqueExecutor,
-                                              const aclTensor*& selfContiguous, const aclTensor*& indexContiguous,
-                                              const aclTensor*& sourceContiguous, const aclTensor*& selfRefReShape,
-                                              const aclTensor*& indexReShape, const aclTensor*& sourceReShape,
-                                              const op::Shape& rowVector)
-{
-    if (selfRef->GetViewShape().IsScalar()) {
-        dim = 0;
-        selfRefReShape = l0op::Reshape(selfContiguous, rowVector, uniqueExecutor);
-    } else {
-        dim = dim >= 0 ? dim : dim + selfRef->GetViewShape().GetDimNum();
-        selfRefReShape = selfContiguous;
-    }
-    OP_CHECK(selfRefReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfRefReShape is nullptr"),
-             return ACLNN_ERR_INNER_NULLPTR);
-
-    if (index->GetViewShape().IsScalar()) {
-        indexReShape = l0op::Reshape(indexContiguous, rowVector, uniqueExecutor);
-    } else {
-        indexReShape = indexContiguous;
-    }
-    OP_CHECK(indexReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indexReShape is nullptr"),
-             return ACLNN_ERR_INNER_NULLPTR);
-
-    if (source->GetViewShape().IsScalar()) {
-        sourceReShape = l0op::Reshape(sourceContiguous, rowVector, uniqueExecutor);
-    } else {
-        sourceReShape = sourceContiguous;
-    }
-    OP_CHECK(sourceReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceReShape is nullptr"),
-             return ACLNN_ERR_INNER_NULLPTR);
-
-    return ACLNN_SUCCESS;
-}
-
-static const aclTensor* HandleIndexPutV2WithTypeConversion(aclOpExecutor* executor, aclTensor* selfView,
-                                                           aclTensor* sourceView, const aclTensorList* indicesList,
-                                                           const aclTensor* maskTensor, DataType originalDtype,
-                                                           DataType intermediateDtype)
+static const aclTensor* HandleIndexPutV2WithTypeConversion(
+    aclOpExecutor* executor, aclTensor* selfView, aclTensor* sourceView, const aclTensorList* indicesList,
+    const aclTensor* maskTensor, DataType originalDtype, DataType intermediateDtype)
 {
     selfView->SetDataType(intermediateDtype);
     sourceView->SetDataType(intermediateDtype);

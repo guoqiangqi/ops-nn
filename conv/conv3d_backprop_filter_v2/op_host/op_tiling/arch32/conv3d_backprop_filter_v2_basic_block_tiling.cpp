@@ -399,7 +399,8 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
     uint32_t kernelNum = Ops::Base::CeilDiv(baseBlockNum, kernelHW);
 
-    kernelNum = kernelNum * kernelHW <= std::max(baseBlockNum, 16U) ? kernelNum : std::max(kernelNum - 1U, 1U);
+    kernelNum = kernelNum * kernelHW <= std::max(baseBlockNum, 16U) ?
+                kernelNum : std::max(kernelNum - 1U, 1U);
     if (kernelNum * kernelHW <= std::max(baseBlockNum, 16U)) {
         uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
         blockTiling_.blockBaseN = kernelNum * kernelHW * BLOCK_CUBE;
@@ -639,8 +640,7 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
         if (blockTiling_.coreBindDirection == SPLIT_M_N_STREAMK) {
             blockTiling_.usedCoreNum = blockTiling_.totalCnt > blockTiling_.usedCoreNum / NUM_HALF ?
-                                           blockTiling_.totalCnt :
-                                           blockTiling_.usedCoreNum;
+                                        blockTiling_.totalCnt : blockTiling_.usedCoreNum;
         } else {
             MultiCoreSplitK();
             return;

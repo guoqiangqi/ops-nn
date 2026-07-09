@@ -133,14 +133,12 @@ static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2S
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-static inline bool IsTCG(const aclTensor* x1Scale, const aclTensor* x2Scale)
-{
+static inline bool IsTCG(const aclTensor *x1Scale, const aclTensor *x2Scale) {
     return x1Scale == nullptr && x2Scale != nullptr &&
            (x2Scale->GetDataType() == op::DataType::DT_BF16 || x2Scale->GetDataType() == op::DataType::DT_FLOAT16);
 }
 
-static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
-{
+static inline bool IsHif8Input(const aclTensor *x1, const aclTensor *x2) {
     return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
@@ -436,14 +434,16 @@ static bool CheckBasicInputDtypes(const aclTensor* x1, const aclTensor* x2, cons
 static bool CheckA8W4FloatDtype(const aclTensor* x2Scale, const aclTensor* bias, const aclTensor* yScale)
 {
     if (bias != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "bias", "non-null bias",
-                                              "When the quant mode is A8W4 T-CG, the value of bias must be null");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "bias", "non-null bias",
+            "When the quant mode is A8W4 T-CG, the value of bias must be null");
         return false;
     }
 
     if (yScale == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "null yScale",
-                                              "When the quant mode is A8W4 T-CG, the value of yScale can not be null");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "yScale", "null yScale",
+            "When the quant mode is A8W4 T-CG, the value of yScale can not be null");
         return false;
     }
 
@@ -944,18 +944,16 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     return true;
 }
 
-static inline bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
-                                           const aclTensor* x2Scale)
-{
+static inline bool CheckA8W4FloatQuantType(const aclTensor *x1, const aclTensor *x2,
+                                            const aclTensor *x1Scale, const aclTensor *x2Scale) {
     if (isA8W4Float(x1, x2)) {
         if (!IsMicroScaling(x1Scale, x2Scale) && !IsTCG(x1Scale, x2Scale)) {
             std::string scaleInfo = std::string("x1Scale=") +
-                                    op::ToString(x1Scale != nullptr ? x1Scale->GetDataType() :
-                                                                      op::DataType::DT_UNDEFINED)
-                                        .GetString() +
-                                    ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
+                op::ToString(x1Scale != nullptr ? x1Scale->GetDataType() : op::DataType::DT_UNDEFINED).GetString() +
+                ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                kOpName, "x1Scale/x2Scale", scaleInfo.c_str(),
+                kOpName, "x1Scale/x2Scale",
+                scaleInfo.c_str(),
                 "A8W4 float scenario only supports MX quantization (x1Scale and x2Scale are FLOAT8_E8M0) "
                 "or TCG quantization (x1Scale is null and x2Scale is BF16 or FLOAT16)");
             return false;
@@ -964,16 +962,16 @@ static inline bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor*
     return true;
 }
 
-static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& quantTensors, TupleAttr& boolsTrans,
-                                        const aclTensor* out, bool& isA8W4, aclOpExecutor* executor)
-{
-    auto& x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
-    auto& x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto& x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto& yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto& bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
+                                        TupleAttr &boolsTrans, const aclTensor *out,
+                                        bool& isA8W4, aclOpExecutor *executor) {
+    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto &x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto &yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto &bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
     bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);

@@ -111,8 +111,7 @@ public:
         scaleQueue_.FreeTensor(computescaleLocal);
         PipeBarrier<PIPE_ALL>();
     }
-    __aicore__ inline void CopyOut(uint32_t tileIndex)
-    {
+    __aicore__ inline void CopyOut(uint32_t tileIndex){
         uint64_t allOffset, scaleOffset;
         uint32_t LenD, lenD;
         CalculateOffsets(tileLIndex, allOffset, scaleOffset, LenD, lenD);
@@ -273,11 +272,10 @@ private:
         pipe.InitBuffer(currenttileGradScaleQueue_, 1, alignedRowBytes);
     }
 
-    __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint64_t& allOffset, uint64_t& scaleOffset,
-                                            uint32_t& LenD, uint32_t& lenD)
-    {
+    __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint64_t& allOffset,uint64_t& scaleOffset,
+                                                uint32_t& LenD, uint32_t& lenD){
         LenD = D_;
-        if (isDOverflow) {
+        if (isDOverflow){
             lenD = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : MAX_TILE_LENGTH;
             uint32_t d_block_offset;
             if (tileDIndex == 0) {
@@ -294,7 +292,8 @@ private:
         } else {
             lenD = totalD_;
             uint64_t offset;
-            if (tileLIndex == tileNumL_ - 1) {
+            if(tileLIndex == tileNumL_ - 1)
+            {
                 currentL_ = lastTileLengthL_;
                 offset = L_ - lastTileLengthL_;
             } else {
@@ -306,8 +305,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyInInput(uint64_t allOffset, uint32_t LenD, uint32_t lenD)
-    {
+    __aicore__ inline void CopyInInput(uint64_t allOffset, uint32_t LenD,uint32_t lenD){
         LocalTensor<T> inputLocal = inputQueue_.AllocTensor<T>();
 
         DataCopyExtParams inputCopyParams{static_cast<uint16_t>(currentL_), static_cast<uint32_t>(rowBytes),
@@ -318,8 +316,7 @@ private:
         inputQueue_.EnQue(inputLocal);
         PipeBarrier<PIPE_ALL>();
     }
-    __aicore__ inline void CopyInGradOutput(uint64_t allOffset, uint32_t LenD, uint32_t lenD)
-    {
+    __aicore__ inline void CopyInGradOutput(uint64_t allOffset, uint32_t LenD,uint32_t lenD){
         LocalTensor<T> gradOutputLocal = gradOutputQueue_.AllocTensor<T>();
 
         DataCopyExtParams gradOutputCopyParams{static_cast<uint16_t>(currentL_), static_cast<uint32_t>(rowBytes),
@@ -331,8 +328,7 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyInScale(uint64_t scaleOffset, uint32_t lenD)
-    {
+    __aicore__ inline void CopyInScale(uint64_t scaleOffset, uint32_t lenD){
         LocalTensor<T> scaleLocal = scaleQueue_.AllocTensor<T>();
         DataCopyExtParams scaleParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rowBytes), 0, 0, 0};
 
@@ -407,8 +403,7 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyOutGradInput(uint64_t allOffset, uint32_t LenD, uint32_t lenD)
-    {
+    __aicore__ inline void CopyOutGradInput(uint64_t allOffset,uint32_t LenD,uint32_t lenD){
         LocalTensor<T> gradInputLocalout = gradInputQueue_.DeQue<float>();
 
         DataCopyExtParams inputParams{static_cast<uint16_t>(currentL_), static_cast<uint32_t>(rowBytes), 0,
@@ -418,8 +413,7 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset, uint32_t lenD)
-    {
+    __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset, uint32_t lenD){
         if (has_scale_) {
             LocalTensor<T> gradScaleLocalout = gradScaleLocalQueue_.DeQue<float>();
             DataCopyExtParams scaleParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};

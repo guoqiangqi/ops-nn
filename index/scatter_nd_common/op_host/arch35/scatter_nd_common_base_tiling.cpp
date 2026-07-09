@@ -191,11 +191,10 @@ ge::graphStatus ScatterNdCommonBaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool ScatterNdCommonBaseTiling::IsCapable() { return true; }
-
-ge::graphStatus ScatterNdCommonBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
-
-ge::graphStatus ScatterNdCommonBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+bool ScatterNdCommonBaseTiling::IsCapable()
+{
+    return true;
+}
 
 uint64_t ScatterNdCommonBaseTiling::GetTilingKey() const { return 0; }
 

@@ -300,16 +300,249 @@ private:
     }
 
     template <typename copyType>
-    __aicore__ inline void CopyOutputGate(const GlobalTensor<copyType>& gm, const LocalTensor<copyType>& ub,
-                                          int64_t gateIdx, int64_t nShapeAligned)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = block_.mShape;
-        dataCopyParams.blockLen = block_.nShape * sizeof(copyType);
-        dataCopyParams.srcStride = (nShapeAligned - block_.nShape) * sizeof(copyType) / BLOCK_BYTES;
-        dataCopyParams.dstStride = (tiling.hiddenSize * LSTM_GATE_SIZE - block_.nShape) * sizeof(copyType);
-        int64_t offset = block_.gateOutOffset + gateIdx * tiling.hiddenSize;
-        DataCopyPad(gm[offset], ub, dataCopyParams);
+  __aicore__ inline void CopyGateInput(const LocalTensor<copyType>& ub, const GlobalTensor<copyType>& gm, int64_t gateIndex) {
+    DataCopyExtParams dataCopyParams;
+    dataCopyParams.blockCount = block_.mShape;
+    dataCopyParams.blockLen = block_.nShape * sizeof(copyType);
+    dataCopyParams.srcStride = (LSTM_GATE_SIZE * tiling.hiddenSize - block_.nShape) * sizeof(copyType);
+    dataCopyParams.dstStride = 0;
+    int64_t offset = block_.gateOutOffset + gateIndex * tiling.hiddenSize;
+    DataCopyPadExtParams<copyType> padParams;
+    padParams.isPad = false;
+    padParams.leftPadding = 0;
+    padParams.rightPadding = 0;
+    padParams.paddingValue = 0;
+    DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
+  }
+
+  __aicore__ inline void VToMTE2Sync() {
+    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+  }
+
+  __aicore__ inline void MTE2ToVSync() {
+    event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+  }
+
+  __aicore__ inline void MTE2ToMTE3Sync() {
+    event_t eventIDMTE2ToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+    SetFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
+    WaitFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
+  }
+
+  __aicore__ inline void VToMTE3Sync() {
+    event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+  }
+
+  __aicore__ inline void MTE3ToVSync() {
+    event_t eventIDMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+  }
+
+  __aicore__ inline void MTE3ToMTE2Sync() {
+    event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+  }
+
+  __aicore__ inline void InitializeDgatesTensors() {
+    iTensor = iBuf.Get<float>();
+    jTensor = jBuf.Get<float>();
+    fTensor = fBuf.Get<float>();
+    oTensor = oBuf.Get<float>();
+    cTensor = cBuf.Get<float>();
+    cPreTensor = cPreBuf.Get<float>();
+
+    dhyTensor = dhyBuf.Get<float>();
+    diTensor = diBuf.Get<float>();
+    djTensor = djBuf.Get<float>();
+    dfTensor = dfBuf.Get<float>();
+    doTensor = doBuf.Get<float>();
+    dcnextTensor = dcnextBuf.Get<float>();
+    dcTensor = dcBuf.Get<float>();
+    tanhTensor = tanhBuf.Get<float>();
+
+    tmpDiTensor = tmpDiBuf.Get<float>();
+    tmpDfTensor = tmpDfBuf.Get<float>();
+    tmpDcTensor = tmpDcBuf.Get<float>();
+    tmpDoTensor = tmpDoBuf.Get<float>();
+  }
+
+  __aicore__ inline void ProcessDgates() {
+    auto mCoreIndex = GetBlockIdx();
+    InitializeDgatesTensors();
+    for (int64_t totalIndex = 0; totalIndex < tiling.mCnt * tiling.nCnt; totalIndex++) {
+      if (mCoreIndex == totalIndex % aivCoreNum) {
+        core_.mCntIndex = totalIndex / tiling.nCnt;
+        core_.nCntIndex = totalIndex % tiling.nCnt;
+        core_.mSingleCoreShape = core_.mCntIndex == (tiling.mCnt - 1) ? tiling.singleCoreMTail : tiling.singleCoreM;
+        core_.nSingleCoreShape = core_.nCntIndex == (tiling.nCnt - 1) ? tiling.singleCoreNTail : tiling.singleCoreN;
+        core_.hiddenOffset = core_.mCntIndex * tiling.singleCoreM * tiling.hiddenSize +
+                             core_.nCntIndex * tiling.singleCoreN;
+        core_.gateOutOffset = core_.mCntIndex * tiling.singleCoreM * tiling.hiddenSize * LSTM_GATE_SIZE +
+                              core_.nCntIndex * tiling.singleCoreN;
+        SubProcessDgates();
+      }
+    }
+  }
+
+  __aicore__ inline void SubProcessDgates() {
+    int64_t incoreMCnt = CeilDiv(core_.mSingleCoreShape, tiling.baseM);
+    int64_t incoreNCnt = CeilDiv(core_.nSingleCoreShape, tiling.baseN);
+    int64_t baseMTail = core_.mSingleCoreShape - (incoreMCnt - 1) * tiling.baseM;
+    int64_t baseNTail = core_.nSingleCoreShape - (incoreNCnt - 1) * tiling.baseN;
+    for (int64_t mCntIndex = 0; mCntIndex < incoreMCnt; mCntIndex++) {
+      block_.mCntIndex = mCntIndex;
+      block_.mShape = mCntIndex == (incoreMCnt - 1) ? baseMTail : tiling.baseM;
+      for (int64_t nCntIndex = 0; nCntIndex < incoreNCnt; nCntIndex++) {
+        block_.nCntIndex = nCntIndex;
+        block_.nShape = nCntIndex == (incoreNCnt - 1) ? baseNTail : tiling.baseN;
+        block_.offset = core_.hiddenOffset + block_.mCntIndex * tiling.baseM * tiling.hiddenSize +
+                        block_.nCntIndex * tiling.baseN;
+        block_.gateOutOffset = core_.gateOutOffset + 
+          block_.mCntIndex * tiling.baseM * tiling.hiddenSize * LSTM_GATE_SIZE + block_.nCntIndex * tiling.baseN;
+        ProcessDgatesOnce();
+      }
+    }
+  }
+
+  __aicore__ inline void LoadDgatesInputData(int64_t calcSizeAlign) {
+    if constexpr (std::is_same<T, float>::value) {
+      CopyInput<float>(dhyTensor, inputGm.dhyGm);
+      CopyGateInput<float>(iTensor, inputGm.storageGm, OFFSET_I);
+      CopyGateInput<float>(fTensor, inputGm.storageGm, OFFSET_F);
+      CopyGateInput<float>(jTensor, inputGm.storageGm, OFFSET_J);
+      CopyGateInput<float>(oTensor, inputGm.storageGm, OFFSET_O);
+      CopyInput<float>(cTensor, inputGm.cyGm);
+      CopyInput<float>(cPreTensor, inputGm.cxGm);
+      CopyInput<float>(dcnextTensor, inputGm.dcGm);
+      MTE2ToVSync();
+    } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+      CopyInput<T>(dhyTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dhyGm);
+      CopyGateInput<T>(iTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.storageGm, OFFSET_I);
+      CopyGateInput<T>(fTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.storageGm, OFFSET_F);
+      CopyGateInput<T>(jTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.storageGm, OFFSET_J);
+      CopyGateInput<T>(oTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.storageGm, OFFSET_O);
+      CopyInput<T>(cTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cyGm);
+      CopyInput<T>(cPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cxGm);
+      CopyInput<T>(dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dcGm);
+      MTE2ToVSync();
+      Cast(dcnextTensor, dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(dhyTensor, dhyTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(oTensor, oTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(iTensor, iTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(jTensor, jTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(fTensor, fTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(cTensor, cTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(cPreTensor, cPreTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      PipeBarrier<PIPE_V>();
+    }
+  }
+
+  __aicore__ inline void ComputeDgates(int64_t calcSizeAlign) {
+    // tanh
+    Tanh(tanhTensor, cTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dcTensor, tanhTensor, tanhTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+
+    // dcTemp
+    Mul(tmpDcTensor, oTensor, dhyTensor, calcSizeAlign);
+    Muls(dcTensor, dcTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(dcTensor, dcTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dcTensor, dcTensor, tmpDcTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Add(dcTensor, dcTensor, dcnextTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+
+    // temp
+    Mul(tmpDiTensor, dcTensor, jTensor, calcSizeAlign);
+    Mul(tmpDfTensor, dcTensor, cPreTensor, calcSizeAlign);
+    Mul(tmpDcTensor, dcTensor, iTensor, calcSizeAlign);
+    Mul(tmpDoTensor, dhyTensor, tanhTensor, calcSizeAlign);
+
+    // dcPrev
+    Mul(dcTensor, dcTensor, fTensor, calcSizeAlign);
+
+    // di
+    Muls(diTensor, iTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(diTensor, diTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(diTensor, tmpDiTensor, diTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(diTensor, diTensor, iTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+
+    // df
+    Muls(dfTensor, fTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(dfTensor, dfTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dfTensor, tmpDfTensor, dfTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dfTensor, dfTensor, fTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+
+    // dg
+    Mul(djTensor, jTensor, jTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Muls(djTensor, djTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(djTensor, djTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(djTensor, tmpDcTensor, djTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+
+    // do
+    Muls(tmpDiTensor, oTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(tmpDiTensor, tmpDiTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(doTensor, tmpDoTensor, tmpDiTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(doTensor, doTensor, oTensor, calcSizeAlign);
+  }
+
+  __aicore__ inline void StoreDgatesResults(int64_t nShapeAligned, int64_t calcSizeAlign) {
+    // ifjo
+    constexpr int32_t I_GATE_IDX = 0;
+    constexpr int32_t F_GATE_IDX = 1;
+    constexpr int32_t J_GATE_IDX = 2;
+    constexpr int32_t O_GATE_IDX = 3;
+    if ((tiling.isBias == 1 && !std::is_same<T, float>::value)) {
+      VToMTE3Sync();
+      CopyOutputGate(outputGm.dgatesTempGm, diTensor, I_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesTempGm, dfTensor, F_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesTempGm, djTensor, J_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesTempGm, doTensor, O_GATE_IDX, nShapeAligned);
+    } else if constexpr (std::is_same<T, float>::value) {
+      VToMTE3Sync();
+      CopyOutputGate(outputGm.dgatesGm, diTensor, I_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesGm, dfTensor, F_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesGm, djTensor, J_GATE_IDX, nShapeAligned);
+      CopyOutputGate(outputGm.dgatesGm, doTensor, O_GATE_IDX, nShapeAligned);
+    } else if (tiling.isBias != 1 && !std::is_same<T, float>::value) {
+      auto roundMode = std::is_same<T, bfloat16_t>::value ? 
+          RoundMode::CAST_RINT : RoundMode::CAST_NONE;
+      PipeBarrier<PIPE_V>();
+      Cast(diTensor.template ReinterpretCast<T>(), diTensor, roundMode, calcSizeAlign);
+      Cast(dfTensor.template ReinterpretCast<T>(), dfTensor, roundMode, calcSizeAlign);
+      Cast(djTensor.template ReinterpretCast<T>(), djTensor, roundMode, calcSizeAlign);
+      Cast(doTensor.template ReinterpretCast<T>(), doTensor, roundMode, calcSizeAlign);
+      VToMTE3Sync();
+      CopyOutputGate<T>(outputGm.dgatesGm, diTensor.template ReinterpretCast<T>(), OFFSET_I, nShapeAligned);
+      CopyOutputGate<T>(outputGm.dgatesGm, dfTensor.template ReinterpretCast<T>(), OFFSET_F, nShapeAligned);
+      CopyOutputGate<T>(outputGm.dgatesGm, djTensor.template ReinterpretCast<T>(), OFFSET_J, nShapeAligned);
+      CopyOutputGate<T>(outputGm.dgatesGm, doTensor.template ReinterpretCast<T>(), OFFSET_O, nShapeAligned);
     }
 
     template <typename copyType>

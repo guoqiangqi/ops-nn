@@ -98,9 +98,9 @@ static inline ge::graphStatus IsValidGroupSize(const int64_t groupSize, bool isM
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
-                                 const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
-                                 MatMulV3Args& args, bool isMxfp8, bool isHIFP8)
+ge::graphStatus TQBMMGetShapeMKN(
+    const gert::Shape& aShape, const gert::Shape& bShape, const gert::ContinuousVector* aPermList,
+    const gert::ContinuousVector* bPermList, MatMulV3Args& args, bool isMxfp8, bool isHIFP8)
 {
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
@@ -250,9 +250,10 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
         args.opName, "x1, x2, x1Scale, x2Scale, y",
-        Ops::NN::FormatString("%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
-                              Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(scaleX1Dtype).c_str(),
-                              Ops::Base::ToString(scaleX2Dtype).c_str(), Ops::Base::ToString(args.cType).c_str())
+        Ops::NN::FormatString(
+            "%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+            Ops::Base::ToString(scaleX1Dtype).c_str(), Ops::Base::ToString(scaleX2Dtype).c_str(),
+            Ops::Base::ToString(args.cType).c_str())
             .c_str(),
         Ops::NN::FormatString("The dtypes of %s must be in the supported combinations", "x1, x2, x1Scale, x2Scale, y")
             .c_str());
@@ -262,10 +263,11 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
 ge::graphStatus IsValidFormat(const MatMulV3Args& args, bool isMXFP8)
 {
     if (args.aFormat == ge::FORMAT_FRACTAL_NZ || args.outFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             args.opName, "x1, y",
-            Ops::NN::FormatString("%s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
-                                  ge::TypeUtils::FormatToSerialString(args.outFormat).c_str())
+            Ops::NN::FormatString(
+                "%s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
+                ge::TypeUtils::FormatToSerialString(args.outFormat).c_str())
                 .c_str(),
             Ops::NN::FormatString("The formats of %s cannot be %s", "x1, y", "FRACTAL_NZ").c_str());
         return ge::GRAPH_FAILED;
@@ -313,11 +315,11 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
     if (isMXFP8_) {
         int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
-        bool invalidScaleX1 = scaleX1DimNum != EXPECTED_MX_SCALE_DIM ||
-                              scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
-                              scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
-                              scaleX1ShapePtr->GetStorageShape().GetDim(NUM_TWO) != numGroup ||
-                              scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        bool invalidScaleX1 =
+            scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
+            scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
+            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_TWO) != numGroup ||
+            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
         if (invalidScaleX1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x1Scale", Ops::Base::ToString(scaleX1ShapePtr->GetStorageShape()).c_str(),
@@ -328,10 +330,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
         }
         int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[NUM_TWO]);
         int64_t scaleGroupNum = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[1]);
-        bool invalidScaleX2 = scaleX2DimNum != EXPECTED_MX_SCALE_DIM ||
-                              scaleX2ShapePtr->GetStorageShape().GetDim(0) != b || scaleN != n ||
-                              scaleGroupNum != numGroup ||
-                              scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        bool invalidScaleX2 =
+            scaleX2DimNum != EXPECTED_MX_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != b ||
+            scaleN != n || scaleGroupNum != numGroup ||
+            scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
         if (invalidScaleX2) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args_.opName, "x2Scale", Ops::Base::ToString(scaleX2ShapePtr->GetStorageShape()).c_str(),
@@ -352,8 +354,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                     args_.opName, "x1Scale",
                     Ops::NN::FormatString("%ld", scaleX1ShapePtr->GetStorageShape().GetDim(0)).c_str(),
-                    Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis",
-                                          "x1", m)
+                    Ops::NN::FormatString(
+                        "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", m)
                         .c_str());
                 return ge::GRAPH_FAILED;
             }
@@ -415,7 +417,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, y", static_cast<int>(ALLOW_DIM)).c_str());
+            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, y", static_cast<int>(ALLOW_DIM))
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
@@ -426,18 +429,20 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     isHIFP8_ = IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX));
     isMXFP8_ = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
                               context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    OP_TILING_CHECK((CheckScale(aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]],
-                                aShape[aPerm[KA_IDX]], bPerm) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((CheckScale(
+        aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]], aShape[aPerm[KA_IDX]], bPerm) !=
+        ge::GRAPH_SUCCESS), CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
     // check group_size
     const int64_t* groupSize = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groupSize);
-    OP_TILING_CHECK((IsValidGroupSize(*groupSize, isMXFP8_, args_) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (IsValidGroupSize(*groupSize, isMXFP8_, args_) != ge::GRAPH_SUCCESS),
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
     // check format
     if (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
-        OP_TILING_CHECK((CheckWeightNz(*context_, args_, isMXFP8_) != ge::GRAPH_SUCCESS),
-                        CUBE_INNER_ERR_REPORT(args_.opName, "invalid weightNz"), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            (CheckWeightNz(*context_, args_, isMXFP8_) != ge::GRAPH_SUCCESS),
+            CUBE_INNER_ERR_REPORT(args_.opName, "invalid weightNz"), return ge::GRAPH_FAILED);
     }
     // bias
     OP_TILING_CHECK((context_->GetOptionalInputShape(BIAS_IDX) != nullptr),

@@ -311,8 +311,9 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch) const
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
 {
     uint64_t kernelType = GetKernelType();
-    return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), kernelType, GetApiLevel(compileInfo_.npuArch));
+    return GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
+        kernelType, GetApiLevel(compileInfo_.npuArch));
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetWorkspaceSize()

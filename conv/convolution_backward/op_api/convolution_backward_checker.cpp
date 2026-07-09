@@ -441,29 +441,27 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
         all8bitFlag = all8bitFlag && isGradBias8bit;
     }
 
-    if (outputTensor_.gradBias != nullptr) {
-        OP_CHECK(!is8bitFlag || all8bitFlag,
-                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                     ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight, gradBias",
-                     FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
-                                  inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
-                                  outputTensor_.gradWeight->GetDataType(), outputTensor_.gradBias->GetDataType()),
-                     FormatString("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be the %s,"
-                                  "when outputMask[1] = true, any input or gradBias data types is %s",
-                                  op::ToString(dType).GetString(), op::ToString(dType).GetString())),
-                 return false);
-    } else {
-        OP_CHECK(
-            !is8bitFlag || all8bitFlag,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight",
-                FormatString("%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(), inputTensor_.input->GetDataType(),
-                             inputTensor_.weight->GetDataType(), outputTensor_.gradWeight->GetDataType()),
-                FormatString("the dtypes of [gradOutput, input, weight, gradWeight] must be the %s,"
-                             "when one of them dtype is %s",
-                             op::ToString(dType).GetString(), op::ToString(dType).GetString())),
-            return false);
-    }
+  if (outputTensor_.gradBias != nullptr) {
+    OP_CHECK(!is8bitFlag || all8bitFlag, 
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradWeight, gradBias", 
+        FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
+        inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
+        outputTensor_.gradWeight->GetDataType(), outputTensor_.gradBias->GetDataType()
+        ), FormatString("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be the %s,"
+        "when outputMask[1] = true, any input or gradBias data types is %s",
+         op::ToString(dType).GetString(), op::ToString(dType).GetString())), return false);
+  } else {
+    OP_CHECK(!is8bitFlag || all8bitFlag, 
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight, gradWeight", 
+        FormatString("%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
+        inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
+        outputTensor_.gradWeight->GetDataType()
+        ), FormatString("the dtypes of [gradOutput, input, weight, gradWeight] must be the %s,"
+        "when one of them dtype is %s", op::ToString(dType).GetString(), op::ToString(dType).GetString())),
+      return false);
+  }
 
     bool isGradOutputFp8 = inputTensor_.gradOutput->GetDataType() == DataType::DT_FLOAT8_E4M3FN;
     bool isInputFp8 = inputTensor_.input->GetDataType() == DataType::DT_FLOAT8_E4M3FN;
@@ -710,15 +708,11 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
 
     int32_t groups = inputShape.GetDim(inputChannelIdx) / weightShape.GetDim(weightCinIdx);
     bool groupCheck = groups == params_.groups;
-    OP_CHECK(groupCheck,
-             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME,
-                 FormatString("inputShape[%ld], weight[%ld]", inputChannelIdx, weightCinIdx),
-                 FormatString("%ld,%ld", inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx)),
-                 FormatString("The shape dim of inputShape[%ld] must be equal to (the shape dim of weight[%ld] times "
-                              "the value of groups)",
-                              inputChannelIdx, weightCinIdx)),
-             return false);
+    OP_CHECK(groupCheck, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+        FormatString("inputShape[%ld], weight[%ld]", inputChannelIdx, weightCinIdx),
+        FormatString("%ld,%ld", inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx)),
+        FormatString("The shape dim of inputShape[%ld] must be equal to (the shape dim of weight[%ld] times the value of groups)",
+        inputChannelIdx, weightCinIdx)), return false);
 
     if (inputShape.GetDim(inputChannelIdx) == params_.groups && (!Ops::NN::AclnnUtil::IsRegbase())) {
         auto outChannel = gradOutShape.GetDim(inputChannelIdx);

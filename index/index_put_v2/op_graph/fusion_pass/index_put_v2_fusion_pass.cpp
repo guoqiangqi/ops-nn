@@ -184,7 +184,7 @@ bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext
     return false;
 }
 
-bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) const
+bool IndexPutV2FusionPass::CheckDtypes(const GNode &node, int64_t indicesNum) const
 {
     std::vector<DataType> dtypes = {DT_BOOL, DT_INT8, DT_UINT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT, DT_INT64};
     std::vector<DataType> deterministicDtypes = {DT_FLOAT16, DT_BF16, DT_FLOAT};
@@ -260,7 +260,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     return true;
 }
 
-bool IndexPutV2FusionPass::CheckDynamic(const GNode& node, int64_t indicesNum) const
+bool IndexPutV2FusionPass::CheckDynamic(const GNode &node, int64_t indicesNum) const
 {
     TensorDesc xDesc;
     if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
@@ -317,7 +317,7 @@ bool IndexPutV2FusionPass::CheckNode(const GNode& node)
     return true;
 }
 
-IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode& node) const
+IndexPutV2InputInfo IndexPutV2FusionPass::GetInputInfo(const GNode &node) const
 {
     IndexPutV2InputInfo info;
 
@@ -427,7 +427,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode& node)
     return builder.BuildAndReset(outputs);
 }
 
-std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const GNode& node) const
+std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const GNode &node) const
 {
     auto boundary = std::make_unique<SubgraphBoundary>();
 

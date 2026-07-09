@@ -18,6 +18,9 @@
 
 #include "top_k_top_p_sample_v2_comm.h"
 #include "top_k_top_p_sample_v2_sort_cumsum.h"
+#if __NPU_ARCH__ == 3510
+#include "c_api/asc_simd.h"
+#endif
 
 namespace TopKTopPSampleV2 {
 
@@ -106,7 +109,10 @@ public:
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
             hasCopyOutLogits = false;
-
+            #if __NPU_ARCH__ == 3510
+                        asc_dcci_entire_out();
+            #endif
+                        
             if (doTopKSample || fp32P <= 0) {
                 kCount = this->k;
                 if (fp32P <= 0) {
@@ -432,12 +438,11 @@ private:
                 countLen = this->innerLoopEleTail;
             }
             if constexpr (std::is_same<T, float>::value) {
-                DataCopyPad(localValueCast, logitsGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                            {false, 0, 0, 0});
+                DataCopyPad(localValueCast, logitsGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
-            } else {
-                DataCopyPad(localValue, logitsGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0},
-                            {false, 0, 0, 0});
+            }
+            else {
+                DataCopyPad(localValue, logitsGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(localValueCast, localValue, RoundMode::CAST_NONE, countLen); // half/bfloat16 -> float32
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
@@ -487,13 +492,10 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
-            CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset),
-                           countLen);
-            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
-            DataCopyPad(srcIndexGlobalUser[gmOffset], localIndex,
-                        {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0});
-            DataCopyPad(valueLocalCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                        {false, 0, 0, 0});
+            CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
+            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); 
+            DataCopyPad(srcIndexGlobalUser[gmOffset], localIndex, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0}); 
+            DataCopyPad(valueLocalCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             GetRowMaxAndIndexInner(valueLocalCast, reduceMaxMiddle, countLen, rowMax, rowMaxIdx, indexOffset,
@@ -540,10 +542,8 @@ private:
                 countLenPad = Align(countLen, EIGHT);
             }
             // 搬运至UB
-            DataCopyPad(logitsLocal, logitsGlobalUser[startIndex + gmOffset],
-                        {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-            DataCopyPad(srcIndexLocal, srcIndexGlobalUser[startIndex + indexOffset],
-                        {1, (uint32_t)(countLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(logitsLocal, logitsGlobalUser[startIndex + gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(srcIndexLocal, srcIndexGlobalUser[startIndex + indexOffset], {1, (uint32_t)(countLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
 
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -612,13 +612,12 @@ private:
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
             if constexpr (std::is_same<DTYPE, float>::value) {
-                DataCopyPad(valueLocalCast, src[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                            {false, 0, 0, 0});
+                DataCopyPad(valueLocalCast, src[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            } else {
-                DataCopyPad(valueLocal, src[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0},
-                            {false, 0, 0, 0});
+            }
+            else {
+                DataCopyPad(valueLocal, src[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 Cast(valueLocalCast, valueLocal, RoundMode::CAST_NONE, countLen);
@@ -650,8 +649,9 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
-            DataCopyPad(valueLocalCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                        {false, 0, 0, 0}); // 从globalUser里将GetRowMax函数中存储的未排序的做了cast的logits拿出来
+            DataCopyPad(
+                valueLocalCast, logitsGlobalUser[gmOffset],
+                {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0}); // 从globalUser里将GetRowMax函数中存储的未排序的做了cast的logits拿出来
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             Duplicate(valueLocalMiddle, rowMax, countLen); // 复制rowMax并填充
             PipeBarrier<PIPE_V>();
@@ -685,8 +685,9 @@ private:
         uint32_t countLen)
     {
         LocalTensor<float> valueRs = buf0.Get<float>();
-        DataCopyPad(valueRs, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                    {false, 0, 0, 0}); // 将softmaxFst中算的exp临时存储在了GM中，现在搬到local中
+        DataCopyPad(
+            valueRs, logitsGlobalUser[gmOffset],
+            {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0}); // 将softmaxFst中算的exp临时存储在了GM中，现在搬到local中
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         Duplicate(valueLocalCast, reduceSumMax, countLen);
@@ -720,9 +721,8 @@ private:
                 DataCopyPad(logitsGlobalUser[gmOffset], localValueCast,
                             {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            } else {
-                DataCopyPad(sampleDistTemp, qGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                            {false, 0, 0, 0});
+            } else{
+                DataCopyPad(sampleDistTemp, qGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Abs(sampleDistTemp, sampleDistTemp, countLen);
                 PipeBarrier<PIPE_V>();
@@ -891,12 +891,11 @@ private:
                            countLen);
             PipeBarrier<PIPE_V>();
             if constexpr (std::is_same<DTYPE, float>::value) {
-                DataCopyPad(localValueCast, src[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                            {false, 0, 0, 0});
+                DataCopyPad(localValueCast, src[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
-            } else {
-                DataCopyPad(localValue, src[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0},
-                            {false, 0, 0, 0});
+            }
+            else {
+                DataCopyPad(localValue, src[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(localValueCast, localValue, RoundMode::CAST_NONE, countLen); // half/bfloat16 -> float32
                 PipeBarrier<PIPE_V>();
@@ -996,10 +995,8 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
-            DataCopyPad(localValueCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                        {false, 0, 0, 0});
-            DataCopyPad(sampleDist, qGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0},
-                        {false, 0, 0, 0});
+            DataCopyPad(localValueCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(sampleDist, qGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
@@ -1074,12 +1071,11 @@ private:
         while (rowLenOri > 0) {
             auto dataLen = rowLenOri > maxNum ? maxNum : rowLenOri;
             if constexpr (std::is_same<T, float>::value) {
-                DataCopyPad(localValueCast, logitsGlobal[startIndex + startOffset],
-                            {1, (uint32_t)(dataLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                DataCopyPad(localValueCast, logitsGlobal[startIndex + startOffset], {1, (uint32_t)(dataLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
-            } else {
-                DataCopyPad(localValue, logitsGlobal[startIndex + startOffset],
-                            {1, (uint32_t)(dataLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
+            }
+            else {
+                DataCopyPad(localValue, logitsGlobal[startIndex + startOffset], {1, (uint32_t)(dataLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(localValueCast, localValue, RoundMode::CAST_NONE, dataLen); // half/bfloat16 -> float32
                 PipeBarrier<PIPE_V>();
@@ -1128,10 +1124,8 @@ private:
                 countLen = lastLoopLen;
             }
             if (!isInLocalTensor) {
-                DataCopyPad(sampleLogitsLocal, logitsGlobalUser[startIndex + startOffset],
-                            {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-                DataCopyPad(localIndexRs, srcIndexGlobalUser[startIndex + startOffset],
-                            {1, (uint32_t)(countLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
+                DataCopyPad(sampleLogitsLocal, logitsGlobalUser[startIndex + startOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                DataCopyPad(localIndexRs, srcIndexGlobalUser[startIndex + startOffset], {1, (uint32_t)(countLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 DataCopyExtParams dstLogitsSortMaskedParams{1, static_cast<uint32_t>(countLen * sizeof(float)), 0, 0,

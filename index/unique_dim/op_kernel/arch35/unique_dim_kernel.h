@@ -375,9 +375,12 @@ private:
         __gm__ uint32_t* gpPtr = (__gm__ uint32_t*)globalPrefixGm_.GetPhyAddr();
         totalUnique_ = static_cast<int64_t>(gpPtr[coreNum_]);
 
-        asc_vf_call<SimtAddGlobalPrefix>(dim3(blockDimX_), coreStart_, coreLen_,
-                                         (__gm__ uint32_t*)flagsGm_.GetPhyAddr(), coreId_,
-                                         (__gm__ uint32_t*)globalPrefixGm_.GetPhyAddr());
+        asc_vf_call<SimtAddGlobalPrefix>(
+            dim3(blockDimX_),
+            coreStart_, coreLen_,
+            (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
+            coreId_,
+            (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
         SyncAll();
     }
 
@@ -419,8 +422,13 @@ private:
         SplitWorkByCore(gatherTotal, eStart, eLen);
 
         if (eLen > 0) {
-            asc_vf_call<SimtGatherRows<T>>(dim3(GM_BLOCK_DIM), eStart, eLen, (__gm__ uint32_t*)sortBufGm_.GetPhyAddr(),
-                                           effectiveInputFlat_, (__gm__ T*)valueOutGm_.GetPhyAddr(), rowLen_);
+            asc_vf_call<SimtGatherRows<T>>(
+                dim3(GM_BLOCK_DIM),
+                eStart, eLen,
+                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                effectiveInputFlat_,
+                (__gm__ T *)valueOutGm_.GetPhyAddr(),
+                rowLen_);
         }
 
         numOut_ = numOut;

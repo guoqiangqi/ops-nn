@@ -366,7 +366,7 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const acl
         } else {
             offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
-    } else {
+    }else {
         indicesCast = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
     }

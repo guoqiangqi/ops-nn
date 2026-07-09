@@ -97,8 +97,9 @@ static aclnnStatus CheckArrayDataAvgPoolBackWard(const aclIntArray* kernelSize, 
         auto halfKsize = (*kernelSize)[i] / 2;
         auto padSize = (*padding)[i];
         if (halfKsize < padSize) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding [%lu] data [%li] should less than kernelSize / 2 [%ld].", i,
-                    padSize, halfKsize);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "padding [%lu] data [%li] should less than kernelSize / 2 [%ld].", i, padSize,
+                halfKsize);
             return ACLNN_ERR_PARAM_INVALID;
         }
         if (padSize < 0) {

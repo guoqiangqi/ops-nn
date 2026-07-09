@@ -732,7 +732,8 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(const aclTensor* weight,
     return true;
 }
 
-static bool CheckValForWeightFp4(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
+static bool CheckValForWeightFp4(
+    const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
 {
     auto weightDtype = weight->GetDataType();
     if (weightDtype != DataType::DT_FLOAT4_E2M1) {
@@ -747,15 +748,16 @@ static bool CheckValForWeightFp4(const aclTensor* weight, const aclTensor* antiq
     // perchannel/pertensor not supported
     if (antiquantGroupSize == 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantGroupSize", "0",
-                                              "When the dtype of weight is FLOAT4_E2M1, "
-                                              "quantization mode perchannel/pertensor is not supported");
+            "When the dtype of weight is FLOAT4_E2M1, "
+            "quantization mode perchannel/pertensor is not supported");
         return false;
     }
 
     return true;
 }
 
-static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
+static bool CheckValForWeightFp8Hif8(
+    const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
 {
     auto weightDtype = weight->GetDataType();
     if (weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) {
@@ -765,15 +767,14 @@ static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* a
     // MX not supported
     if (antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantScale", "DT_FLOAT8_E8M0",
-                                              "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
-                                              "only perchannel quantization is supported, MX mode is not supported");
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
+            "only perchannel quantization is supported, MX mode is not supported");
         return false;
     }
 
     // pergroup not supported
     if (antiquantGroupSize > 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantGroupSize", std::to_string(antiquantGroupSize).c_str(),
             "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
             "only perchannel quantization is supported, antiquantGroupSize must be 0");
         return false;
@@ -782,16 +783,17 @@ static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* a
     // pertensor not supported (n=1 pertensor is equivalent to perchannel, so it is allowed)
     if (antiquantScale->GetViewShape().GetShapeSize() == 1 && GetWeightN(weight) != 1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantScale", "pertensor",
-                                              "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
-                                              "only perchannel quantization is supported, pertensor is not supported");
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
+            "only perchannel quantization is supported, pertensor is not supported");
         return false;
     }
 
     return true;
 }
 
-static bool AdvancedParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                int antiquantGroupSize, bool transposeWeight)
+static bool AdvancedParamsCheck(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize,
+    bool transposeWeight)
 {
     return CheckValForWeightInt4Nz(x, weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightInt8Nz(x, weight, antiquantGroupSize, antiquantScale) &&
@@ -929,8 +931,9 @@ static bool CheckXYDtypeValidForFixpipe(const aclTensor* x, const aclTensor* ant
     return true;
 }
 
-static bool CheckXDtypeValidForNormal(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                      const aclTensor* antiquantOffsetOptional)
+static bool CheckXDtypeValidForNormal(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
+    const aclTensor* antiquantOffsetOptional)
 {
     if (antiquantScale->GetDataType() != DataType::DT_FLOAT8_E8M0 &&
         x->GetDataType() != antiquantScale->GetDataType()) {
@@ -942,10 +945,9 @@ static bool CheckXDtypeValidForNormal(const aclTensor* x, const aclTensor* weigh
     }
 
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && antiquantOffsetOptional != nullptr) {
-        bool unsupportOffsetFlag = weight->GetDataType() == DataType::DT_FLOAT4_E2M1 ||
-                                   weight->GetDataType() == DataType::DT_FLOAT8_E4M3FN ||
-                                   weight->GetDataType() == DataType::DT_HIFLOAT8 ||
-                                   weight->GetDataType() == DataType::DT_FLOAT;
+        bool unsupportOffsetFlag =
+            weight->GetDataType() == DataType::DT_FLOAT4_E2M1 || weight->GetDataType() == DataType::DT_FLOAT8_E4M3FN ||
+            weight->GetDataType() == DataType::DT_HIFLOAT8 || weight->GetDataType() == DataType::DT_FLOAT;
         OP_CHECK(!unsupportOffsetFlag,
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not null",
                                                        "When the weight dtype is FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8, the "
@@ -1833,10 +1835,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
     CHECK_RET(socRes == ACLNN_SUCCESS, socRes);
     CHECK_RET(CheckNotNull(x, weight, antiquantScale, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckOptionalNotNull(quantScaleOptional, quantOffsetOptional), ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK(IsNzFormat(weight),
-             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-                                        "FORMAT_FRACTAL_NZ"),
-             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        IsNzFormat(weight),
+        OP_LOGE_FOR_INVALID_FORMAT(
+            kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(), "FORMAT_FRACTAL_NZ"),
+        return ACLNN_ERR_PARAM_INVALID);
     const aclTensor* tensorWeight = weight;
     const aclTensor* antiquantScaleRef = antiquantScale;
     const aclTensor* tensorQuantScaleOptional = quantScaleOptional;

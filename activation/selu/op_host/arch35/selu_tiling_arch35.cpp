@@ -137,7 +137,9 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingDat
     // int8 正分支(fp32 中间)与溢出回绕需额外 1 个 fp32 buffer(tmpBuf3)，共 3 个 tmp buffer
     int64_t tmpBufNum = (dataType == ge::DT_INT8) ? (TMP_BUF_NUM + 1) : TMP_BUF_NUM;
     int64_t ubDivisor = (IO_BUF_NUM * typeSize + tmpBufNum * computeTypeSize) / typeSize;
-    int64_t ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor), ubBlockSize);
+    int64_t ubFactor = FloorAlign(
+        FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor),
+        ubBlockSize);
     OP_CHECK_IF(ubFactor <= 0, OP_LOGE(context, "Selu: ubFactor is %ld, UB too small", ubFactor),
                 return ge::GRAPH_FAILED);
 

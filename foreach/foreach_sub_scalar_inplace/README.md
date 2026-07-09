@@ -34,9 +34,3 @@
 ## 约束说明
 
 - inplace操作的输入/输出不支持非连续Tensor。
-
-## 调用说明
-
-| 调用方式 | 样例代码 | 说明 |
-| --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_sub_scalar_inplace](examples/arch35/test_aclnn_foreach_sub_scalar_inplace.cpp) | 通过[aclnnForeachSubScalarInplace](docs/aclnnForeachSubScalarInplace.md)接口方式调用ForeachSubScalarInplace算子。 |

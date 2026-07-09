@@ -108,8 +108,7 @@ std::vector<float> GenerateRandomData(int64_t size, float min = -1.0f, float max
     return data;
 }
 
-int main()
-{
+int main(){
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);

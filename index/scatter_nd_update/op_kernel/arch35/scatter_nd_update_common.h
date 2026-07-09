@@ -462,7 +462,7 @@ protected:
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitMaskGm(
-    uint64_t totalSize, GM_ADDR workspace)
+    uint64_t totalSize, GM_ADDR workspace) 
 {
     uint64_t blockNum = GetBlockNum();
     uint64_t perCoreInitNum = Ops::Base::CeilDiv(totalSize, blockNum);
@@ -512,8 +512,8 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         this->currBlockHandleIdx = tiling_.normCoreHandleIdx;
     }
 
-    pipe_.InitBuffer(indicesQue_, 1,
-                     Ops::Base::CeilAlign(tiling_.indicesUbFactor * rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
+    pipe_.InitBuffer(
+        indicesQue_, 1, Ops::Base::CeilAlign(tiling_.indicesUbFactor * rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
 
     pipe_.InitBuffer(this->strideBuf_, MAX_SHAPE_RANK * sizeof(INDICES_T));
     pipe_.InitBuffer(this->outOfstBuf_,

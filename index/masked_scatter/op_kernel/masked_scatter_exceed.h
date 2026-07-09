@@ -148,8 +148,7 @@ private:
             }
             CommonCopyIn<DTYPE_X>(updatesLocal, srcGm, srcOffset + tempSrcOffset, 1, tempUpdatesComputeNum);
             PipeBarrier<PIPE_ALL>();
-            CommonCopyOut<DTYPE_X>(yGm, maskPos * updatesLineNum + tempSrcOffset, updatesLocal, 1,
-                                   tempUpdatesComputeNum);
+            CommonCopyOut<DTYPE_X>(yGm, maskPos * updatesLineNum + tempSrcOffset, updatesLocal, 1, tempUpdatesComputeNum);
             PipeBarrier<PIPE_ALL>();
             tempSrcOffset += tempUpdatesComputeNum;
         }

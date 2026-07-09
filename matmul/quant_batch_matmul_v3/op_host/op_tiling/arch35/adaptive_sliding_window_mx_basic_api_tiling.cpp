@@ -73,7 +73,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return IsTensorapiCapable() && inputParams_.batchC == 1UL;
+    return IsMxBasicApiCapable(inputParams_);
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
@@ -84,6 +84,12 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 {
     return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
                                         static_cast<const void*>(&tilingData_);
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
+{
+    return IsTensorapiCapable() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const

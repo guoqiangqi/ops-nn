@@ -177,30 +177,21 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(uint64_t maxUbSize, int64_t& dtSi
     return TILING_TYPE::SLICE_EXT;
 }
 
-static inline void AddAlignParams(AddLayerNormQuantV2TilingData* tiling, uint32_t colPerTime, uint32_t colTail,
-                                  int64_t dtSize)
+static inline void AddAlignParams(AddLayerNormQuantV2TilingData* tiling, uint32_t colPerTime, uint32_t colTail, int64_t dtSize)
 {
-    uint32_t sliceSizeAligned = dtSize > 0 ? (((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) *
-                                              BLOCK_SIZE_SPLIT_D / dtSize) :
-                                             0;
-    uint32_t tailSliceSizeAligned = dtSize > 0 ? (((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) *
-                                                  BLOCK_SIZE_SPLIT_D / dtSize) :
-                                                 0;
-    uint32_t sliceSizeAlignedFp32 = ((colPerTime * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) *
-                                    BLOCK_SIZE_SPLIT_D / sizeof(float);
-    uint32_t tailSliceSizeAlignedFp32 = ((colTail * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) *
-                                        BLOCK_SIZE_SPLIT_D / sizeof(float);
+    uint32_t sliceSizeAligned = dtSize > 0 ? (((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize) : 0;
+    uint32_t tailSliceSizeAligned = dtSize > 0 ? (((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize) : 0;
+    uint32_t sliceSizeAlignedFp32 = ((colPerTime * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
+    uint32_t tailSliceSizeAlignedFp32 = ((colTail * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
     tiling->set_sliceSizeAligned(sliceSizeAligned);
     tiling->set_tailSliceSizeAligned(tailSliceSizeAligned);
     tiling->set_sliceSizeAlignedFp32(sliceSizeAlignedFp32);
     tiling->set_tailSliceSizeAlignedFp32(tailSliceSizeAlignedFp32);
 }
 
-inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* tiling,
-                                                 uint32_t optionalScaleOffsetMode, uint64_t maxUbSize, int64_t& dtSize,
-                                                 int32_t bufferNum, int32_t numCol, int32_t firstdimPerCore,
-                                                 bool enableXOut, enum BIAS_TYPE biasType, uint32_t& rowPerTime,
-                                                 uint32_t& colPerTime)
+inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* tiling, uint32_t optionalScaleOffsetMode,
+    uint64_t maxUbSize, int64_t& dtSize, int32_t bufferNum, int32_t numCol, int32_t firstdimPerCore, bool enableXOut,
+    enum BIAS_TYPE biasType, uint32_t& rowPerTime, uint32_t& colPerTime)
 {
     auto numColAligned = (numCol + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
 
@@ -238,8 +229,7 @@ inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* 
     }
     rowPerTime = 1;
     int64_t biasUbPerCol = (biasType != BIAS_TYPE::NO_BIAS) ? (dtSize * SLICE_D_BUFFER_NUM) : 0;
-    int64_t ubPerCol = dtSize * 2 * SLICE_D_BUFFER_NUM + biasUbPerCol + dtSize * 2 * SLICE_D_BUFFER_NUM +
-                       sizeof(int8_t) * SLICE_D_BUFFER_NUM + dtSize * SLICE_D_BUFFER_NUM + 20;
+    int64_t ubPerCol = dtSize * 2 * SLICE_D_BUFFER_NUM + biasUbPerCol + dtSize * 2 * SLICE_D_BUFFER_NUM + sizeof(int8_t) * SLICE_D_BUFFER_NUM + dtSize * SLICE_D_BUFFER_NUM + 20;
 
     int64_t ubFixed = 352 + UB_RESERVED_BYTE;
     auto tmpCol = static_cast<double>(static_cast<long>(maxUbSize) - ubFixed) / static_cast<double>(ubPerCol);
@@ -514,16 +504,13 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2Membase(gert::TilingContext* co
     uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
 
     OP_CHECK_IF(!CheckScaleOffset(isDynamicQuant, optionalScaleOffsetMode),
-                OP_LOGE(context, "Optional input Scales and Offsets are invalid, get mode = %u, tiling failed",
-                        optionalScaleOffsetMode),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context, "Optional input Scales and Offsets are invalid, get mode = %u, tiling failed", optionalScaleOffsetMode),return ge::GRAPH_FAILED);
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
     tiling.set_isPerTensor(0);
     if (!isDynamicQuant && (nullptr != scales1Shape)) {
         auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
-        if (gammaShape.GetDimNum() == 2 && gammaShape.GetDim(0) == 1 &&
-            scales1Shape->GetStorageShape().GetShapeSize() == 1) {
+        if (gammaShape.GetDimNum() == 2 && gammaShape.GetDim(0) == 1 && scales1Shape->GetStorageShape().GetShapeSize() == 1) {
             tiling.set_isPerTensor(1);
             OP_LOGD(context, "AddLayerNormQuantV2 PerTensor Mode Open. ");
         }

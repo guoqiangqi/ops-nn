@@ -349,8 +349,7 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
         auto betaCont = l0op::Contiguous(beta, uniqueExecutor.get());
         CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(betaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto resultTensor = l0op::RmsNormQuant(xCont, gammaCont, betaCont, scaleCont, offsetCont, epsilon, yType,
-                                               uniqueExecutor.get());
+        auto resultTensor = l0op::RmsNormQuant(xCont, gammaCont, betaCont, scaleCont, offsetCont, epsilon, yType, uniqueExecutor.get());
         const aclTensor* outTensor = resultTensor;
         if (yType == op::DataType::DT_INT4) {
             ret = Int42Int32PackedTensor(resultTensor, outTensor, uniqueExecutor.get());

@@ -284,7 +284,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(int64
                                                                            __ubuf__ uint8_t* mxScaleAddr,
                                                                            __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
+    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType);           // 寄存器单次处理能处理的长度
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfLen); // 当前loop需要处理的长度
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfLen);
     int64_t outDataLenAlign = this->ubDim_ == DIM2 ?
@@ -539,7 +539,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
                                                                               __ubuf__ uint8_t* mxScaleAddr,
                                                                               __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
+    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType);           // 寄存器单次处理能处理的长度
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfLen); // 当前loop需要处理的长度
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfLen);
     int64_t outDataLenAlign = this->ubDim_ == DIM2 ?
@@ -610,10 +610,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
         Reg::Duplicate(x2MaxReg, 0);
         Reg::Duplicate(invDstTypeMax, invDstTypeMax_);
 
-        static constexpr Reg::CastTrait castTraitZero = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                         Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-        static constexpr Reg::CastTrait castTraitOne = {Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
-                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitZero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitOne = {
+            Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
         uint32_t pnum = vfLen;
         p0 = AscendC::Reg::UpdateMask<calcTypeInt>(pnum);
@@ -659,12 +659,13 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
                 AscendC::Reg::Pack(mxScale, (Reg::RegTensor<uint16_t>&)expFP32Reg);
                 AscendC::Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, vfLen);
                 AscendC::Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
-                AscendC::Reg::ShiftLefts((Reg::RegTensor<uint16_t>&)expFP32Reg, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                         BF16_SHR_NUM, pregAll16);
-                AscendC::Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                                                infForXReg, pregAll16);
-                AscendC::Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                                                biasReg, pregAll16);
+                AscendC::Reg::ShiftLefts(
+                    (Reg::RegTensor<uint16_t>&)expFP32Reg, (Reg::RegTensor<uint16_t>&)expFP32Reg, BF16_SHR_NUM,
+                    pregAll16);
+                AscendC::Reg::Compare<calcTypeInt, CMPMODE::NE>(
+                    infMask, (Reg::RegTensor<uint16_t>&)expFP32Reg, infForXReg, pregAll16);
+                AscendC::Reg::Compare<calcTypeInt, CMPMODE::EQ>(
+                    specialDataMask, (Reg::RegTensor<uint16_t>&)expFP32Reg, biasReg, pregAll16);
                 AscendC::Reg::Sub(scaleReprocal, biasReg, (Reg::RegTensor<uint16_t>&)expFP32Reg, pregAll16);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
@@ -677,8 +678,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
                     AscendC::Reg::DataCopyUnAlignPost(addr, u1, 0);
                 }
             } else if constexpr (IsSame<T, half>::value) {
-                AscendC::Reg::Mul((AscendC::Reg::RegTensor<float>&)xFP32MaxReg,
-                                  (AscendC::Reg::RegTensor<float>&)xMaxReg, invDstTypeMax, preMaskScale);
+                AscendC::Reg::Mul(
+                    (AscendC::Reg::RegTensor<float>&)xFP32MaxReg, (AscendC::Reg::RegTensor<float>&)xMaxReg,
+                    invDstTypeMax, preMaskScale);
                 // 右移获取指数位
                 AscendC::Reg::ShiftRights(expFP32Reg, xFP32MaxReg, FP32_SHR_NUM, preMaskScale);
                 // And获取尾数位
@@ -757,12 +759,13 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
                 AscendC::Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, tailVfLen);
                 AscendC::Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
 
-                AscendC::Reg::ShiftLefts((Reg::RegTensor<uint16_t>&)expFP32Reg, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                         BF16_SHR_NUM, pregAll16);
-                AscendC::Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                                                infForXReg, pregAll16);
-                AscendC::Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, (Reg::RegTensor<uint16_t>&)expFP32Reg,
-                                                                biasReg, pregAll16);
+                AscendC::Reg::ShiftLefts(
+                    (Reg::RegTensor<uint16_t>&)expFP32Reg, (Reg::RegTensor<uint16_t>&)expFP32Reg, BF16_SHR_NUM,
+                    pregAll16);
+                AscendC::Reg::Compare<calcTypeInt, CMPMODE::NE>(
+                    infMask, (Reg::RegTensor<uint16_t>&)expFP32Reg, infForXReg, pregAll16);
+                AscendC::Reg::Compare<calcTypeInt, CMPMODE::EQ>(
+                    specialDataMask, (Reg::RegTensor<uint16_t>&)expFP32Reg, biasReg, pregAll16);
                 AscendC::Reg::Sub(scaleReprocal, biasReg, (Reg::RegTensor<uint16_t>&)expFP32Reg, pregAll16);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
@@ -779,8 +782,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(in
                 }
 
             } else if constexpr (IsSame<T, half>::value) {
-                AscendC::Reg::Mul((Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)x2MaxReg, invDstTypeMax,
-                                  preMaskScale);
+                AscendC::Reg::Mul(
+                    (Reg::RegTensor<float>&)xFP32MaxReg, (Reg::RegTensor<float>&)x2MaxReg, invDstTypeMax, preMaskScale);
                 Reg::ShiftRights(expFP32Reg, xFP32MaxReg, FP32_SHR_NUM, preMaskScale);
 
                 // And获取尾数位

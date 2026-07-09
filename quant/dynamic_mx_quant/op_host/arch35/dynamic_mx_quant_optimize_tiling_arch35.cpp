@@ -90,8 +90,8 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
        大尾轴：以groupPerUb个块的block的大小为单位分核
     */
     if (tilingParam_.postAxisSize <= tilingParam_.nAlignNum) { // 小尾轴
-        tilingParam_.totalGroupNum = tilingParam_.preAxisSize * tilingParam_.mAlignGroupCount *
-                                     tilingParam_.nAlignBlockCount;
+        tilingParam_.totalGroupNum =
+            tilingParam_.preAxisSize * tilingParam_.mAlignGroupCount * tilingParam_.nAlignBlockCount;
         tilingParam_.groupPerCore = Ops::Base::CeilDiv(tilingParam_.totalGroupNum, tilingParam_.totalCoreNum);
         tilingParam_.groupPerTail = (tilingParam_.groupPerCore == 0) ?
                                         0 :
@@ -110,8 +110,8 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         tilingParam_.needPadPostAxis = tilingParam_.postAxisSize % tilingParam_.nAlignNum != 0;
     } else { // 大尾轴
         // fp32 输入按 4 字节计算 ubRowLen，bf16/fp16 按 2 字节
-        int64_t inBytes = tilingParam_.isFp32Input ? static_cast<int64_t>(4) :
-                                                     static_cast<int64_t>(BYTES_OF_INPUT_TYPE);
+        int64_t inBytes =
+            tilingParam_.isFp32Input ? static_cast<int64_t>(4) : static_cast<int64_t>(BYTES_OF_INPUT_TYPE);
         tilingParam_.ubRowLen = tilingParam_.vfLen / inBytes;
         tilingParam_.ubRowLenTail = tilingParam_.postAxisSize % tilingParam_.ubRowLen == 0 ?
                                         tilingParam_.ubRowLen :
@@ -150,9 +150,9 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
             tilingParam_.calcMode = MODE_THREE;
         }
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
-                                              std::to_string(tilingParam_.scaleAlg),
-                                              "The value of scale_alg must be [0, 1, 2]");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "scale_alg", std::to_string(tilingParam_.scaleAlg),
+            "The value of scale_alg must be [0, 1, 2]");
         return ge::GRAPH_FAILED;
     }
 

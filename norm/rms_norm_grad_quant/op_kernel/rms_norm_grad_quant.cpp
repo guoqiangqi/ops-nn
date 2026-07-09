@@ -48,17 +48,15 @@ __global__ __aicore__ void rms_norm_grad_quant(GM_ADDR dy, GM_ADDR x, GM_ADDR rs
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradQuantRegbaseBigMTilingData, tilingData, tiling);
         const RmsNormGradQuantRegbaseDxTilingData* __restrict tilingDataDx = &tilingData.dxTilingData;
         if constexpr (COMPUTE_DX_MODE == COMPUTE_MODE_DX_FULL_LOAD) {
-            RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X,
-                                                int32_t, COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
-                                                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE>
-                opDX(&pipe, tilingDataDx);
+            RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, int32_t,
+                COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
+                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE> opDX(&pipe, tilingDataDx);
             opDX.Init(dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma);
             opDX.Process();
         } else if constexpr (COMPUTE_DX_MODE == COMPUTE_MODE_DX_SPLIT_D) {
-            RmsNormGradQuant::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X,
-                                              int32_t, COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
-                                              COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE>
-                opDX(&pipe, tilingDataDx);
+            RmsNormGradQuant::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, int32_t,
+                COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
+                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE> opDX(&pipe, tilingDataDx);
             opDX.Init(dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma);
             opDX.Process();
         }
@@ -71,17 +69,15 @@ __global__ __aicore__ void rms_norm_grad_quant(GM_ADDR dy, GM_ADDR x, GM_ADDR rs
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradQuantRegbaseTilingData, tilingData, tiling);
         const RmsNormGradQuantRegbaseDxTilingData* __restrict tilingDataDx = &tilingData.dxTilingData;
         if constexpr (COMPUTE_DX_MODE == COMPUTE_MODE_DX_FULL_LOAD) {
-            RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X,
-                                                int32_t, COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
-                                                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE>
-                opDX(&pipe, tilingDataDx);
+            RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, int32_t,
+                COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
+                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE> opDX(&pipe, tilingDataDx);
             opDX.Init(dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma);
             opDX.Process();
         } else if constexpr (COMPUTE_DX_MODE == COMPUTE_MODE_DX_SPLIT_D) {
-            RmsNormGradQuant::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X,
-                                              int32_t, COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
-                                              COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE>
-                opDX(&pipe, tilingDataDx);
+            RmsNormGradQuant::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, int32_t,
+                COMPUTE_OFFSET_X_MODE == COMPUTE_MODE_WITH_OFFSET_X,
+                COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE> opDX(&pipe, tilingDataDx);
             opDX.Init(dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma);
             opDX.Process();
         }

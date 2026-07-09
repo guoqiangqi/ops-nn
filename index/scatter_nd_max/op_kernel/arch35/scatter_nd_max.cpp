@@ -214,4 +214,5 @@ __global__ __aicore__ void scatter_nd_max(GM_ADDR x, GM_ADDR indices, GM_ADDR up
             op.Process();
         }
     }
+
 }

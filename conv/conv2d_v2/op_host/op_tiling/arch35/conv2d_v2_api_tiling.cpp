@@ -993,8 +993,9 @@ bool Conv2dTiling::CheckFixpipeLimits()
     uint64_t fixpipeLoop3DstStride = shapeInfo.orgWo * shapeInfo.orgCo;
     if (descInfo.fMapType.format == ConvFormat::NHWC && outputOrder == static_cast<int8_t>(OutputOrder::HW) &&
         fixpipeLoop3DstStride > fixpipeLoop3DstStrideLimit) {
-        OP_LOGE(nodeType, "Output shape does not satisfy Fixpipe's limits: wout(%ld)*cout(%ld)=%lu, which must <= %lu",
-                shapeInfo.orgWo, shapeInfo.orgCo, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
+        OP_LOGE(nodeType,
+            "Output shape does not satisfy Fixpipe's limits: wout(%ld)*cout(%ld)=%lu, which must <= %lu",
+            shapeInfo.orgWo, shapeInfo.orgCo, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
         return false;
     }
 

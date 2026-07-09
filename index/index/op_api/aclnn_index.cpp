@@ -498,18 +498,17 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorLis
             for (int64_t i = 0; i < indicesSize; ++i) {
                 const aclTensor* curIndices = (*indices)[i];
                 op::DataType curDataType = curIndices->GetDataType();
-                if (!curIndices->IsEmpty() &&
-                    (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
+                if (!curIndices->IsEmpty() && (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
                     const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
                     CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
                     indicesTensors.emplace_back(curIndicesTensor);
                     dimMask.emplace_back(true);
-                } else {
+                }
+                else{
                     dimMask.emplace_back(false);
                 }
             }
-            aclTensorList* IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(),
-                                                                                     indicesTensors.size());
+            aclTensorList *IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(), indicesTensors.size());
             CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
             FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
             for (size_t i = 0; i < dimMask.size(); i++) {

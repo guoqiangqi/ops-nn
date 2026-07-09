@@ -141,11 +141,8 @@ protected:
                                         bool isNKMsmallK);
     bool IsOnTheWay(ge::Format matFormat, uint64_t innerSize, uint64_t dtypeSize,
                     const std::vector<uint64_t> supportNd2nzList) const;
-    bool NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay, uint64_t dtypeSize,
-                        ge::Format matFormat) const;
-    bool CheckNzNzNdSupport();
-    void DoNzNzNdVectorTiling();
-
+    bool NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay,
+                        uint64_t dtypeSize, ge::Format matFormat) const;
 private:
     MatmulTilingData tilingDataSelf_{};
 

@@ -66,15 +66,13 @@ support when scale_alg=1. Must be non-negative.
 * The default value 0.0 means that maxType corresponds to the maximum value of the target data type.
 * If other values are provided, mxscale is calculated based on the provided value.
 * @li When x's data type is float, blocksize must be 32.
-* @li When x's data type is float, the size of the quantization axis must not be less than 32.
 
 * @par Third-party framework compatibility
 * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
 */
 REG_OP(DynamicMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN,
-                           DT_FLOAT8_E5M2}))
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(axis, Int, -1)
     .ATTR(round_mode, String, "rint")

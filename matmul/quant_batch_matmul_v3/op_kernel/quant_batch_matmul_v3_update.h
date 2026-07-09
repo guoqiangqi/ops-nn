@@ -60,7 +60,9 @@ __aicore__ inline void QuantBatchMatmulV3Update::Init(const TCubeTiling* mmTilin
     }
     if constexpr (bTrans) { // (n, k)
         info_.alignedKbSize = DequantBmm::Align(mmTiling_->Kb, DequantBmm::GetC0Size<x2Type>());
-    } else { // (k, n)
+    } else if constexpr (DequantBmm::GetFormat(x2Format) == CubeFormat::NZ) {  // (n1,k1,k0,n0), k0=16
+        info_.alignedKbSize = DequantBmm::Align(mmTiling_->Kb, BMM_BLOCK_NUM);
+    } else {  // (k, n) ND
         info_.alignedKbSize = DequantBmm::Align(mmTiling_->Kb, BMM_BLOCK_NUM);
     }
 }
@@ -139,5 +141,5 @@ __aicore__ inline void QuantBatchMatmulV3Update::CalcGMOffset(QBmmBaseBlockArgs&
     // 即使是纯cube场景，也可以计算pertoken偏移，这样mm输入输出的update接口可以共用
     offset.offsetPertoken = mOffset;
 }
-} // namespace AscendC
-#endif // QUANT_BATCH_MATMUL_V3_UPDATE_H
+}  // namespace AscendC
+#endif  // QUANT_BATCH_MATMUL_V3_UPDATE_H

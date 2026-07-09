@@ -54,7 +54,10 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
     }
 }
 
-bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { return IsPerblockBasicApiCapable(inputParams_); }
+bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
+{
+    return IsPerblockBasicApiCapable(inputParams_);
+}
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
@@ -70,6 +73,11 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
 const void* AdaptiveSlidingWindowPerblockBasicAPITiling::GetTilingData() const { return &tilingData_; }
+
+uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch) const
+{
+    return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+}
 
 uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch) const
 {

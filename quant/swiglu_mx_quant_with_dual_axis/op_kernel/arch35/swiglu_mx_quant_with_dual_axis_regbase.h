@@ -139,9 +139,9 @@ private:
                                           __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
     __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& Reg);
     __aicore__ inline void CopyOut(int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
-                                   int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
-    __aicore__ inline void ComputeInterleave(__ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr,
-                                             __ubuf__ uint8_t* src1Addr);
+        int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
+    __aicore__ inline void ComputeInterleave(__ubuf__ uint8_t *dstAddr, __ubuf__ uint8_t *src0Addr,
+        __ubuf__ uint8_t *src1Addr);
 
 protected:
     static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
@@ -156,7 +156,7 @@ private:
     const SwigluMxQuantWithDualAxisTilingData* tilingData_;
 
     // pipe & queue & buf
-    TPipe* pipe_;
+    TPipe *pipe_;
     TQue<QuePosition::VECIN, 1> inQueue_;
     TBuf<TPosition::VECCALC> swigluBuf_;
     TQue<QuePosition::VECOUT, 1> outQueue1_;
@@ -254,7 +254,8 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     int64_t mxScale1BufferSize = ubRowCount_ * UB_BLOCK_SIZE;
 
     // axis=-2 1/scale (xDtype sized for bf16 reciprocal storage)
-    int64_t tmpScale2BufferSize = ubRowLen_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
+    int64_t tmpScale2BufferSize =
+        ubRowLen_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
 
     // Allocate buffers with double buffering (DB_BUFFER=2)
     // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
@@ -456,9 +457,9 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
             }
             // Scale2 interleave
             for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-                auto src0Addr = (__ubuf__ uint8_t*)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
-                auto src1Addr = (__ubuf__ uint8_t*)mxScale2[blk * ubRowLen_].GetPhyAddr();
-                auto dstAddr = (__ubuf__ uint8_t*)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
+                auto src0Addr = (__ubuf__ uint8_t *)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
+                auto src1Addr = (__ubuf__ uint8_t *)mxScale2[blk * ubRowLen_].GetPhyAddr();
+                auto dstAddr = (__ubuf__ uint8_t *)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
                 ComputeInterleave(dstAddr, src0Addr, src1Addr);
             }
             mxScaleQueue1_.template EnQue(mxScale1);
@@ -478,11 +479,10 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
-                                                     isGroupIdx>::ComputeInterleave(__ubuf__ uint8_t* dstAddr,
-                                                                                    __ubuf__ uint8_t* src0Addr,
-                                                                                    __ubuf__ uint8_t* src1Addr)
+    uint64_t isGroupIdx>
+__aicore__ inline void
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeInterleave(__ubuf__ uint8_t *dstAddr,
+    __ubuf__ uint8_t *src0Addr, __ubuf__ uint8_t *src1Addr)
 {
     __VEC_SCOPE__
     {
@@ -491,7 +491,8 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
         MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::DataCopy(src0Reg, src0Addr);
         MicroAPI::DataCopy(src1Reg, src1Addr);
-        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(dstAddr, src0Reg, src1Reg, maskB8);
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(dstAddr, src0Reg, src1Reg,
+            maskB8);
     }
 }
 // ============================================================================

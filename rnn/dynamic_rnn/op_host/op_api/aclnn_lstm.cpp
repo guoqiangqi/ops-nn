@@ -151,7 +151,7 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
     auto weightTrans = l0op::Transpose(weightConcat, valuePerm, executor);
     OP_CHECK_NULL(weightTrans, return nullptrInner);
 
-    const aclTensor* bias = nullptr;
+    const aclTensor *bias = nullptr;
     if (hasBias) {
         bias = l0op::Add((*params)[paramsOffsets + 2], (*params)[paramsOffsets + 3], executor);
         OP_CHECK_NULL(bias, return nullptrInner);
@@ -163,8 +163,8 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
         OP_CHECK_NULL(bias, return nullptrInner);
     }
 
-    const aclTensor* initH = nullptr;
-    const aclTensor* initC = nullptr;
+    const aclTensor *initH = nullptr;
+    const aclTensor *initC = nullptr;
     if (hx != nullptr && hx->Size() != 0) {
         auto batch = (*hx)[0]->GetViewShape().GetDim(1);
         auto hidden = (*hx)[0]->GetViewShape().GetDim(2);
@@ -352,9 +352,8 @@ static bool CheckDimsSize(const aclTensorList* params, const aclTensorList* hx, 
                 params->Size());
         return false;
     }
-    if (hx != nullptr && hx->Size() != HX_TENSOR_COUNT && hx->Size() != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The number of tensors required for the hx lists should be 2 or 0, but %lu was obtained.", hx->Size());
+    if (hx != nullptr && hx->Size() != HX_TENSOR_COUNT &&  hx->Size() != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The number of tensors required for the hx lists should be 2 or 0, but %lu was obtained.", hx->Size());
         return false;
     }
     if (train) {
@@ -937,9 +936,7 @@ static const aclTensor* SplitToConcat(std::vector<const aclTensor*> tensorListA,
     return tensorListA.front();
 }
 
-static aclnnStatus ProcessViewCopyOutputHC(std::vector<const aclTensor*>& hOut, std::vector<const aclTensor*>& cOut,
-                                           aclTensor* hy, aclTensor* cy, aclOpExecutor* executor)
-{
+static aclnnStatus ProcessViewCopyOutputHC(std::vector<const aclTensor*>& hOut, std::vector<const aclTensor*>& cOut, aclTensor *hy, aclTensor *cy, aclOpExecutor* executor) {
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1334,8 +1331,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
                 inputConcat.emplace_back(std::get<0>(layerResultBackward));
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
                 curInput = l0op::ConcatD(tensorListInput, FEATURE_DIM, uniqueExecutor.get());
-                ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional,
-                                "REDIRECTIONAL", uniqueExecutor.get());
+                ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, "REDIRECTIONAL", uniqueExecutor.get());
                 ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", uniqueExecutor.get());
             } else {
                 curInput = std::get<0>(layerResultForward);

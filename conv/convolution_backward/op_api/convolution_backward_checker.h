@@ -98,18 +98,19 @@ const int64_t INDEX_ONE = 1;
 const int64_t INDEX_TWO = 2;
 const int64_t INDEX_THREE = 3;
 constexpr size_t DIM_FOUR = 4;
-static std::map<ge::Format, std::string> g_formatToStrTab = {{ge::FORMAT_NCHW, "NCHW"},
-                                                             {ge::FORMAT_NHWC, "NHWC"},
-                                                             {ge::FORMAT_HWCN, "HWCN"},
-                                                             {ge::FORMAT_DHWNC, "DHWNC"},
-                                                             {ge::FORMAT_DHWCN, "DHWCN"},
-                                                             {ge::FORMAT_NDHWC, "NDHWC"},
-                                                             {ge::FORMAT_NCDHW, "NCDHW"},
-                                                             {ge::FORMAT_NC1HWC0, "NC1HWC0"},
-                                                             {ge::FORMAT_ND, "ND"},
-                                                             {ge::FORMAT_NDC1HWC0, "NDC1HWC0"},
-                                                             {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}};
-} // namespace
+static std::map<ge::Format, std::string> g_formatToStrTab = {
+    {ge::FORMAT_NCHW, "NCHW"},
+    {ge::FORMAT_NHWC, "NHWC"},
+    {ge::FORMAT_HWCN, "HWCN"},
+    {ge::FORMAT_DHWNC, "DHWNC"},
+    {ge::FORMAT_DHWCN, "DHWCN"},
+    {ge::FORMAT_NDHWC, "NDHWC"},
+    {ge::FORMAT_NCDHW, "NCDHW"},
+    {ge::FORMAT_NC1HWC0, "NC1HWC0"},
+    {ge::FORMAT_ND, "ND"},
+    {ge::FORMAT_NDC1HWC0, "NDC1HWC0"},
+    {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}};
+}
 
 struct ConvolutionBackwardOutput {
     aclTensor* gradInput;

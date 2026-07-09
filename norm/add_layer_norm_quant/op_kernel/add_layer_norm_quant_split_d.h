@@ -179,7 +179,7 @@ public:
     }
 
 private:
-    template <typename U>
+    template<typename U>
     __aicore__ inline void CopyGmToUb(LocalTensor<U> dst, GlobalTensor<U> src, uint32_t size)
     {
 #if __NPU_ARCH__ == 2201
@@ -195,7 +195,7 @@ private:
 #endif
     }
 
-    template <typename U>
+    template<typename U>
     __aicore__ inline void CopyUbToGm(GlobalTensor<U> dst, LocalTensor<U> src, uint32_t size)
     {
 #if __NPU_ARCH__ == 2201

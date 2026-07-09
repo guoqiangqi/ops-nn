@@ -72,7 +72,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis()
 
 void DynamicMxQuantTailAxisTiling::PrintTilingDataForTailAxis()
 {
-    OP_LOGI(context_->GetNodeName(), "tilingData is tilingKey:%ld, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
+    OP_LOGI(
+        context_->GetNodeName(), "tilingData is tilingKey:%ld, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
         totalCoreNum:%ld, usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, \
         rowNum:%ld, colNum:%ld, colNormalBlockNum:%ld, colTailLen:%ld, \
         rowNormalBlockNum:%ld, rowTailLen:%ld, maxUbBlockNum:%ld, dstTypeMax:%f, invDstTypeMax:%f, maxLowBound:%f.",
@@ -158,8 +159,9 @@ void DynamicMxQuantTailAxisTiling::CalcTilingKeyForTail()
 {
     // blockSize == 32 的尾轴专用模板只区分 scaleAlg。
     // 10/11/12 分别对应 scaleAlg 0/1/2，dtype 由 kernel binary 的模板参数决定。
-    int64_t tilingKey = GET_TPL_TILING_KEY(TPL_TAIL_AXIS_QUANT_OPTI, static_cast<uint64_t>(tilingParam_.scaleAlg),
-                                           TPL_NOT_CARE_ROUND_MODE, TPL_NOT_CARE_SCALE);
+    int64_t tilingKey = GET_TPL_TILING_KEY(
+        TPL_TAIL_AXIS_QUANT_OPTI, static_cast<uint64_t>(tilingParam_.scaleAlg), TPL_NOT_CARE_ROUND_MODE,
+        TPL_NOT_CARE_SCALE);
     tilingParam_.tilingKey = tilingKey;
 }
 
@@ -188,8 +190,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, DIGIT_ONE);
     tilingParam_.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize);
 
-    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "The auto tiling failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "The auto tiling failed."), return ge::GRAPH_FAILED);
 
     tilingParam_.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowTileNum);
     tilingParam_.colNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colTileNum);
@@ -197,10 +198,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     tilingParam_.colTileNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colNormalBlockNum);
     tilingParam_.colNormalBlockNum = tilingParam_.colNormalBlockNum * sliceSize / SLICE_SIZE_256;
     tilingParam_.usedCoreNum = tilingParam_.rowTileNum * tilingParam_.colTileNum;
-    tilingParam_.rowTailLen = tilingParam_.rowNum -
-                              (tilingParam_.rowNormalBlockNum * DIGIT_ONE * (tilingParam_.rowTileNum - DIGIT_ONE));
-    tilingParam_.colTailLen = tilingParam_.colNum -
-                              (tilingParam_.colNormalBlockNum * SLICE_SIZE_256 * (tilingParam_.colTileNum - DIGIT_ONE));
+    tilingParam_.rowTailLen = tilingParam_.rowNum - (tilingParam_.rowNormalBlockNum * DIGIT_ONE * (tilingParam_.rowTileNum - DIGIT_ONE));
+    tilingParam_.colTailLen = tilingParam_.colNum - (tilingParam_.colNormalBlockNum * SLICE_SIZE_256 * (tilingParam_.colTileNum - DIGIT_ONE));
 
     // 计算UB可以放下的block（1×256）数量
     // maxUbBlockNum * SLICE_SIZE_256 * (BYTES_OF_INPUT_TYPE * DB_BUFFER + BYTES_OF_OUTPUT_TYPE * DB_BUFFER) +
@@ -224,8 +223,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
 
     CalcTilingKeyForTail();
     OP_CHECK_IF(SetTilingDataForTailAxis() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."), return ge::GRAPH_FAILED);
 
     context_->SetBlockDim(tilingData_.usedCoreNum);
     context_->SetTilingKey(tilingData_.tilingKey);

@@ -579,7 +579,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
                             int64_t index_dtype, bool ceil_mode, std::string data_format, uint64_t except_tilingkey,
                             std::string expect)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -669,7 +669,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
     ASSERT_EQ(tiling_key, except_tilingkey);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 static void ExecuteFailTestCase(gert::StorageShape xShape, gert::StorageShape gradShape, gert::StorageShape argmaxShape,
@@ -678,7 +678,7 @@ static void ExecuteFailTestCase(gert::StorageShape xShape, gert::StorageShape gr
                                 ge::DataType argmaxDtype, ge::DataType yDtype, bool ceil_mode, std::string data_format,
                                 int64_t index_dtype, ge::graphStatus expectResult)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -759,7 +759,7 @@ static void ExecuteFailTestCase(gert::StorageShape xShape, gert::StorageShape gr
 
     auto ret = tiling_func(tiling_context);
     ASSERT_EQ(ret, expectResult);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, tiling_invalid_format)

@@ -216,8 +216,9 @@ static void CalcSamePadding(const Conv3DInputShapes& shapes, Conv3DAttrs& attrs)
     attrs.padr = pad_w - attrs.padl;
 }
 
-static bool GetConv3DPads(const InferShapeContext* context, const Conv3DInputShapes& shapes, size_t pads_idx,
-                          size_t padding_idx, Conv3DAttrs& attrs)
+static bool GetConv3DPads(
+    const InferShapeContext* context, const Conv3DInputShapes& shapes, size_t pads_idx, size_t padding_idx,
+    Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),

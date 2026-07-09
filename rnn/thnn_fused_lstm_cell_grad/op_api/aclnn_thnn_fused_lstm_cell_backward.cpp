@@ -139,12 +139,16 @@ static bool CheckDtypeValid(const aclTensor* gradHyOptional, const aclTensor* gr
     return true;
 }
 
-static bool ValidateInputShape(const aclTensor* input, const std::vector<int64_t>& expected_dims,
-                               const char* tensorName)
-{
-    auto shape = input->GetViewShape();
-    if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s has wrong dimension count.", tensorName);
+static bool ValidateInputShape(const aclTensor *input, const std::vector<int64_t>& expected_dims, const char* tensorName) {
+  auto shape = input->GetViewShape();
+  if (shape.GetDimNum() != expected_dims.size()) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s has wrong dimension count.", tensorName);
+      return false;
+  }
+
+  for (size_t i = 0; i < expected_dims.size(); ++i) {
+      if (expected_dims[i] != shape.GetDim(i)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s dim %zu mismatch.", tensorName, i);
         return false;
     }
 

@@ -141,25 +141,21 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_PROMOTE_INT32)) {
         if constexpr (std::is_same<DTYPE_INDICES, int64_t>::value) {
-            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint32_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint32_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         } else {
-            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint32_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint32_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         }
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_PROMOTE_INT64)) {
         if constexpr (std::is_same<DTYPE_INDICES, int64_t>::value) {
-            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint64_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint64_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         } else {
-            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint64_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint64_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         }
@@ -175,25 +171,21 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_PROMOTE_INT32)) {
         if constexpr (std::is_same<DTYPE_INDICES, int64_t>::value) {
-            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint32_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint32_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         } else {
-            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint32_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint32_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         }
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_PROMOTE_INT64)) {
         if constexpr (std::is_same<DTYPE_INDICES, int64_t>::value) {
-            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint64_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int32_t, int64_t, uint64_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         } else {
-            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint64_t> op(
-                tilingData, pipe);
+            EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, int64_t, uint64_t> op(tilingData, pipe);
             op.Init(gmParam);
             op.Process();
         }

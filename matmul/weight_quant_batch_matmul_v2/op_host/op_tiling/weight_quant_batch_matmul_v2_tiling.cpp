@@ -908,7 +908,8 @@ bool CheckCoreNum(const WeightQuantBatchMatmulInfo* inputParams, const gert::Til
     auto aicNum = ascendcPlatform.GetCoreNumAic();
     OP_TILING_CHECK(
         aivNum != CORE_RATIO * aicNum,
-        OP_LOGE(inputParams->opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum),
+        OP_LOGE(
+            inputParams->opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum),
         return false);
 
     return true;
@@ -917,27 +918,32 @@ bool CheckCoreNum(const WeightQuantBatchMatmulInfo* inputParams, const gert::Til
 bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingContext* context)
 {
     // check aic and aiv core num
-    OP_TILING_CHECK(!CheckCoreNum(inputParams, context), OP_LOGE(inputParams->opName, "Check CoreNum fail."),
-                    return false);
+    OP_TILING_CHECK(
+        !CheckCoreNum(inputParams, context), OP_LOGE(inputParams->opName, "Check CoreNum fail."),
+        return false);
 
     // not support transposeA and int8 out
     OP_TILING_CHECK(
         inputParams->transA,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "transpose_x",
-                                              std::to_string(inputParams->transA).c_str(), "transpose_x must be false"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams->opName, "transpose_x", std::to_string(inputParams->transA).c_str(),
+            "transpose_x must be false"),
         return false);
     OP_TILING_CHECK(
         inputParams->cDtype == ge::DT_INT8,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams->opName, "y", "INT8", "The dtype of y can not be INT8"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams->opName, "y", "INT8",
+            "The dtype of y can not be INT8"),
         return false);
 
     // A16F8 only support perchannel(include n=1)
     if (std::find(BIT8_WEIGHT_DTYPE_LIST.begin(), BIT8_WEIGHT_DTYPE_LIST.end(), inputParams->bDtype) !=
             BIT8_WEIGHT_DTYPE_LIST.end() &&
         inputParams->bDtype != ge::DT_INT8) {
-        OP_TILING_CHECK(!(inputParams->antiQuantType == QuantType::PER_CHANNEL ||
-                          (inputParams->antiQuantType == QuantType::PER_TENSOR && inputParams->nSize == 1)),
-                        OP_LOGE(inputParams->opName, "A16F8 only support perchannel"), return false);
+        OP_TILING_CHECK(
+            !(inputParams->antiQuantType == QuantType::PER_CHANNEL ||
+              (inputParams->antiQuantType == QuantType::PER_TENSOR && inputParams->nSize == 1)),
+            OP_LOGE(inputParams->opName, "A16F8 only support perchannel"), return false);
     }
     // A16F4 support Mx and pergroup
     if (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT) {
@@ -1058,14 +1064,16 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
     if (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_HIFLOAT8) {
         OP_TILING_CHECK(
             inputParams.transA || (inputParams.cDtype == ge::DT_INT8) || (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ),
-            OP_LOGE(inputParams.opName,
-                    "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
+            OP_LOGE(
+                inputParams.opName,
+                "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
             return ge::GRAPH_FAILED);
     }
     if (npuArch == NpuArch::DAV_3510) {
-        OP_TILING_CHECK(!CheckTempLimit(&inputParams, context),
-                        OP_LOGE(inputParams.opName, "Input cannot meet the condition of this version"),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            !CheckTempLimit(&inputParams, context),
+            OP_LOGE(inputParams.opName, "Input cannot meet the condition of this version"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

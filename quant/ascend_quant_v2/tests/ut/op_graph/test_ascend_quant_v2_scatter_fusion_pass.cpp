@@ -28,8 +28,7 @@ using namespace ops;
 
 class AscendQuantV2ScatterFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
+    static void SetUpTestCase() {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -39,8 +38,7 @@ protected:
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
-    void SetUp() override
-    {
+    void SetUp() override {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -50,10 +48,11 @@ protected:
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
-    static void InferShapeForTest(DataType dtype1, Shape& shape1, DataType dtype2, Shape& shape2, DataType dtype3,
-                                  Shape& shape3, es::EsTensorHolder& input0, es::EsTensorHolder& input1,
-                                  es::EsTensorHolder& input2, es::EsTensorHolder& input3, es::EsTensorHolder& op1,
-                                  es::EsTensorHolder& op2, int dstType = 2, es::EsTensorHolder* offset = nullptr)
+    static void InferShapeForTest(
+        DataType dtype1, Shape& shape1, DataType dtype2, Shape& shape2, DataType dtype3, Shape& shape3,
+        es::EsTensorHolder& input0, es::EsTensorHolder& input1, es::EsTensorHolder& input2, es::EsTensorHolder& input3,
+        es::EsTensorHolder& op1, es::EsTensorHolder& op2, int dstType = 2,
+        es::EsTensorHolder* offset = nullptr)
     {
         TensorDesc x1_output_desc;
         input0.GetProducer()->GetOutputDesc(0, x1_output_desc);
@@ -131,8 +130,7 @@ protected:
         es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, 0);
         es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, 1);
         if (offset != nullptr) {
-            es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset->GetProducer(), offset->GetProducerOutIndex(), quantV2Node,
-                                         2);
+            es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset->GetProducer(), offset->GetProducerOutIndex(), quantV2Node, 2);
         }
 
         return es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
@@ -247,8 +245,9 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_fp8_e5
     auto ascend_quant_v2 = BuildAscendQuantV2(graph_builder, x, scale);
     auto scatter = BuildScatter(graph_builder, var, indices, ascend_quant_v2);
 
-    InferShapeForTest(DT_BF16, shape1, DT_FLOAT8_E5M2, shape2, DT_INT64, shape3, x, scale, var, indices,
-                      ascend_quant_v2, scatter, DT_FLOAT8_E5M2);
+    InferShapeForTest(
+        DT_BF16, shape1, DT_FLOAT8_E5M2, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
+        DT_FLOAT8_E5M2);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
@@ -291,8 +290,9 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_fp8_e4
     auto ascend_quant_v2 = BuildAscendQuantV2(graph_builder, x, scale);
     auto scatter = BuildScatter(graph_builder, var, indices, ascend_quant_v2);
 
-    InferShapeForTest(DT_BF16, shape1, DT_FLOAT8_E4M3FN, shape2, DT_INT64, shape3, x, scale, var, indices,
-                      ascend_quant_v2, scatter, DT_FLOAT8_E4M3FN);
+    InferShapeForTest(
+        DT_BF16, shape1, DT_FLOAT8_E4M3FN, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
+        DT_FLOAT8_E4M3FN);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
@@ -335,8 +335,9 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_hifloa
     auto ascend_quant_v2 = BuildAscendQuantV2(graph_builder, x, scale);
     auto scatter = BuildScatter(graph_builder, var, indices, ascend_quant_v2);
 
-    InferShapeForTest(DT_BF16, shape1, DT_HIFLOAT8, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2,
-                      scatter, DT_HIFLOAT8);
+    InferShapeForTest(
+        DT_BF16, shape1, DT_HIFLOAT8, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
+        DT_HIFLOAT8);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
@@ -380,8 +381,9 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_int8_w
     auto ascend_quant_v2 = BuildAscendQuantV2(graph_builder, x, scale, &offset);
     auto scatter = BuildScatter(graph_builder, var, indices, ascend_quant_v2);
 
-    InferShapeForTest(DT_BF16, shape1, DT_INT8, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2,
-                      scatter, 2, &offset);
+    InferShapeForTest(
+        DT_BF16, shape1, DT_INT8, shape2, DT_INT64, shape3, x, scale, var, indices,
+        ascend_quant_v2, scatter, 2, &offset);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 

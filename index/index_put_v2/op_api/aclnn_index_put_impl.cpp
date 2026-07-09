@@ -363,17 +363,72 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
     return false;
 }
 
-static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* indices)
-{
-    // self的维度必须小于等于8
-    OP_CHECK_MAX_DIM(selfRef, MAX_SUPPORT_DIMS_NUMS, return false);
-    // indices的size必须小于self DimSize
-    int64_t indicesSize = static_cast<int64_t>(indices->Size());
-    if (indicesSize > static_cast<int64_t>(selfRef->GetViewShape().GetDimNum())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indicesSize must <= self DimSize.");
-        return false;
-    }
+static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* indices) {
+  int64_t indicesSize = static_cast<int64_t>(indices->Size());
+  if (indicesSize == 0) {
     return true;
+  }
+  bool hasBoolMask = false;
+  for (int64_t i = 0; i < indicesSize; i++) {
+    const aclTensor* curIndex = (*indices)[i];
+    if (curIndex != nullptr && curIndex->GetViewShape().GetShapeSize() != 0 &&
+        curIndex->GetDataType() == op::DataType::DT_BOOL) {
+      hasBoolMask = true;
+      break;
+    }
+  }
+  if (!hasBoolMask) {
+    return true;
+  }
+  int64_t selfDimNum = static_cast<int64_t>(selfRef->GetViewShape().GetDimNum());
+  int64_t consumedDims = 0;
+  for (int64_t i = 0; i < indicesSize; i++) {
+    const aclTensor* curIndex = (*indices)[i];
+    if (curIndex == nullptr || curIndex->GetViewShape().GetShapeSize() == 0) {
+      consumedDims++;
+      continue;
+    }
+    int64_t indexDimNum = static_cast<int64_t>(curIndex->GetViewShape().GetDimNum());
+    if (consumedDims + indexDimNum > selfDimNum) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+              "The bool mask at indices[%ld] has %ld dimensions, "
+              "but only %ld dimensions remain in selfRef (total %ld, already consumed %ld).",
+              i, indexDimNum, selfDimNum - consumedDims, selfDimNum, consumedDims);
+      return false;
+    }
+    for (int64_t j = 0; j < indexDimNum; j++) {
+      int64_t srcIdx = consumedDims + j;
+      if (curIndex->GetViewShape().GetDim(j) != selfRef->GetViewShape().GetDim(srcIdx)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The shape of the bool mask at indices[%ld] dim %ld (size %ld) does not match "
+                "the shape of the indexed tensor at dimension %ld (size %ld).",
+                i, j, curIndex->GetViewShape().GetDim(j), srcIdx, selfRef->GetViewShape().GetDim(srcIdx));
+        return false;
+      }
+    }
+    consumedDims += indexDimNum;
+  }
+  return true;
+}
+
+static aclnnStatus CheckParams(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values) {
+  // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
+  // 1. 检查参数是否为空指针
+  CHECK_RET(CheckNotNull(selfRef, indices, values), ACLNN_ERR_PARAM_NULLPTR);
+
+  // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+  CHECK_RET(CheckDtypeValid(selfRef, indices, values), ACLNN_ERR_PARAM_INVALID);
+
+  // 3. 检查selfRef和other能否做数据类型推导以及推导的数据类型能否转换为输出数据类型
+  CHECK_RET(CheckDtypeEqual(selfRef, values), ACLNN_ERR_PARAM_INVALID);
+
+  // 4. 检查输入的数据shape是否符合条件
+  CHECK_RET(CheckShape(selfRef, indices), ACLNN_ERR_PARAM_INVALID);
+
+  // 5. 检查bool类型索引（掩码）的shape是否与selfRef对应维度一致
+  CHECK_RET(CheckBoolMaskShape(selfRef, indices), ACLNN_ERR_PARAM_INVALID);
+
+  return ACLNN_SUCCESS;
 }
 
 static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* indices)
@@ -1260,7 +1315,7 @@ bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, 
     }
 
     int64_t selfDimNum = selfRef->GetViewShape().GetDimNum();
-    while (masks.size() < static_cast<size_t>(selfDimNum)) {
+    while(masks.size() < static_cast<size_t>(selfDimNum)) {
         masks.emplace_back(0);
     }
     int64_t masksSize = static_cast<int64_t>(masks.size());
@@ -1382,36 +1437,35 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
     OP_LOGI("isHighPrecision is %s", isHighPrecision ? "true" : "false");
     OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
-    int64_t selfSize = selfCast->GetViewShape().GetDimNum();
-    FVector<int64_t, DIMLIMIT> stride(selfSize, 1);
-    FVector<int64_t, DIMLIMIT> valueSize(selfSize, 0);
-    FVector<int64_t, DIMLIMIT> permute(selfSize, 0);
-    FVector<int64_t, DIMLIMIT> permuteBack(selfSize, 0);
-    FVector<const aclTensor*, DIMLIMIT> definedIndices;
-    int64_t headNullNum = 0;
-    const aclTensor* indexPutOpOut;
-    if (isNonContiguous == false) {
-        // 固定写法，将输入selfRef转换成连续的tensor
-        selfRefContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
-        CHECK_RET(selfRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 固定写法，将输入values转换成连续的tensor
-        valuesContiguous = l0op::Contiguous(values, uniqueExecutor.get());
-        CHECK_RET(valuesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        selfCast = selfRefContiguous;
-        valuesCast = valuesContiguous;
-        CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        ConstructStrideAndValue(selfCast, valueSize, stride);
-        (void)CheckIsDisContinueIdx(indices, headNullNum, definedIndices, uniqueExecutor.get());
-        allDefinedIndices.clear();
-        for (int64_t i = 0; i < indicesSize; i++) {
-            if ((*indices)[i]) {
-                if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
-                    auto indicesContiguous = l0op::Contiguous((*indices)[i], uniqueExecutor.get());
-                    allDefinedIndices.emplace_back(indicesContiguous);
-                }
-            }
+    if (indicesSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
+      FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
+      FVector<bool, MAX_SUPPORT_DIMS_NUMS> dimMask;
+      for (int64_t i = 0; i < indicesSize; ++i) {
+        const aclTensor* curIndices = (*indices)[i];
+        op::DataType curDataType = curIndices->GetDataType();
+        if (!curIndices->IsEmpty() && (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
+          const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
+          CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+          indicesTensors.emplace_back(curIndicesTensor);
+          dimMask.emplace_back(true);
         }
+        else{
+          dimMask.emplace_back(false);
+        }
+      }
+      aclTensorList *IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(), indicesTensors.size());
+      CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+      for (size_t i = 0; i < dimMask.size(); i++) {
+        if (dimMask[i]) {
+          int64_t bound = (selfRef->GetViewShape().GetDimNum() == 0) ? 1 : selfRef->GetViewShape().GetDim(i);
+          boundsVec.emplace_back(bound);
+        }
+      }
+      aclIntArray *boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+      const aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+      CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
     }
     // Print mask
     OP_LOGD("masksNum is %ld.", masksNum);
@@ -1489,94 +1543,53 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
             CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        if (accumulate && (selfRef->GetDataType() == op::DataType::DT_BOOL)) {
-            OP_LOGD("Begin IndexPutV2 cast bool to int8");
-            selfCast = l0op::Cast(selfRefContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-            valuesCast = l0op::Cast(valuesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-            CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-        auto indicesTensorList = uniqueExecutor.get()->AllocTensorList(allDefinedIndices.data(), indicesNum);
-        auto maskArray = uniqueExecutor.get()->AllocIntArray(masks.data(), masksNum);
-        auto maskTensor = uniqueExecutor.get()->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
-        auto indicesShape = allDefinedIndices[0]->GetViewShape();
-        size_t dimNum = indicesShape.GetDimNum();
-        FVector<int64_t, DIMLIMIT> indicesvector;
-        for (size_t i = 0; i < dimNum; i++) {
-            indicesvector.emplace_back(indicesShape.GetDim(i));
-        }
-
-        // 调用IndexPut算子kernel
-        bool isSupportAiCpu = IsAiCPUSupport(selfRef, allDefinedIndices, values, accumulate, masks);
-        if (isSupportAiCpu) {
-            aclTensor* out = const_cast<aclTensor*>(selfCast);
-            if (deterministicValue != 0) {
-                indexPutOpOut = l0op::IndexPutV3(selfCast, indicesTensorList, valuesCast, maskTensor, accumulate, true,
-                                                 out, uniqueExecutor.get());
-            } else {
-                indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valuesCast, maskTensor, accumulate, out,
-                                               uniqueExecutor.get());
-            }
-        } else {
-            indexPutOpOut = AicoreCompute(selfCast, allDefinedIndices, indicesTensorList, valuesCast, maskTensor, masks,
-                                          accumulate, masksNum, indicesNum, uniqueExecutor.get());
-        }
-        CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
-        // 调用linearIndexV2时，以尾轴为单位，而不是以数为单位
-        indicesSize = static_cast<int64_t>(indices->Size());
-        int64_t selfTailSize = indicesSize;
-        int64_t selfRefSize = selfRef->GetViewShape().GetDimNum();
-        if (selfRefSize > indicesSize) {
-            selfTailSize += 1;
-        }
-        FVector<int64_t, DIMLIMIT> selfTailShape(selfTailSize, 0);
-        auto selfShape = selfRef->GetViewShape();
-        for (int64_t i = 0; i < indicesSize; i++) {
-            selfTailShape[i] = selfShape.GetDim(i);
-        }
-        if (selfRefSize > indicesSize) {
-            selfTailShape[indicesSize] = 1;
-        }
-
-        FVector<int64_t, DIMLIMIT> strideTail(selfTailSize, 1);
-        FVector<int64_t, DIMLIMIT> valueSizeTail(selfTailSize, 0);
-
-        valueSizeTail[selfTailSize - 1] = selfTailShape[selfTailSize - 1];
-        for (int64_t i = selfTailSize - 2; i >= 0; --i) {
-            valueSizeTail[i] = selfTailShape[i];
-            strideTail[i] = strideTail[i + 1] * valueSizeTail[i + 1];
-        }
-
-        int32_t sliceSize = 1;
-        if (selfRefSize > indicesSize) {
-            for (int64_t i = indicesSize; i < selfRefSize; i++) {
-                sliceSize *= selfShape.GetDim(i);
-            }
-        }
-        // values做broadcast操作
-        auto valueBroadcast = valuesToBroadcast(indicesSize, selfCast, indices, definedIndices, valuesCast,
-                                                uniqueExecutor.get());
-
-        auto strideTensor = uniqueExecutor.get()->ConvertToTensor(strideTail.data(), strideTail.size(),
-                                                                  DataType::DT_INT32);
-        auto valueSizeTensor = uniqueExecutor.get()->ConvertToTensor(valueSizeTail.data(), valueSizeTail.size(),
-                                                                     DataType::DT_INT32);
-        auto indicesTensorList = uniqueExecutor.get()->AllocTensorList(definedIndices.data(), definedIndices.size());
-
-        auto linearIndex = l0op::LinearIndexV2(indicesTensorList, strideTensor, valueSizeTensor, uniqueExecutor.get());
-        CHECK_RET(linearIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto result = ProcessIndices(linearIndex, uniqueExecutor.get());
-        auto sortIdxInt = result.first;
-        CHECK_RET(sortIdxInt != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto posIdx = result.second;
-        CHECK_RET(posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(valueBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        aclTensor* out = const_cast<aclTensor*>(selfCast);
-        indexPutOpOut = l0op::IndexPutWithSort(selfCast, sortIdxInt, posIdx, valueBroadcast, sliceSize, accumulate, out,
-                                               uniqueExecutor.get());
-        CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      }
+    }
+  }
+  // Print mask
+  OP_LOGD("masksNum is %ld.", masksNum);
+  for (int i = 0; i < static_cast<int>(indices->Size()); i++) {
+      OP_LOGD("masks %d is %ld.", i, masks[i]);
+  }
+  if (indicesNum == 0) {
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+  }
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
+      int64_t deterministicValue = 0;
+      rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+      if (retRts != RT_ERROR_NONE) {
+          deterministicValue = 0;
+      }
+      const bool usePutV2SpeOpt = IsSpecialScene(selfRef, masks, accumulate);
+      const bool useSortedV2Opt = l0op::IsUseSortedV2OptScene(isAiCpu, selfRef, indices, values, deterministicValue, accumulate, isNonContiguous, usePutV2SpeOpt);
+      const bool disDeterministicHighPrecision = accumulate && deterministicValue == 0 && !useSortedV2Opt &&
+          (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
+           selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);
+      if (disDeterministicHighPrecision) {
+          OP_LOGD("Begin cast fp16, bf16 to fp32");
+          if (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16) {
+              selfCast = l0op::Cast(selfRefContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+              valuesCast = l0op::Cast(valuesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+          }
+          OP_LOGD("Begin cast int8, uint8 to int32");
+          if ((selfRef->GetDataType() == op::DataType::DT_INT8 && !usePutV2SpeOpt) || selfRef->GetDataType() == op::DataType::DT_UINT8) {
+              selfCast = l0op::Cast(selfRefContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+              valuesCast = l0op::Cast(valuesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+          }
+          CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+          CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      }
+    indexPutOpOut = IndexPutProcessArch3510(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks, 
+                                          masksNum, isAiCpu, isNonContiguous, useSortedV2Opt, uniqueExecutor.get());
+    CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* arch3510Result = indexPutOpOut;
+    if (!useSortedV2Opt &&
+        indexPutOpOut->GetDataType() != selfRef->GetDataType() &&
+        (!usePutV2SpeOpt || (usePutV2SpeOpt && selfRef->GetDataType() != op::DataType::DT_INT8))) {
+        arch3510Result = l0op::Cast(indexPutOpOut, selfRef->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(arch3510Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // 固定写法，将计算结果转换成输出out的数据类型

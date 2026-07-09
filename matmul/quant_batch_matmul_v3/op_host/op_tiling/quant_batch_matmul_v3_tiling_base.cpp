@@ -54,7 +54,7 @@ constexpr uint32_t PERTOKEN_SCALE_INDEX = 5;
 
 static optiling::QuantBatchMatmulInfoFactory g_quantBatchMatmulInfoFactory;
 
-const char* GetValidOpName(const gert::TilingContext* context, const char* defaultOpName)
+const char *GetValidOpName(const gert::TilingContext *context, const char *defaultOpName)
 {
     const char* fallbackName = (defaultOpName != nullptr && defaultOpName[0] != '\0') ? defaultOpName : DEFAULT_OP_NAME;
     if (context == nullptr) {
@@ -108,12 +108,10 @@ uint32_t QuantBatchMatmulV3TilingBase::GetOffsetIdx() const { return OFFSET_INDE
 uint32_t QuantBatchMatmulV3TilingBase::GetBiasIdx() const { return BIAS_INDEX; }
 uint32_t QuantBatchMatmulV3TilingBase::GetPertokenIdx() const { return PERTOKEN_SCALE_INDEX; }
 
-QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase(gert::TilingContext* context, bool isTilingOut)
-    : TilingBaseClass(context),
-      inputParams_(*(g_quantBatchMatmulInfoFactory.Get())),
-      compileInfo_(),
-      isTilingOut_(isTilingOut)
-{}
+QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut)
+    : TilingBaseClass(context), inputParams_(*(g_quantBatchMatmulInfoFactory.Get())), compileInfo_(), isTilingOut_(isTilingOut)
+{
+}
 
 void ResetQuantBatchMatmulV3InputParams() { g_quantBatchMatmulInfoFactory.Get()->Reset(); }
 
