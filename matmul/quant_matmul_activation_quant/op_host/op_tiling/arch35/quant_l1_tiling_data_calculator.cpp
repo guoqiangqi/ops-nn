@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -42,7 +42,7 @@ uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 namespace optiling {
 
 QuantL1TilingDataCalculator::QuantL1TilingDataCalculator(
-    const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+    const QuantMatmulActivationQuantInfo& inputParams, const QuantMatmulActivationQuantCompileInfo& compileInfo, uint64_t baseM,
     uint64_t baseN, uint64_t baseK)
     : inputParams_(inputParams), compileInfo_(compileInfo), baseM_(baseM), baseN_(baseN), baseK_(baseK)
 {}

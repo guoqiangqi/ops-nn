@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file quant_batch_matmul_v3_tiling_data.h
+ * \file quant_matmul_activation_quant_builtin_tiling_data.h
  * \brief
  */
 #pragma once

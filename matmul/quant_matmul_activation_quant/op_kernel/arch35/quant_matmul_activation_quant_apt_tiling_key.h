@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file quant_batch_matmul_v3_apt_tiling_key.h
+ * \file quant_matmul_activation_quant_apt_tiling_key.h
  * \brief
  */
 #pragma once
@@ -58,5 +58,5 @@ ASCENDC_TPL_SEL(
             TPL_NO_VEC_EPILOGUE_WITH_MMAPI, 
             TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI))
 );
-} // namespace QuantBatchMatmulV3_Arch35_TilingKey
+} // namespace QuantBatchMatmulV3Arch35TilingKey
 

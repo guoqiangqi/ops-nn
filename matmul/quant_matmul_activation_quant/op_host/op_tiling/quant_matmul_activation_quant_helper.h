@@ -51,7 +51,7 @@ protected:
     bool IsMxQuant() const;
     
     bool CheckParamsForMxQuant(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const;
-    bool CheckShapeVaild(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
+    bool CheckShapeValid(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
     uint64_t GetBatchCoreCnt() const override;
@@ -78,8 +78,6 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
     const gert::Shape& x1Shape, const gert::Shape& x2Shape)
 {
-    OP_LOGI("InitMatmulSize", "Enter InitMatmulSize!");
-
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     // x1维度数量大于等于2
@@ -105,18 +103,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
     auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
 
-    OP_LOGI(this->inputParams_.opName, 
-        "x1Inner: %ld, x1Outer: %ld, x2Inner: %ld, x2Outer: %ld, transA: %s, transB: %s",
-        x1Inner, x1Outer, x2Inner, x2Outer,
-        this->inputParams_.transA ? "true" : "false",
-        this->inputParams_.transB ? "true" : "false");
-
     // M/K/N赋值
     this->inputParams_.mSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Inner : x1Outer);
     this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
     this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
 
-    OP_LOGI(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu",
+    OP_LOGD(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu",
         this->inputParams_.mSize, this->inputParams_.kSize, this->inputParams_.nSize);
 
     return true;
@@ -129,6 +121,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
         return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
     }
+    return true;
     return true;
 }
 
@@ -160,14 +153,21 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "transposeX2", "null", "transposeX2 can not be null"),
         return false);
-    
+    const int64_t* groupSizePtr = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE);
+    OP_CHECK_IF(groupSizePtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize", "null",
+                                                      "groupSize can not be null"),
+                return false);
+    this->inputParams_.groupSize = *groupSizePtr;
     this->inputParams_.transA = *transposeXPtr;
     this->inputParams_.transB = *transposeWeightPtr;
 
     // mx场景，[groupSizeM, groupSizeN, groupSizeK]的取值组合仅分别支持[1, 1, 32]
-    this->inputParams_.groupSizeK = 32UL;
-    this->inputParams_.groupSizeN = 1UL;
-    this->inputParams_.groupSizeM = 1UL;
+    if (this->inputParams_.groupSize != 0ULL) {
+        this->inputParams_.groupSizeK = this->inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
+        this->inputParams_.groupSizeN = (this->inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE;
+        this->inputParams_.groupSizeM = (this->inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
+    }
 
     std::string activationType = attrs->template GetAttrPointer<char>(ATTR_INDEX_ACTIVATION_TYPE);
     OP_CHECK_IF(
@@ -347,31 +347,19 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
+bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(
     const gert::Shape& x1Shape, const gert::Shape& x2Shape) const
 {
     auto x1ShapeLength = x1Shape.GetDimNum();
     auto x2ShapeLength = x2Shape.GetDimNum();
     OP_CHECK_IF(
-        x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXMUM_DIMENSION_LENGTH || 
-        x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXMUM_DIMENSION_LENGTH,
+        x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXIMUM_DIMENSION_LENGTH || 
+        x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXIMUM_DIMENSION_LENGTH,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x1",
             FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
             "the shape dim of x1 must be in the range of 2 to 6, and the shape dim of x2 must be in the range of 4 to 8"),
         return false);
-
-    // 打印 x1Shape
-    OP_LOGI(this->inputParams_.opName, "x1Shape dims: %zu", x1ShapeLength);
-    for (size_t i = 0; i < x1ShapeLength; ++i) {
-        OP_LOGI(this->inputParams_.opName, "  x1 dim[%zu]: %ld", i, x1Shape.GetDim(i));
-    }
-    
-    // 打印 x2Shape
-    OP_LOGI(this->inputParams_.opName, "x2Shape dims: %zu", x2ShapeLength);
-    for (size_t i = 0; i < x2ShapeLength; ++i) {
-        OP_LOGI(this->inputParams_.opName, "  x2 dim[%zu]: %ld", i, x2Shape.GetDim(i));
-    }
     
     auto x2KDimValue =
         static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(1) : x2Shape.GetDim(0));
@@ -434,14 +422,55 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
             FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
                 expectedKDimValue, this->inputParams_.mSize).c_str()),
         return false);
+    auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
+    auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
+    OP_CHECK_IF(
+        x1ScaleDimNum != MX_X1_SCALE_DIM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
+            "when the quant mode is mx, the shape dim of x1Scale must be 3"),
+        return false);
+    OP_CHECK_IF(
+        x2ScaleDimNum != MX_X2_SCALE_DIM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
+            "when the quant mode is mx, the shape dim of x2Scale must be 3"),
+        return false);
+    auto x2ScaleNDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(0) : x2ScaleShape.GetDim(1));
+    auto x2ScaleKDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(1) : x2ScaleShape.GetDim(0));
+    auto x1ScaleMDim =
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(1) : x1ScaleShape.GetDim(0));
+    auto x1ScaleKDim =
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(0) : x1ScaleShape.GetDim(1));
+    auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(MX_X1_SCALE_DIM - 1));
+    auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(MX_X2_SCALE_DIM - 1));
+    auto expectedKDimValue = ops::CeilDiv(this->inputParams_.kSize, MXFP_BASEK_FACTOR);
+    OP_CHECK_IF(
+        x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
+            x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            this->inputParams_.opName, "x2Scale",
+            FormatString("[%lu, %lu, %lu]", x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim).c_str(),
+            FormatString("when the quant mode is mx, the shape of x2Scale must be [%lu, %lu, 2]",
+                expectedKDimValue, this->inputParams_.nSize).c_str()),
+        return false);
+    OP_CHECK_IF(
+        x1ScaleMDim != this->inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
+            x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            this->inputParams_.opName, "x1Scale",
+            FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
+            FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
+                expectedKDimValue, this->inputParams_.mSize).c_str()),
+        return false);
     return true;
 }
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 {
-    OP_LOGI("AnalyzeInputs", "Enter AnalyzeInputs");
-
     // 获取输入张量形状
     const gert::StorageShape* x1StorageShape = this->context_->GetInputShape(X1_INDEX);
     OP_CHECK_IF(
@@ -455,15 +484,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         return false);
     auto x1Shape = x1StorageShape->GetOriginShape();
     auto x2Shape = x2StorageShape->GetOriginShape();
-
-    OP_LOGI(this->inputParams_.opName, "x1OriginShape dims: %zu", x1Shape.GetDimNum());
-    for (size_t i = 0; i < x1Shape.GetDimNum(); ++i) {
-        OP_LOGI(this->inputParams_.opName, "  x1 dim[%zu]: %ld", i, x1Shape.GetDim(i));
-    }
-    OP_LOGI(this->inputParams_.opName, "x2OriginShape dims: %zu", x2Shape.GetDimNum());
-    for (size_t i = 0; i < x2Shape.GetDimNum(); ++i) {
-        OP_LOGI(this->inputParams_.opName, "  x2 dim[%zu]: %ld", i, x2Shape.GetDim(i));
-    }
 
     // x1_scale对应pertoken_scale; x2_scale对应scale
     auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
@@ -485,9 +505,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         return false;
     }
     // 分析分组信息
-    // if (!this->AnalyzeGroupInfo(scaleShape, pertokenShape)) {
-    //     return false;
-    // }
+    if (!this->AnalyzeGroupInfo(scaleShape, pertokenShape)) {
+        return false;
+    }
 
     // 分析batch信息
     this->inputParams_.batchA = this->GetBatchSize(x1Shape);
@@ -502,7 +522,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 
     // 验证量化参数
     if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1ScaleShape, scaleShape) ||
-        !CheckShapeVaild(x1Shape, x2Shape)) {
+        !CheckShapeValid(x1Shape, x2Shape)) {
         return false;
     }
     OP_LOGD(

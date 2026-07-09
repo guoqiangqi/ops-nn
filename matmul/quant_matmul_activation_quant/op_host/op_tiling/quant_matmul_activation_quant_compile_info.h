@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file quant_batch_matmul_v4_compile_info.h
+ * \file quant_matmul_activation_quant_compile_info.h
  * \brief
  */
-#ifndef __OP_HOST_QUANT_BATCH_MATMUL_V3_COMPILE_INFO_H__
-#define __OP_HOST_QUANT_BATCH_MATMUL_V3_COMPILE_INFO_H__
+#ifndef __OP_HOST_QUANT_MATMUL_ACTIVATION_QUANT_COMPILE_INFO_H__
+#define __OP_HOST_QUANT_MATMUL_ACTIVATION_QUANT_COMPILE_INFO_H__
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
 
 namespace optiling {
 
-struct QuantBatchMatmulV3CompileInfo {
+struct QuantMatmulActivationQuantCompileInfo {
     uint64_t ubSize;
     uint64_t l1Size;
     uint64_t l2Size;
@@ -38,4 +38,4 @@ struct QuantBatchMatmulV3CompileInfo {
 };
 
 }
-#endif // __OP_HOST_QUANT_BATCH_MATMUL_V3_COMPILE_INFO_H__
+#endif // __OP_HOST_QUANT_MATMUL_ACTIVATION_QUANT_COMPILE_INFO_H__

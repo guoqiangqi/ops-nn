@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -38,7 +38,7 @@ enum class L1TilingMode
 class QuantL1TilingDataCalculator {
 public:
     QuantL1TilingDataCalculator(
-        const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+        const QuantMatmulActivationQuantInfo& inputParams, const QuantMatmulActivationQuantCompileInfo& compileInfo, uint64_t baseM,
         uint64_t baseN, uint64_t baseK);
     virtual ~QuantL1TilingDataCalculator() = default;
 
@@ -57,7 +57,7 @@ private:
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
 
     const QuantMatmulActivationQuantInfo& inputParams_;
-    const QuantBatchMatmulV3CompileInfo& compileInfo_;
+    const QuantMatmulActivationQuantCompileInfo& compileInfo_;
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;
     uint64_t baseK_ = 0UL;
