@@ -20,8 +20,14 @@ using namespace optiling::transpose_batch_mat_mul_advanced;
 
 uint64_t TBMMTilingKey::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(ApiLevel_), static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
                               static_cast<uint64_t>(batchSplitMode_));
+}
+
+TBMMTilingKey& TBMMTilingKey::SetApiLevel(TBMMApiLevel ApiLevel)
+{
+    ApiLevel_ = ApiLevel;
+    return *this;
 }
 
 TBMMTilingKey& TBMMTilingKey::SetPermX1(TBMMPermX1 permX1)
