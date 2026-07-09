@@ -1,0 +1,74 @@
+api: pytorch
+api_type: function_aclnn_apply_top_k_top_p
+aclnn_api_type: function_aclnn_apply_top_k_top_p_npu
+version: v2.1
+name: test_apply_top_k_top_p
+aclnn_name: aclnnMyApplyTopKTopP
+generate: gen_apply_top_k_top_p
+dtype_numbers: 10
+extra_numbers: all
+standard:
+acc: md5
+perf: not_key
+inputs:
+  - name: logits
+    type: tensor
+    required: true
+    dtypes:
+      values: [fp32, fp16]
+    shapes:
+      dim_numbers:
+        values: [2]
+      dim_values:
+        values: [[48, 1024]]
+    ranges:
+      valid:
+        values: [[-5, 5]]
+      invalid:
+        values: [[-5, 5]]
+      boundary:
+        has_empty: false
+        has_infnan: false
+        has_scalar: false
+        has_upper_border: false
+        has_lower_border: false
+  - name: p
+    type: tensor
+    required: true
+    dtypes:
+      values: [fp32, fp16]
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [48]
+    ranges:
+      valid:
+        values: [[0, 1]]
+      invalid:
+        values: [[0, 1]]
+      boundary:
+        has_empty: false
+        has_infnan: false
+        has_scalar: false
+        has_upper_border: true
+        has_lower_border: true
+  - name: k
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [48]
+    ranges:
+      valid:
+        values: [[1, 100]]
+      boundary:
+        has_empty: false
+        has_infnan: false
+        has_scalar: false
+        has_upper_border: true
+        has_lower_border: false
