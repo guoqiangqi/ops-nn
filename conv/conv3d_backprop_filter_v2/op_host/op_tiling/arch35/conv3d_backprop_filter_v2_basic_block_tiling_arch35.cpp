@@ -56,7 +56,7 @@ void Conv3DDWV2BasicBlockTilingArch35::Reset()
     OP_TILING_CHECK(
         EOK != memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
                         context_->GetRawTilingData()->GetCapacity()),
-        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return );
+        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     libApiWorkSpaceSize_ = 0U;
     opName_ = nullptr;
 }
@@ -140,14 +140,13 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-int64_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor()
+int32_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor()
 {
     int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
     int64_t mag_factor0 = MathUtil::Lcm(runInfo_.ci / groups, BLOCK_CUBE) / (runInfo_.ci / groups);
     int64_t mag_factor1 = MathUtil::Lcm(runInfo_.co / groups, BLOCK_CUBE) / (runInfo_.co / groups);
-    return std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
+    return static_cast<int32_t> std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
 }
-
 
 void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 {
@@ -158,7 +157,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     }
 
     runInfo_.mag_factor = CalcRealGroupMagFactor();
-    //判断扩维因子
+    // 判断扩维因子
     if (runInfo_.mag_factor <= 1) {
         disableGroupEnlarge();
         return;
@@ -170,7 +169,8 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
 
     // 先计算是否超过l0c大小
-    bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > platformInfo_.l0c_size;
+    bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE >
+                         platformInfo_.l0c_size;
     if (exceedL0cSize) {
         disableGroupEnlarge();
         return;
@@ -178,7 +178,8 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 
     uint32_t blockBaseM = static_cast<uint32_t>(coPerGroup);
     uint32_t blockBaseN = static_cast<uint32_t>(ciPerGroup * runInfo_.kh * runInfo_.kw);
-    mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo, static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
+    mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
+                                          static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
 
     // 验证baseK
     uint32_t blockBaseK = GetBaseK(blockBaseM, blockBaseN);
@@ -190,11 +191,13 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 
     // kd != 1 或者 nValue( = cinG * hk * wk) 和 OUT_ALIGN_BYTE
     // 不对齐的时，kernel侧的搬运是按stride=8对齐搬运的，tiling判断是否超UB时候useBaseN需要对齐 OUT_ALIGN_BYTE
-    if (runInfo_.kd != 1 || ((static_cast<uint64_t>(runInfo_.ci) / groups * runInfo_.kh * runInfo_.kw) % OUT_ALIGN_BYTE) != 0) {
+    if (runInfo_.kd != 1 ||
+        ((static_cast<uint64_t>(runInfo_.ci) / groups * runInfo_.kh * runInfo_.kw) % OUT_ALIGN_BYTE) != 0) {
         useBaseN = ciPerGroup * Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.kh * runInfo_.kw), OUT_ALIGN_BYTE);
     }
     // 计算是否超UB大小
-    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH > platformInfo_.ub_size;
+    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH >
+                        platformInfo_.ub_size;
     // 需要确保扩维后基本块能全载
     bool exceedBasicBlock = (blockBaseM > BASIC_BLOCK_SIZE_256) || (blockBaseN > BASIC_BLOCK_SIZE_256);
     // 需要确保扩维后不超L1大小，如果超过L1大小，需要调整基本块，导致和kernel侧重排逻辑不兼容
@@ -252,7 +255,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
 
     uint64_t l1Cin1 = std::max(blockTiling_.blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
     if (blockTiling_.isSplitKernelHW) {
-        l1Cin1 = 1ULL; //切kernel需要保证ll1只包含一个hwk16
+        l1Cin1 = 1ULL; // 切kernel需要保证ll1只包含一个hwk16
     }
     blockTiling_.singleCoreN = l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE;
     blockTiling_.singleCoreK = mmInfo_.kValue;
@@ -350,7 +353,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateStepMNK()
     }
 }
 
-//按照2的幂进行衰减，从shrinkSplitWoStart开始，shrinkSplitWoStart从128开始
+// 按照2的幂进行衰减，从shrinkSplitWoStart开始，shrinkSplitWoStart从128开始
 bool Conv3DDWV2BasicBlockTilingArch35::ShrinkSplitWOIAndTryTiling(int32_t shrinkSplitWoStart)
 {
     int32_t k0Nums = shrinkSplitWoStart / static_cast<int32_t>(tilingData_.dwTiling.k0);
@@ -369,7 +372,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::ShrinkSplitWOIAndTryTiling(int32_t shrink
 
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelHW()
 {
-    blockTiling_.isSplitKernelHW = true; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
+    blockTiling_.isSplitKernelHW = true; // 更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
     blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
     blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
 
@@ -391,10 +394,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitWo()
 
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
 {
-    //直接将wo切块成k0，splitkernel标志置true
+    // 直接将wo切块成k0，splitkernel标志置true
     blockTiling_.isSplitKernelHW = true;
     if (enableSplitW) {
-        //切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
+        // 切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
         blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
         blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
@@ -429,13 +432,13 @@ bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs()
     int32_t load3dK = runInfo_.kh * runInfo_.kw * runInfo_.k0;
     if (load3dK > LOAD3D_KSTART_MAX + 1) {
         // load3d使用kStartPt标识k方向load3d指定提取的偏移量,kExtension标识提取的长度
-        //当使用load3d沿着k方向滑动到最右侧时,kStartPt+kExtension达到最大,等于k轴大小
-        //即kStartPt+kExtension=k0*hk*wk
-        //假设kExtension为最小值1
-        //那么一旦k轴长度(即 k0*hk*wk)> 65536
+        // 当使用load3d沿着k方向滑动到最右侧时,kStartPt+kExtension达到最大,等于k轴大小
+        // 即kStartPt+kExtension=k0*hk*wk
+        // 假设kExtension为最小值1
+        // 那么一旦k轴长度(即 k0*hk*wk)> 65536
         // kStartPt就有可能大于65535
-        //超出kStartPt的上限导致翻转
-        //因此k轴大小超过65536时也按超大kernel做切分处理
+        // 超出kStartPt的上限导致翻转
+        // 因此k轴大小超过65536时也按超大kernel做切分处理
         OP_LOGD(opName_, "the kernel is too large, may exceed load3d kStartPt limit");
         return true;
     }
@@ -474,12 +477,12 @@ bool Conv3DDWV2BasicBlockTilingArch35::MultiCoreSplitMN()
         return true;
     }
 
-    //无法满足L1容量要求，先检查规格，如果规格未超LOAD3D指令限制，则尝试切W
+    // 无法满足L1容量要求，先检查规格，如果规格未超LOAD3D指令限制，则尝试切W
     if (!checkLargeSpecs() && !trySplitWo()) {
         return true;
     }
 
-    //无法满足L1容量，尝试同时进行切kernel和切W
+    // 无法满足L1容量，尝试同时进行切kernel和切W
     return !trySplitKernelAndWo();
 }
 
@@ -698,7 +701,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::IsCurBlockL1Invalid(const BasicBlockT
 uint64_t Conv3DDWV2BasicBlockTilingArch35::CalAL1Bound(const BasicBlockTilingParamsArch35& blockTiling)
 {
     if (blockTiling.splitWo == runInfo_.wo) {
-        //不切与原生逻辑保持一致
+        // 不切与原生逻辑保持一致
         return static_cast<uint64_t>(blockTiling.stepKa) * blockTiling.blockBaseK * blockTiling.blockBaseM;
     }
 
@@ -1204,7 +1207,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
 
     // 由于format差异和随路转换1982和1971对于tilingParams中参数不同处理函数
     const auto fmapDesc = context_->GetInputDesc(0);
-    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"), return );
+    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"), return);
 
     // cin1G,cout1G在group和非group场景都需要赋值
     int64_t ciPerRealGroup = static_cast<int64_t>(runInfo_.ci);
