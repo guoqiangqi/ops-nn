@@ -24,6 +24,8 @@ using namespace DynamicMxQuantWithDualAxisOp;
 namespace {
 template <uint64_t roundMode>
 struct RoundModeMapper {
+
+
     static constexpr AscendC::RoundMode value = []() {
         // fp8只支持rint
         if constexpr (IsSameType<DTYPE_Y1, fp8_e4m3fn_t>::value) {
@@ -56,6 +58,7 @@ __global__ __aicore__ void dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM_ADDR y1
 #endif
 
     REGISTER_TILING_DEFAULT(DynamicMxQuantWithDualAxisTilingData);
+
     GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantWithDualAxisTilingData, tilingData, tiling);
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;

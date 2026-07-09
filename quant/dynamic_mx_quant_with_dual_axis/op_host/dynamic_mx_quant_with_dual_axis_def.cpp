@@ -16,6 +16,7 @@
 #include <cstdint>
 #include "register/op_def_registry.h"
 
+
 namespace ops {
 static constexpr int32_t DEFAULT_BLOCK_SIZE = 32;
 static constexpr int32_t DEFAULT_DST_TYPE = 40;
