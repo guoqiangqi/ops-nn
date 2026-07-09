@@ -49,7 +49,7 @@ const std::map<ge::DataType, uint64_t> DTYPE_BIT_LENGTH_MAP = {
     {ge::DT_INT8, INT8_BIT_LENGTH},
 };
 
-}  // namespace
+} // namespace
 
 namespace optiling {
 
@@ -93,9 +93,9 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     OP_TILING_CHECK(
         (offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
             offsetDesc->GetDataType() != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams_.opName, "x2Offset", ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
-            "The dtype of x2Offset must be FLOAT"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Offset",
+                                              ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
+                                              "The dtype of x2Offset must be FLOAT"),
         return false);
     // yOffset不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(Y_OFFSET_INDEX_V4) != nullptr &&
@@ -105,18 +105,18 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     OP_TILING_CHECK(
         context_->GetOptionalInputDesc(GetScaleIdx()) != nullptr &&
             !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams_.opName, "x2Scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "The dtype of x2Scale must be UINT64 or INT64"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                                              "The dtype of x2Scale must be UINT64 or INT64"),
         return false);
     // bias可取INT32
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
             inputParams_.biasDtype != ge::DT_INT32,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-            "The dtype of bias must be INT32"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
+                                              "The dtype of bias must be INT32"),
         return false);
     // x1Scale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
@@ -128,29 +128,24 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE(inputParams_.opName, "YScale should be null."), return false);
     if (inputParams_.isLut) {
         // LUT场景，x2 UINT1/INT2对应x2Table INT4, x2 INT4对应x2Table INT8
-        OP_TILING_CHECK(
-            (inputParams_.bDtype == ge::DT_INT2 || inputParams_.bDtype == ge::DT_UINT1) &&
-                inputParams_.x2TableDtype != ge::DT_INT4,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "x2Table",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
-                "When the dtype of x2 is UINT1 or INT2, the dtype of x2Table must be INT4"),
-            return false);
-        OP_TILING_CHECK(
-            inputParams_.bDtype == ge::DT_INT4 && inputParams_.x2TableDtype != ge::DT_INT8,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "x2Table",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
-                "When the dtype of x2 is INT4, the dtype of x2Table must be INT8"),
-            return false);
+        OP_TILING_CHECK((inputParams_.bDtype == ge::DT_INT2 || inputParams_.bDtype == ge::DT_UINT1) &&
+                            inputParams_.x2TableDtype != ge::DT_INT4,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "x2Table",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
+                            "When the dtype of x2 is UINT1 or INT2, the dtype of x2Table must be INT4"),
+                        return false);
+        OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && inputParams_.x2TableDtype != ge::DT_INT8,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "x2Table",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
+                            "When the dtype of x2 is INT4, the dtype of x2Table must be INT8"),
+                        return false);
     }
     return true;
 }
 
-bool QuantBatchMatmulV4Checker4MmadS8S4::CheckABDtypes() const
-{
-    return true;
-}
+bool QuantBatchMatmulV4Checker4MmadS8S4::CheckABDtypes() const { return true; }
 
 /*
     This function calculates the ratio between the size of the input x2Table and the actual number of LUT (Look-Up
@@ -159,7 +154,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckABDtypes() const
    bitLength(x2TableDtype), 64) / bitLength(x2TableDtype)
 */
 bool QuantBatchMatmulV4Checker4MmadS8S4::CalcSingleLutSize(const ge::DataType bDtype, const ge::DataType x2TableDtype,
-                                                           uint64_t &singleLutSize) const
+                                                           uint64_t& singleLutSize) const
 {
     auto dtypeBitLengthIterator = DTYPE_BIT_LENGTH_MAP.find(x2TableDtype);
     OP_TILING_CHECK(
@@ -206,24 +201,23 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2TableShape() const
             "The shape size of x2TableKSize must be " +
                 std::to_string(ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) * singleLutSize)),
         return false);
-    OP_TILING_CHECK(
-        ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN) != inputParams_.x2TableNSize,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            inputParams_.opName, "x2TableNSize", std::to_string(inputParams_.x2TableNSize).c_str(),
-            "The shape size of x2TableNSize must be " +
-                std::to_string(ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN))),
-        return false);
+    OP_TILING_CHECK(ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN) != inputParams_.x2TableNSize,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "x2TableNSize", std::to_string(inputParams_.x2TableNSize).c_str(),
+                        "The shape size of x2TableNSize must be " +
+                            std::to_string(ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN))),
+                    return false);
     return true;
 }
 
-bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape *scaleShape,
-                                                       const gert::StorageShape *biasShape,
-                                                       const gert::StorageShape *offsetShape,
-                                                       const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape* scaleShape,
+                                                       const gert::StorageShape* biasShape,
+                                                       const gert::StorageShape* offsetShape,
+                                                       const std::vector<int64_t>& dimValueOfMKN) const
 {
     // x1,x2 shapeK必须相等
-    auto x2Inner = dimValueOfMKN[2];  // using index 2 to get x2Inner
-    auto x2Outer = dimValueOfMKN[3];  // using index 3 to get x2Outer
+    auto x2Inner = dimValueOfMKN[2]; // using index 2 to get x2Inner
+    auto x2Outer = dimValueOfMKN[3]; // using index 3 to get x2Outer
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, x2", "kSize mismatch",
@@ -246,8 +240,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape 
                                                  "The shape dim of x2Offset must be 1 or nSize"),
         return false);
     // scale维数必须存在
-    OP_TILING_CHECK(scaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2Scale does not exist"),
-                    return false);
+    OP_TILING_CHECK(scaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2Scale does not exist"), return false);
     // scale维数必须是1维
     OP_TILING_CHECK(
         scaleShape->GetStorageShape().GetDimNum() != 1,
@@ -292,12 +285,13 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape 
     return true;
 }
 
-bool QuantBatchMatmulV4Checker4MmadS8S4::CheckShape(
-    const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
-    const gert::StorageShape* /* pertokenShape */, const std::vector<int64_t>& dimValueOfMKN) const
+bool QuantBatchMatmulV4Checker4MmadS8S4::CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                                                    const gert::StorageShape* biasShape,
+                                                    const gert::StorageShape* /* pertokenShape */,
+                                                    const std::vector<int64_t>& dimValueOfMKN) const
 {
-    auto &x1Shape = *mandtoryShape[0];     // using index 0 to get x1Shape
-    auto &x2Shape = *mandtoryShape[1];     // using index 1 to get x2Shape
+    auto& x1Shape = *mandtoryShape[0]; // using index 0 to get x1Shape
+    auto& x2Shape = *mandtoryShape[1]; // using index 1 to get x2Shape
     auto scaleShape = context_->GetOptionalInputShape(GetScaleIdx());
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     if (!CheckShapeInRangeForOptionalInputs(biasShape, offsetShape) ||
@@ -366,4 +360,4 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckOffset(const gert::StorageShape* o
     return true;
 }
 
-}  // namespace optiling
+} // namespace optiling

@@ -293,9 +293,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            T2 offset =
-                                (dArgmaxOffset + highArgmaxOffset + wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                 hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
+                            T2 offset = (dArgmaxOffset + highArgmaxOffset + wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskBlock, magicHWReg,
@@ -304,10 +303,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                                 dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                            T2 offset =
-                                (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                 hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset +
-                                 highArgmaxOffset);
+                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset +
+                                         highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, blockOne, magicHWReg,
@@ -319,10 +317,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 }
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainBatch, magicHWReg,
@@ -331,10 +328,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainBatchOne, magicHWReg,
@@ -345,11 +341,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 }
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                             hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainTail, magicHWReg,
@@ -358,11 +353,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                             hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainTailOne, magicHWReg,
@@ -500,11 +494,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            T2 offset =
-                                (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                                 dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
-                                 highArgmaxOffset);
+                            T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -515,11 +508,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         }
 
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                            T2 offset =
-                                (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                                 dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
-                                 highArgmaxOffset);
+                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -531,11 +523,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                     }
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            T2 offset =
-                                (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                                 dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
-                                 highArgmaxOffset);
+                            T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexDw, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -545,12 +536,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                                 dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                            T2 offset =
-                                (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                 (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                                 dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
-                                 highArgmaxOffset);
+                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                         (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOneDw, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, magicHWReg,
@@ -569,11 +559,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
-                                 wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -583,12 +573,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
-                                 wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, magicHWReg,
@@ -599,12 +588,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 }
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
-                                 wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexDw, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -614,13 +602,12 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount +
-                             (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
-                                 wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                     (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOneDw, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -639,11 +626,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; dProBatchIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
-                                 hArgmaxActual * wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask8, magicHWReg,
@@ -652,12 +639,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
-                                 hArgmaxActual * wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
@@ -669,12 +655,11 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                 }
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
-                                 hArgmaxActual * wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask10, magicHWReg,
@@ -683,13 +668,12 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount +
-                             (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
-                             dProBatchIdx * hArgmaxActual * wArgmaxAligned +
-                             (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
-                                 hArgmaxActual * wArgmaxAligned +
-                             highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                     (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(

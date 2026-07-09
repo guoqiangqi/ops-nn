@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -42,13 +42,9 @@ extern "C" {
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码
  */
-ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(
-    const aclTensorList *x1,
-    const aclTensorList *x2,
-    const aclScalar *alpha,
-    aclTensorList *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(const aclTensorList* x1, const aclTensorList* x2,
+                                                            const aclScalar* alpha, aclTensorList* out,
+                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnForeachAddListV2的第二段接口，用于执行计算。
@@ -63,11 +59,8 @@ ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(
  * param [in] executor: op执行器，包含了算子计算流程。
  * return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnForeachAddListV2(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnForeachAddListV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                            aclrtStream stream);
 
 #ifdef __cplusplus
 }

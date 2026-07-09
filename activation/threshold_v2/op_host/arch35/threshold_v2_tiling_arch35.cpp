@@ -85,10 +85,11 @@ ge::graphStatus ThresholdTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     if (this->outputDtype != this->inputDtype) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
-            ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
             std::string("The dtype of y must be the same as " +
-                ge::TypeUtils::DataTypeToSerialString(this->inputDtype) + " of x").c_str());
+                        ge::TypeUtils::DataTypeToSerialString(this->inputDtype) + " of x")
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -110,11 +111,19 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    OP_CHECK_IF(
-        inputXShape != outputYShape,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "y", ToString(outputYShape).c_str(),
-            "The shape of y must be equal to the shape of x"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputXShape != outputYShape,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "y", ToString(outputYShape).c_str(),
+                                                      "The shape of y must be equal to the shape of x"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ThresholdTiling::ValidateParams()
+{
+    if (CalcInputDtype() == ge::GRAPH_FAILED || CalcOutputDtype() == ge::GRAPH_FAILED ||
+        CheckShape() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -174,8 +183,7 @@ ge::graphStatus ThresholdTiling::RunTiling()
     }
 
     tilingContext->GetWorkspaceSizes(1)[0] = 0;
-    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(tiling->scheMode, 
-        hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE, dType));
+    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(tiling->scheMode, hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE));
     tilingContext->SetBlockDim(tiling->blockNum);
     return res;
 }

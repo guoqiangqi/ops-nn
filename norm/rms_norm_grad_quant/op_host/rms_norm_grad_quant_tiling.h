@@ -80,10 +80,8 @@ public:
 
     uint64_t GetTilingKey() const
     {
-        return GET_TPL_TILING_KEY(
-            static_cast<uint64_t>(computeModeDx_), static_cast<uint64_t>(computeModeDgamma_),
-            static_cast<uint64_t>(computeModeOffsetX_),
-            static_cast<uint64_t>(computeDivMode_));
+        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeModeDx_), static_cast<uint64_t>(computeModeDgamma_),
+                                  static_cast<uint64_t>(computeModeOffsetX_), static_cast<uint64_t>(computeDivMode_));
     }
 
 private:

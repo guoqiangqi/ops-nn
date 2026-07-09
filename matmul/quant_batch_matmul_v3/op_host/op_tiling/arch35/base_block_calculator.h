@@ -27,18 +27,12 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode
-{
-    DEFAULT = 0,
-    PERBLOCK,
-    MMAD_S8S4
-};
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4 };
 
 class BaseBlockCalculator {
 public:
-    BaseBlockCalculator(
-        const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-        uint64_t batchCoreCnt = 1UL);
+    BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                        uint64_t batchCoreCnt = 1UL);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
@@ -53,8 +47,15 @@ private:
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
-    bool AdjustBaseBlock(BaseBlockMode mode);
+    bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
+    void OptimizeBaseBlockForLoadBalance();
+    void SearchLoadBalanceBaseBlock(uint64_t roundLimit, uint64_t originLastRoundUsedCore,
+                                    double originMemoryComputeScore, uint64_t& bestBaseM, uint64_t& bestBaseN) const;
+    bool ShouldSkipLoadBalanceCandidate(uint64_t curBaseM, uint64_t curBaseN, uint64_t originLastRoundUsedCore,
+                                        double originMemoryComputeScore) const;
+    void TryApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t bestBaseN);
     bool AdjustBaseBlockDefault();
+    void TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const;
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
     bool AdjustBaseBlockMmadS8S4(uint64_t oriBlock);

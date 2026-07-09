@@ -27,8 +27,8 @@
 
   分段行为：
 
-  - 当 $x > 0$ 时：$\text{SELU}(x) = \text{scale} \times x$（线性区）
-  - 当 $x \le 0$ 时：$\text{SELU}(x) = \text{scale} \times \alpha \times (e^x - 1)$（指数饱和区）
+  - 当$x > 0$时：$\text{SELU}(x) = \text{scale} \times x$（线性区）
+  - 当$x \le 0$时：$\text{SELU}(x) = \text{scale} \times \alpha \times (e^x - 1)$（指数饱和区）
 
 ## 参数说明
 

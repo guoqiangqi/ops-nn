@@ -84,14 +84,14 @@ static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {
-    op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_BF16,
+                                                                                           op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
                                                                                    op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> BF16_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
-                                                                                  op::DataType::DT_BF16};                                                                              
+                                                                                  op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST = {
@@ -100,8 +100,8 @@ static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op
 static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> INT32_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
- 	                                                                               op::DataType::DT_BF16};
-static inline std::string GetInputName(const std::map<int64_t, std::string> &inputNameMap, int64_t interfaceType)
+                                                                                   op::DataType::DT_BF16};
+static inline std::string GetInputName(const std::map<int64_t, std::string>& inputNameMap, int64_t interfaceType)
 {
     std::string inputName;
     auto iter = inputNameMap.find(interfaceType);
@@ -157,7 +157,8 @@ static inline bool OpCheckWrongDimension(int64_t interfaceType, const std::map<i
     return true;
 }
 
-static inline std::string RemoveDtInDtype(std::string str) {
+static inline std::string RemoveDtInDtype(std::string str)
+{
     std::string target = "DT_";
     std::string replacement = "";
     size_t pos = str.find(target);
@@ -168,27 +169,33 @@ static inline std::string RemoveDtInDtype(std::string str) {
     return str;
 }
 
-static inline bool IsInt8Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsInt8Input(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
 }
 
-static inline bool IsInt4Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsInt4Input(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT4 && x2->GetDataType() == op::DataType::DT_INT4;
 }
 
-static inline bool IsInt32Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsInt32Input(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT32 && x2->GetDataType() == op::DataType::DT_INT32;
 }
 
-static inline bool IsIntInput(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsIntInput(const aclTensor* x1, const aclTensor* x2)
+{
     return IsInt8Input(x1, x2) || IsInt4Input(x1, x2) || IsInt32Input(x1, x2);
 }
 
-static inline bool IsHif8Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
-static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
+{
     if (x1Scale == nullptr) {
         return false;
     }
@@ -211,19 +218,21 @@ static inline GroupSizeMNK DecodeGroupSizeMnk(int64_t groupSize)
     return groupSizeMnk;
 }
 
-static inline int64_t EncodeGroupSizeMnk(const GroupSizeMNK &groupSizeMnk)
+static inline int64_t EncodeGroupSizeMnk(const GroupSizeMNK& groupSizeMnk)
 {
-    return static_cast<int64_t>((groupSizeMnk.m << GROUP_M_OFFSET) | (groupSizeMnk.n << GROUP_N_OFFSET) | groupSizeMnk.k);
+    return static_cast<int64_t>((groupSizeMnk.m << GROUP_M_OFFSET) | (groupSizeMnk.n << GROUP_N_OFFSET) |
+                                groupSizeMnk.k);
 }
 
 static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK &groupSizeMnk, const char *apiName)
 {
-    if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
-        groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
+    if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeMnk.m != 1ULL ||
+        groupSizeMnk.n != 1ULL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
-            "when the quantization mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, 1, 32]");
+            "when the quantization mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, 1, "
+            "32]");
         return false;
     }
     return true;
@@ -263,44 +272,47 @@ static inline bool CheckPerblockGroupSize(const GroupSizeMNK &groupSizeMnk, cons
     return true;
 }
 
-static inline bool IsFp8Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsFp8Input(const aclTensor* x1, const aclTensor* x2)
+{
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
-            (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
+           (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end());
 }
 
-static inline bool IsPerblock(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                              const aclTensor *x2Scale)
+static inline bool IsPerblock(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+                              const aclTensor* x2Scale)
 {
     if (x1Scale == nullptr) {
         return false;
     }
-    return (
-        (IsInt8Input(x1, x2) || IsFp8Input(x1, x2) || IsHif8Input(x1, x2)) &&
-        x1Scale->GetDataType() == op::DataType::DT_FLOAT && x1Scale->GetViewShape().GetDimNum() > 1 &&
-        x2Scale->GetDataType() == op::DataType::DT_FLOAT && x2Scale->GetViewShape().GetDimNum() > 1);
+    return ((IsInt8Input(x1, x2) || IsFp8Input(x1, x2) || IsHif8Input(x1, x2)) &&
+            x1Scale->GetDataType() == op::DataType::DT_FLOAT && x1Scale->GetViewShape().GetDimNum() > 1 &&
+            x2Scale->GetDataType() == op::DataType::DT_FLOAT && x2Scale->GetViewShape().GetDimNum() > 1);
 }
 
-static inline bool IsFp4Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsFp4Input(const aclTensor* x1, const aclTensor* x2)
+{
     return (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             FOUR_BIT_FLOAT_INPUT_LIST.end()) &&
-            (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
+           (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
             FOUR_BIT_FLOAT_INPUT_LIST.end());
 }
 
 template <typename T>
-static inline auto CeilDiv(T x, T y) -> T {
-  if (y != 0 && x != 0) {
-    const T quotient = x / y;
-    return (x % y != 0) ? (quotient + 1) : quotient;
-  }
-  return x;
+static inline auto CeilDiv(T x, T y) -> T
+{
+    if (y != 0 && x != 0) {
+        const T quotient = x / y;
+        return (x % y != 0) ? (quotient + 1) : quotient;
+    }
+    return x;
 }
 
 template <typename T>
-static inline auto CeilAlign(T x, T y) -> T {
-  return CeilDiv(x, y) * y;
+static inline auto CeilAlign(T x, T y) -> T
+{
+    return CeilDiv(x, y) * y;
 }
 
 template <typename T>
@@ -313,7 +325,7 @@ static inline bool IsAligned(T num, T factor, const char *apiName)
     }
     return num % factor == 0 && num > 0;
 }
-}
+} // namespace
 
 void QuantMatmulChecker::Init()
 {
@@ -379,29 +391,19 @@ bool QuantMatmulChecker::IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) c
         return false;
     }
 
-    return (
-        IsInt4Input(x1_, x2_) && (x1Scale_->GetViewShape().GetDim(0) == m) &&
-        (x1Scale_->GetViewShape().GetDim(1) == 1) &&
-        (x2Scale_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
-        (x2Scale_->GetViewShape().GetDim(1) == n) &&
-        (x2Offset_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
-        (x2Offset_->GetViewShape().GetDim(1) == n));
+    return (IsInt4Input(x1_, x2_) && (x1Scale_->GetViewShape().GetDim(0) == m) &&
+            (x1Scale_->GetViewShape().GetDim(1) == 1) &&
+            (x2Scale_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
+            (x2Scale_->GetViewShape().GetDim(1) == n) &&
+            (x2Offset_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
+            (x2Offset_->GetViewShape().GetDim(1) == n));
 }
 
-std::string QuantMatmulChecker::GetX1ScaleName() const
-{
-    return GetInputName(X1SCALE_NAME, interfaceType_);
-}
+std::string QuantMatmulChecker::GetX1ScaleName() const { return GetInputName(X1SCALE_NAME, interfaceType_); }
 
-std::string QuantMatmulChecker::GetX2ScaleName() const
-{
-    return GetInputName(X2SCALE_NAME, interfaceType_);
-}
+std::string QuantMatmulChecker::GetX2ScaleName() const { return GetInputName(X2SCALE_NAME, interfaceType_); }
 
-std::string QuantMatmulChecker::GetX2OffsetName() const
-{
-    return GetInputName(X2OFFSET_NAME, interfaceType_);
-}
+std::string QuantMatmulChecker::GetX2OffsetName() const { return GetInputName(X2OFFSET_NAME, interfaceType_); }
 
 bool QuantMatmulChecker::CheckEmptyTensor() const
 {
@@ -435,11 +437,11 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     const op::Shape x2Shape = x2_->GetStorageShape();
     auto x2DimNum = x2_->GetStorageShape().GetDimNum();
     int64_t x2K1Dim = transposeX2_ ? x2Shape[x2DimNum - NZ_K1_INDEX_TRANS] : x2Shape[x2DimNum - NZ_K1_INDEX];
-    int64_t nz_k0_value_trans =
-        (x1_->GetDataType() == op::DataType::DT_INT32 || x1_->GetDataType() == op::DataType::DT_INT4 ||
-         x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) ?
-            NZ_K0_VALUE_INT4_TRANS :
-            NZ_K0_VALUE_INT8_TRANS;
+    int64_t nz_k0_value_trans = (x1_->GetDataType() == op::DataType::DT_INT32 ||
+                                 x1_->GetDataType() == op::DataType::DT_INT4 ||
+                                 x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) ?
+                                    NZ_K0_VALUE_INT4_TRANS :
+                                    NZ_K0_VALUE_INT8_TRANS;
     int64_t aligneValue = transposeX2_ ? nz_k0_value_trans : NZ_K0_VALUE_INT8_INT4;
     int64_t alignedX1K = ((x1KDim_ + aligneValue - 1) / aligneValue) * aligneValue;
     if (alignedX1K != x2K1Dim * aligneValue) {
@@ -478,14 +480,14 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 bool QuantMatmulChecker::CheckDimValueMicroScaling() const
 {
     auto x1ScaleMDimIndex = transposeX1_ ? 1 : 0;
- 	auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
- 	auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
- 	auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
- 	auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
- 	auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
- 	auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
- 	auto x2ScaleKDim = x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex);
- 	// shape里有1时,x和scale的转置可以不一致,放开转置一致性校验
+    auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
+    auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
+    auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
+    auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
+    auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
+    auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
+    auto x2ScaleKDim = x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex);
+    // shape里有1时,x和scale的转置可以不一致,放开转置一致性校验
     bool x1ScaleHasOne = (x1ScaleMDim == 1 && x1ScaleKDim == x1MDim_) || (x1ScaleMDim == x1MDim_ && x1ScaleKDim == 1) ||
                          (x1ScaleMDim == 1 && x1ScaleKDim == CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE)) ||
                          (x1ScaleMDim == CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) && x1ScaleKDim == 1);
@@ -495,19 +497,24 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
  	if ((!x1ScaleHasOne && x1ScaleMDim != x1MDim_) || (!x2ScaleHasOne && x2ScaleNDim != x2NDim_)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_,
             FormatString("x1 M, %s M, x2 N, %s N", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
-FormatString("%ld, %ld, %ld, %ld", x1MDim_, x1ScaleMDim, x2NDim_, x2ScaleNDim).c_str(),
-            FormatString("when the quantization mode is mx, the M dimension of x1 and %s must be equal, and the N dimension "
-                "of x2 and %s must be equal", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+            FormatString("%ld, %ld, %ld, %ld", x1MDim_, x1ScaleMDim, x2NDim_, x2ScaleNDim).c_str(),
+            FormatString(
+                "when the quantization mode is mx, the M dimension of x1 and %s must be equal, and the N dimension "
+                "of x2 and %s must be equal",
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
  	if ((!x1ScaleHasOne && (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1ScaleKDim)) ||
  	    (!x2ScaleHasOne && (CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2ScaleKDim))) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_,
             FormatString("x1 K, %s K, x2 K, %s K", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
-FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1ScaleKDim, x2KDim_, x2ScaleKDim).c_str(),
-            FormatString("when the quantization mode is mx, the K dimension of %s must be equal to the K dimension of x1 "
+            FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1ScaleKDim, x2KDim_, x2ScaleKDim).c_str(),
+            FormatString(
+                "when the quantization mode is mx, the K dimension of %s must be equal to the K dimension of x1 "
                 "ceildivided by 64, and the K dimension of %s must be equal to the K dimension of x2 ceildivided by 64",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
@@ -516,9 +523,11 @@ FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1ScaleKDim, x2KDim_, x2ScaleKDim).c
             FormatString("%s last dimension, %s last dimension", GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
                 .c_str(),
             FormatString("%ld, %ld", x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
-                x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1)).c_str(),
+                         x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1))
+                .c_str(),
             FormatString("when the quantization mode is mx, the last dimension of %s and %s must be 2",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (IsFp4Input(x1_, x2_)) {
@@ -545,7 +554,9 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
             FormatString("x1 m, %s m, groupSizeM", GetX1ScaleName().c_str()).c_str(),
             FormatString("%ld, %ld, %lu", x1Shape.GetDim(mDimNum), x1ScaShape.GetDim(mDimNum), groupSizeM).c_str(),
             FormatString("when the quantization mode is G-B or B-B, the m dimension of %s must be equal to "
-                "ceil(m_x1 / groupSizeM)", GetX1ScaleName().c_str()).c_str());
+                         "ceil(m_x1 / groupSizeM)",
+                         GetX1ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (CeilDiv(x1Shape.GetDim(x1KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x1ScaShape.GetDim(x1KDimNum)) {
@@ -553,7 +564,9 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
             FormatString("x1 k, %s k", GetX1ScaleName().c_str()).c_str(),
             FormatString("%ld, %ld", x1Shape.GetDim(x1KDimNum), x1ScaShape.GetDim(x1KDimNum)).c_str(),
             FormatString("when the quantization mode is G-B or B-B, the k dimension of %s must be equal to "
-                "ceil(k_x1 / 128)", GetX1ScaleName().c_str()).c_str());
+                         "ceil(k_x1 / 128)",
+                         GetX1ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(nDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(nDimNum)) {
@@ -561,7 +574,9 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
             FormatString("x2 n, %s n", GetX2ScaleName().c_str()).c_str(),
             FormatString("%ld, %ld", x2Shape.GetDim(nDimNum), x2ScaShape.GetDim(nDimNum)).c_str(),
             FormatString("when the quantization mode is G-B or B-B, the n dimension of %s must be equal to "
-                "ceil(n_x2 / 128)", GetX2ScaleName().c_str()).c_str());
+                         "ceil(n_x2 / 128)",
+                         GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (CeilDiv(x2Shape.GetDim(x2KDimNum), static_cast<int64_t>(PERBLOCK_BLOCK_SIZE)) != x2ScaShape.GetDim(x2KDimNum)) {
@@ -569,14 +584,16 @@ bool QuantMatmulChecker::CheckGroupSizeShape(uint64_t groupSizeM) const
             FormatString("x2 k, %s k", GetX2ScaleName().c_str()).c_str(),
             FormatString("%ld, %ld", x2Shape.GetDim(x2KDimNum), x2ScaShape.GetDim(x2KDimNum)).c_str(),
             FormatString("when the quantization mode is G-B or B-B, the k dimension of %s must be equal to "
-                "ceil(k_x2 / 128)", GetX2ScaleName().c_str()).c_str());
+                         "ceil(k_x2 / 128)",
+                         GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     return true;
 }
 
-bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, uint64_t &groupSize,
-                                         const char *dimensionName) const
+bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, uint64_t& groupSize,
+                                         const char* dimensionName) const
 {
     if (scaleSize == 0ULL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
@@ -584,8 +601,7 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
             apiName_,
             FormatString("%s dimension of %s", dimensionName, scaleName.c_str()).c_str(),
             std::to_string(scaleSize).c_str(),
-            FormatString("the %s dimension of %s must be positive", dimensionName, scaleName.c_str())
-                .c_str());
+            FormatString("the %s dimension of %s must be positive", dimensionName, scaleName.c_str()).c_str());
         return false;
     }
     if (groupSize == 0ULL) {
@@ -602,8 +618,9 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
                     dimensionName, inputName.c_str(), dimensionName, scaleName.c_str()).c_str(),
                 FormatString("%lu, %ld, %ld", groupSize, inputSize, scaleSize).c_str(),
                 FormatString("when groupSize in %s dimension is 0, the %s dimension of %s must be divisible by the "
-                    "%s dimension of %s", dimensionName, dimensionName, inputName.c_str(), dimensionName,
-                    scaleName.c_str()).c_str());
+                             "%s dimension of %s",
+                             dimensionName, dimensionName, inputName.c_str(), dimensionName, scaleName.c_str())
+                    .c_str());
             return false;
         }
         groupSize = inputSize / scaleSize;
@@ -611,13 +628,13 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
     return true;
 }
 
-bool QuantMatmulChecker::InferGroupSizeM(
-    const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX1, uint64_t& groupSizeM) const
+bool QuantMatmulChecker::InferGroupSizeM(const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale,
+                                         bool transX1, uint64_t& groupSizeM) const
 {
     auto x1DimNum = x1->GetViewShape().GetDimNum();
     auto x1ScaleDimNum = x1Scale->GetViewShape().GetDimNum();
-    auto inputSizeM =
-        transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) : x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
+    auto inputSizeM = transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
+                                x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
     auto scaleSizeM = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeM = x1Scale->GetViewShape().GetDim(transX1 ? 1 : 0);
@@ -628,13 +645,13 @@ bool QuantMatmulChecker::InferGroupSizeM(
     return ReCalcGroupSize(inputSizeM, scaleSizeM, groupSizeM, "m");
 }
 
-bool QuantMatmulChecker::InferGroupSizeK(
-    const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX1, uint64_t& groupSizeK) const
+bool QuantMatmulChecker::InferGroupSizeK(const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale,
+                                         bool transX1, uint64_t& groupSizeK) const
 {
     auto x1DimNum = x1->GetViewShape().GetDimNum();
     auto x1ScaleDimNum = x1Scale->GetViewShape().GetDimNum();
-    auto inputSizeK =
-        transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) : x1->GetViewShape().GetDim(x1DimNum - 1);
+    auto inputSizeK = transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) :
+                                x1->GetViewShape().GetDim(x1DimNum - 1);
     auto scaleSizeK = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
@@ -646,21 +663,21 @@ bool QuantMatmulChecker::InferGroupSizeK(
     return ReCalcGroupSize(inputSizeK, scaleSizeK, groupSizeK, "k");
 }
 
-bool QuantMatmulChecker::InferGroupSizeN(
-    const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX2, uint64_t groupSizeK,
-    uint64_t& groupSizeN) const
+bool QuantMatmulChecker::InferGroupSizeN(const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale,
+                                         bool transX2, uint64_t groupSizeK, uint64_t& groupSizeN) const
 {
     auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
-    auto inputSizeN =
-        transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
+    auto inputSizeN = transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                                x2->GetViewShape().GetDim(x2DimNum - 1);
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
         auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(0);
         auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(1);
-        if((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) || (scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1) ||
-            (inputSizeN == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))){
+        if ((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) ||
+            (scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1) ||
+            (inputSizeN == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))) {
             scaleSizeN = inputSizeN;
         }
     } else {
@@ -693,9 +710,8 @@ bool QuantMatmulChecker::InferGroupSize(int64_t& groupSize)
     CHECK_RET(InferGroupSizeK(x1, x1Scale, x2Scale, transX1, groupSizeMnk.k), false);
     CHECK_RET(InferGroupSizeN(x2, x1Scale, x2Scale, transX2, groupSizeMnk.k, groupSizeMnk.n), false);
 
-    OP_LOGD(
-        "Inferred groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeMnk.m, groupSizeMnk.n,
-        groupSizeMnk.k);
+    OP_LOGD("Inferred groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeMnk.m, groupSizeMnk.n,
+            groupSizeMnk.k);
     groupSize = EncodeGroupSizeMnk(groupSizeMnk);
     return true;
 }
@@ -711,8 +727,11 @@ bool QuantMatmulChecker::CheckDimValuePerblock() const
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(apiName_,
             FormatString("x1, %s, x2, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%zuD, %zuD, %zuD, %zuD", x1DimNum, x1ScaleDimNum, x2DimNum, x2ScaleDimNum).c_str(),
-            FormatString("when the quantization mode is G-B or B-B, the shape dim of %s must be the same as x1, and the "
-                "shape dim of %s must be the same as x2", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+            FormatString(
+                "when the quantization mode is G-B or B-B, the shape dim of %s must be the same as x1, and the "
+                "shape dim of %s must be the same as x2",
+                GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     for (int64_t index = x1DimNum - BATCH_TAILENDER_DIM; index >= 0; --index) {
@@ -722,7 +741,8 @@ bool QuantMatmulChecker::CheckDimValuePerblock() const
                 FormatString("%ld, %ld", x1_->GetViewShape().GetDim(index), x1Scale_->GetViewShape().GetDim(index))
                     .c_str(),
                 FormatString("when the quantization mode is G-B or B-B, the batch dimensions of %s must be equal to x1",
-                    GetX1ScaleName().c_str()).c_str());
+                             GetX1ScaleName().c_str())
+                    .c_str());
             return false;
         }
     }
@@ -733,7 +753,8 @@ bool QuantMatmulChecker::CheckDimValuePerblock() const
                 FormatString("%ld, %ld", x2_->GetViewShape().GetDim(index), x2Scale_->GetViewShape().GetDim(index))
                     .c_str(),
                 FormatString("when the quantization mode is G-B or B-B, the batch dimensions of %s must be equal to x2",
-                    GetX2ScaleName().c_str()).c_str());
+                             GetX2ScaleName().c_str())
+                    .c_str());
             return false;
         }
     }
@@ -748,7 +769,8 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_,
                 GetX1ScaleName().c_str(), std::to_string(x1ScaleDim0Size).c_str(),
                 FormatString("when %s and %s are 1D and the M dimension of x1 is 1, the shape of %s must be [1]",
-                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
+                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str())
+                    .c_str());
             return false;
         }
     } else {
@@ -757,7 +779,8 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_,
                     GetX2ScaleName().c_str(), std::to_string(x2Scale_->GetViewShape().GetDim(0)).c_str(),
                     FormatString("when the shape of %s is [1], the shape of %s must be [1] or [%ld]",
-                        GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_).c_str());
+                                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_)
+                        .c_str());
                 return false;
             }
         } else {
@@ -821,15 +844,15 @@ bool QuantMatmulChecker::CheckDimValue() const
     return true;
 }
 
-int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) const
+int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t>& batchRecord) const
 {
     int64_t inferredOutbatchValue = 1;
     auto x1DimNum = x1_->GetViewShape().GetDimNum();
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
     size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
-    auto &longShapeTensor = x1DimNum > x2DimNum ? x1_ : x2_;
-    auto &shortShapeTensor = x1DimNum > x2DimNum ? x2_ : x1_;
+    auto& longShapeTensor = x1DimNum > x2DimNum ? x1_ : x2_;
+    auto& shortShapeTensor = x1DimNum > x2DimNum ? x2_ : x1_;
     for (size_t i = 0; i < outDimNum - PENULTIMATE_DIM; i++) {
         auto longDimVal = longShapeTensor->GetViewShape().GetDim(i);
         auto shortDimVal = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
@@ -846,7 +869,7 @@ int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t> &batchRecord) 
     return inferredOutbatchValue;
 }
 
-bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord, int64_t inferredOutbatchValue) const
+bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t>& batchRecord, int64_t inferredOutbatchValue) const
 {
     auto biasDimNum = bias_->GetViewShape().GetDimNum();
     // 3 is bias with batch dim-num
@@ -897,7 +920,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     return true;
 }
 
-bool QuantMatmulChecker::CheckOutShape(bool twoDimMatmulCaseFlag, const std::vector<int64_t> &batchRecord) const
+bool QuantMatmulChecker::CheckOutShape(bool twoDimMatmulCaseFlag, const std::vector<int64_t>& batchRecord) const
 {
     auto outDimNum = out_->GetViewShape().GetDimNum();
     int64_t outMDim = out_->GetViewShape().GetDim(outDimNum - PENULTIMATE_DIM);
@@ -1006,10 +1029,10 @@ bool QuantMatmulChecker::CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2Sc
             apiName_,
             FormatString("%s, x1", GetX1ScaleName().c_str()).c_str(),
             FormatString("%zuD, %zuD", x1ScaleDim, x1_->GetViewShape().GetDimNum()).c_str(),
-            FormatString(
-                "when the quantization mode is G-B or B-B, the shape dim of %s must be the same "
-                "as the shape dim of x1; otherwise, the shape dim of %s must be 1D",
-                GetX1ScaleName().c_str(), GetX1ScaleName().c_str()).c_str());
+            FormatString("when the quantization mode is G-B or B-B, the shape dim of %s must be the same "
+                         "as the shape dim of x1; otherwise, the shape dim of %s must be 1D",
+                         GetX1ScaleName().c_str(), GetX1ScaleName().c_str())
+                .c_str());
         return false;
     }
     if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
@@ -1017,10 +1040,10 @@ bool QuantMatmulChecker::CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2Sc
             apiName_,
             FormatString("%s, x2", GetX2ScaleName().c_str()).c_str(),
             FormatString("%zuD, %zuD", x2ScaleDim, x2_->GetViewShape().GetDimNum()).c_str(),
-            FormatString(
-                "when the quantization mode is G-B or B-B, the shape dim of %s must be the same "
-                "as the shape dim of x2; otherwise, the shape dim of %s must be 1D",
-                GetX2ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+            FormatString("when the quantization mode is G-B or B-B, the shape dim of %s must be the same "
+                         "as the shape dim of x2; otherwise, the shape dim of %s must be 1D",
+                         GetX2ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     return true;
@@ -1131,8 +1154,7 @@ bool QuantMatmulChecker::CheckFormatInt4() const
 
 bool QuantMatmulChecker::CheckWeightNzAbDtypes() const
 {
-    if (!(x1_->GetDataType() == op::DataType::DT_INT8 ||
-          IsHif8Input(x1_, x2_) ||
+    if (!(x1_->GetDataType() == op::DataType::DT_INT8 || IsHif8Input(x1_, x2_) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
            x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1))) {
@@ -1152,7 +1174,8 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
     bool isStaticX2Scale = x1Scale_ == nullptr && x2Scale_ != nullptr &&
                            (x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
                             x2Scale_->GetDataType() == op::DataType::DT_INT64);
-    if (!IsMicroScaling(x1Scale_, x2Scale_) && !isStaticX2Scale) {
+    bool isPerblockFloatScale = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
+    if (!IsMicroScaling(x1Scale_, x2Scale_) && !isStaticX2Scale && !isPerblockFloatScale) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_,
             FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
@@ -1162,7 +1185,8 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
                 op::ToString(x2Scale_->GetDataType()).GetString())
                 .c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale must be "
-            "FLOAT8_E8M0 for mx quantization, or x1Scale must be null and x2Scale must exist and its dtype must be UINT64/INT64");
+            "FLOAT8_E8M0 for mx quantization, or both be FLOAT for G-B/B-B quantization, or x1Scale must be null "
+            "and x2Scale must exist and its dtype must be UINT64/INT64");
         return false;
     }
     return true;
@@ -1190,8 +1214,7 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
             "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, x1Scale must be null");
         return false;
     }
-    if (!(x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
-          x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
+    if (!(x2Scale_->GetDataType() == op::DataType::DT_UINT64 || x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             apiName_, GetX2ScaleName().c_str(),
             op::ToString(x2Scale_->GetDataType()).GetString(),
@@ -1216,8 +1239,7 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
         return CheckWeightNzDtype4Fp4();
     }
 
-    if (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-        x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) {
+    if (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) {
         return CheckWeightNzDtype4Fp8E4M3();
     }
 
@@ -1259,7 +1281,8 @@ bool QuantMatmulChecker::CheckL0c2outPertensorPerchannel() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             apiName_, GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
             FormatString("when the dtype of out is INT32, the dtype of %s must be FLOAT or BFLOAT16",
-                GetX2ScaleName().c_str()).c_str());
+                         GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (bias_ != nullptr && bias_->GetDataType() != op::DataType::DT_INT32) {
@@ -1351,7 +1374,8 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
             apiName_, GetInputName(OUT_NAME, interfaceType_).c_str(),
             RemoveDtInDtype(op::ToString(outType_).GetString()).c_str(),
             FormatString("when x1/x2 are INT8/INT4 and %s, %s are FLOAT, the dtype of out must be BFLOAT16 or FLOAT16",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (x2Offset_ != nullptr) {
@@ -1360,7 +1384,8 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 apiName_, GetX2OffsetName().c_str(), "not null",
                 FormatString("when x1 and x2 are INT8 and the dtypes of %s and %s are outside FLOAT, %s must be null",
-                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str()).c_str());
+                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str())
+                    .c_str());
             return false;
         }
     }
@@ -1381,7 +1406,8 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             apiName_, GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
             FormatString("in A4W4 scenario and %s is null, the dtype of %s must be UINT64 or INT64",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (bias_ != nullptr && bias_->GetDataType() != op::DataType::DT_INT32) {
@@ -1405,15 +1431,14 @@ bool QuantMatmulChecker::CheckDtypeValidOnOnlyL0c2outForA4W4() const
 aclnnStatus QuantMatmulChecker::CheckDtypeOnlyL0c2ub() const
 {
     if (isA4W4_) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "QuantBatchMatmul support for %s is not implemented in a4w4 scenario.",
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "QuantBatchMatmul support for %s is not implemented in a4w4 scenario.",
                 op::ToString(socVersion_).GetString());
     }
     if (x1Scale_ != nullptr) {
- 	    CHECK_RET(CheckOnlyL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
- 	} else {
- 	    CHECK_RET(CheckL0c2outAndL0c2ubPertensorPerchannel(), ACLNN_ERR_PARAM_INVALID);
- 	}
+        CHECK_RET(CheckOnlyL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
+    } else {
+        CHECK_RET(CheckL0c2outAndL0c2ubPertensorPerchannel(), ACLNN_ERR_PARAM_INVALID);
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -1429,10 +1454,11 @@ aclnnStatus QuantMatmulChecker::CheckDtypeOnlyL0c2out() const
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_,
             FormatString("x1, x2, %s, %s, out", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s, %s, %s, %s", op::ToString(x1_->GetDataType()).GetString(),
-                op::ToString(x2_->GetDataType()).GetString(),
-                x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
-                x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString(),
-                op::ToString(outType_).GetString()).c_str(),
+                         op::ToString(x2_->GetDataType()).GetString(),
+                         x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
+                         x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString(),
+                         op::ToString(outType_).GetString())
+                .c_str(),
             "the quantization mode determined by x1, x2, x1Scale, x2Scale and out must be supported");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -1474,7 +1500,8 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel4Int8Input() con
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 apiName_, GetX2OffsetName().c_str(), "not null",
                 FormatString("when x1 and x2 are INT8 and the dtype of out is outside INT8, %s must be null",
-                    GetX2OffsetName().c_str()).c_str());
+                             GetX2OffsetName().c_str())
+                    .c_str());
             return false;
         }
         CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2OFFSET_NAME, x2Offset_, op::DataType::DT_FLOAT, apiName_), false);
@@ -1517,9 +1544,12 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, "x1, x2",
             FormatString("%s, %s", RemoveDtInDtype(op::ToString(x1_->GetDataType()).GetString()).c_str(),
-                RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str()).c_str(),
+                         RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str())
+                .c_str(),
             FormatString("when %s is null, the dtypes of x1 and x2 must be the same and must be in "
-                "[INT8, FLOAT8, HIFLOAT8]", GetX1ScaleName().c_str()).c_str());
+                         "[INT8, FLOAT8, HIFLOAT8]",
+                         GetX1ScaleName().c_str())
+                .c_str());
         return false;
     }
     return true;
@@ -1531,9 +1561,11 @@ bool QuantMatmulChecker::CheckMicroScaling() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, "x1, x2",
             FormatString("%s, %s", RemoveDtInDtype(op::ToString(x1_->GetDataType()).GetString()).c_str(),
-                RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str()).c_str(),
+                         RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str())
+                .c_str(),
             FormatString("when %s and %s are FLOAT8_E8M0, the dtypes of x1 and x2 must be FLOAT4_E2M1 or FLOAT8",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     if (bias_ != nullptr) {
@@ -1553,7 +1585,9 @@ bool QuantMatmulChecker::CheckMicroScaling() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, "transposeX1", transposeX1_ ? "true" : "false",
             FormatString("when %s and %s are FLOAT8_E8M0, x1 and x2 are FLOAT4_E2M1 and x2 is FRACTAL_NZ, "
-                "transposeX1 must be false", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
+                         "transposeX1 must be false",
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
         return false;
     }
     return true;
@@ -1593,9 +1627,10 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertoken() const
     return true;
 }
 
-bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
-    if (x1_ == nullptr || x2_ == nullptr || out_ == nullptr ||
-        x1Scale_ == nullptr || x2Scale_ == nullptr || x2Offset_ == nullptr) {
+bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const
+{
+    if (x1_ == nullptr || x2_ == nullptr || out_ == nullptr || x1Scale_ == nullptr || x2Scale_ == nullptr ||
+        x2Offset_ == nullptr) {
         return false;
     }
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X1_NAME, x1_, {op::DataType::DT_INT8, op::DataType::DT_INT4}, apiName_), false);
@@ -1634,7 +1669,8 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName_,
                 GetInputName(BIAS_NAME, interfaceType_).c_str(), "not null",
                 FormatString("when the shape of %s is [1] and the shape of %s is [%ld], bias must be null",
-                    GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_).c_str());
+                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_)
+                    .c_str());
             return false;
         } else {
             CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_FLOAT, apiName_), false);
@@ -1644,7 +1680,8 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, GetX2OffsetName().c_str(), "not null",
             FormatString("when x1 and x2 are FLOAT8 or HIFLOAT8 and %s and %s are FLOAT, %s must be null",
-                GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str()).c_str());
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str())
+                .c_str());
         return false;
     }
     return true;
@@ -1655,11 +1692,11 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ && !CheckDtype4WeightNz()) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (outType_ == op::DataType::DT_INT32 && x1Scale_ != nullptr) { 
+    if (outType_ == op::DataType::DT_INT32 && x1Scale_ != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, GetX1ScaleName().c_str(), "not null",
             "when the dtype of out is INT32, pertokenScaleOptional/x1Scale(pertokenScale) must be null");
-        return ACLNN_ERR_PARAM_INVALID; 
+        return ACLNN_ERR_PARAM_INVALID;
     }
     if (x1Scale_ == nullptr) { // pertensor/perchannel
         CHECK_RET(CheckL0c2outOrL0c2ubPertensorPerchannel(), ACLNN_ERR_PARAM_INVALID);
@@ -1670,15 +1707,17 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     } else if (IsInt8Input(x1_, x2_) || IsInt4Input(x1_, x2_)) { // pertoken
         CHECK_RET(CheckL0c2outOrL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
     } else if (IsHif8Input(x1_, x2_) ||
-               IsFp8Input(x1_, x2_)) {  // double scale, pertensor-perchannel, fp8/hif8 pertoken, perblock/pertile
+               IsFp8Input(x1_, x2_)) { // double scale, pertensor-perchannel, fp8/hif8 pertoken, perblock/pertile
         CHECK_RET(CheckDoubleScaleAndFp8Hif8PertokenPerblock(), ACLNN_ERR_PARAM_INVALID);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, "x1, x2",
             FormatString("%s, %s", RemoveDtInDtype(op::ToString(x1_->GetDataType()).GetString()).c_str(),
-                RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str()).c_str(),
+                         RemoveDtInDtype(op::ToString(x2_->GetDataType()).GetString()).c_str())
+                .c_str(),
             FormatString("the quantization mode determined by x1, x2 and %s must be supported",
-                GetX1ScaleName().c_str()).c_str());
+                         GetX1ScaleName().c_str())
+                .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -1708,7 +1747,8 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
     if (!IsIntInput(x1_, x2_) && interfaceType_ != 5) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(apiName_, "x1, x2",
             FormatString("%s, %s", op::ToString(x1_->GetDataType()).GetString(),
-                op::ToString(x2_->GetDataType()).GetString()).c_str(),
+                         op::ToString(x2_->GetDataType()).GetString())
+                .c_str(),
             "when the interface is aclnnQuantMatmulV3 or aclnnQuantMatmulV4, the dtypes of x1 and x2 must be "
             "INT8, INT4 or INT32");
         return ACLNN_ERR_PARAM_INVALID;

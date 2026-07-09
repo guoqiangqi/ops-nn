@@ -26,32 +26,21 @@ constexpr uint64_t OUTPUTSIZE_DIM_MAX = 2;
 constexpr uint64_t DIM_NUM_FOUR = 4;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
-bool AdaMaxPool2dBaseTiling::IsCapable()
-{
-    return true;
-}
+bool AdaMaxPool2dBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdaMaxPool2dBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t AdaMaxPool2dBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetPlatformInfo()
 {
@@ -132,10 +121,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus Tiling4AdaptiveMaxPool2d(gert::TilingContext* context)
 {

@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include "aclnn_topk.h"
 #include "level0/topk.h"
 #include "level0/sort.h"
@@ -50,15 +50,15 @@ extern "C" {
 const int64_t MAX_AICORE_CALC_INPUTSIZE = 32768;
 const int64_t PARALLEL_K = 32;
 const int64_t MAX_AICORE_CALC_DIM = 8;
-const int64_t CONCAT_MAX = 512; // Concat能处理的最大Tensor
-const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈值
-const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
+const int64_t CONCAT_MAX = 512;                   // Concat能处理的最大Tensor
+const int64_t SORT_WITH_INDEX_THRESHOLD = 2000;   // TopK后调用SortWithIndex的阈值
+const float SORT_AND_TOP_K_THRESHOLD = 0.5;       // 走先排序后取前K个值k/n的比值的阈值
 const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // float16或者bf16类型走sortAndTopk分支的k和尾轴的占比
 const int64_t MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // int32/int64类型走sortAndTopk的尾轴上限值
 const int64_t SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD = 192; // int16/uint16类型走sortAndTopk的尾轴上限值
 const int64_t SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD = 128; // int8/uint8类型走sortAndTopk的尾轴上限值
 // bf16/float16数据类型能走到singleBlock模板的最大尾轴的值，同时也是走SortAndTopk的最小值
-const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900; 
+const int32_t SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM = 8900;
 // bf16/float16走SortAndTopk的最大值
 const int32_t FLOAT16_MAX_LAST_AXIS_NUM = 10000;
 const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
@@ -80,165 +80,179 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
-    op::DataType::DT_INT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_DOUBLE,
-    op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT,   op::DataType::DT_INT32,  op::DataType::DT_INT64,
+    op::DataType::DT_FLOAT16, op::DataType::DT_INT16,  op::DataType::DT_INT8,
+    op::DataType::DT_UINT8,   op::DataType::DT_DOUBLE, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT = {
-    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
-    op::DataType::DT_INT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_DOUBLE,
-    op::DataType::DT_BF16, op::DataType::DT_UINT64, op::DataType::DT_UINT16, op::DataType::DT_UINT32};
-static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
-    return DTYPE_SUPPORT_LIST_WITH_BF16;
-  }
-  if (Ops::NN::AclnnUtil::IsRegbase()) {
-    return DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT;
-  }
-  return DTYPE_SUPPORT_LIST;
+    op::DataType::DT_FLOAT, op::DataType::DT_INT32,  op::DataType::DT_INT64,  op::DataType::DT_FLOAT16,
+    op::DataType::DT_INT16, op::DataType::DT_INT8,   op::DataType::DT_UINT8,  op::DataType::DT_DOUBLE,
+    op::DataType::DT_BF16,  op::DataType::DT_UINT64, op::DataType::DT_UINT16, op::DataType::DT_UINT32};
+static const std::initializer_list<DataType>& GetDtypeSupportList()
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        return DTYPE_SUPPORT_LIST_WITH_BF16;
+    }
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT;
+    }
+    return DTYPE_SUPPORT_LIST;
 }
 
-static bool CheckNotNull(const aclTensor *self, const aclTensor *values, const aclTensor *indices) {
-  OP_CHECK_NULL(self, return false);
-  OP_CHECK_NULL(values, return false);
-  OP_CHECK_NULL(indices, return false);
-  return true;
+static bool CheckNotNull(const aclTensor* self, const aclTensor* values, const aclTensor* indices)
+{
+    OP_CHECK_NULL(self, return false);
+    OP_CHECK_NULL(values, return false);
+    OP_CHECK_NULL(indices, return false);
+    return true;
 }
 
-static int64_t MakeWrapDim(int64_t dim, int64_t dimPostExpr) {
-  // 支持0维tensor
-  if (dimPostExpr <= 0) {
-    dimPostExpr = 1;
-  }
-  if (dim < 0) {
-    dim += dimPostExpr;
-  }
-  return dim;
+static int64_t MakeWrapDim(int64_t dim, int64_t dimPostExpr)
+{
+    // 支持0维tensor
+    if (dimPostExpr <= 0) {
+        dimPostExpr = 1;
+    }
+    if (dim < 0) {
+        dim += dimPostExpr;
+    }
+    return dim;
 }
 
-static bool CheckParamValid(const aclTensor *self, int64_t k, int64_t dim) {
-  // 检查参数dim是否合法
-  auto inputShape = self->GetViewShape();
-  int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
-  if (tmpDim == static_cast<int64_t>(0) && dim != static_cast<int64_t>(0) && dim != static_cast<int64_t>(-1)) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in range of [-1, 0], but got %ld)",
-            dim);
-    return false;
-  } else if (tmpDim > 0 && (dim < -tmpDim || dim >= tmpDim)) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in range of [-%ld, %ld],"
-            "but got %ld)", tmpDim, tmpDim - 1, dim);
-    return false;
-  }
+static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
+{
+    // 检查参数dim是否合法
+    auto inputShape = self->GetViewShape();
+    int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
+    if (tmpDim == static_cast<int64_t>(0) && dim != static_cast<int64_t>(0) && dim != static_cast<int64_t>(-1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in range of [-1, 0], but got %ld)",
+                dim);
+        return false;
+    } else if (tmpDim > 0 && (dim < -tmpDim || dim >= tmpDim)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Dimension out of range (expected to be in range of [-%ld, %ld],"
+                "but got %ld)",
+                tmpDim, tmpDim - 1, dim);
+        return false;
+    }
 
-  // 检查参数k是否合法
-  int64_t positiveDim = MakeWrapDim(dim, tmpDim);
-  int64_t tmpK = (tmpDim > 0) ? inputShape.GetDim(positiveDim) : 1;
-  if (k < 0 || k > tmpK) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Selected index k out of range (max num of self.size(%ld) is %ld,"
-            "but k is %ld)", tmpDim, tmpK, k);
-    return false;
-  }
-  return true;
+    // 检查参数k是否合法
+    int64_t positiveDim = MakeWrapDim(dim, tmpDim);
+    int64_t tmpK = (tmpDim > 0) ? inputShape.GetDim(positiveDim) : 1;
+    if (k < 0 || k > tmpK) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Selected index k out of range (max num of self.size(%ld) is %ld,"
+                "but k is %ld)",
+                tmpDim, tmpK, k);
+        return false;
+    }
+    return true;
 }
 
-static bool CheckDtypeValid(const aclTensor *self, const aclTensor *values, const aclTensor *indices) {
-  auto supportList = GetDtypeSupportList();
-  // 检查self的数据类型是否在topk算子的支持列表内
-  OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
-  OP_CHECK_DTYPE_NOT_MATCH(values, self->GetDataType(), return false);
-  OP_CHECK_DTYPE_NOT_MATCH(indices, op::DataType::DT_INT64, return false);
-  return true;
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* values, const aclTensor* indices)
+{
+    auto supportList = GetDtypeSupportList();
+    // 检查self的数据类型是否在topk算子的支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(values, self->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(indices, op::DataType::DT_INT64, return false);
+    return true;
 }
 
-static bool CheckShape(const aclTensor *self) {
-  OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
-  return true;
+static bool CheckShape(const aclTensor* self)
+{
+    OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
+    return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *self, int64_t k, int64_t dim,
-                               const aclTensor *values, const aclTensor *indices) {
-  // 1. 检查参数是否为空指针
-  CHECK_RET(CheckNotNull(self, values, indices), ACLNN_ERR_PARAM_NULLPTR);
+static aclnnStatus CheckParams(const aclTensor* self, int64_t k, int64_t dim, const aclTensor* values,
+                               const aclTensor* indices)
+{
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(self, values, indices), ACLNN_ERR_PARAM_NULLPTR);
 
-  // 2. 检查参数k和dim是否合法
-  CHECK_RET(CheckParamValid(self, k, dim), ACLNN_ERR_PARAM_INVALID);
+    // 2. 检查参数k和dim是否合法
+    CHECK_RET(CheckParamValid(self, k, dim), ACLNN_ERR_PARAM_INVALID);
 
-  // 3. 检查self、values和indices的数据类型是否合法
-  CHECK_RET(CheckDtypeValid(self, values, indices), ACLNN_ERR_PARAM_INVALID);
+    // 3. 检查self、values和indices的数据类型是否合法
+    CHECK_RET(CheckDtypeValid(self, values, indices), ACLNN_ERR_PARAM_INVALID);
 
-  // 4. 查输入tensor的shape是否为异常
-  CHECK_RET(CheckShape(self), ACLNN_ERR_PARAM_INVALID);
-  return ACLNN_SUCCESS;
+    // 4. 查输入tensor的shape是否为异常
+    CHECK_RET(CheckShape(self), ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
 }
 
-static const aclTensor *TopkAdaptInputZeroDimTensor(const aclTensor *self, int64_t dimNum, aclOpExecutor *executor) {
-  if (dimNum != 0) {
-    return self;
-  }
-  int64_t selfShapeValue[1] = {1};
-  aclIntArray *selfShape = executor->AllocIntArray(selfShapeValue, 1);
-  auto selfReshape = l0op::Reshape(self, selfShape, executor);
-  return selfReshape;
+static const aclTensor* TopkAdaptInputZeroDimTensor(const aclTensor* self, int64_t dimNum, aclOpExecutor* executor)
+{
+    if (dimNum != 0) {
+        return self;
+    }
+    int64_t selfShapeValue[1] = {1};
+    aclIntArray* selfShape = executor->AllocIntArray(selfShapeValue, 1);
+    auto selfReshape = l0op::Reshape(self, selfShape, executor);
+    return selfReshape;
 }
 
-static bool CheckCalcInAiCore(const aclTensor *self, int64_t k) {
-  auto inputShape = self->GetViewShape();
-  int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
-  int64_t inputSize = 1;
-  for (int64_t i = 0; i < tmpDim; i++) {
-    inputSize *= inputShape.GetDim(i);
-  }
-  if (inputSize > MAX_AICORE_CALC_INPUTSIZE) {
-    return k >= MAX_AICORE_CALC_DIM;
-  }
-  return true;
-}
-
-static const aclTensor *TopkAdaptGeCastTensor(const aclTensor *self, const aclTensor *value, int64_t k,
-                                              op::DataType dataType, aclOpExecutor *executor) {
-  NpuArch version = GetCurrentPlatformInfo().GetCurNpuArch();
-  if (version == NpuArch::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
-    return l0op::Cast(value, dataType, executor);
-  }
-  return value;
-}
-
-static aclIntArray *GetDimTransposeArray(int64_t dimNum, int64_t lastDim, int64_t positiveDim,
-                                         aclOpExecutor *executor) {
-  std::vector<int64_t> perm(dimNum, 0);
-  for (int64_t i = 0; i < dimNum; i++) {
-    perm[i] = i;
-  }
-  std::swap(perm[positiveDim], perm[lastDim]);
-  return executor->AllocIntArray(perm.data(), dimNum);
-}
-
-
-static bool IsSortEnable(const aclTensor *self) {
-  // 在950的int64场景上，需要判断inputsize和排序轴的大小，因为在排序轴较小时，不走sort，直接走topk性能更好；
-  if (self->GetDataType() == op::DataType::DT_INT64) {
-      auto& inputShape = self->GetViewShape();
-      int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
-      int64_t inputSize = 1;
-      for (int64_t i = 0; i < tmpDim; i++) {
-          inputSize *= inputShape.GetDim(i);
-      }
-      
-      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE && 
-          inputShape.GetDim(tmpDim - 1) < MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
-          return false;
-      }
-  }
-  return true;
-}
-
-static bool CanDealWith(const aclTensor *self, int64_t k)
+static bool CheckCalcInAiCore(const aclTensor* self, int64_t k)
 {
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
     int64_t inputSize = 1;
     for (int64_t i = 0; i < tmpDim; i++) {
-      inputSize *= inputShape.GetDim(i);
+        inputSize *= inputShape.GetDim(i);
+    }
+    if (inputSize > MAX_AICORE_CALC_INPUTSIZE) {
+        return k >= MAX_AICORE_CALC_DIM;
+    }
+    return true;
+}
+
+static const aclTensor* TopkAdaptGeCastTensor(const aclTensor* self, const aclTensor* value, int64_t k,
+                                              op::DataType dataType, aclOpExecutor* executor)
+{
+    NpuArch version = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (version == NpuArch::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
+        return l0op::Cast(value, dataType, executor);
+    }
+    return value;
+}
+
+static aclIntArray* GetDimTransposeArray(int64_t dimNum, int64_t lastDim, int64_t positiveDim, aclOpExecutor* executor)
+{
+    std::vector<int64_t> perm(dimNum, 0);
+    for (int64_t i = 0; i < dimNum; i++) {
+        perm[i] = i;
+    }
+    std::swap(perm[positiveDim], perm[lastDim]);
+    return executor->AllocIntArray(perm.data(), dimNum);
+}
+
+static bool IsSortEnable(const aclTensor* self)
+{
+    // 在950的int64场景上，需要判断inputsize和排序轴的大小，因为在排序轴较小时，不走sort，直接走topk性能更好；
+    if (self->GetDataType() == op::DataType::DT_INT64) {
+        auto& inputShape = self->GetViewShape();
+        int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
+        int64_t inputSize = 1;
+        for (int64_t i = 0; i < tmpDim; i++) {
+            inputSize *= inputShape.GetDim(i);
+        }
+
+        if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE &&
+            inputShape.GetDim(tmpDim - 1) < MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CanDealWith(const aclTensor* self, int64_t k)
+{
+    auto inputShape = self->GetViewShape();
+    int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
+    int64_t inputSize = 1;
+    for (int64_t i = 0; i < tmpDim; i++) {
+        inputSize *= inputShape.GetDim(i);
     }
     int64_t batchNum = inputSize / k;
 
@@ -281,21 +295,39 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
   return !sorted;
 }
 
-static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
+static bool IsTopKCopy(const aclTensor* self, int64_t k, int64_t sortDimValue, bool sorted)
+{
+    // 如果不是950,不copy
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        return false;
+    }
+    // 如果排序轴不等于k，不Copy
+    if (sortDimValue != k) {
+        return false;
+    }
+    // 如果索引不能生成，不Copy
+    if (!CanDealWith(self, k)) {
+        return false;
+    }
+    // 不排序的时候，直接Copy
+    return !sorted;
+}
+
+static aclnnStatus TopKCopy(const aclTensor* self, int64_t k, aclTensor* values, aclTensor* indices,
+                            aclOpExecutor* executor)
 {
     const aclTensor* viewCopyValuesResult = nullptr;
-    if (op::IsContiguous(self) && op::IsContiguous(values) && 
-      self->GetStorageShape() == values->GetStorageShape()) {
-      viewCopyValuesResult = l0op::TensorMoveAiCore(self, values, executor);
+    if (op::IsContiguous(self) && op::IsContiguous(values) && self->GetStorageShape() == values->GetStorageShape()) {
+        viewCopyValuesResult = l0op::TensorMoveAiCore(self, values, executor);
     } else {
-      viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
+        viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
     }
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
     int64_t inputSize = 1;
     for (int64_t i = 0; i < tmpDim; i++) {
-      inputSize *= inputShape.GetDim(i);
+        inputSize *= inputShape.GetDim(i);
     }
 
     auto start = executor->AllocScalar(0);
@@ -306,13 +338,14 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
 
     const aclTensor* indiceRet = nullptr;
     int64_t batchNum = inputSize / k;
-    
+
     /**
      * 索引生成方案总体上有2个:
      * 1、生成[0,inputSize)的索引，然后对K取余，可以得到每行的索引
-     * 2、由于Mod当前不支持int64，因此对于inputSize > int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又分2种情况：
-     *   （1）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch轴 / N次循环生成，最后ConcatD
-     *   （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
+     * 2、由于Mod当前不支持int64，因此对于inputSize >
+     * int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又分2种情况：
+     *   （1）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch轴 /
+     * N次循环生成，最后ConcatD （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
      */
     if (inputSize <= INT32_MAX) {
         auto end = executor->AllocScalar(inputSize);
@@ -347,7 +380,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
         op::FVector<const aclTensor*> tensorFVector;
         for (int64_t i = 0; i < batchNum; i++) {
-          tensorFVector.emplace_back(arangeIndiceRet);
+            tensorFVector.emplace_back(arangeIndiceRet);
         }
         auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
         indiceRet = l0op::ConcatD(tensorList, 0, executor);
@@ -355,21 +388,23 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
     const aclTensor* viewCopyIndicesResult = nullptr;
-    if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices) && 
-      indicesRetCast->GetStorageShape() == indices->GetStorageShape()) {
-      viewCopyIndicesResult = l0op::TensorMoveAiCore(indicesRetCast, indices, executor);
+    if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices) &&
+        indicesRetCast->GetStorageShape() == indices->GetStorageShape()) {
+        viewCopyIndicesResult = l0op::TensorMoveAiCore(indicesRetCast, indices, executor);
     } else {
-      viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+        viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
     }
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor *TopKSplit(aclTensor *x, int64_t k, int64_t positiveDim, int64_t sortDimValue, aclOpExecutor *executor) {
+static const aclTensor* TopKSplit(aclTensor* x, int64_t k, int64_t positiveDim, int64_t sortDimValue,
+                                  aclOpExecutor* executor)
+{
     int64_t numSplit = 2;
     op::FVector<int64_t> splitVector(numSplit, k);
     splitVector[1] = sortDimValue - k;
-    aclIntArray *splitSize = executor->AllocIntArray(splitVector.data(), splitVector.size());
+    aclIntArray* splitSize = executor->AllocIntArray(splitVector.data(), splitVector.size());
     if (splitSize == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SplitSize is nullptr, please check");
         return nullptr;
@@ -382,14 +417,15 @@ static const aclTensor *TopKSplit(aclTensor *x, int64_t k, int64_t positiveDim, 
     return (*splitRes)[0];
 }
 
-static std::tuple<const aclTensor*, const aclTensor*> SortAndTopK(const aclTensor *self, int64_t k, int64_t lastDim, int64_t sortDimValue, bool largest,
-                                                  op::DataType indicesType, aclOpExecutor *executor)
+static std::tuple<const aclTensor*, const aclTensor*> SortAndTopK(const aclTensor* self, int64_t k, int64_t lastDim,
+                                                                  int64_t sortDimValue, bool largest,
+                                                                  op::DataType indicesType, aclOpExecutor* executor)
 {
     auto sortOut = l0op::Sort(self, -1, largest, true, indicesType, executor);
-    if (std::get<0>(sortOut) == nullptr ||  std::get<1>(sortOut) == nullptr) {
-      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sort result is null, Please check Sort");
+    if (std::get<0>(sortOut) == nullptr || std::get<1>(sortOut) == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sort result is null, Please check Sort");
     }
-    
+
     const aclTensor* values = TopKSplit(std::get<0>(sortOut), k, lastDim, sortDimValue, executor);
     const aclTensor* indices = TopKSplit(std::get<1>(sortOut), k, lastDim, sortDimValue, executor);
     return std::tie(values, indices);
@@ -397,14 +433,13 @@ static std::tuple<const aclTensor*, const aclTensor*> SortAndTopK(const aclTenso
 
 static bool indicesOutNeedsCast(int64_t k, bool sorted, bool isHasCasted)
 {
-  if (isHasCasted) {
-    return false;
-  }
-  if ((Ops::NN::AclnnUtil::IsRegbase()) &&
-      ((k <= SORT_WITH_INDEX_THRESHOLD) || (sorted == false))) {
-    return false;
-  }
-  return true;
+    if (isHasCasted) {
+        return false;
+    }
+    if ((Ops::NN::AclnnUtil::IsRegbase()) && ((k <= SORT_WITH_INDEX_THRESHOLD) || (sorted == false))) {
+        return false;
+    }
+    return true;
 }
 
 static bool CheckFloatTypeCondition(op::DataType xDataType, int64_t sortDimValue, int64_t k) {
@@ -417,7 +452,7 @@ static bool CheckFloatTypeCondition(op::DataType xDataType, int64_t sortDimValue
     }
 
     // 1. 对于float32类型, k值和尾轴都比较大的情况，SortAndTopk的性能实测较好
-    if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT && 
+    if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT &&
         sortDimValue <= SORD_AND_TOPK_FP32_MAX_LAST_AXIS_NUM && k >= SORD_AND_TOPK_FP32_MIN_K) {
         OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
         return true;
@@ -489,9 +524,10 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
 /**
  * 是否Sort单独处理
  */
-static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
+static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target)
+{
     bool isFullSort = sortDimValue == k;
-    bool isRegBase = Ops::NN::AclnnUtil::IsRegbase(); 
+    bool isRegBase = Ops::NN::AclnnUtil::IsRegbase();
     bool isSortCanDealWith = CanDealWith(target, k) && IsSortEnable(target);
     return isFullSort && isRegBase && isSortCanDealWith;
 }
@@ -499,7 +535,8 @@ static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
 /**
  * 判断数据类型是否为double
  */
-static bool IsDataTypeDouble(op::DataType xDataType) {
+static bool IsDataTypeDouble(op::DataType xDataType)
+{
     OP_LOGD("x dataType=%d", static_cast<int>(xDataType));
     return op::DataType::DT_DOUBLE == xDataType;
 }
@@ -595,42 +632,75 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
                                       aclOpExecutor **executor) {
   L2_DFX_PHASE_1(aclnnTopk, DFX_IN(self, k, dim, largest, sorted), DFX_OUT(valuesOut, indicesOut));
 
-   // 创建OpExecutor
-  auto uniqueExecutor = CREATE_EXECUTOR();
-  CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+// 获得tensor的维度数
+static inline int64_t GetTensorDim(const aclTensor* self)
+{
+    return static_cast<int64_t>(self->GetViewShape().GetDimNum());
+}
 
-  // 参数检查
-  auto ret = CheckParams(self, k, dim, valuesOut, indicesOut);
-  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+static bool IsNoTransposeProfitable(const aclTensor* self, int64_t dim)
+{
+    auto selfShape = self->GetViewShape();
+    int64_t outerSize = 1;
+    int64_t innerSize = 1;
+    int64_t dimSize = GetTensorDim(self);
+    for (int64_t i = 0; i < dim; ++i) {
+        outerSize *= selfShape[i];
+    }
+    for (int64_t i = dim + 1; i < dimSize; ++i) {
+        innerSize *= selfShape[i];
+    }
 
-  // 支持空tensor
-  if (self->IsEmpty() || valuesOut->IsEmpty() || indicesOut->IsEmpty()) {
-    // 根据实际支持情况补充
-    *workspaceSize = static_cast<uint64_t>(0);
-    uniqueExecutor.ReleaseTo(executor);
-    return ACLNN_SUCCESS;
-  }
+    int64_t dtypeSize = static_cast<int64_t>(op::TypeSize(self->GetDataType()));
 
-  // 固定写法，将输入self转换成连续的tensor
-  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // If each GM row copy is smaller than one block, no-transpose pays heavy per-row padding/gather overhead.
+    // With many outer slices, that fixed cost can dominate the transpose traffic saved by the no-transpose path.
+    int64_t blockBytes = GetCurrentPlatformInfo().GetBlockSize();
+    int64_t blockElems = Ops::Base::CeilDiv(blockBytes, dtypeSize);
+    if (innerSize < blockElems && outerSize >= SMALL_ROW_LARGE_OUTER_THRESHOLD) {
+        return false;
+    }
+    return true;
+}
 
-  int64_t dimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
-  int64_t positiveDim = MakeWrapDim(dim, dimNum);
-  int64_t lastDim = MakeWrapDim(static_cast<int64_t>(-1), dimNum);
+static bool IsTopKUseNoTranspose(const aclTensor* self, int64_t dim)
+{
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        return false;
+    }
+    int64_t dimSize = GetTensorDim(self);
+    if (dimSize <= 0 || dimSize > NON_TRANSPOSE_DIM_MAX || dim == dimSize - 1) {
+        return false;
+    }
+    auto selfShape = self->GetViewShape();
+    int64_t axisLen = selfShape[dim];
+    if (axisLen < 2 || axisLen > TOPK_NON_TRANSPOSE_AXIS_THRESHOLD) {
+        return false;
+    }
+    return IsNoTransposeProfitable(self, dim);
+}
 
-  // 获取排序轴的数据个数，用于判断排序轴是否于K相等
-  int64_t sortDimValue = static_cast<int64_t>(self->GetViewShape().GetDim(positiveDim));
+aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
+                                      aclTensor* valuesOut, aclTensor* indicesOut, uint64_t* workspaceSize,
+                                      aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnTopk, DFX_IN(self, k, dim, largest, sorted), DFX_OUT(valuesOut, indicesOut));
 
-  auto selfReshape = TopkAdaptInputZeroDimTensor(selfContiguous, dimNum, uniqueExecutor.get());
-  CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  const aclTensor *indicesCastInt32 = nullptr;
-  const aclTensor *valuesTopkOut = nullptr;
+    // 参数检查
+    auto ret = CheckParams(self, k, dim, valuesOut, indicesOut);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-  // 在910上,当输入fp32时,路径3的ge侧会插入cast,转换到fp16.此处修改与路径3保持一致。
-  auto selfCast = TopkAdaptGeCastTensor(selfReshape, selfReshape, k, op::DataType::DT_FLOAT16, uniqueExecutor.get());
-  CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 支持空tensor
+    if (self->IsEmpty() || valuesOut->IsEmpty() || indicesOut->IsEmpty()) {
+        // 根据实际支持情况补充
+        *workspaceSize = static_cast<uint64_t>(0);
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
   auto indicesDType = indicesOut->GetDataType();
   auto xDType = self->GetDataType();
@@ -782,10 +852,11 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnTopk(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {
-  L2_DFX_PHASE_2(aclnnTopk);
-  // 固定写法，调用框架能力，完成计算
-  return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+aclnnStatus aclnnTopk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnTopk);
+    // 固定写法，调用框架能力，完成计算
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
 #ifdef __cplusplus

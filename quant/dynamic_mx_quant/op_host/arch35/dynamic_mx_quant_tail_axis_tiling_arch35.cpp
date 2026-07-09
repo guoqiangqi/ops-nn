@@ -55,12 +55,13 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis()
     tilingData_.maxUbBlockNum = tilingParam_.maxUbBlockNum;
     tilingData_.dstTypeMax = tilingParam_.dstTypeMax;
     tilingData_.invDstTypeMax = tilingParam_.invDstTypeMax;
+    tilingData_.maxLowBound = tilingParam_.maxLowBound;
 
     uint64_t tilingDataSize = sizeof(tilingData_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     auto rawTilingData = context_->GetRawTilingData();
-    errno_t ret = memcpy_s(
-        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData_), tilingDataSize);
+    errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
+                           reinterpret_cast<void*>(&tilingData_), tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret = %d", ret);
         return ge::GRAPH_FAILED;
@@ -75,12 +76,12 @@ void DynamicMxQuantTailAxisTiling::PrintTilingDataForTailAxis()
         context_->GetNodeName(), "tilingData is tilingKey:%ld, ubSize:%ld, roundMode:%ld, blockSize:%ld, \
         totalCoreNum:%ld, usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, \
         rowNum:%ld, colNum:%ld, colNormalBlockNum:%ld, colTailLen:%ld, \
-        rowNormalBlockNum:%ld, rowTailLen:%ld, maxUbBlockNum:%ld, dstTypeMax:%f, invDstTypeMax:%f.",
-        tilingData_.tilingKey, tilingData_.ubSize, tilingData_.roundMode, tilingData_.blockSize,
-        tilingData_.totalCoreNum, tilingData_.usedCoreNum, tilingData_.rowTileNum, tilingData_.colTileNum,
-        tilingData_.rowNum, tilingData_.colNum, tilingData_.colNormalBlockNum, tilingData_.colTailLen,
-        tilingData_.rowNormalBlockNum, tilingData_.rowTailLen, tilingData_.maxUbBlockNum, tilingData_.dstTypeMax,
-        tilingData_.invDstTypeMax);
+        rowNormalBlockNum:%ld, rowTailLen:%ld, maxUbBlockNum:%ld, dstTypeMax:%f, invDstTypeMax:%f, maxLowBound:%f.",
+            tilingData_.tilingKey, tilingData_.ubSize, tilingData_.roundMode, tilingData_.blockSize,
+            tilingData_.totalCoreNum, tilingData_.usedCoreNum, tilingData_.rowTileNum, tilingData_.colTileNum,
+            tilingData_.rowNum, tilingData_.colNum, tilingData_.colNormalBlockNum, tilingData_.colTailLen,
+            tilingData_.rowNormalBlockNum, tilingData_.rowTailLen, tilingData_.maxUbBlockNum, tilingData_.dstTypeMax,
+            tilingData_.invDstTypeMax, tilingData_.maxLowBound);
 }
 
 std::set<int64_t> DynamicMxQuantTailAxisTiling::FindSplitCombo(int64_t usedCoreNum) const
@@ -99,8 +100,8 @@ std::set<int64_t> DynamicMxQuantTailAxisTiling::FindSplitCombo(int64_t usedCoreN
 ge::graphStatus DynamicMxQuantTailAxisTiling::AutoTiling()
 {
     // 计算可用核数
-    tilingParam_.usedCoreNum =
-        std::min(tilingParam_.totalCoreNum, tilingParam_.rowBlockLoopNum * tilingParam_.colBlockLoopNum);
+    tilingParam_.usedCoreNum = std::min(tilingParam_.totalCoreNum,
+                                        tilingParam_.rowBlockLoopNum * tilingParam_.colBlockLoopNum);
     tilingParam_.usedCoreNum = tilingParam_.usedCoreNum == 0 ? 1 : tilingParam_.usedCoreNum;
 
     // 查找切分的组合
@@ -182,7 +183,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     CalcAxisSize(xShape);
 
     int64_t sliceSize = SLICE_SIZE_512;
-    if (tilingParam_.rowNum * Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize) <= tilingParam_.totalCoreNum * LOAD_BALANCE_THRESHOLD) {
+    if (tilingParam_.rowNum * Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize) <=
+        tilingParam_.totalCoreNum * LOAD_BALANCE_THRESHOLD) {
         sliceSize = SLICE_SIZE_256;
     }
     tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, DIGIT_ONE);

@@ -30,7 +30,6 @@ bool ConvBackpropFusionBasePass::CheckSocAndIntrinsic()
     return ConvBackpropFusionUtilsPass::CheckSocAndIntrinsic(SUPPORT_SOC_LIST, npuArch);
 }
 
-
 bool ConvBackpropFusionBasePass::MeetRequirements(const GNode& convBpInputNode)
 {
     if (!CheckSocAndIntrinsic()) {
@@ -49,10 +48,10 @@ bool ConvBackpropFusionBasePass::GetNodeDesc(const GNode& node)
     int32_t inputIdx1 = 1;
     int32_t outBackpropIdx = 2;
     OP_CHECK_IF(node.GetInputDesc(inputIdx0, input0Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(inputIdx1, input1Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(outBackpropIdx, input2Desc) != GRAPH_SUCCESS ||
-        node.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed"), return false);
+                    node.GetInputDesc(inputIdx1, input1Desc) != GRAPH_SUCCESS ||
+                    node.GetInputDesc(outBackpropIdx, input2Desc) != GRAPH_SUCCESS ||
+                    node.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Get input/output desc failed"), return false);
     return true;
 }
 
@@ -79,22 +78,21 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
 
     convBpAttr.dataFormat = std::string(format.GetString());
 
-    convBpAttr.hf32 =
-        input2Desc.GetDataType() == DataType::DT_FLOAT && 
-        convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+    convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
+                      convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
 
     convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
 
     return true;
 }
 
-bool ConvBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode *node)
+bool ConvBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode* node)
 {
     OP_CHECK_IF(node->UpdateInputDesc(CONV_BP_V2_INPUT_INDEX, input0Desc) != GRAPH_SUCCESS ||
-        node->UpdateInputDesc(CONV_BP_V2_FILTER_INDEX, input1Desc) != GRAPH_SUCCESS ||
-        node->UpdateInputDesc(CONV_BP_V2_OUT_BACKPROP_INDEX, input2Desc) != GRAPH_SUCCESS ||
-        node->UpdateOutputDesc(CONV_BP_V2_OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed"), return false);
+                    node->UpdateInputDesc(CONV_BP_V2_FILTER_INDEX, input1Desc) != GRAPH_SUCCESS ||
+                    node->UpdateInputDesc(CONV_BP_V2_OUT_BACKPROP_INDEX, input2Desc) != GRAPH_SUCCESS ||
+                    node->UpdateOutputDesc(CONV_BP_V2_OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed"), return false);
     return true;
 }
 

@@ -29,13 +29,13 @@ struct IndexPutV2InputInfo {
     std::vector<int64_t> indexedSizeDims;
     std::vector<int64_t> indexedStridesDims;
     std::vector<std::vector<int64_t>> indicesDims;
-    
+
     DataType xDtype;
     DataType valueDtype;
     DataType indexedSizeDtype;
     DataType indexedStridesDtype;
     std::vector<DataType> indicesDtypes;
-    
+
     Format xFmt;
     Format valueFmt;
     Format indexedSizeFmt;
@@ -43,14 +43,14 @@ struct IndexPutV2InputInfo {
     Format indicesFmt;
 
     std::vector<Shape> indicesShape;
-    
+
     bool attrAccumulate = false;
     int64_t indicesNum = 0;
 };
 
 class __attribute__((visibility("default"))) IndexPutV2FusionPass : public FusionBasePass {
 public:
-    Status Run(GraphPtr &graph, CustomPassContext &passContext) override;
+    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
 
 private:
     bool CheckPlatform() const;
