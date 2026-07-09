@@ -37,12 +37,13 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<
         ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+    using DispatchPolicy =
+        Blaze::Gemm::MatmulWithScaleMix<FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMixWithoutBatch>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
-        Blaze::Gemm::MatmulWithScaleMix<FULL_LOAD_MODE>, AType, aLayout,
-        AscendC::Std::tuple<BType, X2ScaleType>, bLayout, OutType, cLayout, BiasType, cLayout>;
+        DispatchPolicy, AType, aLayout, AscendC::Std::tuple<BType, X2ScaleType>, bLayout, OutType, cLayout, BiasType,
+        cLayout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueDequant<OutType, BiasType, X2ScaleType, float, L0CType>;
-    using MatmulKernel = Blaze::Gemm::Kernel::QbmmMixWithoutBatch<
-        ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     using EpilogueParams = typename BlockEpilogue::Params;
 
@@ -79,11 +80,6 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(
          quantBmmTilingData->nTailTile, quantBmmTilingData->mBaseTailSplitCnt,
          quantBmmTilingData->nBaseTailSplitCnt, quantBmmTilingData->mTailMain,
          quantBmmTilingData->nTailMain},
-        {quantBmmTilingData->groupSizeM, quantBmmTilingData->groupSizeN, quantBmmTilingData->groupSizeK,
-         static_cast<uint32_t>(quantBmmTilingData->stepKa * quantBmmTilingData->baseK),
-         static_cast<uint32_t>(quantBmmTilingData->stepKb * quantBmmTilingData->baseK),
-         quantBmmTilingData->nBufferNum, quantBmmTilingData->baseM, quantBmmTilingData->baseN,
-         quantBmmTilingData->baseK, quantBmmTilingData->isBias, quantBmmTilingData->dbL0C},
         epilogueParams};
     MatmulKernel qbmm;
     qbmm(params);
