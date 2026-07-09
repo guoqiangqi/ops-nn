@@ -148,7 +148,7 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
                                                this->tilingData_.varShape[1] +
                                            this->blockIdx_ * this->tilingData_.normBlockColNum;
 
-                CopyInManyUpdates(updatesGmOffset, curUpProNum, this->tilingData_.updateOneColAlign);
+                CopyInManyUpdates(updatesGmOffset, curUpProNum, updateBlockColNum_);
                 LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
                 for (uint32_t j = 0; j < curUpProNum; j++) {
                     U indicesValue = indicesLocal.GetValue(i * this->tilingData_.updateUbProNum + j);
