@@ -178,16 +178,6 @@
 
 ## 调用说明
 
-<table><thead>
-  <tr>
-    <th>调用方式</th>
-    <th>调用样例</th>
-    <th>说明</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>GE IR 图模式调用</td>
-    <td><a href="./examples/test_geir_apply_centered_rms_prop.cpp">test_geir_apply_centered_rms_prop</a></td>
-    <td>构图并运行单算子子图，9输入 / 1输出var（mg/ms/mom inplace更新）。</td>
-  </tr>
-</tbody></table>
+| 调用方式 | 调用样例 | 说明 |
+|---|---|---|
+| 图模式调用 | [test_geir_apply_centered_rms_prop](./examples/test_geir_apply_centered_rms_prop.cpp) | 通过[算子IR](./op_graph/apply_centered_rms_prop_proto.h)构图方式调用ApplyCenteredRMSProp算子。 |
