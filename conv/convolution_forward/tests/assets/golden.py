@@ -227,6 +227,7 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
         is_bias_split = True
 
     is_torch_pad = True
+    transposed_crop = None
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
         if not transposed:
             if conv_dim == 1 and len(padding) == 2:
@@ -241,12 +242,15 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             else:
                 padding = ensure_list(padding, conv_dim)
         else:
-            if conv_dim == 2 and len(padding) == 4:
-                padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2]
-            elif conv_dim == 1 and len(padding) == 2:
-                padding = [(padding[0] + padding[1]) // 2]
+            if conv_dim == 1 and len(padding) == 2:
+                transposed_crop = (padding[0], padding[1])
+                padding = [0]
+            elif conv_dim == 2 and len(padding) == 4:
+                transposed_crop = (padding[0], padding[1], padding[2], padding[3])
+                padding = [0, 0]
             elif conv_dim == 3 and len(padding) == 6:
-                padding = [(padding[0] + padding[1]) // 2, (padding[2] + padding[3]) // 2, (padding[4] + padding[5]) // 2]
+                transposed_crop = (padding[0], padding[1], padding[2], padding[3], padding[4], padding[5])
+                padding = [0, 0, 0]
             else:
                 padding = ensure_list(padding, conv_dim)
     else:
@@ -301,6 +305,19 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             input, weight, bias,
             stride, padding, dilation, transposed, outputPadding, groups
         )
+
+    if transposed and transposed_crop is not None:
+        if conv_dim == 1:
+            c_left, c_right = transposed_crop
+            out = out[:, :, c_left:out.shape[2] - c_right]
+        elif conv_dim == 2:
+            c_top, c_bottom, c_left, c_right = transposed_crop
+            out = out[:, :, c_top:out.shape[2] - c_bottom, c_left:out.shape[3] - c_right]
+        elif conv_dim == 3:
+            c_front, c_back, c_top, c_bottom, c_left, c_right = transposed_crop
+            out = out[:, :, c_front:out.shape[2] - c_back,
+                          c_top:out.shape[3] - c_bottom,
+                          c_left:out.shape[4] - c_right]
 
     if is_bias_split and bias is not None:
         if conv_dim == 1:
@@ -772,7 +789,7 @@ def aten_convolution_golden(
     transposed: bool = False,
     output_padding: Union[int, List[int]] = 0,
     groups: int = 1,
-    cubeMathType: int = 1,
+    cubeMathType: int = 0,
     benchmark: bool = False,
     deterministic: bool = False,
     cudnn_allow_tf32: bool = True,
@@ -781,16 +798,31 @@ def aten_convolution_golden(
     """
     Golden for torch.ops.aten.convolution.
     Supports 1D, 2D, 3D convolutions.
+    E2E: NPU torch.ops.aten.convolution does not accept cubeMathType,
+    so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
+    cubeMathType = 0
+    # Ascend950 NPU uses HF32 by default for float32 convolution.
+    # Simulate HF32 (cubeMathType=1) for float32 input to match NPU behavior.
+    # bfloat16/float16 inputs are not affected by cubeMathType.
+    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+        cubeMathType = 1
     
     input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
 
+    orig_dtype = None
+    if isinstance(input, torch.Tensor):
+        orig_dtype = input.dtype
+
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, output_padding, 
                                 cubeMathType=cubeMathType,
                                 short_soc_version=short_soc_version)
+    
+    if orig_dtype is not None and isinstance(out, torch.Tensor) and out.dtype != orig_dtype:
+        out = out.to(orig_dtype)
     
     return out
