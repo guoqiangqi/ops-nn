@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
 #include <vector>
@@ -83,7 +82,41 @@ TEST_F(l2_max_unpool3d_test, case_bfloat16)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_max_unpool3d_test, case_bfloat16_indices_int32)
+{
+    auto self_desc = TensorDesc({1, 1, 2, 2}, ACL_BF16, ACL_FORMAT_ND);
+    auto indices_desc = TensorDesc({1, 1, 2, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto output_szie = IntArrayDesc(vector<int64_t>{1, 4, 4});
+    auto stride = IntArrayDesc(vector<int64_t>{1, 2, 3});
+    auto padding = IntArrayDesc(vector<int64_t>{1, 2, 3});
+    auto out_desc = TensorDesc({1, 1, 4, 4}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnMaxUnpool3d, INPUT(self_desc, indices_desc, output_szie, stride, padding),
+                        OUTPUT(out_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_max_unpool3d_test, case_float_indices_int32_5d)
+{
+    auto self_desc = TensorDesc({2, 3, 1, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices_desc = TensorDesc({2, 3, 1, 2, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto output_szie = IntArrayDesc(vector<int64_t>{1, 4, 4});
+    auto stride = IntArrayDesc(vector<int64_t>{1, 2, 3});
+    auto padding = IntArrayDesc(vector<int64_t>{1, 2, 3});
+    auto out_desc = TensorDesc({2, 3, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnMaxUnpool3d, INPUT(self_desc, indices_desc, output_szie, stride, padding),
+                        OUTPUT(out_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_max_unpool3d_test, case_self_shape2)
