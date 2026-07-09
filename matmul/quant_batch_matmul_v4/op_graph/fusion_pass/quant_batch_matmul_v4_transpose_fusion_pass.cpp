@@ -538,10 +538,10 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
-} // namespace ops
-
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass)
-    .Stage(ops::QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited :
-                                                                           ge::CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass)
+    .Stage(QuantBatchMatmulV4TransposeFusionPass::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited :
+                                                                      ge::CustomPassStage::kAfterInferShape);
 #endif
+
+} // namespace ops
