@@ -23,7 +23,7 @@ extern "C" {
  * @domain aclnn_ops_infer
  * 算子功能：实现QuantMatmulActivationQuantWeightNz计算
  * @param [in] x1: matmul左矩阵，数据类型支持：FLOAT8_E4M3FN、FLOAT8_E5M2数据类型，数据格式支持ND。
- * @param [in] x2: matmul右矩阵，数据类型支持：FLOAT8_E4M3FN、FLOAT8_E5M2数据类型，数据格式支持NZ。
+ * @param [in] x2: matmul右矩阵，数据类型支持：FLOAT8_E4M3FN数据类型，数据格式支持NZ。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。

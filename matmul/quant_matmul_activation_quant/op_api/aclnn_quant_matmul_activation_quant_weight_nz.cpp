@@ -154,7 +154,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     auto x1ScaleDtype = params.x1Scale->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2)) {
+        x2Dtype == DataType::DT_FLOAT8_E4M3FN) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         return CheckMxfp8DtypeValid(params);
     } else {

@@ -37,7 +37,7 @@ struct QuantMatmulActivationQuantWeightNzParams {
 static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2};
+    DataType::DT_FLOAT8_E4M3FN};
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X1_DIM_MIN = 2U;
