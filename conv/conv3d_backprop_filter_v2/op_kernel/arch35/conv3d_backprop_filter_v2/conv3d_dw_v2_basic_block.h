@@ -356,7 +356,7 @@ protected:
 
                 // AIV无需后续的计算，只需同步基本块basicBlockIdx
                 if ASCEND_IS_AIV {
-                    if (this->tiling_->group == this->tiling_->realGroup) {
+                    if constexpr(!groupEnlarge) {
                         continue;
                     }
                     if (GetSubBlockIdx() > 0) {
