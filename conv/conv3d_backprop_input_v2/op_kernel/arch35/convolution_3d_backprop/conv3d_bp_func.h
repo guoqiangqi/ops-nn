@@ -543,7 +543,7 @@ static __aicore__ inline void NoNeedComputeHandle(Intf* self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    //有bias场景 加bias再退出
+    // 有bias场景 加bias再退出
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
     self->ctx.needComputeFlag_ = true;
     FreeFullLoadL1Tensor<Intf>(self);

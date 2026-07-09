@@ -63,7 +63,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
-                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return );
+                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     opName_ = nullptr;
 }
 
@@ -1798,14 +1798,10 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
-    
-    // 预计算膨胀卷积参数，避免kernel端重复计算
     dxt.khDilation = (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
     dxt.kwDilation = (runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
     dxt.hoExpand = (runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
     dxt.woExpand = (runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
-    
-    // 预计算kernel尺寸参数，避免kernel端重复计算
     dxt.dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
     dxt.hkWk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
 }
