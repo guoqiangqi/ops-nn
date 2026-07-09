@@ -58,7 +58,8 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "avg_pool_v2_grad_apt");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

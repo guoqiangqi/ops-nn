@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /* !
+/* !
  * \file sync_batch_norm_gather_stats_fused_compute.h
  * \brief
  */
@@ -31,10 +31,10 @@ template <typename T>
 class SyncBatchNormGatherStatsFusedRunningCompute {
 public:
     __aicore__ inline SyncBatchNormGatherStatsFusedRunningCompute(){};
-    __aicore__ inline void initBuffer(
-        TPipe& pipe, GlobalTensor<T>& runningVarOutTensorGM, GlobalTensor<T>& invstdAllOutTensorGM,
-        GlobalTensor<T>& runningVarInTensorGM, GlobalTensor<float>& workspaceGM, float countSum, float momentum,
-        float eps, int64_t workspaceNum)
+    __aicore__ inline void initBuffer(TPipe& pipe, GlobalTensor<T>& runningVarOutTensorGM,
+                                      GlobalTensor<T>& invstdAllOutTensorGM, GlobalTensor<T>& runningVarInTensorGM,
+                                      GlobalTensor<float>& workspaceGM, float countSum, float momentum, float eps,
+                                      int64_t workspaceNum)
     {
         pipe_ = pipe;
         pipe_.InitBuffer(queueRunningVarIn_, DOUBLE_BUFFER, COL_TEMPLATE * sizeof(float));
@@ -123,9 +123,8 @@ public:
         if constexpr (IsSameType<T, float>::value) {
             DataCopyPad(buffer2_, runningVarInTensorGM_[offset], intriParams, padParamsT);
         } else {
-            DataCopyPad(
-                buffer2_.ReinterpretCast<T>()[colSize + rightPad], runningVarInTensorGM_[offset], intriParams,
-                padParamsT);
+            DataCopyPad(buffer2_.ReinterpretCast<T>()[colSize + rightPad], runningVarInTensorGM_[offset], intriParams,
+                        padParamsT);
         }
 
         if constexpr (!IsSameType<T, float>::value) {
@@ -159,7 +158,7 @@ public:
         Duplicate(buffer3_, unbiasCountsSum_, colSize);
         PipeBarrier<PIPE_V>();
 
-        Div(buffer3_, buffer1_, buffer3_, colSize);
+        Div<float, divConfig>(buffer3_, buffer1_, buffer3_, colSize);
         PipeBarrier<PIPE_V>();
 
         Muls(buffer3_, buffer3_, momentum_, colSize);
@@ -171,7 +170,7 @@ public:
         Duplicate(buffer2_, countSum_, colSize);
         PipeBarrier<PIPE_V>();
 
-        Div(buffer4_, buffer1_, buffer2_, colSize);
+        Div<float, divConfig>(buffer4_, buffer1_, buffer2_, colSize);
         PipeBarrier<PIPE_V>();
 
         Adds(buffer4_, buffer4_, eps_, colSize);
@@ -183,7 +182,7 @@ public:
         Duplicate(buffer2_, 1.0f, colSize);
         PipeBarrier<PIPE_V>();
 
-        Div(buffer4_, buffer2_, buffer4_, colSize);
+        Div<float, divConfig>(buffer4_, buffer2_, buffer4_, colSize);
         PipeBarrier<PIPE_V>();
     }
 
@@ -211,6 +210,7 @@ public:
 
 private:
     TPipe pipe_;
+    static constexpr DivConfig divConfig = {DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> queueRunningVarOut_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> queueInvstdAllOut_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> queueRunningVarIn_;

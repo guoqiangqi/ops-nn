@@ -56,7 +56,8 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "max_pool_v2_apt");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

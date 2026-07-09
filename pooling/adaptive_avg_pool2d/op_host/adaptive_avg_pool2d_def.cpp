@@ -16,8 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class AdaptiveAvgPool2d : public OpDef
-{
+class AdaptiveAvgPool2d : public OpDef {
 public:
     explicit AdaptiveAvgPool2d(const char* name) : OpDef(name)
     {
@@ -38,7 +37,8 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "adaptive_avg_pool2d_apt");
         this->AICore().AddConfig("ascend950", aicore_config_950);
     }
 };
