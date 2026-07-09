@@ -180,8 +180,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
                 for (uint16_t k = 0; k < cnt; k++) {
-                    uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                    uint32_t inputOffsetC = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
+                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffsetC);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
                 MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);
