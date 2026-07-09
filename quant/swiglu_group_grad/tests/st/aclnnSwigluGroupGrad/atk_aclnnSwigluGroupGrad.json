@@ -1,0 +1,34 @@
+[
+  {
+    "id": 0,
+    "name": "torch.ops.cann_ops_nn.swiglu_group_backward",
+    "aclnn_name": "aclnnSwigluGroupGrad",
+    "api_type": "function_swiglu_group_backward",
+    "aclnn_api_type": "aclnn_swiglu_group_backward",
+    "standard": {"acc": "default", "perf": "not_key"},
+    "inputs": [
+      {"name": "grad_y", "type": "tensor", "required": true, "dtype": "fp16", "shape": [8, 16], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp16", "shape": [8, 32], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "weight", "type": "tensor", "required": true, "dtype": "fp32", "shape": [8, 1], "range_values": [0.1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "y_origin", "type": "tensor", "required": true, "dtype": "fp16", "shape": [8, 16], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "group_index", "type": "tensor", "required": true, "dtype": "int64", "shape": [1], "range_values": [4, 4], "backward": false, "align_32B": null, "outlier_values": null},
+      {"name": "clamp_limit", "type": "attr", "required": true, "dtype": "double", "shape": null, "range_values": 3.0, "backward": false, "align_32B": null, "outlier_values": null}
+    ]
+  },
+  {
+    "id": 1,
+    "name": "torch.ops.cann_ops_nn.swiglu_group_backward",
+    "aclnn_name": "aclnnSwigluGroupGrad",
+    "api_type": "function_swiglu_group_backward",
+    "aclnn_api_type": "aclnn_swiglu_group_backward",
+    "standard": {"acc": "default", "perf": "not_key"},
+    "inputs": [
+      {"name": "grad_y", "type": "tensor", "required": true, "dtype": "fp32", "shape": [4, 8], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [4, 16], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "weight", "type": "tensor", "required": true, "dtype": "fp32", "shape": [4, 1], "range_values": [0.1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "y_origin", "type": "tensor", "required": true, "dtype": "fp32", "shape": [4, 8], "range_values": [-1, 1], "backward": true, "align_32B": null, "outlier_values": null},
+      {"name": "group_index", "type": "tensor", "required": false, "dtype": "int64", "shape": [1], "range_values": [4, 4], "backward": false, "align_32B": null, "outlier_values": null},
+      {"name": "clamp_limit", "type": "attr", "required": true, "dtype": "double", "shape": null, "range_values": 0.0, "backward": false, "align_32B": null, "outlier_values": null}
+    ]
+  }
+]
