@@ -41,6 +41,7 @@
  *
  */
 
+#include <algorithm>
 #include <array>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
@@ -317,31 +318,11 @@ static void ReportTransposeFusion(const std::vector<ge::GNode>& nodesBeforeFuse,
     }
 }
 
-static bool IsSameNode(const ge::GNodePtr& a, const ge::GNodePtr& b)
-{
-    if (a == b) {
-        return true;
-    }
-    if (!a || !b) {
-        return false;
-    }
-    ge::AscendString nameA, nameB;
-    if (a->GetName(nameA) != ge::GRAPH_SUCCESS || b->GetName(nameB) != ge::GRAPH_SUCCESS) {
-        return false;
-    }
-    return nameA == nameB;
-}
-
 static void AddNodeToRemove(std::vector<ge::GNode>& nodesBeforeFuse, std::vector<ge::GNodePtr>& nodesToRemove,
                             const ge::GNodePtr& node)
 {
-    if (node == nullptr) {
+    if (node == nullptr || std::find(nodesToRemove.begin(), nodesToRemove.end(), node) != nodesToRemove.end()) {
         return;
-    }
-    for (const auto& existing : nodesToRemove) {
-        if (IsSameNode(existing, node)) {
-            return;
-        }
     }
     nodesToRemove.emplace_back(node);
     nodesBeforeFuse.emplace_back(*node);
@@ -436,7 +417,7 @@ static ge::Status BuildTransNodeMappings(const ge::GNode& n, const std::vector<g
         TransNodeMapping m;
         m.transNode = transNode;
         for (int64_t port : inputPorts) {
-            if (IsSameNode(GetInputNode(n, port), transNode)) {
+            if (GetInputNode(n, port) == transNode) {
                 m.targetPorts.push_back(port);
             }
         }
@@ -483,8 +464,7 @@ static ge::Status UpdateAndRewireEdges(const ge::GraphPtr& graph, ge::GNode& n,
 
 static bool HasOtherConsumers(const ge::GNodePtr& node)
 {
-    auto outputs = node->GetOutDataNodesAndPortIndexs(0);
-    return outputs.size() > 1;
+    return !node->GetOutDataNodesAndPortIndexs(0).empty();
 }
 
 static ge::Status RemoveFusedNodes(const ge::GraphPtr& graph, const std::vector<ge::GNodePtr>& nodesToRemove)
@@ -532,16 +512,16 @@ static ge::Status CommitFusion(const ge::GraphPtr& graph, ge::GNode& n, const st
     if (status != ge::SUCCESS) {
         return status;
     }
+    status = FlipTransposeAttrsForMappings(n, mappings);
+    if (status != ge::SUCCESS) {
+        return status;
+    }
     status = UpdateAndRewireEdges(graph, n, mappings);
     if (status != ge::SUCCESS) {
         return status;
     }
     ReportTransposeFusion(nodesBeforeFuse, n, passContext);
-    status = RemoveFusedNodes(graph, nodesToRemove);
-    if (status != ge::SUCCESS) {
-        return status;
-    }
-    return FlipTransposeAttrsForMappings(n, mappings);
+    return RemoveFusedNodes(graph, nodesToRemove);
 }
 
 static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, ge::GNode& n, ge::CustomPassContext& passContext)
@@ -575,6 +555,10 @@ ge::Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(ge::GraphPtr& graph,
     if (!CheckPlatForm()) {
         return ge::GRAPH_NOT_CHANGED;
     }
+    if (graph == nullptr || !graph->IsValid()) {
+        OP_LOGW(kFusedOpType, "Graph is null or invalid, skip fusion pass.");
+        return ge::GRAPH_NOT_CHANGED;
+    }
     OP_LOGD(kFusedOpType, "Enter WeightQuantBatchMatmulV2TransposeFusionPass");
 
     std::vector<ge::GNode> tg;
@@ -590,6 +574,7 @@ ge::Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(ge::GraphPtr& graph,
     }
 
     OP_LOGD(kFusedOpType, "Found %zu WeightQuantBatchMatmulV2 nodes to fuse", tg.size());
+    passContext.SetPassName(kFusedOpType);
     bool changed = false;
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing WeightQuantBatchMatmulV2 node");
