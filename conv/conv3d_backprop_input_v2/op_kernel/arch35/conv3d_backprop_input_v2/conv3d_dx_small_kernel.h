@@ -128,8 +128,12 @@ private:
         a1ElemCount_ = static_cast<uint32_t>(localHoExpand * woExpand_ * coutAlign_);
         b1OffBytes_ = a1ElemCount_ * sizeof(dedyType);
         b1ElemCount_ = static_cast<uint32_t>(hkWk_ * coutAlign_ * smallCinAlign);
-        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE;
-        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE;
+        l0Pbuffer_ = min(tiling_->al0Pbuffer, tiling_->bl0Pbuffer);
+        if (l0Pbuffer_ == 0) {
+            l0Pbuffer_ = 1;
+        }
+        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
+        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk,
