@@ -40,11 +40,8 @@ void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos& platform_info, const strin
         }
     } else {
         OP_LOGW("NO_OP_NAME", "NO PLATFORM INFO for %s", mem_type.c_str());
-
     }
-  } else {
-    OP_LOGW("NO_OP_NAME", "NO PLATFORM INFO for %s", mem_type.c_str());
-  }
+}
 
 bool PlatformUtil::IsAdvancedArch(NpuArch arch)
 {

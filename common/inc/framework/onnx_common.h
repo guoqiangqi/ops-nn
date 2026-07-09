@@ -16,6 +16,8 @@
 #ifndef MATH_COMMON_ONNX_COMMON_H
 #define MATH_COMMON_ONNX_COMMON_H
 
+#include <cerrno>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <map>
@@ -29,6 +31,25 @@
 #include "onnx/proto/ge_onnx.pb.h"
 
 namespace domi {
+// Parse a decimal float string with full validation: rejects empty strings,
+// trailing/invalid characters and out-of-range (ERANGE) values. Returns false on
+// any failure so callers can reject malformed attributes instead of silently
+// accepting the 0 that atof would return.
+inline bool StrToFloat(const std::string& str, float& value)
+{
+    if (str.empty()) {
+        return false;
+    }
+    errno = 0;
+    char* end_ptr = nullptr;
+    const float parsed = std::strtof(str.c_str(), &end_ptr);
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 template <typename T>
 inline std::string GetOpName(const T& op)
 {
