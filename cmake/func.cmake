@@ -30,70 +30,87 @@ function(add_opbase_modules)
   if(TARGET opbase_infer_objs OR TARGET opbase_tiling_objs OR TARGET opbase_util_objs)
     return()
   endif()
-  file(GLOB_RECURSE OPS_BASE_INFER_SRC
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_broadcast_util.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_elewise_util.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_reduce_util.cpp
-  )
 
-  file(GLOB_RECURSE OPS_BASE_TILING_SRC
-    ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/elewise/*.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/broadcast/*.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/reduce/*.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/tiling_util.cpp
-  )
+  # 优先依赖预编译 library: opbase_infer_static, opbase_tiling_static, opbase_util_static
+  # 由 Findopbase_libs.cmake 提供 STATIC IMPORTED 目标
+  find_package(opbase_libs MODULE QUIET)
 
-  file(GLOB_RECURSE OPS_BASE_UTIL_SRC
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/*.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/log/*.cpp
-  )
-
-  if(OPS_BASE_INFER_SRC)
-    add_library(opbase_infer_objs OBJECT ${OPS_BASE_INFER_SRC})
-    target_include_directories(opbase_infer_objs PRIVATE ${OP_PROTO_INCLUDE})
-    target_compile_options(opbase_infer_objs
-        PRIVATE
-        $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
-        -fvisibility=hidden
-    )
-    target_link_libraries(
-      opbase_infer_objs
-      PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
-              $<BUILD_INTERFACE:dlog_headers>
-      )
+  if(TARGET opbase_infer_static AND TARGET opbase_tiling_static AND TARGET opbase_util_static)
+    add_library(opbase_infer_objs INTERFACE)
+    target_link_libraries(opbase_infer_objs INTERFACE
+      -Wl,--whole-archive opbase_infer_static -Wl,--no-whole-archive)
+    add_library(opbase_tiling_objs INTERFACE)
+    target_link_libraries(opbase_tiling_objs INTERFACE
+      -Wl,--whole-archive opbase_tiling_static -Wl,--no-whole-archive)
+    add_library(opbase_util_objs INTERFACE)
+    target_link_libraries(opbase_util_objs INTERFACE
+      -Wl,--whole-archive opbase_util_static -Wl,--no-whole-archive)
+    return()
   endif()
 
-  if(OPS_BASE_TILING_SRC)
-    add_library(opbase_tiling_objs OBJECT ${OPS_BASE_TILING_SRC})
-    target_include_directories(opbase_tiling_objs PRIVATE ${OP_TILING_INCLUDE})
-    target_compile_options(opbase_tiling_objs
-        PRIVATE
-        $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
-                                        -fvisibility=hidden -fno-strict-aliasing
-    )
-    target_link_libraries(
-      opbase_tiling_objs
-      PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
-              $<BUILD_INTERFACE:dlog_headers>
-              tiling_api
-      )
-  endif()
-
-  if(OPS_BASE_UTIL_SRC)
-    add_library(opbase_util_objs OBJECT ${OPS_BASE_UTIL_SRC})
-    target_include_directories(opbase_util_objs PRIVATE ${OP_TILING_INCLUDE})
-    target_compile_options(opbase_util_objs
-        PRIVATE
-        $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
-        -fvisibility=hidden
-    )
-    target_link_libraries(
-      opbase_util_objs
-      PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
-              $<BUILD_INTERFACE:dlog_headers>
-      )
+  # 源码编译回退路径：创建 opbase_*_objs OBJECT 库
+  # 由 opbase_objs/CMakeLists.txt 根据 OPS_BASE_*_SRC 变量创建 OBJECT 目标
+  message(STATUS "[DBG] add_opbase_modules() using source fallback path")
+  if(DEFINED __opbase_objs_dir)
+    message(STATUS "[DBG] add_opbase_modules() calling add_subdirectory(${__opbase_objs_dir} opbase_objs)")
+    add_subdirectory(${__opbase_objs_dir} opbase_objs)
+  else()
+    message(STATUS "[DBG] add_opbase_modules() __opbase_objs_dir NOT DEFINED!")
   endif()
 endfunction()
+
+# 根据 opbase_*_objs 目标类型选择注入方式：
+#   OBJECT_LIBRARY → target_sources(${SOURCE_TARGET} PUBLIC $<TARGET_OBJECTS:...>)
+#   INTERFACE_LIBRARY + SHARED/MODULE 目标 → target_link_libraries(${INTERFACE_TARGET} PRIVATE ...)
+#   INTERFACE_LIBRARY + STATIC 目标 → POST_BUILD 解包预编译 .a 并追加到目标 .a
+#     (STATIC 库不执行链接器步骤，target_link_libraries 无法将 .o 归档进 .a)
+macro(target_use_opbase INTERFACE_TARGET SOURCE_TARGET)
+  set(_opbase_prebuilt_libs "")
+  foreach(_name ${ARGN})
+    if(TARGET ${_name})
+      get_target_property(_type ${_name} TYPE)
+      if(_type STREQUAL "OBJECT_LIBRARY")
+        target_sources(${SOURCE_TARGET} PUBLIC $<TARGET_OBJECTS:${_name}>)
+      else()
+        get_target_property(_src_type ${SOURCE_TARGET} TYPE)
+        if(_src_type STREQUAL "STATIC_LIBRARY")
+          # STATIC 库不执行链接器步骤，target_link_libraries 无法将预编译库的 .o 归档进 .a
+          # 收集 IMPORTED STATIC 库路径，后续通过 POST_BUILD 解包注入
+          get_target_property(_iface_libs ${_name} INTERFACE_LINK_LIBRARIES)
+          if(_iface_libs)
+            foreach(_lib ${_iface_libs})
+              if(TARGET ${_lib})
+                get_target_property(_imp_loc ${_lib} IMPORTED_LOCATION)
+                if(_imp_loc)
+                  list(APPEND _opbase_prebuilt_libs "${_imp_loc}")
+                endif()
+              endif()
+            endforeach()
+          endif()
+        else()
+          target_link_libraries(${INTERFACE_TARGET} PRIVATE ${_name})
+        endif()
+      endif()
+    endif()
+  endforeach()
+
+  # STATIC 库预编译路径：POST_BUILD 解包 opbase 静态库并追加到目标 .a
+  if(_opbase_prebuilt_libs)
+    set(_extract_dir ${CMAKE_CURRENT_BINARY_DIR}/_opbase_inject_${SOURCE_TARGET})
+    set(_extract_script "")
+    foreach(_lib ${_opbase_prebuilt_libs})
+      set(_extract_script "${_extract_script}${CMAKE_AR} x ${_lib} && ")
+    endforeach()
+    set(_extract_script "${_extract_script}${CMAKE_AR} rcs $<TARGET_FILE:${SOURCE_TARGET}> *.o")
+    add_custom_command(TARGET ${SOURCE_TARGET} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E rm -rf ${_extract_dir}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${_extract_dir}
+      COMMAND bash -c "${_extract_script}"
+      WORKING_DIRECTORY ${_extract_dir}
+      COMMENT "Injecting opbase prebuilt objects into ${SOURCE_TARGET}"
+    )
+  endif()
+endmacro()
 
 # 添加infer object
 function(add_infer_modules)
@@ -116,8 +133,8 @@ function(add_infer_modules)
       ${OPHOST_NAME}_infer_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-              $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+              $<$<TARGET_EXISTS:opbase_infer_objs>:opbase_infer_objs>
       )
   endif()
 endfunction()
@@ -157,8 +174,8 @@ function(add_tiling_modules)
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-              $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+              $<$<TARGET_EXISTS:opbase_tiling_objs>:opbase_tiling_objs>
               tiling_api
       )
   endif()
@@ -199,7 +216,7 @@ function(add_opapi_modules)
       ${OPHOST_NAME}_opapi_obj
       PUBLIC $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
       PRIVATE $<BUILD_INTERFACE:adump_headers> $<BUILD_INTERFACE:dlog_headers>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
       )
   endif()
 endfunction()
@@ -356,8 +373,8 @@ function(add_graph_plugin_modules)
       ${GRAPH_PLUGIN_NAME}_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-              $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+              $<$<TARGET_EXISTS:opbase_infer_objs>:opbase_infer_objs>
               metadef
               graph
               register
@@ -368,8 +385,8 @@ function(add_graph_plugin_modules)
       ${GRAPH_PLUGIN_NAME}_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-              $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+              $<$<TARGET_EXISTS:opbase_infer_objs>:opbase_infer_objs>
       )
     endif()
   endif()
@@ -937,8 +954,8 @@ function(add_onnx_plugin_modules)
       ${ONNX_PLUGIN_NAME}_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
               $<BUILD_INTERFACE:dlog_headers>
-              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-              $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+              $<$<TARGET_EXISTS:opbase_infer_objs>:opbase_infer_objs>
               ascend_protobuf_static
       )
   endif()
@@ -1065,8 +1082,8 @@ function(init_tf_plugin_modules)
     ${TF_PLUGIN_NAME}_obj
     PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
             $<BUILD_INTERFACE:dlog_headers>
-            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-            $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+            $<$<TARGET_EXISTS:opbase_util_objs>:opbase_util_objs>
+            $<$<TARGET_EXISTS:opbase_infer_objs>:opbase_infer_objs>
             ascend_protobuf_static
   )
 endfunction()
