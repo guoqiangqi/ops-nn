@@ -22,6 +22,7 @@ using Ops::NN::MathUtil;
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
+constexpr uint64_t BASIC_ALIGN_32 = 32;
 
 // 注册BASIC_ASWT作为基础API实现的模板策略
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_3510, BASIC_ASWT);
@@ -284,8 +285,9 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
 void MatMulV3BasicAswtTiling::CheckIsSplitN()
 {
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
-        apiLevel_ = runInfo_.baseM * runInfo_.baseN * runInfo_.stepN * args_.aDtypeSize * runInfo_.mixInfo.ubDB
-                > compileInfo_.ubSize ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
+        apiLevel_ = runInfo_.baseM * ops::CeilAlign(runInfo_.baseN, BASIC_ALIGN_32) * runInfo_.stepN *
+                ge::GetSizeByDataType(args_.cType) * runInfo_.mixInfo.ubDB > compileInfo_.ubSize
+                ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
     }
 
     return;
