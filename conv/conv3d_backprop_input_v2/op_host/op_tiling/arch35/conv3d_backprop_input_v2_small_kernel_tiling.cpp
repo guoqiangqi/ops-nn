@@ -127,22 +127,55 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    uint64_t coreNum = static_cast<uint64_t>(coreNum_);
+    uint64_t m0 = static_cast<uint64_t>(tilingRunInfo_.m0);
 
-    uint64_t idealMCnt = std::max(static_cast<uint64_t>(coreNum_) / batchDepth, ONE_U64);
-    uint64_t singleCoreM = Ops::Base::CeilDiv(hwI, idealMCnt);
-    singleCoreM = Ops::Base::CeilAlign(singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
-    singleCoreM = std::min(singleCoreM, hwI);
-    singleCoreM = std::min(singleCoreM, static_cast<uint64_t>(MAX_BASE_MN));
+    auto calcSingleCoreM = [&](uint64_t mCnt) -> uint64_t {
+        uint64_t s = Ops::Base::CeilDiv(hwI, mCnt);
+        s = Ops::Base::CeilAlign(s, m0);
+        s = std::min(s, hwI);
+        s = std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
+        uint64_t alignedWi = std::max(s / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
+        if (Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, s)) {
+            s = alignedWi;
+        }
+        return std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
+    };
 
-    uint64_t alignedWi = std::max(singleCoreM / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
-    if (Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, singleCoreM)) {
-        singleCoreM = alignedWi;
+    auto evalScore = [&](uint64_t singleCoreM) -> uint64_t {
+        uint64_t actualMCnt = Ops::Base::CeilDiv(hwI, singleCoreM);
+        uint64_t totalCnt = batchDepth * actualMCnt;
+        uint64_t usedCoreNum = std::min(totalCnt, coreNum);
+        if (usedCoreNum == 0) {
+            return UINT64_MAX;
+        }
+        uint64_t calRound = totalCnt / usedCoreNum;
+        uint64_t tailCnt = totalCnt - calRound * usedCoreNum;
+        uint64_t unusedCores = coreNum - usedCoreNum;
+        return tailCnt * 1000 + unusedCores * 10 + calRound;
+    };
+
+    uint64_t idealMCnt = std::max(coreNum / batchDepth, ONE_U64);
+    uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
+    uint64_t minMCnt = std::max(idealMCnt / 2, ONE_U64);
+    maxMCnt = std::min(maxMCnt, idealMCnt * 2);
+
+    uint64_t bestSingleCoreM = calcSingleCoreM(idealMCnt);
+    uint64_t bestScore = evalScore(bestSingleCoreM);
+    for (uint64_t mCnt = minMCnt; mCnt <= maxMCnt; ++mCnt) {
+        uint64_t singleCoreM = calcSingleCoreM(mCnt);
+        if (singleCoreM < BASIC_BLOCK_SIZE_64) {
+            break;
+        }
+        uint64_t score = evalScore(singleCoreM);
+        if (score < bestScore) {
+            bestScore = score;
+            bestSingleCoreM = singleCoreM;
+        }
     }
-    singleCoreM = std::min(singleCoreM, static_cast<uint64_t>(MAX_BASE_MN));
 
-    coreParams.singleCoreM = singleCoreM;
-    l0Params.baseM = static_cast<uint32_t>(
-        Ops::Base::CeilAlign(singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
+    coreParams.singleCoreM = bestSingleCoreM;
+    l0Params.baseM = static_cast<uint32_t>(Ops::Base::CeilAlign(bestSingleCoreM, m0));
 }
 
 void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
