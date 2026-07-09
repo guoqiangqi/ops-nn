@@ -332,6 +332,7 @@ public:
         }
         if (bs.GetHf32Flag()) {
             AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
     }
 };

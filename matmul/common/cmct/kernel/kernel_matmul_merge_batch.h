@@ -201,9 +201,7 @@ public:
         if ASCEND_IS_AIC {
             if (bs.GetHf32Flag()) {
                 AscendC::SetHF32Mode(enable ? 1 : 0);
-                if (enable) {
-                    AscendC::SetHF32TransMode(1);
-                }
+                AscendC::SetHF32TransMode(enable ? 1 : 0);
             }
         }
     }

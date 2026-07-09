@@ -224,6 +224,7 @@ public:
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
                         if (isHf32) {
                             AscendC::SetHF32Mode(0);
+                            AscendC::SetHF32TransMode(0);
                         }
                         return;
                     }
