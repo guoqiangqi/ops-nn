@@ -135,7 +135,8 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
         }
 
         if (isParallelism) {
-            Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout> op;
+            Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type,
+                                         isNHWCin, isNHWCout> op;
             op.Init(tilingData);
             op.Process(x, filter, bias, y0, &extendParams);
         } else {
