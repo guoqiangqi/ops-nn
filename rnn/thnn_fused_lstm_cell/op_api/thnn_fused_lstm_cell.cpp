@@ -35,10 +35,7 @@ aclnnStatus ThnnFusedLstmCell(
     aclTensor *storage,
     aclOpExecutor *executor)
 {
-    L0_DFX(
-        ThnnFusedLstmCell,
-        inputGates, hiddenGates, cx, inputBias, hiddenBias, hy, cy, storage
-    );
+    L0_DFX(ThnnFusedLstmCell, inputGates, hiddenGates, cx, inputBias, hiddenBias, hy, cy, storage);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         ThnnFusedLstmCell,
@@ -52,4 +49,4 @@ aclnnStatus ThnnFusedLstmCell(
     return ACLNN_SUCCESS;
 }
 
-}  // namespace l0op
+} // namespace l0op

@@ -21,26 +21,10 @@ class ThresholdV2 : public OpDef {
 public:
     explicit ThresholdV2(const char* name) : OpDef(name)
     {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType(valueType)
-            .Format(format)
-            .UnknownShapeFormat(format);
-        this->Input("threshold")
-            .ParamType(REQUIRED)
-            .DataType(valueType)
-            .Format(format)
-            .UnknownShapeFormat(format);
-        this->Input("value")
-            .ParamType(OPTIONAL)
-            .DataType(valueType)
-            .Format(format)
-            .UnknownShapeFormat(format);
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType(valueType)
-            .Format(format)
-            .UnknownShapeFormat(format);
+        this->Input("x").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
+        this->Input("threshold").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
+        this->Input("value").ParamType(OPTIONAL).DataType(valueType).Format(format).UnknownShapeFormat(format);
+        this->Output("y").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
 
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)

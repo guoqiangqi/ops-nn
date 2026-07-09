@@ -26,19 +26,19 @@ template <typename T, typename U, const bool isTail>
 class DynamicMxQuantNotTailAxisFP8 : public DynamicMxQuantBaseFP8<T, U, isTail> {
 public:
     __aicore__ inline DynamicMxQuantNotTailAxisFP8(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace,
+                                const DynamicMxQuantTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void SplitPostAxisCompute(int64_t dataLen, int64_t blockCount);
     __aicore__ inline void SplitPreAxisCompute(int64_t ubFactor, int64_t blockSizeIdx);
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeOCP(
-        int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
+    __aicore__ inline void ComputeOCP(int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr,
+                                      __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputecuBLAS(
-        int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
+    __aicore__ inline void ComputecuBLAS(int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr,
+                                         __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
     __aicore__ inline bool IsTailLoopInUbDim(int64_t loopIdx);
     __aicore__ inline bool IsNeedPadAndTailInAxis(int64_t curLoopIdxInAllCore);
 
@@ -50,8 +50,9 @@ private:
 };
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData)
+__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale,
+                                                                        GM_ADDR workspace,
+                                                                        const DynamicMxQuantTilingData* tilingData)
 {
     this->BaseInit(x, y, mxScale, workspace, tilingData);
     if (this->blockIdx_ >= this->usedCoreNum_) {
@@ -59,8 +60,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::Init(
     }
     blockLoopOffset_ = this->blockIdx_ * this->blockFactor_;
     if (this->ubDim_ == DIM2) { // 非尾轴场景，切axis之后的轴合轴成的post
-        scaleBlockOffset_ =
-            blockLoopOffset_ / this->uo_ * this->postAxisSize_ + blockLoopOffset_ % this->uo_ * this->ubFactor_;
+        scaleBlockOffset_ = blockLoopOffset_ / this->uo_ * this->postAxisSize_ +
+                            blockLoopOffset_ % this->uo_ * this->ubFactor_;
         if (this->isPad_) {
             int64_t fullAxisNum = blockLoopOffset_ / (this->uo_ * this->blockSizeNumInAxis_);
             int64_t blockLoopMod = blockLoopOffset_ % (this->uo_ * this->blockSizeNumInAxis_);
@@ -168,8 +169,8 @@ __aicore__ inline bool DynamicMxQuantNotTailAxisFP8<T, U, isTail>::IsNeedPadAndT
 }
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPostAxisCompute(
-    int64_t dataLen, int64_t blockCount)
+__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPostAxisCompute(int64_t dataLen,
+                                                                                        int64_t blockCount)
 {
     LocalTensor<T> x = this->inQueue_.template DeQue<T>();
     LocalTensor<uint8_t> mxScale = this->mxScaleQueue_.template AllocTensor<uint8_t>();
@@ -188,8 +189,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPostAxis
 }
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPreAxisCompute(
-    int64_t ubFactor, int64_t blockSizeIdx)
+__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPreAxisCompute(int64_t ubFactor,
+                                                                                       int64_t blockSizeIdx)
 {
     LocalTensor<T> x = this->inQueue_.template DeQue<T>();
     LocalTensor<uint8_t> mxScale = this->mxScaleQueue_.template AllocTensor<uint8_t>();
@@ -203,11 +204,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPreAxisC
         auto yAddr = (__ubuf__ uint8_t*)y.GetPhyAddr() + offset;
         offset += blockCount * this->postAxisSize_;
         if (this->scaleAlg_ == 0) {
-            ComputeOCP<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
+            ComputeOCP<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(this->postAxisSize_, blockCount, xAddr, mxScaleAddr,
+                                                                    yAddr);
         } else {
-            ComputecuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
+            ComputecuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(this->postAxisSize_, blockCount, xAddr,
+                                                                       mxScaleAddr, yAddr);
         }
     }
     this->mxScaleQueue_.template EnQue(mxScale);
@@ -217,10 +218,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::SplitPreAxisC
 
 template <typename T, typename U, const bool isTail>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::ComputeOCP(
-    int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
+__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::ComputeOCP(int64_t dataLen, int64_t blockCount,
+                                                                              __ubuf__ T* xAddr,
+                                                                              __ubuf__ uint8_t* mxScaleAddr,
+                                                                              __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfNum16 = Ops::Base::GetVRegSize() / sizeof(T);     // 寄存器单次处理能处理的长度
+    constexpr uint32_t vfNum16 = Ops::Base::GetVRegSize() / sizeof(T); // 寄存器单次处理能处理的长度
     constexpr uint32_t vfNum32 = Ops::Base::GetVRegSize() / sizeof(float); // cast到FP32后单个寄存器中的元素个数
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfNum16); // 当前loop需要处理的长度
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfNum16);
@@ -464,10 +467,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::ComputeOCP(
 
 template <typename T, typename U, const bool isTail>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::ComputecuBLAS(
-    int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
+__aicore__ inline void DynamicMxQuantNotTailAxisFP8<T, U, isTail>::ComputecuBLAS(int64_t dataLen, int64_t blockCount,
+                                                                                 __ubuf__ T* xAddr,
+                                                                                 __ubuf__ uint8_t* mxScaleAddr,
+                                                                                 __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfNum16 = Ops::Base::GetVRegSize() / sizeof(T);     // 寄存器单次能处理的长度
+    constexpr uint32_t vfNum16 = Ops::Base::GetVRegSize() / sizeof(T); // 寄存器单次能处理的长度
     constexpr uint32_t vfNum32 = Ops::Base::GetVRegSize() / sizeof(float); // cast到FP32后单个寄存器中的元素个数
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfNum32);
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfNum32);

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,8 +23,7 @@ using namespace AscendC;
 // bfloat16 computes in float (Acos supports only half/float). Init/Compute are shared by the base.
 template <typename T, typename Tiling>
 class ForeachACosInplaceRegbase
-    : public ForeachUnaryCastInplaceRegbase<T, Tiling, ForeachACosInplaceRegbase<T, Tiling>>
-{
+    : public ForeachUnaryCastInplaceRegbase<T, Tiling, ForeachACosInplaceRegbase<T, Tiling>> {
 public:
     template <typename U>
     __aicore__ inline void ApplyOp(LocalTensor<U> dst, LocalTensor<U> src, int64_t dataCount)

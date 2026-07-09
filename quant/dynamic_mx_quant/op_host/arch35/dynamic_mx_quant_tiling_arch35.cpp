@@ -28,6 +28,7 @@ constexpr int64_t INDEX_ATTR_DST_DTYPE = 2;
 constexpr int64_t INDEX_ATTR_BLOCK_SIZE = 3;
 constexpr int64_t INDEX_ATTR_SCALE_ALG = 4;
 constexpr int64_t INDEX_ATTR_DST_DTYPE_MAX = 5;
+constexpr int64_t INDEX_ATTR_MAX_LOW_BOUND = 6;
 constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
@@ -71,8 +72,8 @@ const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
 const std::set<ge::DataType> INPUT_FP32_DTYPE_SET = {ge::DT_FLOAT};
 // FLOATX_EYMZ: Total bit of one float is X, in which first 1 bit for sign, following Y bit for exponent and Z bit for
 // mantissa.
-const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {
-    ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN,
+                                                    ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> OUTPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
@@ -110,14 +111,14 @@ std::string Shape2String(const T& shape)
     return oss.str();
 }
 
-inline static ge::graphStatus DynamicMxQuantSetTilingData(
-    gert::TilingContext* context, DynamicMxQuantTilingData& tilingData)
+inline static ge::graphStatus DynamicMxQuantSetTilingData(gert::TilingContext* context,
+                                                          DynamicMxQuantTilingData& tilingData)
 {
     uint64_t tilingDataSize = sizeof(tilingData);
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetRawTilingData());
     auto rawTilingData = context->GetRawTilingData();
-    errno_t ret = memcpy_s(
-        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData), tilingDataSize);
+    errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData),
+                           tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context->GetNodeName(), "memcpy_s failed, ret = %d", ret);
         return ge::GRAPH_FAILED;
@@ -128,16 +129,16 @@ inline static ge::graphStatus DynamicMxQuantSetTilingData(
 
 inline static void PrintTilingData(const gert::TilingContext* context, DynamicMxQuantTilingData& tilingData)
 {
-    OP_LOGI(
-        context->GetNodeName(), "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, \
+    OP_LOGI(context->GetNodeName(), "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, \
         tailUbFactor:%ld, blockFactor:%ld, tailBlockFactor:%ld, uo:%ld, ubDim:%ld, dstType:%ld, blockSize:%ld, scaleAlg:%ld, \
         blockSizeNumInAxis:%ld, tailBlockSize:%ld, isPad:%ld, postAxisSize:%ld, tilingKey:%ld, calcMode: %ld, \
-        subNumForScale: %d, subNumForFP16Scale: %d,dstTypeMax:%f, invDstTypeMax:%f.",
-        tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.ubFactor, tilingData.tailUbFactor,
-        tilingData.blockFactor, tilingData.tailBlockFactor, tilingData.uo, tilingData.ubDim, tilingData.dstType,
-        tilingData.blockSize, tilingData.scaleAlg, tilingData.blockSizeNumInAxis, tilingData.tailBlockSize,
-        tilingData.isPad, tilingData.postAxisSize, tilingData.tilingKey, tilingData.calcMode, tilingData.subNumForScale,
-        tilingData.subNumForFP16Scale, tilingData.dstTypeMax, tilingData.invDstTypeMax);
+        subNumForScale: %d, subNumForFP16Scale: %d,dstTypeMax:%f, invDstTypeMax:%f, maxLowBound:%f.",
+            tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.ubFactor, tilingData.tailUbFactor,
+            tilingData.blockFactor, tilingData.tailBlockFactor, tilingData.uo, tilingData.ubDim, tilingData.dstType,
+            tilingData.blockSize, tilingData.scaleAlg, tilingData.blockSizeNumInAxis, tilingData.tailBlockSize,
+            tilingData.isPad, tilingData.postAxisSize, tilingData.tilingKey, tilingData.calcMode,
+            tilingData.subNumForScale, tilingData.subNumForFP16Scale, tilingData.dstTypeMax, tilingData.invDstTypeMax,
+            tilingData.maxLowBound);
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -303,11 +304,10 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto outputMxScalePtr = context->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputMxScalePtr);
     auto scaleDtype = outputMxScalePtr->GetDataType();
-    OP_CHECK_IF(
-        OUTPUT_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(
-            context->GetNodeName(), "mxscale", ge::TypeUtils::DataTypeToSerialString(scaleDtype), "[DT_FLOAT8_E8M0]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(OUTPUT_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "mxscale",
+                                          ge::TypeUtils::DataTypeToSerialString(scaleDtype), "[DT_FLOAT8_E8M0]"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -338,12 +338,11 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0) {
-        OP_CHECK_IF(
-            GetRemainder(xShape.GetDim(xShape.GetDimNum() - 1), DIGIT_TWO) != 0,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeName(), "x", Ops::Base::ToString(xShape),
-                "When the yDtype is FLOAT4_E2M1 or FLOAT4_E1M2, the tail axis of x must be an even number"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(GetRemainder(xShape.GetDim(xShape.GetDimNum() - 1), DIGIT_TWO) != 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "x", Ops::Base::ToString(xShape),
+                        "When the yDtype is FLOAT4_E2M1 or FLOAT4_E1M2, the tail axis of x must be an even number"),
+                    return ge::GRAPH_FAILED);
     }
 
     auto yShapePtr = context->GetOutputShape(0);
@@ -560,9 +559,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     tilingParam.isFp32Input = (inDtype == DT_FLOAT);
     tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
     CalcTilingKey(inDtype, tilingParam);
-    OP_CHECK_IF(
-        SetCalcMode(context, tilingParam) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "Set calculation mode failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetCalcMode(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "Set calculation mode failed."), return ge::GRAPH_FAILED);
 
     tilingParam.preAxisSize *= tilingParam.blockSizeNumInAxis;
 
@@ -577,12 +575,11 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     // 计算ubFactor
     SpliteUB(tilingParam, maxUbAvailable);
     int64_t multiples = 1;
-    int64_t spliteCoreData =
-        (tilingParam.ubDim == NEW_SHAPE_INDEX_TWO) ? tilingParam.uo * tilingParam.preAxisSize : tilingParam.uo;
+    int64_t spliteCoreData = (tilingParam.ubDim == NEW_SHAPE_INDEX_TWO) ? tilingParam.uo * tilingParam.preAxisSize :
+                                                                          tilingParam.uo;
 
-    OP_CHECK_IF(
-        spliteCoreData == 0, OP_LOGE(context->GetNodeName(), "The divisor cannot be zero, please check"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(spliteCoreData == 0, OP_LOGE(context->GetNodeName(), "The divisor cannot be zero, please check"),
+                return ge::GRAPH_FAILED);
 
     if (spliteCoreData <= tilingParam.totalCoreNum / DIGIT_TWO && !IsMinUbFactor(tilingParam, multiples)) {
         if (tilingParam.totalCoreNum % spliteCoreData == 0) {
@@ -593,8 +590,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
                                  maxUbAvailable * spliteCoreData / tilingParam.totalCoreNum;
         }
         SpliteUB(tilingParam, maxUbAvailable);
-        spliteCoreData =
-            (tilingParam.ubDim == NEW_SHAPE_INDEX_TWO) ? tilingParam.uo * tilingParam.preAxisSize : tilingParam.uo;
+        spliteCoreData = (tilingParam.ubDim == NEW_SHAPE_INDEX_TWO) ? tilingParam.uo * tilingParam.preAxisSize :
+                                                                      tilingParam.uo;
     }
     int64_t coreData = Ops::Base::CeilDiv(spliteCoreData, tilingParam.totalCoreNum);
     tilingParam.usedCoreNum = Ops::Base::CeilDiv(spliteCoreData, coreData);
@@ -617,8 +614,8 @@ static int64_t GetNotAxisGroupPerUb(const DynamicMxQuantTilingParam& tilingParam
 
     if (tilingParam.postAxisSize > tilingParam.nAlignNum) {
         uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT16_BYTES_SIZE; // for 1 / scale
-        uint64_t tmpScaleBufferUbSize =
-            BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
+        uint64_t tmpScaleBufferUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum *
+                                        UINT8_BYTES_SIZE; // for scale interleave
         groupPerUb = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
                      (xUbSize + yUbSize + scaleUbSize + tmpBufferUbSize + tmpScaleBufferUbSize);
     } else {
@@ -693,6 +690,7 @@ inline static void SetTilingData(DynamicMxQuantTilingData& tilingData, const Dyn
     tilingData.subNumForFP16Scale = tilingParam.subNumForFP16Scale;
     tilingData.dstTypeMax = tilingParam.dstTypeMax;
     tilingData.invDstTypeMax = tilingParam.invDstTypeMax;
+    tilingData.maxLowBound = tilingParam.maxLowBound;
 }
 
 ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
@@ -701,31 +699,27 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
 
     DynamicMxQuantTilingParam tilingParam;
 
-    OP_CHECK_IF(
-        CheckDtype(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "The data type check failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "The attr get failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "The attr get failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
 
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParam.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (tilingParam.totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingParam.totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to core num."),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParam.ubSize = static_cast<int64_t>(ubSize);
 
-    OP_CHECK_IF(
-        (tilingParam.ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingParam.ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     tilingParam.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
@@ -764,9 +758,9 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     DynamicMxQuantTilingData tilingData;
     SetTilingData(tilingData, tilingParam);
 
-    OP_CHECK_IF(
-        DynamicMxQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "DynamicMxQuantSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(DynamicMxQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "DynamicMxQuantSetTilingData set tiling data fail."),
+                return ge::GRAPH_FAILED);
 
     if (tilingParam.blockSizeNumInAxis % DIGIT_TWO) {
         context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动

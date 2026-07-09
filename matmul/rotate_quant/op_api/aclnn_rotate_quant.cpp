@@ -49,11 +49,11 @@ constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
 
-static const std::initializer_list<op::DataType> IN_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> IN_DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16,
+                                                                          op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
-    op::DataType::DT_INT32, op::DataType::DT_INT8};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_INT32,
+                                                                               op::DataType::DT_INT8};
 
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
@@ -83,8 +83,8 @@ static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     return EMPTY_LIST;
 }
 
-static bool CheckNotNull(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
+static bool CheckNotNull(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
+                         const aclTensor* scaleOut)
 {
     OP_CHECK(
         x != nullptr,
@@ -109,8 +109,8 @@ static bool CheckNotNull(
     return true;
 }
 
-static bool CheckDtypeValid(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
+static bool CheckDtypeValid(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
+                            const aclTensor* scaleOut)
 {
     OP_CHECK(
         CheckType(x->GetDataType(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)),
@@ -353,9 +353,8 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* rotation, const acl
     auto rotFormat = rotation->GetStorageFormat();
     auto yFormat = yOut->GetStorageFormat();
     auto scaleFormat = scaleOut->GetStorageFormat();
-    bool noSupportFormat =
-        ((xFormat == Format::FORMAT_FRACTAL_NZ) || (rotFormat == Format::FORMAT_FRACTAL_NZ) ||
-         (yFormat == Format::FORMAT_FRACTAL_NZ) || (scaleFormat == Format::FORMAT_FRACTAL_NZ));
+    bool noSupportFormat = ((xFormat == Format::FORMAT_FRACTAL_NZ) || (rotFormat == Format::FORMAT_FRACTAL_NZ) ||
+                            (yFormat == Format::FORMAT_FRACTAL_NZ) || (scaleFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             kOpName, "x, rotation, yOut, scaleOut",
@@ -500,9 +499,8 @@ static bool CheckTransValid(bool trans)
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* yOut,
-    const aclTensor* scaleOut)
+static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
+                               const aclTensor* yOut, const aclTensor* scaleOut)
 {
     CHECK_RET(CheckNotNull(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, rotation, yOut, scaleOut), ACLNN_ERR_PARAM_INVALID);
@@ -527,10 +525,10 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 
 }; // namespace
 
-aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, char* roundMode,
-    int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
+                                             int64_t axis, char* roundMode, int64_t scaleAlg, double dstTypeMax,
+                                             bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
+                                             aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rotation, alpha), DFX_OUT(yOut, scaleOut));
     auto uniqueExecutor = CREATE_EXECUTOR();

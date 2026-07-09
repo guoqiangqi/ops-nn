@@ -26,18 +26,18 @@ template <typename T, typename U, const bool ISTAIL>
 class DynamicMxQuantNotTailAxisOptimize : public DynamicMxQuantBase<T, U, ISTAIL> {
 public:
     __aicore__ inline DynamicMxQuantNotTailAxisOptimize(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace,
+                                const DynamicMxQuantTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void SplitPreAxisCompute(int64_t ubFactor, int64_t blockSizeIdx);
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const int64_t calcMode>
-    __aicore__ inline void ComputeOcp(
-        int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
+    __aicore__ inline void ComputeOcp(int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr,
+                                      __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeCuBLAS(
-        int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
+    __aicore__ inline void ComputeCuBLAS(int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr,
+                                         __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr);
 
 private:
     TBuf<QuePosition::VECCALC> maxExpBuf_;
@@ -53,8 +53,9 @@ private:
 };
 
 template <typename T, typename U, const bool ISTAIL>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData)
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale,
+                                                                             GM_ADDR workspace,
+                                                                             const DynamicMxQuantTilingData* tilingData)
 {
     this->BaseInit(x, y, mxScale, workspace, tilingData);
     if (this->blockIdx_ >= this->usedCoreNum_) {
@@ -120,8 +121,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::Process(
 }
 
 template <typename T, typename U, const bool ISTAIL>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPreAxisCompute(
-    int64_t ubFactor, int64_t blockSizeIdx)
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPreAxisCompute(int64_t ubFactor,
+                                                                                            int64_t blockSizeIdx)
 {
     LocalTensor<T> x = this->inQueue_.template DeQue<T>();
     LocalTensor<uint8_t> mxScale = this->mxScaleQueue_.template AllocTensor<uint8_t>();
@@ -158,14 +159,14 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::SplitPre
             }
         } else {
             if (this->roundMode_ == MODE_RINT) {
-                ComputeCuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
+                ComputeCuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(this->postAxisSize_, blockCount, xAddr,
+                                                                           mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_FLOOR) {
-                ComputeCuBLAS<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
+                ComputeCuBLAS<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(this->postAxisSize_, blockCount, xAddr,
+                                                                            mxScaleAddr, yAddr);
             } else if (this->roundMode_ == MODE_ROUND) {
-                ComputeCuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                    this->postAxisSize_, blockCount, xAddr, mxScaleAddr, yAddr);
+                ComputeCuBLAS<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(this->postAxisSize_, blockCount, xAddr,
+                                                                            mxScaleAddr, yAddr);
             }
         }
     }
@@ -195,10 +196,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         rowsTailLoop = rowsSingleLoop;
     }
     uint16_t dataLenTailLoop = rowsTailLoop * static_cast<uint16_t>(dataLen); // 尾循环处理的长度
-    uint16_t loopSize = static_cast<uint16_t>(
-        DIGIT_SIXTY_THREE -
-        AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
-    uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
+    uint16_t loopSize = static_cast<uint16_t>(DIGIT_SIXTY_THREE - AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(
+                                                                      rowsSingleLoop))); // 求最大指数行的二分次数
+    uint16_t rows = 1 << loopSize; // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
 
     LocalTensor<calcTypeInt> maxExpTensor = maxExpBuf_.Get<calcTypeInt>();
@@ -351,8 +351,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
 }
 template <typename T, typename U, const bool ISTAIL>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeOcp(
-    int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeOcp(int64_t dataLen, int64_t blockCount,
+                                                                                   __ubuf__ T* xAddr,
+                                                                                   __ubuf__ uint8_t* mxScaleAddr,
+                                                                                   __ubuf__ uint8_t* yAddr)
 {
     constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
     uint16_t rowsSingleLoop = 0;
@@ -368,10 +370,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         rowsTailLoop = rowsSingleLoop;
     }
     uint16_t dataLenTailLoop = rowsTailLoop * static_cast<uint16_t>(dataLen); // 尾循环处理的长度
-    uint16_t loopSize = static_cast<uint16_t>(
-        DIGIT_SIXTY_THREE -
-        AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
-    uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
+    uint16_t loopSize = static_cast<uint16_t>(DIGIT_SIXTY_THREE - AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(
+                                                                      rowsSingleLoop))); // 求最大指数行的二分次数
+    uint16_t rows = 1 << loopSize; // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
 
     LocalTensor<calcTypeInt> maxExpTensor = maxExpBuf_.Get<calcTypeInt>();

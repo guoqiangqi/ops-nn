@@ -77,17 +77,17 @@ namespace ge {
 */
 REG_OP(RotateQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
- 	.INPUT(rot, TensorType({DT_FLOAT16, DT_BF16}))
- 	.OPTIONAL_INPUT(alpha, TensorType({DT_BF16}))
- 	.OUTPUT(y, TensorType({DT_INT8, DT_INT4, DT_FLOAT4_E2M1, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
- 	.OUTPUT(scale, TensorType({DT_FLOAT32, DT_FLOAT8_E8M0}))
- 	.ATTR(y_dtype, Int, DT_INT8)
- 	.ATTR(axis, Int, -1)
- 	.ATTR(round_mode, String, "rint")
- 	.ATTR(scale_alg, Int, 0)
- 	.ATTR(dst_type_max, Float, 0.0)
- 	.ATTR(trans, Bool, false)
- 	.OP_END_FACTORY_REG(RotateQuant)
+    .INPUT(rot, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(alpha, TensorType({DT_BF16}))
+    .OUTPUT(y, TensorType({DT_INT8, DT_INT4, DT_FLOAT4_E2M1, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
+    .OUTPUT(scale, TensorType({DT_FLOAT32, DT_FLOAT8_E8M0}))
+    .ATTR(y_dtype, Int, DT_INT8)
+    .ATTR(axis, Int, -1)
+    .ATTR(round_mode, String, "rint")
+    .ATTR(scale_alg, Int, 0)
+    .ATTR(dst_type_max, Float, 0.0)
+    .ATTR(trans, Bool, false)
+    .OP_END_FACTORY_REG(RotateQuant)
 } // namespace ge
 
 #endif // OPS_ROTATE_QUANT_PROTO_H_

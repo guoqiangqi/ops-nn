@@ -18,7 +18,7 @@
 using Ops::NN::Optiling::TilingRegistry;
 using namespace AscendC;
 
-namespace optiling{
+namespace optiling {
 
 static ge::graphStatus Tiling4ScatterNdMin(gert::TilingContext* context)
 {

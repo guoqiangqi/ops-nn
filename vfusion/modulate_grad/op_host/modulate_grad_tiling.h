@@ -37,12 +37,11 @@ namespace optiling{
     
     END_TILING_DATA_DEF;
 
-    REGISTER_TILING_DATA_CLASS(ModulateGrad, ModulateGradTiling)
-    struct ModulateGradCompileInfo{
-        uint32_t totalCoreNum = 0;
-        uint64_t ubSizePlatForm = 0;
+REGISTER_TILING_DATA_CLASS(ModulateGrad, ModulateGradTiling)
+struct ModulateGradCompileInfo {
+    uint32_t totalCoreNum = 0;
+    uint64_t ubSizePlatForm = 0;
+};
 
-    };
- 
-}
+} // namespace optiling
 #endif

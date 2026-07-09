@@ -25,8 +25,9 @@ using namespace AscendC;
 using namespace RmsNormGradQuant;
 
 template <int8_t COMPUTE_DX_MODE, int8_t COMPUTE_DGAMMA_MODE, int8_t COMPUTE_OFFSET_X_MODE, int8_t COMPUTE_DIV_MODE>
-__global__ __aicore__ void rms_norm_grad_quant(
-    GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x, GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void rms_norm_grad_quant(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x,
+                                               GM_ADDR offset_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace,
+                                               GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(RmsNormGradQuantRegbaseTilingData);

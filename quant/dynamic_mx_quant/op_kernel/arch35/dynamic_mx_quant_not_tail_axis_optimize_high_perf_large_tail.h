@@ -95,6 +95,7 @@ private:
     uint16_t subNumForScale_ = 0;
     int64_t blockSize_ = 0;
     float invDstTypeMax_ = 0;
+    float maxLowBound_ = 0.0f;
 
     // runtime varible
     int64_t calcRow_ = 0;
@@ -153,6 +154,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
     postAxisSize_ = tilingData_->postAxisSize;
     quantAxisSize_ = tilingData_->quantAxisSize;
     invDstTypeMax_ = tilingData_->invDstTypeMax;
+    maxLowBound_ = tilingData_->maxLowBound;
 
     nAlignBlockCountMinus1_ = nAlignBlockCount_ - 1;
     mAlignBlockCountMinus1_ = mAlignBlockCount_ - 1;
@@ -292,9 +294,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
     }
 
     for (int64_t i = 1; i < blockNum; i += 2) {
-        Interleave(
-            mxScale[(i - 1) * dataLen32Align_], mxScale[i * dataLen32Align_], tmpScaleLocal[(i - 1) * dataLen32Align_],
-            tmpScaleLocal[i * dataLen32Align_], dataLen32Align_);
+        Interleave(mxScale[(i - 1) * dataLen32Align_], mxScale[i * dataLen32Align_],
+                   tmpScaleLocal[(i - 1) * dataLen32Align_], tmpScaleLocal[i * dataLen32Align_], dataLen32Align_);
     }
 
     mxScaleQueue.template EnQue(mxScale);
@@ -327,9 +328,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
         dstStride = (postAxisSize_ - dataLen) * sizeof(uint8_t);
         YOffset = yOffset;
     }
-    DataCopyExtParams yCopyOutParams = {
-        static_cast<uint16_t>(outBurst), static_cast<uint32_t>(outBlockLen), static_cast<uint32_t>(srcStride),
-        static_cast<uint32_t>(dstStride), static_cast<uint32_t>(0)};
+    DataCopyExtParams yCopyOutParams = {static_cast<uint16_t>(outBurst), static_cast<uint32_t>(outBlockLen),
+                                        static_cast<uint32_t>(srcStride), static_cast<uint32_t>(dstStride),
+                                        static_cast<uint32_t>(0)};
 
     DataCopyExtParams scaleCopyOutParams = {
         static_cast<uint16_t>(ops::CeilDiv(blockCount, DIGIT_TWO * blockSize_)),
@@ -1080,19 +1081,17 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
 
     int64_t scaleUbRowCount = ops::CeilDiv(ubRowCount_, DIGIT_TWO * blockSize_) * DIGIT_TWO;
 
-    int64_t inBufferSize_ = ops::CeilAlign(
-        ubRowLen_ * ubRowCount_ * static_cast<int64_t>(sizeof(xDtype)),
-        static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
+    int64_t inBufferSize_ = ops::CeilAlign(ubRowLen_ * ubRowCount_ * static_cast<int64_t>(sizeof(xDtype)),
+                                           static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
 
-    int64_t mxScaleBufferSize_ =
-        ops::CeilAlign(ubRowLen_ * scaleUbRowCount, static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
+    int64_t mxScaleBufferSize_ = ops::CeilAlign(ubRowLen_ * scaleUbRowCount,
+                                                static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
 
-    int64_t outBufferSize_ = ops::CeilAlign(
-        static_cast<int64_t>(ubRowLen_ * ubRowCount_), static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
+    int64_t outBufferSize_ = ops::CeilAlign(static_cast<int64_t>(ubRowLen_ * ubRowCount_),
+                                            static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
 
-    int64_t tmpBufferSize_ = ops::CeilAlign(
-        ubRowLen_ * scaleUbRowCount * static_cast<int64_t>(sizeof(xDtype)),
-        static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
+    int64_t tmpBufferSize_ = ops::CeilAlign(ubRowLen_ * scaleUbRowCount * static_cast<int64_t>(sizeof(xDtype)),
+                                            static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
 
     int64_t tmpScaleBufferSize_ = mxScaleBufferSize_;
 

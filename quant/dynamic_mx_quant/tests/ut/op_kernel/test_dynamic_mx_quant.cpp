@@ -30,14 +30,8 @@ using namespace std;
 
 class dynamic_mx_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "dynamic_mx_quant_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "dynamic_mx_quant_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "dynamic_mx_quant_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "dynamic_mx_quant_test TearDown\n" << endl; }
 };
 
 TEST_F(dynamic_mx_quant_test, test_case_tail_axis_fp8_e5m2)
@@ -59,8 +53,7 @@ TEST_F(dynamic_mx_quant_test, test_case_tail_axis_fp8_e5m2)
     string path(path_);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    DynamicMxQuantTailAxisTilingData* tilingDatafromBin =
-        reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
+    DynamicMxQuantTailAxisTilingData* tilingDatafromBin = reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
 
     tilingDatafromBin->tilingKey = 33;
     tilingDatafromBin->ubSize = 2048;
@@ -114,8 +107,7 @@ TEST_F(dynamic_mx_quant_test, test_case_tail_axis_scale_alg_one_fp8_e4m3fn)
     string path(path_);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    DynamicMxQuantTailAxisTilingData* tilingDatafromBin =
-        reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
+    DynamicMxQuantTailAxisTilingData* tilingDatafromBin = reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
 
     tilingDatafromBin->tilingKey = 65;
     tilingDatafromBin->ubSize = 2048;
@@ -169,8 +161,7 @@ TEST_F(dynamic_mx_quant_test, test_case_tail_axis_scale_alg_two)
     string path(path_);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    DynamicMxQuantTailAxisTilingData* tilingDatafromBin =
-        reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
+    DynamicMxQuantTailAxisTilingData* tilingDatafromBin = reinterpret_cast<DynamicMxQuantTailAxisTilingData*>(tiling);
 
     tilingDatafromBin->tilingKey = 97;
     tilingDatafromBin->ubSize = 2048;

@@ -27,8 +27,8 @@ class MaskedScatterExceed : public MaskedScatterBase {
 public:
     __aicore__ inline MaskedScatterExceed(){};
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y, const MaskedScatterV1TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
+                                const MaskedScatterV1TilingData* tilingData)
     {
         BaseMemberDataInit(tilingData);
         xGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_X*>(x) + xBlockOffset, xBlockLength);

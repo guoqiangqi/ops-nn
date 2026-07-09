@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -32,12 +32,10 @@ static ge::graphStatus InferShape4LambUpdateWithLr(gert::InferShapeContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, param);
     auto out = context->GetOutputShape(OUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, out);
-    OP_CHECK_IF(
-        !BroadcastShape(upd, param, out),
-        OP_LOGE(
-            context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*upd).c_str(),
-            ToString(*param).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BroadcastShape(upd, param, out),
+                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*upd).c_str(),
+                        ToString(*param).c_str()),
+                return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
 IMPL_OP_INFERSHAPE(LambUpdateWithLr).InferShape(InferShape4LambUpdateWithLr);

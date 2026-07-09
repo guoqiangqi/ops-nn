@@ -19,9 +19,9 @@
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_tiling_key.h"
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-    #include "quant_batch_matmul_v4_msd.h"
-    #include "quant_batch_matmul_v4_perblock.h"
-    #include "quant_batch_matmul_v4_pergroup.h"
+#include "quant_batch_matmul_v4_msd.h"
+#include "quant_batch_matmul_v4_perblock.h"
+#include "quant_batch_matmul_v4_pergroup.h"
 #endif
 
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
@@ -43,9 +43,9 @@
 
 template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
 __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                            GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-                                                            GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table,
-                                                            GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                                                 GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                 GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y,
+                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;

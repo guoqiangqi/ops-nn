@@ -22,23 +22,23 @@
 
 namespace RmsNormGradQuant {
 using namespace AscendC;
-template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_OFFSET_X, bool HAS_OFFSET_X, bool DIV_MODE>
+template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X,
+          typename T_OFFSET_X, bool HAS_OFFSET_X, bool DIV_MODE>
 class RegbaseDxFullLoad {
 public:
-     __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradQuantRegbaseDxTilingData* tilingData)
+    __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradQuantRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* scales_x,
-        __gm__ uint8_t* offset_x, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
+    __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
+                                __gm__ uint8_t* scales_x, __gm__ uint8_t* offset_x, __gm__ uint8_t* dx,
+                                __gm__ uint8_t* dgamma)
     {
-    #if (__NPU_ARCH__ == 3510)
-        if constexpr (
-            IsSameType<T_DX, hifloat8_t>::value) {
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
             AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
         }
-    #endif
+#endif
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= usedCoreNum_) {
@@ -200,11 +200,11 @@ public:
                     } else {
                         Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
                     }
-                    if constexpr (HAS_OFFSET_X){
+                    if constexpr (HAS_OFFSET_X) {
                         LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
                         Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
                     }
-                    if constexpr(IsSameType<T_DX, hifloat8_t>::value){
+                    if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
@@ -262,11 +262,11 @@ public:
     {
         LocalTensor<T_SCALES_X> scalesXLocal = inQueueScalesX_.AllocTensor<T_SCALES_X>();
         DataCopyExtParams copyParams{
-            1,                                              // blockCount
+            1,                                             // blockCount
             static_cast<uint32_t>(1 * sizeof(T_SCALES_X)), // blockLen
-            0,                                              // srcStride
-            0,                                              // dstStride
-            0                                               // rsv
+            0,                                             // srcStride
+            0,                                             // dstStride
+            0                                              // rsv
         };
 
         DataCopyPad(scalesXLocal, scalesXGm_, copyParams, {true, 0, 0, 0});
@@ -278,11 +278,11 @@ public:
     {
         LocalTensor<T_OFFSET_X> offsetXLocal = inQueueOffsetX_.AllocTensor<T_OFFSET_X>();
         DataCopyExtParams copyParams{
-            1,                                                 // blockCount
+            1,                                             // blockCount
             static_cast<uint32_t>(1 * sizeof(T_OFFSET_X)), // blockLen
-            0,                                                 // srcStride
-            0,                                                 // dstStride
-            0                                                  // rsv
+            0,                                             // srcStride
+            0,                                             // dstStride
+            0                                              // rsv
         };
 
         DataCopyPad(offsetXLocal, offsetXGm_, copyParams, {true, 0, 0, 0});
@@ -384,8 +384,7 @@ public:
     }
 
     template <typename T_IN>
-    __aicore__ inline void LoadTensorForDtypeTIn(
-        __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg)
+    __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg)
     {
         if constexpr (IsSameType<T_IN, float>::value) {
             DataCopy<float, LoadDist::DIST_BRC_B32>(dst, src);
@@ -404,11 +403,11 @@ public:
     {
         LocalTensor<T_DX> dxLocal = outQueueDx_.DeQue<T_DX>();
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(calcRow),             // blockCount
+            static_cast<uint16_t>(calcRow),              // blockCount
             static_cast<uint32_t>(cols_ * sizeof(T_DX)), // blockLen
-            0,                                          // srcStride
-            0,                                          // dstStride
-            0                                           // rsv
+            0,                                           // srcStride
+            0,                                           // dstStride
+            0                                            // rsv
         };
         DataCopyPad(dxGm_[rowIdx * cols_], dxLocal, copyParams);
         outQueueDx_.FreeTensor(dxLocal);

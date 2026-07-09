@@ -187,6 +187,9 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>dims超过[-N, N-1] (N表示self的维度)。</td>
     </tr>
     <tr>
+      <td>self和out的数据类型不在支持范围内。</td>
+    </tr>
+    <tr>
       <td>dtype数据类型与out数据类型不一致。</td>
     </tr>
     <tr>

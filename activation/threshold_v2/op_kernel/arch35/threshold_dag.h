@@ -111,6 +111,6 @@ struct ThresholdCastDagNoValue {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
-}
+} // namespace ThresholdOp
 
 #endif // CANN_CUSTOM_OPS_THRESHOLD_DAG_H

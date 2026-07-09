@@ -230,6 +230,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ParseTilingDa
     rowNormalBlockNum_ = tilingData->rowNormalBlockNum;
     rowTailLen_ = tilingData->rowTailLen;
     maxUbBlockNum_ = tilingData->maxUbBlockNum;
+    maxLowBound_ = tilingData->maxLowBound;
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
