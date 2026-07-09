@@ -47,39 +47,6 @@ protected:
     constexpr static int64_t INT4_NUMS_IN_INT8_SPACE = 2;
     constexpr static uint8_t MULTI_COPY_DIM = 2;
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
-
-protected:
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_INT8_TO_HALF = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HIFP8_TO_FP32 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP8E5M2_TO_FP32 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP8E4M3_TO_FP32 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_HALF = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-    // constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
-    //     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    //     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 };
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
