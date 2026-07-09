@@ -32,21 +32,12 @@ constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
 constexpr uint64_t MX_SCALE_GROUP_SIZE = 32UL;
-constexpr uint64_t FP4_ELEMENTS_PER_BYTE = 2UL;
 constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
 constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
-
-uint64_t GetDataSizeByDtype(uint64_t shape, ge::DataType dtype)
-{
-    if (dtype == ge::DT_FLOAT4_E2M1) {
-        return ops::CeilDiv(shape, FP4_ELEMENTS_PER_BYTE);
-    }
-    return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
-}
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -90,19 +81,19 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t bInputCost = n * k;
     const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
     const uint64_t bScaleCost = ops::CeilDiv(bInputCost, MX_SCALE_GROUP_SIZE);
-    const uint64_t copyOutBytes = GetDataSizeByDtype(m * n, inputParams.cDtype);
+    const uint64_t copyOutBytes = GetSizeWithDataType(m * n, inputParams.cDtype);
     const uint64_t hbmBytes =
-        GetDataSizeByDtype(aInputCost, inputParams.aDtype) +
-        GetDataSizeByDtype(aScaleCost, inputParams.perTokenScaleDtype) +
-        GetDataSizeByDtype(bInputCost, inputParams.bDtype) +
-        GetDataSizeByDtype(bScaleCost, inputParams.scaleDtype);
+        GetSizeWithDataType(aInputCost, inputParams.aDtype) +
+        GetSizeWithDataType(aScaleCost, inputParams.perTokenScaleDtype) +
+        GetSizeWithDataType(bInputCost, inputParams.bDtype) +
+        GetSizeWithDataType(bScaleCost, inputParams.scaleDtype);
     const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t l2Bytes =
-        GetDataSizeByDtype(aL2Cost, inputParams.aDtype) +
-        GetDataSizeByDtype(ops::CeilDiv(aL2Cost, MX_SCALE_GROUP_SIZE), inputParams.perTokenScaleDtype) +
-        GetDataSizeByDtype(bL2Cost, inputParams.bDtype) +
-        GetDataSizeByDtype(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
+        GetSizeWithDataType(aL2Cost, inputParams.aDtype) +
+        GetSizeWithDataType(ops::CeilDiv(aL2Cost, MX_SCALE_GROUP_SIZE), inputParams.perTokenScaleDtype) +
+        GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
+        GetSizeWithDataType(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
     const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? L2_BW : HBM_BW;
     const double transferCost =
@@ -128,8 +119,8 @@ bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
     uint64_t innerAxisAlignSize =
         isMxfp4Input ? MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE : MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
     bool isInnerAxisAligned =
-        GetDataSizeByDtype(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
-        GetDataSizeByDtype(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
+        GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
+        GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
            isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
 }

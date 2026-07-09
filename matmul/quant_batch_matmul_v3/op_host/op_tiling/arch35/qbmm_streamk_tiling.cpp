@@ -49,8 +49,6 @@ using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-using optiling::qmmv3_tiling_const::SCALER_FACTOR_MAX;
-using optiling::qmmv3_tiling_const::SCALER_FACTOR_MIN;
 // Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
 // values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
 // safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
@@ -984,17 +982,9 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.streamKTiling.kL1 = static_cast<uint32_t>(kL1_);
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1U : 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    tilingData_.matmulTiling.stepKa = static_cast<uint16_t>(std::min(basicTiling_.stepKa, basicTiling_.stepKb));
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1_);
+    tilingData_.matmulTiling.kBL1 = static_cast<uint32_t>(kL1_);
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1_);
-    tilingData_.matmulTiling.scaleFactorA =
-        basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX ?
-            static_cast<uint16_t>(basicTiling_.scaleFactorA) :
-            static_cast<uint16_t>(SCALER_FACTOR_MIN);
-    tilingData_.matmulTiling.scaleFactorB =
-        basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX ?
-            static_cast<uint16_t>(basicTiling_.scaleFactorB) :
-            static_cast<uint16_t>(SCALER_FACTOR_MIN);
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
     CalculateNBufferNum4MX();
@@ -1008,12 +998,12 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = 0U;
     OP_LOGD(inputParams_.opName,
             "QBMM StreamK SetTilingData: M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u "
-            "kL1=%u scaleKL1=%u usedCore=%u stepK=%u scaleFactorA=%u scaleFactorB=%u nBuffer=%u.",
+            "kL1=%u scaleKL1=%u usedCore=%u kAL1=%u kBL1=%u nBuffer=%u.",
             tilingData_.matmulTiling.m, tilingData_.matmulTiling.n, tilingData_.matmulTiling.k,
             tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK,
             tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1,
-            tilingData_.matmulTiling.scaleKL1, basicTiling_.usedCoreNum, tilingData_.matmulTiling.stepKa,
-            tilingData_.matmulTiling.scaleFactorA, tilingData_.matmulTiling.scaleFactorB,
+            tilingData_.matmulTiling.scaleKL1, basicTiling_.usedCoreNum, tilingData_.matmulTiling.kAL1,
+            tilingData_.matmulTiling.kBL1,
             tilingData_.matmulTiling.nBufferNum);
 }
 

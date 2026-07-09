@@ -72,8 +72,8 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
                           dataParams.batchC3,
                           dataParams.batchC4,
 
-                          matmulTiling.stepKa * matmulTiling.baseK,
-                          matmulTiling.stepKb * matmulTiling.baseK,
+                          matmulTiling.kAL1,
+                          matmulTiling.kBL1,
                           matmulTiling.nBufferNum,
                           dataParams.biasThreeDim,
                           matmulTiling.isBias};

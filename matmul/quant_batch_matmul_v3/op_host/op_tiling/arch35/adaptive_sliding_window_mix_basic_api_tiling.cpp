@@ -43,12 +43,6 @@ constexpr uint64_t BASEK_LIMIT = 4095UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_BASIC_API_ASW;
-
-uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
-{
-    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
-    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
-}
 } // namespace
 
 namespace optiling {
@@ -346,8 +340,8 @@ ge::graphStatus AdaptiveSlidingWindowMixBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 {
-    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
-    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
+    tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
     uint64_t kL1 = 0;
     if (isAFullLoad_) {
         kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
@@ -376,8 +370,9 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
     }
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
     if (tilingData_.matmulTiling.nBufferNum == L1_FOUR_BUFFER) {
-        tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-        tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+        tilingData_.matmulTiling.kAL1 =
+            std::min(basicTiling_.stepKa, basicTiling_.stepKb) * tilingData_.matmulTiling.baseK;
+        tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     }
 }
 
@@ -460,8 +455,8 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
-    withoutBatchTilingData_.stepKa = tilingData_.matmulTiling.stepKa;
-    withoutBatchTilingData_.stepKb = tilingData_.matmulTiling.stepKb;
+    withoutBatchTilingData_.kAL1 = tilingData_.matmulTiling.kAL1;
+    withoutBatchTilingData_.kBL1 = tilingData_.matmulTiling.kBL1;
     if (inputParams_.isDoubleScale) {
         withoutBatchTilingData_.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPertoken) {

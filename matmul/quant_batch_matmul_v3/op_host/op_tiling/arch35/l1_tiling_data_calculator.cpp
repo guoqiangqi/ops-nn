@@ -26,14 +26,6 @@ constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64UL * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
 constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
 
-uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
-{
-    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
-        return (shape + 1UL) >> 1UL;
-    }
-    return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
-}
-
 uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
 {
     // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
@@ -51,7 +43,7 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
 
 bool IsKAxisTailMte2Aligned(uint64_t kL1, ge::DataType dtype)
 {
-    uint64_t copySize = GetSizeWithDataType(kL1, dtype);
+    uint64_t copySize = optiling::GetSizeWithDataType(kL1, dtype);
     return copySize != 0UL && copySize % optiling::qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
 }
 
@@ -353,8 +345,8 @@ bool L1TilingDataCalculator::CalStepKs()
         l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
     }
     if (inputParams_.isPerBlock && inputParams_.hasBias) {
-        // The current pertile/perblock tiling constraints keep the averaged stepK within L1 capacity.
-        l1TilingData_.stepKa_ = (l1TilingData_.stepKa_ + l1TilingData_.stepKb_) / qmmv3_tiling_const::NUM_HALF;
+        // The current pertile/perblock tiling constraints keep the smaller stepK within L1 capacity.
+        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, l1TilingData_.stepKb_);
         l1TilingData_.stepKb_ = l1TilingData_.stepKa_;
     }
     l1TilingData_.depthKa_ = l1TilingData_.stepKa_ * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
