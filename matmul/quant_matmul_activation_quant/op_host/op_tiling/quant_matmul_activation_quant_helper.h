@@ -54,7 +54,6 @@ protected:
     bool CheckShapeVaild(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
-    void SetBatchInfo() const;
     uint64_t GetBatchCoreCnt() const override;
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void CopyV3BasicApiTilingData(
@@ -169,6 +168,61 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     this->inputParams_.groupSizeK = 32UL;
     this->inputParams_.groupSizeN = 1UL;
     this->inputParams_.groupSizeM = 1UL;
+
+    std::string activationType = attrs->template GetAttrPointer<char>(ATTR_INDEX_ACTIVATION_TYPE);
+    OP_CHECK_IF(
+        !(activationType == "gelu_tanh" || activationType == "gelu_erf"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf."),
+        return false);
+    if (activationType == "gelu_erf") {
+        this->inputParams_.activationType = GeluAlg::ERF;
+    } else {
+        this->inputParams_.activationType = GeluAlg::TANH;
+    }
+
+    std::string quantMode = attrs->template GetAttrPointer<char>(ATTR_INDEX_QUANT_MODE);
+    OP_CHECK_IF(
+        quantMode != "mx",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "quantMode", quantMode, "quantMode must be mx"),
+        return false);
+
+    std::string roundMode = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
+    OP_CHECK_IF(
+        !(roundMode == "rint" || roundMode == "floor" || roundMode == "round"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "roundMode", roundMode, 
+            "roundMode optional values are rint/floor/round, it's enabled when dynamic mx quant, fp8 only support rint, fp4 support all"),
+        return false);
+    if (roundMode == "round") {
+        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::ROUND;
+    } else if (roundMode == "floor") {
+        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::FLOOR;
+    } else {
+        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::RINT;
+    }
+
+    const int64_t* scaleAlg = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_SCALE_ALG);
+    OP_CHECK_IF(
+        scaleAlg == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "scaleAlg", "null", "scaleAlg can not be null"),
+        return false);
+    OP_CHECK_IF(
+        !(static_cast<QuantAlg>(*scaleAlg) == QuantAlg::OCP || static_cast<QuantAlg>(*scaleAlg) == QuantAlg::BLAS),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg), "scaleAlg optional values are 0/1"),
+        return false);  
+    this->inputParams_.scaleAlg = static_cast<QuantAlg>(*scaleAlg);
+
+    const float* dstTypeMax = attrs->template GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX);
+    OP_CHECK_IF(
+        dstTypeMax == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "dstTypeMax", "null", "dstTypeMax can not be null"),
+        return false);
+    this->inputParams_.dstTypeMax = *dstTypeMax;
     return true;
 }
 
@@ -275,6 +329,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
             "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
         return false;
     }
+
+    auto attrs = this->context_->GetAttrs();
+    OP_CHECK_IF(
+        isFp8 && this->inputParams_.roundMode != MX_QUANT_ROUND_MODE::RINT,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "roundMode", attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE), 
+            "roundMode must be rint when dtype is fp8 in mx quant"),
+        return false);
+    OP_CHECK_IF(
+        this->inputParams_.scaleAlg == QuantAlg::BLAS && !isFp8,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "scaleAlg", "1", 
+            "The y dtype must be fp8 in mx quant when scaleAlg is 1"),
+        return false);
     return true;
 }
 
