@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_tiling_util.cpp
+ * \file quant_matmul_activation_quant_tiling_util.cpp
  * \brief
  */
 #include "quant_matmul_activation_quant_tiling_util.h"
@@ -50,7 +50,7 @@ bool CheckShapeWithChecker(
 
 void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
     const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
-    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
+    DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData)
 {
     SetCommonTilingData(inputParams, tilingData);
     tilingData.params.ubCalcN = basicTiling.ubCalcN;
@@ -62,7 +62,7 @@ void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
 
 void QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams,
                                                         const BasicRunInfoTiling& basicTiling,
-                                                        DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
+                                                        DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData)
 {
     tilingData.matmulTiling.M = inputParams.mSize;
     tilingData.matmulTiling.N = inputParams.nSize;

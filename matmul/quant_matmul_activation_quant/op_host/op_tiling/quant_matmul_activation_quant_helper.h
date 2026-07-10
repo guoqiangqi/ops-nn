@@ -24,7 +24,7 @@
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "../../op_host/op_tiling/quant_matmul_activation_quant_tiling_base.h"
-#include "../../op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
+#include "../../op_kernel/arch35/quant_matmul_activation_quant_base_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
@@ -57,7 +57,7 @@ protected:
     uint64_t GetBatchCoreCnt() const override;
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void CopyV3BasicApiTilingData(
-        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
+        const DequantBmm::QuantMatmulActivationQuantBaseTilingData& src,
         QMMAQ::QuantMatmulActivationQuantTilingData& dst);
 };
 
@@ -513,13 +513,13 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
 // 复制QBMM Tiling
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyV3BasicApiTilingData(
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
+    const DequantBmm::QuantMatmulActivationQuantBaseTilingData& src,
     QMMAQ::QuantMatmulActivationQuantTilingData& dst)
 {
     static_assert(
-        sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData) ==
+        sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData) ==
             sizeof(QMMAQ::QuantMatmulActivationQuantTilingData),
-        "QuantMatmulActivationQuant basic-api tiling data must stay layout-compatible with QuantBatchMatmulV3.");
+        "QuantMatmulActivationQuant basic-api tiling data must stay layout-compatible with QuantMatmulActivationQuantBase.");
     OP_TILING_CHECK(
         memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
         CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Fail to copy basic-api tiling data"), return);
