@@ -19,16 +19,17 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(EmbeddingDenseGrad);
 
-const aclTensor *EmbeddingDenseGradAiCore(const aclTensor *grad, const aclTensor *sortIndices, const aclTensor *out,
-    int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor *executor)
+const aclTensor* EmbeddingDenseGradAiCore(const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* out,
+                                          int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq,
+                                          aclOpExecutor* executor)
 {
     L0_DFX(EmbeddingDenseGradAiCore, grad, sortIndices, numWeights, paddingIdx, scaleGradByFreq);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(EmbeddingDenseGrad, OP_INPUT(grad, sortIndices), OP_OUTPUT(out),
-        OP_ATTR(numWeights, paddingIdx, scaleGradByFreq));
+                                           OP_ATTR(numWeights, paddingIdx, scaleGradByFreq));
     OP_CHECK(ret == ACLNN_SUCCESS,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EmbeddingDenseGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-        return nullptr);
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EmbeddingDenseGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             return nullptr);
     return out;
 }
 } // namespace l0op

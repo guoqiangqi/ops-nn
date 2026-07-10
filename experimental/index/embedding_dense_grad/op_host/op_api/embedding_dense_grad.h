@@ -21,8 +21,9 @@ namespace l0op {
  * allocated here: the L2 layer hands in a tensor that has already been zeroed, because
  * the kernel accumulates into it with SetAtomicAdd and never clears it itself.
  */
-const aclTensor *EmbeddingDenseGradAiCore(const aclTensor *grad, const aclTensor *sortIndices, const aclTensor *out,
-    int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor *executor);
+const aclTensor* EmbeddingDenseGradAiCore(const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* out,
+                                          int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq,
+                                          aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_OP_EMBEDDING_DENSE_GRAD_OP_H_

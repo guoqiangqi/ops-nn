@@ -28,16 +28,9 @@ extern "C" {
  * workspaceSize : size of workspace(output).
  * executor : executor context(output).
  */
-__attribute__((visibility("default")))
-aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
-    const aclTensor *grad,
-    const aclTensor *sortIndices,
-    int64_t numWeights,
-    int64_t paddingIdx,
-    bool scaleGradByFreq,
-    const aclTensor *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+__attribute__((visibility("default"))) aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
+    const aclTensor* grad, const aclTensor* sortIndices, int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq,
+    const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /* function: aclnnEmbeddingDenseGrad
  * parameters :
@@ -46,12 +39,8 @@ aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
  * executor : executor context(input).
  * stream : acl stream.
  */
-__attribute__((visibility("default")))
-aclnnStatus aclnnEmbeddingDenseGrad(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+__attribute__((visibility("default"))) aclnnStatus aclnnEmbeddingDenseGrad(void* workspace, uint64_t workspaceSize,
+                                                                           aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

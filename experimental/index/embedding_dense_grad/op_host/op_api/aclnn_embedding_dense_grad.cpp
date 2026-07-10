@@ -43,8 +43,8 @@ extern "C" {
 static const std::initializer_list<op::DataType> GRAD_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 
-static aclnnStatus CheckParams(const aclTensor *grad, const aclTensor *sortIndices, const aclTensor *out,
-    int64_t numWeights)
+static aclnnStatus CheckParams(const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* out,
+                               int64_t numWeights)
 {
     OP_CHECK_NULL(grad, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(sortIndices, return ACLNN_ERR_PARAM_NULLPTR);
@@ -54,25 +54,19 @@ static aclnnStatus CheckParams(const aclTensor *grad, const aclTensor *sortIndic
     OP_CHECK_DTYPE_NOT_SUPPORT(sortIndices, INDICES_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, GRAD_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
-    OP_CHECK(numWeights > 0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numWeights must be positive, got %ld.", numWeights),
-        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(numWeights > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numWeights must be positive, got %ld.", numWeights),
+             return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
-    const aclTensor *grad,
-    const aclTensor *sortIndices,
-    int64_t numWeights,
-    int64_t paddingIdx,
-    bool scaleGradByFreq,
-    const aclTensor *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(const aclTensor* grad, const aclTensor* sortIndices,
+                                                    int64_t numWeights, int64_t paddingIdx, bool scaleGradByFreq,
+                                                    const aclTensor* out, uint64_t* workspaceSize,
+                                                    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnEmbeddingDenseGrad,
-        DFX_IN(grad, sortIndices, numWeights, paddingIdx, scaleGradByFreq), DFX_OUT(out));
+    L2_DFX_PHASE_1(aclnnEmbeddingDenseGrad, DFX_IN(grad, sortIndices, numWeights, paddingIdx, scaleGradByFreq),
+                   DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -102,8 +96,8 @@ aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
     auto zeroOut = l0op::ZerosLike(out, uniqueExecutor.get());
     CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto result = l0op::EmbeddingDenseGradAiCore(gradContiguous, indicesContiguous, zeroOut,
-        numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
+    auto result = l0op::EmbeddingDenseGradAiCore(gradContiguous, indicesContiguous, zeroOut, numWeights, paddingIdx,
+                                                 scaleGradByFreq, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(result, out, uniqueExecutor.get());
@@ -114,11 +108,8 @@ aclnnStatus aclnnEmbeddingDenseGradGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnEmbeddingDenseGrad(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream)
+aclnnStatus aclnnEmbeddingDenseGrad(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                    aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnEmbeddingDenseGrad);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
