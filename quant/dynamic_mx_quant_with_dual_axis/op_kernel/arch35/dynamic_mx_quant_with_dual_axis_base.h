@@ -81,6 +81,44 @@ constexpr float DIGIT_SIX_FLOAT = 6.0f;
 constexpr float DIGIT_SEVEN_FLOAT = 7.0f;
 constexpr uint16_t elementAfterReduce = platform::GetVRegSize() / platform::GetUbBlockSize();
 
+// 规避utest GCC ICE bug: CastTrait作为引用NTTP时不能用模板参数,
+// 需提取为独立自由函数且trait全部使用编译期常量, 参考dynamic_mx_quant的CastBf16ScaleToFloat
+template <typename DstType>
+__aicore__ inline void CastFp32ToFp8Layout0(MicroAPI::RegTensor<DstType>& dst, MicroAPI::RegTensor<float>& src,
+                                            MicroAPI::MaskReg& mask)
+{
+    static constexpr MicroAPI::CastTrait trait = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
+                                                  MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    MicroAPI::Cast<DstType, float, trait>(dst, src, mask);
+}
+
+template <typename DstType>
+__aicore__ inline void CastFp32ToFp8Layout1(MicroAPI::RegTensor<DstType>& dst, MicroAPI::RegTensor<float>& src,
+                                            MicroAPI::MaskReg& mask)
+{
+    static constexpr MicroAPI::CastTrait trait = {MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT,
+                                                  MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    MicroAPI::Cast<DstType, float, trait>(dst, src, mask);
+}
+
+template <typename DstType>
+__aicore__ inline void CastFp32ToFp8Layout2(MicroAPI::RegTensor<DstType>& dst, MicroAPI::RegTensor<float>& src,
+                                            MicroAPI::MaskReg& mask)
+{
+    static constexpr MicroAPI::CastTrait trait = {MicroAPI::RegLayout::TWO, MicroAPI::SatMode::SAT,
+                                                  MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    MicroAPI::Cast<DstType, float, trait>(dst, src, mask);
+}
+
+template <typename DstType>
+__aicore__ inline void CastFp32ToFp8Layout3(MicroAPI::RegTensor<DstType>& dst, MicroAPI::RegTensor<float>& src,
+                                            MicroAPI::MaskReg& mask)
+{
+    static constexpr MicroAPI::CastTrait trait = {MicroAPI::RegLayout::THREE, MicroAPI::SatMode::SAT,
+                                                  MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    MicroAPI::Cast<DstType, float, trait>(dst, src, mask);
+}
+
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 class DynamicMxQuantWithDualAxisBase {
 public:
@@ -153,16 +191,6 @@ protected:
                                                                 MicroAPI::MaskMergeMode::ZEROING, roundMode};
     static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
                                                                   MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    // FP32→FP8 四路RegLayout Cast (参考DynamicMxQuant ComputeData优化模式)
-    // 将4组64个FP32值分别Cast到FP8的不同字节位置，通过Add合并后一次Store输出
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout1 = {MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout2 = {MicroAPI::RegLayout::TWO, MicroAPI::SatMode::SAT,
-                                                                      MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout3 = {
-        MicroAPI::RegLayout::THREE, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
 
 private:
     // tiling data
@@ -1648,10 +1676,10 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             // Layout2(byte2): x0 One  (偶数列奇数位)
             // Layout1(byte1): x1 Zero (奇数列偶数位)
             // Layout3(byte3): x1 One  (奇数列奇数位)
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0ZeroFP32, maskAll);
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout2>(fp8Layout2, x0OneFP32, maskAll);
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1ZeroFP32, maskAll);
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout3>(fp8Layout3, x1OneFP32, maskAll);
+            CastFp32ToFp8Layout0<y1Dtype>(fp8Layout0, x0ZeroFP32, maskAll);
+            CastFp32ToFp8Layout2<y1Dtype>(fp8Layout2, x0OneFP32, maskAll);
+            CastFp32ToFp8Layout1<y1Dtype>(fp8Layout1, x1ZeroFP32, maskAll);
+            CastFp32ToFp8Layout3<y1Dtype>(fp8Layout3, x1OneFP32, maskAll);
             // Add合并: 4个字节位置的FP8值合并到一个寄存器
             MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)fp8Layout0, (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
                           (MicroAPI::RegTensor<uint8_t>&)fp8Layout2, maskFP8);
@@ -1708,8 +1736,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             // 2路RegLayout Cast: 将2组64个FP32值分别Cast到FP8的不同字节位置
             // Layout0(byte0): x0 (偶数位元素)
             // Layout1(byte1): x1 (奇数位元素)
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0FP32, pregAll32);
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1FP32, pregAll32);
+            CastFp32ToFp8Layout0<y1Dtype>(fp8Layout0, x0FP32, pregAll32);
+            CastFp32ToFp8Layout1<y1Dtype>(fp8Layout1, x1FP32, pregAll32);
             // Add合并: byte0和byte1位置的FP8值合并到一个寄存器
             MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)fp8Layout0, (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
                           (MicroAPI::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
