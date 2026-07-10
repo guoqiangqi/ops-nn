@@ -9,13 +9,17 @@
 # -----------------------------------------------------------------------------------------------------------
 
 import os
-import sys
-from pathlib import Path
-import setuptools
+import shutil
+from setuptools import setup, find_packages
+from setuptools.command.build_py import build_py as _build_py
 
 DESCRIPTION = "AscendOpsNn"
 VERSION = "1.0.0"
 PACKAGE_NAME = 'cann_ops_nn'
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OPS_NN_ROOT = os.path.normpath(os.path.join(HERE, '..'))
+src_path = os.path.join(HERE, PACKAGE_NAME)
 
 
 def package_files(directory):
@@ -25,15 +29,59 @@ def package_files(directory):
             paths.append(os.path.join(path, filename))
     return paths
 
-src_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), PACKAGE_NAME)
 
-setuptools.setup(
+# --- 收集 ops-nn/ 下所有 torch_ext/ 中的算子文件 ---
+_op_py_files = []
+_op_cpp_files = []
+
+for cat in sorted(os.listdir(OPS_NN_ROOT)):
+    cat_path = os.path.join(OPS_NN_ROOT, cat)
+    if not os.path.isdir(cat_path) or cat.startswith(('.', '_')):
+        continue
+    for name in sorted(os.listdir(cat_path)):
+        torch_ext = os.path.join(cat_path, name, 'torch_ext')
+        if not os.path.isdir(torch_ext):
+            continue
+
+        for f in ('__init__.py', '%s.py' % name):
+            f_src = os.path.join(torch_ext, f)
+            if os.path.isfile(f_src):
+                _op_py_files.append((os.path.join('ops', name, f), f_src))
+
+        graph_src = os.path.join(torch_ext, 'graph_convert_%s.py' % name)
+        if os.path.isfile(graph_src):
+            _op_py_files.append((os.path.join('ops', name, 'graph_convert_%s.py' % name), graph_src))
+
+        csrc_dir = os.path.join(torch_ext, 'csrc')
+        if os.path.isdir(csrc_dir):
+            for cpp in os.listdir(csrc_dir):
+                if cpp.endswith('.cpp'):
+                    _op_cpp_files.append((os.path.join('csrc', cat, cpp),
+                                          os.path.join(csrc_dir, cpp)))
+
+
+class BuildPyWithOps(_build_py):
+    def run(self):
+        super().run()
+        build_pkg = os.path.join(self.build_lib, PACKAGE_NAME)
+        for rel_path, src_abs in _op_py_files:
+            dst = os.path.join(build_pkg, rel_path)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src_abs, dst)
+        for rel_path, src_abs in _op_cpp_files:
+            dst = os.path.join(build_pkg, rel_path)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src_abs, dst)
+
+
+setup(
     name=PACKAGE_NAME,
     version=VERSION,
     description=DESCRIPTION,
     author="CANN",
-    packages=setuptools.find_packages(),
+    packages=find_packages(),
     include_package_data=True,
     package_data={'': package_files(src_path)},
+    cmdclass={'build_py': BuildPyWithOps},
     zip_safe=False
 )
