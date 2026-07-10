@@ -153,19 +153,9 @@ public:
                             int64_t hasBatchOffset = offsetCGMOfCopyOut + offset;
                             fusionOffset = needNdDma_ ? 0 : batchX3_ > 1 ? hasBatchOffset + offsetC : fusionOffset;
                             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENTID_MTE3_V);
-                            if constexpr (!AscendC::Std::is_same_v<DataTypeOut, DataTypeIn>) {
-                                if (AscendC::GetBlockIdx() == 0 && l0CEventID_ == 0 && loop == 0) {
-                                    AscendC::DumpTensor(inLocal_[stageOffset], 101, stageSize);
-                                }
-                            }
                             fusionOp_(inLocal_[stageOffset], outputLocalTmp_, fusionOffset,
                                       static_cast<int64_t>(blockShapeM), static_cast<int64_t>(blockShapeN),
                                       static_cast<int64_t>(n_), stageSize);
-                            if constexpr (!AscendC::Std::is_same_v<DataTypeOut, DataTypeIn>) {
-                                if (AscendC::GetBlockIdx() == 0 && l0CEventID_ == 0 && loop == 0) {
-                                    AscendC::DumpTensor(outputLocalTmp_, 102, stageSize);
-                                }
-                            }
                             AscendC::LocalTensor<DataTypeOut> outputLocal;
                             if constexpr (AscendC::Std::is_same_v<DataTypeOut, DataTypeIn>) {
                                 outputLocal = outputLocal_;
@@ -173,9 +163,6 @@ public:
                                 outputLocal = inLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
                                 AscendC::Cast(outputLocal, outputLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
                                 AscendC::PipeBarrier<PIPE_V>();
-                                if (AscendC::GetBlockIdx() == 0 && l0CEventID_ == 0 && loop == 0) {
-                                    AscendC::DumpTensor(outputLocal, 103, stageSize);
-                                }
                             }
                             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
                             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
