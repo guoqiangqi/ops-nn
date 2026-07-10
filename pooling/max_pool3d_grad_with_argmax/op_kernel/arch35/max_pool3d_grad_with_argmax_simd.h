@@ -1077,6 +1077,27 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
     int64_t planeHW = hArgmax_ * wArgmax_;
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
+
+    // Boundary checks to prevent type conversion overflow
+    constexpr int64_t UINT16_MAX_VAL = 65535;
+    constexpr int64_t UINT32_MAX_VAL = 4294967295;
+
+    int64_t wArgmaxActualBytesT1 = wArgmaxActual_ * sizeof(T1);
+    int64_t wArgmaxActualBytesT2 = wArgmaxActual_ * sizeof(T2);
+    int64_t wStrideT1 = (wArgmax_ - wArgmaxActual_) * sizeof(T1);
+    int64_t wStrideT2 = (wArgmax_ - wArgmaxActual_) * sizeof(T2);
+
+    // Check hArgmaxActual_ fits in uint16_t
+    if (hArgmaxActual_ > UINT16_MAX_VAL) {
+        return;  // Should not happen if tiling is correct, defensive check
+    }
+
+    // Check byte sizes fit in uint32_t
+    if (wArgmaxActualBytesT1 > UINT32_MAX_VAL || wArgmaxActualBytesT2 > UINT32_MAX_VAL ||
+        wStrideT1 > UINT32_MAX_VAL || wStrideT2 > UINT32_MAX_VAL) {
+        return;  // Should not happen if tiling is correct, defensive check
+    }
+
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     LoopModeParams loopModeParamsT1;
     loopModeParamsT1.loop1Size = dArgmaxActual_;
@@ -1088,8 +1109,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
 
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT1 = {static_cast<uint16_t>(hArgmaxActual_),
-                                        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-                                        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
+                                        static_cast<uint32_t>(wArgmaxActualBytesT1),
+                                        static_cast<uint32_t>(wStrideT1),
                                         static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
@@ -1106,8 +1127,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT2 = {static_cast<uint16_t>(hArgmaxActual_),
-                                        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
-                                        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
+                                        static_cast<uint32_t>(wArgmaxActualBytesT2),
+                                        static_cast<uint32_t>(wStrideT2),
                                         static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
 
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);

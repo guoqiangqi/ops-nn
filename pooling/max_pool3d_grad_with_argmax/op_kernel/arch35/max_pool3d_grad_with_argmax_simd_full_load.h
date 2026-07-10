@@ -250,15 +250,15 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
                       MAX_DATA_NUM_IN_ONE_BLOCK;
 
-    // Fix OOM: In full-load mode, we process the entire output range [0, dOutput), [0, hOutput), [0, wOutput).
-    // We must load exactly the argmax range needed for this output range, accounting for kernel coverage.
-    // This matches the tiling calculation and avoids loading unnecessary data or running out of buffer.
-    int64_t dArgmaxActualStart = PStart(0, padD_, kernelD_, dilationD_, strideD_);
-    int64_t dArgmaxActualEnd = PEnd(dOutput_ - 1, padD_, strideD_, dArgmax_);
-    int64_t hArgmaxActualStart = PStart(0, padH_, kernelH_, dilationH_, strideH_);
-    int64_t hArgmaxActualEnd = PEnd(hOutput_ - 1, padH_, strideH_, hArgmax_);
-    int64_t wArgmaxActualStart = PStart(0, padW_, kernelW_, dilationW_, strideW_);
-    int64_t wArgmaxActualEnd = PEnd(wOutput_ - 1, padW_, strideW_, wArgmax_);
+    // Fix OOM: In full-load mode, always load the entire argmax dimensions.
+    // The tiling buffer calculation (DoBufferCalculateNC) has been updated to allocate enough space.
+    // We keep the CopyIn simple by loading full dimensions, avoiding complex LoopMode logic.
+    int64_t dArgmaxActualStart = 0;
+    int64_t dArgmaxActualEnd = dArgmax_;
+    int64_t hArgmaxActualStart = 0;
+    int64_t hArgmaxActualEnd = hArgmax_;
+    int64_t wArgmaxActualStart = 0;
+    int64_t wArgmaxActualEnd = wArgmax_;
 
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
     wArgmaxAligned_ = (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
@@ -294,6 +294,21 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t gmSrcStrideT2 = (argmaxPlaneSize_ - dhwPlaneElems) * sizeof(T2);
     int64_t ubDstStrideT1 = (dhwPlaneAligned_ - dhwPlaneElems) * sizeof(T1) / BLOCK_SIZE;
     int64_t ubDstStrideT2 = (dhwPlaneAligned_ - dhwPlaneElems) * sizeof(T2) / BLOCK_SIZE;
+
+    // Boundary checks to prevent type conversion overflow
+    constexpr int64_t UINT16_MAX_VAL = 65535;
+    constexpr int64_t UINT32_MAX_VAL = 4294967295;
+
+    // Check highAxisActual_ fits in uint16_t
+    if (highAxisActual_ > UINT16_MAX_VAL) {
+        return;  // Should not happen if tiling is correct, defensive check
+    }
+
+    // Check byte sizes fit in uint32_t
+    if (dhwPlaneBytesT1 > UINT32_MAX_VAL || dhwPlaneBytesT2 > UINT32_MAX_VAL ||
+        gmSrcStrideT1 > UINT32_MAX_VAL || gmSrcStrideT2 > UINT32_MAX_VAL) {
+        return;  // Should not happen if tiling is correct, defensive check
+    }
 
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     DataCopyExtParams copyOutParamT1 = {static_cast<uint16_t>(highAxisActual_), static_cast<uint32_t>(dhwPlaneBytesT1),
