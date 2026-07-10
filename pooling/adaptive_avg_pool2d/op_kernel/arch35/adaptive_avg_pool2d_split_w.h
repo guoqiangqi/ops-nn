@@ -78,30 +78,30 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> sumReg;
+        MicroAPI::RegTensor<float> sumRegtensor;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * this->vlNum_;
-            uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
-            uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
+        for (uint16_t w_o = 0; w_o < woNum; w_o++) {
+            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[w_o])) * this->vlNum_;
+            uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[w_o]);
+            uint32_t sumOffset = outBase + static_cast<uint32_t>(w_o) * this->vlNum_;
 
-            MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
+            MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset);
             for (uint16_t k = 0; k < kernelW; k++) {
                 uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+                MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
             }
-            MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
+            MicroAPI::DataCopy(outAddr + sumOffset, sumRegtensor, preg);
 
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
+                MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset + vfLenFp32);
                 for (uint16_t k = 0; k < kernelW; k++) {
                     uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+                    MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
                 }
-                MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);
+                MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumRegtensor, preg);
             }
         }
     }
