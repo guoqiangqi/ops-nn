@@ -132,4 +132,5 @@ extern "C" __global__ __aicore__ void max_pool3d_grad_with_argmax(GM_ADDR x, GM_
     }
     return;
 }
+
 #endif
