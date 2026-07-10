@@ -164,6 +164,10 @@ ge::graphStatus QuantAdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
         tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
         tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
     }
+    tilingData_.activationType = static_cast<DequantBmm::GeluAlg>(
+    static_cast<int>(inputParams_.activationType));
+    tilingData_.scaleAlg = static_cast<DequantBmm::QuantAlg>(
+    static_cast<int>(inputParams_.scaleAlg));
     return ge::GRAPH_SUCCESS;
 }
 
