@@ -20,22 +20,22 @@
 #include "arch35/adaptive_avg_pool2d_split_h.h"
 #include "arch35/adaptive_avg_pool2d_split_w.h"
 #include "arch35/adaptive_avg_pool2d_upsample_h.h"
-#include "arch35/adaptive_avg_pool2d_struct.h" 
+#include "arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AdaptiveAvgPool2dOp;
 
-#define DISPATCH_SPLIT_KERNEL(Namespace, KernelClass, TilingDataType)               \
-    do {                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(TilingDataType, tilingData, tiling);              \
-        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {                              \
-            Namespace::KernelClass<DTYPE_X, int32_t, NC_FACTOR> op(                  \
-                &tilingData, &pipe);                                                 \
-            op.Init(x, y); op.Process();                                             \
-        } else {                                                                     \
-            Namespace::KernelClass<DTYPE_X, int64_t, NC_FACTOR> op(                  \
-                &tilingData, &pipe);                                                 \
-            op.Init(x, y); op.Process();                                             \
-        }                                                                            \
+#define DISPATCH_SPLIT_KERNEL(Namespace, KernelClass, TilingDataType)                   \
+    do {                                                                                \
+        GET_TILING_DATA_WITH_STRUCT(TilingDataType, tilingData, tiling);                \
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {                                 \
+            Namespace::KernelClass<DTYPE_X, int32_t, NC_FACTOR> op(&tilingData, &pipe); \
+            op.Init(x, y);                                                              \
+            op.Process();                                                               \
+        } else {                                                                        \
+            Namespace::KernelClass<DTYPE_X, int64_t, NC_FACTOR> op(&tilingData, &pipe); \
+            op.Init(x, y);                                                              \
+            op.Process();                                                               \
+        }                                                                               \
     } while (0)
 
 template <uint64_t TEMPLATE_MODE = TPL_SIMT_KERNEL, uint64_t DTYPE_MODE = TPL_INT32_UINT32, uint64_t NC_FACTOR,
@@ -68,14 +68,11 @@ __global__ __aicore__ void adaptive_avg_pool2d(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         op.Init(x, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_W_KERNEL) {
-        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitWNamespace, AdaptiveAvgPool2dSplitW,
-                              AdaptivePool2dSplitWTilingData);
+        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitWNamespace, AdaptiveAvgPool2dSplitW, AdaptivePool2dSplitWTilingData);
     } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_C_KERNEL) {
-        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitCNamespace, AdaptiveAvgPool2dSplitC,
-                              AdaptivePool2dSplitCTilingData);
+        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitCNamespace, AdaptiveAvgPool2dSplitC, AdaptivePool2dSplitCTilingData);
     } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_H_KERNEL) {
-        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitHNamespace, AdaptiveAvgPool2dSplitH,
-                              AdaptivePool2dSplitHTilingData);
+        DISPATCH_SPLIT_KERNEL(AdaptivePool2dSplitHNamespace, AdaptiveAvgPool2dSplitH, AdaptivePool2dSplitHTilingData);
     } else if constexpr (TEMPLATE_MODE == TPL_UPSAMPLE_H_KERNEL) {
         DISPATCH_SPLIT_KERNEL(AdaptivePool2dUpsampleHNamespace, AdaptiveAvgPool2dUpsampleH,
                               AdaptivePool2dUpsampleHTilingData);
