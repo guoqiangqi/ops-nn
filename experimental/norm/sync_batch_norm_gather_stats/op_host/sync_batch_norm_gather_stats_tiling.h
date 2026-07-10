@@ -72,6 +72,7 @@ protected:
                            int64_t cBlockFactor, int64_t cTileBlockFactor);
     void FillNNotFullLoadTilingData();
     void RebalanceBlocksForHalfCore(uint32_t dTypeSize);
+    ge::graphStatus CheckArch20CacheLineInvariant(uint32_t dTypeSize, int64_t perCoreCNum) const;
     int64_t FindNearestPower2(const int64_t value);
     int64_t GetCacheID(const int64_t idx);
 

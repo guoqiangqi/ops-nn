@@ -51,8 +51,14 @@ static constexpr int16_t TILING_KEY_N_NOT_FULL_LOAD = 20001;
 static constexpr int16_t HALF_CORE_NUM = 2;
 static constexpr int16_t UB_MIN_SIZE = 32;
 // 每核分到的 C 下限。默认口径是「每核最少 64 字节」。
-// ascend310p 走 op_kernel/arch20 的 kernel，实测每核不足 64 字节时会有整段输出未写回
-//（fp16 C=64/33 的 batch_mean/batch_invstd 出现 0 值），故 310P 恒用该口径。
+// ascend310p 走 op_kernel/arch20 的标量 kernel：它用 SetValue 写 GM，再用
+// DataCacheCleanAndInvalid<ENTIRE_DATA_CACHE> 整条 cache line 回写。实测 GM data cache line = 64 字节。
+// 每核输出切片不足一条 cache line 时（即没有任何核独占一条完整的 line），多核回写会互相覆盖，
+// 输出出现精确的 0（fp16 C=64/33 曾复现 25/64 个元素为 0）。每核 >= 64 字节即安全：
+// 已实测 64/96/128/160/192/224/256/288 字节每核均无丢失（注意每核字节数无需是 64 的整数倍）。
+// 故 310P 恒用该口径，并由 CheckArch20CacheLineInvariant() 显式断言。
+// 该下限与 arch20 kernel 里 32 字节的 flush 步长（flushStrideElems）**共同**保证正确性：
+// 只放宽任意一边都会漏写，改动前务必读 op_kernel/arch20 里的对应注释。
 // ascend910b 走默认 kernel，实测每核 32 字节功能正确。64 字节口径在 fp16 上等于 32 个元素/核，
 // 使小 C 只能分到 1~3 个核；实测核数 <= 3 时耗时被钉在 ~5.5us（与 C 无关），核数 >= 4 时降到 ~2.5us。
 // 因此仅当按 64 字节分核得到的核数不足 MIN_BLOCK_NUM 时，才放宽到 16 个元素/核换取并行度；
@@ -562,6 +568,10 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoNNotFullLoadTiling()
     cBlockFactor = std::max(cBlockFactorBase, cBlockFactor);
     blockNum = Ops::Base::CeilDiv(cLen, cBlockFactor);
     int64_t cTileBlockFactor = cLen - (blockNum - 1) * cBlockFactor;
+    if (CheckArch20CacheLineInvariant(dTypeSize, cBlockFactor) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     if (cLen <= ALIGN_FACTOR_BASE_BYTE_LEN) {
         ComputeSmallCNNotFullLoad(dTypeSize, cBlockFactor, cTileBlockFactor);
         FillNNotFullLoadTilingData();
@@ -730,6 +740,10 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoOpTiling()
     blockNum = (ubOuter + blockFormer - 1) / blockFormer;
     RebalanceBlocksForHalfCore(dTypeSize);
 
+    if (CheckArch20CacheLineInvariant(dTypeSize, cTileNum_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     /* tilingData信息赋值 */
     SetTilingDataInfo();
 
@@ -748,6 +762,26 @@ void SyncBatchNormGatherStatsTiling::SetTilingDataInfo()
     tilingData->ubTail = ubTail;
     tilingData->momentum = momentum_;
     tilingData->eps = eps_;
+}
+
+// ascend310p 的 arch20 标量 kernel 要求：多核时每个核分到的 C 切片必须 >= 一条 GM data cache line(64B)，
+// 否则多核回写会互相覆盖、输出出现 0。这里把该不变量显式断言出来，避免后人误调 PER_CORE_MIN_C_BYTE。
+// 910B 走 DataCopyPad 向量路径，不经 data cache，不受此约束。
+ge::graphStatus SyncBatchNormGatherStatsTiling::CheckArch20CacheLineInvariant(uint32_t dTypeSize,
+                                                                             int64_t perCoreCNum) const
+{
+    if (!socIs310P_ || blockNum <= 1) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t perCoreBytes = perCoreCNum * static_cast<int64_t>(dTypeSize);
+    OP_CHECK_IF(perCoreBytes < static_cast<int64_t>(PER_CORE_MIN_C_BYTE),
+                OP_LOGE(context_->GetNodeName(),
+                        "ascend310p requires at least %d bytes of C per core when blockDim > 1, but got %ld "
+                        "bytes (blockDim=%u). The arch20 scalar kernel writes GM through the data cache and "
+                        "flushes whole cache lines, so smaller slices lose stores.",
+                        static_cast<int>(PER_CORE_MIN_C_BYTE), perCoreBytes, blockNum),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 void SyncBatchNormGatherStatsTiling::RebalanceBlocksForHalfCore(uint32_t dTypeSize)

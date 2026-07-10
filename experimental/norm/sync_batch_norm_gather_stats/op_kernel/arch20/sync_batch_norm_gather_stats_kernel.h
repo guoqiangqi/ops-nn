@@ -70,7 +70,11 @@ private:
     __aicore__ inline void ProcessSmallN(uint64_t cCount, float reciprocalCount, float oneSubMomentum,
                                          float unbiasedMomentum)
     {
-        constexpr uint64_t elementsPerCacheLine = 32 / sizeof(T);
+        // 每写满 32 字节 flush 一次。这个步长是**承载性**的，不是「一条 cache line 的元素数」：
+        // GM data cache line 实测为 64 字节，但把步长改成 64/sizeof(T) 会让每核 96 字节的 shape
+        // （fp16 C=160/192、fp32 C=80/96）出现漏写。32 字节步长把「部分脏的 cache line 暴露给邻核」
+        // 的时间窗压到最小，与 tiling 侧「每核 >= 64 字节」的下限共同保证正确性。**不要放大它。**
+        constexpr uint64_t flushStrideElems = 32 / sizeof(T);
         for (uint64_t i = 0; i < cCount; ++i) {
             const uint64_t c = cBase + i;
             float sum = 0.0f;
@@ -80,7 +84,7 @@ private:
                 squareSum += static_cast<float>(totalSquareSumGm.GetValue(n * cLen + c));
             }
             WriteChannel(c, sum, squareSum, reciprocalCount, oneSubMomentum, unbiasedMomentum);
-            if ((i + 1) % elementsPerCacheLine == 0) {
+            if ((i + 1) % flushStrideElems == 0) {
                 FlushOutputs();
             }
         }
