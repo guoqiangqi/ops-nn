@@ -30,7 +30,7 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "[mergebatch_basicapi] The NZ format is not supported in this strategy.");
         return false;
     }
-    if (args_.hasBias || (args_.aType == ge::DT_FLOAT && !args_.isHf32)) {
+    if (args_.hasBias || (args_.aType == ge::DT_FLOAT && !args_.ifHf32)) {
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
