@@ -70,3 +70,7 @@
   ATK 两节点 pyaclnn-vs-npu 的 npu 基线侧 profiler 采不到（op_summary null，device_perf=0）→ 改用 env-switch host wall-clock 统一口径。
   真机 device0 测 9 例：custom vs 内置基线，geomean 加速比 0.73（小 N 领先 1.36–1.73×，大 N 落后 1.8–3×）。软性能目标(≥1.67×)未达，非阻塞；perf-tune(step 4.5) 未开启。
   绑定证据三重（ldd + workspace 指纹 33MB vs ~0 + 去 OPP 对照塌缩）。报告 docs/comparative-report.md，判据 tests/reports/perf/perf_results.json。
+- 2026-07-10 阶段5 收尾：新增 KEEP 文档 README.md + docs/aclnnNLLLoss.md（按实验 ascend910b op 实况写，dtype/SoC/公式/错误码准确）。
+  CMakeLists 已是 experimental op_api 约定形式 add_modules_sources(DIR ... aclnn_exclude)（49 个同类 op 一致，build 已验证），无需改。
+  下一步 cleanup：删开发脚手架（docs 的 LOG/DESIGN/PLAN/REQUIREMENTS/comparative-report、issues/、probe/、tests/reports/），
+  只保留 GT4 KEEP 集（audit_op_tree.py KEEP=23）。本 LOG 亦属脚手架，随 cleanup 移除（历史可追溯）。
