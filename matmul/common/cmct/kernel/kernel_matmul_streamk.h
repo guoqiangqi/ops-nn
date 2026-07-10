@@ -300,7 +300,7 @@ public:
                 auto singleCoreShape = bs.GetSingleCoreShape(tmpTileIdx);
                 auto singleCoreCoord = bs.GetSingleCoreCoord(tmpTileIdx);
                 for (int64_t kOffset = 0; kOffset < bs.realSingleCoreK_; kOffset += bs.blkK_) {
-                    bs.UpdateSplitKIdx(kOffset);
+                    bs.UpdateBlockK(kOffset);
                     auto blockOffset = GetOffsetStreamK<BlockCoord, TupleShape, BlockMmadBuilder::formatB, BType>(
                         singleCoreCoord, problemShape_, tileL1, bs.GetCurKSingleCore(tmpTileIdx), transA, transB,
                         isBias_, bs.splitSingleK_, bs.splitSingleKIdx_);
