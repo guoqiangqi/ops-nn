@@ -240,7 +240,6 @@ inline uint8_t ForeachCommonTiling::GetDataTypeSize()
         case 1: // float
             return 4;
         case 2: // half
-        case 5: // int16
             return 2;
         case 3: // int
             return 4;
