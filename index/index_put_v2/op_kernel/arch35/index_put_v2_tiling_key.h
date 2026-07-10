@@ -64,6 +64,13 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_SIMD, 1), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(IndexPutV2SimdTilingData)),
+
+    // index_put_v2_simd_dma_tiling.cpp: SIMD DMA 模板 (IS_PERF=1, ScatterDataCopy/GatherDataCopy)
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(X_DTYPE, 0),
+                         ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_SEL(IS_PERF, 1),
+                         ASCENDC_TPL_BOOL_SEL(IS_SIMD, 1), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(IndexPutV2SimdTilingData)));
 
 } // namespace IndexPutV2

@@ -17,6 +17,7 @@
 #include "../index/arch35/index.h"
 #include "../index/arch35/index_no_continuous.h"
 #include "arch35/index_put_v2_simd.h"
+#include "arch35/index_put_v2_simd_dma.h"
 #include "arch35/index_put_v2_tiling_key.h"
 #include "arch35/index_put_v2_tiling_data.h"
 
@@ -101,7 +102,27 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
-        // ---------------- SIMD -------------------------
+        // ---------------- SIMD DMA (IS_PERF=1) -------------------------
+    } else if constexpr (IS_PERF && IS_SIMD && !IS_NOCON && !IS_ACCUMULATE) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "IS_PERF == 1 && IS_SIMD == true && IS_NOCON == false && IS_ACCUMULATE == false",
+            IndexPutV2SimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
+        IndexPutV2SimdDma<DTYPE_X, DTYPE_INDICES, false> op;
+        op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
+    } else if constexpr (IS_PERF && IS_SIMD && !IS_NOCON && IS_ACCUMULATE &&
+                         !std::is_same<DTYPE_X, uint8_t>::value &&
+                         !std::is_same<DTYPE_X, int64_t>::value &&
+                         !std::is_same<DTYPE_X, bool>::value) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "IS_PERF == 1 && IS_SIMD == true && IS_NOCON == false && IS_ACCUMULATE == true",
+            IndexPutV2SimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
+        IndexPutV2SimdDma<DTYPE_X, DTYPE_INDICES, true> op;
+        op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
+    // ---------------- SIMD -------------------------
     } else if constexpr (IS_SIMD && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_SIMD == true && IS_NOCON == false && IS_ACCUMULATE == false",
