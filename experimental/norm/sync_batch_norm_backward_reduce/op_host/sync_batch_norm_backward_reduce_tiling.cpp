@@ -1,0 +1,164 @@
+/*!
+ * \file sync_batch_norm_backward_reduce_tiling.cpp
+ * \brief SyncBatchNormBackwardReduce tiling: core split -> UB split -> tile split.
+ *
+ * element-wise op. schMode (tiling key) selects the compute dtype
+ * (0 half, 1 float, 2 bfloat16). All dtypes are promoted to float on the UB
+ * for computation, so每 tile 需要 3 个输入/输出队列 + 3 个 float 计算缓冲 + 1 个
+ * mask 缓冲。The not-block-aligned remainder is absorbed by the last core.
+ */
+
+#include <string>
+#include "register/op_def_registry.h"
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "../op_kernel/sync_batch_norm_backward_reduce_tiling_data.h"
+#include "../op_kernel/sync_batch_norm_backward_reduce_tiling_key.h"
+
+namespace optiling {
+
+using Ops::Base::CeilDiv;
+using Ops::Base::FloorDiv;
+
+constexpr uint32_t BYTES_PER_BLOCK = 32u;
+constexpr uint32_t BYTES_PER_CORE = 4096u;                            // minimal work granularity per core
+constexpr uint32_t BLOCK_PER_CORE = BYTES_PER_CORE / BYTES_PER_BLOCK; // 128
+constexpr uint32_t FOUR_BYTES = 4u;
+constexpr uint32_t TWO_BYTES = 2u;
+
+constexpr uint32_t INPUT_SUMDY_IDX = 0u;
+
+// UB bytes consumed per processed element (single buffer accounted separately):
+//   queues (4 inputs + 2 outputs) : 6 * dtypeSize * bufferNum
+//   float compute buffers         : 4 * sizeof(float)  (sum_dy, sum_dy_dx_pad, mean, invert_std)
+static uint64_t CalcTileLength(uint64_t ubSize, uint32_t dtypeSize, uint32_t bufferNum, uint64_t elemsPerBlock)
+{
+    constexpr uint64_t QUEUE_NUM = 6u;
+    constexpr uint64_t FLOAT_BUF_BYTES = 4u * sizeof(float);
+    // reserve a little UB for tiling struct / stack.
+    uint64_t usable = (ubSize > 2048u) ? (ubSize - 2048u) : ubSize;
+    uint64_t perElem = QUEUE_NUM * dtypeSize * bufferNum + FLOAT_BUF_BYTES;
+    uint64_t maxElems = usable / perElem;
+    uint64_t blockPerQue = FloorDiv(maxElems, elemsPerBlock);
+    return (blockPerQue == 0u) ? 1u : blockPerQue;
+}
+
+static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGD(context, "SyncBatchNormBackwardReduce tiling starts.");
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    uint64_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(aivCoreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    uint64_t ubSize = 0u;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+
+    // dtype of sum_dy selects the tiling key (schMode)。四个输入 dtype 由算子定义保证一致。
+    auto sumDyDesc = context->GetInputDesc(INPUT_SUMDY_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, sumDyDesc);
+    ge::DataType dtype = sumDyDesc->GetDataType();
+
+    uint64_t tilingKey = 0u;
+    uint32_t dtypeSize = 0u;
+    switch (dtype) {
+        case ge::DT_FLOAT16:
+            dtypeSize = TWO_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_0);
+            break;
+        case ge::DT_FLOAT:
+            dtypeSize = FOUR_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_1);
+            break;
+        case ge::DT_BF16:
+            dtypeSize = TWO_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_2);
+            break;
+        default:
+            OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16.");
+            return ge::GRAPH_FAILED;
+    }
+    uint64_t elemsPerBlock = BYTES_PER_BLOCK / dtypeSize;
+
+    // total element count (scalar shape -> 1).
+    auto sumDyShape = context->GetInputShape(INPUT_SUMDY_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, sumDyShape);
+    uint64_t totalLength = static_cast<uint64_t>(sumDyShape->GetStorageShape().GetShapeSize());
+    OP_CHECK_IF(
+        totalLength == 0u, OP_LOGE(context, "input shape size must not be 0."), return ge::GRAPH_FAILED);
+
+    // core split.
+    uint64_t totalBlocks = FloorDiv(totalLength, elemsPerBlock);
+    uint64_t tailElems = totalLength % elemsPerBlock;
+    uint64_t coreNum = aivCoreNum;
+    if (totalBlocks < coreNum * BLOCK_PER_CORE) {
+        coreNum = CeilDiv(totalBlocks, static_cast<uint64_t>(BLOCK_PER_CORE));
+    }
+    if (coreNum == 0u) {
+        coreNum = 1u;
+    }
+    uint64_t blockPerCore = FloorDiv(totalBlocks, coreNum);
+    uint64_t tailBlocks = totalBlocks % coreNum;
+    uint64_t coreLength = blockPerCore * elemsPerBlock;
+
+    // UB split (enable double buffering only when there is more than one tile).
+    uint32_t bufferNum = 1u;
+    uint64_t blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
+    if (FloorDiv(blockPerCore, blockPerQue) > 1u) {
+        bufferNum = 2u;
+        blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
+    }
+    uint64_t tileLength = blockPerQue * elemsPerBlock;
+
+    // tile split.
+    uint64_t epochs = FloorDiv(blockPerCore, blockPerQue);
+    uint64_t tailTileLength = (blockPerCore % blockPerQue) * elemsPerBlock;
+    uint64_t blockForLastCore = blockPerCore + tailBlocks;
+    uint64_t epochsForLastCore = FloorDiv(blockForLastCore, blockPerQue);
+    uint64_t tailTileLengthForLastCore = (blockForLastCore % blockPerQue) * elemsPerBlock;
+
+    // fill tiling data.
+    SyncBatchNormBackwardReduceTilingData* tiling = context->GetTilingData<SyncBatchNormBackwardReduceTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SyncBatchNormBackwardReduceTilingData), 0, sizeof(SyncBatchNormBackwardReduceTilingData)) != EOK,
+        OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
+    tiling->coreNum = coreNum;
+    tiling->bufferNum = bufferNum;
+    tiling->tailElems = tailElems;
+    tiling->epochs = epochs;
+    tiling->epochsForLastCore = epochsForLastCore;
+    tiling->coreLength = coreLength;
+    tiling->tileLength = tileLength;
+    tiling->tailTileLength = tailTileLength;
+    tiling->tailTileLengthForLastCore = tailTileLengthForLastCore;
+
+    context->SetBlockDim(coreNum);
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = 0u;
+
+    context->SetTilingKey(tilingKey);
+    OP_LOGD(
+        context,
+        "SyncBatchNormBackwardReduce tiling: key=%lu coreNum=%lu bufferNum=%u totalLen=%lu coreLength=%lu tileLength=%lu epochs=%lu "
+        "epochsLast=%lu tailTile=%lu tailTileLast=%lu tailElems=%lu",
+        tilingKey, coreNum, bufferNum, totalLength, coreLength, tileLength, epochs, epochsForLastCore, tailTileLength,
+        tailTileLengthForLastCore, tailElems);
+    return ge::GRAPH_SUCCESS;
+}
+
+struct SyncBatchNormBackwardReduceCompileInfo {};
+
+static ge::graphStatus TilingParseForSyncBatchNormBackwardReduce([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(SyncBatchNormBackwardReduce).Tiling(SyncBatchNormBackwardReduceTilingFunc).TilingParse<SyncBatchNormBackwardReduceCompileInfo>(TilingParseForSyncBatchNormBackwardReduce);
+
+} // namespace optiling
