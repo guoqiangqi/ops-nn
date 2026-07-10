@@ -67,4 +67,5 @@ def get_file_lists(dtype):
 
 if __name__ == "__main__":
     golden_lists, output_lists = get_file_lists(sys.argv[1])
-    compare_data(golden_lists, output_lists, sys.argv[1])
+    result = compare_data(golden_lists, output_lists, sys.argv[1])
+    sys.exit(0 if result else 1)
