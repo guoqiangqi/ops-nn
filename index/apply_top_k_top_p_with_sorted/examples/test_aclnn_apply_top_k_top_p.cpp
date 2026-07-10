@@ -70,7 +70,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main() {
+int main(int argc, char* argv[]) {
   // 1. （固定写法）device/stream初始化，参考acl API
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
@@ -79,9 +79,13 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  const int64_t batchSize = 64;
-  const int64_t vocabSize = 16386;
-  const int mode = 2;  // 0=both(p,k), 1=top-k only(p=nullptr), 2=top-p only(k=nullptr)
+  // 用法: ./test_aclnn_apply_top_k_top_p <vocabSize> [batchSize] [mode]
+  int64_t vocabSize = 1024;
+  int64_t batchSize = 1;
+  int mode = 0;  // 0=both(p,k), 1=top-k only(p=nullptr), 2=top-p only(k=nullptr)
+  if (argc > 1) vocabSize = static_cast<int64_t>(atoll(argv[1]));
+  if (argc > 2) batchSize = static_cast<int64_t>(atoll(argv[2]));
+  if (argc > 3) mode = atoi(argv[3]);
   std::vector<int64_t> logitsShape = {batchSize, vocabSize};
   std::vector<int64_t> pShape = {batchSize};
   std::vector<int64_t> kShape = {batchSize};
