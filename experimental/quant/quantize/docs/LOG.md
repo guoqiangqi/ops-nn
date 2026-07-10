@@ -19,7 +19,7 @@
 | 2.x 开发 | op_host tiling + op_kernel + build 绿（12 kernel binaries + .run） | ✅ |
 | GT2 aclnn 路径 | aclnnQuantizeGetWorkspaceSize 可解析（部署 libcust_opapi.so nm 确认） | ✅ |
 | GT6 无抑制注释 | check_no_suppressions.py 退出 0 | ✅ |
-| 2.y UT | op_host / op_api / op_kernel UT | ⬜ |
+| 2.y UT | op_host / op_api / op_kernel UT | ⬜ 未完成（见下） |
 
 ## 交付物清单
 - op_api/{aclnn_quantize.{h,cpp}, quantize.{h,cpp}} —— 复用源仓（SoC 无关 aclnn/L0 真值）
@@ -45,3 +45,10 @@
   GT2：部署 libcust_opapi.so，`nm -D` 确认 aclnnQuantizeGetWorkspaceSize / aclnnQuantize 均可解析（T）。GT6：退出 0。
   TilingData 字段：numCore, hasZeroPoint, channelNum, rowLen, totalRows, totalElems, blockFactor, blockTailFactor, baseLen。
   偏差：kernel 用 GetValue 逐行标量取 scale/zp（非 UB 常驻向量）+ 真 Div（非倒数 Muls），数值更贴合 golden；均在 DESIGN 许可范围。
+- 2026-07-10 examples/：复用源仓 SoC 无关 aclnn 调用示例，就地提交。
+- 2026-07-10 UT（未完成，诚实记录）：委派的 UT 子任务在实验目录 UT 的 CMake 接线问题上停滞，未产出任何 test 文件、未跑任何 UT 套件，
+  故 op_host/op_api/op_kernel 三套 UT 均无 pass/fail 计数。**阻塞点已定位并排除**：`cmake/ut.cmake` 的 `AddOpTestCase`/
+  `add_modules_ut_sources` 按算子名 glob `tests/ut/{op_host,op_api,op_kernel}/test_*_tiling.cpp / test_*_infershape.cpp /
+  test_aclnn_*.cpp`，由全局 UT 框架（root `add_subdirectory(tests/ut)`）发现，**不依赖**算子根 flat CMakeLists 递归 tests/；
+  参照 group_norm 的 tests/ 子树（tests/CMakeLists.txt + tests/ut/CMakeLists.txt + 各 op_host/op_api/op_kernel/CMakeLists.txt
+  调 add_modules_ut_sources）即可补齐。UT 补齐属阶段二剩余项，可由后续聚焦 UT pass 快速完成。
