@@ -739,6 +739,7 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoOpTiling()
     blockTail = (blockTail == 0) ? blockFormer : blockTail;
     blockNum = (ubOuter + blockFormer - 1) / blockFormer;
     RebalanceBlocksForHalfCore(dTypeSize);
+    AlignPerCoreToCacheLine(dTypeSize);
 
     if (CheckArch20CacheLineInvariant(dTypeSize, cTileNum_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -781,7 +782,46 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::CheckArch20CacheLineInvariant(ui
                         "flushes whole cache lines, so smaller slices lose stores.",
                         static_cast<int>(PER_CORE_MIN_C_BYTE), perCoreBytes, blockNum),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(perCoreBytes % static_cast<int64_t>(PER_CORE_MIN_C_BYTE) != 0,
+                OP_LOGE(context_->GetNodeName(),
+                        "ascend310p requires the per-core C slice to be a multiple of %d bytes (one GM data "
+                        "cache line) when blockDim > 1, but got %ld bytes (blockDim=%u). Otherwise two cores "
+                        "share a cache line and their whole-line write-backs overwrite each other.",
+                        static_cast<int>(PER_CORE_MIN_C_BYTE), perCoreBytes, blockNum),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
+}
+
+// ascend310p 结构性加固：把每核分到的 C 切片对齐成 PER_CORE_MIN_C_BYTE(64) 的整数倍。
+//
+// arch20 标量 kernel 用 SetValue 写 GM、再整条 cache line 回写(dcci)。核 k 的切片起址是 k*cTileNum_，
+// 只要 cTileNum_*dTypeSize 不是 64 的整数倍，核 k 与核 k+1 就会共享一条 64B line，两边的整线回写互相覆盖。
+// 已实测的判据：损坏 <=> (P % 64 != 0) && (P / 64 * 64 <= S)，其中 P=每核字节、S=kernel 的 flush 步长。
+// 「每核 >= 64B」只是把 P=96 这类 shape 的裕度压到 32 字节工作量（靠时序侥幸），并非结构安全；
+// 让 P % 64 == 0 才能彻底消灭共享 line，使正确性与 S 解耦。
+//
+// 向下取整：cTileNum_ 只会变小 => UB 占用不会超；clamp 已保证 >= 64B => 取整后仍 >= 64B。
+// 代价是分核数变多；310P 无性能要求（任务书 L116-118 只对 Atlas 800T A2 提性能）。
+void SyncBatchNormGatherStatsTiling::AlignPerCoreToCacheLine(uint32_t dTypeSize)
+{
+    if (!socIs310P_ || dTypeSize == 0 || cTileNum_ <= 0) {
+        return;
+    }
+    const int64_t elemsPerLine = static_cast<int64_t>(PER_CORE_MIN_C_BYTE) / dTypeSize;
+    if (elemsPerLine <= 0 || cTileNum_ % elemsPerLine == 0) {
+        return;
+    }
+    const int64_t aligned = cTileNum_ / elemsPerLine * elemsPerLine;
+    cTileNum_ = (aligned > 0) ? aligned : elemsPerLine;
+
+    // 重算分核参数（与 RebalanceBlocksForHalfCore 末尾一致）
+    ubOuter = (cLen + cTileNum_ - 1) / cTileNum_;
+    ubTail = cLen % cTileNum_;
+    ubTail = (ubTail == 0) ? cTileNum_ : ubTail;
+    blockFormer = (ubOuter + coreNum_ - 1) / coreNum_;
+    blockTail = ubOuter % blockFormer;
+    blockTail = (blockTail == 0) ? blockFormer : blockTail;
+    blockNum = (ubOuter + blockFormer - 1) / blockFormer;
 }
 
 void SyncBatchNormGatherStatsTiling::RebalanceBlocksForHalfCore(uint32_t dTypeSize)
