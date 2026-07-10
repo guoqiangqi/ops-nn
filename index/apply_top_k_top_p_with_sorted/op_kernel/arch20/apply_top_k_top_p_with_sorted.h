@@ -410,7 +410,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             ProcessLargeVocabScatter();
         } else {
             ProcessLargeVocab();
-            if (vocabSize_ % DATA_PER_BLOCK_B32 != 0) {
+            if (vocabSize_ % (BLOCK_BYTES / sizeof(outputT)) != 0) {
                 SyncAll();
                 ProcessRemainderPass();
             }
@@ -449,7 +449,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
         } else {
             InitProcess(loopBatch);
         }
-        uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+        uint32_t remainder = vocabSize_ % (BLOCK_BYTES / sizeof(outputT));
         if (remainder > 0) {
             uint32_t tailEnd = vocabSize_ - remainder;
             for (uint32_t i = 0; i < remainder; i++) {
@@ -933,7 +933,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessTo
         ProcessLargeVocabScatter();
     } else {
         ProcessLargeVocab();
-        if (vocabSize_ % DATA_PER_BLOCK_B32 != 0) {
+        if (vocabSize_ % (BLOCK_BYTES / sizeof(outputT)) != 0) {
             SyncAll();
             ProcessRemainderPass();
         }
