@@ -102,23 +102,23 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context,
     const gert::Shape& groupShape = groupStorageShape->GetStorageShape();
     int64_t xDimNum = xShape.GetDimNum();
     OP_CHECK_IF(xDimNum != 2,
-        OP_LOGE(context, "x must be a 2D tensor, but got dim num %ld.", xDimNum),
+        OP_LOGE(context, "x dimension count should be 2, but got %ld.", xDimNum),
         return ge::GRAPH_FAILED);
     int64_t groupDimNum = groupShape.GetDimNum();
     OP_CHECK_IF(groupDimNum != 1,
-        OP_LOGE(context, "group_index must be a 1D tensor, but got dim num %ld.", groupDimNum),
+        OP_LOGE(context, "group_index dimension count should be 1, but got %ld.", groupDimNum),
         return ge::GRAPH_FAILED);
     int64_t m = xShape.GetDim(0);
     int64_t n = xShape.GetDim(1);
     int64_t groupNum = groupShape.GetDim(0);
     OP_CHECK_IF(m <= 0 || n <= 0,
-        OP_LOGE(context, "x does not support empty or unknown shape, but got [M=%ld, N=%ld].", m, n),
+        OP_LOGE(context, "x shape dimensions should be positive, but got [M=%ld, N=%ld].", m, n),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(groupNum <= 0,
-        OP_LOGE(context, "group_index does not support empty or unknown shape, but got [%ld].", groupNum),
+        OP_LOGE(context, "group_index length should be positive, but got %ld.", groupNum),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(n % SCALE_AXIS_UNIT != 0,
-        OP_LOGE(context, "x.shape[1]=N must be 64 aligned, but got N=%ld.", n),
+        OP_LOGE(context, "x.shape[1] should be 64 aligned, but got N=%ld.", n),
         return ge::GRAPH_FAILED);
 
     tilingParam.m = xShape.GetDim(0);
@@ -134,14 +134,14 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
     auto xDtype = inputXDesc->GetDataType();
     OP_CHECK_IF(!IsSupportedInputDtype(xDtype),
-        OP_LOGE(context, "x dtype must be FLOAT16 or BFLOAT16, but got %s.",
+        OP_LOGE(context, "x dtype should be FLOAT16 or BFLOAT16, but got %s.",
             ge::TypeUtils::DataTypeToSerialString(xDtype).c_str()),
         return ge::GRAPH_FAILED);
     auto groupIndexDesc = context->GetInputDesc(INDEX_INPUT_GROUP_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexDesc);
     auto groupIndexDtype = groupIndexDesc->GetDataType();
     OP_CHECK_IF(groupIndexDtype != ge::DT_INT64,
-        OP_LOGE(context, "group_index dtype must be INT64, but got %s.",
+        OP_LOGE(context, "group_index dtype should be INT64, but got %s.",
             ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -152,7 +152,7 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto y1Dtype = y1Desc->GetDataType();
     auto y2Dtype = y2Desc->GetDataType();
     OP_CHECK_IF(!IsSupportedOutputDtype(y1Dtype) || y1Dtype != y2Dtype,
-        OP_LOGE(context, "y1_out and y2_out dtype must be same and FLOAT8_E5M2 or FLOAT8_E4M3FN, but got y1=%s, y2=%s.",
+        OP_LOGE(context, "y1_out and y2_out dtypes should match and be FLOAT8_E5M2 or FLOAT8_E4M3FN, but got y1=%s, y2=%s.",
             ge::TypeUtils::DataTypeToSerialString(y1Dtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(y2Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -163,7 +163,7 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto scale1Dtype = scale1Desc->GetDataType();
     auto scale2Dtype = scale2Desc->GetDataType();
     OP_CHECK_IF(scale1Dtype != ge::DT_FLOAT8_E8M0 || scale2Dtype != ge::DT_FLOAT8_E8M0,
-        OP_LOGE(context, "mxscale1_out and mxscale2_out dtype must be FLOAT8_E8M0, but got mxscale1=%s, mxscale2=%s.",
+        OP_LOGE(context, "mxscale1_out and mxscale2_out dtypes should both be FLOAT8_E8M0, but got mxscale1=%s, mxscale2=%s.",
             ge::TypeUtils::DataTypeToSerialString(scale1Dtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(scale2Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -177,29 +177,29 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
 {
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int32_t* roundMode = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_ROUND_MODE);
+    const int64_t* roundMode = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundMode);
     OP_CHECK_IF(*roundMode != ROUND_MODE_RINT,
-        OP_LOGE(context, "round_mode only supports 0(rint), got %d.", *roundMode), return ge::GRAPH_FAILED);
-    const int32_t* scaleAlg = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_SCALE_ALG);
+        OP_LOGE(context, "round_mode should be 0(rint), but got %ld.", *roundMode), return ge::GRAPH_FAILED);
+    const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
     OP_CHECK_IF(*scaleAlg != SCALE_ALG_CUBLAS,
-        OP_LOGE(context, "scale_alg only supports 1, got %d.", *scaleAlg), return ge::GRAPH_FAILED);
-    const int32_t* dstDtype = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_DST_DTYPE);
+        OP_LOGE(context, "scale_alg should be 1, but got %ld.", *scaleAlg), return ge::GRAPH_FAILED);
+    const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     OP_CHECK_IF(*dstDtype != DTYPE_FLOAT8_E5M2 && *dstDtype != DTYPE_FLOAT8_E4M3FN,
-        OP_LOGE(context, "dst_dtype only supports FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36), got %d.", *dstDtype),
+        OP_LOGE(context, "dst_dtype should be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36), but got %ld.", *dstDtype),
         return ge::GRAPH_FAILED);
     const float* maxDtypeValue = attrsPtr->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxDtypeValue);
     OP_CHECK_IF(*maxDtypeValue != MAX_DTYPE_VALUE_DEFAULT,
-        OP_LOGE(context, "max_dtype_value only supports 0.0, got %f.", *maxDtypeValue), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "max_dtype_value should be 0.0, but got %f.", *maxDtypeValue), return ge::GRAPH_FAILED);
 
     auto y1Desc = context->GetOutputDesc(INDEX_OUTPUT_Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y1Desc);
     ge::DataType y1Dtype = y1Desc->GetDataType();
     OP_CHECK_IF(y1Dtype != static_cast<ge::DataType>(*dstDtype),
-        OP_LOGE(context, "dst_dtype must match y1_out/y2_out dtype, but got dst_dtype=%s, y1_out=%s.",
+        OP_LOGE(context, "y1_out dtype should match dst_dtype, but got dst_dtype=%s, y1_out=%s.",
             ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(*dstDtype)).c_str(),
             ge::TypeUtils::DataTypeToSerialString(y1Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -227,7 +227,7 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context,
     const gert::Shape& scale2Shape = scale2StorageShape->GetStorageShape();
     OP_CHECK_IF(!IsSameShape2D(y1Shape, tilingParam.m, tilingParam.n) ||
             !IsSameShape2D(y2Shape, tilingParam.m, tilingParam.n),
-        OP_LOGE(context, "y1_out and y2_out shape must both be [M=%ld, N=%ld], but got y1=[%ld,%ld], y2=[%ld,%ld].",
+        OP_LOGE(context, "y1_out and y2_out shapes should both be [M=%ld, N=%ld], but got y1=[%ld,%ld], y2=[%ld,%ld].",
             tilingParam.m, tilingParam.n,
             y1Shape.GetDim(0), y1Shape.GetDim(1),
             y2Shape.GetDim(0), y2Shape.GetDim(1)),
@@ -235,14 +235,14 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context,
 
     int64_t expectedScale1Dim1 = tilingParam.n / SCALE_AXIS_UNIT;
     OP_CHECK_IF(!IsSameShape3D(scale1Shape, tilingParam.m, expectedScale1Dim1, SCALE_PAIR),
-        OP_LOGE(context, "mxscale1_out shape must be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].",
+        OP_LOGE(context, "mxscale1_out shape should be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].",
             tilingParam.m, expectedScale1Dim1,
             scale1Shape.GetDim(0), scale1Shape.GetDim(1), scale1Shape.GetDim(2)),
         return ge::GRAPH_FAILED);
 
     int64_t expectedScale2Dim0 = tilingParam.m / SCALE_AXIS_UNIT + tilingParam.groupNum;
     OP_CHECK_IF(!IsSameShape3D(scale2Shape, expectedScale2Dim0, tilingParam.n, SCALE_PAIR),
-        OP_LOGE(context, "mxscale2_out shape must be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
+        OP_LOGE(context, "mxscale2_out shape should be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
             expectedScale2Dim0, tilingParam.n,
             scale2Shape.GetDim(0), scale2Shape.GetDim(1), scale2Shape.GetDim(2)),
         return ge::GRAPH_FAILED);
