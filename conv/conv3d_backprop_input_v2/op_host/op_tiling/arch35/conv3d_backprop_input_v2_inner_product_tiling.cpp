@@ -787,7 +787,7 @@ std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::Get
                     return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
     const std::string& socVersionFuse = "FUSE";
-    
+
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = -1;
     if (IsSocVersionFuse(context_)) {
