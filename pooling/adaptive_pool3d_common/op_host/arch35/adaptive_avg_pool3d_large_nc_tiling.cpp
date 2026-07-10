@@ -115,22 +115,48 @@ void AdaptiveAvgPool3dLargeNcTiling::DoBlockTiling()
 
     // Must be multiple of 16 (LNC_TRANS_ADDR_LEN) for TransposeB32/B16
     constexpr int64_t TRANS_ALIGN = 16;
-    maxBatchNc = (maxBatchNc / TRANS_ALIGN) * TRANS_ALIGN;
 
-    // Cap to stay within TransDataTo5HD repeatTimes limit (<=255).
-    // TransposeOut (B32) has repeatTimes = curBatch / 8 (transPoseAlign for float).
-    // Max safe curBatch = 255 * 8 = 2040, aligned down to 16 = 2032.
     constexpr int64_t MAX_BATCH_NC = 2032;
-    if (maxBatchNc > MAX_BATCH_NC) {
-        maxBatchNc = MAX_BATCH_NC;
-    }
 
-    // Floor: at least one transpose group
-    if (maxBatchNc < TRANS_ALIGN) {
-        maxBatchNc = TRANS_ALIGN;
-    }
+    if (maxBatchNc >= TRANS_ALIGN) {
+        // Full Vector mode: load entire inDHW per NC, Transpose + vectorized NC
+        maxBatchNc = (maxBatchNc / TRANS_ALIGN) * TRANS_ALIGN;
+        if (maxBatchNc > MAX_BATCH_NC) {
+            maxBatchNc = MAX_BATCH_NC;
+        }
+        computeInfo_.batchNc = maxBatchNc;
+        computeInfo_.dSliceLen = static_cast<int64_t>(input_.dIn);
+    } else {
+        // Full inDHW doesn't fit 16 NCs. Try D-blocked mode:
+        // load only maxDLen D-layers per iteration to reduce per-NC UB usage.
+        int64_t maxDLen = static_cast<int64_t>(CalKernelSizeOneDimMax(input_.dIn, input_.dOut));
+        int64_t subInDHW = maxDLen * static_cast<int64_t>(input_.hIn * input_.wIn);
+        int64_t alignedSubInDHW = Ops::Base::CeilAlign(subInDHW, static_cast<int64_t>(ubAlignNum));
+        int64_t subOutDHW = static_cast<int64_t>(input_.hOut * input_.wOut);
+        int64_t alignedSubOutDHW = Ops::Base::CeilAlign(subOutDHW, static_cast<int64_t>(fp32AlignNum));
 
-    computeInfo_.batchNc = maxBatchNc;
+        int64_t inputPerNc_sub = alignedSubInDHW * dtypeSize;
+        int64_t transPerNc_sub = std::max(alignedSubInDHW * dtypeSize, alignedSubOutDHW * FLOAT32_BYTES);
+        int64_t outPerNc_sub = alignedSubOutDHW * FLOAT32_BYTES;
+        int64_t perNcBytes_sub = inputPerNc_sub + transPerNc_sub + outPerNc_sub + castPerNc;
+
+        int64_t maxBatchNc_sub = ubAvail / perNcBytes_sub;
+
+        if (maxBatchNc_sub >= TRANS_ALIGN) {
+            // D-blocked Vector mode: per-dOut-slice with Transpose vectorization
+            maxBatchNc_sub = (maxBatchNc_sub / TRANS_ALIGN) * TRANS_ALIGN;
+            if (maxBatchNc_sub > MAX_BATCH_NC) {
+                maxBatchNc_sub = MAX_BATCH_NC;
+            }
+            computeInfo_.batchNc = maxBatchNc_sub;
+            computeInfo_.alignedInDHW = alignedSubInDHW;
+            computeInfo_.dSliceLen = maxDLen;
+        } else {
+            // Scalar fallback (should be rare after D-blocking)
+            computeInfo_.batchNc = 1;
+            computeInfo_.dSliceLen = static_cast<int64_t>(input_.dIn);
+        }
+    }
 
     // Core allocation: split NC evenly
     computeInfo_.useCoreNum = std::min(nc, static_cast<int64_t>(input_.coreNum));
@@ -156,6 +182,7 @@ void AdaptiveAvgPool3dLargeNcTiling::SetTilingData()
     tilingData->useCoreNum = computeInfo_.useCoreNum;
     tilingData->alignedInDHW = computeInfo_.alignedInDHW;
     tilingData->batchNc = computeInfo_.batchNc;
+    tilingData->dSliceLen = computeInfo_.dSliceLen;
 }
 
 void AdaptiveAvgPool3dLargeNcTiling::PrintTilingData() const
@@ -166,6 +193,7 @@ void AdaptiveAvgPool3dLargeNcTiling::PrintTilingData() const
     info << ", dOut=" << input_.dOut << ", hOut=" << input_.hOut << ", wOut=" << input_.wOut;
     info << ", inDHW=" << computeInfo_.inDHW << ", outDHW=" << computeInfo_.outDHW;
     info << ", batchNc=" << computeInfo_.batchNc;
+    info << ", dSliceLen=" << computeInfo_.dSliceLen;
     info << ", useCoreNum=" << computeInfo_.useCoreNum;
     info << ", ncPerCore=" << computeInfo_.ncPerCore;
     info << ", ncTailCores=" << computeInfo_.ncTailCores;

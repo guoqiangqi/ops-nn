@@ -39,6 +39,7 @@ struct LargeNcComputeInfo {
     int64_t alignedInDHW{0};
     int64_t batchNc{1};
     int64_t vfLenFp32{0};
+    int64_t dSliceLen{0};
 };
 
 class AdaptiveAvgPool3dLargeNcTiling : public AdaptivePool3dBaseTiling {
