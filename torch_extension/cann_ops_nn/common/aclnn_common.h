@@ -259,6 +259,8 @@ inline const char* GetOpApiLibName(void) { return "libopapi.so"; }
 
 inline const char* GetCustOpApiLibName(void) { return "libcust_opapi.so"; }
 
+inline const char* GetOpApiNnLibName(void) { return "libopapi_nn.so"; }
+
 inline void* GetOpApiFuncAddrInLib(void* handler, const char* lib_name, const char* api_name)
 {
     auto func_addr = dlsym(handler, api_name);
@@ -282,6 +284,14 @@ inline void* GetOpApiFuncAddr(const char* api_name)
     static auto cust_op_api_handler = GetOpApiLibHandler(GetCustOpApiLibName());
     if (cust_op_api_handler != nullptr) {
         auto func_addr = GetOpApiFuncAddrInLib(cust_op_api_handler, GetCustOpApiLibName(), api_name);
+        if (func_addr != nullptr) {
+            return func_addr;
+        }
+    }
+
+    static auto op_api_nn_handler = GetOpApiLibHandler(GetOpApiNnLibName());
+    if (op_api_nn_handler != nullptr) {
+        auto func_addr = GetOpApiFuncAddrInLib(op_api_nn_handler, GetOpApiNnLibName(), api_name);
         if (func_addr != nullptr) {
             return func_addr;
         }
