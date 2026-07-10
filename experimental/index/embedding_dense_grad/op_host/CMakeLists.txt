@@ -10,4 +10,4 @@
 
 #optiling and opapi
 message(STATUS "=== Debug: start ops.index.embedding_dense_grad.op_host.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE embedding_dense_grad ACLNNTYPE aclnn)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE embedding_dense_grad ACLNNTYPE aclnn_exclude)
