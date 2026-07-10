@@ -35,6 +35,7 @@
 | GT6 | 无抑制注释（check_no_suppressions 退出0） | ✅ | 2026-07-10 |
 | 3.1 | 精度自测（NPU aclnn 直调 vs torch golden，20/20 过） | ✅ | 2026-07-10 |
 | GT3 | ATK 正确性测试（pyaclnn vs cpu golden，真实 NPU，32/32 过） | ✅ | 2026-07-10 |
+| 4 | 对比测试（vs 内置 aclnnNLLLoss 组合基线，真机 host wall-clock） | ✅ | 2026-07-10 |
 
 ## 交付物清单
 - docs/LOG.md, docs/REQUIREMENTS.md, docs/DESIGN.md, docs/PLAN.md, docs/TEST.md
@@ -64,3 +65,8 @@
   `atk node --backend pyaclnn --devices 0 node --backend cpu task -c ... -p ... --task accuracy -cp` 真实 NPU 跑 **32/32 通过**（主 Agent 独立复跑复核一致）。
   判据落盘 `tests/reports/atk_result.json`（verdict=PASS）。
   环境踩坑：ATK 可选 TF 后端在 torch 已加载后 import tensorflow 触发原生符号冲突段错误（非算子/用例缺陷）→ 用 PYTHONPATH 屏蔽 tensorflow（stub 抛 ImportError），executor 保持干净无抑制注释。
+- 2026-07-10 阶段4 对比测试（ascendc-ops-developer 子任务 + 主 Agent 汇编报告 + 独立复核基线检测）：
+  基线检测 A(命中 libopapi.so aclnnNLLLoss)/B(命中 aclnn_nll_loss.h)/C(未命中 ascend910b AICore kernel) → 默认基线=内置 aclnnNLLLoss 组合实现（可运行）。
+  ATK 两节点 pyaclnn-vs-npu 的 npu 基线侧 profiler 采不到（op_summary null，device_perf=0）→ 改用 env-switch host wall-clock 统一口径。
+  真机 device0 测 9 例：custom vs 内置基线，geomean 加速比 0.73（小 N 领先 1.36–1.73×，大 N 落后 1.8–3×）。软性能目标(≥1.67×)未达，非阻塞；perf-tune(step 4.5) 未开启。
+  绑定证据三重（ldd + workspace 指纹 33MB vs ~0 + 去 OPP 对照塌缩）。报告 docs/comparative-report.md，判据 tests/reports/perf/perf_results.json。
