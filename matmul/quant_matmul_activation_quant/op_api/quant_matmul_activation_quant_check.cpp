@@ -94,7 +94,15 @@ bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape &storag
 
 const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, aclOpExecutor *executor)
 {
+    if (executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul SetTensorToNZFormat, executor is null");
+        return nullptr;
+    }
     auto formatTensor = executor->CreateView(input, shape, input->GetViewOffset());
+    if (formatTensor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul SetTensorToNZFormat, formatTensor is null");
+        return nullptr;
+    }
     formatTensor->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
     formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
     formatTensor->SetViewShape(input->GetViewShape());
