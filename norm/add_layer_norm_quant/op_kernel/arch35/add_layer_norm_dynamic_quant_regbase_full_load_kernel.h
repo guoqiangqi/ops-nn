@@ -77,16 +77,12 @@ public:
         CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, smooth1Gm_.SetGlobalBuffer((__gm__ SMOOTH_TYPE*)smooth1));
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, smooth2Gm_.SetGlobalBuffer((__gm__ SMOOTH_TYPE*)smooth2));
 
-        this->useWs_ = ((1 == tilingData->rowsPerCore) && (GetBlockNum() > 1));
-
         y1Gm_.SetGlobalBuffer((__gm__ int8_t*)(y1) + gmOffset);
         xGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x) + gmOffset);
         outScale1Gm_.SetGlobalBuffer((__gm__ float*)(outScale1) + outScaleOffset);
-        ws1Gm_.SetGlobalBuffer((__gm__ float*)(workspace + GetBlockIdx() * 128));
         if constexpr (IS_SCALE2_EXIST) {
             y2Gm_.SetGlobalBuffer((__gm__ int8_t*)(y2) + gmOffset);
             outScale2Gm_.SetGlobalBuffer((__gm__ float*)(outScale2) + outScaleOffset);
-            ws2Gm_.SetGlobalBuffer((__gm__ float*)(workspace + (GetBlockIdx() + GetBlockNum()) * 128));
         }
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_, blockSize_); // 32 element aligned
@@ -181,15 +177,9 @@ public:
         dataCopyParams.srcStride = 0;
         dataCopyParams.dstStride = 0;
 
-        if (useWs_) {
-            DataCopyPad(ws1Gm_[outScaleOffset], outScale1Local, dataCopyParams);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
-                                   DataCopyPad(ws2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
-        } else {
-            DataCopyPad(outScale1Gm_[outScaleOffset], outScale1Local, dataCopyParams);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
-                                   DataCopyPad(outScale2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
-        }
+        DataCopyPad(outScale1Gm_[outScaleOffset], outScale1Local, dataCopyParams);
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               DataCopyPad(outScale2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
     }
 
     __aicore__ inline void CopyQuantParams2UB(LocalTensor<SMOOTH_TYPE> smooth1Local,
@@ -516,12 +506,6 @@ public:
         CONST_CONDITIONAL_EXPR(IS_BIAS_BROADCAST, biasQueue_.FreeTensor(biasLocal));
         CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, smooth1Queue_.FreeTensor(smooth1Local));
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, smooth2Queue_.FreeTensor(smooth2Local));
-
-        if (useWs_) {
-            SyncAll();
-            LocalTensor<float> tmpLocal = x32Buf_.Get<float>();
-            MergeOutScales<IS_SCALE2_EXIST>(tmpLocal, ws1Gm_, ws2Gm_, outScale1Gm_, outScale2Gm_);
-        }
     }
 
 private:
@@ -559,8 +543,6 @@ private:
     GlobalTensor<X1_TYPE> xGm_;
     GlobalTensor<float> outScale1Gm_;
     GlobalTensor<float> outScale2Gm_;
-    GlobalTensor<float> ws1Gm_;
-    GlobalTensor<float> ws2Gm_;
 
     int64_t colsPerLoopAlign_;
     int64_t colsPerLoopAlignB16_;
@@ -570,7 +552,6 @@ private:
     int64_t rowsTail_;
     int64_t rowsLoopCount_;
     int64_t powerOfTwo_;
-    bool useWs_;
     int32_t dmaStride_;
 
     TPipe* pipe_ = nullptr;
