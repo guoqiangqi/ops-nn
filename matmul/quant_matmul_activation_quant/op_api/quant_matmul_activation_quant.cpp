@@ -50,12 +50,17 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
     yOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yOutDim1);
 
     op::Shape yScaleOutShape = yOutShape;
-    auto yScaleOutDim1 = (Ops::Base::CeilDiv(yOutDim1, BLOCKSIZE) + 2 - 1) / 2;
+    auto yScaleOutDim1 = (Ops::Base::CeilDiv(yOutDim1, BLOCKSIZE) + MXFP_MULTI_BASE_SIZE - 1) / MXFP_MULTI_BASE_SIZE;
     yScaleOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yScaleOutDim1);
     yScaleOutShape.AppendDim(DIM_TWO);
     
     auto yOut = executor->AllocTensor(yOutShape, x1->GetDataType(), format);
     auto yScaleOut = executor->AllocTensor(yScaleOutShape, x1Scale->GetDataType(), format);
+
+    if (yOut == nullptr || yScaleOut == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alloc tensor failed.");
+        return {yOut, yScaleOut};
+    }
 
     // 运行QuantMatmulActivationQuant算子的InferShape函数，推导输出shape
     auto ret = INFER_SHAPE(
