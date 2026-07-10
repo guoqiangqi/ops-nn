@@ -35,20 +35,20 @@
 
 struct Relu6DTilingData {
     // === 多核切分参数 ===
-    int64_t dim0 = 0;                 // 展平元素总数
-    int32_t coreNum = 0;              // 求 blockFormer 的除数（非工作核数）
-    int64_t blockFormer = 0;          // 每核基础元素数（512 元素对齐）
-    int64_t blockNum = 0;             // 工作核数 = ⌈dim0/blockFormer⌉
+    int64_t dim0 = 0;        // 展平元素总数
+    int32_t coreNum = 0;     // 求 blockFormer 的除数（非工作核数）
+    int64_t blockFormer = 0; // 每核基础元素数（512 元素对齐）
+    int64_t blockNum = 0;    // 工作核数 = ⌈dim0/blockFormer⌉
 
     // === UB 切分参数 ===
-    int64_t ubFormer = 0;             // 每个 UB 块基础元素数（256B 对齐）
-    int64_t ubLoopOfFormerBlock = 0;  // 首 block UB 循环次数
-    int64_t ubTailOfFormerBlock = 0;  // 首 block 尾部元素数
-    int64_t ubLoopOfTailBlock = 0;    // 尾 block UB 循环次数
-    int64_t ubTailOfTailBlock = 0;    // 尾 block 尾部元素数
+    int64_t ubFormer = 0;            // 每个 UB 块基础元素数（256B 对齐）
+    int64_t ubLoopOfFormerBlock = 0; // 首 block UB 循环次数
+    int64_t ubTailOfFormerBlock = 0; // 首 block 尾部元素数
+    int64_t ubLoopOfTailBlock = 0;   // 尾 block UB 循环次数
+    int64_t ubTailOfTailBlock = 0;   // 尾 block 尾部元素数
 
     // === 标量参数 ===
-    float upperThreshold = 6.0f;      // 上界阈值 = 6*scale（kernel 侧按 T 转标量传入 Mins）
+    float upperThreshold = 6.0f; // 上界阈值 = 6*scale（kernel 侧按 T 转标量传入 Mins）
 };
 
 #endif // _RELU6_D_TILING_DATA_H_

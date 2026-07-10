@@ -203,7 +203,7 @@ TEST_F(relu6_d_test, test_case_bf16_small)
 
 TEST_F(relu6_d_test, test_case_fp32_multi_loop)
 {
-    size_t dataNum = 256;
+    size_t dataNum = 512;
     size_t xByteSize = dataNum * sizeof(float);
     size_t yByteSize = dataNum * sizeof(float);
     size_t tiling_data_size = sizeof(Relu6DTilingData);
@@ -214,15 +214,15 @@ TEST_F(relu6_d_test, test_case_fp32_multi_loop)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/relu6_d/tests/ut/op_kernel/relu6_d_data", "relu6_d_data");
-    kernel_ut::RunGenData("./relu6_d_data", {"'(256)'", "float32"});
+    kernel_ut::RunGenData("./relu6_d_data", {"'(512)'", "float32"});
 
     std::string path = kernel_ut::GetTestWorkDir();
 
     Relu6DTilingData* tilingData = reinterpret_cast<Relu6DTilingData*>(tiling);
     FillTilingData(tilingData, static_cast<int64_t>(dataNum), 1.0f);
-    tilingData->ubFormer = 128;
+    tilingData->ubFormer = 256;
     tilingData->ubLoopOfFormerBlock = 2;
-    tilingData->ubTailOfFormerBlock = 128;
+    tilingData->ubTailOfFormerBlock = 256;
 
     ReadFile(path + "/relu6_d_data/input_x.bin", xByteSize, x, xByteSize);
     auto KernelRelu6D = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {

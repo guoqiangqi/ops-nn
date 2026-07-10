@@ -42,18 +42,18 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 
 // Tiling 常量（禁止硬编码核数）
-constexpr uint32_t WS_SYS_SIZE = 0U;                       // workspace 恒为 0
-constexpr size_t WORKSPACE_NUM = 1;                        // 即使为 0 也须声明 slot
-constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768;   // 每核 ≥ 4KB，单位 bits
-constexpr int64_t ELEM_ALIGN_FACTOR = 512;                 // 多核切分元素对齐因子
-constexpr int64_t ALIGN_256 = 256;                         // UB 对齐字节数（亦作 extraSize 预留）
-constexpr int64_t BUFFER_NUM = 4;                          // double buffer：2×VECIN + 2×VECOUT
-constexpr float RELU6_SCALE_FACTOR = 6.0f;                 // 上界阈值系数：upperThreshold = 6*scale
-constexpr float DEFAULT_SCALE = 1.0f;                      // scale 默认值
+constexpr uint32_t WS_SYS_SIZE = 0U;                     // workspace 恒为 0
+constexpr size_t WORKSPACE_NUM = 1;                      // 即使为 0 也须声明 slot
+constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 每核 ≥ 4KB，单位 bits
+constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素对齐因子
+constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数（亦作 extraSize 预留）
+constexpr int64_t BUFFER_NUM = 4;                        // double buffer：2×VECIN + 2×VECOUT
+constexpr float RELU6_SCALE_FACTOR = 6.0f;               // 上界阈值系数：upperThreshold = 6*scale
+constexpr float DEFAULT_SCALE = 1.0f;                    // scale 默认值
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -80,8 +80,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 }
 
 // 获取 shape / dtype / 属性信息
-static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, int64_t* dim0, ge::DataType* dataType, float* scale)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* dim0, ge::DataType* dataType,
+                                         float* scale)
 {
     // 输入 x shape → 展平为 dim0（rank=0 → 1，空 Tensor → 0）
     auto inputX = context->GetInputShape(0);
@@ -90,8 +90,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     *dim0 = inputShapeX.GetShapeSize();
 
     // dtype 校验（全 4 dtype）
-    const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
@@ -121,21 +120,21 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // 计算多核切分 + UB 切分参数并填充 TilingData（dim0 > 0 场景）
-static void ComputeTilingParams(
-    Relu6DTilingData* tiling, int64_t dim0, ge::DataType dataType, uint64_t ubSize, int64_t availableCoreNum)
+static void ComputeTilingParams(Relu6DTilingData* tiling, int64_t dim0, ge::DataType dataType, uint64_t ubSize,
+                                int64_t availableCoreNum)
 {
     // 多核切分（每核 ≥ 4KB；blockFormer 512 元素对齐）
-    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(dataType));   // fp16 → 2
-    int64_t minDtypeBits = elemBytes * 8;                                        // fp16 → 16
+    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(dataType)); // fp16 → 2
+    int64_t minDtypeBits = elemBytes * 8;                                      // fp16 → 16
     int64_t coreNum = (dim0 * minDtypeBits + MIN_TILING_BITS_SIZE_PER_CORE - 1) / MIN_TILING_BITS_SIZE_PER_CORE;
     coreNum = std::min(coreNum, availableCoreNum);
     int64_t blockFormer = CeilAlign(CeilDiv(dim0, coreNum), ELEM_ALIGN_FACTOR);
-    int64_t blockNum = CeilDiv(dim0, blockFormer);                               // 工作核数（恒 ≤ coreNum）
+    int64_t blockNum = CeilDiv(dim0, blockFormer); // 工作核数（恒 ≤ coreNum）
 
     // UB 切分（byte 量纲；extraSize=ALIGN_256 预留；ubFormer 256B 对齐）
-    int64_t bufferDivisor = BUFFER_NUM * elemBytes;                              // fp16 → 8
+    int64_t bufferDivisor = BUFFER_NUM * elemBytes; // fp16 → 8
     int64_t maxElemNum = (static_cast<int64_t>(ubSize) - ALIGN_256) / bufferDivisor;
-    int64_t alignFactor = ALIGN_256 * 8 / minDtypeBits;                          // = 256/elemBytes，fp16 → 128
+    int64_t alignFactor = ALIGN_256 * 8 / minDtypeBits; // = 256/elemBytes，fp16 → 128
     int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
 
     // 首/尾 block 循环次数与尾部
@@ -172,8 +171,8 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. workspace 声明
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 4. TilingData 初始化
     Relu6DTilingData* tiling = context->GetTilingData<Relu6DTilingData>();

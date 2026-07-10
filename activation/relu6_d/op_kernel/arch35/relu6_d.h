@@ -53,17 +53,16 @@ using namespace AscendC;
 //   Step 1 Maxs 为 VECIN(src) → VECOUT(dst) 非原地；Step 2 Mins 于 VECOUT 原地（dst==src）。
 // 指针须在 __ubuf__；scalarValue（lowerBound / upperThr）类型与 T 一致（原 dtype 直算）。
 template <typename T>
-__simd_vf__ inline void Relu6DVF(
-    __ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T lowerBound, T upperThr,
-    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void Relu6DVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T lowerBound, T upperThr, uint32_t count,
+                                 uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> srcReg, dstReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::Reg::UpdateMask<T>(count);
         AscendC::Reg::LoadAlign(srcReg, srcAddr + i * oneRepeatSize);
-        AscendC::Reg::Maxs(dstReg, srcReg, lowerBound, mask);   // Step 1: 下截断 max(x, 0)
-        AscendC::Reg::Mins(dstReg, dstReg, upperThr, mask);     // Step 2: 上截断 min(·, 6*scale)
+        AscendC::Reg::Maxs(dstReg, srcReg, lowerBound, mask); // Step 1: 下截断 max(x, 0)
+        AscendC::Reg::Mins(dstReg, dstReg, upperThr, mask);   // Step 2: 上截断 min(·, 6*scale)
         AscendC::Reg::StoreAlign(dstAddr + i * oneRepeatSize, dstReg, mask);
     }
 }
@@ -71,20 +70,19 @@ __simd_vf__ inline void Relu6DVF(
 // bf16 cast trait：
 //   widen：bf16→fp32（无舍入）；narrow：fp32→bf16（CAST_RINT 就近舍入，输出边界处唯一一次降精度）。
 constexpr static AscendC::MicroAPI::CastTrait g_relu6dCastWiden = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
 constexpr static AscendC::MicroAPI::CastTrait g_relu6dCastNarrow = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 // RegBase VF 两步 clamp —— bf16 cast-compute 路径：
 //   backend 不支持 bf16 标量 vmaxs/vmins（"not support bf16 type cast"），故升 fp32 直算：
 //     DIST_UNPACK_B16 载 bf16(2B) → Cast bf16→fp32 → Maxs/Mins（float 标量）→ Cast fp32→bf16 → DIST_PACK_B32 存。
 //   数学等价：clamp 精确，fp32 中间不损精度，仅输出边界一次 fp32→bf16 CAST_RINT。
 //   count/loop 以 fp32 lane 宽（GetVecLen()/4）为准（bf16 reg 经 unpack 占 fp32 lane）。
-__simd_vf__ inline void Relu6DVFBf16(
-    __ubuf__ bfloat16_t* dstAddr, __ubuf__ bfloat16_t* srcAddr, float lowerBound, float upperThr,
-    uint32_t count, uint32_t fp32Lane, uint16_t repeatTimes)
+__simd_vf__ inline void Relu6DVFBf16(__ubuf__ bfloat16_t* dstAddr, __ubuf__ bfloat16_t* srcAddr, float lowerBound,
+                                     float upperThr, uint32_t count, uint32_t fp32Lane, uint16_t repeatTimes)
 {
     AscendC::MicroAPI::RegTensor<bfloat16_t> srcRegB, dstRegB;
     AscendC::MicroAPI::RegTensor<float> regF;
@@ -92,16 +90,16 @@ __simd_vf__ inline void Relu6DVFBf16(
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::MicroAPI::UpdateMask<float>(count);
         // 载入 bf16(2B) 到 fp32 lane 布局 → widen 到 fp32
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            srcRegB, srcAddr + i * fp32Lane);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(srcRegB,
+                                                                                              srcAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_relu6dCastWiden>(regF, srcRegB, mask);
         // fp32 两步 clamp（float 标量，backend 原生支持）
-        AscendC::MicroAPI::Maxs(regF, regF, lowerBound, mask);   // Step 1: max(x, 0)
-        AscendC::MicroAPI::Mins(regF, regF, upperThr, mask);     // Step 2: min(·, 6*scale)
+        AscendC::MicroAPI::Maxs(regF, regF, lowerBound, mask); // Step 1: max(x, 0)
+        AscendC::MicroAPI::Mins(regF, regF, upperThr, mask);   // Step 2: min(·, 6*scale)
         // narrow 回 bf16（CAST_RINT）→ 存回 2B
         AscendC::MicroAPI::Cast<bfloat16_t, float, g_relu6dCastNarrow>(dstRegB, regF, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-            dstAddr + i * fp32Lane, dstRegB, mask);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
+                                                                                             dstRegB, mask);
     }
 }
 
@@ -117,8 +115,8 @@ private:
     __aicore__ inline void ProcessTile(int64_t ubOffset, int64_t len);
 
     TPipe pipe;
-    TQue<QuePosition::VECIN, 2> inQue_;     // double buffer VECIN
-    TQue<QuePosition::VECOUT, 2> outQue_;   // double buffer VECOUT
+    TQue<QuePosition::VECIN, 2> inQue_;   // double buffer VECIN
+    TQue<QuePosition::VECOUT, 2> outQue_; // double buffer VECOUT
 
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
@@ -127,9 +125,9 @@ private:
     int64_t ubFormer_ = 0;
     int64_t loopNum_ = 0;
     int64_t tailNum_ = 0;
-    T lowerBound_ = (T)0;          // 下界标量（=0），fp16/fp32/int32 直算路径使用
-    T upperThr_ = (T)0;            // 上界标量 = static_cast<T>(6*scale)，fp16/fp32/int32 路径使用
-    float upperThrF_ = 0.0f;       // 上界阈值 fp32 载体（6*scale），bf16 cast-compute 路径使用
+    T lowerBound_ = (T)0;    // 下界标量（=0），fp16/fp32/int32 直算路径使用
+    T upperThr_ = (T)0;      // 上界标量 = static_cast<T>(6*scale)，fp16/fp32/int32 路径使用
+    float upperThrF_ = 0.0f; // 上界阈值 fp32 载体（6*scale），bf16 cast-compute 路径使用
 };
 
 // =============================================================================
@@ -190,7 +188,7 @@ __aicore__ inline void KernelRelu6D<T>::Process()
     }
 
     int64_t offset = 0;
-    for (int64_t i = 0; i < loopNum_ - 1; ++i) {   // 完整 UB 块
+    for (int64_t i = 0; i < loopNum_ - 1; ++i) { // 完整 UB 块
         ProcessTile(offset, ubFormer_);
         offset += ubFormer_;
     }
@@ -224,20 +222,14 @@ __aicore__ inline void KernelRelu6D<T>::ProcessTile(int64_t ubOffset, int64_t le
         //   lane 宽以 fp32 为准（GetVecLen()/4）：unpack 后 bf16 占 fp32 lane（DIST_UNPACK_B16）。
         uint32_t fp32Lane = AscendC::GetVecLen() / sizeof(float);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), fp32Lane);
-        asc_vf_call<Relu6DVFBf16>(
-            (__ubuf__ bfloat16_t*)yLocal.GetPhyAddr(),
-            (__ubuf__ bfloat16_t*)xLocal.GetPhyAddr(),
-            0.0f, upperThrF_,
-            static_cast<uint32_t>(len), fp32Lane, repeatTimes);
+        asc_vf_call<Relu6DVFBf16>((__ubuf__ bfloat16_t*)yLocal.GetPhyAddr(), (__ubuf__ bfloat16_t*)xLocal.GetPhyAddr(),
+                                  0.0f, upperThrF_, static_cast<uint32_t>(len), fp32Lane, repeatTimes);
     } else {
         // fp16 / fp32 / int32 直算路径（Maxs VECIN→VECOUT 非原地 → Mins VECOUT 原地）。
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(T);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), oneRepeatSize);
-        asc_vf_call<Relu6DVF<T>>(
-            (__ubuf__ T*)yLocal.GetPhyAddr(),
-            (__ubuf__ T*)xLocal.GetPhyAddr(),
-            lowerBound_, upperThr_,
-            static_cast<uint32_t>(len), oneRepeatSize, repeatTimes);
+        asc_vf_call<Relu6DVF<T>>((__ubuf__ T*)yLocal.GetPhyAddr(), (__ubuf__ T*)xLocal.GetPhyAddr(), lowerBound_,
+                                 upperThr_, static_cast<uint32_t>(len), oneRepeatSize, repeatTimes);
     }
     outQue_.template EnQue<T>(yLocal);
     inQue_.FreeTensor(xLocal);
