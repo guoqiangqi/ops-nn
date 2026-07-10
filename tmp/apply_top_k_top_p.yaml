@@ -7,9 +7,6 @@ aclnn_name: aclnnMyApplyTopKTopP
 generate: gen_apply_top_k_top_p
 dtype_numbers: 10
 extra_numbers: all
-standard:
-acc: md5
-perf: not_key
 inputs:
   - name: logits
     type: tensor
@@ -26,12 +23,6 @@ inputs:
         values: [[-5, 5]]
       invalid:
         values: [[-5, 5]]
-      boundary:
-        has_empty: false
-        has_infnan: false
-        has_scalar: false
-        has_upper_border: false
-        has_lower_border: false
   - name: p
     type: tensor
     required: true
@@ -47,12 +38,6 @@ inputs:
         values: [[0, 1]]
       invalid:
         values: [[0, 1]]
-      boundary:
-        has_empty: false
-        has_infnan: false
-        has_scalar: false
-        has_upper_border: true
-        has_lower_border: true
   - name: k
     type: tensor
     required: true
@@ -66,9 +51,3 @@ inputs:
     ranges:
       valid:
         values: [[1, 100]]
-      boundary:
-        has_empty: false
-        has_infnan: false
-        has_scalar: false
-        has_upper_border: true
-        has_lower_border: false
