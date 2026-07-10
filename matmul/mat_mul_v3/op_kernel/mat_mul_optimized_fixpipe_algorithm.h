@@ -94,7 +94,7 @@ __aicore__ inline void MatmulBaseUnalignedNKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     this->mm_.SetOrgShape(originShapeM, this->block_.params_.alignedOriN,
                           this->block_.matmulTilingData_->matmulTiling.singleCoreK, this->block_.params_.alignedKbSize,
                           this->alignedN_);
-    if (this->block_.params_.isHf32) {
+    if (this->block_.params_.mmadParam) {
         this->mm_.SetHF32(true, 1);
     } else {
         this->mm_.SetHF32(false, 0);

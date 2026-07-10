@@ -45,7 +45,7 @@ struct alignas(8) MatMulRunInfo {
     uint32_t nd2nzB;
     uint32_t isNzA;
     uint32_t isNzB;
-    uint32_t isHf32;
+    uint32_t mmadParam;
 };
 #pragma pack(pop)
 

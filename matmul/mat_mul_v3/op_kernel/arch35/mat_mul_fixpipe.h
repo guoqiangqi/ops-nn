@@ -75,7 +75,7 @@ using L0TileShape = AscendC::Shape<_128, _256, _64>;
 				{cGM}, // epilogue args
 				{tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
 				tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
-				tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.isHf32,
+				tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
 				static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
 				tilingData.innerBatch}}; // scheduler params
 MatmulKernel mm;

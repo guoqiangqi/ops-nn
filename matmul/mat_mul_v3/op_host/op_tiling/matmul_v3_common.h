@@ -138,7 +138,7 @@ struct MatmulV3Args {
     const char* opName = nullptr;
     bool isATrans = false;
     bool isBTrans = false;
-    bool isHf32 = false;
+    bool mmadParam = false;
     bool isForceGrpAccForFp32 = false;
     bool hasBias = false;
     bool nd2nzA = false;

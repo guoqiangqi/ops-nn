@@ -198,11 +198,13 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        bool isHf32 = bs.Gethf32Flag();
+#if __NPU_ARCH__ != 5102
+        bool isHf32 = bs.GetMmadParam();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
+#endif
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curNL1 = Get<MNK_N>(tileL1);
         epilogueOp.Init(params.epilogueParams, Cmct::Gemm::CeilDiv(Get<0>(tileL0), AscendC::GetTaskRation()),
@@ -210,6 +212,7 @@ public:
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
                                                                       bs.GetL1BuferNum_(), bs.GetL0cDB(),
+                                                                      static_cast<uint8_t>(bs.GetMmadParam()),
                                                                       bs.GetNonContinuousParams());
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
@@ -241,7 +244,9 @@ public:
                         tileL1, bs.GetSplitOffset(), bs.GetTailParams());
                     // calculate block-level offset
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
+#if __NPU_ARCH__ != 5102
                         UnsetHf32(isHf32);
+#endif
                         return;
                     }
                     int64_t offsetA = Get<0>(blockOffset);
@@ -292,8 +297,10 @@ public:
                 AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
             }
         }
+#if __NPU_ARCH__ != 5102
         // Unset HF32
         UnsetHf32(isHf32);
+#endif
     }
 };
 

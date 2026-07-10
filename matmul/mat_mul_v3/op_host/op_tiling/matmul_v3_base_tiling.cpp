@@ -290,15 +290,15 @@ static inline void GetDtype(const gert::TilingContext& context, MatmulV3Args& ar
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
     if (strcmp(context.GetNodeType(), "MatMulV3") == 0) {
         if (context.GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
-            args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
+            args.mmadParam = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
             args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
         }
     } else {
         if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
-            args.isHf32 = *((context.GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
+            args.mmadParam = *((context.GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
         }
     }
-    OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
+    OP_LOGD(args.opName, "Hf32 flag is: %d", args.mmadParam);
     OP_LOGD(args.opName, "isForceGrpAccForFp32 flag is: %d", args.isForceGrpAccForFp32);
 
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -544,12 +544,12 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     bool supportNd2NzOnTheWayB = IsOnTheWay(args_.bFormat, innerSizeB, bDtypeSize_, SUPPORT_ND2NZ_GM2L0);
     args_.nd2nzA = ((!innerAlignA || innerSizeA > ND2NZ_ON_THE_FLY_LIMIT) && (args_.aFormat == ge::FORMAT_ND) &&
                     (!supportNd2NzOnTheWayA) &&
-                    !(args_.aType == ge::DT_FLOAT && !args_.isHf32 && innerSizeA < ND2NZ_ON_THE_FLY_LIMIT) &&
-                    !(args_.aType == ge::DT_FLOAT && args_.isHf32 && innerSizeA * aDtypeSize_ < CACHELINE));
+                    !(args_.aType == ge::DT_FLOAT && !args_.mmadParam && innerSizeA < ND2NZ_ON_THE_FLY_LIMIT) &&
+                    !(args_.aType == ge::DT_FLOAT && args_.mmadParam && innerSizeA * aDtypeSize_ < CACHELINE));
     args_.nd2nzB = ((!innerAlignB || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) && (args_.bFormat == ge::FORMAT_ND) &&
                     (!supportNd2NzOnTheWayB) &&
-                    !(args_.bType == ge::DT_FLOAT && !args_.isHf32 && innerSizeB < ND2NZ_ON_THE_FLY_LIMIT) &&
-                    !(args_.bType == ge::DT_FLOAT && args_.isHf32 && innerSizeB * bDtypeSize_ < CACHELINE));
+                    !(args_.bType == ge::DT_FLOAT && !args_.mmadParam && innerSizeB < ND2NZ_ON_THE_FLY_LIMIT) &&
+                    !(args_.bType == ge::DT_FLOAT && args_.mmadParam && innerSizeB * bDtypeSize_ < CACHELINE));
 
     OP_LOGD(args_.opName, "After judging nd2nz tiling condition, matrix A need normal mode nd2nz = %u, matrix B = %u.",
             static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
@@ -952,7 +952,7 @@ void MatmulV3BaseTiling::SetRunInfo()
     tilingData_.matmulRunInfo.nd2nzB = static_cast<uint32_t>(args_.nd2nzB);
     tilingData_.matmulRunInfo.isNzA = static_cast<uint32_t>(args_.isNzA);
     tilingData_.matmulRunInfo.isNzB = static_cast<uint32_t>(args_.isNzB);
-    tilingData_.matmulRunInfo.isHf32 = static_cast<uint32_t>(args_.isHf32);
+    tilingData_.matmulRunInfo.mmadParam = static_cast<uint32_t>(args_.mmadParam);
 }
 
 bool MatmulV3BaseTiling::GetTilingFromRepo()
@@ -2324,7 +2324,7 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
         return true;
     }
     // n非对齐为fixpipe bound, 走单核切K，由于存在串行的前vector处理，非对齐场景可能性能更差，维持原4M限制不变
-    if (args_.isHf32 && !n256Align_ && args_.mValue * args_.nValue < DETER_THRES_OUT_SIZE * MB_SIZE) {
+    if (args_.mmadParam && !n256Align_ && args_.mValue * args_.nValue < DETER_THRES_OUT_SIZE * MB_SIZE) {
         return false;
     }
     if (args_.kValue >= SPLIT_K_THRES) {
@@ -2645,7 +2645,7 @@ void MatmulV3BaseTiling::GetMoreMultiCoreSplitKArgs()
 
 bool MatmulV3BaseTiling::ShouldUseDeterministicMultiCoreSplitKwithSmallMN() const
 {
-    if (args_.aType != ge::DT_FLOAT || args_.isHf32) {
+    if (args_.aType != ge::DT_FLOAT || args_.mmadParam) {
         return false;
     }
     return args_.mValue <= BASIC_BLOCK_SIZE_64 && args_.nValue <= BASIC_BLOCK_SIZE_64 &&

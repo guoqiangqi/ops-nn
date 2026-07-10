@@ -78,7 +78,7 @@ __aicore__ inline void MatmulBaseVectorNz2NdKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
                           this->block_.params_.alignedKaSize, this->block_.params_.alignedKbSize,
                           AlignUp(this->block_.matmulTilingData_->matmulTiling.N, BLOCK_SIZE));
 
-    if (this->block_.params_.isHf32) {
+    if (this->block_.params_.mmadParam) {
         this->mm_.SetHF32(true, 1);
     } else {
         this->mm_.SetHF32(false, 0);

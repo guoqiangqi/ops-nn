@@ -65,7 +65,7 @@ struct BaseBlockArgs {
 
     bool isTransposeA;
     bool isTransposeB;
-    uint32_t isHf32;
+    uint32_t mmadParam;
 };
 
 class MatmulBaseBlock {
@@ -96,7 +96,7 @@ __aicore__ inline void MatmulBaseBlock::Init(const void* tilingData)
 
     params_.isTransposeA = matmulTilingData_->matmulRunInfo.transA;
     params_.isTransposeB = matmulTilingData_->matmulRunInfo.transB;
-    params_.isHf32 = matmulTilingData_->matmulRunInfo.isHf32;
+    params_.mmadParam = matmulTilingData_->matmulRunInfo.mmadParam;
 
     params_.blockBaseM = static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseM);
     params_.blockBaseN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseN);

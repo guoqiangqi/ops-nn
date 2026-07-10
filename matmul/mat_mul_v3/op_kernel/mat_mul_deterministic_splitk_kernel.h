@@ -615,7 +615,7 @@ __aicore__ inline void ReduceKNzInUb(GM_ADDR cGM, GM_ADDR mmGM, uint64_t coreSiz
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
-                                                   uint64_t singleSize, bool isHf32, TPipe* que,
+                                                   uint64_t singleSize, bool mmadParam, TPipe* que,
                                                    const TCubeTiling& tiling, bool isBias)
 {
     using A_T = typename A_TYPE::T;
@@ -698,7 +698,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
         } else {
             mmnk.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmnk.SetHF32(true, 1) : mmnk.SetHF32(false, 0);
+        mmadParam ? mmnk.SetHF32(true, 1) : mmnk.SetHF32(false, 0);
     } else {
         if (is33MK) {
             mmmk_33.SetSubBlockIdx(0);
@@ -713,7 +713,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
             } else {
                 mmmk_33.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.N);
             }
-            isHf32 ? mmmk_33.SetHF32(true, 1) : mmmk_33.SetHF32(false, 0);
+            mmadParam ? mmmk_33.SetHF32(true, 1) : mmmk_33.SetHF32(false, 0);
         } else {
             mmmk.SetSubBlockIdx(0);
             PRELOAD(4); // preload commands
@@ -727,7 +727,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
             } else {
                 mmmk.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.N);
             }
-            isHf32 ? mmmk.SetHF32(true, 1) : mmmk.SetHF32(false, 0);
+            mmadParam ? mmmk.SetHF32(true, 1) : mmmk.SetHF32(false, 0);
         }
     }
 
@@ -1253,7 +1253,7 @@ __aicore__ inline void ReduceKInUbL2cache(GM_ADDR cGM, GM_ADDR mmGM, uint64_t co
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
-                                                          uint64_t singleSize, bool isHf32, TPipe* que,
+                                                          uint64_t singleSize, bool mmadParam, TPipe* que,
                                                           const TCubeTiling& tiling, bool isBias)
 {
     using A_T = typename A_TYPE::T;
@@ -1335,7 +1335,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
         } else {
             mmNM.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmNM.SetHF32(true, 1) : mmNM.SetHF32(false, 0);
+        mmadParam ? mmNM.SetHF32(true, 1) : mmNM.SetHF32(false, 0);
     } else {
         mmMN.SetSubBlockIdx(0);
         PRELOAD(4); // preload commands
@@ -1349,7 +1349,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
         } else {
             mmMN.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmMN.SetHF32(true, 1) : mmMN.SetHF32(false, 0);
+        mmadParam ? mmMN.SetHF32(true, 1) : mmMN.SetHF32(false, 0);
     }
 
     uint64_t offsetA = 0;
@@ -1626,45 +1626,45 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
         if (isL2cacheSplit) {
             if (!matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
                 MatMulMultiCoreSplitKDivideL2cache<A_TYPE, B_TYPE, cType, BIAS_TYPE>(
-                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.isHf32, &que, tiling,
+                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.mmadParam, &que, tiling,
                     tiling.isBias);
             } else if (matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
                 using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivideL2cache<aType, B_TYPE, cType, BIAS_TYPE>(
-                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.isHf32, &que, tiling,
+                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.mmadParam, &que, tiling,
                     tiling.isBias);
             } else if (!matmulTilingData.matmulRunInfo.isNzA && matmulTilingData.matmulRunInfo.isNzB) {
                 using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivideL2cache<A_TYPE, bType, cType, BIAS_TYPE>(
-                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.isHf32, &que, tiling,
+                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.mmadParam, &que, tiling,
                     tiling.isBias);
             } else {
                 using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
                 using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivideL2cache<aType, bType, cType, BIAS_TYPE>(
-                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.isHf32, &que, tiling,
+                    aGM, bGM, biasGM, mmOffsetGM, singleSize, matmulTilingData.matmulRunInfo.mmadParam, &que, tiling,
                     tiling.isBias);
             }
         } else {
             if (!matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
                 MatMulMultiCoreSplitKDivide<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                              matmulTilingData.matmulRunInfo.isHf32,
+                                                                              matmulTilingData.matmulRunInfo.mmadParam,
                                                                               &que, tiling, tiling.isBias);
             } else if (matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
                 using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivide<aType, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                             matmulTilingData.matmulRunInfo.isHf32,
+                                                                             matmulTilingData.matmulRunInfo.mmadParam,
                                                                              &que, tiling, tiling.isBias);
             } else if (!matmulTilingData.matmulRunInfo.isNzA && matmulTilingData.matmulRunInfo.isNzB) {
                 using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivide<A_TYPE, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                             matmulTilingData.matmulRunInfo.isHf32,
+                                                                             matmulTilingData.matmulRunInfo.mmadParam,
                                                                              &que, tiling, tiling.isBias);
             } else {
                 using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
                 using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
                 MatMulMultiCoreSplitKDivide<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                            matmulTilingData.matmulRunInfo.isHf32, &que,
+                                                                            matmulTilingData.matmulRunInfo.mmadParam, &que,
                                                                             tiling, tiling.isBias);
             }
         }

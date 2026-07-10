@@ -291,7 +291,7 @@ MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BI
 {
     block_.InitBlockIndex();
     if ASCEND_IS_AIC {
-        mm_.SetHF32(block_.params_.isHf32, 1); // 1: round mode is round to the nearest tie away from zero
+        mm_.SetHF32(block_.params_.mmadParam, 1); // 1: round mode is round to the nearest tie away from zero
     }
     if ASCEND_IS_AIC {
         SetEventFlag();
@@ -799,7 +799,7 @@ __aicore__ inline void MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0
         return;
     }
     mm_.SetHF32(false, 0);
-    if (block_.params_.isHf32) {
+    if (block_.params_.mmadParam) {
         mm_.SetHF32(true, 1);
     }
     block_.InitBlockIndex();

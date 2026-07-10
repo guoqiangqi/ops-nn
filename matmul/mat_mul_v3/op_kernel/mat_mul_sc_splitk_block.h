@@ -24,7 +24,7 @@ using namespace matmul;
 struct SingleCoreSplitKBaseBlockArgs {
     bool isTransposeA;
     bool isTransposeB;
-    uint32_t isHf32;
+    uint32_t mmadParam;
 
     uint64_t mCnt;
     uint64_t nCnt;
@@ -96,7 +96,7 @@ __aicore__ inline void MatmulSingleCoreSplitKBaseBlock::Init(const MatmulTilingD
     params_.rowOrder = tilingL2.calOrder;
     params_.isTransposeA = matmulTilingData_->matmulRunInfo.transA;
     params_.isTransposeB = matmulTilingData_->matmulRunInfo.transB;
-    params_.isHf32 = matmulTilingData_->matmulRunInfo.isHf32;
+    params_.mmadParam = matmulTilingData_->matmulRunInfo.mmadParam;
 
     params_.mCnt = MMV3DivCeil(matmulTilingData_->matmulTiling.M, matmulTilingData_->matmulTiling.singleCoreM);
     params_.nCnt = MMV3DivCeil(matmulTilingData_->matmulTiling.N, matmulTilingData_->matmulTiling.singleCoreN);

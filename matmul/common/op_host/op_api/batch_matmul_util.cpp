@@ -518,8 +518,8 @@ bool CheckMergeBatchNonContiguousShapeSupport(const aclTensor* self, const aclTe
                                               bool adjX1, bool adjX2, int8_t cubeMathType)
 {
     uint64_t aicoreNum = static_cast<uint64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
-    bool isHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
-    if (bias || aicoreNum == 0 || (self->GetDataType() == op::DataType::DT_FLOAT && !isHf32)) {
+    bool mmadParam = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
+    if (bias || aicoreNum == 0 || (self->GetDataType() == op::DataType::DT_FLOAT && !mmadParam)) {
         return false;
     }
     bool batchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
@@ -585,9 +585,9 @@ bool CheckStreamKNonContiguousShapeSupport(const aclTensor* self, const aclTenso
     uint64_t mDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO];
     uint64_t nDim = mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1]; // 非连续场景viewshape一定是bkn格式
     uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
-    bool isHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
+    bool mmadParam = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
-    if (adtypeSize == floatSize && !isHf32 && kDim > maxKThreshold) {
+    if (adtypeSize == floatSize && !mmadParam && kDim > maxKThreshold) {
         return false;
     }
     constexpr uint64_t kThreshold = 8192UL;
@@ -596,7 +596,7 @@ bool CheckStreamKNonContiguousShapeSupport(const aclTensor* self, const aclTenso
     }
 
     uint64_t alignValue = BLOCK_SIZE_256;
-    if (adtypeSize == floatSize && !isHf32) {
+    if (adtypeSize == floatSize && !mmadParam) {
         alignValue = BLOCK_BYTE_SIZE; // 如果是Fp32 基本块判断要用32
     }
     // 判断bmn是否需要已经能切16份及以上

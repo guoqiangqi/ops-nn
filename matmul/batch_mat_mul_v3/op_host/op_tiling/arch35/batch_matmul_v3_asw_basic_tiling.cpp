@@ -89,7 +89,7 @@ void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
     uint64_t fp32SplitKThreshold = args_.kValue > FP32_K_SWITCH_BASE ? FP32_SPLIT_K_BASE2 : FP32_SPLIT_K_BASE1;
     bool isSplitK = false;
     // 连续且非全载场景才支持切K
-    if (!isNonContiguous && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+    if (!isNonContiguous && isFp32 && !args_.mmadParam && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         isSplitK = true;
     }

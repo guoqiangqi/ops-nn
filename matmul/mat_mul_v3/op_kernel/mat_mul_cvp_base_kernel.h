@@ -253,7 +253,7 @@ __aicore__ inline void MatmulCvpBaseKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BL
     uint64_t index, uint8_t enAtomic)
 {
     this->mm_.SetHF32(false, 0);
-    if (this->block_.params_.isHf32) {
+    if (this->block_.params_.mmadParam) {
         this->mm_.SetHF32(true, 1);
     }
     ctx.isFirst = true;

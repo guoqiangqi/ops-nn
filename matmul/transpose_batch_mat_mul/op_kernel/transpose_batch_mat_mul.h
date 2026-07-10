@@ -216,7 +216,7 @@ TransposeBatchMatMulKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, 
     }
 
     mm_.SetHF32(false, 0);
-    if (block_.params_.isHf32) {
+    if (block_.params_.mmadParam) {
         mm_.SetHF32(true, 1);
     }
     bool reverse = true;

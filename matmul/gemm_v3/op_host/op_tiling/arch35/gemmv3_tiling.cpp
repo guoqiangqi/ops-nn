@@ -57,11 +57,11 @@ static inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& ar
     }
     // hf32
     if (context.GetAttrs()->GetAttrNum() == HF32_ATTR_NUM) {
-        args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(HF32_ATTR_INDEX);
+        args.mmadParam = *context.GetAttrs()->GetAttrPointer<bool>(HF32_ATTR_INDEX);
     }
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
-    OP_LOGD(args.opName, "GemmV3 Hf32 flag is: %d", args.isHf32);
+    OP_LOGD(args.opName, "GemmV3 Hf32 flag is: %d", args.mmadParam);
 }
 
 ge::graphStatus IsValidDtype(const MatMulV3Args& args)

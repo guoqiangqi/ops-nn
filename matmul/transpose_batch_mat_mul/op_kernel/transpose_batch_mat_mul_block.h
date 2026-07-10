@@ -110,7 +110,7 @@ __aicore__ inline void TransposeBatchMatMulBlock::Init(const void* tilingData)
 template <class C_TYPE>
 __aicore__ inline void TransposeBatchMatMulBlock::InitBatchCount()
 {
-    params_.isHf32 = tbmmTilingData_->matmulTiling.matmulRunInfo.isHf32;
+    params_.mmadParam = tbmmTilingData_->matmulTiling.matmulRunInfo.mmadParam;
     params_.batchA1 = tbmmTilingData_->multiBatchInfo.aBatchDim0;
     params_.batchA2 = tbmmTilingData_->multiBatchInfo.aBatchDim1;
     params_.batchA3 = tbmmTilingData_->multiBatchInfo.aBatchDim2;

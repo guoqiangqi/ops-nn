@@ -195,7 +195,7 @@ __aicore__ inline void MatmulBaseFixPipeKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE
             WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(AIV_DB_SYNC_FLAG + 1));
         }
     }
-    if (this->block_.params_.isHf32) {
+    if (this->block_.params_.mmadParam) {
         this->mm_.SetHF32(false, 0);
     }
     PipeBarrier<PIPE_ALL>();

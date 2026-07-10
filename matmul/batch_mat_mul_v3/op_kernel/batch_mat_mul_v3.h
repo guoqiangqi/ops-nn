@@ -239,7 +239,7 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
         return;
     }
     mm_.SetHF32(false, 0);
-    if (block_.params_.isHf32) {
+    if (block_.params_.mmadParam) {
         mm_.SetHF32(true, 1);
     }
     for (uint64_t loopIndex = 0; loopIndex < block_.params_.loopTimes; loopIndex++) {
@@ -439,7 +439,7 @@ __aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE
     MatmulV3::ctx.isFirst = true;
     MatmulV3::ctx.inputDtypeSize = sizeof(typename A_TYPE::T);
     mm_.SetHF32(false, 0);
-    if (block_.params_.isHf32) {
+    if (block_.params_.mmadParam) {
         mm_.SetHF32(true, 1);
     }
     bool reverse = true;
@@ -963,7 +963,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
         return;
     }
     mm_.SetHF32(false, 0);
-    if (block_.params_.isHf32) {
+    if (block_.params_.mmadParam) {
         mm_.SetHF32(true, 1);
     }
     for (uint64_t loopIndex = 0; loopIndex < block_.params_.loopTimes; loopIndex++) {

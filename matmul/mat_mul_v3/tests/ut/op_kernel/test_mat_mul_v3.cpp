@@ -119,7 +119,7 @@ TEST_F(mat_mul_v3_test, mat_mul_v3_test_1)
     tiling_data->matmulRunInfo.transB = 1;
     tiling_data->matmulRunInfo.nd2nzA = 0;
     tiling_data->matmulRunInfo.nd2nzB = 0;
-    tiling_data->matmulRunInfo.isHf32 = 0;
+    tiling_data->matmulRunInfo.mmadParam = 0;
     tiling_data->matmulRunInfo.isNzA = 0;
     tiling_data->matmulRunInfo.isNzB = 0;
     tiling_data->l2cacheUseInfo.l2CacheFlag = 0;

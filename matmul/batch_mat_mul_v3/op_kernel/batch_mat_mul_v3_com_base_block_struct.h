@@ -75,7 +75,7 @@ struct CommonKernelBaseBlockArgs {
     uint64_t alignedKbSize;
 
     uint64_t index; // 当前block_idx的起始基本块Index，这个idex是按照先循环N，再循环M的次序
-    bool isHf32;
+    bool mmadParam;
     bool biasWithBatch;
     bool enableL2Cache;
 };

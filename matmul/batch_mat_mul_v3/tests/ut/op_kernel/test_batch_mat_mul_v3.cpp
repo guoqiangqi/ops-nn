@@ -233,7 +233,7 @@ TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_1)
     tiling_data->matmulTiling.matmulRunInfo.nd2nzB = 0;
     tiling_data->matmulTiling.matmulRunInfo.isNzA = 0;
     tiling_data->matmulTiling.matmulRunInfo.isNzB = 0;
-    tiling_data->matmulTiling.matmulRunInfo.isHf32 = 0;
+    tiling_data->matmulTiling.matmulRunInfo.mmadParam = 0;
 
     tiling_data->matmulTiling.l2cacheUseInfo.l2CacheFlag = 0;
 

@@ -52,7 +52,7 @@ struct MulMultiBatchBaseBlockArgs {
     uint64_t mainLoopBatchNum;
     bool isTransposeA;
     bool isTransposeB;
-    bool isHf32;
+    bool mmadParam;
 };
 
 class BatchMatMulMultiBatchFullLoadBlock {
@@ -77,7 +77,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadBlock::Init(const void* tili
     batchMatmulTilingData_ = static_cast<const BatchMatmulTilingData*>(tilingData);
     params_.isTransposeA = batchMatmulTilingData_->matmulTiling.matmulRunInfo.transA;
     params_.isTransposeB = batchMatmulTilingData_->matmulTiling.matmulRunInfo.transB;
-    params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
+    params_.mmadParam = batchMatmulTilingData_->matmulTiling.matmulRunInfo.mmadParam;
 
     uint32_t innerA = batchMatmulTilingData_->matmulTiling.matmulRunInfo.transA ?
                           batchMatmulTilingData_->matmulTiling.matmulTiling.M :
@@ -173,7 +173,7 @@ __aicore__ inline void BatchMatMulMultiBatchBaseBlock::Init(const void* tilingDa
     batchMatmulTilingData_ = static_cast<const BatchMatmulTilingData*>(tilingData);
     params_.isTransposeA = batchMatmulTilingData_->matmulTiling.matmulRunInfo.transA;
     params_.isTransposeB = batchMatmulTilingData_->matmulTiling.matmulRunInfo.transB;
-    params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
+    params_.mmadParam = batchMatmulTilingData_->matmulTiling.matmulRunInfo.mmadParam;
 
     params_.singleASize = static_cast<uint64_t>(batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
                           batchMatmulTilingData_->matmulTiling.matmulTiling.Ka;

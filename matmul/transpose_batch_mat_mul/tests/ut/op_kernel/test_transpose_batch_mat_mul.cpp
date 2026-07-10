@@ -126,7 +126,7 @@ TEST_F(transpose_batch_mat_mul_test, transpose_batch_mat_mul_test_0)
     tiling_data->matmulTiling.matmulRunInfo.nd2nzB = 0;
     tiling_data->matmulTiling.matmulRunInfo.isNzA = 0;
     tiling_data->matmulTiling.matmulRunInfo.isNzB = 0;
-    tiling_data->matmulTiling.matmulRunInfo.isHf32 = 0;
+    tiling_data->matmulTiling.matmulRunInfo.mmadParam = 0;
 
     tiling_data->matmulTiling.l2cacheUseInfo.l2CacheFlag = 0;
 

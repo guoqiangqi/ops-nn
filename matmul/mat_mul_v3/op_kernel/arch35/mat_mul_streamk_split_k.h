@@ -65,7 +65,7 @@ __aicore__ inline void MatMulStreamKSplitKKernel(
          tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB}, // gm addr
         {cGM, workspaceGM}, // epilogue args
         {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
-         tilingData.kL1, tilingData.isHf32, static_cast<uint32_t>(tilingData.l2CacheDisable)}}; // schedule params
+         tilingData.kL1, tilingData.mmadParam, static_cast<uint32_t>(tilingData.l2CacheDisable)}}; // schedule params
     MatmulKernel mm;
     mm(params);
 }

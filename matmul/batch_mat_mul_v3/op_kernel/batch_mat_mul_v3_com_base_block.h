@@ -107,7 +107,7 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::Init(const void* tilingData)
 template <class C_TYPE>
 __aicore__ inline void BatchMatMulCommonBaseBlock::InitBatchCount()
 {
-    params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
+    params_.mmadParam = batchMatmulTilingData_->matmulTiling.matmulRunInfo.mmadParam;
     params_.batchA1 = batchMatmulTilingData_->multiBatchInfo.aBatchDim0;
     params_.batchA2 = batchMatmulTilingData_->multiBatchInfo.aBatchDim1;
     params_.batchA3 = batchMatmulTilingData_->multiBatchInfo.aBatchDim2;

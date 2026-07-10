@@ -71,11 +71,11 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, Npu
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
     auto* attr_ptr = context.GetAttrs()->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX);
-    args.isHf32 = attr_ptr ? *attr_ptr : false;
+    args.mmadParam = attr_ptr ? *attr_ptr : false;
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
-    if (args.isHf32 && npuArch != NpuArch::DAV_3510) {
-        OP_LOGW(args.opName, "Hf32 flag is: %d, which is not support yet", args.isHf32);
+    if (args.mmadParam && npuArch != NpuArch::DAV_3510) {
+        OP_LOGW(args.opName, "Hf32 flag is: %d, which is not support yet", args.mmadParam);
     }
 }
 
