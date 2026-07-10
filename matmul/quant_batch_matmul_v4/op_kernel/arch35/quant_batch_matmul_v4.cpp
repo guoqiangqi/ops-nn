@@ -195,7 +195,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         return;
     }
     AscendC::TPipe tPipe;
-    // 复用DequantBmm::QuantBatchMatmulV3TilingDataParams
+    // 复用DequantBmm::QuantBatchMatmulV3TilingDataParams dsfd f 
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
     GET_TILING_DATA(tilingData, tiling);
     if (KERNEL_TEMPLATE_TYPE == QBMMV4_LUT_ASW) {
