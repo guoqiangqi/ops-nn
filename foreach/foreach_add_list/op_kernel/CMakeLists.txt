@@ -12,13 +12,6 @@
 
 # arch22: ascend910b, ascend910_93, kirinx90, kirin9030
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030
-    AUTO_SYNC false
-)
-
-# arch35: ascend950
-add_kernel_sources(
-    KERNEL_SRC arch35/foreach_add_list.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030 ascend950
     AUTO_SYNC false
 )
