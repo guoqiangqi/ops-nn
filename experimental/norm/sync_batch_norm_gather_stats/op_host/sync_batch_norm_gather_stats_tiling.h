@@ -24,6 +24,7 @@ struct SyncBatchNormGatherStatsCompileInfo {
     int64_t blockSize = 0;
     int64_t ubSize = 0;
     int64_t coreNum = 0;
+    bool socIs310P = false;
 };
 
 class SyncBatchNormGatherStatsTiling {
@@ -104,6 +105,7 @@ private:
     int64_t nLen = 0;
     int64_t cLen = 0;
     int64_t coreNum_ = 0;
+    bool socIs310P_ = false;
     int64_t ubSize_ = 0;
     int64_t blockSize_ = 0;
 

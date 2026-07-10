@@ -50,7 +50,16 @@ static constexpr int16_t TILING_KEY_N_FULL_LOAD = 10001;
 static constexpr int16_t TILING_KEY_N_NOT_FULL_LOAD = 20001;
 static constexpr int16_t HALF_CORE_NUM = 2;
 static constexpr int16_t UB_MIN_SIZE = 32;
+// 每核分到的 C 下限。默认口径是「每核最少 64 字节」。
+// ascend310p 走 op_kernel/arch20 的 kernel，实测每核不足 64 字节时会有整段输出未写回
+//（fp16 C=64/33 的 batch_mean/batch_invstd 出现 0 值），故 310P 恒用该口径。
+// ascend910b 走默认 kernel，实测每核 32 字节功能正确。64 字节口径在 fp16 上等于 32 个元素/核，
+// 使小 C 只能分到 1~3 个核；实测核数 <= 3 时耗时被钉在 ~5.5us（与 C 无关），核数 >= 4 时降到 ~2.5us。
+// 因此仅当按 64 字节分核得到的核数不足 MIN_BLOCK_NUM 时，才放宽到 16 个元素/核换取并行度；
+// 其余情况维持 64 字节口径——实测 fp16 C=256 上强行切到 16 核反而比 8 核慢 32%。
 static constexpr int16_t PER_CORE_MIN_C_BYTE = 64;
+static constexpr int16_t PER_CORE_MIN_C_ELEM = 16;
+static constexpr int64_t MIN_BLOCK_NUM = 4;
 static constexpr int64_t PER_CORE_MIN_UB_BYTE = 8 * 1024;
 static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
 static const uint64_t ALIGN_DIM_LEN_LINE = 32;
@@ -507,6 +516,7 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::GetPlatformInfo()
     auto compileInfo = reinterpret_cast<const SyncBatchNormGatherStatsCompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->coreNum;
+    socIs310P_ = compileInfo->socIs310P;
     ubSize_ = compileInfo->ubSize;
     blockSize_ = compileInfo->blockSize;
 
@@ -757,8 +767,16 @@ void SyncBatchNormGatherStatsTiling::RebalanceBlocksForHalfCore(uint32_t dTypeSi
                            ALIGN_DIM_LEN_LINE) /
                           dTypeSize;
 
-        // 如果分配到核数一半后，小于32B(开DB后)，则直接按照 32B 计算。进入该分支，说明前面已经判断过开db后ub大小大于32B
-        lowestcTileNum = PER_CORE_MIN_C_BYTE / dTypeSize;
+        // 分到核数一半后每核不足下限元素数时，按下限取；alignDimPerCore 已按 32B 对齐，故下限在对齐上合法
+        const int64_t byteLowest = static_cast<int64_t>(PER_CORE_MIN_C_BYTE) / dTypeSize;
+        lowestcTileNum = byteLowest;
+        if (!socIs310P_) {
+            const int64_t tileByByte = std::max(alignDimPerCore, byteLowest);
+            const int64_t blockByByte = (cLen + tileByByte - 1) / tileByByte;
+            if (blockByByte < MIN_BLOCK_NUM) {
+                lowestcTileNum = static_cast<int64_t>(PER_CORE_MIN_C_ELEM);
+            }
+        }
         if (alignDimPerCore < lowestcTileNum) {
             alignDimPerCore = lowestcTileNum;
         }
@@ -874,6 +892,7 @@ ge::graphStatus SyncBatchNormGatherStatsParse(gert::TilingParseContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfoPtr->socIs310P = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P);
     OP_CHECK_IF((compileInfoPtr->coreNum <= 0), OP_LOGE(context->GetNodeName(), "Get core num failed, coreNum <= 0"),
                 return ge::GRAPH_FAILED);
 
