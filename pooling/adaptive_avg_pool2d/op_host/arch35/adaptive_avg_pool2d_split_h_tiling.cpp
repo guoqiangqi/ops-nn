@@ -24,6 +24,7 @@ constexpr uint64_t SPLIT_H_KERNEL_H_LINE = 2;
 constexpr uint64_t SPLIT_H_WIN_THRESHOLD = 256;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
+constexpr uint64_t SPLIT_H_DMA_PER_OUTPUT_LIMIT = 90;
 
 namespace optiling {
 
@@ -50,14 +51,16 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     uint64_t nc = input_.nIn * input_.cIn;
     bool isSmallKernelBetter = isHUpLowMag && (nc < computeInfo_.vfLen) &&
                                (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded &&
-                     !isSmallKernelBetter && IsMeetUbSize();
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isSmallKernelBetter=%s, result=%s",
+        "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        nc, isSmallKernelBetter ? "true" : "false", isCapable ? "true" : "false");
+        nc, isSmallKernelBetter ? "true" : "false",
+        isDmaPerOutputTooHigh ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
