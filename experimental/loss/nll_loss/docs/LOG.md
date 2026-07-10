@@ -34,6 +34,7 @@
 | GT2 | aclnn 符号可解析（部署 .so 实测） | ✅ | 2026-07-10 |
 | GT6 | 无抑制注释（check_no_suppressions 退出0） | ✅ | 2026-07-10 |
 | 3.1 | 精度自测（NPU aclnn 直调 vs torch golden，20/20 过） | ✅ | 2026-07-10 |
+| GT3 | ATK 正确性测试（pyaclnn vs cpu golden，真实 NPU，32/32 过） | ✅ | 2026-07-10 |
 
 ## 交付物清单
 - docs/LOG.md, docs/REQUIREMENTS.md, docs/DESIGN.md, docs/PLAN.md, docs/TEST.md
@@ -56,3 +57,10 @@
   - 精度 ✅：C++ aclnn 直调部署 .so on NPU vs torch nll_loss_forward，20/20 通过
     （FLOAT/FP16/BF16 × INT64/INT32/UINT8 × none/sum/mean，单/多核，ignore_index，边界 N=251/大 N=20000，ignore-all mean→0）。
   - 遗留：op_api UT 已交付未单独编跑（GT2 以符号解析为准）；性能软目标未测；x=[C]/4D 未经 kernel 走通（1D 上游 unsqueeze，4D 属另一算子）。
+- 2026-07-10 阶段3 GT3 ATK 正确性测试（ascendc-ops-tester 子任务 + 主 Agent 独立复跑）：
+  新作 ATK aclnn 用例集 `tests/st/aclnnNLLLoss/{atk_aclnnNLLLoss.json(32 例), executor_aclnnNLLLoss.py}`。
+  golden=`aten.nll_loss_forward`(fp32)，standard=`double_benchmark`（浮点社区标准）。覆盖 dtype{fp32/fp16/bf16}×
+  target{int32/int64/uint8}×reduction{none/sum/mean} + weight 有/无(全1) + ignore 命中 + ignore-all→0 + 单核(N=251)/多核(N=20000)。
+  `atk node --backend pyaclnn --devices 0 node --backend cpu task -c ... -p ... --task accuracy -cp` 真实 NPU 跑 **32/32 通过**（主 Agent 独立复跑复核一致）。
+  判据落盘 `tests/reports/atk_result.json`（verdict=PASS）。
+  环境踩坑：ATK 可选 TF 后端在 torch 已加载后 import tensorflow 触发原生符号冲突段错误（非算子/用例缺陷）→ 用 PYTHONPATH 屏蔽 tensorflow（stub 抛 ImportError），executor 保持干净无抑制注释。
