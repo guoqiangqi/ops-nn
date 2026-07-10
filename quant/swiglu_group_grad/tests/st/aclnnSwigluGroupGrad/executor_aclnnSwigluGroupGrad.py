@@ -85,14 +85,14 @@ class TorchSwigluGroupBackward(BaseApi):
         super().__init__(task_result)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        import cann_ops_nn  # noqa: F401
+        import ascend_ops_nn  # noqa: F401
 
         grad_y = input_data.kwargs["grad_y"].npu()
         x = input_data.kwargs["x"].npu()
         weight = input_data.kwargs.get("weight", None)
         y_origin = input_data.kwargs.get("y_origin", None)
         group_index = input_data.kwargs.get("group_index", None)
-        return torch.ops.cann_ops_nn.swiglu_group_backward(
+        return torch.ops.ascend_ops_nn.swiglu_group_backward(
             grad_y,
             x,
             weight=weight.npu() if weight is not None else None,

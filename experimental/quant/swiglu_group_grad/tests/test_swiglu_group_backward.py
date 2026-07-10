@@ -75,12 +75,12 @@ def _swiglu_group_backward_ref(grad_y, x, weight=None, y_origin=None, group_inde
 
 
 def test_swiglu_group_backward_meta_basic():
-    import cann_ops_nn
+    import ascend_ops_nn
 
     grad_y = torch.empty((8, 128), dtype=torch.float16, device="meta")
     x = torch.empty((8, 256), dtype=torch.float16, device="meta")
 
-    grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(grad_y, x, clamp_limit=0.0)
+    grad_x, grad_weight = torch.ops.ascend_ops_nn.swiglu_group_backward(grad_y, x, clamp_limit=0.0)
 
     assert grad_x.shape == x.shape
     assert grad_x.dtype == grad_y.dtype
@@ -89,7 +89,7 @@ def test_swiglu_group_backward_meta_basic():
 
 
 def test_swiglu_group_backward_meta_with_optional_inputs():
-    import cann_ops_nn
+    import ascend_ops_nn
 
     grad_y = torch.empty((8, 128), dtype=torch.float16, device="meta")
     x = torch.empty((8, 256), dtype=torch.float16, device="meta")
@@ -97,7 +97,7 @@ def test_swiglu_group_backward_meta_with_optional_inputs():
     y_origin = torch.empty((8, 128), dtype=torch.float16, device="meta")
     group_index = torch.empty((2,), dtype=torch.int64, device="meta")
 
-    grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
+    grad_x, grad_weight = torch.ops.ascend_ops_nn.swiglu_group_backward(
         grad_y,
         x,
         weight=weight,
@@ -112,18 +112,18 @@ def test_swiglu_group_backward_meta_with_optional_inputs():
 
 
 def test_swiglu_group_backward_meta_rejects_invalid_shape():
-    import cann_ops_nn
+    import ascend_ops_nn
 
     grad_y = torch.empty((8, 128), dtype=torch.float16, device="meta")
     x = torch.empty((8, 255), dtype=torch.float16, device="meta")
 
     with pytest.raises(RuntimeError):
-        torch.ops.cann_ops_nn.swiglu_group_backward(grad_y, x, clamp_limit=0.0)
+        torch.ops.ascend_ops_nn.swiglu_group_backward(grad_y, x, clamp_limit=0.0)
 
 
 @pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
 def test_swiglu_group_backward_eager_matches_cpu_without_weight():
-    import cann_ops_nn
+    import ascend_ops_nn
     import torch_npu  # noqa: F401
 
     torch.manual_seed(0)
@@ -131,7 +131,7 @@ def test_swiglu_group_backward_eager_matches_cpu_without_weight():
     grad_y_cpu = torch.randn((8, 16), dtype=torch.float16)
     x_cpu = torch.randn((8, 32), dtype=torch.float16)
 
-    grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
+    grad_x, grad_weight = torch.ops.ascend_ops_nn.swiglu_group_backward(
         grad_y_cpu.to(device),
         x_cpu.to(device),
         clamp_limit=0.0,
@@ -144,7 +144,7 @@ def test_swiglu_group_backward_eager_matches_cpu_without_weight():
 
 @pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
 def test_swiglu_group_backward_eager_matches_cpu_with_optional_inputs():
-    import cann_ops_nn
+    import ascend_ops_nn
     import torch_npu  # noqa: F401
 
     torch.manual_seed(1)
@@ -155,7 +155,7 @@ def test_swiglu_group_backward_eager_matches_cpu_with_optional_inputs():
     y_origin_cpu = torch.randn((8, 16), dtype=torch.float32)
     group_index_cpu = torch.tensor([4], dtype=torch.int64)
 
-    grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
+    grad_x, grad_weight = torch.ops.ascend_ops_nn.swiglu_group_backward(
         grad_y_cpu.to(device),
         x_cpu.to(device),
         weight=weight_cpu.to(device),
@@ -179,7 +179,7 @@ def test_swiglu_group_backward_eager_matches_cpu_with_optional_inputs():
 @pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
 @pytest.mark.skipif(not _torchair_available(), reason="torchair is not available")
 def test_swiglu_group_backward_torch_compile_graph_matches_direct():
-    import cann_ops_nn
+    import ascend_ops_nn
     import torch_npu  # noqa: F401
 
     import torchair
@@ -187,7 +187,7 @@ def test_swiglu_group_backward_torch_compile_graph_matches_direct():
 
     class SwigluGroupBackwardNet(torch.nn.Module):
         def forward(self, grad_y, x, weight, y_origin, group_index):
-            return torch.ops.cann_ops_nn.swiglu_group_backward(
+            return torch.ops.ascend_ops_nn.swiglu_group_backward(
                 grad_y,
                 x,
                 weight=weight,
@@ -204,7 +204,7 @@ def test_swiglu_group_backward_torch_compile_graph_matches_direct():
     y_origin = torch.randn((8, 16), dtype=torch.float16).to(device)
     group_index = torch.tensor([4], dtype=torch.int64).to(device)
 
-    eager_grad_x, eager_grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
+    eager_grad_x, eager_grad_weight = torch.ops.ascend_ops_nn.swiglu_group_backward(
         grad_y,
         x,
         weight=weight,

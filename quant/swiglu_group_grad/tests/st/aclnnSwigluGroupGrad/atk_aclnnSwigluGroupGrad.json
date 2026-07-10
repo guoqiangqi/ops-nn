@@ -1,7 +1,7 @@
 [
   {
     "id": 0,
-    "name": "torch.ops.cann_ops_nn.swiglu_group_backward",
+    "name": "torch.ops.ascend_ops_nn.swiglu_group_backward",
     "aclnn_name": "aclnnSwigluGroupGrad",
     "api_type": "function_swiglu_group_backward",
     "aclnn_api_type": "aclnn_swiglu_group_backward",
@@ -17,7 +17,7 @@
   },
   {
     "id": 1,
-    "name": "torch.ops.cann_ops_nn.swiglu_group_backward",
+    "name": "torch.ops.ascend_ops_nn.swiglu_group_backward",
     "aclnn_name": "aclnnSwigluGroupGrad",
     "api_type": "function_swiglu_group_backward",
     "aclnn_api_type": "aclnn_swiglu_group_backward",
