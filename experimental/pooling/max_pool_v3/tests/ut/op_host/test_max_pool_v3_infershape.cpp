@@ -13,7 +13,7 @@
 
 class MaxPoolV3 : public testing::Test {
 protected:
-    static void SetUpTestCase()  { std::cout << "MaxPoolV3 Proto Test SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "MaxPoolV3 Proto Test SetUp" << std::endl; }
     static void TearDownTestCase() { std::cout << "MaxPoolV3 Proto Test TearDown" << std::endl; }
 
     void SetUpPlatform()
@@ -37,16 +37,19 @@ TEST_F(MaxPoolV3, case_001_basic)
     gert::Shape xShape = {1, 1, 4, 4};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -59,16 +62,19 @@ TEST_F(MaxPoolV3, case_002_kernel3_stride1)
     gert::Shape xShape = {1, 2, 6, 6};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 3, 3})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 3, 3})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -81,16 +87,19 @@ TEST_F(MaxPoolV3, case_003_with_padding)
     gert::Shape xShape = {1, 1, 4, 4};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 1, 0, 1})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 1, 0, 1})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -103,16 +112,19 @@ TEST_F(MaxPoolV3, case_004_ceil_mode)
     gert::Shape xShape = {1, 1, 5, 5};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -125,16 +137,19 @@ TEST_F(MaxPoolV3, case_005_large_batch)
     gert::Shape xShape = {4, 16, 32, 32};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -147,16 +162,19 @@ TEST_F(MaxPoolV3, case_006_1x1_kernel)
     gert::Shape xShape = {1, 3, 7, 7};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -169,16 +187,19 @@ TEST_F(MaxPoolV3, case_007_stride_larger_than_kernel)
     gert::Shape xShape = {1, 1, 6, 6};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 3, 3})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 3, 3})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -191,15 +212,18 @@ TEST_F(MaxPoolV3, case_008_bfloat16)
     gert::Shape xShape = {1, 1, 4, 4};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 1).IrInstanceNum({1})
-        .InputShapes({&xShape}).OutputShapes({&outputShape})
-        .NodeAttrs({
-            {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
-            {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
-            {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        })
-        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({
+                          {"ksize", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{1, 1, 2, 2})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom(std::vector<int64_t>{0, 0, 0, 0})},
+                          {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                      })
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }

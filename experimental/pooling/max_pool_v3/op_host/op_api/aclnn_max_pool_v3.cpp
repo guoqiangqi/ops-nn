@@ -33,19 +33,22 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                                 op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static aclnnStatus CheckParams(const aclTensor *x, const aclIntArray *ksize,
-                                const aclIntArray *strides, const aclIntArray *pads,
-                                const aclTensor *out)
+static aclnnStatus CheckParams(const aclTensor* x, const aclIntArray* ksize, const aclIntArray* strides,
+                               const aclIntArray* pads, const aclTensor* out)
 {
     CHECK_RET(CheckNotNull2Tensor(x, out), ACLNN_ERR_PARAM_NULLPTR);
-    if (ksize == nullptr) { return ACLNN_ERR_PARAM_NULLPTR; }
-    if (strides == nullptr) { return ACLNN_ERR_PARAM_NULLPTR; }
+    if (ksize == nullptr) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (strides == nullptr) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
 
     auto supportList = GetDtypeSupportListV1(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
     CHECK_RET(CheckDtypeValidActivation(x, out, supportList), ACLNN_ERR_PARAM_INVALID);
@@ -56,10 +59,9 @@ static aclnnStatus CheckParams(const aclTensor *x, const aclIntArray *ksize,
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(
-    const aclTensor *x, const aclIntArray *ksize, const aclIntArray *strides,
-    const aclIntArray *pads, const aclScalar *ceilMode, aclTensor *out,
-    uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(const aclTensor* x, const aclIntArray* ksize, const aclIntArray* strides,
+                                           const aclIntArray* pads, const aclScalar* ceilMode, aclTensor* out,
+                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -95,8 +97,7 @@ aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnMaxPoolV3(void *workspace, uint64_t workspaceSize,
-                            aclOpExecutor *executor, aclrtStream stream)
+aclnnStatus aclnnMaxPoolV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnMaxPoolV3);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

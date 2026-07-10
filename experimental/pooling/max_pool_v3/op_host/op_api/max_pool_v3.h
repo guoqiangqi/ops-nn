@@ -15,10 +15,9 @@
 
 namespace l0op {
 
-const aclTensor *MaxPoolV3(const aclTensor *x, const aclIntArray *ksize,
-                            const aclIntArray *strides, const aclIntArray *pads,
-                            bool ceilMode, aclTensor *out, aclOpExecutor *executor);
+const aclTensor* MaxPoolV3(const aclTensor* x, const aclIntArray* ksize, const aclIntArray* strides,
+                           const aclIntArray* pads, bool ceilMode, aclTensor* out, aclOpExecutor* executor);
 
-}  // namespace l0op
+} // namespace l0op
 
 #endif

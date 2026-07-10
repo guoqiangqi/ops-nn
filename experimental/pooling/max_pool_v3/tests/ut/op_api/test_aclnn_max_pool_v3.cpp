@@ -300,7 +300,8 @@ TEST_F(max_pool_v3_test, case_013_nullptr_x)
     auto padsDesc = IntArrayDesc({0, 0, 0, 0});
     auto ceilModeDesc = ScalarDesc(static_cast<int64_t>(0));
 
-    auto ut1 = OP_API_UT(aclnnMaxPoolV3, INPUT(nullptr, ksizeDesc, stridesDesc, padsDesc, ceilModeDesc), OUTPUT(tensorDesc));
+    auto ut1 = OP_API_UT(aclnnMaxPoolV3, INPUT(nullptr, ksizeDesc, stridesDesc, padsDesc, ceilModeDesc),
+                         OUTPUT(tensorDesc));
     aclnnStatus aclRet = ut1.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }

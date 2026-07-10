@@ -29,7 +29,9 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
 
     if (inShape->GetDimNum() < SHAPE_4D_SIZE) {
         outShape->SetDimNum(SHAPE_4D_SIZE);
-        for (size_t i = 0; i < SHAPE_4D_SIZE; i++) { outShape->SetDim(i, UNKNOWN_DIM_VALUE); }
+        for (size_t i = 0; i < SHAPE_4D_SIZE; i++) {
+            outShape->SetDim(i, UNKNOWN_DIM_VALUE);
+        }
         return GRAPH_SUCCESS;
     }
 
@@ -40,21 +42,28 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
     // Returns nullptr if the attribute is not present (only valid for optional attrs).
     auto getArr = [&](size_t idx, const char* name) -> const int64_t* {
         auto arr = attrs->GetAttrPointer<gert::ContinuousVector>(idx);
-        if (arr == nullptr) { return nullptr; }
+        if (arr == nullptr) {
+            return nullptr;
+        }
         if (arr->GetSize() != SHAPE_4D_SIZE) {
-            OP_LOGE_FOR_INVALID_LISTSIZE("MaxPoolV3", name,
-                std::to_string(arr->GetSize()).c_str(), "4");
+            OP_LOGE_FOR_INVALID_LISTSIZE("MaxPoolV3", name, std::to_string(arr->GetSize()).c_str(), "4");
             return nullptr;
         }
         return static_cast<const int64_t*>(arr->GetData());
     };
     auto ksizeData = getArr(INDEX_KSIZE, "Length of ksize");
-    if (!ksizeData) { return GRAPH_FAILED; }
+    if (!ksizeData) {
+        return GRAPH_FAILED;
+    }
     auto stridesData = getArr(INDEX_STRIDES, "Length of strides");
-    if (!stridesData) { return GRAPH_FAILED; }
+    if (!stridesData) {
+        return GRAPH_FAILED;
+    }
     auto padsData = getArr(INDEX_PADS, "Length of pads");
     // pads is OPTIONAL (default {0,0,0,0}); fall back to DEFAULT_PADS if not provided
-    if (!padsData) { padsData = DEFAULT_PADS; }
+    if (!padsData) {
+        padsData = DEFAULT_PADS;
+    }
 
     auto ceilModeAttr = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
     bool ceilMode = (ceilModeAttr != nullptr) ? *ceilModeAttr : false;
@@ -65,9 +74,9 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     outShape->SetDim(hDim, CalculateUpdateDim(ksizeData[hDim], padsData[PAD_TOP], padsData[PAD_BOTTOM],
-                        stridesData[hDim], ceilMode, inShape->GetDim(hDim)));
+                                              stridesData[hDim], ceilMode, inShape->GetDim(hDim)));
     outShape->SetDim(wDim, CalculateUpdateDim(ksizeData[wDim], padsData[PAD_LEFT], padsData[PAD_RIGHT],
-                        stridesData[wDim], ceilMode, inShape->GetDim(wDim)));
+                                              stridesData[wDim], ceilMode, inShape->GetDim(wDim)));
     return GRAPH_SUCCESS;
 }
 

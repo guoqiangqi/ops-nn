@@ -11,11 +11,9 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import torch_npu
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 
@@ -26,15 +24,21 @@ class AclnnMaxPoolV3Api(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 提取输入参数
         x = input_data.kwargs["x"]
-        ksize = input_data.kwargs["ksize"]       # [N, C, H, W]
-        strides = input_data.kwargs["strides"]    # [N, C, H, W]
-        pads = input_data.kwargs["pads"]          # [padT, padB, padL, padR]
+        ksize = input_data.kwargs["ksize"]  # [N, C, H, W]
+        strides = input_data.kwargs["strides"]  # [N, C, H, W]
+        pads = input_data.kwargs["pads"]  # [padT, padB, padL, padR]
         ceil_mode = input_data.kwargs["ceilMode"]
         ceil_mode = False if ceil_mode == 0 else True
 
         # 从 NCHW 四元组提取空间维度参数，适配 PyTorch max_pool2d
-        kernel_size = (ksize[2], ksize[3]) if isinstance(ksize, (list, tuple)) else (ksize, ksize)
-        stride = (strides[2], strides[3]) if isinstance(strides, (list, tuple)) else (strides, strides)
+        kernel_size = (
+            (ksize[2], ksize[3]) if isinstance(ksize, (list, tuple)) else (ksize, ksize)
+        )
+        stride = (
+            (strides[2], strides[3])
+            if isinstance(strides, (list, tuple))
+            else (strides, strides)
+        )
 
         # pads 格式 [padT, padB, padL, padR]
         # PyTorch max_pool2d 的 padding 参数为对称 padding，无法表示非对称 padding。
@@ -54,8 +58,9 @@ class AclnnMaxPoolV3Api(BaseApi):
             x_in = x.to(device)
             if need_explicit_pad:
                 # F.pad 格式: [padL, padR, padT, padB]
-                x_in = torch.nn.functional.pad(x_in, [padL, padR, padT, padB],
-                                                mode='constant', value=float('-inf'))
+                x_in = torch.nn.functional.pad(
+                    x_in, [padL, padR, padT, padB], mode="constant", value=float("-inf")
+                )
                 pool_padding = 0
             else:
                 pool_padding = (padT, padL)
@@ -65,15 +70,16 @@ class AclnnMaxPoolV3Api(BaseApi):
                 stride=stride,
                 padding=pool_padding,
                 dilation=1,
-                ceil_mode=ceil_mode
+                ceil_mode=ceil_mode,
             )
             return output.cpu().to(ori_dtype)
 
-        if self.device == 'cpu':
+        if self.device == "cpu":
             x_in = x.to(torch.float32)
             if need_explicit_pad:
-                x_in = torch.nn.functional.pad(x_in, [padL, padR, padT, padB],
-                                                mode='constant', value=float('-inf'))
+                x_in = torch.nn.functional.pad(
+                    x_in, [padL, padR, padT, padB], mode="constant", value=float("-inf")
+                )
                 pool_padding = 0
             else:
                 pool_padding = (padT, padL)
@@ -83,7 +89,7 @@ class AclnnMaxPoolV3Api(BaseApi):
                 stride=stride,
                 padding=pool_padding,
                 dilation=1,
-                ceil_mode=ceil_mode
+                ceil_mode=ceil_mode,
             )
             return output.to(ori_dtype)
 

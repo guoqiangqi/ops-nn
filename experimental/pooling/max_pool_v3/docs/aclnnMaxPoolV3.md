@@ -258,4 +258,3 @@ aclnnStatus aclnnMaxPoolV3(
 - `ksize` 和 `strides` 的 H、W 维度值必须大于 0。
 - BFLOAT16 仅在 Ascend910B 及后续同代 SoC 上支持。
 - 支持非连续 Tensor，内部会执行连续化和 `ViewCopy`。
-

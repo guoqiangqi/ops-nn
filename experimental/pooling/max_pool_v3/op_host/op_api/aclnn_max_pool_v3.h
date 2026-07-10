@@ -18,14 +18,13 @@
 extern "C" {
 #endif
 
-ACLNN_API aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(
-    const aclTensor *x, const aclIntArray *ksize, const aclIntArray *strides,
-    const aclIntArray *pads, const aclScalar *ceilMode, aclTensor *out,
-    uint64_t *workspaceSize, aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(const aclTensor* x, const aclIntArray* ksize,
+                                                     const aclIntArray* strides, const aclIntArray* pads,
+                                                     const aclScalar* ceilMode, aclTensor* out, uint64_t* workspaceSize,
+                                                     aclOpExecutor** executor);
 
-ACLNN_API aclnnStatus aclnnMaxPoolV3(
-    void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnMaxPoolV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                     aclrtStream stream);
 
 #ifdef __cplusplus
 }

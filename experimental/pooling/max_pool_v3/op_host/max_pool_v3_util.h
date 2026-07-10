@@ -68,8 +68,8 @@ static inline int64_t DivRtn(int64_t x, int64_t y)
 }
 
 // Calculate output dimension for one spatial axis.
-static inline int64_t CalculateUpdateDim(
-    int64_t ksize, int64_t padL, int64_t padR, int64_t stride, bool ceil_mode, int64_t dim_size)
+static inline int64_t CalculateUpdateDim(int64_t ksize, int64_t padL, int64_t padR, int64_t stride, bool ceil_mode,
+                                         int64_t dim_size)
 {
     if (dim_size == UNKNOWN_DIM_VALUE) {
         return UNKNOWN_DIM_VALUE;
@@ -84,18 +84,18 @@ static inline int64_t CalculateUpdateDim(
 }
 
 // Validate spatial dimensions of ksize and strides are > 0.
-static inline bool ValidateSpatialDims(const int64_t* ksizeData, const int64_t* stridesData,
-                                        size_t hDim, size_t wDim,
-                                        const char* opName)
+static inline bool ValidateSpatialDims(const int64_t* ksizeData, const int64_t* stridesData, size_t hDim, size_t wDim,
+                                       const char* opName)
 {
     if (ksizeData[hDim] <= 0 || ksizeData[wDim] <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "ksize[h,w]",
-            (std::to_string(ksizeData[hDim]) + ", " + std::to_string(ksizeData[wDim])).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName, "ksize[h,w]", (std::to_string(ksizeData[hDim]) + ", " + std::to_string(ksizeData[wDim])).c_str(),
             "ksize spatial dims must be greater than 0");
         return false;
     }
     if (stridesData[hDim] <= 0 || stridesData[wDim] <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "strides[h,w]",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName, "strides[h,w]",
             (std::to_string(stridesData[hDim]) + ", " + std::to_string(stridesData[wDim])).c_str(),
             "strides must be greater than 0");
         return false;

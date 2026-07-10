@@ -28,17 +28,10 @@ __global__ __aicore__ void max_pool_v3(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, 
     uint32_t windowSize = tilingData.kH * tilingData.kW;
 
     KernelMaxPoolV3<DTYPE_X> op;
-    op.Init(x, y,
-            tilingData.smallCoreDataNum, tilingData.bigCoreDataNum,
-            tilingData.finalBigTileNum, tilingData.finalSmallTileNum,
-            tilingData.tileDataNum, tilingData.smallTailDataNum,
-            tilingData.bigTailDataNum, tilingData.tailBlockNum,
-            tilingData.n, tilingData.c,
-            tilingData.hIn, tilingData.wIn,
-            tilingData.hOut, tilingData.wOut,
-            tilingData.kH, tilingData.kW,
-            tilingData.sH, tilingData.sW,
-            tilingData.padT, tilingData.padL,
-            windowSize);
+    op.Init(x, y, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum,
+            tilingData.finalSmallTileNum, tilingData.tileDataNum, tilingData.smallTailDataNum,
+            tilingData.bigTailDataNum, tilingData.tailBlockNum, tilingData.n, tilingData.c, tilingData.hIn,
+            tilingData.wIn, tilingData.hOut, tilingData.wOut, tilingData.kH, tilingData.kW, tilingData.sH,
+            tilingData.sW, tilingData.padT, tilingData.padL, windowSize);
     op.Process();
 }

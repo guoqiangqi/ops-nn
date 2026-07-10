@@ -30,27 +30,28 @@ template <typename T>
 class KernelMaxPoolV3 {
 public:
     __aicore__ inline KernelMaxPoolV3() {}
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y,
-        uint32_t smallCoreDataNum, uint32_t bigCoreDataNum,
-        uint32_t finalBigTileNum, uint32_t finalSmallTileNum,
-        uint32_t tileDataNum, uint32_t smallTailDataNum,
-        uint32_t bigTailDataNum, uint32_t tailBlockNum,
-        uint32_t n, uint32_t c, uint32_t hIn, uint32_t wIn,
-        uint32_t hOut, uint32_t wOut,
-        uint32_t kH, uint32_t kW, uint32_t sH, uint32_t sW,
-        uint32_t padT, uint32_t padL,
-        uint32_t windowSize)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, uint32_t smallCoreDataNum, uint32_t bigCoreDataNum,
+                                uint32_t finalBigTileNum, uint32_t finalSmallTileNum, uint32_t tileDataNum,
+                                uint32_t smallTailDataNum, uint32_t bigTailDataNum, uint32_t tailBlockNum, uint32_t n,
+                                uint32_t c, uint32_t hIn, uint32_t wIn, uint32_t hOut, uint32_t wOut, uint32_t kH,
+                                uint32_t kW, uint32_t sH, uint32_t sW, uint32_t padT, uint32_t padL,
+                                uint32_t windowSize)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
         uint32_t coreIdx = GetBlockIdx();
 
-        this->nVal = n; this->cVal = c;
-        this->hIn = hIn; this->wIn = wIn;
-        this->hOut = hOut; this->wOut = wOut;
-        this->kH = kH; this->kW = kW;
-        this->sH = sH; this->sW = sW;
-        this->padT = padT; this->padL = padL;
+        this->nVal = n;
+        this->cVal = c;
+        this->hIn = hIn;
+        this->wIn = wIn;
+        this->hOut = hOut;
+        this->wOut = wOut;
+        this->kH = kH;
+        this->kW = kW;
+        this->sH = sH;
+        this->sW = sW;
+        this->padT = padT;
+        this->padL = padL;
         this->inHW = hIn * wIn;
         this->outHW = hOut * wOut;
         this->windowSize = windowSize;
@@ -64,8 +65,7 @@ public:
             this->coreDataNum = smallCoreDataNum;
             this->tileNum = finalSmallTileNum;
             this->tailDataNum = smallTailDataNum;
-            globalBufferIndex -= static_cast<uint64_t>(bigCoreDataNum - smallCoreDataNum) *
-                                 (coreIdx - tailBlockNum);
+            globalBufferIndex -= static_cast<uint64_t>(bigCoreDataNum - smallCoreDataNum) * (coreIdx - tailBlockNum);
         }
 
         xGm.SetGlobalBuffer((__gm__ T*)x);
@@ -92,7 +92,9 @@ public:
     __aicore__ inline void Process()
     {
         int32_t loopCount = this->tileNum;
-        if (loopCount == 0) { return; }
+        if (loopCount == 0) {
+            return;
+        }
         for (int32_t i = 0; i < loopCount - 1; i++) {
             CopyIn(i);
             Compute(i);
@@ -116,12 +118,12 @@ private:
             constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
             return *reinterpret_cast<const bfloat16_t*>(&BFLOAT16_NEG_INF);
         } else {
-            static_assert(sizeof(T) != sizeof(T), "GetNegInf: unsupported dtype, only half/float/bfloat16_t are supported");
+            static_assert(sizeof(T) != sizeof(T),
+                          "GetNegInf: unsupported dtype, only half/float/bfloat16_t are supported");
         }
     }
 
-    __aicore__ inline void CalcWindow(int32_t outIdx, int32_t& curkH, int32_t& curkW,
-                                       int32_t& curInOffset)
+    __aicore__ inline void CalcWindow(int32_t outIdx, int32_t& curkH, int32_t& curkW, int32_t& curInOffset)
     {
         int32_t nc = outIdx / static_cast<int32_t>(this->outHW);
         int32_t spatialIdx = outIdx % static_cast<int32_t>(this->outHW);
@@ -142,7 +144,8 @@ private:
         if (hStartClamped + curkH > static_cast<int32_t>(this->hIn)) {
             curkH = static_cast<int32_t>(this->hIn) - hStartClamped;
         }
-        if (curkH < 0) curkH = 0;
+        if (curkH < 0)
+            curkH = 0;
 
         if (wStart < 0) {
             curkW = static_cast<int32_t>(this->kW) + wStart;
@@ -152,10 +155,11 @@ private:
         if (wStartClamped + curkW > static_cast<int32_t>(this->wIn)) {
             curkW = static_cast<int32_t>(this->wIn) - wStartClamped;
         }
-        if (curkW < 0) curkW = 0;
+        if (curkW < 0)
+            curkW = 0;
 
-        curInOffset = nc * static_cast<int32_t>(this->inHW) +
-                      hStartClamped * static_cast<int32_t>(this->wIn) + wStartClamped;
+        curInOffset = nc * static_cast<int32_t>(this->inHW) + hStartClamped * static_cast<int32_t>(this->wIn) +
+                      wStartClamped;
     }
 
     __aicore__ inline void CopyIn(int32_t progress)
@@ -170,11 +174,9 @@ private:
 
         for (int32_t h = 0; h < curkH; h++) {
             int32_t rowOffset = curInOffset + h * static_cast<int32_t>(this->wIn);
-            DataCopyExtParams copyParams{1,
-                static_cast<uint32_t>(curkW * sizeof(T)), 0, 0, 0};
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(curkW * sizeof(T)), 0, 0, 0};
             DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
-            DataCopyPad(xLocal[h * curkW], xGm[rowOffset],
-                        copyParams, padParams);
+            DataCopyPad(xLocal[h * curkW], xGm[rowOffset], copyParams, padParams);
         }
 
         inQueueX.EnQue(xLocal);

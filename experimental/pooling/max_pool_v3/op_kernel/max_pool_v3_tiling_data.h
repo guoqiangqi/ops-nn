@@ -50,8 +50,8 @@ struct MaxPoolV3TilingData {
     uint32_t padL;
 
     // Derived values for convenience
-    uint32_t inHW;   // hIn * wIn
-    uint32_t outHW;  // hOut * wOut
+    uint32_t inHW;  // hIn * wIn
+    uint32_t outHW; // hOut * wOut
 };
 
 #endif

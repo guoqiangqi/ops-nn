@@ -33,18 +33,18 @@ struct MaxPoolV3CompileInfo {};
 // The function distributes totalElements across up to coreNum cores using a
 // "big core / small core" load-balancing scheme: first formerNum cores get
 // ceil(total/cores) elements, remaining get floor(total/cores) elements.
-static inline uint64_t ComputeCoreDistribution(
-    uint64_t totalElements, uint64_t coreNum,
-    MaxPoolV3TilingData* tiling)
+static inline uint64_t ComputeCoreDistribution(uint64_t totalElements, uint64_t coreNum, MaxPoolV3TilingData* tiling)
 {
     uint64_t usedCoreNum = (coreNum < totalElements) ? coreNum : totalElements;
-    if (usedCoreNum < 1) { usedCoreNum = 1; }
+    if (usedCoreNum < 1) {
+        usedCoreNum = 1;
+    }
 
     // bigCoreDataNum = ceil(totalElements / usedCoreNum)
     uint64_t bigCoreDataNum = (totalElements + usedCoreNum - 1) / usedCoreNum;
     // smallCoreDataNum = floor(totalElements / usedCoreNum)
     uint64_t smallCoreDataNum = totalElements / usedCoreNum;
-    uint64_t formerNum = totalElements % usedCoreNum;  // cores that get the "big" share
+    uint64_t formerNum = totalElements % usedCoreNum; // cores that get the "big" share
 
     // tileDataNum = 1 (one element per tile): tileNum = coreDataNum, tailDataNum = 1
     tiling->smallCoreDataNum = static_cast<uint32_t>(smallCoreDataNum);
@@ -58,10 +58,9 @@ static inline uint64_t ComputeCoreDistribution(
     return usedCoreNum;
 }
 
-static inline void PopulateTilingFields(
-    MaxPoolV3TilingData* tiling, int64_t n, int64_t c, int64_t hIn, int64_t wIn,
-    int64_t hOut, int64_t wOut, int64_t kH, int64_t kW, int64_t sH, int64_t sW,
-    int64_t padT, int64_t padL)
+static inline void PopulateTilingFields(MaxPoolV3TilingData* tiling, int64_t n, int64_t c, int64_t hIn, int64_t wIn,
+                                        int64_t hOut, int64_t wOut, int64_t kH, int64_t kW, int64_t sH, int64_t sW,
+                                        int64_t padT, int64_t padL)
 {
     tiling->n = static_cast<uint32_t>(n);
     tiling->c = static_cast<uint32_t>(c);
@@ -80,13 +79,10 @@ static inline void PopulateTilingFields(
 }
 
 // Finish tiling setup: distribute cores, populate fields, configure block dim and workspace.
-static inline void FinishTilingSetup(
-    gert::TilingContext* context, MaxPoolV3TilingData* tiling,
-    uint64_t totalElements, uint64_t coreNum,
-    int64_t n, int64_t c, int64_t hIn, int64_t wIn,
-    int64_t hOut, int64_t wOut, int64_t kH, int64_t kW,
-    int64_t sH, int64_t sW, int64_t padT, int64_t padL,
-    uint32_t sysWorkspaceSize)
+static inline void FinishTilingSetup(gert::TilingContext* context, MaxPoolV3TilingData* tiling, uint64_t totalElements,
+                                     uint64_t coreNum, int64_t n, int64_t c, int64_t hIn, int64_t wIn, int64_t hOut,
+                                     int64_t wOut, int64_t kH, int64_t kW, int64_t sH, int64_t sW, int64_t padT,
+                                     int64_t padL, uint32_t sysWorkspaceSize)
 {
     uint64_t usedCoreNum = ComputeCoreDistribution(totalElements, coreNum, tiling);
     PopulateTilingFields(tiling, n, c, hIn, wIn, hOut, wOut, kH, kW, sH, sW, padT, padL);
@@ -101,18 +97,19 @@ struct TilingInputs {
     MaxPoolV3TilingData* tiling;
     uint64_t ubSize, coreNum, totalElements, windowElements, blockSize;
     uint32_t typeLength;
-    uint32_t sysWorkspaceSize;  // cached once from PlatformAscendC
+    uint32_t sysWorkspaceSize; // cached once from PlatformAscendC
     int64_t n, c, hIn, wIn, hOut, wOut;
     int64_t kH, kW, sH, sW, padT, padL;
 };
 
 // Get block size, tiling data, UB/core info, workspace size, and validate BF16 SoC.
 // Fills in->blockSize, in->tiling, in->ubSize, in->coreNum, in->sysWorkspaceSize.
-static inline ge::graphStatus GetPlatformInfo(
-    gert::TilingContext* context, TilingInputs* in)
+static inline ge::graphStatus GetPlatformInfo(gert::TilingContext* context, TilingInputs* in)
 {
     in->blockSize = Ops::Base::GetUbBlockSize(context);
-    if (in->blockSize == 0) { return ge::GRAPH_FAILED; }
+    if (in->blockSize == 0) {
+        return ge::GRAPH_FAILED;
+    }
 
     in->tiling = context->GetTilingData<MaxPoolV3TilingData>();
     auto pf = context->GetPlatformInfo();
@@ -126,18 +123,17 @@ static inline ge::graphStatus GetPlatformInfo(
     if (socVersion != platform_ascendc::SocVersion::ASCEND910B &&
         socVersion != platform_ascendc::SocVersion::ASCEND310B &&
         context->GetInputDesc(0)->GetDataType() == ge::DT_BF16) {
-            OP_LOGE(context, "BF16 not supported on this SoC version.");
-            return ge::GRAPH_FAILED;
+        OP_LOGE(context, "BF16 not supported on this SoC version.");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
 // Validate spatial dims, compute output dimensions, check bounds and UB capacity.
 // Fills in->hOut, in->wOut, in->totalElements, in->windowElements.
-static inline ge::graphStatus ValidatePoolingOutput(
-    gert::TilingContext* context, TilingInputs* in,
-    const int64_t* ksizeData, const int64_t* stridesData,
-    const int64_t* padsData, bool ceilMode, ge::DataType dataType)
+static inline ge::graphStatus ValidatePoolingOutput(gert::TilingContext* context, TilingInputs* in,
+                                                    const int64_t* ksizeData, const int64_t* stridesData,
+                                                    const int64_t* padsData, bool ceilMode, ge::DataType dataType)
 {
     if (!ValidateSpatialDims(ksizeData, stridesData, 2, 3, "MaxPoolV3")) {
         return ge::GRAPH_FAILED;
@@ -147,8 +143,8 @@ static inline ge::graphStatus ValidatePoolingOutput(
     in->hOut = CalculateUpdateDim(in->kH, in->padT, padB, in->sH, ceilMode, in->hIn);
     in->wOut = CalculateUpdateDim(in->kW, in->padL, padR, in->sW, ceilMode, in->wIn);
 
-    if (in->hOut == UNKNOWN_DIM_VALUE || in->wOut == UNKNOWN_DIM_VALUE ||
-        in->n == UNKNOWN_DIM_VALUE || in->c == UNKNOWN_DIM_VALUE) {
+    if (in->hOut == UNKNOWN_DIM_VALUE || in->wOut == UNKNOWN_DIM_VALUE || in->n == UNKNOWN_DIM_VALUE ||
+        in->c == UNKNOWN_DIM_VALUE) {
         OP_LOGE(context, "Dynamic shape not fully resolved.");
         return ge::GRAPH_FAILED;
     }
@@ -172,8 +168,7 @@ static inline ge::graphStatus ValidatePoolingOutput(
     uint64_t tileBlockNum = (in->ubSize / in->blockSize / MAX_POOL_V3_BUFFER_NUM) / elementsPerBlock;
     uint64_t maxUbElements = (tileBlockNum * in->blockSize) / in->typeLength;
     if (in->windowElements > maxUbElements) {
-        OP_LOGE(context, "Kernel window too large for UB: %lu > %lu",
-                in->windowElements, maxUbElements);
+        OP_LOGE(context, "Kernel window too large for UB: %lu > %lu", in->windowElements, maxUbElements);
         return ge::GRAPH_FAILED;
     }
 
@@ -182,8 +177,7 @@ static inline ge::graphStatus ValidatePoolingOutput(
 
 // Parse shape, attributes, validate, and compute output dims + window size.
 // Returns GRAPH_FAILED and logs on error.
-static inline ge::graphStatus ParseTilingInputs(
-    gert::TilingContext* context, TilingInputs* in)
+static inline ge::graphStatus ParseTilingInputs(gert::TilingContext* context, TilingInputs* in)
 {
     if (GetPlatformInfo(context, in) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -197,8 +191,10 @@ static inline ge::graphStatus ParseTilingInputs(
     ge::TypeUtils::GetDataTypeLength(dataType, in->typeLength);
 
     auto originShape = inputShape->GetOriginShape();
-    in->n = originShape.GetDim(0); in->c = originShape.GetDim(1);
-    in->hIn = originShape.GetDim(2); in->wIn = originShape.GetDim(3);
+    in->n = originShape.GetDim(0);
+    in->c = originShape.GetDim(1);
+    in->hIn = originShape.GetDim(2);
+    in->wIn = originShape.GetDim(3);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -222,12 +218,14 @@ static inline ge::graphStatus ParseTilingInputs(
     auto ceilModeAttr = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
     bool ceilMode = (ceilModeAttr != nullptr) ? *ceilModeAttr : false;
 
-    in->kH = ksizeData[2]; in->kW = ksizeData[3];
-    in->sH = stridesData[2]; in->sW = stridesData[3];
-    in->padT = padsData[PAD_TOP]; in->padL = padsData[PAD_LEFT];
+    in->kH = ksizeData[2];
+    in->kW = ksizeData[3];
+    in->sH = stridesData[2];
+    in->sW = stridesData[3];
+    in->padT = padsData[PAD_TOP];
+    in->padL = padsData[PAD_LEFT];
 
-    return ValidatePoolingOutput(context, in, ksizeData, stridesData,
-                                  padsData, ceilMode, dataType);
+    return ValidatePoolingOutput(context, in, ksizeData, stridesData, padsData, ceilMode, dataType);
 }
 
 static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
@@ -237,10 +235,8 @@ static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    FinishTilingSetup(context, in.tiling, in.totalElements, in.coreNum,
-                      in.n, in.c, in.hIn, in.wIn, in.hOut, in.wOut,
-                      in.kH, in.kW, in.sH, in.sW, in.padT, in.padL,
-                      in.sysWorkspaceSize);
+    FinishTilingSetup(context, in.tiling, in.totalElements, in.coreNum, in.n, in.c, in.hIn, in.wIn, in.hOut, in.wOut,
+                      in.kH, in.kW, in.sH, in.sW, in.padT, in.padL, in.sysWorkspaceSize);
     return ge::GRAPH_SUCCESS;
 }
 
