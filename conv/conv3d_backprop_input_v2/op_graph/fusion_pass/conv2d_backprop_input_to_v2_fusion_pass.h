@@ -29,15 +29,14 @@ protected:
 
 private:
     bool BuildConv3DBackpropInputNode(ge::es::EsGraphBuilder& builder, const ge::GNode& convBpInputNode,
-                                       ge::es::EsTensorHolder& iInputSize,
-                                       ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
-                                       ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
-                                       const std::string& nodeNamePrefix,
-                                       ge::GNode& outNode, ge::TensorDesc& output3DDesc);
-    void SetConv3DBackpropInputAttrsAndDescs(ge::GNode& outNode,
-                                              const ge::TensorDesc& unsqueezeFilterOutDesc,
-                                              const ge::TensorDesc& unsqueezeGradOutputOutDesc,
-                                              const ge::TensorDesc& output3DDesc);
+                                      ge::es::EsTensorHolder& iInputSize,
+                                      ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
+                                      ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
+                                      const std::string& nodeNamePrefix, ge::GNode& outNode,
+                                      ge::TensorDesc& output3DDesc);
+    void SetConv3DBackpropInputAttrsAndDescs(ge::GNode& outNode, const ge::TensorDesc& unsqueezeFilterOutDesc,
+                                             const ge::TensorDesc& unsqueezeGradOutputOutDesc,
+                                             const ge::TensorDesc& output3DDesc);
 };
 
 } // namespace ops

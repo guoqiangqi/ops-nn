@@ -21,7 +21,8 @@ const ge::AscendString CONV2D_BP_FILTER_TO_V3_PASS = "Conv2DBackpropFilterToV3Fu
 class __attribute__((visibility("default"))) Conv2DBackpropFilterToV3FusionPass : public ConvBackpropFusionBasePass {
 public:
     explicit Conv2DBackpropFilterToV3FusionPass(const std::vector<ge::AscendString>& opTypes)
-        : ConvBackpropFusionBasePass(opTypes) {}
+        : ConvBackpropFusionBasePass(opTypes)
+    {}
 
 protected:
     ge::AscendString GetNodeType() const override;
@@ -30,18 +31,14 @@ protected:
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpFilterNode) override;
 
 private:
-    bool BuildConv3DBackpropFilterNode(
-        ge::es::EsGraphBuilder& builder,
-        ge::es::EsTensorHolder& iFilterSize,
-        ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeXInfo,
-        ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
-        const std::string& nodeNamePrefix,
-        ge::GNode& outNode, ge::TensorDesc& output3DDesc);
-    void SetConv3DBackpropFilterAttrsAndDescs(
-        ge::GNode& outNode,
-        const ge::TensorDesc& unsqueezeXOutDesc,
-        const ge::TensorDesc& unsqueezeGradOutputOutDesc,
-        const ge::TensorDesc& output3DDesc);
+    bool BuildConv3DBackpropFilterNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iFilterSize,
+                                       ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeXInfo,
+                                       ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
+                                       const std::string& nodeNamePrefix, ge::GNode& outNode,
+                                       ge::TensorDesc& output3DDesc);
+    void SetConv3DBackpropFilterAttrsAndDescs(ge::GNode& outNode, const ge::TensorDesc& unsqueezeXOutDesc,
+                                              const ge::TensorDesc& unsqueezeGradOutputOutDesc,
+                                              const ge::TensorDesc& output3DDesc);
 };
 
 } // namespace ops

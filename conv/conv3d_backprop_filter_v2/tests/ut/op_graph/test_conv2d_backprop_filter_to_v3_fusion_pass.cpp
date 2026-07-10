@@ -38,29 +38,25 @@ void SetPlatform(const std::string& soc)
     platformInfo.str_info.short_soc_version = soc;
     optionalInfo.soc_version = soc;
     if (soc == "Ascend950" || soc == "MC62CM12A") {
-        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_dn2nz"] =
-            {"float16", "float", "bfloat16"};
+        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_dn2nz"] = {"float16", "float", "bfloat16"};
     }
     PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-EsTensorHolder CreateConv2DBpFilterNode(
-    EsGraphBuilder& builder, const char* opType,
-    const EsTensorHolder& x, const EsTensorHolder& filterSize,
-    const EsTensorHolder& outBackprop,
-    std::vector<int64_t> strides, std::vector<int64_t> pads,
-    std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
-    DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat)
+EsTensorHolder CreateConv2DBpFilterNode(EsGraphBuilder& builder, const char* opType, const EsTensorHolder& x,
+                                        const EsTensorHolder& filterSize, const EsTensorHolder& outBackprop,
+                                        std::vector<int64_t> strides, std::vector<int64_t> pads,
+                                        std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
+                                        DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = CompliantNodeBuilder(graph)
                     .OpType(opType)
                     .Name(opType)
-                    .IrDefInputs(
-                        {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"filter_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"filter_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .InstanceOutputDataType("y", outDtype)
                     .InstanceOutputShape("y", outShape)
@@ -117,10 +113,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, patternTest)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 8, 8});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -140,10 +134,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, unsupportedPlatformFail)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 8, 8});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -160,10 +152,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, nhwcFusionSuccess)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NHWC, {2, 8, 8, 64});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NHWC", DT_FLOAT16, {3, 3, 32, 64}, FORMAT_NHWC);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {3, 3, 32, 64}, FORMAT_NHWC);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -182,10 +172,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, bf16FusionSuccess)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_BF16, FORMAT_NCHW, {2, 64, 8, 8});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_BF16, {64, 32, 3, 3}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_BF16, {64, 32, 3, 3}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -202,10 +190,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, fp32FusionSuccess)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT, FORMAT_NCHW, {2, 64, 8, 8});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_FLOAT, {64, 32, 3, 3}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT, {64, 32, 3, 3}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -222,10 +208,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, differentShapeSuccess)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {4, 32, 4, 4});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_FLOAT16, {32, 16, 5, 5}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {32, 16, 5, 5}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -243,10 +227,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, mc62cm12APlatformFail)
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {4});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 8, 8});
 
-    auto y = CreateConv2DBpFilterNode(
-        builder, "Conv2DBackpropFilter", x, filterSize, outBackprop,
-        {1, 1, 1, 1}, {0, 0, 0, 0}, {1, 1, 1, 1},
-        1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
+    auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {64, 32, 3, 3}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
