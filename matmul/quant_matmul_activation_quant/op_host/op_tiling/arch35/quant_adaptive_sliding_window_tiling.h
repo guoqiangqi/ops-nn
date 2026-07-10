@@ -49,7 +49,7 @@ struct AdaptiveSlidingWindow {
 class QuantAdaptiveSlidingWindowTiling : public QuantMatmulActivationQuantTilingBase {
 public:
     explicit QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context);
-    QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
+    QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams* out);
     ~QuantAdaptiveSlidingWindowTiling() override = default;
 
     // 1. Query platform information such as core count and memory sizes.
@@ -112,8 +112,8 @@ protected:
     void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
 
-    DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams tilingDataSelf_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData_;
     AdaptiveSlidingWindow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;

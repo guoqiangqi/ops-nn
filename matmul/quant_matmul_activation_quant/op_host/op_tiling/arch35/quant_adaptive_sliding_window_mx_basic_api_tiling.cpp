@@ -50,23 +50,23 @@ QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPI
     : QuantAdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData);
 }
 
 QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPITiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
+    gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingData* out)
     : QuantAdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
     inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData);
 }
 
 void QuantAdaptiveSlidingWindowMXBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
+        tilingData_ = DequantBmm::QuantMatmulActivationQuantBaseTilingData();
     }
 }
 

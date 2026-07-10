@@ -2,7 +2,6 @@
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
 #include "quant_matmul_activation_quant.h"
-#include "quant_matmul_activation_quant_tiling_data_printer.h"
 #include "tensor_api/tensor.h"
 // #include "matmul/matmul.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -24,9 +23,6 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     // KERNEL_TASK_TYPE_DEFAULT(ASCENDC_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(QMMAQ::QuantMatmulActivationQuantTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
-
-    // 打印整个TilingData
-    // PrintQuantMatmulActivationQuantTilingData(tilingData);
 
     // AscendC::PRINTF("kernelcpp!");
     constexpr bool aTran = (A_TRANS == 1);

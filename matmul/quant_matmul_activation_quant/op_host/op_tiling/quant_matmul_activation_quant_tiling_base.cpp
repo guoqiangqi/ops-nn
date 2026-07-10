@@ -838,7 +838,7 @@ bool QuantMatmulActivationQuantTilingBase::SetPlatformInfoForTiling()
     if (!compileInfoInit_) {
         auto mmCompileInfo =  reinterpret_cast<const QuantMatmulActivationQuantCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(mmCompileInfo == nullptr,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant_batch_matmul_v3_tiling GetCompileInfo is null"),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant_matmul_activation_quant_base_tiling GetCompileInfo is null"),
                         return false);
         compileInfo_ = *mmCompileInfo;
     }

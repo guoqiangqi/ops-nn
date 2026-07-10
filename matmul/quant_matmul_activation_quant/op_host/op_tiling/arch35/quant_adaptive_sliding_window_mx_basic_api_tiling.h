@@ -23,7 +23,7 @@ class QuantAdaptiveSlidingWindowMXBasicAPITiling : public QuantAdaptiveSlidingWi
 public:
     explicit QuantAdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
     QuantAdaptiveSlidingWindowMXBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+        gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingData* out);
     ~QuantAdaptiveSlidingWindowMXBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
@@ -43,7 +43,7 @@ protected:
     bool CalL1Tiling() override;
     void SetTilingData() override;
 
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingData tilingDataSelf_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingData& tilingData_;
 };
 } // namespace optiling

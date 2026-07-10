@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_tiling_util.h
+ * \file quant_matmul_activation_quant_tiling_util.h
  * \brief
  */
 #pragma once
@@ -91,9 +91,9 @@ public:
         tilingData.params.groupSizeK = static_cast<uint32_t>(inputParams.groupSizeK);
     }
     static void SetBasicTilingData(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
-                                   DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
+                                   DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData);
     static void SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
-                                     DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
+                                     DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData);
     static bool CheckDtype(
         gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
         const QuantMatmulActivationQuantCompileInfo& compileInfo);
