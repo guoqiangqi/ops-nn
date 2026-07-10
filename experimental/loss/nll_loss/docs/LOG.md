@@ -74,3 +74,10 @@
   CMakeLists 已是 experimental op_api 约定形式 add_modules_sources(DIR ... aclnn_exclude)（49 个同类 op 一致，build 已验证），无需改。
   下一步 cleanup：删开发脚手架（docs 的 LOG/DESIGN/PLAN/REQUIREMENTS/comparative-report、issues/、probe/、tests/reports/），
   只保留 GT4 KEEP 集（audit_op_tree.py KEEP=23）。本 LOG 亦属脚手架，随 cleanup 移除（历史可追溯）。
+- 2026-07-11 阶段4.5 性能调优（用户 opt-in，cleanup 已 revert，HEAD 恢复脚手架）——bounded loop：
+  - **迭代1（保留）**：profile（msprof op 真机）定位 scalar-latency-bound（大 N scalar_ratio 0.92–0.95，逐样本 GetValue gather 3 次 GM 标量读/样本占满 scalar pipe，MTE2/vector 闲置）。
+    优化=**向量化批量 gather**（批量 DataCopyPad target/x 行入 UB + Gather intrinsic 取 x[i,t]/weight[t] + ReduceSum；大 C 保留 scalar fallback，tiling 加 useVectorPath）；忽略掩码改算术 keep=min(|target−ignore|,1)（先用 CompareScalar/Select 位掩码不可靠→改）。
+    精度不变量：ATK ST 32/32 PASS（double_benchmark，主 Agent 独立复跑复核）+ probe 20/20。
+    性能：device kernel time 降 6–14×（fp32/mean 261.6→19.3us）；host wall-clock custom/baseline geomean 1.37→**0.613**，大 N 6 例全改善、4 例 ≤0.60（fp32/mean 0.344、bf16/none 0.433、bf16/sum 0.433、fp16/mean 0.482），无回归。现为 MTE2-bound。
+    踩坑：cast float/unsigned 编译错→经有符号整型路由；首版忽略样本未清零精度 2/32→改算术 keep 乘子修复。GT6 退出0。
+    下一杠杆：right-size workspace（当前固定 ~33MB，向量化后仅需 16 floats）。

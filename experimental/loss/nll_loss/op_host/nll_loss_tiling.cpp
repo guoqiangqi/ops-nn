@@ -32,8 +32,14 @@ constexpr uint32_t REDUCTION_SUM = 2;
 constexpr uint32_t WEIGHT_INDEX = 2;
 constexpr uint32_t INPUT_ONE_DIM = 1;
 constexpr uint32_t INPUT_TWO_DIM = 2;
-constexpr uint64_t UB_RESERVE_BYTES = 8U * 1024U; // margin for scalar staging buffers
-constexpr uint32_t TILE_SAMPLE_CAP = 8192U;       // upper bound on samples staged per tile (reduction=none)
+constexpr uint64_t UB_RESERVE_BYTES = 16U * 1024U; // margin for staging buffers + alignment padding
+constexpr uint32_t TILE_SAMPLE_CAP = 8192U;        // upper bound on samples staged per tile (scalar fallback)
+constexpr uint32_t VEC_TILE_SAMPLE_CAP = 4096U;    // upper bound on samples per tile (vectorised path)
+constexpr uint32_t VEC_MIN_TILE = 16U;             // need room for at least this many samples to vectorise
+// Per-sample UB overhead of the vectorised path, excluding the staged x rows (classNum*sizeof(float)
+// plus, for non-float T, classNum*sizeof(T) for the raw load). Covers tgtF/idx/offset/gather/loss/
+// wEff/reduce/zeros/base scratch tensors with margin for 32B alignment padding.
+constexpr uint32_t VEC_SCRATCH_PER_SAMPLE = 64U;
 
 struct NLLLossCompileInfo {};
 
@@ -116,16 +122,41 @@ static ge::graphStatus NLLLossTilingFunc(gert::TilingContext* context)
     uint32_t bigCoreNum = static_cast<uint32_t>(sampleNum % static_cast<uint64_t>(coreNum));
     uint64_t bigCoreSampleNum = smallCoreSampleNum + 1;
 
-    // tileSampleNum only matters for reduction=none staging. Bound by UB budget.
+    // Element widths for x (self) and target, needed to budget UB tiles.
     uint32_t typeLen = 0;
     ge::TypeUtils::GetDataTypeLength(xDescPtr->GetDataType(), typeLen);
     if (typeLen == 0) {
         typeLen = sizeof(float);
     }
-    uint64_t perSampleBytes = sizeof(float) + typeLen; // yFloat staging + yCast staging
+    auto targetDescPtr = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetDescPtr);
+    uint32_t targetLen = 0;
+    ge::TypeUtils::GetDataTypeLength(targetDescPtr->GetDataType(), targetLen);
+    if (targetLen == 0) {
+        targetLen = sizeof(int64_t);
+    }
     uint64_t usableUb = (ubSize > UB_RESERVE_BYTES) ? (ubSize - UB_RESERVE_BYTES) : ubSize;
-    uint64_t tileSampleNum = usableUb / perSampleBytes;
-    tileSampleNum = std::min<uint64_t>(tileSampleNum, TILE_SAMPLE_CAP);
+
+    // Vectorised path stages the full [tile, C] x rows in UB (classNum*sizeof(float), plus a raw
+    // load buffer classNum*sizeof(T) when T is not float) and gathers x[i,target] / weight[target]
+    // with the Gather intrinsic. Per-sample UB = xRowsF + (xRowsRaw) + fixed scratch + target.
+    uint64_t xRowsBytes = static_cast<uint64_t>(classNum) * sizeof(float);
+    if (typeLen != sizeof(float)) {
+        xRowsBytes += static_cast<uint64_t>(classNum) * typeLen;
+    }
+    uint64_t perSampleVec = xRowsBytes + targetLen + VEC_SCRATCH_PER_SAMPLE;
+    uint32_t useVectorPath = (perSampleVec <= usableUb / VEC_MIN_TILE) ? 1U : 0U;
+
+    uint64_t tileSampleNum = 0;
+    if (useVectorPath != 0) {
+        tileSampleNum = usableUb / perSampleVec;
+        tileSampleNum = std::min<uint64_t>(tileSampleNum, VEC_TILE_SAMPLE_CAP);
+    } else {
+        // Scalar fallback (pathological C): only reduction=none stages y tiles (float + cast).
+        uint64_t perSampleScalar = sizeof(float) + typeLen;
+        tileSampleNum = usableUb / perSampleScalar;
+        tileSampleNum = std::min<uint64_t>(tileSampleNum, TILE_SAMPLE_CAP);
+    }
     tileSampleNum = std::min<uint64_t>(tileSampleNum, sampleNum);
     tileSampleNum = std::max<uint64_t>(tileSampleNum, 1);
 
@@ -142,6 +173,7 @@ static ge::graphStatus NLLLossTilingFunc(gert::TilingContext* context)
     tiling->smallCoreSampleNum = static_cast<uint32_t>(smallCoreSampleNum);
     tiling->bigCoreNum = bigCoreNum;
     tiling->tileSampleNum = static_cast<uint32_t>(tileSampleNum);
+    tiling->useVectorPath = useVectorPath;
 
     // workspace: system workspace + reserve for cross-core reduction slots.
     size_t usrSize = WS_SYS_SIZE;

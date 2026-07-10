@@ -29,5 +29,6 @@ struct NLLLossTilingData {
     uint32_t smallCoreSampleNum; // samples handled by each small core
     uint32_t bigCoreNum;         // number of big cores (first bigCoreNum cores get bigCoreSampleNum)
     uint32_t tileSampleNum;      // samples processed per tile inside a core
+    uint32_t useVectorPath;      // 1 = vectorised batch-gather path; 0 = scalar-gather fallback (huge C)
 };
 #endif // NLL_LOSS_TILING_DATA_H

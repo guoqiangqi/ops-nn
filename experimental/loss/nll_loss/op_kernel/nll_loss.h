@@ -15,10 +15,17 @@
  *   t == ignore_index -> loss_n = 0, w_n = 0
  *   else              -> w_n = isWeightPresent ? weight[t] : 1 ; loss_n = -w_n * x[n, t]
  * reduction:
- *   none -> y[n] = loss_n ; total_weight = sum_n w_n
+ *   none -> y[n] = loss_n ; total_weight = 0 (aclnn does not consume tw for none)
  *   sum  -> y = sum_n loss_n ; total_weight = sum_n w_n
  *   mean -> y = (sum_n w_n == 0) ? 0 : sum_n loss_n / sum_n w_n ; total_weight = sum_n w_n
- * Split dimension is N (samples). Gather x[n, t] via GM scalar read.
+ * Split dimension is N (samples).
+ *
+ * Gather strategy (perf iteration 1): the previous kernel read x[n,t]/weight[t]/target[n] with
+ * per-sample scalar GetValue GM reads, which msprof showed to be ~95% scalar-pipe-bound while the
+ * MTE2 and vector pipes sat idle. The vectorised path below instead stages the target tile and the
+ * [tile, C] x rows into UB with bulk MTE2 DataCopyPad, then gathers x[i,t_i] and weight[t_i] with
+ * the AscendC Gather intrinsic and reduces / stores with the vector pipe. A scalar fallback
+ * (ComputeSample loop) is retained for pathological C that cannot stage even a small tile in UB.
  */
 #ifndef NLL_LOSS_H
 #define NLL_LOSS_H
@@ -37,10 +44,13 @@ constexpr uint32_t NLL_REDUCTION_MEAN = 1;
 constexpr uint32_t NLL_REDUCTION_SUM = 2;
 // One cache line worth of float slots; slot 0 = loss sum, slot 1 = weight sum.
 constexpr int32_t NLL_SLOT_STRIDE = 16;
+// Byte stride of a float element (Gather offsets index float UB buffers). Kept as a float literal
+// because scalar casts between unsigned integers and float are rejected by the aicore compiler.
+constexpr float NLL_FLOAT_BYTES = 4.0f;
 
 // bfloat16 -> float32 is an exact widening: fp32 keeps the bf16 pattern in its high 16 bits.
 // Doing the conversion with integer ops avoids scalar bf16 cast instructions, which the
-// DAV_2201 backend does not support in the scalar unit.
+// DAV_2201 backend does not support in the scalar unit. Used only by the scalar fallback path.
 __aicore__ inline float Bf16BitsToFloat(uint16_t bits)
 {
     union {
@@ -61,30 +71,55 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void ComputeSample(uint64_t n, float& loss, float& w);
-    __aicore__ inline void ProcessNone(float& lossSum, float& twSum);
-    __aicore__ inline void ProcessReduce(float& lossSum, float& twSum);
+    // ---- shared finalize (cross-core reduction + scalar output write) ----
     __aicore__ inline void Finalize(float lossSum, float twSum);
     __aicore__ inline void WriteScalarOutputs(float gLoss, float gTw);
     __aicore__ inline void WriteScalarToGm(const GlobalTensor<T>& gm, float val);
 
+    // ---- vectorised batch-gather path ----
+    __aicore__ inline void InitVector();
+    __aicore__ inline void ProcessVector(float& lossSum, float& twSum);
+    __aicore__ inline void ProcessTileVec(uint64_t n0, uint32_t len, float& lossSum, float& twSum);
+
+    // ---- scalar fallback path (pathological C) ----
+    __aicore__ inline void ComputeSample(uint64_t n, float& loss, float& w);
+    __aicore__ inline void ProcessNone(float& lossSum, float& twSum);
+    __aicore__ inline void ProcessReduce(float& lossSum, float& twSum);
+
 private:
     TPipe pipe;
 
-    // T == float: read x/weight directly. T == bf16: read raw uint16 bits then widen to float.
     GlobalTensor<T> xGm;
     GlobalTensor<T> weightGm;
-    GlobalTensor<uint16_t> xBitsGm;
-    GlobalTensor<uint16_t> weightBitsGm;
+    GlobalTensor<uint16_t> xBitsGm;      // scalar fallback bf16 read
+    GlobalTensor<uint16_t> weightBitsGm; // scalar fallback bf16 read
     GlobalTensor<TIdx> targetGm;
     GlobalTensor<T> yGm;
     GlobalTensor<T> twGm;
     GlobalTensor<float> workGm;
 
-    // reduction==none only: float staging buffer + T cast buffer for the y tile
+    // vectorised-path UB tensors
+    TBuf<TPosition::VECCALC> tgtRawBuf;   // target tile (TIdx)
+    TBuf<TPosition::VECCALC> tgtFBuf;     // target as float
+    TBuf<TPosition::VECCALC> keepBuf;     // ignore-keep multiplier (1.0 keep, 0.0 ignore)
+    TBuf<TPosition::VECCALC> idxBuf;      // target clamped to [0, C-1] (float)
+    TBuf<TPosition::VECCALC> scratchBuf;  // float offset scratch
+    TBuf<TPosition::VECCALC> offBuf;      // int32 byte offsets (reinterpret to uint32 for Gather)
+    TBuf<TPosition::VECCALC> baseIdxBuf;  // [0, C, 2C, ...] element bases (float)
+    TBuf<TPosition::VECCALC> xRowsFBuf;   // staged [tile, C] x rows (float)
+    TBuf<TPosition::VECCALC> xRowsTBuf;   // staged [tile, C] x rows raw (bf16 load)
+    TBuf<TPosition::VECCALC> xGathBuf;    // gathered x[i, t_i]
+    TBuf<TPosition::VECCALC> wGathBuf;    // gathered weight[t_i]
+    TBuf<TPosition::VECCALC> lossBuf;     // per-sample loss (float)
+    TBuf<TPosition::VECCALC> wEffBuf;     // per-sample effective weight (float)
+    TBuf<TPosition::VECCALC> reduceTmpBuf; // ReduceSum work buffer
+    TBuf<TPosition::VECCALC> redDstBuf;    // ReduceSum result
+    TBuf<TPosition::VECCALC> yCastBuf;     // T-cast staging for reduction=none output
+    TBuf<TPosition::VECCALC> wRowFBuf;     // preloaded weight[0:C] (float)
+    TBuf<TPosition::VECCALC> wRowTBuf;     // preloaded weight raw (bf16 load)
+
+    // scalar fallback UB tensors
     TBuf<TPosition::VECCALC> yFloatBuf;
-    TBuf<TPosition::VECCALC> yCastBuf;
-    // scalar staging (cross-core atomic add tmp + scalar output write)
     TBuf<TPosition::VECCALC> scalarBuf;
     TBuf<TPosition::VECCALC> scalarCastBuf;
 
@@ -97,6 +132,7 @@ private:
     uint64_t nStart_{0};
     uint64_t coreSampleNum_{0};
     uint32_t tileSampleNum_{0};
+    uint32_t useVectorPath_{0};
 };
 
 template <typename T, typename TIdx, uint32_t schMode>
@@ -111,6 +147,7 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::Init(GM_ADDR x, GM_ADDR target
     this->isWeightPresent_ = tilingData->isWeightPresent;
     this->ignoreIndex_ = tilingData->ignoreIndex;
     this->tileSampleNum_ = tilingData->tileSampleNum;
+    this->useVectorPath_ = tilingData->useVectorPath;
 
     uint32_t bigCoreNum = tilingData->bigCoreNum;
     uint64_t bigCoreSampleNum = tilingData->bigCoreSampleNum;
@@ -130,15 +167,24 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::Init(GM_ADDR x, GM_ADDR target
         this->coreSampleNum_ = this->sampleNum_ - this->nStart_;
     }
 
-    if constexpr (std::is_same_v<T, float>) {
+    // x / weight GM. The vectorised path reads x/weight as T and widens with Cast; the scalar
+    // fallback reads bf16 through the uint16 alias (DAV_2201 scalar cannot cast bf16).
+    if (this->useVectorPath_ != 0) {
         xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         if (this->isWeightPresent_ != 0) {
             weightGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weight));
         }
     } else {
-        xBitsGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(x));
-        if (this->isWeightPresent_ != 0) {
-            weightBitsGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(weight));
+        if constexpr (std::is_same_v<T, float>) {
+            xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
+            if (this->isWeightPresent_ != 0) {
+                weightGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weight));
+            }
+        } else {
+            xBitsGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(x));
+            if (this->isWeightPresent_ != 0) {
+                weightBitsGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(weight));
+            }
         }
     }
     targetGm.SetGlobalBuffer(reinterpret_cast<__gm__ TIdx*>(target));
@@ -153,14 +199,200 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::Init(GM_ADDR x, GM_ADDR target
         AscendC::SyncAll<true>();
     }
 
-    if (this->reduction_ == NLL_REDUCTION_NONE) {
+    // scalar staging (cross-core atomic add tmp + scalar output write) -- needed by both paths.
+    pipe.InitBuffer(scalarBuf, NLL_SLOT_STRIDE * sizeof(float));
+    pipe.InitBuffer(scalarCastBuf, NLL_SLOT_STRIDE * sizeof(T));
+
+    if (this->useVectorPath_ != 0) {
+        InitVector();
+    } else if (this->reduction_ == NLL_REDUCTION_NONE) {
         pipe.InitBuffer(yFloatBuf, this->tileSampleNum_ * sizeof(float));
         pipe.InitBuffer(yCastBuf, this->tileSampleNum_ * sizeof(T));
     }
-    pipe.InitBuffer(scalarBuf, NLL_SLOT_STRIDE * sizeof(float));
-    pipe.InitBuffer(scalarCastBuf, NLL_SLOT_STRIDE * sizeof(T));
 }
 
+// ----------------------------------------------------------------------------------------------
+// Vectorised batch-gather path
+// ----------------------------------------------------------------------------------------------
+template <typename T, typename TIdx, uint32_t schMode>
+__aicore__ inline void NLLLoss<T, TIdx, schMode>::InitVector()
+{
+    uint32_t tile = this->tileSampleNum_;
+    uint32_t c = static_cast<uint32_t>(this->classNum_);
+    pipe.InitBuffer(tgtRawBuf, tile * sizeof(TIdx));
+    pipe.InitBuffer(tgtFBuf, tile * sizeof(float));
+    pipe.InitBuffer(keepBuf, tile * sizeof(float));
+    pipe.InitBuffer(idxBuf, tile * sizeof(float));
+    pipe.InitBuffer(scratchBuf, tile * sizeof(float));
+    pipe.InitBuffer(offBuf, tile * sizeof(int32_t));
+    pipe.InitBuffer(baseIdxBuf, tile * sizeof(float));
+    pipe.InitBuffer(xRowsFBuf, static_cast<uint32_t>(tile * c) * sizeof(float));
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe.InitBuffer(xRowsTBuf, static_cast<uint32_t>(tile * c) * sizeof(T));
+    }
+    pipe.InitBuffer(xGathBuf, tile * sizeof(float));
+    pipe.InitBuffer(wGathBuf, tile * sizeof(float));
+    pipe.InitBuffer(lossBuf, tile * sizeof(float));
+    pipe.InitBuffer(wEffBuf, tile * sizeof(float));
+    pipe.InitBuffer(reduceTmpBuf, tile * sizeof(float));
+    pipe.InitBuffer(redDstBuf, NLL_SLOT_STRIDE * sizeof(float));
+    if (this->reduction_ == NLL_REDUCTION_NONE) {
+        if constexpr (!std::is_same_v<T, float>) {
+            pipe.InitBuffer(yCastBuf, tile * sizeof(T));
+        }
+    }
+
+    // Preload weight[0:C] into UB as float (once). Absent weight -> constant 1.0 filled per tile.
+    uint32_t alignedC = ((c + 63) / 64) * 64;
+    pipe.InitBuffer(wRowFBuf, alignedC * sizeof(float));
+    LocalTensor<float> wRowF = wRowFBuf.Get<float>();
+    if (this->isWeightPresent_ != 0) {
+        AscendC::DataCopyExtParams wp{1, static_cast<uint32_t>(c * sizeof(T)), 0, 0, 0};
+        if constexpr (std::is_same_v<T, float>) {
+            AscendC::DataCopyPadExtParams<T> pad{true, 0, 0, 0.0f};
+            AscendC::DataCopyPad(wRowF, weightGm, wp, pad);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        } else {
+            pipe.InitBuffer(wRowTBuf, alignedC * sizeof(T));
+            LocalTensor<T> wRowT = wRowTBuf.Get<T>();
+            AscendC::DataCopyPadExtParams<T> pad{true, 0, 0, static_cast<T>(0)};
+            AscendC::DataCopyPad(wRowT, weightGm, wp, pad);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Cast(wRowF, wRowT, AscendC::RoundMode::CAST_NONE, c);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
+
+    // base offsets [0, C, 2C, ...] in element units (float, exact for these magnitudes).
+    // Route classNum through a signed int before the float cast (unsigned->float is rejected by aicore).
+    float cF = static_cast<float>(static_cast<int32_t>(this->classNum_));
+    LocalTensor<float> baseIdx = baseIdxBuf.Get<float>();
+    AscendC::ArithProgression<float>(baseIdx, 0.0f, cF, static_cast<int32_t>(tile));
+    AscendC::PipeBarrier<PIPE_ALL>();
+}
+
+template <typename T, typename TIdx, uint32_t schMode>
+__aicore__ inline void NLLLoss<T, TIdx, schMode>::ProcessVector(float& lossSum, float& twSum)
+{
+    uint64_t remaining = this->coreSampleNum_;
+    uint64_t off = 0;
+    while (remaining > 0) {
+        uint32_t len =
+            (remaining < this->tileSampleNum_) ? static_cast<uint32_t>(remaining) : this->tileSampleNum_;
+        ProcessTileVec(this->nStart_ + off, len, lossSum, twSum);
+        off += len;
+        remaining -= len;
+    }
+}
+
+template <typename T, typename TIdx, uint32_t schMode>
+__aicore__ inline void NLLLoss<T, TIdx, schMode>::ProcessTileVec(uint64_t n0, uint32_t len, float& lossSum,
+                                                                 float& twSum)
+{
+    uint32_t c = static_cast<uint32_t>(this->classNum_);
+    // Signed int for the float cast: aicore rejects direct unsigned-integer <-> float scalar casts.
+    int32_t cInt = static_cast<int32_t>(this->classNum_);
+
+    LocalTensor<TIdx> tgtRaw = tgtRawBuf.Get<TIdx>();
+    LocalTensor<float> tgtF = tgtFBuf.Get<float>();
+    LocalTensor<float> idx = idxBuf.Get<float>();
+    LocalTensor<float> scratch = scratchBuf.Get<float>();
+    LocalTensor<int32_t> off = offBuf.Get<int32_t>();
+    LocalTensor<float> baseIdx = baseIdxBuf.Get<float>();
+    LocalTensor<float> keep = keepBuf.Get<float>(); // ignore-keep multiplier: 1.0 keep, 0.0 ignore
+    LocalTensor<float> xRowsF = xRowsFBuf.Get<float>();
+    LocalTensor<float> xGath = xGathBuf.Get<float>();
+    LocalTensor<float> wGath = wGathBuf.Get<float>();
+    LocalTensor<float> loss = lossBuf.Get<float>();
+    LocalTensor<float> wRowF = wRowFBuf.Get<float>();
+
+    // 1) stage target tile and x rows [len, C] into UB (bulk MTE2).
+    AscendC::DataCopyExtParams tp{1, static_cast<uint32_t>(len * sizeof(TIdx)), 0, 0, 0};
+    AscendC::DataCopyPadExtParams<TIdx> tpad{true, 0, 0, static_cast<TIdx>(0)};
+    AscendC::DataCopyPad(tgtRaw, targetGm[n0], tp, tpad);
+
+    AscendC::DataCopyExtParams xp{1, static_cast<uint32_t>(len * c * sizeof(T)), 0, 0, 0};
+    if constexpr (std::is_same_v<T, float>) {
+        AscendC::DataCopyPadExtParams<T> xpad{true, 0, 0, 0.0f};
+        AscendC::DataCopyPad(xRowsF, xGm[n0 * c], xp, xpad);
+    } else {
+        LocalTensor<T> xRowsT = xRowsTBuf.Get<T>();
+        AscendC::DataCopyPadExtParams<T> xpad{true, 0, 0, static_cast<T>(0)};
+        AscendC::DataCopyPad(xRowsT, xGm[n0 * c], xp, xpad);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(xRowsF, xRowsT, AscendC::RoundMode::CAST_NONE, static_cast<int32_t>(len * c));
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    // 2) target -> float; clamp gather index to [0, C-1]; build ignore-keep multiplier.
+    AscendC::Cast(tgtF, tgtRaw, AscendC::RoundMode::CAST_RINT, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::Mins(idx, tgtF, static_cast<float>(cInt - 1), static_cast<int32_t>(len));
+    AscendC::Maxs(idx, idx, 0.0f, static_cast<int32_t>(len));
+    // keep = min(|target - ignore|, 1) -> exactly 0.0 when target==ignore, else 1.0. target/ignore are
+    // exact small integers in float, so the difference is exact and |diff| is either 0 or >= 1. This
+    // avoids the deprecated CompareScalar/Select bitmask path (which produced an unreliable mask here).
+    AscendC::Adds(keep, tgtF, -static_cast<float>(this->ignoreIndex_), static_cast<int32_t>(len));
+    AscendC::Abs(keep, keep, static_cast<int32_t>(len));
+    AscendC::Mins(keep, keep, 1.0f, static_cast<int32_t>(len));
+
+    // 3) x byte offsets = (i*C + idx) * sizeof(float); gather x[i, t_i].
+    AscendC::Add(scratch, baseIdx, idx, static_cast<int32_t>(len));
+    AscendC::Muls(scratch, scratch, NLL_FLOAT_BYTES, static_cast<int32_t>(len));
+    AscendC::Cast(off, scratch, AscendC::RoundMode::CAST_RINT, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::Gather(xGath, xRowsF, off.ReinterpretCast<uint32_t>(), 0U, len);
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    // 4) weight[t_i] (or 1.0 when weight absent). Byte offset = idx * sizeof(float) into wRowF.
+    if (this->isWeightPresent_ != 0) {
+        AscendC::Muls(scratch, idx, NLL_FLOAT_BYTES, static_cast<int32_t>(len));
+        AscendC::Cast(off, scratch, AscendC::RoundMode::CAST_RINT, static_cast<int32_t>(len));
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Gather(wGath, wRowF, off.ReinterpretCast<uint32_t>(), 0U, len);
+    } else {
+        AscendC::Duplicate(wGath, 1.0f, static_cast<int32_t>(len));
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    // 5) loss = -(w * x) * keep  (keep=0 zeroes ignored samples).
+    AscendC::Mul(loss, wGath, xGath, static_cast<int32_t>(len));
+    AscendC::Muls(loss, loss, -1.0f, static_cast<int32_t>(len));
+    AscendC::Mul(loss, loss, keep, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    if (this->reduction_ == NLL_REDUCTION_NONE) {
+        // per-sample loss straight to y[n0 : n0+len].
+        AscendC::DataCopyExtParams yp{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
+        if constexpr (std::is_same_v<T, float>) {
+            AscendC::DataCopyPad(yGm[n0], loss, yp);
+        } else {
+            LocalTensor<T> yCast = yCastBuf.Get<T>();
+            AscendC::Cast(yCast, loss, AscendC::RoundMode::CAST_RINT, static_cast<int32_t>(len));
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCopyPad(yGm[n0], yCast, yp);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        return;
+    }
+
+    // reduction == sum / mean: accumulate loss and effective weight (w * keep).
+    LocalTensor<float> wEff = wEffBuf.Get<float>();
+    LocalTensor<float> reduceTmp = reduceTmpBuf.Get<float>();
+    LocalTensor<float> redDst = redDstBuf.Get<float>();
+    AscendC::Mul(wEff, wGath, keep, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::ReduceSum<float>(redDst, loss, reduceTmp, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+    lossSum += redDst.GetValue(0);
+    AscendC::ReduceSum<float>(redDst, wEff, reduceTmp, static_cast<int32_t>(len));
+    AscendC::PipeBarrier<PIPE_ALL>();
+    twSum += redDst.GetValue(0);
+}
+
+// ----------------------------------------------------------------------------------------------
+// Scalar fallback path (pathological C: cannot stage a tile of x rows in UB)
+// ----------------------------------------------------------------------------------------------
 template <typename T, typename TIdx, uint32_t schMode>
 __aicore__ inline void NLLLoss<T, TIdx, schMode>::ComputeSample(uint64_t n, float& loss, float& w)
 {
@@ -232,6 +464,9 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::ProcessReduce(float& lossSum, 
     }
 }
 
+// ----------------------------------------------------------------------------------------------
+// Shared finalize
+// ----------------------------------------------------------------------------------------------
 template <typename T, typename TIdx, uint32_t schMode>
 __aicore__ inline void NLLLoss<T, TIdx, schMode>::WriteScalarToGm(const GlobalTensor<T>& gm, float val)
 {
@@ -301,7 +536,9 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::Process()
 {
     float lossSum = 0.0f;
     float twSum = 0.0f;
-    if (this->reduction_ == NLL_REDUCTION_NONE) {
+    if (this->useVectorPath_ != 0) {
+        ProcessVector(lossSum, twSum);
+    } else if (this->reduction_ == NLL_REDUCTION_NONE) {
         ProcessNone(lossSum, twSum);
     } else {
         ProcessReduce(lossSum, twSum);
