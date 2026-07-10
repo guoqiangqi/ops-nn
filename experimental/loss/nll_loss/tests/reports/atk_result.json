@@ -7,6 +7,7 @@
   "task": "accuracy",
   "backend": "pyaclnn(device0) vs cpu(torch golden)",
   "soc": "ascend910b",
-  "report_xlsx": "atk_output/atk_aclnnNLLLoss_2026-07-10-19-24-58-421600/report/atk_aclnnNLLLoss_reports_2026-07-10-19-24-59.xlsx",
+  "kernel": "tuned (Step 4.5 iter2: vectorized batch gather + right-size workspace); rebuilt from committed source and redeployed before this run",
+  "report_xlsx": "atk_output/atk_aclnnNLLLoss_2026-07-11-01-27-15-674126/report/atk_aclnnNLLLoss_reports_2026-07-11-01-27-17.xlsx",
   "case_set": "experimental/loss/nll_loss/tests/st/aclnnNLLLoss/atk_aclnnNLLLoss.json"
 }
