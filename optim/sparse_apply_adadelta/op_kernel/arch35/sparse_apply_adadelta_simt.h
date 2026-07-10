@@ -85,14 +85,8 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
                         float newA = rhoVal * a + gSq * (1.0f - rhoVal);
                         float numer = au + epsVal;
                         float denom = newA + epsVal;
-                        float update = sqrtf(numer) * (1.0f / sqrtf(denom)) * g;
-                        float updateSq;
-                        float absUp = fabsf(update);
-                        if (absUp > 1.8446743e19f) {
-                            updateSq = numer * (gSq / denom);
-                        } else {
-                            updateSq = update * update;
-                        }
+                        float update = sqrtf(numer) * (g / sqrtf(denom));
+                        float updateSq = update * update;
                         float newAu = rhoVal * au + updateSq * (1.0f - rhoVal);
                         float newV = v - lrVal * update;
 
