@@ -445,54 +445,6 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
     return true;
 }
 
-static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
-{
-    if (tensor == nullptr) {
-        OP_LOGD("PrintTensorShapes: tensor is nullptr");
-        return;
-    }
-    
-    // ViewShape
-    auto viewShape = tensor->GetViewShape();
-    std::string viewShapeStr = "[";
-    for (size_t i = 0; i < viewShape.GetDimNum(); ++i) {
-        viewShapeStr += std::to_string(viewShape.GetDim(i));
-        if (i < viewShape.GetDimNum() - 1) viewShapeStr += ", ";
-    }
-    viewShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s ViewShape = %s", tensorName, viewShapeStr.c_str());
-    
-    // StorageShape
-    auto storageShape = tensor->GetStorageShape();
-    std::string storageShapeStr = "[";
-    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
-        storageShapeStr += std::to_string(storageShape.GetDim(i));
-        if (i < storageShape.GetDimNum() - 1) storageShapeStr += ", ";
-    }
-    storageShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s StorageShape = %s", tensorName, storageShapeStr.c_str());
-    
-    // OriginalShape
-    auto originalShape = tensor->GetOriginalShape();
-    std::string originalShapeStr = "[";
-    for (size_t i = 0; i < originalShape.GetDimNum(); ++i) {
-        originalShapeStr += std::to_string(originalShape.GetDim(i));
-        if (i < originalShape.GetDimNum() - 1) originalShapeStr += ", ";
-    }
-    originalShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s OriginalShape = %s", tensorName, originalShapeStr.c_str());
-
-    // Format
-    auto viewFormat = tensor->GetViewFormat();
-    auto storageFormat = tensor->GetStorageFormat();
-    auto originalFormat = tensor->GetOriginalFormat();
-    OP_LOGD("PrintTensorShapes: %s ViewFormat = %d, StorageFormat = %d, OriginalFormat = %d", 
-            tensorName, 
-            static_cast<int32_t>(viewFormat),
-            static_cast<int32_t>(storageFormat),
-            static_cast<int32_t>(originalFormat));
-}
-
 static bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t secondLastDim)
 {
     if ((tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim))
