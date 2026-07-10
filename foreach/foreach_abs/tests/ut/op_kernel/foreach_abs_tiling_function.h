@@ -244,7 +244,7 @@ inline uint8_t ForeachCommonTiling::GetDataTypeSize()
         case 3: // int
             return 4;
         case 4: // bfloat16
-        case 5: // int6
+        case 5: // int16
             return 2;
         case 7:  // int8
         case 8:  // uint8
