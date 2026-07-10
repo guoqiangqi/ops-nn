@@ -23,20 +23,24 @@
 namespace ge {
 
 /**
- *@brief Scatter max with argmax: 沿第0维执行 scatter max 操作，同时记录每个位置最大值来自哪个 update。
- *@par Inputs:
- *Three inputs, including:
- * @li x: A ND Tensor. Must be one of the following types: float32. 仅用于确定输出 shape，不参与计算。
- * @li indices: A ND Tensor. Must be one of the following types: int32. scatter 索引张量，取值范围 [0, N)。
- * @li updates: A ND Tensor. Must be one of the following types: float32. scatter 源数据张量。 \n
+* @par Inputs:
+* Three inputs, including:
+* @li x: An ND Tensor .
 
- *@par Outputs:
- *Two outputs, including:
- * @li y: A ND Tensor. Must be one of the following types: float32. scatter max 结果。
- * @li argmax: A ND Tensor. Must be one of the following types: int32. 最大值来源索引。
- *@par Third-party framework compatibility
- *Compatible with the torch_scatter.scatter_max operator.
- */
+* Must be one of the following types: float
+* @li indices: An ND Tensor . \n
+
+* Must be one of the following types: int32
+* @li updates: An ND Tensor .
+
+* Must be one of the following types: float
+
+* @par Outputs:
+* y: A Tensor. Has the same type and format as input "x" . \n
+
+* @par Outputs:
+* argmax: A Tensor. Has the same type and format as input "indices" . \n
+*/
 REG_OP(ScatterMaxWithArgmax)
     .INPUT(x, TensorType({DT_FLOAT}))
     .INPUT(indices, TensorType({DT_INT32}))
