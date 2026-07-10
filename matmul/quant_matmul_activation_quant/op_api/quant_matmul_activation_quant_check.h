@@ -51,6 +51,8 @@ static constexpr int INDEX_X3_IN_FUSED_TUPLE = 0;
 static constexpr int INDEX_FUSEDOPTYPE_IN_FUSED_TUPLE = 1;
 static constexpr int INDEX_OUT_IN_TUPLE = 2;
 
+static constexpr int64_t NZ_K0_VALUE_BMM_BLOCK_NUM = 16;
+
 static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 static const int64_t NZ_K0_VALUE_INT8_INT4 = 16;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
