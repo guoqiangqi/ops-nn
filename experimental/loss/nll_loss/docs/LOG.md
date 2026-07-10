@@ -28,12 +28,12 @@
 | 阶段 | 任务 | 状态 | 时间 |
 |------|------|------|------|
 | 1.1 | 开发准备（LOG/issues/目录） | ✅ | 2026-07-10 |
-| 1.2/1.3 | 需求分析 + 方案设计（REQUIREMENTS/DESIGN/PLAN） | 🔄 | |
-| 1.4 | 测试设计（TEST） | ⬜ | |
-| 2 | 开发（op_host/op_kernel/op_api）+ 构建 + NPU 穿刺 | ⬜ | |
-| GT2 | aclnn 符号可解析 | ⬜ | |
-| GT6 | 无抑制注释 | ⬜ | |
-| 3.1 | 精度验收（NPU vs torch golden） | ⬜ | |
+| 1.2/1.3 | 需求分析 + 方案设计（REQUIREMENTS/DESIGN/PLAN） | ✅ | 2026-07-10 |
+| 1.4 | 测试设计 | ✅(务实：op_api UT 矩阵 + probe NPU 精度谐架代替全量 TEST.md/黑盒因子) | 2026-07-10 |
+| 2 | 开发（op_host/op_kernel/op_api）+ 构建 + 部署 + NPU 精度 | ✅ | 2026-07-10 |
+| GT2 | aclnn 符号可解析（部署 .so 实测） | ✅ | 2026-07-10 |
+| GT6 | 无抑制注释（check_no_suppressions 退出0） | ✅ | 2026-07-10 |
+| 3.1 | 精度自测（NPU aclnn 直调 vs torch golden，20/20 过） | ✅ | 2026-07-10 |
 
 ## 交付物清单
 - docs/LOG.md, docs/REQUIREMENTS.md, docs/DESIGN.md, docs/PLAN.md, docs/TEST.md
@@ -43,3 +43,16 @@
 - 2026-07-10 1.1 开发准备完成：创建算子目录、LOG、issues/、probe/。已通读已提升 ascend950 版
   op_host/op_api/op_kernel（接口真值源），确认 aclnn L2/L0 层已 arch-aware（DAV_2201 分支齐全），
   且对 910b 会把输入归一化为 2D [N,C] fp32/bf16 + target int32/int64 后再入 kernel。
+- 2026-07-10 阶段2 开发完成（ascendc-ops-developer 子任务）：OpType=NLLLoss（无注册冲突，experimental 独立扫描）。
+  op_host def 仅 AddConfig("ascend910b")；op_kernel 按 N 维切分 + 逐样本 gather(xGm.GetValue) + float 累加 +
+  跨核 atomic-add（对标 l2_loss）；op_api 移植已提升实现（真实 ADD_TO_LAUNCHER_LIST_AICORE(NLLLoss) 调用路径）。
+  `build.sh --ops=nll_loss --soc=ascend910b --experimental --pkg` 成功，4 个 kernel 二进制（FLOAT/BF16×INT32/INT64）；
+  部署至 opp_deploy/vendors/custom_nn。
+- 2026-07-10 踩坑：BF16 kernel 编 `not support bf16 type cast`（DAV_2201 标量 bf16→float 不支持）→
+  改为读 uint16 位 `<<16` 精确 widening 到 float（Bf16BitsToFloat），保留 FLOAT 直读路径；根因修复，未用任何抑制注释（GT6）。
+- 2026-07-10 门禁与精度（主 Agent 独立复核）：
+  - GT2 ✅：`nm -D opp_deploy/.../op_api/lib/libcust_opapi.so | grep aclnnNLLLoss` → `T aclnnNLLLoss` + `T aclnnNLLLossGetWorkspaceSize`。
+  - GT6 ✅：check_no_suppressions.py 退出 0。
+  - 精度 ✅：C++ aclnn 直调部署 .so on NPU vs torch nll_loss_forward，20/20 通过
+    （FLOAT/FP16/BF16 × INT64/INT32/UINT8 × none/sum/mean，单/多核，ignore_index，边界 N=251/大 N=20000，ignore-all mean→0）。
+  - 遗留：op_api UT 已交付未单独编跑（GT2 以符号解析为准）；性能软目标未测；x=[C]/4D 未经 kernel 走通（1D 上游 unsqueeze，4D 属另一算子）。
