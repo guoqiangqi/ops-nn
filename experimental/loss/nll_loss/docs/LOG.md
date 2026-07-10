@@ -81,3 +81,8 @@
     性能：device kernel time 降 6–14×（fp32/mean 261.6→19.3us）；host wall-clock custom/baseline geomean 1.37→**0.613**，大 N 6 例全改善、4 例 ≤0.60（fp32/mean 0.344、bf16/none 0.433、bf16/sum 0.433、fp16/mean 0.482），无回归。现为 MTE2-bound。
     踩坑：cast float/unsigned 编译错→经有符号整型路由；首版忽略样本未清零精度 2/32→改算术 keep 乘子修复。GT6 退出0。
     下一杠杆：right-size workspace（当前固定 ~33MB，向量化后仅需 16 floats）。
+  - **迭代2（保留）**：优化=**right-size workspace**——`op_host/nll_loss_tiling.cpp` 去掉模板固定 16MB `WS_SYS_SIZE`，usrSize 改为按需（多核 512B reduce slot，单核 0）+ 系统 GetLibApiWorkSpaceSize；
+    `op_kernel/nll_loss.h` 的 reduce slot 改经 `AscendC::GetUserWorkspace(workspace)`（顺带修复迭代1 把 slot 写在 raw workspace 偏移 0、落在 SyncAll 系统区的隐患）。
+    workspace 33.55MB→16.78MB（−50%）。精度不变量：ATK ST 32/32 PASS（主 Agent 独立复跑）。
+    性能：custom host wall-clock 全 9 例 −14.5%（baseline 持平，隔离出归因），custom/baseline geomean 0.613→**0.519**，7/9 例 ≤0.60（大 N 全部 0.32–0.575），仅两小 N(N=256) 因 aclnn launch floor 主导仍 >0.60。基准有噪（±0.04），已多 run + baseline 对照隔离。GT6 退出0。
+  - **停止（迭代2 后）**：软目标 geomean ≤0.60 已达（0.519）；收益递减（1.37→0.613→0.519）；剩余 >0.60 仅小 N，受 aclnn 两段式 launch/GetWorkspaceSize/sync 地板主导（非 kernel、非本次大 N 目标），继续收益边际。用 2/3 迭代预算收敛。

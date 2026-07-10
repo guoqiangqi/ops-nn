@@ -192,7 +192,12 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::Init(GM_ADDR x, GM_ADDR target
     twGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(totalWeight));
 
     if constexpr (schMode == NLL_LOSS_TPL_SCH_MODE_1) {
-        workGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), NLL_SLOT_STRIDE);
+        // Reach the user workspace region (past the ~16MB system/KFC reserve, RESERVED_WORKSPACE).
+        // The cross-core reduction slot lives here; using the raw workspace offset 0 would land the
+        // slot inside the SyncAll/KFC system region. The tiling reserves one cache line of user
+        // workspace for exactly these NLL_SLOT_STRIDE floats (see nll_loss_tiling.cpp).
+        GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        workGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(usrWorkspace), NLL_SLOT_STRIDE);
         if (this->blockIdx_ == 0) {
             AscendC::InitGlobalMemory(workGm, static_cast<uint32_t>(NLL_SLOT_STRIDE), 0.0f);
         }

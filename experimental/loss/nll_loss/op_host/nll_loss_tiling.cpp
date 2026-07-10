@@ -25,7 +25,12 @@
 
 namespace optiling {
 
-constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U; // 16MB
+// User workspace for the multi-core cross-core reduction: the kernel atomic-adds a single shared
+// slot of NLL_SLOT_STRIDE(=16) floats holding [lossSum, twSum] (rest padding), then core 0 reads it.
+// One 512B cache line keeps the atomic-add DataCopy + SINGLE_CACHE_LINE dcci cache-line aligned, and
+// is reached in the kernel via GetUserWorkspace (past the ~16MB RESERVED_WORKSPACE system region).
+// The previous code reserved a fixed 16MB here, of which the vectorised kernel used only 64 bytes.
+constexpr size_t WS_REDUCE_SLOT_BYTES = 512U;
 constexpr uint32_t REDUCTION_NONE = 0;
 constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
@@ -175,8 +180,12 @@ static ge::graphStatus NLLLossTilingFunc(gert::TilingContext* context)
     tiling->tileSampleNum = static_cast<uint32_t>(tileSampleNum);
     tiling->useVectorPath = useVectorPath;
 
-    // workspace: system workspace + reserve for cross-core reduction slots.
-    size_t usrSize = WS_SYS_SIZE;
+    // workspace: system workspace (required) + right-sized user reserve for the cross-core reduction.
+    // Only the multi-core path (coreNum > 1 -> schMode 1) uses the reduction slot; single-core needs none.
+    // The system workspace (GetLibApiWorkSpaceSize, ~16MB RESERVED_WORKSPACE on ascend910b) is still
+    // required because the multi-core Finalize calls SyncAll and the kernel reaches its slot through
+    // GetUserWorkspace (which offsets past that system region).
+    size_t usrSize = (coreNum > 1) ? WS_REDUCE_SLOT_BYTES : 0U;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);

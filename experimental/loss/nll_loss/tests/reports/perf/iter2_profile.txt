@@ -1,0 +1,84 @@
+NLLLoss ascend910b perf-tune iteration 2 -- right-size workspace (real hardware, device 0)
+============================================================================================
+Optimisation: trim the fixed 16MB user-workspace reserve (WS_SYS_SIZE) down to the actual need
+of the vectorised kernel, and reach the cross-core reduction slot through GetUserWorkspace().
+
+Root-cause / host-floor observation (from GetWorkspaceSize return value + iter1 profile)
+--------------------------------------------------------------------------------------------
+* The iter1 vectorised kernel only ever touches NLL_SLOT_STRIDE(=16) floats (64 B) of workspace
+  -- a single cross-core atomic-add slot [lossSum, twSum] used by the multi-core Finalize.
+* op_host/nll_loss_tiling.cpp nonetheless requested a fixed usrSize = WS_SYS_SIZE = 16 MB on top
+  of the mandatory system workspace, so GetWorkspaceSize returned ~33.5 MB per launch:
+      old (base multi-core case): 33,554,944 B = 16,777,216 (usr 16MB) + 16,777,728 (sys = GetLibApiWorkSpaceSize)
+* On ascend910b (__NPU_ARCH__==2201) RESERVED_WORKSPACE = 16 MB and GetLibApiWorkSpaceSize()
+  returns 16 MB + 512 B. That system reserve is REQUIRED (multi-core Finalize calls SyncAll and
+  the slot is reached via GetUserWorkspace = rawBase + RESERVED_WORKSPACE), so it cannot shrink;
+  only the extra 16 MB user reserve was removable.
+* Bug fixed as part of this: the iter1 kernel set workGm from the RAW workspace pointer (offset 0),
+  i.e. INSIDE the 16 MB system/KFC region that SyncAll also uses (it worked only because SyncAll's
+  flags happened not to collide with the first 64 B). The kernel now uses AscendC::GetUserWorkspace
+  so the slot lives in the proper user region, 16 MB away from the SyncAll flags. Matches the
+  sibling operator experimental/loss/lp_loss (usrSize = syncAllSize+reducePartialSize + GetUserWorkspace).
+
+Change
+--------------------------------------------------------------------------------------------
+* op_host/nll_loss_tiling.cpp : usrSize = (coreNum > 1) ? 512 : 0   (one 512B cache line for the
+  reduction slot; single-core needs none). currentWorkspace[0] = usrSize + GetLibApiWorkSpaceSize().
+* op_kernel/nll_loss.h        : GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+                                workGm.SetGlobalBuffer(usrWorkspace, NLL_SLOT_STRIDE);  (schMode 1 only)
+
+Workspace size, old -> new (custom, GetWorkspaceSize return value, base multi-core cases)
+--------------------------------------------------------------------------------------------
+   old  33,554,944 B  (~32 MB : 16MB usr + 16MB+512 sys)
+   new  16,778,240 B  (~16 MB :   512 usr + 16MB+512 sys)
+   saved 16,776,704 B  (~16.0 MB, -50.0%)   [fp16/bf16 cases that carry extra aclnn cast workspace
+                                             drop by the same ~16 MB, e.g. fp16_mean_xlarge 41.9MB->25.2MB]
+
+Precision (INVARIANT -- must hold)
+--------------------------------------------------------------------------------------------
+   atk aclnnNLLLoss accuracy, backend pyaclnn vs cpu, double-benchmark + md5:  32/32 PASS
+   "Total Task: 32, success 32, failed 0  ...  acc_pass_result:Pass"
+
+Host wall-clock (tests/reports/perf/run_perf.sh, env-switch, warmup=15/timed=50, device 0)
+--------------------------------------------------------------------------------------------
+Methodology note: run_perf allocates the workspace buffer ONCE (outside the timed loop) and reuses
+it; the timed loop is GetWorkspaceSize + aclnnNLLLoss(ws, s, ...) + aclrtSynchronizeStream. Empirically
+the per-launch cost is size-proportional (the size `s` handed to each launch drives runtime workspace
+handling), so halving `s` shaved real host time even though the buffer itself is pre-allocated.
+
+The benchmark is noisy (+-0.04 geomean run-to-run), so before/after each measured with multiple runs.
+custom/baseline geomean (>1 = baseline slower; lower = custom relatively faster):
+
+   BEFORE (iter1 kernel, ws ~33.5MB):  iter1-recorded 0.6128 ,  same-session 0.5654     (mean ~0.589)
+   AFTER  (right-sized,  ws ~16.8MB):  run1 0.5188 , run2 0.5759 , run3 0.4902           (mean ~0.528)
+   -> ALL three after-runs <= 0.576 (target <= 0.60 met); canonical perf_results.json = run1 (median).
+
+Isolation of the effect (baseline is the unchanged control):
+   per-case MEDIAN custom_avg_us :  before 44.30us -> after 37.86us   (-6.44us, -14.5%)   [9/9 cases faster]
+   per-case MEDIAN baseline_avg_us: before 79.22us -> after 78.36us   (-0.86us,  -1.1%)   [flat]
+   Because the CANN builtin baseline stayed flat while every custom case dropped ~14%, the machine
+   state was comparable between sessions and the improvement is attributable to the workspace change,
+   not run-to-run drift.
+
+Per-case custom/baseline (median over runs)   before -> after   (negative delta = custom rel. faster)
+--------------------------------------------------------------------------------------------
+   fp32_none_small   N=256   1.077 -> 1.023   (-0.054)   [custom still > baseline for tiny N: 40-core launch+SyncAll floor]
+   fp32_sum_large    N=20000 0.528 -> 0.575   (+0.047)   [only case slightly up; within noise]
+   fp32_mean_xlarge  N=65536 0.321 -> 0.288   (-0.033)
+   fp16_none_large   N=20000 0.811 -> 0.664   (-0.147)
+   fp16_sum_small    N=256   0.792 -> 0.759   (-0.033)
+   fp16_mean_xlarge  N=65536 0.446 -> 0.363   (-0.083)
+   bf16_none_xlarge  N=65536 0.539 -> 0.423   (-0.116)
+   bf16_sum_large    N=20000 0.460 -> 0.415   (-0.045)
+   bf16_mean_small   N=256   0.705 -> 0.563   (-0.142)
+   geomean of per-case medians:            0.5935 -> 0.5255
+
+Conclusion
+--------------------------------------------------------------------------------------------
+* Workspace right-sized 33.5MB -> 16.78MB (-50%, the full removable 16MB usr reserve). System reserve
+  (~16MB) is mandatory for SyncAll and cannot be removed while the multi-core reduction uses it.
+* Precision 32/32 PASS (invariant held). Latent system-region-write fragility also fixed (GetUserWorkspace).
+* Host wall-clock: custom dropped ~14.5% across all 9 cases (baseline flat), geomean c/b ~0.59 -> ~0.53,
+  meeting the <= 0.60 target in every after-run. fp32_sum_large improved in absolute terms (37.4->34.9us)
+  though its c/b ticked up +0.047 within noise (baseline for that case also ran faster in the after set).
+============================================================================================

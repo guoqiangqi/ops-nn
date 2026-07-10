@@ -1,0 +1,210 @@
+==== building custom bench ====
+==== building baseline bench ====
+==== ldd evidence (which .so provides aclnnNLLLoss) ====
+-- custom binary --
+	libcust_opapi.so => /home/zhj-container/repo/Personal/operatorlib/ops-nn/.claude/worktrees/nll-loss-ascend910b/opp_deploy/vendors/custom_nn/op_api/lib/libcust_opapi.so (0x0000ffff94130000)
+	libnnopbase.so => /usr/local/Ascend/cann-9.0.0/lib64/libnnopbase.so (0x0000ffff93970000)
+	libopapi_math.so => /usr/local/Ascend/cann-9.0.0/lib64/libopapi_math.so (0x0000ffff928e0000)
+-- baseline binary --
+	libopapi.so => /usr/local/Ascend/cann-9.0.0/lib64/libopapi.so (0x0000ffffa3510000)
+	libnnopbase.so => /usr/local/Ascend/cann-9.0.0/lib64/libnnopbase.so (0x0000ffffa2d50000)
+==== running CUSTOM (ASCEND_CUSTOM_OPP_PATH set) ====
+BENCH|label=custom|ASCEND_CUSTOM_OPP_PATH=/home/zhj-container/repo/Personal/operatorlib/ops-nn/.claude/worktrees/nll-loss-ascend910b/opp_deploy/vendors/custom_nn
+CASE|idx=0|name=fp32_none_small|dtype=fp32|red=none|N=256|C=8|ign=-100|ws=16778752|iters=50|avg_us=32.966|min_us=26.180|max_us=59.220|status=OK
+CASE|idx=1|name=fp32_sum_large|dtype=fp32|red=sum|N=20000|C=16|ign=-100|ws=16778240|iters=50|avg_us=34.879|min_us=25.840|max_us=48.980|status=OK
+CASE|idx=2|name=fp32_mean_xlarge|dtype=fp32|red=mean|N=65536|C=32|ign=-100|ws=16778240|iters=50|avg_us=38.440|min_us=36.660|max_us=43.630|status=OK
+CASE|idx=3|name=fp16_none_large|dtype=fp16|red=none|N=20000|C=16|ign=-100|ws=18140160|iters=50|avg_us=42.821|min_us=37.360|max_us=50.910|status=OK
+CASE|idx=4|name=fp16_sum_small|dtype=fp16|red=sum|N=256|C=8|ign=-100|ws=16788480|iters=50|avg_us=43.216|min_us=32.010|max_us=50.860|status=OK
+CASE|idx=5|name=fp16_mean_xlarge|dtype=fp16|red=mean|N=65536|C=32|ign=-100|ws=25168896|iters=50|avg_us=46.467|min_us=40.510|max_us=55.200|status=OK
+CASE|idx=6|name=bf16_none_xlarge|dtype=bf16|red=none|N=65536|C=32|ign=-100|ws=16778752|iters=50|avg_us=37.314|min_us=29.850|max_us=53.060|status=OK
+CASE|idx=7|name=bf16_sum_large|dtype=bf16|red=sum|N=20000|C=16|ign=-100|ws=16778240|iters=50|avg_us=33.368|min_us=29.220|max_us=73.560|status=OK
+CASE|idx=8|name=bf16_mean_small|dtype=bf16|red=mean|N=256|C=8|ign=-100|ws=16778240|iters=50|avg_us=32.930|min_us=26.200|max_us=45.570|status=OK
+==== running BASELINE (ASCEND_CUSTOM_OPP_PATH unset) ====
+BENCH|label=baseline|ASCEND_CUSTOM_OPP_PATH=(unset)
+CASE|idx=0|name=fp32_none_small|dtype=fp32|red=none|N=256|C=8|ign=-100|ws=512|iters=50|avg_us=32.227|min_us=26.470|max_us=45.940|status=OK
+CASE|idx=1|name=fp32_sum_large|dtype=fp32|red=sum|N=20000|C=16|ign=-100|ws=0|iters=50|avg_us=60.675|min_us=49.350|max_us=91.330|status=OK
+CASE|idx=2|name=fp32_mean_xlarge|dtype=fp32|red=mean|N=65536|C=32|ign=-100|ws=1536|iters=50|avg_us=120.002|min_us=113.490|max_us=132.600|status=OK
+CASE|idx=3|name=fp16_none_large|dtype=fp16|red=none|N=20000|C=16|ign=-100|ws=1361920|iters=50|avg_us=77.253|min_us=46.670|max_us=867.090|status=OK
+CASE|idx=4|name=fp16_sum_small|dtype=fp16|red=sum|N=256|C=8|ign=-100|ws=10240|iters=50|avg_us=60.571|min_us=47.310|max_us=91.570|status=OK
+CASE|idx=5|name=fp16_mean_xlarge|dtype=fp16|red=mean|N=65536|C=32|ign=-100|ws=8392192|iters=50|avg_us=128.484|min_us=120.470|max_us=145.450|status=OK
+CASE|idx=6|name=bf16_none_xlarge|dtype=bf16|red=none|N=65536|C=32|ign=-100|ws=512|iters=50|avg_us=88.211|min_us=82.110|max_us=103.180|status=OK
+CASE|idx=7|name=bf16_sum_large|dtype=bf16|red=sum|N=20000|C=16|ign=-100|ws=2560|iters=50|avg_us=80.475|min_us=67.920|max_us=86.930|status=OK
+CASE|idx=8|name=bf16_mean_small|dtype=bf16|red=mean|N=256|C=8|ign=-100|ws=2560|iters=50|avg_us=57.110|min_us=43.340|max_us=93.960|status=OK
+==== merging into perf_results.json ====
+{
+  "method": "env-switch host wall-clock (steady_clock over GetWorkspaceSize + aclnnNLLLoss + aclrtSynchronizeStream), warmup=15 timed=50, includes host launch overhead, identical in-harness inputs both sides",
+  "device": "ascend910b (910B3), device 0",
+  "custom_env": {
+    "label": "custom",
+    "ASCEND_CUSTOM_OPP_PATH": "/home/zhj-container/repo/Personal/operatorlib/ops-nn/.claude/worktrees/nll-loss-ascend910b/opp_deploy/vendors/custom_nn"
+  },
+  "baseline_env": {
+    "label": "baseline",
+    "ASCEND_CUSTOM_OPP_PATH": "(unset)"
+  },
+  "speedup_definition": "baseline_avg_us / custom_avg_us (>1 means custom faster)",
+  "cases": [
+    {
+      "idx": 0,
+      "name": "fp32_none_small",
+      "shape": "N=256,C=8",
+      "N": 256,
+      "C": 8,
+      "dtype": "fp32",
+      "reduction": "none",
+      "ignore_index": -100,
+      "custom_avg_us": 32.966,
+      "custom_min_us": 26.18,
+      "custom_ws_bytes": 16778752,
+      "baseline_avg_us": 32.227,
+      "baseline_min_us": 26.47,
+      "baseline_ws_bytes": 512,
+      "speedup": 0.978
+    },
+    {
+      "idx": 1,
+      "name": "fp32_sum_large",
+      "shape": "N=20000,C=16",
+      "N": 20000,
+      "C": 16,
+      "dtype": "fp32",
+      "reduction": "sum",
+      "ignore_index": -100,
+      "custom_avg_us": 34.879,
+      "custom_min_us": 25.84,
+      "custom_ws_bytes": 16778240,
+      "baseline_avg_us": 60.675,
+      "baseline_min_us": 49.35,
+      "baseline_ws_bytes": 0,
+      "speedup": 1.74
+    },
+    {
+      "idx": 2,
+      "name": "fp32_mean_xlarge",
+      "shape": "N=65536,C=32",
+      "N": 65536,
+      "C": 32,
+      "dtype": "fp32",
+      "reduction": "mean",
+      "ignore_index": -100,
+      "custom_avg_us": 38.44,
+      "custom_min_us": 36.66,
+      "custom_ws_bytes": 16778240,
+      "baseline_avg_us": 120.002,
+      "baseline_min_us": 113.49,
+      "baseline_ws_bytes": 1536,
+      "speedup": 3.122
+    },
+    {
+      "idx": 3,
+      "name": "fp16_none_large",
+      "shape": "N=20000,C=16",
+      "N": 20000,
+      "C": 16,
+      "dtype": "fp16",
+      "reduction": "none",
+      "ignore_index": -100,
+      "custom_avg_us": 42.821,
+      "custom_min_us": 37.36,
+      "custom_ws_bytes": 18140160,
+      "baseline_avg_us": 77.253,
+      "baseline_min_us": 46.67,
+      "baseline_ws_bytes": 1361920,
+      "speedup": 1.804
+    },
+    {
+      "idx": 4,
+      "name": "fp16_sum_small",
+      "shape": "N=256,C=8",
+      "N": 256,
+      "C": 8,
+      "dtype": "fp16",
+      "reduction": "sum",
+      "ignore_index": -100,
+      "custom_avg_us": 43.216,
+      "custom_min_us": 32.01,
+      "custom_ws_bytes": 16788480,
+      "baseline_avg_us": 60.571,
+      "baseline_min_us": 47.31,
+      "baseline_ws_bytes": 10240,
+      "speedup": 1.402
+    },
+    {
+      "idx": 5,
+      "name": "fp16_mean_xlarge",
+      "shape": "N=65536,C=32",
+      "N": 65536,
+      "C": 32,
+      "dtype": "fp16",
+      "reduction": "mean",
+      "ignore_index": -100,
+      "custom_avg_us": 46.467,
+      "custom_min_us": 40.51,
+      "custom_ws_bytes": 25168896,
+      "baseline_avg_us": 128.484,
+      "baseline_min_us": 120.47,
+      "baseline_ws_bytes": 8392192,
+      "speedup": 2.765
+    },
+    {
+      "idx": 6,
+      "name": "bf16_none_xlarge",
+      "shape": "N=65536,C=32",
+      "N": 65536,
+      "C": 32,
+      "dtype": "bf16",
+      "reduction": "none",
+      "ignore_index": -100,
+      "custom_avg_us": 37.314,
+      "custom_min_us": 29.85,
+      "custom_ws_bytes": 16778752,
+      "baseline_avg_us": 88.211,
+      "baseline_min_us": 82.11,
+      "baseline_ws_bytes": 512,
+      "speedup": 2.364
+    },
+    {
+      "idx": 7,
+      "name": "bf16_sum_large",
+      "shape": "N=20000,C=16",
+      "N": 20000,
+      "C": 16,
+      "dtype": "bf16",
+      "reduction": "sum",
+      "ignore_index": -100,
+      "custom_avg_us": 33.368,
+      "custom_min_us": 29.22,
+      "custom_ws_bytes": 16778240,
+      "baseline_avg_us": 80.475,
+      "baseline_min_us": 67.92,
+      "baseline_ws_bytes": 2560,
+      "speedup": 2.412
+    },
+    {
+      "idx": 8,
+      "name": "bf16_mean_small",
+      "shape": "N=256,C=8",
+      "N": 256,
+      "C": 8,
+      "dtype": "bf16",
+      "reduction": "mean",
+      "ignore_index": -100,
+      "custom_avg_us": 32.93,
+      "custom_min_us": 26.2,
+      "custom_ws_bytes": 16778240,
+      "baseline_avg_us": 57.11,
+      "baseline_min_us": 43.34,
+      "baseline_ws_bytes": 2560,
+      "speedup": 1.734
+    }
+  ],
+  "overall": {
+    "num_cases": 9,
+    "num_compared": 9,
+    "mean_speedup": 2.036,
+    "geomean_speedup": 1.927,
+    "mean_custom_avg_us": 38.045,
+    "mean_baseline_avg_us": 78.334
+  }
+}
+==== done ====
