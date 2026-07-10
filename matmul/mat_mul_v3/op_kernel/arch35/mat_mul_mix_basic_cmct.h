@@ -69,11 +69,9 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using LayoutC = C_LAYOUT;
 
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
-    // 升精度通路（INNER_PRECISE=0 + Add/Mul 且用户 C_TYPE != float）：MmOutType=float 而 OutType 更窄，
-    // 需要 UB fixpipe 与 AIV epilogue 使用相同的 16 元素对齐（fp32 行 64B），避免 GM 中转。
-    constexpr bool enableUpcastAlign = !AscendC::Std::is_same_v<MmOutType, C_TYPE>;
+    // INNER_PRECISE=0 即升精度通路：mmad 内部走 fp32 累加、epilogue Cast 回窄输出。
     using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE,
-                                                      enableUpcastAlign>;
+                                                      INNER_PRECISE>;
     using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, MmOutType, LayoutC, BiasType, LayoutC,
                                               L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
     using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, MmOutType, C_TYPE>::type;
