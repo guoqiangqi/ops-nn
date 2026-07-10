@@ -39,7 +39,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
-#include <iostream>
 
 using namespace ge;
 
@@ -49,45 +48,14 @@ constexpr size_t X_INDEX = 1;
 constexpr size_t WEIGHT_INDEX = 2;
 constexpr size_t Y_ORIGIN_INDEX = 3;
 constexpr size_t GROUP_INDEX_INDEX = 4;
-constexpr size_t CLAMP_LIMIT_ATTR_INDEX = 0;
 constexpr size_t GRAD_X_INDEX = 0;
 constexpr size_t GRAD_WEIGHT_INDEX = 1;
-
-inline void PrintInputShape(const char* name, const gert::Shape* shape)
-{
-    std::cout << "[SwigluGroupGrad InferShape Debug] " << name << " shape=";
-    if (shape == nullptr) {
-        std::cout << "nullptr" << std::endl;
-        return;
-    }
-    std::cout << "[";
-    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
-        std::cout << shape->GetDim(i) << (i + 1 < shape->GetDimNum() ? ", " : "");
-    }
-    std::cout << "], dimNum=" << shape->GetDimNum() << std::endl;
-}
 } // namespace
 
 namespace ops {
 static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluGroupGrad");
-
-    PrintInputShape("gradY", context->GetInputShape(GRAD_Y_INDEX));
-    PrintInputShape("x", context->GetInputShape(X_INDEX));
-    PrintInputShape("weight", context->GetInputShape(WEIGHT_INDEX));
-    PrintInputShape("yOrigin", context->GetInputShape(Y_ORIGIN_INDEX));
-    PrintInputShape("groupIndex", context->GetInputShape(GROUP_INDEX_INDEX));
-    const auto attrs = context->GetAttrs();
-    const float* clampLimit =
-        attrs == nullptr ? nullptr : attrs->GetAttrPointer<float>(CLAMP_LIMIT_ATTR_INDEX);
-    std::cout << "[SwigluGroupGrad InferShape Debug] clampLimit=";
-    if (clampLimit == nullptr) {
-        std::cout << "nullptr";
-    } else {
-        std::cout << *clampLimit;
-    }
-    std::cout << std::endl;
 
     // ── Get input shapes ──────────────────────────────────────────────────────
     auto grad_y_shape = context->GetInputShape(GRAD_Y_INDEX);

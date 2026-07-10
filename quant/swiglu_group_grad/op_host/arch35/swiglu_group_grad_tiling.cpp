@@ -15,50 +15,13 @@
 
 #include "op_host/tiling_templates_registry.h"
 #include "swiglu_group_grad_tiling_base.h"
-#include <iostream>
 
 namespace optiling {
 
 using Ops::NN::Optiling::TilingRegistry;
 
-namespace {
-inline void PrintInputShape(const char* name, const gert::StorageShape* storageShape)
-{
-    std::cout << "[SwigluGroupGrad Tiling Debug] " << name << " shape=";
-    if (storageShape == nullptr) {
-        std::cout << "nullptr" << std::endl;
-        return;
-    }
-    const gert::Shape& shape = storageShape->GetStorageShape();
-    std::cout << "[";
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        std::cout << shape.GetDim(i) << (i + 1 < shape.GetDimNum() ? ", " : "");
-    }
-    std::cout << "], dimNum=" << shape.GetDimNum() << std::endl;
-}
-} // namespace
-
 ge::graphStatus Tiling4SwigluGroupGradArch35(gert::TilingContext* context)
 {
-    if (context != nullptr) {
-        PrintInputShape("gradY", context->GetInputShape(GRAD_Y_INDEX));
-        PrintInputShape("x", context->GetInputShape(X_INDEX));
-        PrintInputShape("weight", context->GetInputShape(WEIGHT_INDEX));
-        PrintInputShape("yOrigin", context->GetInputShape(YORIGIN_INDEX));
-        PrintInputShape("groupIndex", context->GetInputShape(GROUP_INDEX_INDEX));
-        const auto attrs = context->GetAttrs();
-        const float* clampLimit =
-            attrs == nullptr ? nullptr : attrs->GetAttrPointer<float>(CLAMPLIMIT_ATTR_INDEX);
-        std::cout << "[SwigluGroupGrad Tiling Debug] clampLimit=";
-        if (clampLimit == nullptr) {
-            std::cout << "nullptr";
-        } else {
-            std::cout << *clampLimit;
-        }
-        std::cout << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] context=nullptr" << std::endl;
-    }
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
