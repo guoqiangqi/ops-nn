@@ -19,8 +19,8 @@ class AclnnApplyTopKTopPGenerator(CaseGenerator):
     def after_case_config(self, case_config: CaseConfig) -> CaseConfig:
         x_shape = case_config.inputs[0].shape
         print(x_shape)
-        if len(x_shape) < 2:
-            return case_config
+        if len(x_shape) < 2 or x_shape[1] < 1:
+            x_shape = [1, 1]
         batch_size = x_shape[0]
         vocab_size = x_shape[1]
         case_config.inputs[0].shape = x_shape
@@ -30,7 +30,7 @@ class AclnnApplyTopKTopPGenerator(CaseGenerator):
         x_dtype = case_config.inputs[0].dtype
         case_config.inputs[1].dtype = x_dtype
 
-        case_config.inputs[2].range_values = [1, vocab_size - 1]
+        case_config.inputs[2].range_values = [1, max(1, vocab_size - 1)]
         print(case_config)
 
         return case_config
