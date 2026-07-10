@@ -28,12 +28,10 @@
 
 namespace optiling {
 
-static constexpr int64_t LARGE_NC_THRESHOLD = 64;
+static constexpr int64_t LARGE_NC_THRESHOLD = 5000;
 static constexpr int64_t KERNEL_SIZE_LIMIT = 350;
 static constexpr int64_t ALIGN_BYTES = 32;
 static constexpr int64_t FLOAT32_BYTES = 4;
-static constexpr int64_t UB_RESERVE = 4096;
-static constexpr int64_t TRANS_ALIGN = 16;
 
 bool AdaptiveAvgPool3dLargeNcTiling::IsCapable()
 {
@@ -90,6 +88,7 @@ void AdaptiveAvgPool3dLargeNcTiling::DoBlockTiling()
     int64_t outDHW = static_cast<int64_t>(input_.dOut * input_.hOut * input_.wOut);
     int64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
     int64_t ubAlignNum = ALIGN_BYTES / dtypeSize;
+    int64_t fp32AlignNum = ALIGN_BYTES / FLOAT32_BYTES;
 
     computeInfo_.nc = nc;
     computeInfo_.inDHW = inDHW;
@@ -97,46 +96,41 @@ void AdaptiveAvgPool3dLargeNcTiling::DoBlockTiling()
     computeInfo_.vfLenFp32 = Ops::Base::GetVRegSize(context_) / FLOAT32_BYTES;
     computeInfo_.alignedInDHW = Ops::Base::CeilAlign(inDHW, static_cast<int64_t>(ubAlignNum));
 
-    int64_t ubAvailable = static_cast<int64_t>(input_.ubSize) - UB_RESERVE;
-
-    // Calculate max batchNc that fits in UB
-    // Need: inputBuf (T) + transposedBuf (float) + outputBuf (float)
-    // TransDataTo5HD requires rows aligned to 16
-    int64_t alignedInDHWTrans = Ops::Base::CeilAlign(inDHW, TRANS_ALIGN);
-    int64_t alignedOutDHWTrans = Ops::Base::CeilAlign(outDHW, TRANS_ALIGN);
-
-    // Per NC: input in T + transposed input in float + output in float
+    // Calculate max batchNc based on actual UB capacity instead of fixed vfLenFp32.
+    // UB layout (mirrors kernel Init):
+    //   inputQue_:  batchNc * alignedInDHW * dtypeSize
+    //   transQue_:  max(batchNc * alignedInDHW * dtypeSize, batchNc * alignedOutDHW * 4)
+    //   outQue_:    batchNc * alignedOutDHW * 4
+    //   castBuf_:   batchNc * 4
+    int64_t alignedOutDHW = Ops::Base::CeilAlign(outDHW, fp32AlignNum);
     int64_t inputPerNc = computeInfo_.alignedInDHW * dtypeSize;
-    int64_t transInputPerNc = alignedInDHWTrans * FLOAT32_BYTES;
-    int64_t outputPerNc = alignedOutDHWTrans * FLOAT32_BYTES;
-    int64_t ubPerNc = inputPerNc + transInputPerNc + outputPerNc;
+    int64_t transPerNc = std::max(computeInfo_.alignedInDHW * dtypeSize, alignedOutDHW * FLOAT32_BYTES);
+    int64_t outPerNc = alignedOutDHW * FLOAT32_BYTES;
+    int64_t castPerNc = FLOAT32_BYTES;
+    int64_t perNcBytes = inputPerNc + transPerNc + outPerNc + castPerNc;
 
-    int64_t maxBatchNc = ubAvailable / ubPerNc;
-    maxBatchNc = std::min(maxBatchNc, computeInfo_.vfLenFp32);
+    // Reserve margin for per-buffer CeilAlign overhead (4 buffers × 32B)
+    int64_t ubAvail = static_cast<int64_t>(input_.ubSize) - 4 * ALIGN_BYTES;
+    int64_t maxBatchNc = ubAvail / perNcBytes;
 
-    if (maxBatchNc >= computeInfo_.vfLenFp32) {
-        computeInfo_.batchNc = computeInfo_.vfLenFp32;
-    } else {
-        // Scalar mode: only need input + output buffers (no transpose)
-        int64_t scalarInputSize = Ops::Base::CeilAlign(inDHW * dtypeSize, ALIGN_BYTES);
-        int64_t scalarOutputSize = Ops::Base::CeilAlign(outDHW * dtypeSize, ALIGN_BYTES);
-        int64_t scalarComputeSize = Ops::Base::CeilAlign(
-            static_cast<int64_t>(Ops::Base::GetVRegSize(context_)), ALIGN_BYTES);
-        computeInfo_.maxBufSize = ubAvailable - scalarInputSize - scalarComputeSize;
-        computeInfo_.batchNc = 1;
+    // Must be multiple of 16 (LNC_TRANS_ADDR_LEN) for TransposeB32/B16
+    constexpr int64_t TRANS_ALIGN = 16;
+    maxBatchNc = (maxBatchNc / TRANS_ALIGN) * TRANS_ALIGN;
+
+    // Cap to stay within TransDataTo5HD repeatTimes limit (<=255).
+    // TransposeOut (B32) has repeatTimes = curBatch / 8 (transPoseAlign for float).
+    // Max safe curBatch = 255 * 8 = 2040, aligned down to 16 = 2032.
+    constexpr int64_t MAX_BATCH_NC = 2032;
+    if (maxBatchNc > MAX_BATCH_NC) {
+        maxBatchNc = MAX_BATCH_NC;
     }
 
-    if (computeInfo_.batchNc >= computeInfo_.vfLenFp32) {
-        // Vector mode buffer sizes
-        int64_t batchNc = computeInfo_.batchNc;
-        int64_t inputBufSize = Ops::Base::CeilAlign(
-            batchNc * computeInfo_.alignedInDHW * dtypeSize, ALIGN_BYTES);
-        int64_t transBufSize = Ops::Base::CeilAlign(
-            alignedInDHWTrans * batchNc * FLOAT32_BYTES, ALIGN_BYTES);
-        int64_t outBufSize = Ops::Base::CeilAlign(
-            alignedOutDHWTrans * batchNc * FLOAT32_BYTES, ALIGN_BYTES);
-        computeInfo_.maxBufSize = std::max({inputBufSize, transBufSize, outBufSize});
+    // Floor: at least one transpose group
+    if (maxBatchNc < TRANS_ALIGN) {
+        maxBatchNc = TRANS_ALIGN;
     }
+
+    computeInfo_.batchNc = maxBatchNc;
 
     // Core allocation: split NC evenly
     computeInfo_.useCoreNum = std::min(nc, static_cast<int64_t>(input_.coreNum));
@@ -162,7 +156,6 @@ void AdaptiveAvgPool3dLargeNcTiling::SetTilingData()
     tilingData->useCoreNum = computeInfo_.useCoreNum;
     tilingData->alignedInDHW = computeInfo_.alignedInDHW;
     tilingData->batchNc = computeInfo_.batchNc;
-    tilingData->maxBufSize = computeInfo_.maxBufSize;
 }
 
 void AdaptiveAvgPool3dLargeNcTiling::PrintTilingData() const
@@ -176,7 +169,6 @@ void AdaptiveAvgPool3dLargeNcTiling::PrintTilingData() const
     info << ", useCoreNum=" << computeInfo_.useCoreNum;
     info << ", ncPerCore=" << computeInfo_.ncPerCore;
     info << ", ncTailCores=" << computeInfo_.ncTailCores;
-    info << ", mode=" << (computeInfo_.batchNc >= computeInfo_.vfLenFp32 ? "vector" : "scalar");
     OP_LOGI("AdaptiveAvgPool3dLargeNc", "%s", info.str().c_str());
 }
 

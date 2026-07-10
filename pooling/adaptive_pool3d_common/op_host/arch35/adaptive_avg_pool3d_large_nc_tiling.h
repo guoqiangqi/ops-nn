@@ -38,7 +38,6 @@ struct LargeNcComputeInfo {
     int64_t ncTailCores{0};
     int64_t alignedInDHW{0};
     int64_t batchNc{1};
-    int64_t maxBufSize{0};
     int64_t vfLenFp32{0};
 };
 

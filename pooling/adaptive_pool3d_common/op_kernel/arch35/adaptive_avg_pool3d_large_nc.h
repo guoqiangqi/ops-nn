@@ -28,12 +28,6 @@ using namespace AscendC;
 
 constexpr uint64_t LNC_TRANS_ADDR_LEN = 16;
 constexpr uint64_t LNC_TRANS_LEN_B32 = 8;
-constexpr int32_t LNC_ALIGN_BYTES = 32;
-
-constexpr MicroAPI::CastTrait LNC_CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-constexpr MicroAPI::CastTrait LNC_CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T>
 class AdaptiveAvgPool3dLargeNc {
@@ -63,12 +57,6 @@ private:
     __aicore__ inline void VectorTransposeOut(int64_t curBatch);
     __aicore__ inline void VectorCopyOut(int64_t ncBase, int64_t curBatch);
 
-    // Scalar mode
-    __aicore__ inline void ProcessScalar();
-    __aicore__ inline void ScalarCopyIn(int64_t ncIdx);
-    __aicore__ inline void ScalarCompute();
-    __aicore__ inline void ScalarCopyOut(int64_t ncIdx);
-
     // Transpose utilities (B32 = float/int32)
     __aicore__ inline void TransposeB32(
         LocalTensor<float> dst, LocalTensor<float> src, uint32_t rowNum, uint32_t colNum);
@@ -80,20 +68,16 @@ private:
     TQue<QuePosition::VECOUT, 1> transQue_;
     TQue<QuePosition::VECOUT, 1> outQue_;
     TBuf<QuePosition::VECCALC> castBuf_;
-    TBuf<QuePosition::VECCALC> scalarOutBuf_;
 
     GlobalTensor<T> xGm_, yGm_;
     const AdaptivePool3DTiling::AdaptivePool3dLargeNcTilingData tilingData_;
 
     int64_t inDHW_;
     int64_t outDHW_;
-    int64_t outHW_;
-    int64_t inHW_;
     int64_t ncStart_;
     int64_t ncEnd_;
     uint32_t ubBlockSize_;
     uint32_t ubAlignNum_;
-    int64_t vfLenFp32_;
     int64_t alignedInDHW_;
     int64_t alignedOutDHW_;
 };
@@ -106,12 +90,9 @@ __aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::Init(GM_ADDR x, GM_ADDR y)
 {
     inDHW_ = tilingData_.dIn * tilingData_.hIn * tilingData_.wIn;
     outDHW_ = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
-    outHW_ = tilingData_.hOut * tilingData_.wOut;
-    inHW_ = tilingData_.hIn * tilingData_.wIn;
 
     ubBlockSize_ = platform::GetUbBlockSize();
     ubAlignNum_ = ubBlockSize_ / sizeof(T);
-    vfLenFp32_ = platform::GetVRegSize() / sizeof(float);
     alignedInDHW_ = tilingData_.alignedInDHW;
     alignedOutDHW_ = ops::CeilAlign(outDHW_, static_cast<int64_t>(ubBlockSize_ / sizeof(float)));
 
@@ -129,42 +110,25 @@ __aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::Init(GM_ADDR x, GM_ADDR y)
 
     int64_t batchNc = tilingData_.batchNc;
 
-    if (batchNc >= vfLenFp32_) {
-        // Vector mode buffers
-        int64_t inputBufSize = ops::CeilAlign(
-            batchNc * alignedInDHW_ * static_cast<int64_t>(sizeof(T)),
-            static_cast<int64_t>(ubBlockSize_));
-        int64_t transBufSize = ops::CeilAlign(
-            alignedInDHW_ * batchNc * static_cast<int64_t>(sizeof(T)),
-            static_cast<int64_t>(ubBlockSize_));
-        int64_t outBufSize = ops::CeilAlign(
-            alignedOutDHW_ * batchNc * static_cast<int64_t>(sizeof(float)),
-            static_cast<int64_t>(ubBlockSize_));
+    // Vector mode buffers
+    int64_t inputBufSize = ops::CeilAlign(
+        batchNc * alignedInDHW_ * static_cast<int64_t>(sizeof(T)),
+        static_cast<int64_t>(ubBlockSize_));
+    int64_t transBufSize = ops::CeilAlign(
+        alignedInDHW_ * batchNc * static_cast<int64_t>(sizeof(T)),
+        static_cast<int64_t>(ubBlockSize_));
+    int64_t outBufSize = ops::CeilAlign(
+        alignedOutDHW_ * batchNc * static_cast<int64_t>(sizeof(float)),
+        static_cast<int64_t>(ubBlockSize_));
 
-        pipe_.InitBuffer(inputQue_, 1, inputBufSize);
-        pipe_.InitBuffer(transQue_, 1, transBufSize > outBufSize ? transBufSize : outBufSize);
-        pipe_.InitBuffer(outQue_, 1, outBufSize);
+    pipe_.InitBuffer(inputQue_, 1, inputBufSize);
+    pipe_.InitBuffer(transQue_, 1, transBufSize > outBufSize ? transBufSize : outBufSize);
+    pipe_.InitBuffer(outQue_, 1, outBufSize);
 
-        int64_t castBufSize = ops::CeilAlign(
-            batchNc * static_cast<int64_t>(sizeof(float)),
-            static_cast<int64_t>(ubBlockSize_));
-        pipe_.InitBuffer(castBuf_, castBufSize);
-    } else {
-        // Scalar mode buffers
-        int64_t inputBufSize = ops::CeilAlign(
-            alignedInDHW_ * static_cast<int64_t>(sizeof(T)),
-            static_cast<int64_t>(ubBlockSize_));
-        int64_t outBufSize = ops::CeilAlign(
-            outDHW_ * static_cast<int64_t>(sizeof(T)),
-            static_cast<int64_t>(ubBlockSize_));
-        int64_t computeBufSize = ops::CeilAlign(
-            static_cast<int64_t>(sizeof(float)) * 8,
-            static_cast<int64_t>(ubBlockSize_));
-
-        pipe_.InitBuffer(inputQue_, 1, inputBufSize);
-        pipe_.InitBuffer(scalarOutBuf_, outBufSize);
-        pipe_.InitBuffer(castBuf_, computeBufSize);
-    }
+    int64_t castBufSize = ops::CeilAlign(
+        batchNc * static_cast<int64_t>(sizeof(float)),
+        static_cast<int64_t>(ubBlockSize_));
+    pipe_.InitBuffer(castBuf_, castBufSize);
 }
 
 // ============================================================================
@@ -176,11 +140,7 @@ __aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::Process()
     if (GetBlockIdx() >= tilingData_.useCoreNum) {
         return;
     }
-    if (tilingData_.batchNc >= vfLenFp32_) {
-        ProcessVector();
-    } else {
-        ProcessScalar();
-    }
+    ProcessVector();
 }
 
 // ============================================================================
@@ -286,7 +246,6 @@ __aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::VectorCopyIn(int64_t ncBase,
 {
     LocalTensor<T> inputLocal = inputQue_.AllocTensor<T>();
     int64_t gmOffset = ncBase * inDHW_;
-    int64_t totalElements = curBatch * alignedInDHW_;
 
     DataCopyExtParams params;
     params.blockCount = static_cast<uint16_t>(curBatch);
@@ -472,163 +431,6 @@ __aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::ProcessVector()
         VectorCompute(curBatchAligned);
         VectorTransposeOut(curBatchAligned);
         VectorCopyOut(ncBase, curBatch);
-    }
-}
-
-// ============================================================================
-// Scalar mode implementation
-// ============================================================================
-template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::ScalarCopyIn(int64_t ncIdx)
-{
-    LocalTensor<T> inputLocal = inputQue_.AllocTensor<T>();
-    int64_t gmOffset = ncIdx * inDHW_;
-
-    DataCopyExtParams params;
-    params.blockCount = 1;
-    params.blockLen = static_cast<uint32_t>(inDHW_ * sizeof(T));
-    params.srcStride = 0;
-    params.dstStride = 0;
-    DataCopyPadExtParams<T> padParams = {true, 0,
-        static_cast<uint8_t>(alignedInDHW_ - inDHW_), static_cast<T>(0)};
-
-    DataCopyPad(inputLocal, xGm_[gmOffset], params, padParams);
-    inputQue_.EnQue(inputLocal);
-}
-
-template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::ScalarCompute()
-{
-    LocalTensor<T> inputLocal = inputQue_.DeQue<T>();
-    LocalTensor<T> outputLocal = scalarOutBuf_.Get<T>();
-
-    __local_mem__ T* xAddr = (__local_mem__ T*)inputLocal.GetPhyAddr();
-    __local_mem__ T* outAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
-
-    int64_t dIn = tilingData_.dIn;
-    int64_t hIn = tilingData_.hIn;
-    int64_t wIn = tilingData_.wIn;
-    int64_t dOut = tilingData_.dOut;
-    int64_t hOut = tilingData_.hOut;
-    int64_t wOut = tilingData_.wOut;
-
-    int64_t outIdx = 0;
-    for (int64_t odo = 0; odo < dOut; odo++) {
-        int64_t dStart = CalStartIdx(odo, dIn, dOut);
-        int64_t dEnd = CalEndIdx(odo, dIn, dOut);
-        for (int64_t oho = 0; oho < hOut; oho++) {
-            int64_t hStart = CalStartIdx(oho, hIn, hOut);
-            int64_t hEnd = CalEndIdx(oho, hIn, hOut);
-            for (int64_t owo = 0; owo < wOut; owo++) {
-                int64_t wStart = CalStartIdx(owo, wIn, wOut);
-                int64_t wEnd = CalEndIdx(owo, wIn, wOut);
-                int64_t windowSize = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
-                float invWinSize = 1.0f / static_cast<float>(windowSize);
-
-                // Pre-compute all offsets for this window
-                uint16_t dS = static_cast<uint16_t>(dStart);
-                uint16_t dE = static_cast<uint16_t>(dEnd);
-                uint16_t hS = static_cast<uint16_t>(hStart);
-                uint16_t hE = static_cast<uint16_t>(hEnd);
-                uint16_t wS = static_cast<uint16_t>(wStart);
-                uint16_t wE = static_cast<uint16_t>(wEnd);
-                uint32_t hInU = static_cast<uint32_t>(hIn);
-                uint32_t wInU = static_cast<uint32_t>(wIn);
-                int64_t curOutIdx = outIdx;
-
-                __VEC_SCOPE__
-                {
-                    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
-                    MicroAPI::RegTensor<float> sumReg;
-                    MicroAPI::Duplicate(sumReg, 0.0f);
-
-                    for (uint16_t d = dS; d < dE; d++) {
-                        for (uint16_t h = hS; h < hE; h++) {
-                            for (uint16_t w = wS; w < wE; w++) {
-                                uint32_t offset = d * hInU * wInU + h * wInU + w;
-                                MicroAPI::RegTensor<float> valReg;
-
-                                if constexpr (IsSameType<T, float>::value) {
-                                    auto addr = (__local_mem__ float*)xAddr + offset;
-                                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(
-                                        valReg, addr);
-                                } else if constexpr (IsSameType<T, half>::value) {
-                                    auto addr = (__local_mem__ half*)xAddr + offset;
-                                    MicroAPI::RegTensor<half> regT;
-                                    MicroAPI::UnalignReg ureg;
-                                    MicroAPI::DataCopyUnAlignPre(ureg, addr);
-                                    MicroAPI::DataCopyUnAlign(regT, ureg, addr, 1);
-                                    MicroAPI::Cast<float, half, LNC_CASTB2TOB4>(valReg, regT, pregOne);
-                                } else {
-                                    auto addr = (__local_mem__ bfloat16_t*)xAddr + offset;
-                                    MicroAPI::RegTensor<bfloat16_t> regT;
-                                    MicroAPI::UnalignReg ureg;
-                                    MicroAPI::DataCopyUnAlignPre(ureg, addr);
-                                    MicroAPI::DataCopyUnAlign(regT, ureg, addr, 1);
-                                    MicroAPI::Cast<float, bfloat16_t, LNC_CASTB2TOB4>(valReg, regT, pregOne);
-                                }
-                                MicroAPI::Add(sumReg, sumReg, valReg, pregOne);
-                            }
-                        }
-                    }
-
-                    // Multiply by 1/windowSize
-                    MicroAPI::RegTensor<float> invReg;
-                    MicroAPI::Duplicate(invReg, invWinSize);
-                    MicroAPI::Mul(sumReg, sumReg, invReg, pregOne);
-
-                    // Store result
-                    if constexpr (IsSameType<T, float>::value) {
-                        auto dstAddr = (__local_mem__ float*)outAddr + curOutIdx;
-                        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                            dstAddr, sumReg, pregOne);
-                    } else if constexpr (IsSameType<T, half>::value) {
-                        MicroAPI::RegTensor<half> regOut;
-                        MicroAPI::Cast<half, float, LNC_CASTB4TOB2>(regOut, sumReg, pregOne);
-                        auto dstAddr = (__local_mem__ half*)outAddr + curOutIdx;
-                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
-                            dstAddr, regOut, pregOne);
-                    } else {
-                        MicroAPI::RegTensor<bfloat16_t> regOut;
-                        MicroAPI::Cast<bfloat16_t, float, LNC_CASTB4TOB2>(regOut, sumReg, pregOne);
-                        auto dstAddr = (__local_mem__ bfloat16_t*)outAddr + curOutIdx;
-                        MicroAPI::DataCopy<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
-                            dstAddr, regOut, pregOne);
-                    }
-                }
-                outIdx++;
-            }
-        }
-    }
-    inputQue_.FreeTensor(inputLocal);
-}
-
-template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::ScalarCopyOut(int64_t ncIdx)
-{
-    event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-
-    LocalTensor<T> outputLocal = scalarOutBuf_.Get<T>();
-    int64_t gmOffset = ncIdx * outDHW_;
-
-    DataCopyExtParams params;
-    params.blockCount = 1;
-    params.blockLen = static_cast<uint32_t>(outDHW_ * sizeof(T));
-    params.srcStride = 0;
-    params.dstStride = 0;
-
-    DataCopyPad(yGm_[gmOffset], outputLocal, params);
-}
-
-template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dLargeNc<T>::ProcessScalar()
-{
-    for (int64_t nc = ncStart_; nc < ncEnd_; nc++) {
-        ScalarCopyIn(nc);
-        ScalarCompute();
-        ScalarCopyOut(nc);
     }
 }
 

@@ -144,7 +144,6 @@ public:
     int64_t useCoreNum = 1;
     int64_t alignedInDHW = 1;
     int64_t batchNc = 1;
-    int64_t maxBufSize = 1;
 };
 
 } // namespace AdaptivePool3DTiling
