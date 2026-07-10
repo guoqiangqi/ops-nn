@@ -28,7 +28,7 @@
 
 #include "experiment_ops.h"
 #include "nn_other.h"
-#include "../op_graph/max_pool3_d_proto.h"
+#include "../../op_graph/max_pool3_d_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
