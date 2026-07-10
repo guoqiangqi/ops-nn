@@ -17,6 +17,7 @@ This module contains V2 E2E TestSpec class.
 
 import os
 import sys
+import numpy as np
 
 # Import common utilities
 sys.path.insert(
@@ -27,14 +28,13 @@ sys.path.insert(
 )
 from matmul_golden_util import (
     torch_to_numpy,
-    numpy_to_torch,
     torch_dtype_to_str,
-    _get_torch_dtype_map,
 )
 
 # Import kernel compute
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kernel_golden import wqbmm_kernel_compute
+from aclnn_golden import unpack_int32_to_int4
 
 
 class WeightQuantBatchMatmulV2TorchApiTestSpec:
@@ -65,18 +65,33 @@ class WeightQuantBatchMatmulV2TorchApiTestSpec:
                 bias,
             )
         ]
+
+        # INT32 weight 解包：ACLNN API 使用 INT4Pack (int32, n/8)，需要解包为 int4 (n)
+        # 解包后 weight shape 与 scale/offset/bias 的 n 维度一致
+        if np_args[1] is not None and np_args[1].dtype == np.int32:
+            np_args[1] = unpack_int32_to_int4(np_args[1])
+
         input_ori_shapes = tuple(a.shape if a is not None else None for a in np_args)
         out_dtype_str = torch_dtype_to_str(x.dtype)
+
+        tensor_formats = kwargs.get("tensor_formats", None)
+        if tensor_formats and len(tensor_formats) >= 7:
+            input_formats = tuple(tensor_formats[:7])
+        else:
+            input_formats = ("ND",) * 7
+
         result = wqbmm_kernel_compute(
             *np_args,
             antiquant_group_size=antiquant_group_size,
+            transpose_x=False,
+            transpose_weight=False,
             output_dtypes=[out_dtype_str],
-            input_formats=("ND",) * 7,
+            input_formats=input_formats,
             input_ori_shapes=input_ori_shapes,
             inner_precise=inner_precise,
             **kwargs,
         )
-        return numpy_to_torch(result[0], _get_torch_dtype_map().get(out_dtype_str))
+        return result[0]
 
 
 __spec__ = {

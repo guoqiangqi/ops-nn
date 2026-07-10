@@ -155,14 +155,23 @@ def nz_to_nd(data, target_shape):
 
 
 def torch_to_numpy(tensor):
-    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 等特殊类型。"""
+    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 和 float8 等特殊类型。"""
     import torch
 
     if tensor is None:
         return None
+
+    # If already a numpy array, return as-is
+    if isinstance(tensor, np.ndarray):
+        return tensor
+
     tensor = tensor.detach().cpu()
     if tensor.dtype == torch.bfloat16:
         return tensor.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
+    # Handle float8 types by converting to float32 first
+    dtype_str = str(tensor.dtype)
+    if "float8" in dtype_str or "Float8" in dtype_str:
+        return tensor.to(torch.float32).numpy()
     return tensor.numpy()
 
 
