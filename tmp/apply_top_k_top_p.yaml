@@ -6,7 +6,6 @@ name: test_apply_top_k_top_p
 aclnn_name: aclnnMyApplyTopKTopP
 generate: gen_apply_top_k_top_p
 dtype_numbers: 10
-extra_numbers: all
 inputs:
   - name: logits
     type: tensor
