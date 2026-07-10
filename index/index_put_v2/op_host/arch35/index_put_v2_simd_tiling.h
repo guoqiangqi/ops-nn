@@ -41,7 +41,7 @@ protected:
     void AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTileNum, int64_t usedCoreNum, int64_t rowTotalNum,
                           int64_t colTotalNum);
 
-private:
+protected:
     uint64_t valueTypeSize = 0;
     uint64_t indicesTypeSize = 0;
     uint64_t needCoreNum_ = 0;
@@ -66,6 +66,7 @@ private:
     int64_t colsFactor_ = 0;
     int64_t rowsFactor_ = 0;
 
+private:
     IndexPutV2::IndexPutV2SimdTilingData* tilingData_;
 };
 } // namespace optiling
