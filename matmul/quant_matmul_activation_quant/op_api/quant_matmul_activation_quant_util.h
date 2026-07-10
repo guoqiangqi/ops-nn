@@ -63,5 +63,13 @@ static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const int64_t PERGROUP_GROUP_SIZE = 32L;
 static const size_t MX_SCALE_MAX_DIM = 3;
 
+static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
+{
+    if (x1 == nullptr || x2 == nullptr) {
+        return false;
+    }
+    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
+}
 } // namespace QBMMActivationQuant
 #endif

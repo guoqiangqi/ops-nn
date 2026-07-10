@@ -65,7 +65,7 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
     if (params.x2->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", op::ToString(params.x2->GetStorageFormat()).GetString(),
-            "the format of x2 must be ND");
+            "the format of x2 must be FORMAT_FRACTAL_NZ");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1Scale->GetStorageFormat() != Format::FORMAT_ND) {
@@ -351,8 +351,7 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
-    // return CheckExpectedShapes(params, shapeInfo);
-    return ACLNN_SUCCESS;
+    return CheckExpectedShapes(params, shapeInfo);
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -591,30 +590,31 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    CHECK_RET(x2, ACLNN_ERR_PARAM_NULLPTR);
     params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
-    // 暂时先用x2的StorageShape，不执行GetWeightNzShape
-    // op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
-    op::Shape weightNzShape = x2->GetStorageShape();
-//     if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
-//       OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-//               "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
-// aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
-// affinity format.");
-//       return ACLNN_ERR_PARAM_INVALID;
-//     }
+    op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
+    if (!QuantMatmulActivationQuantAclnnCheck::CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+            aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+            affinity format.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    auto executorPtr = uniqueExecutor.get();
+    CHECK_RET(executorPtr != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, executorPtr);
     params.x2 = x2;
 
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto executorPtr = uniqueExecutor.get();
     ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // Standard syntax, get the size of workspace needed during computation.
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);    
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
 

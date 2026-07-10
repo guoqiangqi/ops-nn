@@ -19,6 +19,31 @@
 #endif
 
 namespace DequantBmm {
+enum class BasicQuantMode : uint32_t {
+    DEFAULT = 0x0U,
+    PERTENSOR_MODE = 0x1U,
+    PERCHANNEL_MODE = 0x1U << 1,
+    PERTOKEN_MODE = 0x1U << 2,
+    MX_PERGROUP_MODE = 0x1U << 3,
+    PERBLOCK_MODE = 0x1U << 4,
+    PERGROUP_MODE = 0x1U << 5,
+};
+
+enum class QuantAlg : uint8_t {
+    OCP = 0,
+    BLAS = 1,
+};
+
+enum class GeluAlg : uint8_t {
+    TANH = 0,
+    ERF = 1,
+};
+
+enum class MX_QUANT_ROUND_MODE : uint8_t {
+    RINT = 0,
+    FLOOR = 1,
+    ROUND = 2,
+};
 // QuantBatchMatmulV3Tiling set QuantBatchMatmulV3Params tilingData mc2 calls QuantBatchMatmulV3Tiling DoLibApiTiling
 #pragma pack(push, 8)
 struct QuantBatchMatmulV3DataParams {
@@ -141,6 +166,10 @@ struct QuantBatchMatmulV3BasicAPITilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
+    GeluAlg activationType = GeluAlg::TANH;
+    QuantAlg scaleAlg = QuantAlg::OCP;
+    MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;
+    float dstTypeMax = 0.0;
 };
 #pragma pack(pop)
 } // namespace DequantBmm
