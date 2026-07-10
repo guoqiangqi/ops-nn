@@ -37,7 +37,7 @@ protected:
 
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_100)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
@@ -110,7 +110,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_100)
 // scaleAlg=1 (CuBALS) + FP8_E5M2 + FP16输入
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg1_fp8_e5m2)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
@@ -183,7 +183,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg1_fp8_e5m2)
 // scaleAlg=1 (CuBALS) + FP8_E4M3FN + FP16输入
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg1_fp8_e4m3fn)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
@@ -256,7 +256,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg1_fp8_e4m3fn)
 // scaleAlg=2 (DynamicDtypeRange) + FP4_E2M1 + 默认dstTypeMax
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg2_fp4_e2m1_default)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
@@ -329,7 +329,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg2_fp4_e2m1_defaul
 // scaleAlg=2 (DynamicDtypeRange) + FP4_E2M1 + 自定义dstTypeMax=8.0
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg2_fp4_e2m1_custom)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
@@ -402,7 +402,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg2_fp4_e2m1_custom
 // scaleAlg=2 (DynamicDtypeRange) + FP4_E2M1 + dstTypeMax=7.0 + floor roundMode
 TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_scaleAlg2_fp4_e2m1_dst7_floor)
 {
-    size_t inputXSize = 128 * 256 * sizeof(half);
+    size_t inputXSize = 128 * 256 * sizeof(DTYPE_X);
     size_t outputY1 = 128 * 256 * sizeof(int8_t);
     size_t outputScale1 = 128 * 4 * 2 * sizeof(int8_t);
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
