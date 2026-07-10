@@ -292,10 +292,8 @@ void CheckNodeOutputShapeAndDtype(const std::shared_ptr<Graph>& graph, const cha
     ASSERT_TRUE(FindFirstNodeByOpType(graph, opType, node));
     TensorDesc desc;
     ASSERT_EQ(node.GetOutputDesc(0, desc), GRAPH_SUCCESS);
-    EXPECT_EQ(desc.GetShape().GetDims(), expectedDims)
-        << "Output shape mismatch for " << opType;
-    EXPECT_EQ(desc.GetDataType(), expectedDtype)
-        << "Output dtype mismatch for " << opType;
+    EXPECT_EQ(desc.GetShape().GetDims(), expectedDims) << "Output shape mismatch for " << opType;
+    EXPECT_EQ(desc.GetDataType(), expectedDtype) << "Output dtype mismatch for " << opType;
 }
 
 void CheckNodeInputShapeAndDtype(const std::shared_ptr<Graph>& graph, const char* opType, size_t inputIdx,
@@ -305,23 +303,19 @@ void CheckNodeInputShapeAndDtype(const std::shared_ptr<Graph>& graph, const char
     ASSERT_TRUE(FindFirstNodeByOpType(graph, opType, node));
     TensorDesc desc;
     ASSERT_EQ(node.GetInputDesc(inputIdx, desc), GRAPH_SUCCESS);
-    EXPECT_EQ(desc.GetShape().GetDims(), expectedDims)
-        << "Input " << inputIdx << " shape mismatch for " << opType;
-    EXPECT_EQ(desc.GetDataType(), expectedDtype)
-        << "Input " << inputIdx << " dtype mismatch for " << opType;
+    EXPECT_EQ(desc.GetShape().GetDims(), expectedDims) << "Input " << inputIdx << " shape mismatch for " << opType;
+    EXPECT_EQ(desc.GetDataType(), expectedDtype) << "Input " << inputIdx << " dtype mismatch for " << opType;
 }
 
 } // namespace
 
 class MatMulUnsqueezeSqueezeFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    { SetPlatformInfo("Ascend910B1", "Ascend910B"); }
+    static void SetUpTestCase() { SetPlatformInfo("Ascend910B1", "Ascend910B"); }
 
     static void TearDownTestCase() {}
 
-    void SetUp() override
-    { SetPlatformInfo("Ascend910B1", "Ascend910B"); }
+    void SetUp() override { SetPlatformInfo("Ascend910B1", "Ascend910B"); }
 
     void TearDown() override {}
 };
@@ -500,8 +494,8 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBoth1dDequantL0c2outFusionSuc
 {
     SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
 
-    auto graph = BuildMatMulLikeGraph("matMulBoth1dDequant", "BatchMatMul", {16}, {16}, {16}, DT_INT8, false, false,
-                                      {}, {}, {true, DT_FLOAT16, {1}});
+    auto graph = BuildMatMulLikeGraph("matMulBoth1dDequant", "BatchMatMul", {16}, {16}, {16}, DT_INT8, false, false, {},
+                                      {}, {true, DT_FLOAT16, {1}});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -565,8 +559,8 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulWithDequantL0c2outFusionSucce
 {
     SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
 
-    auto graph = BuildMatMulLikeGraph("matMulWithDequantL0c2out", "BatchMatMul", {1536}, {1536, 1000}, {1000},
-                                      DT_INT8, false, false, {}, {}, {true, DT_FLOAT16, {1}});
+    auto graph = BuildMatMulLikeGraph("matMulWithDequantL0c2out", "BatchMatMul", {1536}, {1536, 1000}, {1000}, DT_INT8,
+                                      false, false, {}, {}, {true, DT_FLOAT16, {1}});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -666,4 +660,18 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulTransposeAttrTransferSuccess)
     ASSERT_EQ(matmulNode.GetAttr("transpose_x2", transX2), GRAPH_SUCCESS);
     EXPECT_TRUE(transX1);
     EXPECT_TRUE(transX2);
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulBf16BiasTransX2FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("matMulBf16BiasTransX2", "MatMul", {2032}, {1310, 2032}, {1310}, DT_BF16, false,
+                                      true, {1310});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
 }

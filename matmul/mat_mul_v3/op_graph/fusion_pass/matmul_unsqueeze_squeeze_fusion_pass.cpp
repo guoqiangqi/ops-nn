@@ -357,20 +357,17 @@ bool MatMulUnsqueezeSqueezeFusionPass::MeetRequirements(const std::unique_ptr<Ma
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
     GNode matchedMatmulNode = nodeIo.node;
 
-    NodeIo dequantIo;
-    bool isDequant = matchResult->GetCapturedTensor(kDequantCaptureIdx, dequantIo) == SUCCESS;
-    GNode matchedDequantNode;
-    if (isDequant) {
-        matchedDequantNode = dequantIo.node;
-    }
-
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_E(kPassName, "Get platform_info failed."), return false);
-    bool isDequantScenario = IsMatMulDequantScenario(matchedMatmulNode, IsSupportL0c2out(platformInfo));
-    if (isDequant != isDequantScenario) {
+    bool isDequant = IsMatMulDequantScenario(matchedMatmulNode, IsSupportL0c2out(platformInfo));
+    // 非 dequant pattern 只有 captureIdx=0，dequant pattern 有 captureIdx=0和1
+    // 用 GetMatchedNodes 数量判断 pattern 类型，避免在非 dequant pattern 上访问不存在的 capture
+    auto matchedNodes = matchResult->GetMatchedNodes();
+    bool isDequantPattern = matchedNodes.size() > 1;
+    if (isDequant != isDequantPattern) {
         return false;
     }
 
@@ -411,10 +408,13 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
                       OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
     GNode matchedMatmulNode = nodeIo.node;
 
-    NodeIo dequantIo;
-    bool isDequant = matchResult->GetCapturedTensor(kDequantCaptureIdx, dequantIo) == SUCCESS;
+    auto matchedNodes = matchResult->GetMatchedNodes();
+    bool isDequant = matchedNodes.size() > 1;
     GNode matchedDequantNode;
     if (isDequant) {
+        NodeIo dequantIo;
+        FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kDequantCaptureIdx, dequantIo) != SUCCESS,
+                          OPS_LOG_E(kPassName, "Failed to get dequant captured tensor."), return nullptr);
         matchedDequantNode = dequantIo.node;
     }
 
