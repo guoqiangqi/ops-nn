@@ -20,6 +20,13 @@
  *   scale        -> fp32 scalar (per row), broadcast into a buffer, true Div
  *   zero_point   -> fp32 scalar (per row), Adds  (skipped when absent)
  *   fp32         -> DTYPE_Y with round-to-nearest + saturation (CastOut ladder)
+ *
+ * zero_points dtype note: kernel selection keys on (x, scales, y) dtypes ONLY; the optional
+ * zero_points dtype is NOT part of the selection key, so one dispatched binary must serve every
+ * zero_points dtype. The binary's compile-time Z is therefore unreliable for reading zero_points
+ * (an int8-compiled binary would misread an int32 buffer with the wrong element size/stride). We
+ * instead read zero_points by its real runtime dtype (carried in tiling.zpDtype), reinterpreting
+ * the raw GM buffer accordingly — see ReadOffsetFp32.
  */
 
 #ifndef QUANTIZE_KERNEL_H
@@ -31,7 +38,7 @@
 namespace QuantizeOp {
 using namespace AscendC;
 
-// T = x dtype, S = scales dtype, Z = zero_points dtype, Y = y dtype
+// T = x dtype, S = scales dtype, Z = zero_points dtype (compile-time hint only, see ReadOffsetFp32), Y = y dtype
 template <typename T, typename S, typename Z, typename Y>
 class QuantizeBase {
 public:
@@ -45,9 +52,8 @@ public:
 
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ S*>(scales));
-        if (tiling_.hasZeroPoint != 0) {
-            offsetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Z*>(zeroPoints));
-        }
+        // Keep the raw zero_points address; it is reinterpreted by its runtime dtype in ReadOffsetFp32.
+        zpBase_ = zeroPoints;
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Y*>(y));
 
         int64_t baseLen = tiling_.baseLen;
@@ -58,6 +64,14 @@ public:
     }
 
 protected:
+    // ge::DataType codes carried in tiling.zpDtype for the runtime zero_points read.
+    static constexpr uint32_t ZP_DT_FLOAT = 0;
+    static constexpr uint32_t ZP_DT_FLOAT16 = 1;
+    static constexpr uint32_t ZP_DT_INT8 = 2;
+    static constexpr uint32_t ZP_DT_INT32 = 3;
+    static constexpr uint32_t ZP_DT_UINT8 = 4;
+    static constexpr uint32_t ZP_DT_BF16 = 27;
+
     __aicore__ inline float ScaleToFp32(S v)
     {
         if constexpr (IsSameType<S, bfloat16_t>::value) {
@@ -67,12 +81,51 @@ protected:
         }
     }
 
-    __aicore__ inline float OffsetToFp32(Z v)
+    // Read zero_points[index] as fp32 by its REAL runtime dtype (tiling.zpDtype), reinterpreting the raw
+    // GM buffer. This is correct regardless of which (x,scales,y) binary was dispatched, because that
+    // binary's compile-time Z does not necessarily match the actual zero_points dtype (the selection key
+    // omits zero_points). Reading with the wrong element type would use the wrong stride at index > 0 —
+    // exactly the per-channel int32-zero_points corruption this fixes.
+    __aicore__ inline float ReadOffsetFp32(int64_t index)
     {
-        if constexpr (IsSameType<Z, bfloat16_t>::value) {
-            return ToFloat(v);
-        } else {
-            return static_cast<float>(v);
+        if (tiling_.hasZeroPoint == 0) {
+            return 0.0f;
+        }
+        switch (tiling_.zpDtype) {
+            case ZP_DT_INT8: {
+                GlobalTensor<int8_t> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(zpBase_));
+                return static_cast<float>(g.GetValue(index));
+            }
+            case ZP_DT_UINT8: {
+                GlobalTensor<uint8_t> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(zpBase_));
+                // A direct unsigned-scalar -> float cast is rejected on AICore; widen through signed int32
+                // first (uint8 is 0..255, exact in both int32 and float).
+                return static_cast<float>(static_cast<int32_t>(g.GetValue(index)));
+            }
+            case ZP_DT_INT32: {
+                GlobalTensor<int32_t> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(zpBase_));
+                return static_cast<float>(g.GetValue(index));
+            }
+            case ZP_DT_BF16: {
+                GlobalTensor<bfloat16_t> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(zpBase_));
+                return ToFloat(g.GetValue(index));
+            }
+            case ZP_DT_FLOAT16: {
+                GlobalTensor<half> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(zpBase_));
+                return static_cast<float>(g.GetValue(index));
+            }
+            case ZP_DT_FLOAT: {
+                GlobalTensor<float> g;
+                g.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(zpBase_));
+                return g.GetValue(index);
+            }
+            default:
+                return 0.0f;
         }
     }
 
@@ -142,7 +195,7 @@ protected:
     TBuf<TPosition::VECCALC> scaleBuf_;
     GlobalTensor<T> xGm_;
     GlobalTensor<S> scaleGm_;
-    GlobalTensor<Z> offsetGm_;
+    GM_ADDR zpBase_ = nullptr;
     GlobalTensor<Y> yGm_;
     QuantizeTilingData tiling_;
     int32_t blockIdx_ = 0;
@@ -168,10 +221,7 @@ public:
         int64_t gmOffset = static_cast<int64_t>(this->blockIdx_) * blockFactor;
 
         float scaleF = this->ScaleToFp32(this->scaleGm_.GetValue(0));
-        float offsetF = 0.0f;
-        if (this->tiling_.hasZeroPoint != 0) {
-            offsetF = this->OffsetToFp32(this->offsetGm_.GetValue(0));
-        }
+        float offsetF = this->ReadOffsetFp32(0);
 
         int64_t baseLen = this->tiling_.baseLen;
         int64_t loopNum = myCount / baseLen;
@@ -211,10 +261,7 @@ public:
             int64_t r = rowStart + k;
             int64_t channel = (channelNum > 0) ? (r % channelNum) : 0;
             float scaleF = this->ScaleToFp32(this->scaleGm_.GetValue(channel));
-            float offsetF = 0.0f;
-            if (this->tiling_.hasZeroPoint != 0) {
-                offsetF = this->OffsetToFp32(this->offsetGm_.GetValue(channel));
-            }
+            float offsetF = this->ReadOffsetFp32(channel);
 
             int64_t base = r * rowLen;
             int64_t loopNum = rowLen / baseLen;

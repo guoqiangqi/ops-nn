@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <iostream>
+#include <sstream>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "quantize_tiling_def.h"
@@ -114,6 +115,30 @@ KernelIO Prepare(const string& gendataArgs, size_t xElem, size_t sElem, size_t z
     td->blockFactor = perChannel ? totalRows : total;
     td->blockTailFactor = perChannel ? totalRows : total;
     td->baseLen = 256;
+    // zpDtype: the kernel reads zero_points by its runtime dtype, mirroring the host tiling. Derive the
+    // ge::DataType code from the zero_points dtype token (3rd token of the gendata args).
+    {
+        std::istringstream iss(gendataArgs);
+        std::vector<std::string> toks;
+        std::string tok;
+        while (iss >> tok) {
+            toks.push_back(tok);
+        }
+        const std::string zdt = (toks.size() > 2) ? toks[2] : std::string("int32");
+        uint32_t code = 0;
+        if (zdt == "int8") {
+            code = 2;
+        } else if (zdt == "int32") {
+            code = 3;
+        } else if (zdt == "uint8") {
+            code = 4;
+        } else if (zdt == "bfloat16") {
+            code = 27;
+        } else if (zdt == "float16") {
+            code = 1;
+        }
+        td->zpDtype = code;
+    }
 
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

@@ -31,6 +31,7 @@ struct QuantizeTilingData {
     int64_t blockFactor = 0;
     int64_t blockTailFactor = 0;
     int64_t baseLen = 256;
+    uint32_t zpDtype = 0;
 };
 
 inline void IQuantizeTilingData(uint8_t* tiling, QuantizeTilingData* constData)

@@ -94,6 +94,17 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
     auto zeroPointsShapePtr = context->GetOptionalInputShape(INPUT_IDX_ZERO_POINTS);
     bool hasZeroPoint = (zeroPointsShapePtr != nullptr);
 
+    // Kernel selection keys on (x, scales, y) dtypes only; the optional zero_points dtype is not part
+    // of the key, so the dispatched binary's compile-time zero_points type is unreliable. Carry the
+    // real runtime zero_points dtype to the kernel so it reads the buffer with the correct element size.
+    uint32_t zpDtype = 0;
+    if (hasZeroPoint) {
+        auto zeroPointsDesc = context->GetOptionalInputDesc(INPUT_IDX_ZERO_POINTS);
+        if (zeroPointsDesc != nullptr) {
+            zpDtype = static_cast<uint32_t>(zeroPointsDesc->GetDataType());
+        }
+    }
+
     auto xDesc = context->GetInputDesc(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     ge::DataType xDtype = xDesc->GetDataType();
@@ -204,6 +215,7 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
     tilingData.set_blockFactor(blockFactor);
     tilingData.set_blockTailFactor(blockTailFactor);
     tilingData.set_baseLen(baseLen);
+    tilingData.set_zpDtype(zpDtype);
 
     context->SetBlockDim(numCore);
     context->SetTilingKey(tilingKey);
