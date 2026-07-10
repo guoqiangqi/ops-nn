@@ -33,12 +33,12 @@ public:
             .AutoContiguous();
 
         OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(false)
+        aiCoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
+            .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "data_format_dim_map_apt");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
