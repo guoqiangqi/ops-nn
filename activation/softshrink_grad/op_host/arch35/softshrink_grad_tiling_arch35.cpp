@@ -35,20 +35,20 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
-using Ops::Base::FloorDiv;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 
 // EleWise tiling constants
-constexpr int64_t MIN_TILING_BITS = 32768;       // 4KB minimum per core (in bits)
-constexpr int64_t ELEM_ALIGN_FACTOR = 512;        // Multi-core element alignment
-constexpr int64_t ALIGN_256 = 256;                // UB alignment bytes
-constexpr int64_t SELECT_MODE1_RESERVE = 8192;    // 8KB reserved for Select mode 1
+constexpr int64_t MIN_TILING_BITS = 32768;     // 4KB minimum per core (in bits)
+constexpr int64_t ELEM_ALIGN_FACTOR = 512;     // Multi-core element alignment
+constexpr int64_t ALIGN_256 = 256;             // UB alignment bytes
+constexpr int64_t SELECT_MODE1_RESERVE = 8192; // 8KB reserved for Select mode 1
 
 // Double buffer threshold
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
@@ -57,16 +57,17 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 constexpr int64_t BITS_PER_BYTE = 8;
 constexpr int64_t FP32_BITS = 32;
 constexpr int64_t FP16_BITS = 16;
-constexpr int64_t MASK_BITS_PER_ELEM = 2;         // cmpMask + nanMask, each 1 bit/elem
+constexpr int64_t MASK_BITS_PER_ELEM = 2; // cmpMask + nanMask, each 1 bit/elem
 
 // Queued buffer counts
-constexpr int64_t QUEUED_BUF_COUNT = 3;            // inputGrad + inputX + output
-constexpr int64_t FP32_CALC_BUF_COUNT = 1;         // absX
-constexpr int64_t PROMOTE_CALC_BUF_COUNT = 4;      // gradFP32 + xFP32 + absX + outFP32
+constexpr int64_t QUEUED_BUF_COUNT = 3;       // inputGrad + inputX + output
+constexpr int64_t FP32_CALC_BUF_COUNT = 1;    // absX
+constexpr int64_t PROMOTE_CALC_BUF_COUNT = 4; // gradFP32 + xFP32 + absX + outFP32
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+{
     if (in_shape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -85,8 +86,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx,
-                                          ge::DataType* dataType, float* lambd)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx, ge::DataType* dataType,
+                                         float* lambd)
 {
     // Get input shapes
     auto inputGrad = context->GetInputShape(0);
@@ -98,11 +99,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
 
     // Shape validation: input_grad and input_x must have same shape
-    OP_CHECK_IF(
-        inputShapeGrad.GetShapeSize() != inputShapeX.GetShapeSize(),
-        OP_LOGE(context, "SoftShrinkGrad: input_grad and input_x shape size mismatch: grad=%ld, x=%ld",
-                inputShapeGrad.GetShapeSize(), inputShapeX.GetShapeSize()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShapeGrad.GetShapeSize() != inputShapeX.GetShapeSize(),
+                OP_LOGE(context, "SoftShrinkGrad: input_grad and input_x shape size mismatch: grad=%ld, x=%ld",
+                        inputShapeGrad.GetShapeSize(), inputShapeX.GetShapeSize()),
+                return ge::GRAPH_FAILED);
 
     *totalIdx = inputShapeGrad.GetShapeSize();
 
@@ -124,8 +124,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         *lambd = 0.5f; // default
     }
 
-    OP_CHECK_IF(*lambd < 0.0f,
-                OP_LOGE(context, "SoftShrinkGrad: lambd must be >= 0, got %f", *lambd),
+    OP_CHECK_IF(*lambd < 0.0f, OP_LOGE(context, "SoftShrinkGrad: lambd must be >= 0, got %f", *lambd),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -142,10 +141,14 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static int64_t GetInputElemBytes(ge::DataType dataType)
 {
     switch (dataType) {
-        case ge::DT_FLOAT:   return 4;
-        case ge::DT_FLOAT16: return 2;
-        case ge::DT_BF16:    return 2;
-        default: return 0;
+        case ge::DT_FLOAT:
+            return 4;
+        case ge::DT_FLOAT16:
+            return 2;
+        case ge::DT_BF16:
+            return 2;
+        default:
+            return 0;
     }
 }
 
@@ -159,9 +162,9 @@ static int64_t CalcBufferDivisorBits(ge::DataType dataType, bool doubleBuffer)
     return queuedMul * FP16_BITS + PROMOTE_CALC_BUF_COUNT * FP32_BITS + MASK_BITS_PER_ELEM;
 }
 
-static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataType dataType,
-                                         int64_t totalIdx, uint64_t ubSize, int64_t coreNum,
-                                         SoftShrinkGradTilingData* tiling, uint32_t* bufferMode)
+static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataType dataType, int64_t totalIdx,
+                                        uint64_t ubSize, int64_t coreNum, SoftShrinkGradTilingData* tiling,
+                                        uint32_t* bufferMode)
 {
     int64_t inputElemBytes = GetInputElemBytes(dataType);
     OP_CHECK_IF(inputElemBytes == 0, OP_LOGE(context, "unsupported dtype"), return ge::GRAPH_FAILED);
@@ -182,7 +185,8 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
     int64_t minDtypeBits = inputElemBytes * 8;
     int64_t computedCoreNum = CeilDiv(totalIdx * minDtypeBits, MIN_TILING_BITS);
     int64_t usedCoreNum = std::min(computedCoreNum, coreNum);
-    if (usedCoreNum <= 0) usedCoreNum = 1;
+    if (usedCoreNum <= 0)
+        usedCoreNum = 1;
 
     int64_t blockFormer = CeilAlign(CeilDiv(totalIdx, usedCoreNum), ELEM_ALIGN_FACTOR);
     int64_t blockNum = CeilDiv(totalIdx, blockFormer);
@@ -203,21 +207,21 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx;
     ge::DataType dataType;
     float lambd;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType, &lambd) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     SoftShrinkGradTilingData* tiling = context->GetTilingData<SoftShrinkGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SoftShrinkGradTilingData), 0, sizeof(SoftShrinkGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     if (totalIdx == 0) {
         tiling->dim0 = 0;
@@ -227,7 +231,8 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
     }
 
     uint32_t bufferMode;
-    OP_CHECK_IF(CalcTilingParams(context, dataType, totalIdx, ubSize, coreNum, tiling, &bufferMode) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CalcTilingParams(context, dataType, totalIdx, ubSize, coreNum, tiling, &bufferMode) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "CalcTilingParams error"), return ge::GRAPH_FAILED);
 
     tiling->lambd = lambd;

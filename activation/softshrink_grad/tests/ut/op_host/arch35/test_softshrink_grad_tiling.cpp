@@ -32,23 +32,17 @@ using namespace ge;
 
 class SoftShrinkGradTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SoftShrinkGradTilingTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "SoftShrinkGradTilingTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftShrinkGradTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SoftShrinkGradTilingTest TearDown" << std::endl; }
 };
 
-static void DoTilingTest(
-    gert::StorageShape input_shape, gert::StorageShape output_shape,
-    ge::DataType dataType, ge::graphStatus expect_status, float lambd = 0.5f)
+static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape output_shape, ge::DataType dataType,
+                         ge::graphStatus expect_status, float lambd = 0.5f)
 {
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {
-        {"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",
@@ -68,27 +62,23 @@ static void DoTilingTest(
     std::string op_type("SoftshrinkGrad");
 
     // tiling_parse
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(1, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                     reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(1, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType(
-        "AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(optiling::TilingParseForSoftShrinkGrad(
-        kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    ASSERT_EQ(optiling::TilingParseForSoftShrinkGrad(kernel_holder.GetContext<gert::TilingParseContext>()),
+              ge::GRAPH_SUCCESS);
 
     // tiling_func
     auto param = gert::TilingData::CreateCap(4096);

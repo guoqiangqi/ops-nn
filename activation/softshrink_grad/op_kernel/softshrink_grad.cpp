@@ -19,7 +19,7 @@
 
 #ifdef __CCE_KT_TEST__
 extern "C" __global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y,
-                                                       GM_ADDR workspace, GM_ADDR tiling)
+                                                      GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(SoftShrinkGradTilingData, tilingData, tiling);
     NsSoftShrinkGrad::SoftShrinkGrad<DTYPE_X, 0> op;
@@ -28,8 +28,8 @@ extern "C" __global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADD
 }
 #else
 template <typename D_T_X, int BUFFER_MODE>
-__global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y,
-                                            GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y, GM_ADDR workspace,
+                                           GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftShrinkGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftShrinkGradTilingData, tilingData, tiling);

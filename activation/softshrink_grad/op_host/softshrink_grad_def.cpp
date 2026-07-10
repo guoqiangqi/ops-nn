@@ -44,9 +44,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("lambd")
-            .AttrType(OPTIONAL)
-            .Float(0.5f);
+        this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

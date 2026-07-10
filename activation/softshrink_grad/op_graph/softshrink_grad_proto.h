@@ -29,7 +29,8 @@ namespace ge {
 * Two inputs, including:
 * @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
 *     float16, float32, bfloat16. \n
-* @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D. \n
+* @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D.
+\n
 
 * @par Attributes:
 * lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
