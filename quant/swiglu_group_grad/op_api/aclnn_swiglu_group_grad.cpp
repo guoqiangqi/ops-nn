@@ -23,6 +23,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include <iostream>
 
 using namespace op;
 #ifdef __cplusplus
@@ -32,6 +33,21 @@ extern "C" {
 // ── Supported dtype list ───────────────────────────────────────────────────
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
+
+static inline void PrintTensorShape(const char* name, const aclTensor* tensor)
+{
+    std::cout << "[SwigluGroupGrad ACLNN Debug] " << name << " shape=";
+    if (tensor == nullptr) {
+        std::cout << "nullptr" << std::endl;
+        return;
+    }
+    const auto& shape = tensor->GetViewShape();
+    std::cout << "[";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        std::cout << shape.GetDim(i) << (i + 1 < shape.GetDimNum() ? ", " : "");
+    }
+    std::cout << "], dimNum=" << shape.GetDimNum() << std::endl;
+}
 
 // ── Null-pointer checks ────────────────────────────────────────────────────
 static inline bool CheckNotNull(
@@ -190,6 +206,13 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
         aclnnSwigluGroupGrad,
         DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
         DFX_OUT(gradXOut, gradWeightOutOptional));
+
+    PrintTensorShape("gradY", gradY);
+    PrintTensorShape("x", x);
+    PrintTensorShape("weightOptional", weightOptional);
+    PrintTensorShape("yOriginOptional", yOriginOptional);
+    PrintTensorShape("groupIndexOptional", groupIndexOptional);
+    std::cout << "[SwigluGroupGrad ACLNN Debug] clampLimit=" << clampLimit << std::endl;
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
