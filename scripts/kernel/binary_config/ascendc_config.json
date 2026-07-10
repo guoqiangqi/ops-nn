@@ -672,6 +672,7 @@
     {"name":"LogsigmoidV2", "compute_units": ["ascend910b"], "auto_sync" : true},
     {"name":"SoftPlusV2", "compute_units": ["ascend910b"], "auto_sync" : true},
     {"name":"CeluV2", "compute_units": ["ascend910b"], "auto_sync" : true},
+    {"name":"ApplyGradientDescentV2", "compute_units": ["ascend910b"], "auto_sync" : true},
     {"name":"HardSwishV2", "compute_units": ["ascend910b"], "auto_sync" : true},
     {"name":"SiluMul", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"LeakyreluV2", "compute_units": ["ascend910b"], "auto_sync" : true},
