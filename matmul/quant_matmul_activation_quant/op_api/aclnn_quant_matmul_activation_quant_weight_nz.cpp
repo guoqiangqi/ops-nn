@@ -300,33 +300,38 @@ static void GetExpectedScaleShape(
 static aclnnStatus CheckExpectedShapes(
     const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, const MatmulShapeInfo& shapeInfo)
 {
-    op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
+    int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
+    int64_t x2DimNum = params.x1->GetViewShape().GetDimNum();
+    if (x1DimNum == MX_X1_DIM && x2DimNum == MX_X2_DIM) {
+        op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
                                                   op::Shape{shapeInfo.mDim, shapeInfo.kDim};
-    op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
-                                                  op::Shape{shapeInfo.kDim, shapeInfo.nDim};
+        op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
+                                                    op::Shape{shapeInfo.kDim, shapeInfo.nDim};
+        if (params.x1->GetViewShape() != x1ExpectShape) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
+                StripEnclosingSquareBrackets(op::ToString(params.x1->GetViewShape()).GetString()).c_str(),
+                FormatString("the shape of x1 must be %s", op::ToString(x1ExpectShape).GetString()).c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+
+        if (params.x2->GetViewShape() != x2ExpectShape) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
+                StripEnclosingSquareBrackets(op::ToString(params.x2->GetViewShape()).GetString()).c_str(),
+                FormatString("the shape of x2 must be %s", op::ToString(x2ExpectShape).GetString()).c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
     op::Shape x1ScaleExpectShape;
     op::Shape x2ScaleExpectShape;
     GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
 
-    if (params.x1->GetViewShape() != x1ExpectShape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
-            StripEnclosingSquareBrackets(op::ToString(params.x1->GetViewShape()).GetString()).c_str(),
-            FormatString("the shape of x1 must be %s", op::ToString(x1ExpectShape).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     if (params.x1Scale->GetViewShape() != x1ScaleExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
             StripEnclosingSquareBrackets(op::ToString(params.x1Scale->GetViewShape()).GetString()).c_str(),
             FormatString("the shape of x1Scale must be %s", op::ToString(x1ScaleExpectShape).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2->GetViewShape() != x2ExpectShape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
-            StripEnclosingSquareBrackets(op::ToString(params.x2->GetViewShape()).GetString()).c_str(),
-            FormatString("the shape of x2 must be %s", op::ToString(x2ExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetViewShape() != x2ScaleExpectShape) {
