@@ -90,8 +90,8 @@ int main()
     void* out2DeviceAddr = nullptr;
     aclTensor* input1 = nullptr;
     aclTensor* input2 = nullptr;
-    aclScalar* alpha1 = nullptr;
-    aclScalar* alpha2 = nullptr;
+    aclTensor* scalarTensor = nullptr;
+    void* scalarDeviceAddr = nullptr;
     aclTensor* out1 = nullptr;
     aclTensor* out2 = nullptr;
     std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
@@ -106,12 +106,11 @@ int main()
     // 创建input2 aclTensor
     ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建alpha1 aclScalar
-    alpha1 = aclCreateScalar(&alpha1Value, aclDataType::ACL_FLOAT);
-    CHECK_RET(alpha1 != nullptr, return ret);
-    // 创建alpha2 aclScalar
-    alpha2 = aclCreateScalar(&alpha2Value, aclDataType::ACL_FLOAT);
-    CHECK_RET(alpha2 != nullptr, return ret);
+    // 创建scalars aclTensor (1D tensor containing scalar values)
+    std::vector<float> scalarHostData = {alpha1Value, alpha2Value};
+    std::vector<int64_t> scalarShape = {2};
+    ret = CreateAclTensor(scalarHostData, scalarShape, &scalarDeviceAddr, aclDataType::ACL_FLOAT, &scalarTensor);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out1 aclTensor
     ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -122,14 +121,12 @@ int main()
     aclTensorList* tensorListInput = aclCreateTensorList(tempInput.data(), tempInput.size());
     std::vector<aclTensor*> tempOutput{out1, out2};
     aclTensorList* tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
-    std::vector<aclScalar*> tempscalar{alpha1, alpha2};
-    aclScalarList* scalarlist = aclCreateScalarList(tempscalar.data(), tempscalar.size());
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnForeachMulScalarList第一段接口
-    ret = aclnnForeachMulScalarListGetWorkspaceSize(tensorListInput, scalarlist, tensorListOutput, &workspaceSize,
+    ret = aclnnForeachMulScalarListGetWorkspaceSize(tensorListInput, scalarTensor, tensorListOutput, &workspaceSize,
                                                     &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachMulScalarListGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
@@ -168,7 +165,8 @@ int main()
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensorList(tensorListInput);
     aclDestroyTensorList(tensorListOutput);
-    aclDestroyScalarList(scalarlist);
+    aclDestroyTensor(scalarTensor);
+    aclrtFree(scalarDeviceAddr);
 
     // 7.释放device资源，需要根据具体API的接口定义修改
     aclrtFree(input1DeviceAddr);
