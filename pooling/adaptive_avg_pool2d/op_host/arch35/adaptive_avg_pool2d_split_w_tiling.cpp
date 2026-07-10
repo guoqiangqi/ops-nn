@@ -33,14 +33,15 @@ bool AdaptiveAvgPool2dSplitWTiling::IsCapable()
     // cases like W极大下采样 + H上采样 (e.g. 000037 kW=316, 000372 kW=117).
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_W_KERNEL_W_LINE);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
+    bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && IsMeetUbSize();
+    bool isCapable = isWBigKernel && isWDownsampling && isWOutValid && isNcEnough && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitWTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, result=%s",
+        "NC=%lu, isWOutValid=%s, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isCapable ? "true" : "false");
+        input_.nIn * input_.cIn, isWOutValid ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
