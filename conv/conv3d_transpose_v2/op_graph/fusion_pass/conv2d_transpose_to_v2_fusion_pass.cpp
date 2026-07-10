@@ -10,18 +10,7 @@
 
 #include "conv2d_transpose_to_v2_fusion_pass.h"
 
-#include "ge/compliant_node_builder.h"
-#include "ge/es_graph_builder.h"
-#include "ge/es_tensor_holder.h"
-#include "log/log.h"
-#include "register/register_custom_pass.h"
-
 namespace ops {
-using namespace ge;
-using namespace ge::es;
-using namespace fusion;
-using namespace ConvBackpropFusionUtils;
-
 namespace {
 const AscendString PASS_NAME = "Conv2DTransposeToV2FusionPass";
 const AscendString CONV2D_TRANSPOSE = "Conv2DTranspose";
@@ -125,16 +114,9 @@ void Conv2DTransposeToV2FusionPass::SetConv3DTransposeAttrsAndDescs(GNode& outNo
                                                                     const TensorDesc& unsqueezeFilterOutDesc,
                                                                     const TensorDesc& output3DDesc)
 {
-    outNode.SetAttr("strides", convBpAttr.strides);
-    outNode.SetAttr("pads", convBpAttr.pads);
-    outNode.SetAttr("dilations", convBpAttr.dilations);
-    outNode.SetAttr("groups", convBpAttr.groups);
-    AscendString fmt = convBpAttr.dataFormat.c_str();
-    outNode.SetAttr("data_format", fmt);
+    SetNodeAttrs(outNode);
     outNode.SetAttr("output_padding", outputPadding);
     outNode.SetAttr("offset_x", offsetX);
-    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
-    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
 
     outNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
     outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);

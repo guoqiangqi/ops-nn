@@ -10,18 +10,7 @@
 
 #include "conv2d_backprop_input_to_v2_fusion_pass.h"
 
-#include "ge/compliant_node_builder.h"
-#include "ge/es_graph_builder.h"
-#include "ge/es_tensor_holder.h"
-#include "log/log.h"
-#include "register/register_custom_pass.h"
-
 namespace ops {
-using namespace ge;
-using namespace ge::es;
-using namespace fusion;
-using namespace ConvBackpropFusionUtils;
-
 namespace {
 const AscendString PASS_NAME = "Conv2DBackpropInputToV2FusionPass";
 const AscendString CONV2D_BACKPROP_INPUT = "Conv2DBackpropInput";
@@ -92,14 +81,7 @@ void Conv2DBackpropInputToV2FusionPass::SetConv3DBackpropInputAttrsAndDescs(
     GNode& outNode, const TensorDesc& unsqueezeFilterOutDesc, const TensorDesc& unsqueezeGradOutputOutDesc,
     const TensorDesc& output3DDesc)
 {
-    outNode.SetAttr("strides", convBpAttr.strides);
-    outNode.SetAttr("pads", convBpAttr.pads);
-    outNode.SetAttr("dilations", convBpAttr.dilations);
-    outNode.SetAttr("groups", convBpAttr.groups);
-    AscendString fmt = convBpAttr.dataFormat.c_str();
-    outNode.SetAttr("data_format", fmt);
-    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
-    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
+    SetNodeAttrs(outNode);
 
     outNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
     outNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc);

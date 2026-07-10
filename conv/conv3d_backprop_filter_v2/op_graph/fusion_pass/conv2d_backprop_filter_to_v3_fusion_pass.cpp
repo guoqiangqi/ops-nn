@@ -10,18 +10,7 @@
 
 #include "conv2d_backprop_filter_to_v3_fusion_pass.h"
 
-#include "ge/compliant_node_builder.h"
-#include "ge/es_graph_builder.h"
-#include "ge/es_tensor_holder.h"
-#include "log/log.h"
-#include "register/register_custom_pass.h"
-
 namespace ops {
-using namespace ge;
-using namespace ge::es;
-using namespace fusion;
-using namespace ConvBackpropFusionUtils;
-
 namespace {
 constexpr size_t X_INDEX = 0;
 constexpr size_t FILTER_SIZE_INDEX = 1;
@@ -86,14 +75,7 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
     GNode& outNode, const TensorDesc& unsqueezeXOutDesc, const TensorDesc& unsqueezeGradOutputOutDesc,
     const TensorDesc& output3DDesc)
 {
-    outNode.SetAttr("strides", convBpAttr.strides);
-    outNode.SetAttr("pads", convBpAttr.pads);
-    outNode.SetAttr("dilations", convBpAttr.dilations);
-    outNode.SetAttr("groups", convBpAttr.groups);
-    AscendString fmt = convBpAttr.dataFormat.c_str();
-    outNode.SetAttr("data_format", fmt);
-    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
-    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
+    SetNodeAttrs(outNode);
 
     outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
     outNode.UpdateInputDesc(FILTER_SIZE_INDEX, input1Desc);
