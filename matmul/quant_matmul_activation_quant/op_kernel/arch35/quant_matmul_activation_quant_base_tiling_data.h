@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file quant_matmul_activation_quant_builtin_tiling_data.h
+ * \file quant_matmul_activation_quant_base_tiling_data.h
  * \brief
  */
 #pragma once
@@ -44,9 +44,9 @@ enum class MX_QUANT_ROUND_MODE : uint8_t {
     FLOOR = 1,
     ROUND = 2,
 };
-// QuantBatchMatmulV3Tiling set QuantBatchMatmulV3Params tilingData mc2 calls QuantBatchMatmulV3Tiling DoLibApiTiling
+
 #pragma pack(push, 8)
-struct QuantBatchMatmulV3DataParams {
+struct QuantMatmulActivationQuantBaseDataParams {
     uint32_t batchA = 0;
     uint32_t batchB = 0;
     uint32_t batchC = 0;
@@ -105,8 +105,8 @@ struct SlidingWindowParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulV3TilingDataParams {
-    QuantBatchMatmulV3DataParams params;
+struct QuantMatmulActivationQuantBaseTilingDataParams {
+    QuantMatmulActivationQuantBaseDataParams params;
     TCubeTiling matmulTiling;
     L2cacheTileParams tileL2cacheTiling;
     SlidingWindowParams adaptiveSlidingWin;
@@ -114,7 +114,7 @@ struct QuantBatchMatmulV3TilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulV3BasicAPIDataParams {
+struct QuantMatmulActivationQuantBaseBasicAPIDataParams {
     uint32_t batchA = 0;
     uint32_t batchB = 0;
     uint32_t batchC = 0;
@@ -162,8 +162,8 @@ struct BasicAPICubeTiling {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulV3BasicAPITilingData {
-    QuantBatchMatmulV3BasicAPIDataParams params;
+struct QuantMatmulActivationQuantBaseTilingData {
+    QuantMatmulActivationQuantBaseBasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
     GeluAlg activationType = GeluAlg::TANH;

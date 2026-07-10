@@ -15,7 +15,7 @@
 #pragma once
 
 #include "quant_adaptive_sliding_window_tiling.h"
-#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
+#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_base_tiling_data.h"
 
 namespace optiling {
 
@@ -23,7 +23,7 @@ class QuantAdaptiveSlidingWindowMXBasicAPITiling : public QuantAdaptiveSlidingWi
 public:
     explicit QuantAdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
     QuantAdaptiveSlidingWindowMXBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+        gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingData* out);
     ~QuantAdaptiveSlidingWindowMXBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
@@ -43,7 +43,7 @@ protected:
     bool CalL1Tiling() override;
     void SetTilingData() override;
 
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingData tilingDataSelf_;
+    DequantBmm::QuantMatmulActivationQuantBaseTilingData& tilingData_;
 };
 } // namespace optiling

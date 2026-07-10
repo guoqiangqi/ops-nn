@@ -21,7 +21,7 @@
 #include <securec.h>
 
 using Ops::NN::MathUtil;
-using namespace QuantBatchMatmulV3Arch35TilingKey;
+using namespace QuantMatmulActivationQuantBaseArch35TilingKey;
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t L1_ALIGN_SIZE = 32UL;
@@ -74,7 +74,7 @@ QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(gert::TilingC
 {}
 
 QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
+    gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams* out)
     : QuantMatmulActivationQuantTilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
@@ -83,7 +83,7 @@ void QuantAdaptiveSlidingWindowTiling::Reset()
     isBf16Opt_ = false;
 
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
+        tilingData_ = DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams();
     }
 }
 
