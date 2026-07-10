@@ -116,9 +116,10 @@ public:
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
     constexpr static uint64_t BLOCK_BYTE_SIZE = 32UL;
     // 尾块 baseN mod 16 落在 [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的 nSize/dstStride
-    // 从 c0 元素对齐（fp32 32B）提升为 BLOCK_CUBE 元素对齐（fp32 64B），
+    // 从 c0 元素对齐（fp32 32B）提升为 HIGH_PRECISION_N_ALIGN_64B(=BLOCK_CUBE=16) 元素对齐（fp32 64B），
     // 与 AIV 侧 AlignBlock<DataTypeOut>(N) 预期的 16 元素行步长一致，避免 GM 中转。
     constexpr static uint64_t N_TAIL_ALIGN_THRESHOLD = 8UL;
+    constexpr static uint64_t HIGH_PRECISION_N_ALIGN_64B = 16UL;
     uint64_t abL1LoopCnt_{0};
     uint64_t l0PingPong_{0};
     uint64_t l0cPingPong_{0};
@@ -573,16 +574,15 @@ public:
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         // 仅在升精度通路（DispatchPolicy::enableHighPrecision，由上游 INNER_PRECISE=0 决定）且尾块
-        // (baseN & 0xF) ∈ [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的 nSize/dstStride 从 c0 元素对齐
-        // （fp32 32B）提升到 BLOCK_CUBE=16 元素对齐（fp32 64B），与 AIV epilogue AlignBlock<DataTypeOut>(N) = 16 元素
-        // 预期一致，绕过 GM 中转。其他任何组合（INNER_PRECISE=1 / Relu / Gelu / 无融合）保持 c0 对齐语义不变。
-        uint64_t nAlignBase = c0;
+        // (baseN & 0xF) ∈ [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的对齐基从 c0 元素（fp32 32B）
+        // 提升到 HIGH_PRECISION_N_ALIGN_64B=16 元素（fp32 64B），与 AIV epilogue AlignBlock<DataTypeOut>(N)
+        // 预期一致，绕过 GM 中转。其他组合（INNER_PRECISE=1 / Relu / Gelu / 无融合）保持 c0 对齐语义不变。
         if constexpr (DispatchPolicy::enableHighPrecision) {
             if ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD) {
-                nAlignBase = AscendC::BLOCK_CUBE;
+                c0 = HIGH_PRECISION_N_ALIGN_64B;
             }
         }
-        fixpipeParams.nSize = Cmct::Gemm::Align(baseN, nAlignBase);
+        fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
