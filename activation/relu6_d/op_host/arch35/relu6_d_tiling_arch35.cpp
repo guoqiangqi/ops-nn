@@ -143,7 +143,6 @@ static void ComputeTilingParams(Relu6DTilingData* tiling, int64_t dim0, ge::Data
     int64_t blockTail = dim0 - (blockNum - 1) * blockFormer;
     int64_t ubLoopOfTailBlock = CeilDiv(blockTail, ubFormer);
     int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
-
     tiling->coreNum = static_cast<int32_t>(coreNum);
     tiling->blockFormer = blockFormer;
     tiling->blockNum = blockNum;
@@ -194,6 +193,9 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
     }
 
     // 5. 多核 + UB 切分参数
+    OP_CHECK_IF(availableCoreNum > INT32_MAX,
+                OP_LOGE(context, "coreNum %ld exceeds INT32_MAX", static_cast<long>(availableCoreNum)),
+                return ge::GRAPH_FAILED);
     ComputeTilingParams(tiling, dim0, dataType, ubSize, availableCoreNum);
     context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
 
