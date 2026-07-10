@@ -11,3 +11,4 @@
 __all__ = ["activation", "norm"]
 
 from . import activation, norm
+from .quant import npu_grouped_dynamic_mx_quant_with_dual_axis
