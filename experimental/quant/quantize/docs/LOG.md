@@ -16,9 +16,9 @@
 | 1.2/1.2.5 需求+spec | REQUIREMENTS.md / spec.yaml | ✅ |
 | 1.3 方案设计 | DESIGN.md | ✅ |
 | 1.4 测试设计 | TEST.md | ✅ |
-| 2.x 开发 | op_host tiling + op_kernel + build 绿 | ⬜ |
-| GT2 aclnn 路径 | aclnnQuantizeGetWorkspaceSize 可解析 | ⬜ |
-| GT6 无抑制注释 | check_no_suppressions.py 退出 0 | ⬜ |
+| 2.x 开发 | op_host tiling + op_kernel + build 绿（12 kernel binaries + .run） | ✅ |
+| GT2 aclnn 路径 | aclnnQuantizeGetWorkspaceSize 可解析（部署 libcust_opapi.so nm 确认） | ✅ |
+| GT6 无抑制注释 | check_no_suppressions.py 退出 0 | ✅ |
 | 2.y UT | op_host / op_api / op_kernel UT | ⬜ |
 
 ## 交付物清单
@@ -39,3 +39,9 @@
 ## 开发记录
 - 2026-07-10 阶段一：完成 grounding（读源仓 aclnn/L0/def/infershape/arch35 kernel+tiling + ascend_quant_v2 910b kernel/tiling/def + 实验 CMake 约定）。
   产出目录骨架、复用 op_api、生成 910b def（30 组）、CMakeLists、REQUIREMENTS/DESIGN/spec/TEST/README。就地提交。
+- 2026-07-10 阶段二：实现 op_host/quantize_tiling.{cpp,h}（fold→per-tensor/per-channel/empty，IMPL_OP_OPTILING + TilingParse 取平台）
+  + op_kernel/quantize.{cpp,h}（统一 fp32 计算：Cast→Div→Adds→CastOut rint/饱和；DTYPE_* if constexpr；TilingKey mode 分派）。
+  `build.sh --pkg --experimental --soc=ascend910b --ops=quantize` 全绿：12 个 kernel binary + .run 包。
+  GT2：部署 libcust_opapi.so，`nm -D` 确认 aclnnQuantizeGetWorkspaceSize / aclnnQuantize 均可解析（T）。GT6：退出 0。
+  TilingData 字段：numCore, hasZeroPoint, channelNum, rowLen, totalRows, totalElems, blockFactor, blockTailFactor, baseLen。
+  偏差：kernel 用 GetValue 逐行标量取 scale/zp（非 UB 常驻向量）+ 真 Div（非倒数 Muls），数值更贴合 golden；均在 DESIGN 许可范围。
