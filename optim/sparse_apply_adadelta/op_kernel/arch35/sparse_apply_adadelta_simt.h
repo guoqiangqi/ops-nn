@@ -35,10 +35,13 @@ using namespace AscendC;
 static constexpr uint32_t THREAD_NUM = 512;
 
 template <typename T, typename Tindices>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAdadeltaSimtKernel(
-    int64_t kCount, int64_t rowSize, int64_t totalSize, __gm__ T* lrGm, __gm__ T* rhoGm, __gm__ T* epsGm,
-    __gm__ T* varInGm, __gm__ T* accumInGm, __gm__ T* accumUpdateInGm, __gm__ T* varOutGm, __gm__ T* accumOutGm,
-    __gm__ T* accumUpdateOutGm, __gm__ T* gradGm, __gm__ Tindices* indicesGm)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpSparseApplyAdadeltaSimtKernel(
+    int64_t kCount, int64_t rowSize, int64_t totalSize,
+    __gm__ T* lrGm, __gm__ T* rhoGm, __gm__ T* epsGm,
+    __gm__ T* varInGm, __gm__ T* accumInGm, __gm__ T* accumUpdateInGm,
+    __gm__ T* varOutGm, __gm__ T* accumOutGm, __gm__ T* accumUpdateOutGm,
+    __gm__ T* gradGm, __gm__ Tindices* indicesGm)
 {
     float lrVal = static_cast<float>(lrGm[0]);
     float rhoVal = static_cast<float>(rhoGm[0]);
@@ -49,8 +52,10 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
     // Per-row approach: each thread handles one or more rows via grid-stride.
     // For each row, scan ALL indices serially to match golden's serial accumulation.
     // This correctly handles duplicate indices (multiple k pointing to same row).
-    for (int64_t row = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x; row < totalRows;
-         row += static_cast<int64_t>(blockDim.x) * gridDim.x) {
+    for (int64_t row = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+         row < totalRows;
+         row += static_cast<int64_t>(blockDim.x) * gridDim.x)
+    {
         int64_t rowOffset = row * rowSize;
         bool anyUpdate = false;
 
@@ -81,12 +86,22 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
                         float au = static_cast<float>(accumUpdateOutGm[rowOffset + j]);
                         float v = static_cast<float>(varOutGm[rowOffset + j]);
 
-                        float newA = rhoVal * a + (1.0f - rhoVal) * g * g;
-                        float update = sqrtf(au + epsVal) / sqrtf(newA + epsVal) * g;
-                        float newAu = rhoVal * au + (1.0f - rhoVal) * update * update;
+                        float gSq = g * g;
+                        float newAVal = rhoVal * a + gSq * (1.0f - rhoVal);
+                        float numer = au + epsVal;
+                        float denom = newAVal + epsVal;
+                        float update = sqrtf(numer) * (1.0f / sqrtf(denom)) * g;
+                        float updateSq;
+                        float absUp = fabsf(update);
+                        if (absUp > 1.8446743e19f) {
+                            updateSq = numer * (gSq / denom);
+                        } else {
+                            updateSq = update * update;
+                        }
+                        float newAu = rhoVal * au + updateSq * (1.0f - rhoVal);
                         float newV = v - lrVal * update;
 
-                        accumOutGm[rowOffset + j] = static_cast<T>(newA);
+                        accumOutGm[rowOffset + j] = static_cast<T>(newAVal);
                         accumUpdateOutGm[rowOffset + j] = static_cast<T>(newAu);
                         varOutGm[rowOffset + j] = static_cast<T>(newV);
                     }
@@ -104,14 +119,16 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
 }
 
 template <typename T, typename Tindices>
-__aicore__ inline void Process(GM_ADDR varIn, GM_ADDR accumIn, GM_ADDR accumUpdateIn, GM_ADDR lr, GM_ADDR rho,
-                               GM_ADDR epsilon, GM_ADDR grad, GM_ADDR indices, GM_ADDR varOut, GM_ADDR accumOut,
-                               GM_ADDR accumUpdateOut, const SparseApplyAdadeltaTilingData* tilingData)
+__aicore__ inline void Process(
+    GM_ADDR varIn, GM_ADDR accumIn, GM_ADDR accumUpdateIn,
+    GM_ADDR lr, GM_ADDR rho, GM_ADDR epsilon,
+    GM_ADDR grad, GM_ADDR indices,
+    GM_ADDR varOut, GM_ADDR accumOut, GM_ADDR accumUpdateOut,
+    const SparseApplyAdadeltaTilingData* tilingData)
 {
     int64_t kCount = tilingData->K;
     int64_t totalSize = tilingData->varTotalSize;
-    if (kCount == 0 || totalSize == 0)
-        return;
+    if (kCount == 0 || totalSize == 0) return;
 
     int64_t rowSize = tilingData->rowSize;
 
@@ -127,11 +144,15 @@ __aicore__ inline void Process(GM_ADDR varIn, GM_ADDR accumIn, GM_ADDR accumUpda
     __gm__ T* gradGm = (__gm__ T*)grad;
     __gm__ Tindices* indicesGm = (__gm__ Tindices*)indices;
 
-    asc_vf_call<OpSparseApplyAdadeltaSimtKernel<T, Tindices>>(dim3(THREAD_NUM), kCount, rowSize, totalSize, lrGm, rhoGm,
-                                                              epsGm, varInGm, accumInGm, accumUpdateInGm, varOutGm,
-                                                              accumOutGm, accumUpdateOutGm, gradGm, indicesGm);
+    asc_vf_call<OpSparseApplyAdadeltaSimtKernel<T, Tindices>>(
+        dim3(THREAD_NUM),
+        kCount, rowSize, totalSize,
+        lrGm, rhoGm, epsGm,
+        varInGm, accumInGm, accumUpdateInGm,
+        varOutGm, accumOutGm, accumUpdateOutGm,
+        gradGm, indicesGm);
 }
 
-} // namespace NsSparseApplyAdadelta
+}  // namespace NsSparseApplyAdadelta
 
-#endif // SPARSE_APPLY_ADADELTA_SIMT_H_
+#endif  // SPARSE_APPLY_ADADELTA_SIMT_H_
