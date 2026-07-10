@@ -1,3 +1,0 @@
-# GT6 suppression waivers for experimental/quant/quantize
-# Format: <file>:<line>  <rule>  <reason>
-# (none — no suppression comments used; root-cause fixes only)
