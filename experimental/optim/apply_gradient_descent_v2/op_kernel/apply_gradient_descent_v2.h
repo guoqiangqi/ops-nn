@@ -163,9 +163,10 @@ __aicore__ inline void ApplyGradientDescentV2Kernel<T>::ComputeTile(uint64_t off
         Cast(varF32, varLocal, RoundMode::CAST_NONE, count);
         Cast(deltaF32, deltaLocal, RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
-        Muls(deltaF32, deltaF32, alphaVal_, count);
-        PipeBarrier<PIPE_V>();
-        Sub(varF32, varF32, deltaF32, count);
+        // Fuse Muls + Sub into one MAC: varF32 = deltaF32 * (-alpha) + varF32 = var - alpha * delta.
+        // One fewer vector op and one fewer PipeBarrier than the separate Muls/Sub chain, which
+        // shortens the (fp32-precision) compute chain that competes with MTE2 on the 2-byte path.
+        Axpy(varF32, deltaF32, -alphaVal_, static_cast<int32_t>(count));
         PipeBarrier<PIPE_V>();
         Cast(outLocal, varF32, RoundMode::CAST_RINT, count);
         PipeBarrier<PIPE_V>();
