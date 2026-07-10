@@ -58,7 +58,7 @@ class KernelMatMulIterBatch {
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
 class KernelMatMulIterBatch<
     ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
-    // ON_THE_FLY: EMPYT/RELU    ND_FIXPIPE_1_2: EMPYT/ADD/RELU
+    // ON_THE_FLY: EMPYT/RELU/QUANT/RELU_QUANT    ND_FIXPIPE_1_2: EMPYT/ADD/RELU
     AscendC::Std::enable_if_t<
         (AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueEmpty> &&
          (AscendC::Std::is_same_v<
@@ -66,19 +66,25 @@ class KernelMatMulIterBatch<
               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
           AscendC::Std::is_same_v<
               MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_QUANT>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU_QUANT>,
               typename BlockMmadBuilder_::BlockMatmulPolicy>)) ||
-        ((AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<float, float, Block::FusionAdd<float, float>>> ||
-          AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<float, float, Block::FusionMul<float, float>>> ||
-          AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<float, float, Block::DefaultFusion<float, float>>> ||
-          AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<half, half, Block::FusionAdd<half, half>>> ||
-          AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<half, half, Block::FusionMul<half, half>>> ||
-          AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<half, half, Block::DefaultFusion<half, half>>> ||
+        ((AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<float, float, Block::FusionAdd<float, float>>> ||
+          AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<float, float, Block::FusionMul<float, float>>> ||
+          AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<float, float, Block::DefaultFusion<float, float>>> ||
+          AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<half, half, Block::FusionAdd<half, half>>> ||
+          AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<half, half, Block::FusionMul<half, half>>> ||
+          AscendC::Std::is_base_of_v<BlockEpilogue_,
+                                     Block::BlockEpilogueIterbatch<half, half, Block::DefaultFusion<half, half>>> ||
           AscendC::Std::is_base_of_v<
               BlockEpilogue_,
               Block::BlockEpilogueIterbatch<bfloat16_t, bfloat16_t, Block::FusionAdd<bfloat16_t, bfloat16_t>>> ||
@@ -86,20 +92,20 @@ class KernelMatMulIterBatch<
               BlockEpilogue_,
               Block::BlockEpilogueIterbatch<bfloat16_t, bfloat16_t, Block::FusionMul<bfloat16_t, bfloat16_t>>> ||
           AscendC::Std::is_base_of_v<
-              BlockEpilogue_, Block::BlockEpilogueIterbatch<
-                                  bfloat16_t, bfloat16_t, Block::DefaultFusion<bfloat16_t, bfloat16_t>>>) &&
-          (AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
-           AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
-           AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
-           AscendC::Std::is_same_v<
-               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
-               typename BlockMmadBuilder_::BlockMatmulPolicy>))>> {
+              BlockEpilogue_,
+              Block::BlockEpilogueIterbatch<bfloat16_t, bfloat16_t, Block::DefaultFusion<bfloat16_t, bfloat16_t>>>) &&
+         (AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy>))>> {
 public:
     __aicore__ inline KernelMatMulIterBatch() {}
     __aicore__ inline ~KernelMatMulIterBatch() {}
@@ -157,6 +163,7 @@ public:
         ProblemShape problemShape;
         BlockMmadArguments mmadArgs;
         BlockEpilogueArguments epilogueArgs;
+        GM_ADDR x3GmAddr{nullptr};
         Arguments() = default;
     };
 
@@ -165,6 +172,7 @@ public:
         BlockMmadParams mmadParams;
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
+        GM_ADDR x3GmAddr{nullptr};
         Params() = default;
     };
 
@@ -245,7 +253,7 @@ public:
     {
         BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
         // mmad params with epiligue takes workspaceGm as output
-        Params params = {args.problemShape, mmadParams, {}};
+        Params params = {args.problemShape, mmadParams, {}, {}, args.x3GmAddr};
         return params;
     }
 
@@ -287,6 +295,9 @@ public:
             cLocal = epilogueOp.GetTensor();
         }
         blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_);
+        if constexpr (BlockMmadOp::DispatchPolicy::enableQuant) {
+            blockMmadOp.SetQuantScalar(LoadQuantScalarFromGm(params.x3GmAddr));
+        }
         if (bs.GetHf32Flag()) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
