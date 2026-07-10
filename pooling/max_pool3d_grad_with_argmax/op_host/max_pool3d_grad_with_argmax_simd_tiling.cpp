@@ -130,16 +130,17 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculateNC()
 {
-    // The calculation only involves inner.
-    int64_t wInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.wOutputInner + (inputData.wKernel - 1) * inputData.wDilation, inputData.wStride),
-        inputData.wGrad);
-    int64_t hInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.hOutputInner + (inputData.hKernel - 1) * inputData.hDilation, inputData.hStride),
-        inputData.hGrad);
-    int64_t dInputInner = std::min(
-        Ops::Base::CeilDiv(splitData.dOutputInner + (inputData.dKernel - 1) * inputData.dDilation, inputData.dStride),
-        inputData.dGrad);
+    // Fix OOM issue: In full-load mode (isFull==1), we load the entire DHW plane of argmax/grad data.
+    // The calculation must match the runtime behavior which loads full argmax dimensions per highAxis batch.
+    // We compute the argmax range needed for the full output range, accounting for kernel coverage.
+
+    // For full output range [0, wOutput), the required argmax range is:
+    // - Start: max(0, 0*stride - pad) = max(0, -pad) = 0 (when pad >= 0)
+    // - End: min(wGrad, (wOutput-1)*stride - pad + (kernel-1)*dilation + 1)
+    // Size: End - Start, but we simplify by using the full grad dimension since we load it all anyway
+    int64_t wInputInner = inputData.wGrad;
+    int64_t hInputInner = inputData.hGrad;
+    int64_t dInputInner = inputData.dGrad;
 
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
 

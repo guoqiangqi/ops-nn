@@ -250,12 +250,15 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
                       MAX_DATA_NUM_IN_ONE_BLOCK;
 
-    int64_t dArgmaxActualStart = 0;
-    int64_t dArgmaxActualEnd = dArgmax_;
-    int64_t hArgmaxActualStart = 0;
-    int64_t hArgmaxActualEnd = hArgmax_;
-    int64_t wArgmaxActualStart = 0;
-    int64_t wArgmaxActualEnd = wArgmax_;
+    // Fix OOM: In full-load mode, we process the entire output range [0, dOutput), [0, hOutput), [0, wOutput).
+    // We must load exactly the argmax range needed for this output range, accounting for kernel coverage.
+    // This matches the tiling calculation and avoids loading unnecessary data or running out of buffer.
+    int64_t dArgmaxActualStart = PStart(0, padD_, kernelD_, dilationD_, strideD_);
+    int64_t dArgmaxActualEnd = PEnd(dOutput_ - 1, padD_, strideD_, dArgmax_);
+    int64_t hArgmaxActualStart = PStart(0, padH_, kernelH_, dilationH_, strideH_);
+    int64_t hArgmaxActualEnd = PEnd(hOutput_ - 1, padH_, strideH_, hArgmax_);
+    int64_t wArgmaxActualStart = PStart(0, padW_, kernelW_, dilationW_, strideW_);
+    int64_t wArgmaxActualEnd = PEnd(wOutput_ - 1, padW_, strideW_, wArgmax_);
 
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
     wArgmaxAligned_ = (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
