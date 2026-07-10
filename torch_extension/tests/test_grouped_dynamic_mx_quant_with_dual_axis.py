@@ -186,3 +186,33 @@ class TestErrorHandling:
         group_index = _make_group_index([64])
         with pytest.raises(RuntimeError):
             _call_op(x, group_index, dst_type=99)
+
+    def test_invalid_round_mode_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, round_mode="round")
+
+    def test_invalid_scale_alg_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, scale_alg=0)
+
+    def test_invalid_dst_type_max_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, dst_type_max=1.0)
+
+    def test_group_index_not_1d_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = torch.tensor([[64]], dtype=torch.int64).npu()
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index)
+
+    def test_group_index_not_int64_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = torch.tensor([64], dtype=torch.int32).npu()
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index)

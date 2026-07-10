@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["activation", "norm"]
+__all__ = ["activation", "norm", "quant"]
 
-from . import activation, norm
-from .quant import npu_grouped_dynamic_mx_quant_with_dual_axis
+from . import activation, norm, quant
