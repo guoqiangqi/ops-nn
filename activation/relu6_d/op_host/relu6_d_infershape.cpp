@@ -61,8 +61,6 @@ static ge::graphStatus InferDataType4Relu6D(gert::InferDataTypeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Relu6D)
-    .InferShape(InferShape4Relu6D)
-    .InferDataType(InferDataType4Relu6D);
+IMPL_OP_INFERSHAPE(Relu6D).InferShape(InferShape4Relu6D).InferDataType(InferDataType4Relu6D);
 
 } // namespace ops

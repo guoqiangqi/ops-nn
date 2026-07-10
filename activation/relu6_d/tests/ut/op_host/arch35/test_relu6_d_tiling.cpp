@@ -117,22 +117,40 @@ TEST_F(Relu6DTilingTest, test_tiling_fp16_001)
     Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(Relu6DTilingTest, test_tiling_fp32_002) { Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_fp32_002)
+{
+    Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS);
+}
 
-TEST_F(Relu6DTilingTest, test_tiling_int32_003) { Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_INT32, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_int32_003)
+{
+    Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_INT32, 1.0f, ge::GRAPH_SUCCESS);
+}
 
-TEST_F(Relu6DTilingTest, test_tiling_bf16_004) { Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_BF16, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_bf16_004)
+{
+    Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_BF16, 1.0f, ge::GRAPH_SUCCESS);
+}
 
-TEST_F(Relu6DTilingTest, test_tiling_small_shape_005) { Relu6DTilingTestCase({4, 2}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_small_shape_005)
+{
+    Relu6DTilingTestCase({4, 2}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS);
+}
 
 TEST_F(Relu6DTilingTest, test_tiling_large_shape_006)
 {
     Relu6DTilingTestCase({256, 1024, 64}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(Relu6DTilingTest, test_tiling_1d_shape_007) { Relu6DTilingTestCase({8192}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_1d_shape_007)
+{
+    Relu6DTilingTestCase({8192}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS);
+}
 
-TEST_F(Relu6DTilingTest, test_tiling_scalar_shape_008) { Relu6DTilingTestCase({1}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS); }
+TEST_F(Relu6DTilingTest, test_tiling_scalar_shape_008)
+{
+    Relu6DTilingTestCase({1}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS);
+}
 
 TEST_F(Relu6DTilingTest, test_tiling_empty_tensor_009)
 {

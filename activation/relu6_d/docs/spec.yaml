@@ -1,0 +1,179 @@
+# ============================================================
+# relu6_d — L0 数学约束 spec
+# 覆盖范式: Elementwise
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成；请手动填充 {{...}} 占位符
+# ============================================================
+schema_version: 1
+
+op:
+  name: relu6_d
+  version: "1.0"
+  description: "Elementwise Relu6 with scale: y = min(max(x, 0), 6*scale), clamps input to [0, 6*scale]"
+  category: Elementwise
+  paradigms: [Elementwise]
+  lifecycle: stable          # 从零 AscendC 重建，GE IR 对外交付上库通路
+  error_codes:
+    - null_input             # out 空指针（REQUIREMENTS §ACLNN 约束：out 不支持空指针）
+  platform_constraints:
+    # CP1 锁定：Ascend950 单目标（dav-3510 / arch35 / DAV_3510）；不含 A2/A3
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: x
+    description: "输入特征张量；逐元素 clamp 到 [0, 6*scale]"
+    role: tensor
+    dtype_set: [float16, float32, bfloat16, int32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+
+attributes:
+  - name: scale
+    type: float32
+    default: 1.0
+    semantics: "阈值缩放系数；上界阈值 = 6*scale。默认 1.0 时与标准 Relu6 等价（Float 属性，任意有限值合法）"
+    machine_constraint: {kind: float_in_range}
+
+outputs:
+  - name: y
+    description: "逐元素 clamp 输出；shape/dtype 与 x 一致，值域 [0, 6*scale]"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(x) <= 8"
+  notes: []
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: float32}, outputs: {y: float32}}
+    - {inputs: {x: int32}, outputs: {y: int32}}
+
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  # 核心数学：y = min(max(x, 0), 6*scale)，逐元素 clamp；.astype 保证输出 dtype = 输入 dtype（无提升/转换）
+  formula: |
+    y = np.minimum(np.maximum(x, 0), 6 * scale).astype(x.dtype)
+
+  # DAG composition 模式：忠实映射 golden 口径 research/cann/golden.py
+  #   clamp_min(x, 0) → mul(6, scale) → clamp_max(·, 6*scale)
+  # 无单一 torch API 表达"带任意 scale 的 Relu6"，故用 3 节点 DAG（stage 9 校验 3 个 torch API 可达）
+  reference_oracle:
+    framework: torch
+    composition:
+      - id: lower_clamp
+        api: torch.clamp_min          # max(x, 0)：下截断到 0
+        args: [x]
+        kwargs: {min: 0.0}
+      - id: threshold
+        api: torch.mul                # 6 * scale：上界阈值（scale * 6.0）
+        args: ["${attr.scale}"]
+        kwargs: {other: 6.0}
+      - id: y_out
+        api: torch.clamp_max          # min(·, 6*scale)：上截断到 6*scale
+        args: [lower_clamp, threshold]
+    output: y_out
+    available_for_dtype: [float16, float32, bfloat16, int32]
+    absent: false
+
+  invariants:
+    # value 组：非负性（REQUIREMENTS 数学性质 #1；scale≥0 正常域，默认 scale=1.0）
+    - name: nonneg
+      kind: elementwise_ge
+      value: 0.0
+    # value 组：有界性（REQUIREMENTS 数学性质 #2；6.0 为 canonical scale=1.0 上界，通用上界=6*scale）
+    - name: bounded_above
+      kind: elementwise_le
+      value: 6.0
+    # algebraic 组：幂等性 relu6d(relu6d(x))==relu6d(x)（clamp 天然幂等，与 scale 无关，全域成立）
+    - name: idempotent
+      kind: idempotent
+
+
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  # CP1 守门③锁定「双千双万」商用标准（禁止降级）：fp16/bf16 双千分之一、fp32 双万分之一、int32 二进制一致。
+  # schema per_dtype 用 {rtol, atol, metric} 表达：rtol/atol = 相对/近零绝对误差门限（= 双千双万的相对误差门限，取最严值，未放宽）。
+  # 「误差超阈元素占比门限」（fp16/bf16≤1e-3、fp32≤1e-4）为 ST 判定口径，由 ascendc-st-design 承载，不在本 schema 表达。
+  source: "ops-precision-standard 商用·双千双万（fp16/bf16=双千分之一, fp32=双万分之一, int32=二进制一致）"
+  per_dtype:
+    float16:  {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}   # 双千分之一
+    bfloat16: {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}   # 双千分之一（锁定，不用 4e-3 默认松值）
+    float32:  {rtol: 1.0e-4, atol: 1.0e-4, metric: max_relative}   # 双万分之一
+    int32:    {rtol: 0,      atol: 0,      metric: bitwise_equal}   # 整数计算类：二进制一致 / 绝对误差 0
+
+boundary_conditions:
+  - case: "shape 完全一致（无广播）：rank=2 标准形状，输出 shape==输入 shape"
+    tags: [shape_equal_no_broadcast]
+    synthesize: { x.shape: "[4, 8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入（scalar）"
+    synthesize: { x.shape: "[]" }
+    machine_check: {kind: matches_oracle}
+  - case: "空 Tensor（0 元素）合法 → 输出空 Tensor，同 shape"
+    synthesize: { x.shape: "[0, 8]" }
+    machine_check: {kind: returns_empty}
+  - case: "x=0 处连续（下界拐点）：max(0,0)=0 → min(0,6*scale)=0"
+    synthesize: { x.shape: "[16]" }
+    machine_check: {kind: matches_oracle}
+  - case: "x=6*scale 处连续（上界拐点；默认 scale=1.0 阈值 6.0）"
+    synthesize: { x.shape: "[16]" }
+    machine_check: {kind: matches_oracle}
+  - case: "scale=0 边界：上界阈值 6*scale=0，输出恒为 0（合法边界）"
+    synthesize: { x.shape: "[8]", attr.scale: 0.0 }
+    machine_check: {kind: equals, value: 0.0}
+  - case: "out 空指针 → 报错"
+    synthesize: { x.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: null_input}
+
+extreme_inputs:
+  # REQUIREMENTS：无 NaN 特殊处理（NaN 遵从硬件 min/max 默认语义），故不断言具体 NaN 行为
+  - case: "全零输入 → 输出全 0（下界零值边界）"
+    synthesize:
+      shapes: { x: "[8]" }
+      patterns:
+        - {pattern: all_zero, target: x}
+    machine_check: {kind: matches_oracle}
+  - case: "大正值远超上界 → 饱和到 6*scale（默认 scale=1.0 → 6.0）"
+    synthesize:
+      shapes: { x: "[8]" }
+      patterns:
+        - {pattern: "all_same(1000.0)", target: x}
+    machine_check: {kind: matches_oracle}
+  - case: "大负值 → 截断到下界 0"
+    synthesize:
+      shapes: { x: "[8]" }
+      patterns:
+        - {pattern: "all_same(-1000.0)", target: x}
+    machine_check: {kind: matches_oracle}
+
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: ""
+  bitwise_reproducible: true

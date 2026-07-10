@@ -81,20 +81,21 @@ static std::vector<float> MakeInput(int64_t n)
     // 8 值段模式，循环填充到 n
     const std::vector<float> seg = {-8.f, -1.f, 0.f, 0.5f, 3.f, 6.f, 7.f, 1000.f};
     std::vector<float> v(static_cast<size_t>(n));
-    for (int64_t i = 0; i < n; ++i) v[static_cast<size_t>(i)] = seg[static_cast<size_t>(i % (int64_t)seg.size())];
+    for (int64_t i = 0; i < n; ++i)
+        v[static_cast<size_t>(i)] = seg[static_cast<size_t>(i % (int64_t)seg.size())];
     return v;
 }
 
-int CreateRelu6DGraph(
-    DataType inDtype, float scale, const std::vector<int64_t>& tensorShape,
-    std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-    std::vector<Operator>& outputs, Graph& graph)
+int CreateRelu6DGraph(DataType inDtype, float scale, const std::vector<int64_t>& tensorShape,
+                      std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
+                      Graph& graph)
 {
     Status ret = SUCCESS;
 
     // ---- 输入 x（Data 占位）：host 侧构造 float32 数据
     int64_t n = 1;
-    for (auto d : tensorShape) n *= d;
+    for (auto d : tensorShape)
+        n *= d;
 
     auto placeholderX = op::Data("x").set_attr_index(0);
     TensorDesc xDesc(ge::Shape(tensorShape), FORMAT_ND, inDtype);
@@ -114,7 +115,7 @@ int CreateRelu6DGraph(
     // ---- Relu6D 节点：set_input_x + set_attr_scale
     auto relu6d = op::Relu6D("relu6_d_0");
     relu6d.set_input_x(placeholderX);
-    relu6d.set_attr_scale(scale);          // 上界阈值 = 6*scale（Float 属性，默认 1.0）
+    relu6d.set_attr_scale(scale); // 上界阈值 = 6*scale（Float 属性，默认 1.0）
     relu6d.update_input_desc_x(xDesc);
 
     TensorDesc yDesc(ge::Shape(tensorShape), FORMAT_ND, inDtype);
@@ -133,14 +134,14 @@ int main(int argc, char* argv[])
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
 
-    const float scale = 1.0f;                        // 上界 6.0
+    const float scale = 1.0f; // 上界 6.0
     const std::vector<int64_t> tensorShape = {4, 8};
     int64_t numElements = 1;
-    for (auto d : tensorShape) numElements *= d;
+    for (auto d : tensorShape)
+        numElements *= d;
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
-    std::map<AscendString, AscendString> global_options = {
-        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Initialize ge failed\n", GetTime().c_str());
@@ -207,8 +208,7 @@ int main(int argc, char* argv[])
         const float* outData = reinterpret_cast<const float*>(output[0].GetData());
         int64_t outNum = output[0].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "=== Relu6D GE IR Test (y = min(max(x,0), 6*scale)) ===" << std::endl;
-        std::cout << "dtype: float32, shape: [4, 8], scale=" << scale
-                  << " (上界 " << 6.0 * scale << ")" << std::endl;
+        std::cout << "dtype: float32, shape: [4, 8], scale=" << scale << " (上界 " << 6.0 * scale << ")" << std::endl;
         std::cout << "output shape size = " << outNum << std::endl;
 
         const float rtol = 1e-4f;
@@ -218,11 +218,11 @@ int main(int argc, char* argv[])
             float err = std::abs(outData[i] - hGolden[i]);
             float tol = atol + rtol * std::abs(hGolden[i]);
             bool ok = (err <= tol);
-            if (!ok) passed = false;
-            if (i < 8) {   // 打印首 8 个（一个完整段模式）
-                std::cout << "  [" << i << "] x=" << hX[i] << " -> y=" << outData[i]
-                          << " (expected " << hGolden[i] << ", err " << err
-                          << (ok ? " OK" : " FAIL") << ")" << std::endl;
+            if (!ok)
+                passed = false;
+            if (i < 8) { // 打印首 8 个（一个完整段模式）
+                std::cout << "  [" << i << "] x=" << hX[i] << " -> y=" << outData[i] << " (expected " << hGolden[i]
+                          << ", err " << err << (ok ? " OK" : " FAIL") << ")" << std::endl;
             }
         }
     }

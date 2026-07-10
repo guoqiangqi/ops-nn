@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 import sys
 import numpy as np
 
 SCALE = 1.0  # scale=1.0 → upper threshold = 6.0
 
+
 def relu6_d_fp32(x):
     return np.minimum(np.maximum(x, 0), 6 * SCALE)
 
+
 def relu6_d_int32(x):
     return np.minimum(np.maximum(x, 0), int(6 * SCALE))
+
 
 def gen_golden_data_simple(shape_str, dtype):
     dtype_dict = {
@@ -20,11 +30,12 @@ def gen_golden_data_simple(shape_str, dtype):
     }
     np_dtype = dtype_dict[dtype]
 
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
 
     if dtype == "bfloat16":
         import ml_dtypes
+
         data_x = np.random.uniform(-10, 10, shape).astype(np.float32)
         golden = relu6_d_fp32(data_x)
         data_x_bf16 = data_x.astype(ml_dtypes.bfloat16)
@@ -41,6 +52,7 @@ def gen_golden_data_simple(shape_str, dtype):
         golden = relu6_d_fp32(data_x.astype(np.float32)).astype(np_dtype)
         data_x.tofile("./input_x.bin")
         golden.tofile("./golden.bin")
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
