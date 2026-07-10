@@ -14,6 +14,20 @@
 using namespace ge;
 using json = nlohmann::json;
 namespace domi {
+static Status ParseGroupNormReluAttr(json& attr, int& num_groups, float& eps)
+{
+    if (attr["name"] == "eps") {
+        std::string eps_str = attr["f"];
+        if (!StrToFloat(eps_str, eps)) {
+            OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
+            return FAILED;
+        }
+    } else if (attr["name"] == "num_groups") {
+        num_groups = attr["i"];
+    }
+    return SUCCESS;
+}
+
 static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     AscendString attrs_string;
@@ -22,11 +36,8 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         json attrs = json::parse(attrs_string.GetString());
         for (json& attr : attrs["attribute"]) {
-            if (attr["name"] == "eps") {
-                std::string eps_str = attr["f"];
-                eps = atof(eps_str.c_str());
-            } else if (attr["name"] == "num_groups") {
-                num_groups = attr["i"];
+            if (ParseGroupNormReluAttr(attr, num_groups, eps) != SUCCESS) {
+                return FAILED;
             }
         }
     }
@@ -38,15 +49,12 @@ static Status ParseOnnxParamsGroupNormRelu(const ge::Operator& op_src, ge::Opera
 
 REGISTER_CUSTOM_OP("GroupNormRelu")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("ai.onnx::8::GroupNormRelu"), 
-                   ge::AscendString("ai.onnx::9::GroupNormRelu"),
-                   ge::AscendString("ai.onnx::10::GroupNormRelu"), 
-                   ge::AscendString("ai.onnx::11::GroupNormRelu"),
-                   ge::AscendString("ai.onnx::12::GroupNormRelu"), 
-                   ge::AscendString("ai.onnx::13::GroupNormRelu"),
-                   ge::AscendString("ai.onnx::14::GroupNormRelu"), 
-                   ge::AscendString("ai.onnx::15::GroupNormRelu"),
-                   ge::AscendString("ai.onnx::16::GroupNormRelu")})
+    .OriginOpType(
+        {ge::AscendString("ai.onnx::8::GroupNormRelu"), ge::AscendString("ai.onnx::9::GroupNormRelu"),
+         ge::AscendString("ai.onnx::10::GroupNormRelu"), ge::AscendString("ai.onnx::11::GroupNormRelu"),
+         ge::AscendString("ai.onnx::12::GroupNormRelu"), ge::AscendString("ai.onnx::13::GroupNormRelu"),
+         ge::AscendString("ai.onnx::14::GroupNormRelu"), ge::AscendString("ai.onnx::15::GroupNormRelu"),
+         ge::AscendString("ai.onnx::16::GroupNormRelu")})
     .ParseParamsByOperatorFn(ParseOnnxParamsGroupNormRelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
