@@ -236,8 +236,6 @@ TEST_F(GemmToMatmulFusionPassTest, gemm910BFp16FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "Add"), 1);
 
     CheckMatMulV2Attrs(graph, false, false);
-
-    SetPlatformInfo950();
 }
 
 TEST_F(GemmToMatmulFusionPassTest, gemmFp16FusionSuccess)

@@ -14,12 +14,12 @@
 #include <string>
 #include <vector>
 
-#include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/es_graph_builder.h"
+#include "ge/ge_utils.h"
 #include "ge/compliant_node_builder.h"
 
 using namespace ge;
@@ -72,6 +72,56 @@ bool ValidateNodeInputs(const GNode& matchedNode)
     return true;
 }
 
+Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
+{
+    std::vector<Shape> inputShapes;
+    for (const auto& subgraphInput : subgraphInputs) {
+        auto matchNode = subgraphInput.GetAllInputs().at(0);
+        TensorDesc tensorDesc;
+        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        inputShapes.emplace_back(tensorDesc.GetShape());
+    }
+    return GeUtils::InferShape(*replaceGraph, inputShapes);
+}
+
+es::EsTensorHolder CreateMulNode(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x1,
+                                 const es::EsTensorHolder& x2, const std::string& name)
+{
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto mulNode = es::CompliantNodeBuilder(graph)
+                       .OpType("Mul")
+                       .Name(name.c_str())
+                       .IrDefInputs({
+                           {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                           {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                       })
+                       .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                       .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), mulNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), mulNode, 1);
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(mulNode, 0);
+    return es::EsTensorHolder(yHolder);
+}
+
+es::EsTensorHolder CreateAddNode(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x1,
+                                 const es::EsTensorHolder& x2, const std::string& name)
+{
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto addNode = es::CompliantNodeBuilder(graph)
+                       .OpType("Add")
+                       .Name(name.c_str())
+                       .IrDefInputs({
+                           {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                           {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                       })
+                       .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                       .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), addNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), addNode, 1);
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0);
+    return es::EsTensorHolder(yHolder);
+}
+
 } // namespace
 
 std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
@@ -110,8 +160,8 @@ std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
     AddEdgeAndUpdatePeerDesc(*graph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode, kGemmInputBetaIdx);
 
     auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, kGemmOutputYIdx));
-    auto graph = graphBuilder.BuildAndReset({output});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    auto patternGraph = graphBuilder.BuildAndReset({output});
+    auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
     pattern->CaptureTensor({*output.GetProducer(), kCaptureTensorIdx});
     patterns.emplace_back(std::move(pattern));
     return patterns;
@@ -131,7 +181,7 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
+        OPS_LOG_E(kPassName, "Can't get platformInfo."), return false);
 
     const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map;
     if (intrinsicMap.find(kIntrinsicFixPipeL0c2Out) == intrinsicMap.end()) {
@@ -194,18 +244,25 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     DataType outDtype = outDesc.GetDataType();
     bool needInputCast = (aDtype == DT_INT8 && bDtype == DT_INT8 && outDtype == DT_FLOAT);
 
+    std::vector<SubgraphInput> subgraphInputs;
+    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
+    if (subgraphInputs.size() < static_cast<size_t>(kGemmInputBetaIdx + 1)) {
+        OPS_LOG_E(kPassName, "Subgraph inputs size[%zu] less than expected.", subgraphInputs.size());
+        return nullptr;
+    }
+
     auto builder = es::EsGraphBuilder("replacement");
 
-    auto rA = builder.CreateInput(kGemmInputAIdx);
-    auto rB = builder.CreateInput(kGemmInputBIdx);
-    auto rC = builder.CreateInput(kGemmInputCIdx);
-    auto rAlpha = builder.CreateInput(kGemmInputAlphaIdx);
-    auto rBeta = builder.CreateInput(kGemmInputBetaIdx);
-    rA.GetProducer()->UpdateOutputDesc(0, aInDesc);
-    rB.GetProducer()->UpdateOutputDesc(0, bInDesc);
-    rC.GetProducer()->UpdateOutputDesc(0, cInDesc);
-    rAlpha.GetProducer()->UpdateOutputDesc(0, alphaInDesc);
-    rBeta.GetProducer()->UpdateOutputDesc(0, betaInDesc);
+    auto rA = builder.CreateInput(kGemmInputAIdx, "a", aInDesc.GetDataType(), aInDesc.GetFormat(),
+                                  aInDesc.GetShape().GetDims());
+    auto rB = builder.CreateInput(kGemmInputBIdx, "b", bInDesc.GetDataType(), bInDesc.GetFormat(),
+                                  bInDesc.GetShape().GetDims());
+    auto rC = builder.CreateInput(kGemmInputCIdx, "c", cInDesc.GetDataType(), cInDesc.GetFormat(),
+                                  cInDesc.GetShape().GetDims());
+    auto rAlpha = builder.CreateInput(kGemmInputAlphaIdx, "alpha", alphaInDesc.GetDataType(),
+                                      alphaInDesc.GetFormat(), alphaInDesc.GetShape().GetDims());
+    auto rBeta = builder.CreateInput(kGemmInputBetaIdx, "beta", betaInDesc.GetDataType(),
+                                     betaInDesc.GetFormat(), betaInDesc.GetShape().GetDims());
 
     es::EsTensorHolder matmulA = rA;
     es::EsTensorHolder matmulB = rB;
@@ -226,29 +283,39 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     matmulNode.UpdateOutputDesc(0, outDesc);
     matmulNode.SetAttr("transpose_x1", transposeA);
     matmulNode.SetAttr("transpose_x2", transposeB);
-    matmulNode.SetAttr("offset_x", int64_t(0));
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, matmulNode, kPassName),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
 
-    auto mul1Output = es::Mul(matmulOutput, rAlpha);
+    auto mul1Output = CreateMulNode(builder, matmulOutput, rAlpha, "gemm_mul_alpha");
     GNode mul1Node = *mul1Output.GetProducer();
     mul1Node.UpdateInputDesc(0, outDesc);
     mul1Node.UpdateInputDesc(1, alphaInDesc);
     mul1Node.UpdateOutputDesc(0, outDesc);
 
-    auto mul2Output = es::Mul(rC, rBeta);
+    auto mul2Output = CreateMulNode(builder, rC, rBeta, "gemm_mul_beta");
     GNode mul2Node = *mul2Output.GetProducer();
     mul2Node.UpdateInputDesc(0, cInDesc);
     mul2Node.UpdateInputDesc(1, betaInDesc);
     mul2Node.UpdateOutputDesc(0, cInDesc);
 
-    auto addOutput = es::Add(mul1Output, mul2Output);
+    auto addOutput = CreateAddNode(builder, mul1Output, mul2Output, "gemm_add");
     GNode addNode = *addOutput.GetProducer();
     addNode.UpdateInputDesc(0, outDesc);
     addNode.UpdateInputDesc(1, cInDesc);
     addNode.UpdateOutputDesc(0, outDesc);
 
-    return builder.BuildAndReset({addOutput});
+    auto result = builder.BuildAndReset({addOutput});
+    if (result == nullptr) {
+        OPS_LOG_E(kPassName, "Build replacement graph failed.");
+        return nullptr;
+    }
+
+    if (InferShape(result, subgraphInputs) != SUCCESS) {
+        OPS_LOG_E(kPassName, "InferShape failed.");
+        return nullptr;
+    }
+
+    return result;
 }
 
 REG_FUSION_PASS(GemmToMatmulFusionPass).Stage(CustomPassStage::kCompatibleInherited);
