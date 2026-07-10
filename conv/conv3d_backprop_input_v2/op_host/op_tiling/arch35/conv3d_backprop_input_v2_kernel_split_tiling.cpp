@@ -651,21 +651,21 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
                           runInfo_.dedy_w * kernelSplitPara_.curStrideW * coutNum;
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
-    // if (IsSocVersionFuse(context_)) {
-    uint64_t biasSize = 0;
-    uint64_t scaleSize = 0;
-    if (hasBiasFlag_) {
-        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        // biasL1 size需要对齐32Bytes
-        biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin_g, static_cast<uint64_t>(BYTE_BLOCK));
+    if (IsSocVersionFuse(context_)) {
+        uint64_t biasSize = 0;
+        uint64_t scaleSize = 0;
+        if (hasBiasFlag_) {
+            uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+    ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+            // biasL1 size需要对齐32Bytes
+            biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin_g, static_cast<uint64_t>(BYTE_BLOCK));
+        }
+        if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+            scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g;
+        }
+        return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
     }
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g;
-    }
-    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
-    // }
-    // return aL1Size + bL1Size <= platformInfo_.l1_size;
+    return aL1Size + bL1Size <= platformInfo_.l1_size;
 }
 
 bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0TilingParams& l0Params)
