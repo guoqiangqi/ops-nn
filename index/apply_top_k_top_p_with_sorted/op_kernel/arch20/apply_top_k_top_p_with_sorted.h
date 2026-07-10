@@ -281,7 +281,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitTilin
     mGmK_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(k));
     mGmOut_.SetGlobalBuffer(reinterpret_cast<__gm__ outputT *>(out));
     mGmCumsumGTIndex.SetGlobalBuffer((__gm__ int32_t*)workSpace, batchSize_ * DATA_PER_BLOCK_B32);
-    mGmRemVals.SetGlobalBuffer(reinterpret_cast<__gm__ outputT*>(reinterpret_cast<__gm__ int32_t*>(workSpace) + batchSize_ * DATA_PER_BLOCK_B32), batchSize_ * DATA_PER_BLOCK_B32);
+    mGmRemVals.SetGlobalBuffer(reinterpret_cast<__gm__ outputT*>(reinterpret_cast<__gm__ int32_t*>(workSpace) + batchSize_ * DATA_PER_BLOCK_B32), batchSize_ * (BLOCK_BYTES / sizeof(outputT)));
 }
 
 // init used buffer
@@ -488,35 +488,37 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessOn
         }
     }
     SToMTE3Sync();
+    constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
     uint32_t numOutChunks = vocabSize_ / ubFactorElementAligned_;
     for (uint32_t c = 0; c < numOutChunks; c++) {
         DataCopy(mGmOut_[baseGmIdx_ + c * ubFactorElementAligned_],
                  outTensor[c * ubFactorElementAligned_], ubFactorElementAligned_);
     }
     uint32_t tailCount = vocabSize_ - numOutChunks * ubFactorElementAligned_;
-    uint32_t tailAligned = (tailCount / DATA_PER_BLOCK_B32) * DATA_PER_BLOCK_B32;
+    uint32_t tailAligned = (tailCount / outBlockElems) * outBlockElems;
     if (tailAligned > 0) {
         DataCopy(mGmOut_[baseGmIdx_ + numOutChunks * ubFactorElementAligned_],
                  outTensor[numOutChunks * ubFactorElementAligned_], tailAligned);
     }
-    uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+    uint32_t remainder = vocabSize_ % outBlockElems;
     if (remainder > 0) {
         uint32_t tailEnd = vocabSize_ - remainder;
-        DataCopy(mGmRemVals[batchIdx * DATA_PER_BLOCK_B32], outTensor[tailEnd], DATA_PER_BLOCK_B32);
+        DataCopy(mGmRemVals[batchIdx * outBlockElems], outTensor[tailEnd], outBlockElems);
     }
     MTE3ToVSync();
 }
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRemainderPass() {
-    uint32_t remainder = vocabSize_ % DATA_PER_BLOCK_B32;
+    constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
+    uint32_t remainder = vocabSize_ % outBlockElems;
     uint32_t tailEnd = vocabSize_ - remainder;
     for (uint32_t b = 0; b < loopBatch_; b++) {
         uint32_t batchIdx = batchOffset_ + b;
         int64_t baseGm = static_cast<int64_t>(batchIdx) * vocabSize_;
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
         for (uint32_t i = 0; i < remainder; i++) {
-            outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
+            outputT v = mGmRemVals.GetValue(batchIdx * outBlockElems + i);
             mGmOut_.SetValue(baseGm + tailEnd + i, v);
         }
         DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
@@ -527,7 +529,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
             int64_t baseGm = static_cast<int64_t>(batchIdx) * vocabSize_;
             DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
             for (uint32_t i = 0; i < remainder; i++) {
-                outputT v = mGmRemVals.GetValue(batchIdx * DATA_PER_BLOCK_B32 + i);
+                outputT v = mGmRemVals.GetValue(batchIdx * outBlockElems + i);
                 mGmOut_.SetValue(baseGm + tailEnd + i, v);
             }
             DataCacheCleanAndInvalid<outputT, CacheLine::ENTIRE_DATA_CACHE>(mGmOut_);
@@ -555,12 +557,13 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::FillNegIn
         Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, ubFactorElementAligned_);
     }
     VToMTE3Sync();
+    constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
     uint32_t numChunks = vocabSize_ / ubFactorElementAligned_;
     for (uint32_t c = 0; c < numChunks; c++) {
         DataCopy(mGmOut_[baseGm + c * ubFactorElementAligned_], outTensor, ubFactorElementAligned_);
     }
     uint32_t tailCount = vocabSize_ - numChunks * ubFactorElementAligned_;
-    uint32_t tailAligned = (tailCount / DATA_PER_BLOCK_B32) * DATA_PER_BLOCK_B32;
+    uint32_t tailAligned = (tailCount / outBlockElems) * outBlockElems;
     if (tailAligned > 0) {
         DataCopy(mGmOut_[baseGm + numChunks * ubFactorElementAligned_], outTensor, tailAligned);
     }
