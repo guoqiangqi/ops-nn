@@ -786,9 +786,15 @@ std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::Get
     OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"),
                     return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
+    const std::string& socVersionFuse = "FUSE";
+    
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
-    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_,
-                                      tuningTiling);
+    uint32_t ret = -1;
+    if (IsSocVersionFuse(context_)) {
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_, tuningTiling);
+    } else {
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
+    }
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
@@ -935,7 +941,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     tilingData_.conv3DDxTiling.kValueSegment = tunerTiling->kValueSegment;
     tilingData_.conv3DDxTiling.enableSplitK = tunerTiling->enableSplitK;
     tilingData_.conv3DDxTiling.useUbAccumForSplitK = tunerTiling->useUbAccumForSplitK;
-    tilingData_.conv3DDxTiling.enRelu = tunerTiling->enRelu;
     tilingData_.conv3DDxTiling.coreNum = tunerTiling->coreNum;
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunerTiling->kSCoutFullLoad;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;

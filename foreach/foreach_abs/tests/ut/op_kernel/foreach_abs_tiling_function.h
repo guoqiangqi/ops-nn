@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -772,10 +772,10 @@ inline void ForeachCommonTiling::DivideUbMemory9(uint64_t ubSizePlatForm)
         // foreach_round_off_number
         uint32_t canUseUbSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData)) / 2;
         uint32_t predictSGUbSize = uint32_t(BYTE_REPEAT / (BYTE_REPEAT + 2.0 * dataTypeSize) * canUseUbSize);
-        if (dataType == 4 || dataType == 2) {
+        if (dataType == 4 || dataType == 2 || dataType == 5) {
             predictSGUbSize = predictSGUbSize / UB_DIVIDER_FOR_TEMP_CASTING;
         }
-        inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
+        inputsTensorUbSize = (dataType == 4 || dataType == 2 || dataType == 5) ?
                                  predictSGUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                  predictSGUbSize / BYTE_BLOCK * BYTE_BLOCK;
     } else if (opCode == FOREACH_SUB_SCALAR_OP_CODE) {
