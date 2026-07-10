@@ -29,11 +29,15 @@ def get_as_library():
 class OpBuilder(ABC):
     """
     基于 aclnn 的算子构建基类
+
+    :param name: 算子名称，如 'mat_mul_v3'
+    :param category: 算子类别目录名，如 'matmul'。用于解析源码路径：csrc/<category>/<name>.cpp
     """
     _loaded_ops = {}
 
-    def __init__(self, name):
+    def __init__(self, name, category=None):
         self.name = name
+        self.category = category
         self._initialized = False
 
     def _ensure_initialized(self):
@@ -68,6 +72,12 @@ class OpBuilder(ABC):
         self._ensure_initialized()
         return [os.path.join(self._package_path, path) for path in paths]
 
+    def resolve_source(self, cpp_filename):
+        self._ensure_initialized()
+        if self.category is None:
+            return cpp_filename
+        return f'csrc/{self.category}/{cpp_filename}'
+
     def register_schema(self, op_schema: Union[str, List[str]]):
         if isinstance(op_schema, str):
             op_schema = [op_schema]
@@ -93,7 +103,7 @@ class OpBuilder(ABC):
             os.path.join(self._torch_npu_path, 'include'),
             os.path.join(self._torch_npu_path, 'include/third_party/hccl/inc'),
             os.path.join(self._torch_npu_path, 'include/third_party/acl/inc'),
-            os.path.join(self._package_path, 'csrc/common')
+            os.path.join(self._package_path, 'common')
         ]
         return paths
 
