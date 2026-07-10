@@ -104,4 +104,64 @@ low-noise cases (P0, P1); the rest are within noise. The change is retained beca
 confirms the earlier hypothesis that `Duplicate`+`Div` was *visible* in the profile but not the *binding*
 constraint; the cast-ladder + barrier chain (iteration 2) is the real vector cost.
 
-<!-- ITERATIONS BELOW -->
+## Iteration 2 — hoist constant `SetDeqScale` out of the loop + drop redundant trailing barrier
+
+**Change** (`op_kernel/quantize.h`): (a) the int8/uint8 saturation ladder's `SetDeqScale(1.0)` is a
+constant → set it ONCE in `Init()` instead of per tile, removing a `SetDeqScale` + its two
+`PipeBarrier<PIPE_V>` from the inner loop of every int8/uint8 case; (b) drop the trailing
+`PipeBarrier<PIPE_V>` after the final cast in both `CastOut` branches — the caller's `outQueueY_`
+`EnQue`/`DeQue` (VECOUT) already provides the V→MTE3 dependency, and cross-tile `calc` reuse is a
+same-pipe WAR that in-order PIPE_V issue handles. The RAW barriers *between* the ladder casts are kept
+(each cast reads the prior cast's output). One optimization from `/ascendc-performance-best-practices`
+(common → "excess PipeBarrier" / hoist loop-invariant state). Net per int8/uint8 tile: 4 casts+4 barriers
++SetDeqScale → 3 casts+2 barriers; per int32 tile: 1 cast+1 barrier → 1 cast+0 barrier.
+
+**Correctness**: ATK **208/208 PASS**. The many-tile cases (P0/P4 ≈ 1000+ tiles/core) exercise the
+cross-tile `calc` WAR heavily and still pass — confirming the trailing-barrier removal is hazard-free.
+
+**Latency** (MIN of 3 runs, vs iter-0):
+
+| tag | iter0 (us) | iter2 (us) | ratio | note |
+|-----|-----------:|-----------:|------:|------|
+| P0 PT fp32→int8 4M          |  36.15 |  35.36 | 0.978 | real -2.2% |
+| P1 PT bf16→int32 19M        | 158.67 | 154.40 | 0.973 | real -2.7% |
+| P2 PC bf16→uint8 18M        | 232.13 | 232.19 | 1.000 | flat (cast-ladder floor, 14% util) |
+| P3 PC fp16→int8 rowLen1 5M  |  29.63 |  29.74 | 1.004 | noise (already mem-bound) |
+| P4 PT bf16→int8 17M         | 122.98 | 119.16 | 0.969 | real -3.1% |
+| P5 PC fp32→int32 rowLen1 2M |  11.78 |  11.77 | 0.999 | flat (mem-bound) |
+| P6 PC bf16→int8 16M         | 121.78 | 120.66 | 0.991 | real -0.9% |
+| P7 PT fp16→uint8 5M         |  63.11 |  63.36 | 1.004 | noise |
+| **TOTAL** | **776.23** | **766.65** | **0.988** | **+1.2%** |
+
+**Verdict: KEPT — +1.2% overall vs iter-0 (+1.7% vs iter-1), no regressions, ATK 208/208.** Consistent
+real gains on the vector-bound int8 cases (P0/P1/P4/P6); the mem-bound cases (P3/P5) and the ladder-floor
+case (P2) are unchanged.
+
+## Final verdict
+
+| config | TOTAL (us, MIN-of-N) | vs iter-0 | ATK | kept? |
+|--------|---------------------:|----------:|-----|-------|
+| iter-0 baseline (Duplicate+Div, per-tile SetDeqScale, barrier-per-op) | 776.23 | 1.000x | 208/208 | — |
+| iter-1 reciprocal `Muls`, no scale-broadcast buffer | 779.68 | 0.996x | 208/208 | ✅ (neutral, cleaner) |
+| **iter-2 `SetDeqScale` once + drop redundant trailing barrier** | **766.65** | **1.012x** | **208/208** | ✅ **best** |
+
+- **Best config = iter-2** (both changes stacked): **766.65 us**, **1.012x** faster than the original
+  kernel overall (2.7-3.1% on the low-noise, vector-bound int8 per-tensor cases P1/P4; ~flat on the
+  memory-bound and cast-ladder-floor cases).
+- **No iteration was reverted.** iter-1 is a wash on speed but kept as a genuine simplification (one fewer
+  vector op, one fewer resident UB buffer, freed UB); iter-2 is a small consistent win.
+- **Dominant bottleneck, before → after**: unchanged in *kind* — the int8/uint8 cases are vector-bound on
+  the 3-cast fp32→int32→half→int8 saturation ladder (mem-util 14-33%). iter-2 shaved the loop's barrier/
+  scalar overhead around that ladder; the ladder's cast throughput itself is now the floor (P2 pinned at
+  14% util, unmoved by every tried lever).
+- **Why stop at 2**: the one remaining lever with headroom on the dominant case is collapsing the 3-cast
+  saturation ladder to 2 casts (fp32→half→int8). That was **rejected**, not tried on-device: the fp32→half
+  intermediate (ulp ≈ 0.06 near 100) can round differently than the exact fp32→int32 rint, which can move
+  the result by 1 relative to the current path — and since the current path already sits within the ±1
+  `stand_quantize` tolerance of the CPU golden, a 1-off shift risks |diff|=2 and a gate failure. Not worth
+  the correctness risk for a sub-noise-floor gain. All other safe micro-opts are below the ±2-3%
+  min-of-3 noise floor on this shared box.
+- **Honest note**: this is a modest, self-relative gain (~1.2% aggregate; up to ~3% on specific
+  vector-bound cases), reported as measured. The kernel is also structurally cleaner than iter-0. The soft
+  perf goal was pursued without ever risking the hard correctness invariant (208/208 held at every step).
+

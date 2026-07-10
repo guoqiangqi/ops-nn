@@ -72,3 +72,14 @@ ATK 拒绝（"not other task"）。8 个代表用例覆盖 PT/PC × int8/int32/u
   过 rint 后不越 ±1）。perf=**中性**（MIN-of-2 TOTAL 779.7us，1.004x；低噪声用例 P0 -4.8%/P1 -6.1% 有真实小收益，
   bf16 大用例在噪声内）。第一次 run 曾测得 854us，经复测确认为设备抢占离群值。**保留**：正确、更简（少一个向量 op+一个常驻 buffer）、
   释放 UB；非头条加速。印证 Duplicate+Div 在 profile 里"可见"但非"绑定约束"，真正向量成本在 cast ladder + barrier 链（→iter2）。
+- **iter2 —— SetDeqScale 提出循环 + 去掉冗余尾 barrier**：int8/uint8 ladder 的 `SetDeqScale(1.0)` 为常量 → 移到 Init 只设一次
+  （去掉每 tile 一个 SetDeqScale + 2 个 PipeBarrier）；CastOut 末级 cast 后的尾 `PipeBarrier<PIPE_V>` 冗余（outQueueY EnQue/DeQue 已
+  提供 V→MTE3 同步，跨 tile calc 复用是同 pipe WAR，PIPE_V 顺序发射即安全）→ 去掉。cast 之间的 RAW barrier 保留。
+  correctness=**208/208 PASS**（P0/P4 每核上千 tile 重度复用 calc 仍全过，证明去尾 barrier 无竞态）。
+  perf=**MIN-of-3 TOTAL 766.7us，1.012x（+1.2%）vs iter0，无回退**；向量受限 int8 用例真实小收益（P0 -2.2%/P1 -2.7%/P4 -3.1%/P6 -0.9%），
+  内存受限（P3/P5）与 ladder 触底（P2，14% util 不动）持平。**保留=最佳配置**。
+- **停在 2 轮（诚实）**：主导用例 P2（per-channel uint8，30% 总时延）稳定 14% util、向量受限于 fp32→int32→half→uint8 三级饱和 ladder，
+  iter1/iter2 均未撼动。唯一有余量的杠杆=把三级 ladder 砍到两级（fp32→half→int8），但 fp32→half（~100 处 ulp≈0.06）与精确 fp32→int32 rint
+  取整可能差 1，而当前实现已贴 golden 到 ±1，砍一级可能使 |diff|=2 破门 → **评估后不做**（正确性风险 > 亚噪声收益）。其余安全微优化均低于
+  MIN-of-3 的 ±2-3% 噪声地板（共享 8 卡机抖动）。**全程 correctness 不变量 208/208 未破**。
+- 测量交付：docs/performance-report.md（基线快照 + iter1/iter2 逐用例表 + 最终结论）；tests/reports/atk_result.json 维持 208/208 PASS。

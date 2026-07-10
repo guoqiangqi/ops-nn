@@ -60,6 +60,12 @@ public:
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, baseLen * sizeof(T));
         pipe_.InitBuffer(outQueueY_, BUFFER_NUM, baseLen * sizeof(Y));
         pipe_.InitBuffer(calcBuf_, baseLen * sizeof(float));
+
+        // The int8/uint8 saturation ladder's int32->half cast uses the deq-scale register with a fixed
+        // unit scale. It is constant across every tile, so set it ONCE here instead of per tile — this
+        // removes a SetDeqScale + two PipeBarrier<PIPE_V> from the inner loop of every int8/uint8 case.
+        // Harmless (unused) for int32 / fp outputs.
+        SetDeqScale(static_cast<half>(1.0f));
     }
 
 protected:
@@ -129,21 +135,21 @@ protected:
     }
 
     // fp32 -> Y with round-to-nearest (rint) + saturation, in place on fpLocal.
+    // Writes the final result into outLocal; the caller's outQueueY_ EnQue/DeQue provides the V->MTE3
+    // sync, so NO trailing PipeBarrier<PIPE_V> is needed here (it would only stall the vector pipe).
+    // The deq-scale register is set once in Init(), not per tile.
     __aicore__ inline void CastOut(LocalTensor<Y>& outLocal, LocalTensor<float>& fpLocal, int64_t count)
     {
         if constexpr (IsSameType<Y, int32_t>::value) {
             Cast(outLocal, fpLocal, RoundMode::CAST_RINT, count);
-            PipeBarrier<PIPE_V>();
         } else {
-            // int8_t / uint8_t : fp32 -> int32(rint) -> half -> int8/uint8(rint, saturating)
+            // int8_t / uint8_t : fp32 -> int32(rint) -> half -> int8/uint8(rint, saturating).
+            // Barriers between the casts are true RAW hazards (each reads the prior cast's output).
             Cast(fpLocal.ReinterpretCast<int32_t>(), fpLocal, RoundMode::CAST_RINT, count);
-            PipeBarrier<PIPE_V>();
-            SetDeqScale(static_cast<half>(1.0f));
             PipeBarrier<PIPE_V>();
             Cast(fpLocal.ReinterpretCast<half>(), fpLocal.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, count);
             PipeBarrier<PIPE_V>();
             Cast(outLocal, fpLocal.ReinterpretCast<half>(), RoundMode::CAST_RINT, count);
-            PipeBarrier<PIPE_V>();
         }
     }
 

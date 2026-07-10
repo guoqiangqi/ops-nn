@@ -55,19 +55,25 @@ int64_t channelNum;                          // per-channel: = x.shape[axis]; pe
 `GET_TILING_DATA` → `TILING_KEY_IS(KEY_PER_TENSOR/KEY_PER_CHANNEL)` 分派。dtype 走编译期宏
 `DTYPE_X / DTYPE_SCALES / DTYPE_ZERO_POINTS / DTYPE_Y`（每个 binary 一套），`if constexpr` 分派。
 
-**统一 fp32 计算内核**（避免 dtype 笛卡尔爆炸）：
-1. 搬入 x tile（DTYPE_X），Cast→fp32 buffer `xf`。
-2. scale：per-tensor 用 `scaleGm.GetValue(0)`（标量，DTYPE_SCALES→float）；per-channel 搬入 scale 向量并 Cast→fp32，逐行取标量 scale[channel]。
-3. `Muls(xf, xf, 1.0f/scale)` 或 `Div`（DivMode=DIV：先算倒数或用 Div）；固定 no-sqrt。
-   —— 采用 `Div`/倒数标量乘皆可；为对齐 arch35 数值（x / scale）用逐元素/标量除。首版用 `Muls(xf, 1/scale)`（标量）+ per-channel 逐行；数值等价 round(x/scale+zp)。
-4. zeroPoints：hasZeroPoint 时 Cast→fp32 后 `Adds`（per-tensor 标量）/`Add`（per-channel 逐行标量）。
-5. **CastOut**（fp32→y，round-to-nearest + 饱和），参考 `ascend_quant_v2_base::CastOut`：
-   - INT32：`Cast(int32, fp32, CAST_RINT)` 直接输出。
-   - INT8：`Cast(fp32→int32, CAST_RINT)` →`Cast(int32→half, CAST_NONE)`→`Cast(half→int8, CAST_RINT)`（饱和）。
-   - UINT8：同 INT8，末级 `Cast(half→uint8, CAST_RINT)`。
+**统一 fp32 计算内核**（避免 dtype 笛卡尔爆炸）。UB buffer：`inQueueX`(双缓冲) + `outQueueY`(双缓冲) +
+单个 `calcBuf`(fp32 计算 tile)。**无 scale 广播 buffer**（scale 以标量倒数乘施加，见步骤 3）。
+`ProcessOneTile(off, count, recipScaleF, offsetF)` 每 tile：
+1. `DataCopyPad` 搬入 x tile（DTYPE_X）→ `xLocal`。
+2. scale/offset 取标量：per-tensor 在 Process 入口 `scaleGm.GetValue(0)` 取一次；per-channel 逐行
+   `scaleGm.GetValue(r % channelNum)`（标量 GM 读）。二者都在取到 scaleF 后立刻算 `recipScaleF = 1.0f/scaleF`
+   （精确 IEEE fp32 标量倒数，<=0.5 ULP）。offset 由 `ReadOffsetFp32` 按 zero_points 的**运行时** dtype 读。
+3. **x/scale 用倒数标量乘 `Muls`（非 `Div`）**：fp32 输入 `Muls(calc, xLocal, recipScaleF)`；fp16/bf16 输入先
+   `Cast(calc, xLocal, CAST_NONE)` 再 `Muls(calc, calc, recipScaleF)`。数值等价 `x/scale`，全量 208 ATK 校验
+   `stand_quantize`(|diff|<=1) 通过。（相比 `Duplicate(scale)+Div` 少一个向量 op、少一个常驻 buffer；perf 中性但更简、释放 UB。）
+4. zeroPoints：`hasZeroPoint` 时 `Adds(calc, calc, offsetF)`（缺省则跳过）。
+5. **CastOut**（fp32→y，round-to-nearest(rint) + 饱和）：
+   - INT32：`Cast(y, fp32, CAST_RINT)` 一级直接输出。
+   - INT8/UINT8：`Cast(fp32→int32, CAST_RINT)` → `Cast(int32→half, CAST_NONE)` → `Cast(half→int8/uint8, CAST_RINT)`（饱和）。
+     `int32→half` 用到的 deq-scale 常量单位标度 **`SetDeqScale(1.0)` 在 `Init` 只设一次**（非每 tile）。
 
-**每行标量 scale 取值**：per-channel 把长度 channelNum 的 scale/zp 向量整体搬入 UB（Cast→fp32 常驻），
-行 r 用 `GetValue((rowStart + r) % channelNum)`；scalar↔vector 之间插 `HardEvent::V_S/S_V` 同步。
+**Barrier 方案**（perf step 4.5 收敛后）：`PipeBarrier<PIPE_V>` 只插在**真 RAW 依赖**的相邻向量 op 之间
+（Cast/Muls/Adds/ladder 各级）。CastOut 末级 cast 后**不插尾 barrier**——写入 `outLocal` 由 `outQueueY` 的
+`EnQue/DeQue`(VECOUT) 提供 V→MTE3 同步；跨 tile 复用 `calcBuf` 是同 pipe WAR，PIPE_V 顺序发射即安全（208 ATK 实测无竞态）。
 
 **空 tensor**：workspaceSize=0 由 aclnn 提前返回，kernel 不涉及。
 
@@ -84,4 +90,8 @@ experimental 约定（对标 group_norm）：不签入 `config/ascend910b/*_bina
 
 - FP32 zero_points：910b 不启用（源仓 DAV_2201 支持表不含，复用 aclnn 真值）。→ 后续可随上游扩展。
 - per-head / per-channel-nddma：arch35 专属优化布局，首版不做。
-- per-channel 且 axis 为末维（dimAfter==1）时行长=1，搬运效率低但结果正确；性能为软目标，首版可接受，后续优化。
+- per-channel 且 axis 为末维（dimAfter==1）时行长=1：实测反而 memory-bound（util 83-96%，已近带宽），非瓶颈。
+- **性能调优（step 4.5，详见 `docs/performance-report.md`）**：8 代表用例自相对调优 2 轮，最优 = iter2，
+  MIN-of-3 TOTAL 1.012x（vs 原始 kernel）；向量受限 int8 per-tensor 用例 P1/P4 达 2.7-3.1%。主导瓶颈=int8/uint8 的
+  fp32→int32→half→int8 三级饱和 ladder（P2 稳定 14% util，触底）；砍到两级有正确性风险（fp32→half 取整可能破 ±1 门）故不做。
+  全程 208/208 不变量未破。
