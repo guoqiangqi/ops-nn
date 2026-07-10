@@ -57,7 +57,7 @@ static const uint64_t UB_SIZE = 248UL * 1024UL;
 static const uint64_t MIN_BATCH_NUM = 128UL;
 static const uint64_t MIN_BATCH_L0 = 4;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
-static constexpr int64_t FUSED_MATMUL_INNER_PRECISE_HIGH_PRECISION = 0L;
+static constexpr int64_t FUSED_MATMUL_INNER_PRECISE_HIGH_PERFORMANCE = 1L;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
@@ -249,7 +249,8 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
     int64_t mDim = x1->GetViewShape().GetDim(x1DimNum - 2);
     int64_t kDim = x1->GetViewShape().GetDim(x1DimNum - 1);
     int64_t MAX_MK_DIM = 8;
-    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM && kDim <= MAX_MK_DIM) {
+    if (npuArch == NpuArch::DAV_2201 && adjX1 == 0 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM &&
+        kDim <= MAX_MK_DIM) {
         OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
         return true;
     }
@@ -1346,7 +1347,7 @@ const aclTensor* ExecFusedmmOp(const aclTensor* bias, const aclTensor* self, con
     const char* fusedOpType = "add";
     const aclTensor* bmmOpOut = l0op::FusedMatMulNd(contiguousSelf, mat2Cast, nullptr, contiguousBias, transposeSelf,
                                                     transposeMat2, cubeMathType, fusedOpType,
-                                                    FUSED_MATMUL_INNER_PRECISE_HIGH_PRECISION, executor);
+                                                    FUSED_MATMUL_INNER_PRECISE_HIGH_PERFORMANCE, executor);
     return bmmOpOut;
 }
 } // namespace NN
