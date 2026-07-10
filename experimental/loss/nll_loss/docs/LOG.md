@@ -36,6 +36,7 @@
 | 3.1 | 精度自测（NPU aclnn 直调 vs torch golden，20/20 过） | ✅ | 2026-07-10 |
 | GT3 | ATK 正确性测试（pyaclnn vs cpu golden，真实 NPU，32/32 过） | ✅ | 2026-07-10 |
 | 4 | 对比测试（vs 内置 aclnnNLLLoss 组合基线，真机 host wall-clock） | ✅ | 2026-07-10 |
+| 4.5 | 性能调优 bounded loop（2 迭代，geomean 1.37→0.519 ≤0.60 达成，精度全程 32/32） | ✅ | 2026-07-11 |
 
 ## 交付物清单
 - docs/LOG.md, docs/REQUIREMENTS.md, docs/DESIGN.md, docs/PLAN.md, docs/TEST.md
@@ -86,3 +87,4 @@
     workspace 33.55MB→16.78MB（−50%）。精度不变量：ATK ST 32/32 PASS（主 Agent 独立复跑）。
     性能：custom host wall-clock 全 9 例 −14.5%（baseline 持平，隔离出归因），custom/baseline geomean 0.613→**0.519**，7/9 例 ≤0.60（大 N 全部 0.32–0.575），仅两小 N(N=256) 因 aclnn launch floor 主导仍 >0.60。基准有噪（±0.04），已多 run + baseline 对照隔离。GT6 退出0。
   - **停止（迭代2 后）**：软目标 geomean ≤0.60 已达（0.519）；收益递减（1.37→0.613→0.519）；剩余 >0.60 仅小 N，受 aclnn 两段式 launch/GetWorkspaceSize/sync 地板主导（非 kernel、非本次大 N 目标），继续收益边际。用 2/3 迭代预算收敛。
+  - 文档更新：新增 docs/performance-report.md（基线+逐迭代+最终判定）；更新 docs/comparative-report.md（调优后比值）、docs/REQUIREMENTS.md §7（实测达成）、README.md（性能小节，KEEP 文件、自包含无脚手架链接）。atk_result.json 保持 32/32 PASS（最终 kernel 复跑一致，未再生）。

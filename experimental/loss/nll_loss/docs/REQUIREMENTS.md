@@ -51,9 +51,10 @@
 - golden：`torch.nn.functional.nll_loss`。
 
 ## 7. 性能目标（软目标，非硬门禁）
-- 目标：ascend910b kernel 端到端耗时 ≤ 基线 0.6×。基线 rung 2 = 已部署 aclnn 路由（torch_npu 调 torch.nn.functional.nll_loss，torch_npu 可用）。
+- 目标：ascend910b kernel 端到端耗时 ≤ 基线 0.6×。基线 = 已部署内置 aclnn `aclnnNLLLoss` 组合路由（rung 2；env-switch host wall-clock 统一口径）。
 - ≥8 组代表性 (shape,dtype)，逐例上报 custom_avg/baseline_avg；未达标说明原因不阻断。
 - 本仓 ascend950 实现无法在 910b 计时，不作基线。
+- **实测达成（Step 4.5 调优后）**：custom/baseline **geomean 0.519 ≤ 0.60（达成）**。9 组代表性用例中 7 组 ≤0.60、全部大 N（N≥20000）用例达标（0.32–0.575×）；未达标 2 组均为小 N(N=256)，受 aclnn 两段式 launch 固定地板主导（非 kernel）。调优前 geomean 为 1.37（详见 docs/performance-report.md）。
 
 ## 8. 裁剪（迭代范围）
 - 归约范式（gather + reduce）。只做 Tensor 版，不做 Scalar/Inplace。

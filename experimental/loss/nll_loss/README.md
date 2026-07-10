@@ -56,6 +56,10 @@
 |---|---|---|
 | aclnn 调用 | [aclnnNLLLoss](./docs/aclnnNLLLoss.md) | 通过两段式接口 `aclnnNLLLossGetWorkspaceSize` / `aclnnNLLLoss` 调用 NLLLoss 算子，文档内含完整调用示例代码。 |
 
+## 性能
+
+kernel 采用向量化批量 gather（批量 DataCopy target/x 行入 UB + Gather intrinsic 取 `x[n, target[n]]`/`weight[target[n]]` + ReduceSum 归约），并按需申请 workspace。在 ascend910b（910B3）真机、以已部署内置 aclnn `aclnnNLLLoss` 组合实现为基线的端到端 host wall-clock 对比中，代表性用例整体耗时约为基线的 0.52×（geomean），其中大 batch（N≥20000）场景约 0.32–0.58×（约 2–3× 领先）；小 batch（如 N=256）场景耗时被 aclnn 两段式调用固定开销主导，与基线同量级。
+
 ## 贡献说明
 
 本算子为 SoC 扩展贡献：已提升算子 `loss/nll_loss` 仅覆盖 ascend950（arch35 SIMT/regbase）。本实验算子以其为语义/接口真值源、以 `torch.nn.functional.nll_loss` 为数值真值源，补齐 ascend910b（arch32/DAV_2201，Ascend C MemBase）原生 AscendC kernel 实现（按 N 维多核切分 + 逐样本 gather + FLOAT 累加 + 跨核 atomic-add 归约）。
