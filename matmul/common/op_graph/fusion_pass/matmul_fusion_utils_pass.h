@@ -34,6 +34,7 @@ constexpr int64_t kX1InputIdx = 0;
 constexpr int64_t kX2InputIdx = 1;
 constexpr int64_t kBiasInputIdx = 2;
 constexpr int64_t kOffsetWInputIdx = 3;
+constexpr int64_t kBaseNodeNum = 2;
 constexpr int64_t kThreeInputNum = 3;
 constexpr int64_t kFourInputNum = 4;
 constexpr int64_t kCaptureTensorIdx = 0;
