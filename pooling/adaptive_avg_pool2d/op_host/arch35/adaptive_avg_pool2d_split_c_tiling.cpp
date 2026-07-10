@@ -17,6 +17,7 @@
 #include "adaptive_avg_pool2d_split_c_tiling.h"
 
 constexpr uint64_t SPLIT_C_KERNEL_W_LINE = 32;
+constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
@@ -39,6 +40,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // the wo-loop idle-spinning that makes the original AccumulateW slow when
     // each wi-chunk overlaps only a few wo positions.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE);
+    bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
@@ -50,15 +52,15 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // is high relative to useful work. SIMT's simpler per-element approach wins.
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = isWBigKernel && isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient &&
-                     IsMeetUbSize();
+    bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough &&
+                     isHOutValid && isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, result=%s",
+        "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
         computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
         nc, isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
-        isCapable ? "true" : "false");
+        isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 

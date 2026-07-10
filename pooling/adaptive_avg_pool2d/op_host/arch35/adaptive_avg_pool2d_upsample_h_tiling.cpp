@@ -37,6 +37,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
+    bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // UB feasibility check must mirror DoOpTiling's ncFactor fallback: for fp16/bf16,
     // DoOpTiling may halve ncFactor (vfLen -> vfLen/2) to fit UB. IsCapable must try the
@@ -49,15 +50,15 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         computeInfo_.ncFactor = computeInfo_.vfLen;  // restore; DoOpTiling recomputes
     }
     bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded &&
-                     isNcEnough && ubFit;
+                     isWOutValid && isNcEnough && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
-        "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, result=%s",
+        "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, result=%s",
         input_.hIn, input_.hOut, input_.wIn, input_.wOut,
         computeInfo_.kernelHMax, computeInfo_.kernelWMax,
         input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen,
-        isCapable ? "true" : "false");
+        isWOutValid ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
