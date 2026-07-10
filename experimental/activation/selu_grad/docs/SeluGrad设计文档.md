@@ -25,6 +25,8 @@ y_i = gradients_i * scale                      if outputs_i >= 0
 y_i = gradients_i * (outputs_i + scale_alpha)  if outputs_i < 0
 ```
 
+边界说明：本算子第二个输入 `outputs` 为 SELU 前向输出，设计参考官方 `SeluGrad` 图算子原型、README 和 Ascend C kernel 实现。官方实现以 `outputs < 0` 作为负分支选择条件，其余情况走正分支，因此 `outputs == 0` 时按 `gradients * scale` 计算。
+
 ### SeluGrad 算子现状分析
 
 通过对 `SeluGrad` 算子 TBE 版本和 ACLNN 调用方式的功能分析，当前需要支持的能力如下：
@@ -103,7 +105,7 @@ Atlas A2 训练系列产品/Atlas 800I A2 推理产品支持 `float16`、`float3
 Kernel 侧包含 `Init` 和 `Process` 两个阶段，其中 `Process` 包括数据搬入 `CopyIn`、计算 `Compute`、数据搬出 `CopyOut` 三个步骤。
 
 1. `CopyIn` 使用 `DataCopyPad` 将 `gradients` 和 `outputs` 按 tile 搬入 UB，非对齐尾块由 padding 处理。
-2. `Compute` 对 `outputs >= 0` 的元素计算 `gradients * scale`，对 `outputs < 0` 的元素计算 `gradients * (outputs + scale_alpha)`。
+2. `Compute` 对 `outputs >= 0` 的元素计算 `gradients * scale`，对 `outputs < 0` 的元素计算 `gradients * (outputs + scale_alpha)`；该边界与官方 `SeluGrad` kernel 中使用 `outputs < 0` 生成负分支掩码的实现保持一致。
 3. 对 `float16`、`bfloat16` 输入，计算中使用 FP32 临时缓冲提高中间结果精度，再按目标 dtype 写回。
 4. `CopyOut` 使用 `DataCopyPad` 将真实有效长度写回 GM，保证尾块场景输出正确。
 5. 算子无跨核数据依赖，各核写回区间互不重叠。核内通过 `TPipe` 和 `TQue` 管理 MTE2、VEC、MTE3 阶段间的同步。
