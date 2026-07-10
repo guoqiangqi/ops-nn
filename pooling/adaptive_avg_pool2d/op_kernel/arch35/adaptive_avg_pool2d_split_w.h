@@ -33,9 +33,10 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitW
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitWTilingData> {
     using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitWTilingData>;
+
 public:
     __aicore__ inline AdaptiveAvgPool2dSplitW(const AdaptivePool2dSplitWTilingData* tilingData, TPipe* pipe)
-        : Base(tilingData, pipe) {};
+        : Base(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
 
@@ -108,8 +109,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBlock(
-    const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
@@ -126,7 +126,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBl
     this->ClearOutBuf();
 
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;  // exclusive
+    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut; // exclusive
 
     int64_t hoCursor = 0;
 

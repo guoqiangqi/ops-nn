@@ -43,9 +43,10 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dUpsampleH
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData> {
     using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData>;
+
 public:
     __aicore__ inline AdaptiveAvgPool2dUpsampleH(const AdaptivePool2dUpsampleHTilingData* tilingData, TPipe* pipe)
-        : Base(tilingData, pipe) {};
+        : Base(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
 
@@ -206,8 +207,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ScatterSu
 
 // Fused W-reduction + scatter: keeps sumReg in register across Ho iterations.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAndScatter(
-    int64_t rowOffset, int64_t hoStart, int64_t hoCount)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAndScatter(int64_t rowOffset,
+                                                                                         int64_t hoStart,
+                                                                                         int64_t hoCount)
 {
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
@@ -242,8 +244,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
             }
 
             for (uint16_t j = 0; j < hoCnt; j++) {
-                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) *
-                                     this->wOutAlign_ * this->vlNum_ + static_cast<uint32_t>(wo) * this->vlNum_;
+                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * this->wOutAlign_ *
+                                         this->vlNum_ +
+                                     static_cast<uint32_t>(wo) * this->vlNum_;
                 MicroAPI::DataCopy(outReg, outAddr + outOffset);
                 MicroAPI::Add(outReg, outReg, sumReg, preg);
                 MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
@@ -258,7 +261,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
                 }
                 for (uint16_t j = 0; j < hoCnt; j++) {
                     uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) *
-                                         this->wOutAlign_ * this->vlNum_ + static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
+                                             this->wOutAlign_ * this->vlNum_ +
+                                         static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
                     MicroAPI::DataCopy(outReg, outAddr + outOffset);
                     MicroAPI::Add(outReg, outReg, sumReg, preg);
                     MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
@@ -269,8 +273,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(
-    const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
@@ -287,8 +290,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
     int64_t hoCursor = 0;
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
-        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ?
-                          (hiMax - hiBase) : this->tilingData_->hiFactor;
+        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
+                                                                           this->tilingData_->hiFactor;
         this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
 
         this->TransInputBatch(hiBatch);

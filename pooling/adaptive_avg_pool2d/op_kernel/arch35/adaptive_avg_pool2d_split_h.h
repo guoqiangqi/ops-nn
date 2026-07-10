@@ -36,9 +36,10 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitH
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData> {
     using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData>;
+
 public:
     __aicore__ inline AdaptiveAvgPool2dSplitH(const AdaptivePool2dSplitHTilingData* tilingData, TPipe* pipe)
-        : Base(tilingData, pipe) {};
+        : Base(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
 
@@ -128,8 +129,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInf
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoWUpsample(
-    int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoWUpsample(int64_t hoLocal,
+                                                                                                int64_t rowLoStart,
+                                                                                                int64_t rowLoEnd)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -157,7 +159,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
         for (uint16_t wi = 0; wi < wiNum; wi++) {
             MicroAPI::Duplicate(sumReg, 0.0f);
             for (uint16_t r = rStart; r < rEnd; r++) {
-                uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) * this->vlNum_;
+                uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) *
+                                 this->vlNum_;
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
             }
@@ -175,8 +178,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::Duplicate(sumReg, 0.0f);
                 for (uint16_t r = rStart; r < rEnd; r++) {
-                    uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) * this->vlNum_
-                                     + vfLenFp32;
+                    uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) *
+                                         this->vlNum_ +
+                                     vfLenFp32;
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
@@ -193,8 +197,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHo(
-    int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHo(int64_t hoLocal,
+                                                                                       int64_t rowLoStart,
+                                                                                       int64_t rowLoEnd, bool isFirst)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -286,12 +291,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
-    int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(int64_t ncIdx, int64_t ncNum,
+                                                                            int64_t hoGlobal, int64_t hoNum)
 {
-    uint64_t rowNumAlign = ops::CeilAlign(
-        static_cast<uint64_t>(hoNum) * static_cast<uint64_t>(this->tilingData_->wOut),
-        static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(hoNum) * static_cast<uint64_t>(this->tilingData_->wOut),
+                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
     int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
 
     LocalTensor<T> resOutLocal = this->resQue1_.template DeQue<T>();
@@ -319,8 +323,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBlock(
-    const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
