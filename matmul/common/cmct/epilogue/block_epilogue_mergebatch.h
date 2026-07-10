@@ -8,20 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file block_epilogue_mergebatch.h
- * \brief MergeBatch epilogue for fused Add/Mul.
- */
-
 #pragma once
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
 #include "kernel_operator.h"
 #endif
+#include "fusion/default_fusion_op.h"
 #include "../utils/common_utils.h"
-#include "../utils/tuple_utils.h"
-#include "fusion/merge_batch_fusion.h"
+#include "../utils/device_utils.h"
+#include "../utils/status_utils.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -33,8 +29,10 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
+    using X3Type = typename FusionOp::X3Type;
     using FusionParams = typename FusionOp::Params;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
+    static constexpr bool highPrecision = !AscendC::IsSameType<DataTypeIn, X3Type>::value;
 
     struct Arguments {
         GM_ADDR cGmAddr{nullptr};
@@ -95,24 +93,26 @@ public:
         if (nAlign <= 0) {
             return 0;
         }
+        constexpr int64_t stageNum = highPrecision ? 3 : 2;
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
-        return AscendC::Std::min(ubElems / NUM_TWO / nAlign, static_cast<int64_t>(UINT16_MAX));
+        return AscendC::Std::min(ubElems / stageNum / nAlign, static_cast<int64_t>(UINT16_MAX));
     }
 
     __aicore__ inline void CopyY(AscendC::LocalTensor<DataTypeIn> yLocal, int64_t curRows, int64_t curOffset,
-        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
+        uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
         AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), 0, dstStride, 0};
         AscendC::DataCopyPad(yLocal, outputGlobal_[curOffset], copyParams, padParams);
     }
 
-    __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal,
-        AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
-        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
+    __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<X3Type> x3Local,
+        int64_t curRows, int64_t curOffset, int64_t localRowOffset, uint32_t dstStride,
+        const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
-        CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
-        fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset, nAlign, static_cast<int64_t>(n_));
+        CopyY(yLocal, curRows, curOffset, dstStride, padParams);
+        fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset,
+                          static_cast<int64_t>(Align(n_, AscendC::AuxGetC0Size<DataTypeIn>())), static_cast<int64_t>(n_));
     }
 
     __aicore__ inline PrefetchState PrefetchX3(int64_t offsetC, int64_t batchRows)
@@ -130,14 +130,13 @@ public:
         if (stageRows <= 0) {
             return state;
         }
-
-        AscendC::LocalTensor<DataTypeIn> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::LocalTensor<X3Type> x3Local =
+            fusionUbLocal_[stageRows * nAlign].template ReinterpretCast<X3Type>();
         int64_t curRows = AscendC::Std::min(stageRows, range.rowCount);
         int64_t curOffset = offsetC + range.rowBegin * n_;
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
         fusionOp_.CopyX3(x3Local, curRows, curOffset, range.rowBegin, nAlign, static_cast<int64_t>(n_));
-
         state.valid = true;
         state.curRows = curRows;
         state.curOffset = curOffset;
@@ -148,18 +147,30 @@ public:
         return state;
     }
 
-    __aicore__ inline void ApplyAndCopyOut(
-        AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount,
-        int64_t curRows, int64_t curOffset, uint32_t dstStride)
+    __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
+        AscendC::LocalTensor<X3Type> x3Local, AscendC::LocalTensor<DataTypeIn> castX3Local,
+        int64_t curCount, int64_t curRows, int64_t curOffset, uint32_t dstStride)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
-        fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
+        if constexpr (highPrecision) {
+            AscendC::Cast(castX3Local, x3Local, AscendC::RoundMode::CAST_NONE, curCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            fusionOp_.Apply(yLocal, castX3Local, yLocal, curCount);
+        } else {
+            fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
+        }
+        AscendC::LocalTensor<DataTypeOut> outputLocal = yLocal.template ReinterpretCast<DataTypeOut>();
+        if constexpr (highPrecision) {
+            outputLocal = x3Local.template ReinterpretCast<DataTypeOut>();
+            AscendC::Cast(outputLocal, yLocal, AscendC::RoundMode::CAST_RINT, curCount);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::DataCopyExtParams outParams{
-            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
-        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], yLocal, outParams);
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeOut)), dstStride, 0, 0};
+        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], outputLocal, outParams);
     }
 
     __aicore__ inline void Run(int64_t offsetC, int64_t batchRows, PrefetchState const& prefetchState)
@@ -173,9 +184,9 @@ public:
         if (stageRows <= 0) {
             return;
         }
-
         AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_;
-        AscendC::LocalTensor<DataTypeIn> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::LocalTensor<X3Type> x3Local = fusionUbLocal_[stageRows * nAlign].template ReinterpretCast<X3Type>();
+        AscendC::LocalTensor<DataTypeIn> castX3Local = fusionUbLocal_[2 * stageRows * nAlign];
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
         uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeIn) / UB_ALIGN_SIZE);
         int64_t offset = offsetC + range.rowBegin * n_;
@@ -191,17 +202,13 @@ public:
                 prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
                 prefetchState.dstStride == dstStride;
             if (usePrefetch) {
-                CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+                CopyY(yLocal, curRows, curOffset, dstStride, padParams);
             } else {
-                CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
-                    padParams);
+                CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, dstStride, padParams);
             }
-            ApplyAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
+            ApplyAndCopyOut(yLocal, x3Local, castX3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }
     }
-
-private:
-    constexpr static int64_t NUM_TWO = 2;
 };
 
 } // namespace Block

@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file merge_batch_fusion.h
- * \brief MergeBatch fusion ops for x3 copy and Add/Mul.
- */
-
 #pragma once
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -25,11 +20,12 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <typename DataTypeOut_, typename DataTypeIn_, bool IS_ADD>
+template <typename DataTypeOut_, typename MmDataTypeIn_, typename X3Type_, bool IS_ADD>
 class MergeBatchFusionBase {
 public:
     using DataTypeOut = DataTypeOut_;
-    using DataTypeIn = DataTypeIn_;
+    using MmDataTypeIn = MmDataTypeIn_;
+    using X3Type = X3Type_;
 
     struct Arguments {
         GM_ADDR inputGmAddr{nullptr};
@@ -39,13 +35,13 @@ public:
 
     using Params = Arguments;
 
-    AscendC::GlobalTensor<DataTypeIn> inputGlobal_;
+    AscendC::GlobalTensor<X3Type> inputGlobal_;
     bool x3BatchBroadcast_{false};
     int64_t x3M_{0};
 
     __aicore__ inline void Init(Params const& params)
     {
-        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.inputGmAddr));
+        inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr));
         x3BatchBroadcast_ = params.x3BatchBroadcast;
         x3M_ = params.x3M;
     }
@@ -58,8 +54,8 @@ public:
             return false;
         }
         int64_t x3Offset = x3BatchBroadcast_ ? localRowOffset * n + curOffset % n : curOffset;
-        uint32_t dstStride = static_cast<uint32_t>((nAlign - n) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
-        return Detail::CopyFusionX3Aligned<DataTypeIn, DataTypeOut>(
+        uint32_t dstStride = static_cast<uint32_t>((nAlign - n) * sizeof(X3Type) / UB_ALIGN_SIZE);
+        return Detail::CopyFusionX3Aligned<X3Type, X3Type>(
             x3Local, inputGlobal_, x3Offset, curRows, n, n, curRows * nAlign, false, nAlign, dstStride,
             x3BatchBroadcast_, x3M_, false, false);
     }
@@ -76,11 +72,11 @@ public:
     }
 };
 
-template <typename DataTypeOut_, typename DataTypeIn_>
-using MergeBatchFusionAdd = MergeBatchFusionBase<DataTypeOut_, DataTypeIn_, true>;
+template <typename DataTypeOut_, typename MmDataTypeIn_, typename X3Type_ = MmDataTypeIn_>
+using MergeBatchFusionAdd = MergeBatchFusionBase<DataTypeOut_, MmDataTypeIn_, X3Type_, true>;
 
-template <typename DataTypeOut_, typename DataTypeIn_>
-using MergeBatchFusionMul = MergeBatchFusionBase<DataTypeOut_, DataTypeIn_, false>;
+template <typename DataTypeOut_, typename MmDataTypeIn_, typename X3Type_ = MmDataTypeIn_>
+using MergeBatchFusionMul = MergeBatchFusionBase<DataTypeOut_, MmDataTypeIn_, X3Type_, false>;
 
 } // namespace Block
 } // namespace Gemm
