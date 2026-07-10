@@ -226,7 +226,7 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
     if (totalIdx == 0) {
         tiling->dim0 = 0;
         context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), 0);
+        ASCENDC_TPL_SEL_PARAM(context, 0);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -237,7 +237,7 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
 
     tiling->lambd = lambd;
     context->SetBlockDim(tiling->blockNum);
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), bufferMode);
+    ASCENDC_TPL_SEL_PARAM(context, bufferMode);
 
     return ge::GRAPH_SUCCESS;
 }

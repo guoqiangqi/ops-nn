@@ -22,18 +22,18 @@ extern "C" __global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADD
                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(SoftShrinkGradTilingData, tilingData, tiling);
-    NsSoftShrinkGrad::SoftShrinkGrad<DTYPE_X, 0> op;
+    NsSoftShrinkGrad::SoftShrinkGrad<DTYPE_INPUT_GRAD, 0> op;
     op.Init(input_grad, input_x, output_y, &tilingData);
     op.Process();
 }
 #else
-template <typename D_T_X, int BUFFER_MODE>
+template <int BUFFER_MODE>
 __global__ __aicore__ void softshrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y, GM_ADDR workspace,
                                            GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftShrinkGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftShrinkGradTilingData, tilingData, tiling);
-    NsSoftShrinkGrad::SoftShrinkGrad<D_T_X, BUFFER_MODE> op;
+    NsSoftShrinkGrad::SoftShrinkGrad<DTYPE_INPUT_GRAD, BUFFER_MODE> op;
     op.Init(input_grad, input_x, output_y, &tilingData);
     op.Process();
 }
