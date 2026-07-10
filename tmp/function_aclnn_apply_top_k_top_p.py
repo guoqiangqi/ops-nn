@@ -10,7 +10,7 @@ from atk.configs.results_config import TaskResult
 
 @register("function_aclnn_apply_top_k_top_p")
 class AclnnApplyTopKTopP(BaseApi):
-    def call(self, input_data: InputDataset, with_output: bool = False):
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
 
@@ -37,7 +37,7 @@ class AclnnApplyTopKTopP(BaseApi):
 
 @register("function_aclnn_apply_top_k")
 class AclnnApplyTopK(BaseApi):
-    def call(self, input_data: InputDataset, with_output: bool = False):
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
 
@@ -57,7 +57,7 @@ class AclnnApplyTopK(BaseApi):
 
 @register("function_aclnn_apply_top_p")
 class AclnnApplyTopP(BaseApi):
-    def call(self, input_data: InputDataset, with_output: bool = False):
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
 
