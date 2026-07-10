@@ -52,3 +52,23 @@
   test_aclnn_*.cpp`，由全局 UT 框架（root `add_subdirectory(tests/ut)`）发现，**不依赖**算子根 flat CMakeLists 递归 tests/；
   参照 group_norm 的 tests/ 子树（tests/CMakeLists.txt + tests/ut/CMakeLists.txt + 各 op_host/op_api/op_kernel/CMakeLists.txt
   调 add_modules_ut_sources）即可补齐。UT 补齐属阶段二剩余项，可由后续聚焦 UT pass 快速完成。
+
+## 性能优化 (step 4.5) —— 自相对性能调优循环
+
+前置：算子已正确（ATK 208/208，UT 28/28，GT2/GT6 绿）。本步为软目标：在保持 208/208 不变的前提下优化 ascend910b kernel 绝对时延。
+无 NPU 标杆（该 op 未在任何 SoC 部署，arch35 无法跑 910b）→ 自相对：以当前 kernel 绝对时延为 iter0 基线。
+
+**测量法**：ATK `--task performance_device`，pyaclnn(dev3)=被测自定义 op，取每用例 `NPU AVG Profiler Time`；
+第二个 npu(dev4) 节点仅为 ATK 强制要求的"对照/benchmark"节点，其数值丢弃。单 pyaclnn 或双 pyaclnn 均被
+ATK 拒绝（"not other task"）。8 个代表用例覆盖 PT/PC × int8/int32/uint8 × fp32/fp16/bf16 × 大多核/小 rowLen × 有zp。
+**噪声**：共享 8 卡机，大 bf16 用例跨 run 抖动 ±15%（他人抢占设备）→ 后续每个数取 **N>=2 次 run 的 MIN**。
+校验门（每轮不变量）：用**未改动的** ST executor 跑全量 208 用例 accuracy；跌破 208/208 即回退该轮。
+
+- **iter0 基线**（当前 kernel，8 用例 MIN，TOTAL=776.2us）：int8/uint8 输出用例（P0/P2/P4/P6/P7）mem_util 仅 14-33%
+  → **vector-bound**（Duplicate+Div + 多级 cast 饱和 ladder + 每 op 一个 PipeBarrier）；rowLen=1 的 PC 用例（P3/P5）
+  已 memory-bound（util 83-96%）。主瓶颈=int8/uint8 ladder 上的向量指令。
+- **iter1 —— 倒数标量 Muls 替代 Duplicate+Div**（去掉 scale 广播 buffer，释放 UB）：
+  决策=performance-best-practices elementwise 族「减少向量指令+减少常驻 buffer」。correctness=**208/208 PASS**（倒数乘 <=1ULP，
+  过 rint 后不越 ±1）。perf=**中性**（MIN-of-2 TOTAL 779.7us，1.004x；低噪声用例 P0 -4.8%/P1 -6.1% 有真实小收益，
+  bf16 大用例在噪声内）。第一次 run 曾测得 854us，经复测确认为设备抢占离群值。**保留**：正确、更简（少一个向量 op+一个常驻 buffer）、
+  释放 UB；非头条加速。印证 Duplicate+Div 在 profile 里"可见"但非"绑定约束"，真正向量成本在 cast ladder + barrier 链（→iter2）。

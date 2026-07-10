@@ -39,7 +39,6 @@ constexpr int64_t RESERVE_UB = 16 * 1024;
 constexpr int64_t ALIGN_ELEMS = 64;
 constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t CALC_BUF_BYTES_PER_ELEM = 4; // fp32 compute buffer
-constexpr int64_t SCALE_BUF_BYTES_PER_ELEM = 4; // fp32 scale-broadcast buffer
 
 inline int64_t CeilDiv(int64_t a, int64_t b)
 {
@@ -151,11 +150,11 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
         total = 1; // scalar x
     }
 
-    // 4. UB tile length (elements): inX(bufNum*x) + outY(bufNum*y) + calc(fp32) + scaleBuf(fp32)
+    // 4. UB tile length (elements): inX(bufNum*x) + outY(bufNum*y) + calc(fp32).
+    // The scale is applied as a scalar reciprocal Muls, so no per-element scale-broadcast buffer.
     int64_t xSize = DtypeSize(xDtype);
     int64_t ySize = DtypeSize(yDtype);
-    int64_t perElemBytes =
-        BUFFER_NUM * (xSize + ySize) + CALC_BUF_BYTES_PER_ELEM + SCALE_BUF_BYTES_PER_ELEM;
+    int64_t perElemBytes = BUFFER_NUM * (xSize + ySize) + CALC_BUF_BYTES_PER_ELEM;
     int64_t available = ubSize - RESERVE_UB;
     int64_t baseLen = FloorAlign(available / perElemBytes, ALIGN_ELEMS);
     if (baseLen < ALIGN_ELEMS) {
