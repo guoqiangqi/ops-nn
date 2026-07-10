@@ -53,11 +53,6 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
-        // 当准入small kernel时优先准入
-        return false;
-    }
-
     return true;
 }
 
