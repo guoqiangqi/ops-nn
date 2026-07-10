@@ -1,0 +1,45 @@
+# NLLLoss (ascend910b) 开发日志
+
+## 需求来源
+- 任务：SoC 扩展 —— 为已提升算子 `loss/nll_loss`（当前仅 ascend950/arch35）补 **ascend910b 原生 AscendC(MemBase, DAV_2201)** 实现。
+- 新算子落地：`experimental/loss/nll_loss/`（隔离于已提升算子，语义/接口对标已提升 ascend950 版，数值对标 `torch.nn.functional.nll_loss`）。
+- OpType：首选 `NLLLoss`（与已提升算子隔离共存，参照 smooth_l1_loss_v2 先例）；若构建期注册冲突则切 `NLLLossV2` 并同步 `aclnnNLLLossV2`。
+- 完整需求见 kickstart（`ops-registry-invoke-workflow` 方式，自带 Kernel/Tiling + aclnn 接口层）。
+
+## 环境
+- CANN 9.0.0（`/usr/local/Ascend/cann-9.0.0`），Ascend env 全子 shell 继承。
+- NPU：8× Ascend 910B3（ascend910b，arch 2201，DAV_2201，Ascend C MemBase 编程模型）。
+- torch 2.9.0+cpu / torch_npu 2.9.0.post2，`torch.npu.is_available()=True` —— NPU 张量可用，**PyTorch 精度验收可在 NPU 上跑**。
+- 构建：仓库根 `build.sh --ops=... --soc=ascend910b --experimental`。
+
+## 流程说明（务实裁剪）
+- 采用 `ops-registry-invoke-workflow` 的阶段结构（需求/设计 → 开发 → 精度验收 → 文档），
+  但本仓**未部署** workflow 的 CP2/CP3 全量机器证据校验基座（`ops/ascendc-st-design`、`ops/ascendc-whitebox-design`
+  生成器不存在），故白盒 provenance/pytest-collect/黑盒因子 CSV 那套机器门禁在本环境不适用；
+  以「真实 NPU 精度验证 + GT2 aclnn 可解析符号 + GT6 无抑制注释」为务实验收基线，逐阶段本地提交。
+- 分支：直接在 `worktree-nll-loss-ascend910b` 提交；不另开分支、不打 tag、不 merge master、不 push。
+
+## 硬门禁
+- GT2：`op_api/aclnn_nll_loss.{cpp,h}` + L0 `op_api/nll_loss.{cpp,h}` + `tests/ut/op_api/test_aclnn_nll_loss.cpp`；
+  部署后 `nm -D $ASCEND_CUSTOM_OPP_PATH/op_api/lib/libcust_opapi.so | grep aclnnNLLLoss*GetWorkspaceSize` 非空。
+- GT6：`check_no_suppressions.py experimental/loss/nll_loss` 退出 0（禁止 // NOLINT / cppcheck-suppress / #pragma diagnostic ignored / clang-format off 等抑制注释）。
+
+## 开发状态
+| 阶段 | 任务 | 状态 | 时间 |
+|------|------|------|------|
+| 1.1 | 开发准备（LOG/issues/目录） | ✅ | 2026-07-10 |
+| 1.2/1.3 | 需求分析 + 方案设计（REQUIREMENTS/DESIGN/PLAN） | 🔄 | |
+| 1.4 | 测试设计（TEST） | ⬜ | |
+| 2 | 开发（op_host/op_kernel/op_api）+ 构建 + NPU 穿刺 | ⬜ | |
+| GT2 | aclnn 符号可解析 | ⬜ | |
+| GT6 | 无抑制注释 | ⬜ | |
+| 3.1 | 精度验收（NPU vs torch golden） | ⬜ | |
+
+## 交付物清单
+- docs/LOG.md, docs/REQUIREMENTS.md, docs/DESIGN.md, docs/PLAN.md, docs/TEST.md
+- op_host/, op_kernel/, op_api/, op_graph/, tests/, examples/, README.md, CMakeLists.txt
+
+## 开发记录
+- 2026-07-10 1.1 开发准备完成：创建算子目录、LOG、issues/、probe/。已通读已提升 ascend950 版
+  op_host/op_api/op_kernel（接口真值源），确认 aclnn L2/L0 层已 arch-aware（DAV_2201 分支齐全），
+  且对 910b 会把输入归一化为 2D [N,C] fp32/bf16 + target int32/int64 后再入 kernel。
