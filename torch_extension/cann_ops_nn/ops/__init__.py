@@ -8,6 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["norm"]
+__all__ = ["activation", "norm"]
 
-from . import norm
+from . import activation, norm
