@@ -24,7 +24,7 @@
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "../../op_host/op_tiling/quant_matmul_activation_quant_tiling_base.h"
-#include "../../op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
+#include "../../op_kernel/arch35/quant_matmul_activation_quant_base_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
