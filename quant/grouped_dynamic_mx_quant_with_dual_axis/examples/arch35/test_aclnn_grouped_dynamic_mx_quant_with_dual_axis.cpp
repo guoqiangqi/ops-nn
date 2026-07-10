@@ -1,4 +1,4 @@
-#include <iostream>
+#include <limits>
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
@@ -9,19 +9,6 @@
         if (!(cond)) {               \
             return_expr;             \
         }                            \
-    } while (0)
-
-#define CHECK_FREE_RET(cond, return_expr) \
-    do {                                  \
-        if (!(cond)) {                    \
-            Finalize(deviceId, stream);   \
-            return_expr;                  \
-        }                                 \
-    } while (0)
-
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
     } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -38,24 +25,59 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
+    *stream = nullptr;
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        aclFinalize();
+        return ret;
+    }
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return 0;
+    if (ret != ACL_SUCCESS) {
+        aclrtResetDevice(deviceId);
+        aclFinalize();
+        return ret;
+    }
+    return ACL_SUCCESS;
 }
+
+class AclEnvironmentGuard {
+public:
+    AclEnvironmentGuard(int32_t deviceId, aclrtStream stream) : deviceId_(deviceId), stream_(stream) {}
+
+    ~AclEnvironmentGuard()
+    {
+        aclrtDestroyStream(stream_);
+        aclrtResetDevice(deviceId_);
+        aclFinalize();
+    }
+
+private:
+    int32_t deviceId_;
+    aclrtStream stream_;
+};
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
 {
-    auto size = GetShapeSize(shape) * sizeof(T);
+    const int64_t shapeSize = GetShapeSize(shape);
+    if (shapeSize <= 0 || hostData.size() != static_cast<size_t>(shapeSize) ||
+        static_cast<uint64_t>(shapeSize) > std::numeric_limits<size_t>::max() / sizeof(T)) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    const size_t size = static_cast<size_t>(shapeSize) * sizeof(T);
+    *deviceAddr = nullptr;
+    *tensor = nullptr;
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        aclrtFree(*deviceAddr);
+        *deviceAddr = nullptr;
+        return ret;
+    }
 
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
@@ -64,20 +86,20 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
-    return 0;
+    if (*tensor == nullptr) {
+        aclrtFree(*deviceAddr);
+        *deviceAddr = nullptr;
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    return ACL_SUCCESS;
 }
 
-void Finalize(int32_t deviceId, aclrtStream stream)
+int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
 {
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
-}
-
-int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
-{
+    aclrtStream stream = nullptr;
     auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    AclEnvironmentGuard environmentGuard(deviceId, stream);
 
     // x shape: [M, N] = [256, 1024], N must be 64-aligned
     constexpr int64_t M = 256;
@@ -165,72 +187,33 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
 
     // first-stage API
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
     ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
         x, groupIndex, roundMode, scaleAlg, dstDtype, maxDtypeValue,
         y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // allocate workspace
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
         workspaceAddrPtr.reset(workspaceAddr);
     }
 
     // second-stage API
     ret = aclnnGroupedDynamicMxQuantWithDualAxis(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnGroupedDynamicMxQuantWithDualAxis failed. ERROR: %d\n", ret);
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // sync
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
-              return ret);
-
-    // copy results back
-    auto ySize = GetShapeSize(xShape);
-    std::vector<uint8_t> y1OutData(ySize, 0);
-    std::vector<uint8_t> y2OutData(ySize, 0);
-
-    ret = aclrtMemcpy(y1OutData.data(), y1OutData.size() * sizeof(uint8_t), y1OutDeviceAddr,
-                      ySize * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out from device to host failed. ERROR: %d\n", ret);
-              return ret);
-
-    ret = aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(uint8_t), y2OutDeviceAddr,
-                      ySize * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2Out from device to host failed. ERROR: %d\n", ret);
-              return ret);
-
-    // print first 10 elements
-    LOG_PRINT("y1Out first 10 elements:\n");
-    for (int64_t i = 0; i < 10 && i < ySize; i++) {
-        LOG_PRINT("y1Out[%ld] = 0x%02x\n", i, y1OutData[i]);
-    }
-    LOG_PRINT("y2Out first 10 elements:\n");
-    for (int64_t i = 0; i < 10 && i < ySize; i++) {
-        LOG_PRINT("y2Out[%ld] = 0x%02x\n", i, y2OutData[i]);
-    }
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     return ACL_SUCCESS;
 }
 
 int main()
 {
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = aclnnGroupedDynamicMxQuantWithDualAxisTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS,
-                   LOG_PRINT("aclnnGroupedDynamicMxQuantWithDualAxisTest failed. ERROR: %d\n", ret);
-                   return ret);
-
-    Finalize(deviceId, stream);
-    return 0;
+    return aclnnGroupedDynamicMxQuantWithDualAxisTest(0);
 }
