@@ -59,8 +59,16 @@ bool IsBatchOp(const char* opType)
     return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
 }
 
-// 仅 BatchMatMul V1 无 offset_w（3 端口），MatMul/MatMulV2/BatchMatMulV2 均有 offset_w（4 端口）
-bool HasOffsetW(const char* opType) { return strcmp(opType, kOpTypeBatchMatMul) != 0; }
+// MatMul: bias有, offset_w无
+// MatMulV2: bias有, offset_w有
+// BatchMatMul: bias无, offset_w无
+// BatchMatMulV2: bias有, offset_w有
+bool HasBias(const char* opType) { return strcmp(opType, kOpTypeBatchMatMul) != 0; }
+
+bool HasOffsetW(const char* opType)
+{
+    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
+}
 
 ge::fusion::PatternUniqPtr BuildPatternWithInputCount(const std::string& patternName, const char* opType,
                                                       int64_t inputCount)
@@ -138,8 +146,10 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
-        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
+    if (HasBias(opType)) {
+        inputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
+    }
     if (HasOffsetW(opType)) {
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
@@ -151,7 +161,7 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
         {transAttr2, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
     };
     if (HasOffsetW(opType)) {
-        attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(int64_t(0))});
+        attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
     }
 
     auto node = CompliantNodeBuilder(graph)
@@ -176,8 +186,7 @@ std::vector<ge::fusion::PatternUniqPtr> BuildMatMulPatterns(const std::string& p
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmul_2in", kOpTypeMatMul, 2));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmul_3in", kOpTypeMatMul, 3));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmul_4in", kOpTypeMatMul, 4));
+    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmul_3in", kOpTypeMatMul, kThreeInputNum));
     return patterns;
 }
 
@@ -185,8 +194,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildMatMulV2Patterns(const std::string&
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmulv2_2in", kOpTypeMatMulV2, 2));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmulv2_3in", kOpTypeMatMulV2, 3));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmulv2_4in", kOpTypeMatMulV2, 4));
+    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmulv2_3in", kOpTypeMatMulV2, kThreeInputNum));
+    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_matmulv2_4in", kOpTypeMatMulV2, kFourInputNum));
     return patterns;
 }
 
@@ -194,7 +203,6 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmul_2in", kOpTypeBatchMatMul, 2));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmul_3in", kOpTypeBatchMatMul, 3));
     return patterns;
 }
 
@@ -202,8 +210,10 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::st
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmulv2_2in", kOpTypeBatchMatMulV2, 2));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmulv2_3in", kOpTypeBatchMatMulV2, 3));
-    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmulv2_4in", kOpTypeBatchMatMulV2, 4));
+    patterns.emplace_back(
+        BuildPatternWithInputCount(prefix + "_batchmatmulv2_3in", kOpTypeBatchMatMulV2, kThreeInputNum));
+    patterns.emplace_back(
+        BuildPatternWithInputCount(prefix + "_batchmatmulv2_4in", kOpTypeBatchMatMulV2, kFourInputNum));
     return patterns;
 }
 

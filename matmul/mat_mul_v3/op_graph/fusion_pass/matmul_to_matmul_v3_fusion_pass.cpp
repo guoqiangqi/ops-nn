@@ -34,7 +34,9 @@ constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
 constexpr int kBaseNodeNum = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
-constexpr int32_t batchMatmulInputNum = 3;
+constexpr int32_t kMatMulIrInputNum = 3;
+constexpr int32_t kBatchMatMulIrInputNum = 2;
+constexpr uint64_t kHf32EnableBit = 0x40UL;
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -51,9 +53,15 @@ int64_t GetIrInputNum(const GNode& node)
     if (node.GetType(opType) != GRAPH_SUCCESS) {
         return kV3InputNum;
     }
-    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
-    bool hasOffsetW = (opType != kOpTypeBatchMatMul);
-    return hasOffsetW ? kV3InputNum : batchMatmulInputNum;
+    // MatMul: 3端口(x1,x2,bias), MatMulV2: 4端口(x1,x2,bias,offset_w)
+    // BatchMatMul: 2端口(x1,x2), BatchMatMulV2: 4端口(x1,x2,bias,offset_w)
+    if (opType == kOpTypeMatMul) {
+        return kMatMulIrInputNum;
+    }
+    if (opType == kOpTypeBatchMatMul) {
+        return kBatchMatMulIrInputNum;
+    }
+    return kV3InputNum;
 }
 
 void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
@@ -105,7 +113,7 @@ bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1,
     if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
         OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
     }
-    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
+    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
     return true;
 }
 
