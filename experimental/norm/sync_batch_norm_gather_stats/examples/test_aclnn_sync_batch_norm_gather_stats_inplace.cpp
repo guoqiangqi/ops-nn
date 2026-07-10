@@ -8,13 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 // Inplace writeback self-check for SyncBatchNormGatherStats.
-// Validates the four task-scope writeback configs I01-I04 in one run:
-//   I01: value FLOAT,   sampleCount INT32,   momentum 0.5,  eps 1e-5
-//   I02: value FLOAT16, sampleCount INT32,   momentum 0.5,  eps 1e-5
-//   I03: value FLOAT,   sampleCount FLOAT16, momentum 0.5,  eps 1e-5
-//   I04: value FLOAT,   sampleCount FLOAT,   momentum 0.99, eps 1e-10
+// Validates the task-scope writeback configs I01-I07 in one run:
+//   I01: value FLOAT,   sampleCount INT32,   momentum 0.5,  eps 1e-5,  C=8    blockDim 1
+//   I02: value FLOAT16, sampleCount INT32,   momentum 0.5,  eps 1e-5,  C=8    blockDim 1
+//   I03: value FLOAT,   sampleCount FLOAT16, momentum 0.5,  eps 1e-5,  C=8    blockDim 1
+//   I04: value FLOAT,   sampleCount FLOAT,   momentum 0.99, eps 1e-10, C=8    blockDim 1
+//   I05: value FLOAT,   sampleCount INT32,   momentum 0.5,  eps 1e-5,  C=64   blockDim >= 2
+//   I06: value FLOAT16, sampleCount INT32,   momentum 0.5,  eps 1e-5,  C=128  blockDim >= 2
+//   I07: value FLOAT,   sampleCount INT32,   momentum 0.5,  eps 1e-5,  C=33   blockDim >= 2, ragged tail
 // For every config the four outputs are checked: batchMean, batchInvstd, and the
 // inplace-updated running mean / running variance.
+//
+// I05-I07 exist to reach blockDim >= 2. On Atlas 300V Pro the scalar kernel writes all four GM
+// outputs with SetValue + DataCacheCleanAndInvalid<ENTIRE_DATA_CACHE>, i.e. whole cache lines are
+// written back. Only a multi-core split can expose cross-core interference on a shared line, so a
+// C=8 config (which pins blockDim to 1) proves nothing about the running-stats writeback path.
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -146,6 +154,19 @@ int CreateTensor(const std::vector<float>& vals, const std::vector<int64_t>& sha
     return 0;
 }
 
+constexpr int64_t kBatchMeanPeriod = 8;
+constexpr float kSamplesPerDevice = 4.0f;
+
+// Analytic per-channel batch mean. The modulo is load-bearing, not cosmetic: if bm grew linearly
+// with c, then in FLOAT16 totalSquareSum = 4*(bm^2 + 1) and 4*bm^2 quantise to the same value from
+// c = 127 on (bm = 48: 9220 -> 9216). The analytic batch variance 1.0 would collapse to 0 and the
+// golden would break before the kernel does. Keeping bm in [0.375, 3.0] pins the numeric regime to
+// the one already validated by I02.
+float BatchMeanOf(int64_t c)
+{
+    return 3.0f * static_cast<float>((c % kBatchMeanPeriod) + 1) / 8.0f;
+}
+
 struct Config {
     std::string id;
     aclDataType valDt;
@@ -153,27 +174,32 @@ struct Config {
     float momentum;
     float eps;
     float relTol; // relative tolerance for compare
+    int64_t n;    // device count (leading dim of totalSum / totalSquareSum)
+    int64_t c;    // channel count; drives blockDim on the kernel side
 };
 
 int RunOne(const Config& cfg, aclrtStream stream)
 {
-    constexpr int64_t kN = 2;
-    constexpr int64_t kC = 8;
-    const float countAll = 8.0f;
+    const int64_t kN = cfg.n;
+    const int64_t kC = cfg.c;
+    const float countAll = kSamplesPerDevice * static_cast<float>(kN);
     std::vector<int64_t> sumShape = {kN, kC};
     std::vector<int64_t> vecShape = {kC};
     std::vector<int64_t> cntShape = {kN};
 
     std::vector<float> totalSum(kN * kC), totalSquareSum(kN * kC);
-    std::vector<float> counts = {4.0f, 4.0f};
+    std::vector<float> counts(kN, kSamplesPerDevice);
     std::vector<float> mean(kC, 1.0f), var(kC, 2.0f);
     std::vector<float> outMean(kC, 0.0f), outInvstd(kC, 0.0f);
+    // Device n carries weight (n+1) of the channel sum, so the devices do not all contribute the
+    // same partial sum. For kN = 2 this reproduces the previous 1:2 split bit for bit.
+    const float sumW = static_cast<float>(kN * (kN + 1) / 2);
     for (int64_t c = 0; c < kC; ++c) {
-        const float bm = 3.0f * (c + 1) / 8.0f;
-        totalSum[c] = c + 1.0f;
-        totalSum[kC + c] = 2.0f * (c + 1);
-        totalSquareSum[c] = 4.0f * (bm * bm + 1.0f);
-        totalSquareSum[kC + c] = 4.0f * (bm * bm + 1.0f);
+        const float bm = BatchMeanOf(c);
+        for (int64_t n = 0; n < kN; ++n) {
+            totalSum[n * kC + c] = countAll * bm * static_cast<float>(n + 1) / sumW;
+            totalSquareSum[n * kC + c] = countAll * (bm * bm + 1.0f) / static_cast<float>(kN);
+        }
     }
 
     void *dSum = nullptr, *dSq = nullptr, *dCnt = nullptr, *dMean = nullptr, *dVar = nullptr, *dBm = nullptr,
@@ -220,7 +246,7 @@ int RunOne(const Config& cfg, aclrtStream stream)
 
     int fails = 0;
     for (int64_t c = 0; c < kC; ++c) {
-        const float bm = 3.0f * (c + 1) / 8.0f;
+        const float bm = BatchMeanOf(c);
         const float bv = 1.0f;
         const float bi = 1.0f / std::sqrt(bv + cfg.eps);
         const float em = 1.0f * (1 - cfg.momentum) + cfg.momentum * bm;
@@ -276,11 +302,16 @@ int main()
         return ret;
     }
 
+    // C = 8    -> blockDim 1  : regression baseline, byte-identical to the pre-parametrisation cases.
+    // C >= 33  -> blockDim >= 2: exercises the multi-core whole-cache-line writeback of running stats.
     std::vector<Config> configs = {
-        {"I01", ACL_FLOAT, ACL_INT32, 0.5f, 1e-5f, 1e-3f},
-        {"I02", ACL_FLOAT16, ACL_INT32, 0.5f, 1e-5f, 2e-2f},
-        {"I03", ACL_FLOAT, ACL_FLOAT16, 0.5f, 1e-5f, 1e-3f},
-        {"I04", ACL_FLOAT, ACL_FLOAT, 0.99f, 1e-10f, 1e-3f},
+        {"I01", ACL_FLOAT, ACL_INT32, 0.5f, 1e-5f, 1e-3f, 2, 8},
+        {"I02", ACL_FLOAT16, ACL_INT32, 0.5f, 1e-5f, 2e-2f, 2, 8},
+        {"I03", ACL_FLOAT, ACL_FLOAT16, 0.5f, 1e-5f, 1e-3f, 2, 8},
+        {"I04", ACL_FLOAT, ACL_FLOAT, 0.99f, 1e-10f, 1e-3f, 2, 8},
+        {"I05", ACL_FLOAT, ACL_INT32, 0.5f, 1e-5f, 1e-3f, 2, 64},
+        {"I06", ACL_FLOAT16, ACL_INT32, 0.5f, 1e-5f, 2e-2f, 2, 128},
+        {"I07", ACL_FLOAT, ACL_INT32, 0.5f, 1e-5f, 1e-3f, 2, 33},
     };
 
     int totalFails = 0;
@@ -293,7 +324,7 @@ int main()
             totalFails += f;
         }
     }
-    LOG_PRINT("inplace I01-I04 overall %s, totalFails=%d\n", totalFails == 0 ? "PASS" : "FAIL", totalFails);
+    LOG_PRINT("inplace I01-I07 overall %s, totalFails=%d\n", totalFails == 0 ? "PASS" : "FAIL", totalFails);
 
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
