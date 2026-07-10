@@ -38,17 +38,14 @@ bool AdaptiveAvgPool2dSplitWTiling::IsCapable()
     bool isCapable = isWBigKernel && isWDownsampling && isWOutValid && isNcEnough && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
-        "AdaptiveAvgPool2dSplitWTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isWOutValid=%s, result=%s",
-        computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        input_.nIn * input_.cIn, isWOutValid ? "true" : "false", isCapable ? "true" : "false");
+            "AdaptiveAvgPool2dSplitWTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
+            "NC=%lu, isWOutValid=%s, result=%s",
+            computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
+            input_.nIn * input_.cIn, isWOutValid ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitWTiling::CalUbSplitSize()
-{
-    CalCommonUbSplitSize(computeInfo_, input_.wIn);
-}
+void AdaptiveAvgPool2dSplitWTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
 
 bool AdaptiveAvgPool2dSplitWTiling::IsMeetUbSize()
 {
@@ -64,10 +61,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
     StandardUbOptimization(computeInfo_, meetUb);
 
     CalUbSplitSize();
-    OP_CHECK_IF(
-        SetTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling SetTilingData failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling SetTilingData failed"),
+                return ge::GRAPH_FAILED);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -77,10 +73,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::SetTilingData()
     return FillCommonTilingData<AdaptivePool2dSplitWTilingData>(context_, input_, computeInfo_);
 }
 
-void AdaptiveAvgPool2dSplitWTiling::PrintTilingData() const
-{
-    PrintCommonTilingData(context_, input_, computeInfo_);
-}
+void AdaptiveAvgPool2dSplitWTiling::PrintTilingData() const { PrintCommonTilingData(context_, input_, computeInfo_); }
 
 uint64_t AdaptiveAvgPool2dSplitWTiling::GetTilingKey() const
 {

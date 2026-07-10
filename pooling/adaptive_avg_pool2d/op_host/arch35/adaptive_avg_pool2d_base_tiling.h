@@ -203,17 +203,16 @@ protected:
         uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
         uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
         uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-        return ci.inputQueSize + ci.resQue1Size + ci.resQue2Size +
-               transBufSize + sumBufSize + outBufSize + wBufSize;
+        return ci.inputQueSize + ci.resQue1Size + ci.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize;
     }
 
     uint64_t CalCommonTilingKey(uint64_t kernelType, const CommonComputeInfo& ci) const
     {
         int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
-        uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ?
-                               TPL_INT32_UINT32 : TPL_INT64_UINT64;
-        uint64_t ncFactor = ci.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ?
-                            TPL_NC_FACTOR_64 : TPL_NC_FACTOR_128;
+        uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ? TPL_INT32_UINT32 :
+                                                                                             TPL_INT64_UINT64;
+        uint64_t ncFactor = ci.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ? TPL_NC_FACTOR_64 :
+                                                                                              TPL_NC_FACTOR_128;
         return GET_TPL_TILING_KEY(kernelType, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
     }
 
@@ -271,8 +270,8 @@ protected:
 };
 
 template <typename TilingDataT>
-ge::graphStatus FillCommonTilingData(gert::TilingContext* context,
-                                     const BaseInput& input, const CommonComputeInfo& computeInfo)
+ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+                                     const CommonComputeInfo& computeInfo)
 {
     TilingDataT* tilingData = context->GetTilingData<TilingDataT>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
@@ -296,8 +295,8 @@ ge::graphStatus FillCommonTilingData(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-inline void PrintCommonTilingData(gert::TilingContext* context,
-                                   const BaseInput& input, const CommonComputeInfo& computeInfo)
+inline void PrintCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+                                  const CommonComputeInfo& computeInfo)
 {
     std::ostringstream info;
     info << "nc: " << input.nIn * input.cIn;
@@ -367,24 +366,23 @@ void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
     }
 }
 
-#define DECLARE_SPLIT_TILING_CLASS(ClassName, ComputeInfoType)             \
-class ClassName : public AdaptivePool2dBaseTiling                          \
-{                                                                          \
-public:                                                                    \
-    explicit ClassName(gert::TilingContext* context)                        \
-        : AdaptivePool2dBaseTiling(context) {}                             \
-    ~ClassName() override {}                                               \
-    bool IsCapable() override;                                             \
-    ge::graphStatus DoOpTiling() override;                                 \
-    uint64_t GetTilingKey() const override;                                \
-    ge::graphStatus PostTiling() override;                                 \
-private:                                                                   \
-    bool IsMeetUbSize();                                                   \
-    void CalUbSplitSize();                                                 \
-    ge::graphStatus SetTilingData();                                       \
-    void PrintTilingData() const;                                          \
-    ComputeInfoType computeInfo_;                                          \
-};
+#define DECLARE_SPLIT_TILING_CLASS(ClassName, ComputeInfoType)                                  \
+    class ClassName : public AdaptivePool2dBaseTiling {                                         \
+    public:                                                                                     \
+        explicit ClassName(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context) {} \
+        ~ClassName() override {}                                                                \
+        bool IsCapable() override;                                                              \
+        ge::graphStatus DoOpTiling() override;                                                  \
+        uint64_t GetTilingKey() const override;                                                 \
+        ge::graphStatus PostTiling() override;                                                  \
+                                                                                                \
+    private:                                                                                    \
+        bool IsMeetUbSize();                                                                    \
+        void CalUbSplitSize();                                                                  \
+        ge::graphStatus SetTilingData();                                                        \
+        void PrintTilingData() const;                                                           \
+        ComputeInfoType computeInfo_;                                                           \
+    };
 
 } // namespace optiling
 

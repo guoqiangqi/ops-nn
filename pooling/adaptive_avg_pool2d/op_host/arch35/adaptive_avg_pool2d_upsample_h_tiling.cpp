@@ -47,25 +47,21 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
-        computeInfo_.ncFactor = computeInfo_.vfLen;  // restore; DoOpTiling recomputes
+        computeInfo_.ncFactor = computeInfo_.vfLen; // restore; DoOpTiling recomputes
     }
-    bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded &&
-                     isWOutValid && isNcEnough && ubFit;
+    bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
+                     ubFit;
 
     OP_LOGI(context_->GetNodeName(),
-        "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
-        "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, result=%s",
-        input_.hIn, input_.hOut, input_.wIn, input_.wOut,
-        computeInfo_.kernelHMax, computeInfo_.kernelWMax,
-        input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen,
-        isWOutValid ? "true" : "false", isCapable ? "true" : "false");
+            "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
+            "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, result=%s",
+            input_.hIn, input_.hOut, input_.wIn, input_.wOut, computeInfo_.kernelHMax, computeInfo_.kernelWMax,
+            input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen, isWOutValid ? "true" : "false",
+            isCapable ? "true" : "false");
     return isCapable;
 }
 
-void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
-{
-    CalCommonUbSplitSize(computeInfo_, input_.wIn);
-}
+void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
 
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
@@ -125,16 +121,14 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     CalUbSplitSize();
     if (!IsMeetUbSize()) {
         OP_LOGE(context_->GetNodeName(),
-            "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "
-            "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, ubSize=%lu",
-            computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor,
-            computeInfo_.availableUbSize);
+                "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "
+                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, ubSize=%lu",
+                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.availableUbSize);
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(
-        SetTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling SetTilingData failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling SetTilingData failed"),
+                return ge::GRAPH_FAILED);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }

@@ -29,7 +29,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     if (!InitComputeBase(computeInfo_)) {
         return false;
     }
-    computeInfo_.wInFactor = 1;  // minimum wi-chunk for IsCapable; DoOpTiling maximizes
+    computeInfo_.wInFactor = 1; // minimum wi-chunk for IsCapable; DoOpTiling maximizes
 
     // SplitC is the W-downsampling fallback (priority 5) tried after SplitW (priority 3).
     // NC must be at least vfLen/2 for vectorization to have sufficient efficiency;
@@ -52,22 +52,19 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // is high relative to useful work. SIMT's simpler per-element approach wins.
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough &&
-                     isHOutValid && isShapeEfficient && IsMeetUbSize();
+    bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid &&
+                     isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
-        "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
-        computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        nc, isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
-        isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
+            "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
+            "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
+            computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
+            isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false", isWKernelBounded ? "true" : "false",
+            isCapable ? "true" : "false");
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize()
-{
-    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
-}
+void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
 
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
@@ -95,10 +92,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     OptimizeHoFactorForCores(computeInfo_);
 
     CalUbSplitSize();
-    OP_CHECK_IF(
-        SetTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling SetTilingData failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling SetTilingData failed"),
+                return ge::GRAPH_FAILED);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }

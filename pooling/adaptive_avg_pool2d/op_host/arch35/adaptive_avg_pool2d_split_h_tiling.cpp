@@ -54,24 +54,19 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded &&
-                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
-                     IsMeetUbSize();
+    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded && !isSmallKernelBetter &&
+                     !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
-        "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-        "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, result=%s",
-        computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
-        nc, isSmallKernelBetter ? "true" : "false",
-        isDmaPerOutputTooHigh ? "true" : "false",
-        isSingleRowSmallKernel ? "true" : "false", isCapable ? "true" : "false");
+            "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
+            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, result=%s",
+            computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
+            isSmallKernelBetter ? "true" : "false", isDmaPerOutputTooHigh ? "true" : "false",
+            isSingleRowSmallKernel ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
-{
-    CalCommonUbSplitSize(computeInfo_, input_.wIn);
-}
+void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
 
 bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
@@ -90,10 +85,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     StandardUbOptimization(computeInfo_, meetUb);
 
     CalUbSplitSize();
-    OP_CHECK_IF(
-        SetTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling SetTilingData failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling SetTilingData failed"),
+                return ge::GRAPH_FAILED);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -103,10 +97,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::SetTilingData()
     return FillCommonTilingData<AdaptivePool2dSplitHTilingData>(context_, input_, computeInfo_);
 }
 
-void AdaptiveAvgPool2dSplitHTiling::PrintTilingData() const
-{
-    PrintCommonTilingData(context_, input_, computeInfo_);
-}
+void AdaptiveAvgPool2dSplitHTiling::PrintTilingData() const { PrintCommonTilingData(context_, input_, computeInfo_); }
 
 uint64_t AdaptiveAvgPool2dSplitHTiling::GetTilingKey() const
 {
