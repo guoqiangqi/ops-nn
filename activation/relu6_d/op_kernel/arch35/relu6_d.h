@@ -59,7 +59,8 @@ __simd_vf__ inline void Relu6DVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T low
     AscendC::Reg::RegTensor<T> srcReg, dstReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        mask = AscendC::Reg::UpdateMask<T>(count);
+        uint32_t rem = count - static_cast<uint32_t>(i) * oneRepeatSize;
+        mask = AscendC::Reg::UpdateMask<T>(rem);
         AscendC::Reg::LoadAlign(srcReg, srcAddr + i * oneRepeatSize);
         AscendC::Reg::Maxs(dstReg, srcReg, lowerBound, mask); // Step 1: 下截断 max(x, 0)
         AscendC::Reg::Mins(dstReg, dstReg, upperThr, mask);   // Step 2: 上截断 min(·, 6*scale)
@@ -88,7 +89,8 @@ __simd_vf__ inline void Relu6DVFBf16(__ubuf__ bfloat16_t* dstAddr, __ubuf__ bflo
     AscendC::MicroAPI::RegTensor<float> regF;
     AscendC::MicroAPI::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        mask = AscendC::MicroAPI::UpdateMask<float>(count);
+        uint32_t rem = count - static_cast<uint32_t>(i) * fp32Lane;
+        mask = AscendC::MicroAPI::UpdateMask<float>(rem);
         // 载入 bf16(2B) 到 fp32 lane 布局 → widen 到 fp32
         AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(srcRegB,
                                                                                               srcAddr + i * fp32Lane);

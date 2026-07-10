@@ -223,6 +223,8 @@ TEST_F(relu6_d_test, test_case_fp32_multi_loop)
     tilingData->ubFormer = 256;
     tilingData->ubLoopOfFormerBlock = 2;
     tilingData->ubTailOfFormerBlock = 256;
+    tilingData->ubLoopOfTailBlock = 2;
+    tilingData->ubTailOfTailBlock = 256;
 
     ReadFile(path + "/relu6_d_data/input_x.bin", xByteSize, x, xByteSize);
     auto KernelRelu6D = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
