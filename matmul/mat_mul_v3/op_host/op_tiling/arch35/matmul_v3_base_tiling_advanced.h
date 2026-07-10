@@ -105,7 +105,9 @@ protected:
 
     bool CheckMatMulStreamK(uint64_t tilingkey) const
     {
-        return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K);
+        return (
+            MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K ||
+            MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K);
     }
 
     // 针对非全载右矩阵是否进入L2条件
@@ -370,6 +372,11 @@ protected:
             tilingData.srcNdStride = 1;
         }
         tilingData.innerBatch = runInfo_.innerBatch;
+        tilingData.iterBatchL1 = static_cast<uint32_t>(runInfo_.iterBatchL1);
+        tilingData.iterBatchL0 = static_cast<uint32_t>(runInfo_.iterBatchL0);
+        tilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
+        tilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
+        tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -377,6 +384,7 @@ protected:
     {
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
+        tilingData.batchX3 = args_.batchX3;
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -463,8 +471,9 @@ protected:
         mergebatchTilingBasicData.baseK = runInfo_.baseK;
         mergebatchTilingBasicData.kL1 = runInfo_.stepKa * runInfo_.baseK;
         mergebatchTilingBasicData.isHf32 = args_.isHf32;
-        mergebatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1,
-                                                                     mergebatchTilingBasicData.kL1, args_.nValue);
+        mergebatchTilingBasicData.batchX3 = args_.batchX3;
+        mergebatchTilingBasicData.l2CacheDisable =
+            SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
         return ge::GRAPH_SUCCESS;
     };
 
