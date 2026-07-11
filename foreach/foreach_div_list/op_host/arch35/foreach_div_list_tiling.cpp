@@ -19,6 +19,7 @@
 
 #include <vector>
 #include <algorithm>
+#include <string>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
@@ -33,6 +34,7 @@ constexpr int64_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = 1024;
 constexpr int64_t INPUT_IDX_X1 = 0;
 constexpr int32_t WS_ALIGN = 128;
+constexpr size_t FOREACH_MAX_DIMS = 8;
 
 // Get tiling key from dtype (SE order: FP32=0, FP16=1, BF16=2)
 static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
@@ -49,7 +51,8 @@ static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
     }
 }
 
-static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
+static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context,
+    int64_t& coreNum, int64_t& ubSize)
 {
     auto compileInfo = reinterpret_cast<const ForeachDivListCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
@@ -90,9 +93,11 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context, "Failed to get platform info"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE),
+        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+        return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
     // 2. Get tensor count from dynamic input x1
@@ -103,9 +108,40 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
     OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-                OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_DIV_LIST %d", tensorNum,
-                        MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-                return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x1",
+                 static_cast<int64_t>(tensorNum), "256"),
+        return ge::GRAPH_FAILED);
+
+    // ---- Input validation: parity with A2 ForeachCommonTiling ----
+    auto x2InstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2InstanceInfoPtr);
+    OP_CHECK_IF((x2InstanceInfoPtr->GetInstanceNum() != tensorNum),
+        OP_LOGE(context->GetNodeName(), "x2 tensor count %lu must equal x1 tensor count %lu.",
+            x2InstanceInfoPtr->GetInstanceNum(), tensorNum), return ge::GRAPH_FAILED);
+    auto x1Desc0 = context->GetDynamicInputDesc(INPUT_IDX_X1, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc0);
+    ge::DataType x1Dtype = x1Desc0->GetDataType();
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_X1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        OP_CHECK_IF((x1ShapePtr->GetStorageShape().GetDimNum() > FOREACH_MAX_DIMS),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1",
+                std::to_string(x1ShapePtr->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
+            return ge::GRAPH_FAILED);
+        auto x1DescI = context->GetDynamicInputDesc(INPUT_IDX_X1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1DescI);
+        OP_CHECK_IF((x1DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "All tensors in x1 must share the same dtype."), return ge::GRAPH_FAILED);
+        auto x2DescI = context->GetDynamicInputDesc(1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2DescI);
+        OP_CHECK_IF((x2DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "x2 dtype must equal x1 dtype."), return ge::GRAPH_FAILED);
+        auto x2ShapePtr = context->GetDynamicInputShape(1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2ShapePtr);
+        OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1ShapePtr->GetStorageShape()),
+            OP_LOGE(context->GetNodeName(), "The shape of the %lu-th tensor in x2 must equal x1.", i),
+            return ge::GRAPH_FAILED);
+    }
 
     // 3. Compute per-tensor element counts, totalElements, maxTensorElements
     int64_t totalElements = 0;
@@ -133,8 +169,9 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     // 4. Compute core split based on maxTensorElements (MDE design)
     int64_t needCoreNum = 1;
     if (maxTensorElements >= SINGLE_CORE_MIN_ELEMENTS) {
-        needCoreNum = std::min(coreNum, (static_cast<int64_t>(maxTensorElements) + SINGLE_CORE_MIN_ELEMENTS - 1) /
-                                            SINGLE_CORE_MIN_ELEMENTS);
+        needCoreNum = std::min(coreNum,
+            (static_cast<int64_t>(maxTensorElements) + SINGLE_CORE_MIN_ELEMENTS - 1)
+            / SINGLE_CORE_MIN_ELEMENTS);
     }
 
     // 5. Fill TilingData (aligned with MDE)
@@ -149,8 +186,9 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
 
     // 7. Set local memory size
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+        return ge::GRAPH_FAILED);
 
     // 8. Set workspace size (user workspace + system workspace)
     int64_t userWorkspaceSize = ComputeWorkspaceSize(static_cast<int32_t>(tensorNum));
@@ -171,11 +209,15 @@ static ge::graphStatus TilingParseForForeachDivList(gert::TilingParseContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0),
+        OP_LOGE(context, "Failed to get core num."),
+        return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0),
+        OP_LOGE(context, "Failed to get ub size."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

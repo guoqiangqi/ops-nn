@@ -13,6 +13,7 @@
  * \brief tiling implementation for foreach_log (arch35 / Ascend950)
  */
 
+#include <string>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -30,6 +31,7 @@ constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr size_t FOREACH_MAX_DIMS = 8;
 
 struct ForeachLogCompileInfo {};
 
@@ -50,8 +52,10 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
 
     // 2. Get tensor list info
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -68,11 +72,33 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     // 4. Fill tiling data
     ForeachLogTilingData* tiling = context->GetTilingData<ForeachLogTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachLogTilingData), 0, sizeof(ForeachLogTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ForeachLogTilingData), 0, sizeof(ForeachLogTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM, OP_LOGE(context, "tensorNum should be less than or equal to 256"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tensorNum > MAX_TENSOR_NUM,
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", tensorNum, "256"),
+        return ge::GRAPH_FAILED);
+
+    // ---- Input validation: parity with A2 ForeachCommonTiling ----
+    auto x1Desc0 = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc0);
+    ge::DataType x1Dtype = x1Desc0->GetDataType();
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        OP_CHECK_IF((x1ShapePtr->GetStorageShape().GetDimNum() > FOREACH_MAX_DIMS),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                std::to_string(x1ShapePtr->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
+            return ge::GRAPH_FAILED);
+        auto x1DescI = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1DescI);
+        OP_CHECK_IF((x1DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "All tensors in x must share the same dtype."), return ge::GRAPH_FAILED);
+    }
+
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
@@ -113,7 +139,8 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_log");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+            Ops::Base::ToString(dataType).c_str(), "The dtype of x should be float16, bfloat16 or float32");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
@@ -126,6 +153,8 @@ static ge::graphStatus TilingParseForForeachLog([[maybe_unused]] gert::TilingPar
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ForeachLog).Tiling(ForeachLogTilingFunc).TilingParse<ForeachLogCompileInfo>(TilingParseForForeachLog);
+IMPL_OP_OPTILING(ForeachLog)
+    .Tiling(ForeachLogTilingFunc)
+    .TilingParse<ForeachLogCompileInfo>(TilingParseForForeachLog);
 
 } // namespace optiling

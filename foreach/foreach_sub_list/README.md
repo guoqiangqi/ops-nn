@@ -50,28 +50,28 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示进行相减运算的第一个输入，对应公式中的`x1`。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示进行相减运算的第一个输入，对应公式中的`x1`。该参数中所有Tensor的数据类型保持一致，每个Tensor的维度数不超过8维。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示进行相减运算的第二个输入，对应公式中的`x2`。该参数中所有Tensor的数据类型保持一致。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</td>
+      <td>支持空Tensor。表示进行相减运算的第二个输入，对应公式中的`x2`。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>alpha</td>
       <td>输入</td>
-      <td>表示进行相减运算的第二个输入的系数，对应公式中的`alpha`。元素个数为1。</td>
+      <td>不支持空Tensor。表示进行相减运算的第二个输入的系数，对应公式中的`alpha`。元素个数为1。数据类型与入参`x1`的数据类型具有一定对应关系：当`x1`的数据类型为FLOAT32、FLOAT16、INT32时，数据类型与`x1`的数据类型保持一致；当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行相减运算的输出结果，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</td>
+      <td>支持空Tensor。表示进行相减运算的输出结果，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -81,7 +81,7 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 入参`x1`与`x2`中Tensor的数量必须相同，且单个Tensor列表中Tensor的数量不超过256个。
 
 ## 调用说明
 

@@ -17,19 +17,40 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "util/shape_util.h"
+#include "platform/platform_info.h"
 using namespace ge;
 
 namespace {
 constexpr size_t GLU_IN_X = 0;
+constexpr size_t GLU_IN_GROUP_INDEX = 1;
 constexpr size_t GLU_OUT_Y = 0;
 constexpr size_t GLU_ATTR_DIM = 0;
 const size_t SPLIT_NUM = 2;
+constexpr int64_t MAX_GROUP_NUM = 8192;
 } // namespace
 
 namespace ops {
 static ge::graphStatus InferShapeForClippedSwiglu(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForClippedSwiglu");
+    // A5 (Ascend950) only: group_index element count must be <= 8192. Gated by SoC so A2 is unaffected.
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    OP_CHECK_IF(
+        (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+         ge::GRAPH_SUCCESS),
+        OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
+    if (platformInfo.str_info.short_soc_version == "Ascend950") {
+        auto groupIndexShape = context->GetOptionalInputShape(GLU_IN_GROUP_INDEX);
+        if (groupIndexShape != nullptr && groupIndexShape->GetDimNum() > 0) {
+            int64_t groupNum = groupIndexShape->GetDim(0);
+            OP_CHECK_IF(groupNum > MAX_GROUP_NUM,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            context->GetNodeName(), "group_index", std::to_string(groupNum),
+                            "the number of elements of group_index should be no more than 8192"),
+                        return ge::GRAPH_FAILED);
+        }
+    }
     auto xShape = context->GetInputShape(GLU_IN_X);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto yShape = context->GetOutputShape(GLU_OUT_Y);

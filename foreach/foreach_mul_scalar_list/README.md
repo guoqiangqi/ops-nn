@@ -50,21 +50,21 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示乘法运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示乘法运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致，每个Tensor的维度数不超过8维。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scalars</td>
       <td>输入</td>
-      <td>表示乘法运算的输入标量列表，对应公式中的`scalars`。元素个数与`x`中Tensor的个数相等。</td>
+      <td>不支持空Tensor。表示乘法运算的输入标量列表，对应公式中的`scalars`。元素个数与`x`中Tensor的个数相等，数据类型与入参`x`的数据类型具有对应关系：当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型为FLOAT32；当`x`的数据类型为INT32时，数据类型为INT64。</td>
       <td>FLOAT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示x乘以scalars的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致、shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示x乘以scalars的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致、shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -76,13 +76,13 @@
 - <term>Ascend 950PR/Ascend 950DT</term>：`scalars`的ScalarList长度需要与`x`的TensorList长度相等，且与入参`x`的数据类型具有一定对应关系：
   - 当`x`的数据类型为BFLOAT16、FLOAT32、FLOAT16时，数据类型支持FLOAT32。
   - 当`x`的数据类型为INT32时，数据类型支持INT64。
-  - `x`支持包含的最大Tensor个数为50。
+  - `x`支持包含的最大Tensor个数为256。
 
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 标量列表`scalars`的元素个数必须与张量列表`x`包含的Tensor个数相等，且单个Tensor列表中Tensor的数量不超过256个。
 
 ## 调用说明
 

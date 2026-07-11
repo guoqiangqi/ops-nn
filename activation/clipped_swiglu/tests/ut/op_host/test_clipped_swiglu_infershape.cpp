@@ -13,6 +13,7 @@
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 #include "../../../op_graph/clipped_swiglu_proto.h"
 
 class ClippedSwigluTest : public testing::Test {
@@ -22,8 +23,22 @@ protected:
     static void TearDownTestCase() { std::cout << "ClippedSwigluTest Proto Test TearDown" << std::endl; }
 };
 
+// InferShape now reads platform info (SoC-gated Ascend950 group_index<=8192 check); set it so the
+// PlatformInfoManager call succeeds. Existing shape tests carry no group_index, so the A5 check is skipped.
+static void SetClippedSwigluPlatform950()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
+
 TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_diff_test_legal_input)
 {
+    SetClippedSwigluPlatform950();
     ge::op::ClippedSwiglu op;
     op.UpdateInputDesc("x", create_desc({4, 4}, ge::DT_FLOAT16));
     op.SetAttr("dim", -1);
@@ -37,6 +52,7 @@ TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_diff_test_legal_input)
 
 TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_diff_test_dynamic_input)
 {
+    SetClippedSwigluPlatform950();
     ge::op::ClippedSwiglu op;
     op.UpdateInputDesc("x", create_desc({-1, -1}, ge::DT_FLOAT16));
     op.SetAttr("dim", -1);
@@ -50,8 +66,32 @@ TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_diff_test_dynamic_input)
 
 TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_diff_test_illegal_input)
 {
+    SetClippedSwigluPlatform950();
     ge::op::ClippedSwiglu op;
     op.UpdateInputDesc("x", create_desc({1, 3}, ge::DT_FLOAT16));
+    op.SetAttr("dim", -1);
+    Runtime2TestParam param{{"dim"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// A5 (Ascend950) SoC-gated: group_index element count <= 8192.
+TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_group_index_8192_ok)
+{
+    SetClippedSwigluPlatform950();
+    ge::op::ClippedSwiglu op;
+    op.UpdateInputDesc("x", create_desc({4, 4}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("group_index", create_desc({8192}, ge::DT_INT64));
+    op.SetAttr("dim", -1);
+    Runtime2TestParam param{{"dim"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ClippedSwigluTest, ClippedSwiglu_infershape_group_index_over_8192_fail)
+{
+    SetClippedSwigluPlatform950();
+    ge::op::ClippedSwiglu op;
+    op.UpdateInputDesc("x", create_desc({4, 4}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("group_index", create_desc({8193}, ge::DT_INT64));
     op.SetAttr("dim", -1);
     Runtime2TestParam param{{"dim"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);

@@ -49,21 +49,21 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示乘法运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示乘法运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示乘法运算的输入张量，对应公式中的`scalar`。元素个数为1。</td>
+      <td>不支持空Tensor。表示乘法运算的输入张量，对应公式中的`scalar`。元素个数为1，维度数（Dim）不大于8。</td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示x乘以scalar的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示x乘以scalar的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -76,13 +76,13 @@
   - 当`x`的数据类型为FLOAT32、INT32时，`scalar`数据类型与`x`的数据类型保持一致。
   - 当`x`的数据类型为BFLOAT16时，`scalar`数据类型支持FLOAT32。
   - 当`x`的数据类型为FLOAT16时，`scalar`数据类型支持FLOAT16、FLOAT32。
-  - `x`支持包含的最大Tensor个数为50。
+  - `x`支持包含的最大Tensor个数为256。
 
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+无。
 
 ## 调用说明
 

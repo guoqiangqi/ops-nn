@@ -48,41 +48,41 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第一个输入张量列表，对应公式中的`x1`。数据类型、数据格式和shape与入参`x2`一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示进行线性插值计算的第一个输入张量列表，对应公式中的`x1`。数据类型、数据格式和shape与入参`x2`一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的插值系数，对应公式中的`weight`。</td>
+      <td>不支持空Tensor。表示进行线性插值计算的插值系数，对应公式中的`weight`。元素个数为1。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行线性插值计算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>支持空Tensor。表示进行线性插值计算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：`x1`的shape与入参`x2`、出参`y`的一致。
-- <term>Ascend 950PR/Ascend 950DT</term>：`x1`的shape size与入参`x2`、出参`y`的shape size一致。支持包含的最大Tensor个数为50。
+- <term>Ascend 950PR/Ascend 950DT</term>：`x1`的shape size与入参`x2`、出参`y`的shape size一致。支持包含的最大Tensor个数为256。
 
 - Kirin X90/Kirin 9030处理器系列产品：x1、x2和y的数据类型不支持BFLOAT16。
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+无。
 
 ## 调用说明
 

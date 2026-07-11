@@ -25,13 +25,16 @@
 
 class ForeachAddListTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAddListTilingArch35 SetUp" << std::endl; }
+    static void SetUpTestCase() {
+        std::cout << "ForeachAddListTilingArch35 SetUp" << std::endl;
+    }
 
-    static void TearDownTestCase() { std::cout << "ForeachAddListTilingArch35 TearDown" << std::endl; }
+    static void TearDownTestCase() {
+        std::cout << "ForeachAddListTilingArch35 TearDown" << std::endl;
+    }
 };
 
-static string to_string(const std::stringstream& tiling_data)
-{
+static string to_string(const std::stringstream& tiling_data) {
     auto data = tiling_data.str();
     string result;
     int32_t tmp = 0;
@@ -43,8 +46,174 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachAddListTilingArch35, test_tiling_float16_arch35)
-{
+// ---- Negative-case helpers: exercise the arch35 input validation added this session ----
+static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims) {
+    gert::StorageShape s;
+    for (auto d : dims) {
+        s.MutableStorageShape().AppendDim(d);
+        s.MutableOriginShape().AppendDim(d);
+    }
+    return s;
+}
+
+// Builds a ForeachAddList arch35 tiling context from arbitrary (possibly illegal) x1/x2 lists
+// plus an alpha, runs tiling, and returns its graphStatus so the caller can assert GRAPH_FAILED.
+static ge::graphStatus RunAddListTilingNeg(const std::vector<std::vector<int64_t>>& x1Shapes,
+                                           const std::vector<std::vector<int64_t>>& x2Shapes,
+                                           const std::vector<ge::DataType>& x1Dtypes,
+                                           const std::vector<ge::DataType>& x2Dtypes,
+                                           const std::vector<int64_t>& alphaShape,
+                                           ge::DataType alphaDtype) {
+    std::string op_type("ForeachAddList");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    if (opImpl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto tiling_func = opImpl->tiling;
+    auto tiling_parse_func = opImpl->tiling_parse;
+
+    string compile_info_string = R"({
+                                        "hardware_info": {
+                                            "BT_SIZE": 0,
+                                            "load3d_constraints": "1",
+                                            "Intrinsic_fix_pipe_l0c2out": false,
+                                            "Intrinsic_data_move_l12ub": true,
+                                            "Intrinsic_data_move_l0c2ub": true,
+                                            "Intrinsic_data_move_out2l1_nd2nz": false,
+                                            "UB_SIZE": 1048576,
+                                            "L2_SIZE": 33554432,
+                                            "L1_SIZE": 524288,
+                                            "L0A_SIZE": 65536,
+                                            "L0B_SIZE": 65536,
+                                            "L0C_SIZE": 131072,
+                                            "CORE_NUM": 24
+                                        }
+                                    })";
+    map<string, string> soc_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    ForeachAddListCompileInfo compile_info;
+
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    if (tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    size_t x1Num = x1Shapes.size();
+    size_t x2Num = x2Shapes.size();
+    // Flat input-shape storage (x1 tensors, then x2 tensors, then alpha). Reserve so pointers stay valid.
+    std::vector<gert::StorageShape> inStore;
+    inStore.reserve(x1Num + x2Num + 1);
+    for (const auto& s : x1Shapes) {
+        inStore.push_back(MakeStorageShape(s));
+    }
+    for (const auto& s : x2Shapes) {
+        inStore.push_back(MakeStorageShape(s));
+    }
+    inStore.push_back(MakeStorageShape(alphaShape));
+    std::vector<void*> inRefs;
+    for (auto& ss : inStore) {
+        inRefs.push_back(&ss);
+    }
+
+    std::vector<gert::StorageShape> outStore;
+    outStore.reserve(x1Num);
+    for (const auto& s : x1Shapes) {
+        outStore.push_back(MakeStorageShape(s));
+    }
+    std::vector<void*> outRefs;
+    for (auto& ss : outStore) {
+        outRefs.push_back(&ss);
+    }
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    gert::TilingContextFaker faker;
+    faker.NodeIoNum(3, 1)
+        .IrInstanceNum({static_cast<uint32_t>(x1Num), static_cast<uint32_t>(x2Num), 1},
+                       {static_cast<uint32_t>(x1Num)})
+        .InputShapes(inRefs)
+        .OutputShapes(outRefs)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info));
+    // NodeInputTd is indexed by IR input (0=x1, 1=x2, 2=alpha); it sets the dtype for
+    // every instance of that IR input, which suffices for these list-level negative cases.
+    faker.NodeInputTd(0, x1Dtypes[0], ge::FORMAT_ND, ge::FORMAT_ND);
+    faker.NodeInputTd(1, x2Dtypes[0], ge::FORMAT_ND, ge::FORMAT_ND);
+    faker.NodeInputTd(2, alphaDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    faker.NodeOutputTd(0, x1Dtypes[0], ge::FORMAT_ND, ge::FORMAT_ND);
+    auto holder = faker.TilingData(param.get()).Workspace(ws_size).Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    return tiling_func(tiling_context);
+}
+
+// NOTE on the x2-tensor-count / x1-internal-dtype-consistency checks: those require a list
+// with >=2 tensors (IrInstanceNum >= 2), but the tiling-context faker returns a nil
+// PlatformInfo/CompileInfo for any IR input with instance num >= 2, so such a context cannot
+// be driven through the tiling function at all. Those two validations are therefore not
+// covered here; the remaining checks are all exercisable with single-tensor lists.
+
+// x2 dtype != x1 dtype.
+TEST_F(ForeachAddListTilingArch35, test_neg_x2_dtype_mismatch_arch35) {
+    auto ret = RunAddListTilingNeg({{32, 4}}, {{32, 4}},
+                                   {ge::DT_FLOAT}, {ge::DT_FLOAT16},
+                                   {1}, ge::DT_FLOAT);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// x1/x2 per-tensor shape not strictly equal.
+TEST_F(ForeachAddListTilingArch35, test_neg_shape_mismatch_arch35) {
+    auto ret = RunAddListTilingNeg({{32, 4}}, {{32, 8}},
+                                   {ge::DT_FLOAT}, {ge::DT_FLOAT},
+                                   {1}, ge::DT_FLOAT);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// an x1 tensor has more than 8 dims (9 dims).
+TEST_F(ForeachAddListTilingArch35, test_neg_dim_over_8_arch35) {
+    std::vector<int64_t> nineDims = {2, 2, 2, 2, 2, 2, 2, 2, 2};
+    auto ret = RunAddListTilingNeg({nineDims}, {nineDims},
+                                   {ge::DT_FLOAT}, {ge::DT_FLOAT},
+                                   {1}, ge::DT_FLOAT);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// alpha is not a single element (shapeSize > 1).
+TEST_F(ForeachAddListTilingArch35, test_neg_alpha_not_scalar_arch35) {
+    auto ret = RunAddListTilingNeg({{32, 4}}, {{32, 4}},
+                                   {ge::DT_FLOAT}, {ge::DT_FLOAT},
+                                   {2}, ge::DT_FLOAT);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachAddListTilingArch35, test_tiling_float16_arch35) {
     std::string op_type("ForeachAddList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -76,12 +245,12 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float16_arch35)
     platform_info.Init();
     ForeachAddListCompileInfo compile_info;
 
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -127,8 +296,7 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float16_arch35)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35)
-{
+TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35) {
     std::string op_type("ForeachAddList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -160,12 +328,12 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35)
     platform_info.Init();
     ForeachAddListCompileInfo compile_info;
 
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -211,8 +379,7 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachAddListTilingArch35, test_tiling_int32_arch35)
-{
+TEST_F(ForeachAddListTilingArch35, test_tiling_int32_arch35) {
     std::string op_type("ForeachAddList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -244,12 +411,12 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_int32_arch35)
     platform_info.Init();
     ForeachAddListCompileInfo compile_info;
 
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
