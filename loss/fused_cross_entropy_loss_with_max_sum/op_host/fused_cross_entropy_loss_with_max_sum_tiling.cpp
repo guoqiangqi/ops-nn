@@ -38,8 +38,7 @@ constexpr uint32_t TILING_ELEMENTS = 1024 * 4;
 
 class FusedCrossEntropyLossWithMaxSumTiling {
 public:
-    explicit FusedCrossEntropyLossWithMaxSumTiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit FusedCrossEntropyLossWithMaxSumTiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus TilingForMenory();
 
@@ -69,15 +68,15 @@ private:
     FusedCrossEntropyLossWithMaxSumTilingData tilingData_;
     gert::TilingContext* tilingContext_ = nullptr;
 
-    int64_t formerbtCountLen = 0;
-    int64_t latterbtCountLen = 0;
-    int64_t formerbtCountTime = 0;
-    int64_t latterbtCountTime = 0;
-    int64_t formerCoreNum = 0;
-    int64_t formerCoreReservedbtNum = 0;
-    int64_t latterCoreReservedbtNum = 0;
-    int64_t singleCalculationQuantity = 0;
-    int64_t singleCalculationReservedQuantity = 0;
+    uint32_t formerbtCountLen = 0;
+    uint32_t latterbtCountLen = 0;
+    uint32_t formerbtCountTime = 0;
+    uint32_t latterbtCountTime = 0;
+    uint32_t formerCoreNum = 0;
+    uint32_t formerCoreReservedbtNum = 0;
+    uint32_t latterCoreReservedbtNum = 0;
+    uint32_t singleCalculationQuantity = 0;
+    uint32_t singleCalculationReservedQuantity = 0;
 
     uint32_t coreNum = 0;
     uint32_t ubSizePlatForm = 0;
@@ -86,12 +85,10 @@ private:
 
 ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
 {
-    auto compileInfo =
-        reinterpret_cast<const FusedCrossEntropyLossWithMaxSumCompileInfo*>(tilingContext_->GetCompileInfo());
+    auto compileInfo = reinterpret_cast<const FusedCrossEntropyLossWithMaxSumCompileInfo*>(
+        tilingContext_->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
-    OP_CHECK_IF(
-        (coreNum == 0), OP_LOGE(tilingContext_->GetNodeName(), "totalCoreNum must be greater than zero"),
-        return ge::GRAPH_FAILED);
     ubSizePlatForm = static_cast<uint32_t>(compileInfo->ubSizePlatForm);
     sysWorkspaceSize = compileInfo->sysWorkspaceSize;
 
@@ -100,8 +97,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
         return TilingForMenory();
     }
 
-    int64_t bt = tensor->GetStorageShape().GetDim(DIM_INDEX0);
-    int64_t v = tensor->GetStorageShape().GetDim(DIM_INDEX1);
+    uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
+    uint32_t v = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX1));
 
     formerCoreNum = bt % coreNum;
     latterbtCountLen = bt / coreNum;
@@ -113,11 +110,6 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
     formerbtCountTime = formerbtCountLen / PER_TIME_COMPUTE_LINE;
     latterbtCountTime = latterbtCountLen / PER_TIME_COMPUTE_LINE;
 
-    OP_CHECK_IF(
-        (ubSizePlatForm <= DATA_MOVE_LINE * 4 + RESERVED_UB),
-        OP_LOGE(tilingContext_->GetNodeName(), "ubSizePlatForm %u insufficient, need at least %u",
-                ubSizePlatForm, DATA_MOVE_LINE * 4 + RESERVED_UB),
-        return ge::GRAPH_FAILED);
     auto reserverdUB = (ubSizePlatForm - DATA_MOVE_LINE * 4 - RESERVED_UB) / 3;
     auto elementsNumber = reserverdUB / DATA_MOVE_LINE * DATA_MOVE_LINE / 4;
 
@@ -146,8 +138,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
         tilingKey = TILING_KEY_BFLOAT16;
     }
 
-    tilingData_.SaveToBuffer(
-        tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
+    tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
+                             tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->SetTilingKey(tilingKey);
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 
@@ -160,15 +152,10 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
 {
     auto tensor = tilingContext_->GetOptionalInputTensor(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tensor);
-    int64_t bt = tensor->GetStorageShape().GetDim(DIM_INDEX0);
+    uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
 
     auto usedCoreNum = CeilDiv(bt, TILING_ELEMENTS);
     coreNum = coreNum > usedCoreNum ? usedCoreNum : coreNum;
-    OP_CHECK_IF(
-        (ubSizePlatForm <= RESERVED_UB),
-        OP_LOGE(tilingContext_->GetNodeName(), "ubSizePlatForm %u insufficient, need at least %u",
-                ubSizePlatForm, RESERVED_UB),
-        return ge::GRAPH_FAILED);
     auto reserverdUB = (ubSizePlatForm - RESERVED_UB) / 2;
     auto elementsNumber = reserverdUB / FLOAT_BYTES;
     elementsNumber = elementsNumber / SIZE_PER_BLOCK * SIZE_PER_BLOCK;
@@ -193,8 +180,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
     tilingData_.set_formerCoreReservedbtNum(formerCoreReservedbtNum);
     tilingData_.set_latterCoreReservedbtNum(latterCoreReservedbtNum);
 
-    tilingData_.SaveToBuffer(
-        tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
+    tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
+                             tilingContext_->GetRawTilingData()->GetCapacity());
 
     tilingContext_->SetTilingKey(TILING_KEY_FOR_MEMORY);
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -226,15 +213,13 @@ ge::graphStatus TilingPrepareForFusedCrossEntropyLossWithMaxSum(gert::TilingPars
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    OP_CHECK_IF(
-        (compileInfo->sysWorkspaceSize < 0),
-        OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->sysWorkspaceSize < 0),
+                OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
+                return ge::GRAPH_FAILED);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
     OP_LOGD(context->GetNodeName(), "total ub size is %lu", totalUbSize);

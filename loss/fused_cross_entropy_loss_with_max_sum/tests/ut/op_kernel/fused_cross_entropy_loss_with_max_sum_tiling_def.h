@@ -12,31 +12,30 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-
 #define DTYPE_VOCAB_PARALLEL_LOGITS float
 
 struct FusedCrossEntropyLossWithMaxSumTilingData {
-    int64_t formerbtCountLen;
-    int64_t latterbtCountLen;
-    int64_t formerbtCountTime;
-    int64_t latterbtCountTime;
-    int64_t formerCoreNum;
-    int64_t formerCoreReservedbtNum;
-    int64_t latterCoreReservedbtNum;
-    int64_t singleCalculationQuantity;
-    int64_t singleCalculationReservedQuantity;
-    int64_t elementsNumber;
-    int64_t vLen;
+    uint32_t formerbtCountLen;
+    uint32_t latterbtCountLen;
+    uint32_t formerbtCountTime;
+    uint32_t latterbtCountTime;
+    uint32_t formerCoreNum;
+    uint32_t formerCoreReservedbtNum;
+    uint32_t latterCoreReservedbtNum;
+    uint32_t singleCalculationQuantity;
+    uint32_t singleCalculationReservedQuantity;
+    uint32_t elementsNumber;
+    uint32_t vLen;
 };
 
-
-inline void InitFusedCrossEntropyLossWithMaxSumTilingData(uint8_t* tiling, FusedCrossEntropyLossWithMaxSumTilingData* data)
+inline void InitFusedCrossEntropyLossWithMaxSumTilingData(uint8_t* tiling,
+                                                          FusedCrossEntropyLossWithMaxSumTilingData* data)
 {
     memcpy(data, tiling, sizeof(FusedCrossEntropyLossWithMaxSumTilingData));
 }
 
-#define GET_TILING_DATA(tiling_data, tiling_arg)                               \
-    FusedCrossEntropyLossWithMaxSumTilingData tiling_data;                                \
+#define GET_TILING_DATA(tiling_data, tiling_arg)           \
+    FusedCrossEntropyLossWithMaxSumTilingData tiling_data; \
     InitFusedCrossEntropyLossWithMaxSumTilingData(tiling_arg, &tiling_data)
 
 #endif // MATMUL_CELOSS_PART2_TILING_DEF_H

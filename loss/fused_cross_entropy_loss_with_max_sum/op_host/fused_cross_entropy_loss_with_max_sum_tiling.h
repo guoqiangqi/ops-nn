@@ -25,17 +25,17 @@ struct FusedCrossEntropyLossWithMaxSumCompileInfo {
 };
 
 BEGIN_TILING_DATA_DEF(FusedCrossEntropyLossWithMaxSumTilingData)
-TILING_DATA_FIELD_DEF(int64_t, formerbtCountLen);
-TILING_DATA_FIELD_DEF(int64_t, latterbtCountLen);
-TILING_DATA_FIELD_DEF(int64_t, formerbtCountTime);
-TILING_DATA_FIELD_DEF(int64_t, latterbtCountTime);
-TILING_DATA_FIELD_DEF(int64_t, formerCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, formerCoreReservedbtNum);
-TILING_DATA_FIELD_DEF(int64_t, latterCoreReservedbtNum);
-TILING_DATA_FIELD_DEF(int64_t, singleCalculationQuantity);
-TILING_DATA_FIELD_DEF(int64_t, singleCalculationReservedQuantity);
-TILING_DATA_FIELD_DEF(int64_t, elementsNumber);
-TILING_DATA_FIELD_DEF(int64_t, vLen);
+TILING_DATA_FIELD_DEF(uint32_t, formerbtCountLen);
+TILING_DATA_FIELD_DEF(uint32_t, latterbtCountLen);
+TILING_DATA_FIELD_DEF(uint32_t, formerbtCountTime);
+TILING_DATA_FIELD_DEF(uint32_t, latterbtCountTime);
+TILING_DATA_FIELD_DEF(uint32_t, formerCoreNum);
+TILING_DATA_FIELD_DEF(uint32_t, formerCoreReservedbtNum);
+TILING_DATA_FIELD_DEF(uint32_t, latterCoreReservedbtNum);
+TILING_DATA_FIELD_DEF(uint32_t, singleCalculationQuantity);
+TILING_DATA_FIELD_DEF(uint32_t, singleCalculationReservedQuantity);
+TILING_DATA_FIELD_DEF(uint32_t, elementsNumber);
+TILING_DATA_FIELD_DEF(uint32_t, vLen);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedCrossEntropyLossWithMaxSum, FusedCrossEntropyLossWithMaxSumTilingData)
