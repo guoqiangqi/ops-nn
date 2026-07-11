@@ -454,7 +454,7 @@ static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const a
 
 static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                                     const aclTensor* x3, const aclTensor* y, MmOpInfo mmOpInfo,
-                                                    const char* fusedOpType, int8_t cubeMathType,
+                                                    const char* fusedOpType, int64_t innerPrecise,
                                                     aclOpExecutor* executor)
 {
     auto selfCastOut = x;
@@ -499,7 +499,6 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
     return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, y, mmOpInfo,
                                         fusedOpType, innerPrecise, executor);
 }
@@ -536,7 +535,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
             return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
         }
     }
-    return BuildDirectFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
+    return BuildDirectFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, innerPrecise, executor);
 }
 
 } // namespace

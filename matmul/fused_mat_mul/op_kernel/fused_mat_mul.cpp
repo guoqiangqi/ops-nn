@@ -174,6 +174,35 @@ __aicore__ void inline FusedBatchBasicAddMulMatMul(GM_ADDR x1GM, GM_ADDR x2GM, G
 {
     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+        if constexpr (INNER_PRECISE == 0 && (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL)) {
+            if (AscendC::GetBlockIdx() == 0) {
+                if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
+                    AscendC::printf("[FMM_HP][BMMBasic][Enter] template=Basic, op=%llu, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                        static_cast<unsigned long long>(FUSED_OP_TYPE),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                        static_cast<unsigned long long>(tilingData.batchDimAll),
+                        static_cast<unsigned long long>(tilingData.batchX3));
+                } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
+                    AscendC::printf("[FMM_HP][BMMBasic][Enter] template=AL1FullLoad, op=%llu, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                        static_cast<unsigned long long>(FUSED_OP_TYPE),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                        static_cast<unsigned long long>(tilingData.batchDimAll),
+                        static_cast<unsigned long long>(tilingData.batchX3));
+                } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
+                    AscendC::printf("[FMM_HP][BMMBasic][Enter] template=BL1FullLoad, op=%llu, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                        static_cast<unsigned long long>(FUSED_OP_TYPE),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                        static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                        static_cast<unsigned long long>(tilingData.batchDimAll),
+                        static_cast<unsigned long long>(tilingData.batchX3));
+                }
+            }
+        }
         if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD || FULL_LOAD == MAT_MUL_A_FULL_LOAD ||
                       FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
             MatmulV3Advanced::MatMulMixWithoutQueActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1,
@@ -295,6 +324,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
                                                layout::RowMajor, MatMulL0C2Out::ON_THE_FLY, OP_TYPE_EMPTY>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
@@ -307,6 +347,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
                                                layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_EMPTY>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
@@ -477,6 +528,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
                                                layout::RowMajor, MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
@@ -489,6 +551,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
                                                layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
@@ -602,6 +675,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD, INNER_PRECISE>(
@@ -617,6 +701,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD, INNER_PRECISE>(
@@ -714,6 +809,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL, INNER_PRECISE>(
@@ -729,6 +835,17 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
                         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+                        if constexpr (INNER_PRECISE == 0 && (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL)) {
+                            if (AscendC::GetBlockIdx() == 0) {
+                                AscendC::printf("[FMM_HP][BMMStreamK][Enter] op=%d, l0c2out=%d, m=%llu, n=%llu, k=%llu, batch=%llu, batch_x3=%llu\n",
+                                    static_cast<int>(OPTYPE), static_cast<int>(L0C2OUT_MODEL),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.m),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.n),
+                                    static_cast<unsigned long long>(tilingData.matMulTilingData.k),
+                                    static_cast<unsigned long long>(tilingData.batchDimAll),
+                                    static_cast<unsigned long long>(tilingData.batchX3));
+                            }
+                        }
                         MatMulStreamKActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL, INNER_PRECISE>(
