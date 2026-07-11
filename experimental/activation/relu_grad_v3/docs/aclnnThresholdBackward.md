@@ -22,11 +22,12 @@
 $$
 \operatorname{threshold\_backward}(gradOutput, self, threshold) =
 \begin{cases}
-gradOutput, & self > 0 \\
-gradOutput, & self = \mathrm{NaN}\ \text{且 dtype 为浮点类型} \\
-0, & self \le 0
+gradOutput, & self \ne 0 \\
+0, & self = 0
 \end{cases}
 $$
+
+其中 `self` 为 uint8 的 ReLU 前向激活掩码（取值 {0, 1}）。
 
 ## 函数原型
 
@@ -81,8 +82,8 @@ aclnnStatus aclnnThresholdBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>上游梯度张量。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape 必须与 self、out 完全一致。</li><li>数据类型必须与 self、out 完全一致。</li></ul></td>
-      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT8、UINT8、INT32、INT64</td>
+      <td><ul><li>支持空Tensor。</li><li>shape 必须与 self、out 完全一致。</li><li>数据类型必须与 out 完全一致。</li></ul></td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT8、UINT8、INT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -90,9 +91,9 @@ aclnnStatus aclnnThresholdBackward(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>前向输入张量，用于生成 ReLU 掩码。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、out 完全一致。</li><li>数据类型必须与 gradOutput、out 完全一致。</li></ul></td>
-      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT8、UINT8、INT32、INT64</td>
+      <td>ReLU 前向激活掩码（取值 {0, 1}），固定为 uint8。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、out 完全一致。</li><li>数据类型固定为 uint8。</li></ul></td>
+      <td>UINT8</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -111,8 +112,8 @@ aclnnStatus aclnnThresholdBackward(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算的出参。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、self 完全一致。</li><li>数据类型必须与 gradOutput、self 完全一致。</li></ul></td>
-      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT8、UINT8、INT32、INT64</td>
+      <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、self 完全一致。</li><li>数据类型必须与 gradOutput 完全一致。</li></ul></td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT8、UINT8、INT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -170,7 +171,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>gradOutput、self 或 out 的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td>gradOutput、self 和 out 的数据类型不一致。</td>
+      <td>gradOutput 与 out 的数据类型不一致，或 self 不为 uint8。</td>
     </tr>
     <tr>
       <td>gradOutput、self 和 out 的 shape 不一致。</td>
@@ -231,7 +232,7 @@ aclnnStatus aclnnThresholdBackward(
 
 - 当前实现调用 `l0op::ReluGradV3` AscendC kernel 完成主体计算。
 - 接口内部会先对输入执行 `Contiguous`，再通过 `ViewCopy` 将结果写回 `out`，因此支持非连续 Tensor。
-- 浮点类型遵循 PyTorch `threshold_backward` 在 `threshold == 0` 时的 `NaN` 处理语义；整型路径遵循 `self > 0 ? gradOutput : 0`。
+- 所有 dtype 均按 `self != 0 ? gradOutput : 0` 计算（`self` 为 uint8 掩码）；浮点与 bfloat16 路径在 kernel 中升精度到 `float32` 计算后回写。
 
 ## 调用示例
 

@@ -28,15 +28,6 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
-__aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
-{
-    if (align <= 0) {
-        return value;
-    }
-    int64_t remainder = value % align;
-    return (remainder == 0) ? value : value + align - remainder;
-}
-
 // Base: gradients<T> + mask<uint8_t> -> backprops<T>.
 template <typename T, typename Derived>
 class KernelReluGradBase {

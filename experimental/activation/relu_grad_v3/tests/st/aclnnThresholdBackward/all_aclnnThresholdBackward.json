@@ -31,13 +31,13 @@
         "name": "self",
         "type": "tensor",
         "required": true,
-        "dtype": "fp16",
+        "dtype": "uint8",
         "shape": [
           128
         ],
         "range_values": [
-          -10,
-          10
+          0,
+          1
         ],
         "backward": false,
         "align_32B": null
@@ -90,14 +90,14 @@
         "name": "self",
         "type": "tensor",
         "required": true,
-        "dtype": "bf16",
+        "dtype": "uint8",
         "shape": [
           32,
           256
         ],
         "range_values": [
-          -10,
-          10
+          0,
+          1
         ],
         "backward": false,
         "align_32B": null
@@ -147,10 +147,11 @@
         "name": "self",
         "type": "tensor",
         "required": true,
-        "dtype": "fp32",
+        "dtype": "uint8",
         "shape": [],
         "range_values": [
-          1.5
+          0,
+          1
         ],
         "backward": false,
         "align_32B": null
@@ -202,13 +203,13 @@
         "name": "self",
         "type": "tensor",
         "required": true,
-        "dtype": "int8",
+        "dtype": "uint8",
         "shape": [
           1024
         ],
         "range_values": [
-          -20,
-          20
+          0,
+          1
         ],
         "backward": false,
         "align_32B": null
@@ -266,7 +267,7 @@
         ],
         "range_values": [
           0,
-          20
+          1
         ],
         "backward": false,
         "align_32B": null
@@ -318,71 +319,13 @@
         "name": "self",
         "type": "tensor",
         "required": true,
-        "dtype": "int32",
+        "dtype": "uint8",
         "shape": [
           513
         ],
         "range_values": [
-          -20,
-          20
-        ],
-        "backward": false,
-        "align_32B": null
-      },
-      {
-        "name": "threshold",
-        "type": "scalar",
-        "required": true,
-        "dtype": "int32",
-        "shape": null,
-        "range_values": 0,
-        "backward": false,
-        "align_32B": null
-      }
-    ],
-    "acl_json": "",
-    "method_inputs": null,
-    "tensor_input": null
-  },
-  {
-    "id": 7,
-    "name": "torch.threshold_backward int64",
-    "aclnn_name": "aclnnThresholdBackward",
-    "version": "v1.0",
-    "expected_error_msg": null,
-    "api": "pytorch",
-    "api_type": "aclnn_threshold_backward",
-    "aclnn_api_type": "aclnn_function",
-    "backward": false,
-    "standard": {
-      "acc": "cv_fused_double_benchmark",
-      "perf": "not_key"
-    },
-    "outputs": null,
-    "inputs": [
-      {
-        "name": "gradOutput",
-        "type": "tensor",
-        "required": true,
-        "dtype": "int64",
-        "shape": [
-          257
-        ],
-        "range_values": 1,
-        "backward": false,
-        "align_32B": null
-      },
-      {
-        "name": "self",
-        "type": "tensor",
-        "required": true,
-        "dtype": "int64",
-        "shape": [
-          257
-        ],
-        "range_values": [
-          -20,
-          20
+          0,
+          1
         ],
         "backward": false,
         "align_32B": null

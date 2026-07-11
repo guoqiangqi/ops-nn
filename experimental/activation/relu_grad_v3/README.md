@@ -20,11 +20,12 @@
 $$
 \operatorname{threshold\_backward}(gradOutput, self, threshold) =
 \begin{cases}
-gradOutput, & self > 0 \\
-gradOutput, & self = \mathrm{NaN}\ \text{且 dtype 为浮点类型} \\
-0, & self \le 0
+gradOutput, & self \ne 0 \\
+0, & self = 0
 \end{cases}
 $$
+
+其中 `self` 为 uint8 的 ReLU 前向激活掩码（取值 {0, 1}）。
 
 - 目录 `experimental/activation/relu_grad_v3` 对外导出 `aclnnThresholdBackward` 两段式 ACLNN 接口。
 - `op_host/op_api/aclnn_threshold_backward.cpp` 是对外 ACLNN 接口入口。
@@ -85,14 +86,14 @@ aclnnStatus aclnnThresholdBackward(
     <td>gradOutput</td>
     <td>输入</td>
     <td>上游梯度张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT8、UINT8、INT32、INT64</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT8、UINT8、INT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>self</td>
     <td>输入</td>
-    <td>前向输入张量，用于生成 ReLU 掩码。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT8、UINT8、INT32、INT64</td>
+    <td>ReLU 前向激活掩码（取值 {0, 1}），固定为 uint8。</td>
+    <td>UINT8</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -106,7 +107,7 @@ aclnnStatus aclnnThresholdBackward(
     <td>out</td>
     <td>输出</td>
     <td>计算得到的输出梯度张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT8、UINT8、INT32、INT64</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT8、UINT8、INT32</td>
     <td>ND</td>
   </tr>
 </tbody>
@@ -114,16 +115,15 @@ aclnnStatus aclnnThresholdBackward(
 
 ## 约束说明
 
-- `gradOutput`、`self` 和 `out` 的 dtype 必须完全一致。
+- `self`（mask）的 dtype 必须为 `UINT8`；`gradOutput` 和 `out` 的 dtype 必须完全一致。
 - `gradOutput`、`self` 和 `out` 的 shape 必须完全一致。
 - `threshold` 必须是值为 `0` 的标量。
-- 输入仅支持 `FLOAT`、`FLOAT16`、`BFLOAT16`、`INT8`、`UINT8`、`INT32`、`INT64`。
+- `gradOutput` / `out` 仅支持 `FLOAT`、`FLOAT16`、`BFLOAT16`、`INT8`、`UINT8`、`INT32`。
 - 支持 0 到 8 维 Tensor。
 - 支持空 Tensor。
 - 支持非连续 Tensor，接口内部会在需要时做 `Contiguous` 和 `ViewCopy`。
-- `FLOAT` 路径遵循 PyTorch `threshold_backward` 的标量语义，当 `self` 为 `NaN` 时保留 `gradOutput`。
+- 所有 dtype 均按 `mask != 0 ? gradOutput : 0` 计算（`mask` 为 uint8 掩码）。
 - `FLOAT16` 和 `BFLOAT16` 路径在 kernel 中升精度到 `float32` 计算后回写。
-- `INT8`、`UINT8`、`INT32` 和 `INT64` 路径遵循 `self > 0 ? gradOutput : 0`。
 
 ## 目录说明
 

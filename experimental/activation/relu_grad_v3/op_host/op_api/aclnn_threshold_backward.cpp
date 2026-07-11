@@ -32,11 +32,11 @@ constexpr size_t MAX_DIM_LEN = 8;
 constexpr float RELU_THRESHOLD = 0.0f;
 
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8,
-    op::DataType::DT_INT32, op::DataType::DT_INT64,   op::DataType::DT_DOUBLE};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8, op::DataType::DT_UINT8,
+    op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,  op::DataType::DT_INT8,
-    op::DataType::DT_UINT8, op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_DOUBLE};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, op::DataType::DT_INT32};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
