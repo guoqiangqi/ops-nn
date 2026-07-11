@@ -64,6 +64,15 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
     using MmadOutType = typename IterBatchMmadOutTypeSelector<INNER_PRECISE, FUSED_OPTYPE, C_TYPE>::type;
+    if constexpr (INNER_PRECISE == 0 && (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL)) {
+        if (AscendC::GetBlockIdx() == 0) {
+            AscendC::printf("[FMM_HP][IterBatch][Enter] op=%llu, fixpipe=%d, m=%llu, n=%llu, k=%llu, b=%llu, mmad_bytes=%u, out_bytes=%u, quant=NoQuant\n",
+                   static_cast<unsigned long long>(FUSED_OPTYPE), static_cast<int>(FIXPIPE_OPT),
+                   static_cast<unsigned long long>(tilingData.m), static_cast<unsigned long long>(tilingData.n),
+                   static_cast<unsigned long long>(tilingData.k), static_cast<unsigned long long>(tilingData.b),
+                   static_cast<unsigned>(sizeof(MmadOutType)), static_cast<unsigned>(sizeof(OutType)));
+        }
+    }
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;

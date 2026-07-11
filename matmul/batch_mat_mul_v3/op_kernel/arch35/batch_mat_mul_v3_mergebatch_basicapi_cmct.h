@@ -91,6 +91,15 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
     using MmadOutType = typename MergeBatchMmadOutTypeSelector<INNER_PRECISE, FUSED_OPTYPE, C_TYPE>::type;
+    if constexpr (INNER_PRECISE == 0 && (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL)) {
+        if (AscendC::GetBlockIdx() == 0) {
+            AscendC::printf("[FMM_HP][MergeBatch][Enter] op=%llu, fixpipe=%llu, m=%llu, n=%llu, k=%llu, b=%llu, mmad_bytes=%u, out_bytes=%u, quant=NoQuant, c=workspace\n",
+                   static_cast<unsigned long long>(FUSED_OPTYPE), static_cast<unsigned long long>(FIXPIPE_OPT),
+                   static_cast<unsigned long long>(tilingDataGM.m), static_cast<unsigned long long>(tilingDataGM.n),
+                   static_cast<unsigned long long>(tilingDataGM.k), static_cast<unsigned long long>(tilingDataGM.b),
+                   static_cast<unsigned>(sizeof(MmadOutType)), static_cast<unsigned>(sizeof(OutType)));
+        }
+    }
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
