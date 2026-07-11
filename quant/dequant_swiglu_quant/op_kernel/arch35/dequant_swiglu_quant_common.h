@@ -1,12 +1,12 @@
-/**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+ /**
+* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+* CANN Open Software License Agreement Version 2.0 (the "License").
+* Please refer to the License for details. You may not use this file except in compliance with the License.
+* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+* See LICENSE in the root of the software repository for the full text of the License.
+*/
 
 /*!
  * \file dequant_swiglu_quant_common.h
@@ -17,9 +17,9 @@
 #define DEQUANT_SWIGLU_QUANT_COMMON_H
 
 #if ASC_DEVKIT_MAJOR >= 9
-#include "basic_api/kernel_vec_intf.h"
+    #include "basic_api/kernel_vec_intf.h"
 #else
-#include "kernel_operator.h"
+    #include "kernel_operator.h"
 #endif
 
 #define GLOBAL_OVERFLOW_MODE_CTRL 60 // 饱和模式使能位
@@ -28,539 +28,1132 @@ namespace DequantSwigluQuantV35Ops {
 using namespace AscendC;
 
 constexpr static uint32_t DOUBLE_BUFFER = 2;
-constexpr static uint32_t BLOCK_SIZE = 32;                             // 32B
-constexpr static uint32_t BLOCK_ELEM_B32 = BLOCK_SIZE / sizeof(float); // 32bit数据类型对齐32B需要的元素个数
-constexpr static uint32_t BLOCK_ELEM_B8 = BLOCK_SIZE /
-                                          sizeof(
-                                              int8_t); // 8bit数据类型对齐32B需要的元素个数 float8和int8的占用字节数一样
-constexpr static uint32_t INT8SYMBOL = 2;        // dstType:int8
-constexpr static uint32_t FLOAT8E5M2SYMBOL = 35; // dstType:float8e5m2
-constexpr static uint32_t FLOAT8E4M3SYMBOL = 36; // dstType:float8e4m3
-constexpr static uint32_t FLOAT4E2M1SYMBOL = 40; // dstType:float4e2m1
-constexpr static uint32_t FLOAT4E1M2SYMBOL = 41; // dstType:float4e1m2
+constexpr static uint32_t BLOCK_SIZE = 32;  // 32B
+constexpr static uint32_t BLOCK_ELEM_B32 = BLOCK_SIZE / sizeof(float);  // 32bit数据类型对齐32B需要的元素个数
+constexpr static uint32_t BLOCK_ELEM_B8 = BLOCK_SIZE / sizeof(int8_t); // 8bit数据类型对齐32B需要的元素个数 float8和int8的占用字节数一样
+constexpr static uint32_t INT8SYMBOL = 2;  // dstType:int8
+constexpr static uint32_t FLOAT8E5M2SYMBOL = 35;  // dstType:float8e5m2
+constexpr static uint32_t FLOAT8E4M3SYMBOL = 36;  // dstType:float8e4m3
+constexpr static uint32_t FLOAT4E2M1SYMBOL = 40;  // dstType:float4e2m1
+constexpr static uint32_t FLOAT4E1M2SYMBOL = 41;  // dstType:float4e1m2
 constexpr static int64_t SWI_FACTOR = 2;
 constexpr static int64_t FP4_WEIGHT = 2;
 
 static constexpr AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP8 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::UNKNOWN
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_FP32_TO_BF16 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4_RINT = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4_ROUND = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_ROUND
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4_FLOOR = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_FLOOR};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_FLOOR
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4_CEIL = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_CEIL};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_CEIL
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_TO_FP4_TRUNC = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_TRUNC
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_INT32_TO_FP32 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::NO_SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_FP32_TO_INT16 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::NO_SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_RINT
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_INT16_TO_FP16 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::UNKNOWN,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_ROUND
+};
 static constexpr AscendC::MicroAPI::CastTrait CAST_FP16_TO_INT8 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  AscendC::RoundMode::CAST_TRUNC
+};
 constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_HI8 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_ROUND};
+  AscendC::MicroAPI::RegLayout::ZERO,
+  AscendC::MicroAPI::SatMode::SAT,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  RoundMode::CAST_ROUND
+};
 static constexpr AscendC::MicroAPI::DivSpecificMode DIV_MODE = {
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    true,
+  AscendC::MicroAPI::MaskMergeMode::ZEROING,
+  true,
 };
 
 template <typename yDtype>
 __aicore__ inline void SetFloatOverflowModeForRegbase()
 {
-#if (__NPU_ARCH__ == 3510)
-    if constexpr (IsSameType<yDtype, hifloat8_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value ||
-                  IsSameType<yDtype, fp8_e4m3fn_t>::value) {
-        AscendC::SetCtrlSpr<GLOBAL_OVERFLOW_MODE_CTRL, GLOBAL_OVERFLOW_MODE_CTRL>(
-            0); // 饱和模式使能位置0，使能SatMode控制饱和模式
-    }
-#endif
+  #if (__NPU_ARCH__ == 3510)
+      if constexpr (
+          IsSameType<yDtype, hifloat8_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value 
+          || IsSameType<yDtype, fp8_e4m3fn_t>::value) {
+          AscendC::SetCtrlSpr<GLOBAL_OVERFLOW_MODE_CTRL, GLOBAL_OVERFLOW_MODE_CTRL>(0); // 饱和模式使能位置0，使能SatMode控制饱和模式
+      }
+  #endif
 }
 
 template <typename TXtype, bool ifXFloat16Index_, bool ifXBf16Index_>
-__aicore__ inline void FloatDequant(__local_mem__ TXtype* xPtr, __local_mem__ float* dstPtr, uint32_t repeatTimes,
-                                    uint32_t sizePerRepeat, uint32_t count)
-{
-    /*
-    输入x非int32类型，参数weightScale、activationScale、bias不存在，直接对x做类型转换
-    */
-    __local_mem__ TXtype* xAddr;
-    __local_mem__ float* dstAddr;
-    AscendC::MicroAPI::RegTensor<TXtype> vreg0;
-    AscendC::MicroAPI::RegTensor<float> vreg1;
-    AscendC::MicroAPI::MaskReg mask;
+__simd_vf__ void FloatDequant(__local_mem__ TXtype* xPtr, __local_mem__ float* dstPtr,
+                                    uint32_t repeatTimes, uint32_t sizePerRepeat, uint32_t count) {
+  /*
+  输入x非int32类型，参数weightScale、activationScale、bias不存在，直接对x做类型转换
+  */
+  __local_mem__ TXtype* xAddr;
+  __local_mem__ float* dstAddr;
+  AscendC::MicroAPI::RegTensor<TXtype> vreg0;
+  AscendC::MicroAPI::RegTensor<float> vreg1;
+  AscendC::MicroAPI::MaskReg mask;
 
-    for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        xAddr = xPtr + vfRepeat * sizePerRepeat;
-        dstAddr = dstPtr + vfRepeat * sizePerRepeat;
-        if constexpr (ifXFloat16Index_) {
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-        }
-        if constexpr (ifXBf16Index_) {
-            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-        }
-        AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg1, vreg0, mask);
-        AscendC::MicroAPI::DataCopy(dstAddr, vreg1, mask);
+  for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    xAddr = xPtr + vfRepeat * sizePerRepeat;
+    dstAddr = dstPtr + vfRepeat * sizePerRepeat;
+    if constexpr (ifXFloat16Index_) {
+      AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
     }
+    if constexpr (ifXBf16Index_) {
+      AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
+    }
+    AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg1, vreg0, mask);
+    AscendC::MicroAPI::DataCopy(dstAddr, vreg1, mask);
+  }
 }
 
 template <typename TXtype, typename TBias, bool hasBiasIndex_, bool hasActScale_>
-__aicore__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
-                                    __ubuf__ float* aScalePtr, __ubuf__ TBias* biasPtr, uint16_t repeatTimes,
-                                    uint16_t sizePerRepeat, uint32_t count)
-{
-    AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
-    AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
-    AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
-    AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
-    AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
-    AscendC::MicroAPI::RegTensor<float> vreg20, vreg21;
-    AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
-    AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
-    AscendC::MicroAPI::MaskReg mask;
+__simd_vf__ void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
+                                    __ubuf__ float* aScalePtr, __ubuf__ TBias* biasPtr, 
+                                    uint16_t repeatTimes, uint16_t sizePerRepeat, uint32_t count) {
+  AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
+  AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
+  AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
+  AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
+  AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
+  AscendC::MicroAPI::RegTensor<float> vreg20, vreg21;
+  AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
+  AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
+  AscendC::MicroAPI::MaskReg mask;
 
-    // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
-    for (uint16_t j = 0; j < repeatTimes; j++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+  // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
+  for (uint16_t j = 0; j < repeatTimes; j++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
 
-        // 当x=int32时，weight_scale为必选输入且参与计算, 不需要判断
-        auto wScaleAddr = wScalePtr + j * sizePerRepeat;
-        AscendC::MicroAPI::DataCopy(vreg2, wScaleAddr);
-        auto xAddr = xPtr + j * sizePerRepeat;
-        auto dstAddr = dstPtr + j * sizePerRepeat;
-        // vreg0 -> x1, vreg10 -> x2
-        AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-        // 如果bias有值，且x=int32，bias=int32，则先将x+bias
-        if constexpr (hasBiasIndex_) {
-            // 使用bias的地址指针时，做判空处理
-            if constexpr (IsSameType<TBias, int32_t>::value) {
-                auto biasAddr = biasPtr + j * sizePerRepeat;
-                AscendC::MicroAPI::DataCopy(vreg16, biasAddr);
-                // x + bias
-                AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
-            }
-        }
-        // x:int32->float32
-        AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
-        // x * weight
-        AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
-        // x * activation_scale
-        if constexpr (hasActScale_) {
-            auto aScaleAddr = aScalePtr;
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
-            AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
-        }
-        if constexpr (hasBiasIndex_ && !IsSameType<TBias, int32_t>::value) {
-            auto biasAddr = biasPtr + j * sizePerRepeat;
-            if constexpr (IsSameType<TBias, float>::value) {
-                AscendC::MicroAPI::DataCopy(vreg20, biasAddr);
-            }
-            if constexpr (IsSameType<TBias, half>::value) {
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, biasAddr);
-                AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
-            }
-            if constexpr (IsSameType<TBias, bfloat16_t>::value) {
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, biasAddr);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
-            }
-            // 将dequant后的结果加上bias
-            AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
-        }
-        // store: reg->ub
-        AscendC::MicroAPI::DataCopy(dstAddr, vreg3, mask);
+    // 当x=int32时，weight_scale为必选输入且参与计算, 不需要判断
+    auto wScaleAddr = wScalePtr + j * sizePerRepeat;
+    AscendC::MicroAPI::DataCopy(vreg2, wScaleAddr);
+    auto xAddr = xPtr + j * sizePerRepeat;
+    auto dstAddr = dstPtr + j * sizePerRepeat;
+    // vreg0 -> x1, vreg10 -> x2
+    AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+    // 如果bias有值，且x=int32，bias=int32，则先将x+bias
+    if constexpr (hasBiasIndex_) {
+      // 使用bias的地址指针时，做判空处理
+      if constexpr (IsSameType<TBias, int32_t>::value) {
+        auto biasAddr = biasPtr + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg16, biasAddr);
+        //x + bias
+        AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
+      }
     }
+    // x:int32->float32
+    AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
+    // x * weight
+    AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
+    // x * activation_scale
+    if constexpr (hasActScale_) {
+      auto aScaleAddr = aScalePtr;
+      AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
+      AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
+    }
+    if constexpr (hasBiasIndex_ && !IsSameType<TBias, int32_t>::value) {
+      auto biasAddr = biasPtr + j * sizePerRepeat;
+      if constexpr (IsSameType<TBias, float>::value) {
+        AscendC::MicroAPI::DataCopy(vreg20, biasAddr);
+      }
+      if constexpr (IsSameType<TBias, half>::value) {
+        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, biasAddr);
+        AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
+      }
+      if constexpr (IsSameType<TBias, bfloat16_t>::value) {
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, biasAddr);
+        AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
+      }
+      // 将dequant后的结果加上bias
+      AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
+    }
+    // store: reg->ub
+    AscendC::MicroAPI::DataCopy(dstAddr, vreg3, mask);
+  }
 } // Int32Dequant end
 
 template <bool hasQuantScale, bool quantIsOne>
-__aicore__ inline void SwigluSingleYWithQuantScale(__local_mem__ float* xPtr, __local_mem__ float* qScalePtr,
-                                                   __local_mem__ float* dstPtr, uint32_t offset, uint32_t repeatTimes,
-                                                   uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne)
-{
-    float scalarOne = 1.0f;
-    uint32_t maskScalarOne = 1;
-    __local_mem__ float* xActAddr;
-    __local_mem__ float* xGateAddr;
-    __local_mem__ float* dstAddr;
-    __local_mem__ float* qScaleAddr;
-    AscendC::MicroAPI::RegTensor<float> vreg1;
-    AscendC::MicroAPI::RegTensor<float> vreg2;
-    AscendC::MicroAPI::RegTensor<float> vreg6;
-    AscendC::MicroAPI::RegTensor<float> vreg7;
-    AscendC::MicroAPI::RegTensor<float> vreg8;
-    AscendC::MicroAPI::RegTensor<float> vreg9;
-    AscendC::MicroAPI::RegTensor<float> vreg15;
-    AscendC::MicroAPI::RegTensor<float> vreg16;
-    AscendC::MicroAPI::RegTensor<float> vreg17;
-    AscendC::MicroAPI::MaskReg mask;
-    AscendC::MicroAPI::MaskReg maskForScale;
+__simd_vf__ void SwigluSingleYWithQuantScale(__local_mem__ float* xPtr, __local_mem__ float* qScalePtr, __local_mem__ float* dstPtr,
+                                    uint32_t offset, uint32_t repeatTimes, uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne) {
+  float scalarOne = 1.0f;
+  uint32_t maskScalarOne = 1;
+  __local_mem__ float* xActAddr;
+  __local_mem__ float* xGateAddr;
+  __local_mem__ float* dstAddr;
+  __local_mem__ float* qScaleAddr;
+  AscendC::MicroAPI::RegTensor<float> vreg1;
+  AscendC::MicroAPI::RegTensor<float> vreg2;
+  AscendC::MicroAPI::RegTensor<float> vreg6;
+  AscendC::MicroAPI::RegTensor<float> vreg7;
+  AscendC::MicroAPI::RegTensor<float> vreg8;
+  AscendC::MicroAPI::RegTensor<float> vreg9;
+  AscendC::MicroAPI::RegTensor<float> vreg15;
+  AscendC::MicroAPI::RegTensor<float> vreg16;
+  AscendC::MicroAPI::RegTensor<float> vreg17;
+  AscendC::MicroAPI::MaskReg mask;
+  AscendC::MicroAPI::MaskReg maskForScale;
 
-    for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        xActAddr = xPtr + vfRepeat * sizePerRepeat;
-        xGateAddr = xActAddr + offset;
-        dstAddr = dstPtr + vfRepeat * sizePerRepeat;
-        AscendC::MicroAPI::DataCopy(vreg1, xActAddr);
-        AscendC::MicroAPI::DataCopy(vreg2, xGateAddr);
+  for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    xActAddr = xPtr + vfRepeat * sizePerRepeat;
+    xGateAddr = xActAddr + offset;
+    dstAddr = dstPtr + vfRepeat * sizePerRepeat;
+    AscendC::MicroAPI::DataCopy(vreg1, xActAddr);
+    AscendC::MicroAPI::DataCopy(vreg2, xGateAddr);
 
-        AscendC::MicroAPI::Muls(vreg6, vreg1, -(scalarOne), mask);
-        AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
-        AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-        AscendC::MicroAPI::Div(vreg9, vreg1, vreg8, mask);
-        AscendC::MicroAPI::Mul(vreg15, vreg9, vreg2, mask);
+    AscendC::MicroAPI::Muls(vreg6, vreg1, -(scalarOne), mask);
+    AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
+    AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
+    AscendC::MicroAPI::Div(vreg9, vreg1, vreg8, mask);
+    AscendC::MicroAPI::Mul(vreg15, vreg9, vreg2, mask);
 
-        if constexpr (hasQuantScale) {
-            if constexpr (quantIsOne) {
-                AscendC::MicroAPI::DataCopy(vreg16, qScalePtr);
-                AscendC::MicroAPI::Duplicate(vreg17, vreg16, mask);
-                AscendC::MicroAPI::Mul(vreg15, vreg15, vreg17, mask);
-            } else {
-                qScaleAddr = qScalePtr + vfRepeat * sizePerRepeat;
-                AscendC::MicroAPI::DataCopy(vreg16, qScaleAddr);
-                AscendC::MicroAPI::Div(vreg15, vreg15, vreg16, mask);
-            }
-        }
-        AscendC::MicroAPI::DataCopy(dstAddr, vreg15, mask);
+    if constexpr (hasQuantScale) {
+      if constexpr (quantIsOne) {
+        AscendC::MicroAPI::DataCopy(vreg16, qScalePtr);
+        AscendC::MicroAPI::Duplicate(vreg17, vreg16, mask);
+        AscendC::MicroAPI::Mul(vreg15, vreg15, vreg17, mask);
+      } else {
+        qScaleAddr = qScalePtr + vfRepeat * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg16, qScaleAddr);
+        AscendC::MicroAPI::Div(vreg15, vreg15, vreg16, mask);
+      }
     }
+    AscendC::MicroAPI::DataCopy(dstAddr, vreg15, mask);
+  }
 }
 
 template <bool HasQuantScale, bool quantIsOne>
-__aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ubuf__ float* quantScalePtr,
-                                                     __ubuf__ float* dstPtr, uint32_t count, uint32_t offset,
-                                                     uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
-                                                     uint32_t xTypeUbAlignB32, bool ifQuantIsOne, float clampLit,
-                                                     float gluAlpha, float gluBias)
-{
-    // x
-    AscendC::MicroAPI::RegTensor<float> vregX0, vregX1;
-    AscendC::MicroAPI::RegTensor<float> vreg0, vreg1, vreg2, vreg3, vreg4, vreg5, vreg6, vreg7;
-    // quant_scale
-    AscendC::MicroAPI::RegTensor<float> vregQuantScale;
-    AscendC::MicroAPI::MaskReg mask, tailMask;
+__simd_vf__ void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr,
+                                                   __ubuf__ float* quantScalePtr, __ubuf__ float* dstPtr,
+                                                   uint32_t count, uint32_t offset, uint32_t xDimPerLoop,
+                                                   uint16_t repeatTimes, uint16_t sizePerRepeat,
+                                                   uint32_t xTypeUbAlignB32, bool ifQuantIsOne,
+                                                   float clampLit, float gluAlpha, float gluBias
+                                                  ) {
+  // x
+  AscendC::MicroAPI::RegTensor<float> vregX0, vregX1;
+  AscendC::MicroAPI::RegTensor<float> vreg0, vreg1, vreg2, vreg3, vreg4, vreg5, vreg6, vreg7;
+  // quant_scale
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale;
+  AscendC::MicroAPI::MaskReg mask, tailMask;
 
-    const float scalarOne = 1.0;
-    uint32_t tailCount = count - (repeatTimes - 1) * sizePerRepeat;
-    uint32_t tailWidth = 0;
-    uint32_t width = sizePerRepeat;
-    uint32_t ifEven = 0;
+  const float scalarOne = 1.0;
+  uint32_t tailCount = count - (repeatTimes - 1) * sizePerRepeat;
+  uint32_t tailWidth = 0;
+  uint32_t width = sizePerRepeat;
+  uint32_t ifEven = 0;
 
-    // 根据repeatTime的循环次数判断尾块需要处理的mask
-    // 如果repeatTime是偶数，则尾块的mask是：(64 + tailCount) / 2；奇数的话，则尾块的mask是：tailCount / 2
-    if ((repeatTimes & 1) == 0) {
-        // repeatTimes是偶数
-        tailWidth = (64 + tailCount) / 2;
-        ifEven = 1;
-    } else {
-        // repeatTimes是奇数
-        tailWidth = tailCount / 2;
-    }
+  // 根据repeatTime的循环次数判断尾块需要处理的mask
+  // 如果repeatTime是偶数，则尾块的mask是：(64 + tailCount) / 2；奇数的话，则尾块的mask是：tailCount / 2
+  if ((repeatTimes & 1) == 0) {
+    // repeatTimes是偶数
+    tailWidth = (64 + tailCount) / 2;
+    ifEven = 1;
+  } else {
+    // repeatTimes是奇数
+    tailWidth = tailCount / 2;
+  }
+  
+  mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
+  tailMask = AscendC::MicroAPI::UpdateMask<uint32_t>(tailWidth);
+  repeatTimes = CeilDivision(repeatTimes, 2); // 向上取整
 
-    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
-    tailMask = AscendC::MicroAPI::UpdateMask<uint32_t>(tailWidth);
-    repeatTimes = CeilDivision(repeatTimes, 2); // 向上取整
+  for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes - 1); i++) {
+      auto x1Addr = x1Ptr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
+      auto x2Addr = x1Addr + sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
 
-    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-        for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes - 1); i++) {
-            auto x1Addr = x1Ptr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
-            auto x2Addr = x1Addr + sizePerRepeat;
-            auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
+      AscendC::MicroAPI::DataCopy(vregX1, x2Addr);
 
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
-            AscendC::MicroAPI::DataCopy(vregX1, x2Addr);
+      // 解交织，分别取出下标为奇/偶的数
+      AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX1);
 
-            // 解交织，分别取出下标为奇/偶的数
-            AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX1);
+      // swish x1:activate, x2:gate
+      AscendC::MicroAPI::Mins(vreg0, vreg0, clampLit, mask);
+      AscendC::MicroAPI::Muls(vreg2, vreg0, -gluAlpha, mask);
+      AscendC::MicroAPI::Exp(vreg3, vreg2, mask);
+      AscendC::MicroAPI::Adds(vreg4, vreg3, scalarOne, mask);
+      AscendC::MicroAPI::Div(vreg5, vreg0, vreg4, mask);
 
-            // swish x1:activate, x2:gate
-            AscendC::MicroAPI::Mins(vreg0, vreg0, clampLit, mask);
-            AscendC::MicroAPI::Muls(vreg2, vreg0, -gluAlpha, mask);
-            AscendC::MicroAPI::Exp(vreg3, vreg2, mask);
-            AscendC::MicroAPI::Adds(vreg4, vreg3, scalarOne, mask);
-            AscendC::MicroAPI::Div(vreg5, vreg0, vreg4, mask);
+      // glu
+      AscendC::MicroAPI::Mins(vreg1, vreg1, clampLit, mask);
+      AscendC::MicroAPI::Maxs(vreg1, vreg1, -clampLit, mask);
+      AscendC::MicroAPI::Adds(vreg1, vreg1, gluBias, mask);
 
-            // glu
-            AscendC::MicroAPI::Mins(vreg1, vreg1, clampLit, mask);
-            AscendC::MicroAPI::Maxs(vreg1, vreg1, -clampLit, mask);
-            AscendC::MicroAPI::Adds(vreg1, vreg1, gluBias, mask);
+      AscendC::MicroAPI::Mul(vreg6, vreg5, vreg1, mask);
 
-            AscendC::MicroAPI::Mul(vreg6, vreg5, vreg1, mask);
-
-            if constexpr (HasQuantScale) {
-                if constexpr (quantIsOne) {
-                    // quant_scale尾轴为1，swiglu(x) * quant_scale
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale,
-                                                                                                  quantScalePtr);
-                    AscendC::MicroAPI::Mul(vreg6, vreg6, vregQuantScale, mask);
-                } else {
-                    // quant_scale尾轴不为1，swiglu(x) / quant_scale
-                    auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
-                    AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
-                    AscendC::MicroAPI::Div(vreg6, vreg6, vregQuantScale, mask);
-                }
-            }
-
-            // reg -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vreg6, mask);
-        }
-
-        // 单独处理最后一次循环
-        uint16_t i = repeatTimes - 1;
-        auto x1Addr = x1Ptr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
-        auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-        if (ifEven == 1) {
-            // ub -> reg
-            auto x2Addr = x1Addr + sizePerRepeat;
-            AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
-            AscendC::MicroAPI::DataCopy(vregX1, x2Addr);
-
-            // 解交织，分别取出下标为奇/偶的数
-            AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX1);
+      if constexpr (HasQuantScale) {
+        if constexpr (quantIsOne) {
+          // quant_scale尾轴为1，swiglu(x) * quant_scale
+          AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScalePtr);
+          AscendC::MicroAPI::Mul(vreg6, vreg6, vregQuantScale, mask);
         } else {
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
-            AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX0);
+          // quant_scale尾轴不为1，swiglu(x) / quant_scale
+          auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
+          AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
+          AscendC::MicroAPI::Div(vreg6, vreg6, vregQuantScale, mask);
         }
+      }
 
-        // swish x1:activate, x2:gate
-        AscendC::MicroAPI::Mins(vreg0, vreg0, clampLit, tailMask);
-        AscendC::MicroAPI::Muls(vreg2, vreg0, -gluAlpha, tailMask);
-        AscendC::MicroAPI::Exp(vreg3, vreg2, tailMask);
-        AscendC::MicroAPI::Adds(vreg4, vreg3, scalarOne, tailMask);
-        AscendC::MicroAPI::Div(vreg5, vreg0, vreg4, tailMask);
-
-        // glu
-        AscendC::MicroAPI::Mins(vreg1, vreg1, clampLit, tailMask);
-        AscendC::MicroAPI::Maxs(vreg1, vreg1, -clampLit, tailMask);
-        AscendC::MicroAPI::Adds(vreg1, vreg1, gluBias, tailMask);
-
-        AscendC::MicroAPI::Mul(vreg6, vreg5, vreg1, tailMask);
-
-        if constexpr (HasQuantScale) {
-            if constexpr (quantIsOne) {
-                // quant_scale尾轴为1，swiglu(x) * quant_scale
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale,
-                                                                                              quantScalePtr);
-                AscendC::MicroAPI::Mul(vreg6, vreg6, vregQuantScale, tailMask);
-            } else {
-                // quant_scale尾轴不为1，swiglu(x) / quant_scale
-                auto quantScaleTailAddr = quantScalePtr + i * sizePerRepeat;
-                AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleTailAddr);
-                AscendC::MicroAPI::Div(vreg6, vreg6, vregQuantScale, tailMask);
-            }
-        }
-
-        // reg -> ub
-        AscendC::MicroAPI::DataCopy(dstAddr, vreg6, tailMask);
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg6, mask);
     }
+
+    // 单独处理最后一次循环
+    uint16_t i = repeatTimes - 1;
+    auto x1Addr = x1Ptr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
+    auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+    if (ifEven == 1) {
+      // ub -> reg
+      auto x2Addr = x1Addr + sizePerRepeat;
+      AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
+      AscendC::MicroAPI::DataCopy(vregX1, x2Addr);
+
+      // 解交织，分别取出下标为奇/偶的数
+      AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX1);
+    } else {
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vregX0, x1Addr);
+      AscendC::MicroAPI::DeInterleave(vreg0, vreg1, vregX0, vregX0);
+    }
+
+    // swish x1:activate, x2:gate
+    AscendC::MicroAPI::Mins(vreg0, vreg0, clampLit, tailMask);
+    AscendC::MicroAPI::Muls(vreg2, vreg0, -gluAlpha, tailMask);
+    AscendC::MicroAPI::Exp(vreg3, vreg2, tailMask);
+    AscendC::MicroAPI::Adds(vreg4, vreg3, scalarOne, tailMask);
+    AscendC::MicroAPI::Div(vreg5, vreg0, vreg4, tailMask);
+
+    // glu
+    AscendC::MicroAPI::Mins(vreg1, vreg1, clampLit, tailMask);
+    AscendC::MicroAPI::Maxs(vreg1, vreg1, -clampLit, tailMask);
+    AscendC::MicroAPI::Adds(vreg1, vreg1, gluBias, tailMask);
+
+    AscendC::MicroAPI::Mul(vreg6, vreg5, vreg1, tailMask);
+
+    if constexpr (HasQuantScale) {
+      if constexpr (quantIsOne) {
+        // quant_scale尾轴为1，swiglu(x) * quant_scale
+        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScalePtr);
+        AscendC::MicroAPI::Mul(vreg6, vreg6, vregQuantScale, tailMask);
+      } else {
+        // quant_scale尾轴不为1，swiglu(x) / quant_scale
+        auto quantScaleTailAddr = quantScalePtr + i * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleTailAddr);
+        AscendC::MicroAPI::Div(vreg6, vreg6, vregQuantScale, tailMask);
+      }
+    }
+
+    // reg -> ub
+    AscendC::MicroAPI::DataCopy(dstAddr, vreg6, tailMask);
+  }
 } // SwigluV2SingleYWithQuantScale end
 
-__aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, __ubuf__ float* quantOffsetPtr,
+__simd_vf__ void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, __ubuf__ float* quantOffsetPtr,
                                    __ubuf__ float* dstPtr, uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
-                                   uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint16_t quantIsOne,
-                                   bool hasQuantOffset)
-{
-    // swiglu(x) * quant_scale
-    AscendC::MicroAPI::RegTensor<float> vreg0;
-    // quant_scale,quant_offset
-    AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
-    // mask
-    AscendC::MicroAPI::MaskReg mask;
+                                   uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,  uint16_t quantIsOne,
+                                  bool hasQuantOffset
+                                  ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
 
-    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
+    AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
 
-        AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
 
-        for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-            auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-            auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
 
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-            AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
-
-            // reg -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
-        }
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
     }
+  }
 
 } // StaticQuant end
 
-__aicore__ inline void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
-                                                  __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
-                                                  uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
-                                                  uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint16_t quantIsOne,
-                                                  bool hasQuantOffset)
-{
-    // swiglu(x) * quant_scale
-    AscendC::MicroAPI::RegTensor<float> vreg0;
-    // quant_scale,quant_offset
-    AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
-    // mask
-    AscendC::MicroAPI::MaskReg mask;
+__simd_vf__ void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+                                                  __ubuf__ float* quantOffsetPtr,
+                                                  __ubuf__ float* dstPtr, uint32_t count, uint32_t xDimPerLoop,
+                                                  uint16_t repeatTimes, uint16_t sizePerRepeat,
+                                                  uint32_t xTypeUbAlignB32, uint16_t quantIsOne, bool hasQuantOffset
+                                                 ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
+    auto quantOffsetAddr = quantOffsetPtr + i * sizePerRepeat;
 
-    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
-        auto quantOffsetAddr = quantOffsetPtr + i * sizePerRepeat;
+    AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
+    AscendC::MicroAPI::DataCopy(vregQuantOffset, quantOffsetAddr);
+    
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
 
-        AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
-        AscendC::MicroAPI::DataCopy(vregQuantOffset, quantOffsetAddr);
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
+      AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
 
-        for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-            auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-            auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-            AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
-            AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
-
-            // reg -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
-        }
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
     }
+  }
 
 } // StaticQuantWithQuantOffset end
 
-__aicore__ inline void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
-                                          __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr, uint32_t count,
-                                          uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
-                                          uint32_t xTypeUbAlignB32, uint16_t quantIsOne, bool hasQuantOffset)
-{
-    // swiglu(x) * quant_scale
-    AscendC::MicroAPI::RegTensor<float> vreg0;
-    // quant_scale,quant_offset
-    AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
-    // mask
-    AscendC::MicroAPI::MaskReg mask;
+__simd_vf__ void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, 
+                                          __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
+                                          uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
+                                          uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
+                                          uint16_t quantIsOne, bool hasQuantOffset
+                                         ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr;
 
-    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        auto quantScaleAddr = quantScalePtr;
+    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
+    
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
 
-        for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-            auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-            auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-            AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
-
-            // reg -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
-        }
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
     }
+  }
 
 } // StaticQuantWithOne end
 
-__aicore__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
-                                                     __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
+__simd_vf__ void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+                                                     __ubuf__ float* quantOffsetPtr,  __ubuf__ float* dstPtr,
                                                      uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
                                                      uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
-                                                     uint16_t quantIsOne, bool hasQuantOffset)
-{
-    // swiglu(x) * quant_scale
-    AscendC::MicroAPI::RegTensor<float> vreg0;
-    // quant_scale,quant_offset
-    AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
-    // mask
-    AscendC::MicroAPI::MaskReg mask;
+                                                     uint16_t quantIsOne, bool hasQuantOffset
+                                                    ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr;
+    auto quantOffsetAddr = quantOffsetPtr;
 
-    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        auto quantScaleAddr = quantScalePtr;
-        auto quantOffsetAddr = quantOffsetPtr;
+    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
+    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantOffset, quantOffsetAddr);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantOffset, quantOffsetAddr);
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
 
-        for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-            auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
-            auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
+      AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
 
-            // ub -> reg
-            AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-            AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
-            AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
-
-            // reg -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
-        }
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
     }
+  }
 
 } // StaticQuantWithQuantoffsetOne end
 
 template <bool hasQuantOffset, bool quantIsOne>
-__aicore__ inline void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem__ float* qOffsetPtr,
-                                          __local_mem__ float* dstPtr, uint32_t repeatTimes, uint32_t sizePerRepeat,
-                                          uint32_t count, bool ifQuantIsOne)
-{
-    uint32_t maskScalarOne = 1;
-    __local_mem__ float* xAddr;
-    __local_mem__ float* dstAddr;
-    __local_mem__ float* qOffsetAddr;
-    AscendC::MicroAPI::RegTensor<float> vreg0;
-    AscendC::MicroAPI::RegTensor<float> vreg1;
-    AscendC::MicroAPI::RegTensor<float> vreg2;
-    AscendC::MicroAPI::RegTensor<float> vreg3;
-    AscendC::MicroAPI::RegTensor<float> vreg4;
-    AscendC::MicroAPI::MaskReg mask;
-    AscendC::MicroAPI::MaskReg maskForScale;
+__simd_vf__ void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem__ float* qOffsetPtr, __local_mem__ float* dstPtr,
+                                    uint32_t repeatTimes, uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne) {
+  uint32_t maskScalarOne = 1;
+  __local_mem__ float* xAddr;
+  __local_mem__ float* dstAddr;
+  __local_mem__ float* qOffsetAddr;
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  AscendC::MicroAPI::RegTensor<float> vreg1;
+  AscendC::MicroAPI::RegTensor<float> vreg2;
+  AscendC::MicroAPI::RegTensor<float> vreg3;
+  AscendC::MicroAPI::RegTensor<float> vreg4;
+  AscendC::MicroAPI::MaskReg mask;
+  AscendC::MicroAPI::MaskReg maskForScale;
 
-    for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-        xAddr = xPtr + vfRepeat * sizePerRepeat;
-        dstAddr = dstPtr + vfRepeat * sizePerRepeat;
-        AscendC::MicroAPI::DataCopy(vreg1, xAddr);
-        if constexpr (hasQuantOffset) {
-            if constexpr (quantIsOne) {
-                AscendC::MicroAPI::DataCopy(vreg2, qOffsetPtr);
-                // AscendC::MicroAPI::Duplicate(vreg3, vreg2, maskForScale);
-                AscendC::MicroAPI::Duplicate(vreg3, vreg2, mask);
-                AscendC::MicroAPI::Add(vreg1, vreg1, vreg3, mask);
-            } else {
-                qOffsetAddr = qOffsetPtr + vfRepeat * sizePerRepeat;
-                AscendC::MicroAPI::DataCopy(vreg2, qOffsetAddr);
-                AscendC::MicroAPI::Add(vreg1, vreg1, vreg2, mask);
-            }
+  for (uint16_t vfRepeat = 0; vfRepeat < static_cast<uint16_t>(repeatTimes); vfRepeat++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    xAddr = xPtr + vfRepeat * sizePerRepeat;
+    dstAddr = dstPtr + vfRepeat * sizePerRepeat;
+    AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+    if constexpr (hasQuantOffset) {
+      if constexpr (quantIsOne) {
+        AscendC::MicroAPI::DataCopy(vreg2, qOffsetPtr);
+        // AscendC::MicroAPI::Duplicate(vreg3, vreg2, maskForScale);
+        AscendC::MicroAPI::Duplicate(vreg3, vreg2, mask);
+        AscendC::MicroAPI::Add(vreg1, vreg1, vreg3, mask);
+      } else {
+        qOffsetAddr = qOffsetPtr + vfRepeat * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg2, qOffsetAddr);
+        AscendC::MicroAPI::Add(vreg1, vreg1, vreg2, mask);
+      }
+    }
+    AscendC::MicroAPI::DataCopy(dstAddr, vreg1, mask);
+  }
+}
+
+template <typename TXtype, typename TYtype, bool ifYFloat8e4m3Index_, bool ifYFloat8e5m2Index_, bool ifYFloat4e2m1Index_, bool ifYFloat4e1m2Index_, bool ifYHiFloat8Index_>
+__simd_vf__ void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf__ uint8_t* yFp4Ptr,
+                             uint32_t ubFactorDimy, uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
+                             int64_t roundMode, uint32_t xTypeUbAlignB32, uint32_t yUbAlignB8, uint32_t yUbAlignB4
+                            ) {
+
+  AscendC::MicroAPI::RegTensor<float> vreg6, vreg7, vreg8;
+  AscendC::MicroAPI::RegTensor<int16_t> vreg9;
+  AscendC::MicroAPI::RegTensor<half> vreg10;
+  AscendC::MicroAPI::RegTensor<int8_t> vreg11;
+  AscendC::MicroAPI::RegTensor<fp8_e4m3fn_t> vreg12;
+  AscendC::MicroAPI::RegTensor<fp8_e5m2_t> vreg13;
+  AscendC::MicroAPI::RegTensor<bfloat16_t> vreg14, vreg15;
+  AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vreg16;
+  AscendC::MicroAPI::RegTensor<fp4x2_e1m2_t> vreg17;
+  AscendC::MicroAPI::RegTensor<hifloat8_t> vreg18;
+  AscendC::MicroAPI::RegTensor<uint16_t> yRegTensor;
+  AscendC::MicroAPI::RegTensor<uint8_t> out;
+
+  AscendC::MicroAPI::MaskReg maskFull8;
+  AscendC::MicroAPI::MaskReg mask;
+  uint32_t fp4Width = 32;
+
+  maskFull8 = AscendC::MicroAPI::UpdateMask<uint32_t>(fp4Width);
+
+  for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
+
+    uint32_t width = static_cast<uint32_t>(ubFactorDimy);
+    for(uint16_t j = 0; j < repeatTimes; j++) {
+      mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
+
+      auto tmpXAddr = xPtr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+      auto yAddr = yPtr + i * yUbAlignB8 + j * sizePerRepeat;
+      auto yFp4Addr = yFp4Ptr + i * yUbAlignB4 + (j * sizePerRepeat / 2);
+
+      AscendC::MicroAPI::DataCopy(vreg8, tmpXAddr);
+
+      // 根据输出类型进行不同的cast操作
+      if constexpr (ifYFloat8e4m3Index_) {
+        // float32 -> float8_e4m3
+        AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
+        AscendC::MicroAPI::DataCopy<fp8_e4m3fn_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg12, mask);
+      } else if constexpr (ifYFloat8e5m2Index_) {
+        // float32 -> float8_e5m2
+        AscendC::MicroAPI::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
+        AscendC::MicroAPI::DataCopy<fp8_e5m2_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg13, mask);
+      } else if constexpr (ifYFloat4e2m1Index_) {
+        // float32 -> bfloat16 -> float4_e2m1
+        AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
+        AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg14, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg14);
+        // 获取对应的CastTrait
+        if (roundMode == 1) {
+          AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
+        } else if (roundMode == 2) {
+          AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg16, vreg14, mask);
+        } else if (roundMode == 3) {
+          AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg16, vreg14, mask);
+        } else if (roundMode == 4) {
+          AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg16, vreg14, mask);
+        } else {
+          AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg16, vreg14, mask);
         }
-        AscendC::MicroAPI::DataCopy(dstAddr, vreg1, mask);
+        // 搬出
+        AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg16, maskFull8);
+      } else if constexpr (ifYFloat4e1m2Index_) {
+        // float32 -> bfloat16 -> float4_e1m2
+        AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
+        AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg15, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg15);
+        // 获取对应的CastTrait
+        if (roundMode == 1) {
+          AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
+        } else if (roundMode == 2) {
+          AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg17, vreg15, mask);
+        } else if (roundMode == 3) {
+          AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg17, vreg15, mask);
+        } else if (roundMode == 4) {
+          AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg17, vreg15, mask);
+        } else {
+          AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg17, vreg15, mask);
+        }
+        // 搬出
+        AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg17, maskFull8);
+      } else if constexpr (ifYHiFloat8Index_) {
+        AscendC::MicroAPI::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
+        AscendC::MicroAPI::DataCopy<hifloat8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg18, mask);
+      } else {
+        // float32 -> int8
+        AscendC::MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(vreg9, vreg8, mask);
+        AscendC::MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
+        AscendC::MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
+
+        AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
+      }
+    }
+  }
+
+} // CastY end
+
+template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_, bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_, bool ifBiasBfloat16Index_>
+__simd_vf__ void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr,
+                                    __ubuf__ float* wScalePtr, __ubuf__ float* aScalePtr,
+                                    __ubuf__ TBias* biasPtr, uint32_t xDimPerLoop, uint32_t count,
+                                    uint16_t repeatTimes, uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
+                                    uint32_t xTUbAlignB32, uint32_t dstTypeUbAlignB32,
+                                    uint32_t aScaleUbAlignB32, uint32_t offset,
+                                    float clampLit, float gluAlpha, float gluBias) {
+
+  AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
+  AscendC::MicroAPI::RegTensor<float> vregX0, vregX1;
+  AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
+  AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
+  AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
+  AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
+  AscendC::MicroAPI::RegTensor<float> vreg20, vreg21, vreg44, vregRes;
+  AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
+  AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
+  AscendC::MicroAPI::MaskReg mask, tailMask;
+
+  const float scalarOne = 1.0;
+  uint32_t tailCount = count - (repeatTimes - 1) * sizePerRepeat;
+  uint32_t tailWidth = 0;
+  uint32_t width = sizePerRepeat;
+  uint32_t ifEven = 0;
+
+  // 根据repeatTime的循环次数判断尾块需要处理的mask
+  // 如果repeatTime是偶数，则尾块的mask是：(64 + tailCount) / 2；奇数的话，则尾块的mask是：tailCount / 2
+  if ((repeatTimes & 1) == 0) {
+    // repeatTimes是偶数
+    tailWidth = (64 + tailCount) / 2;
+    ifEven = 1;
+  } else {
+    // repeatTimes是奇数
+    tailWidth = tailCount / 2;
+  }
+
+  mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
+  tailMask = AscendC::MicroAPI::UpdateMask<uint32_t>(tailWidth);
+  repeatTimes = CeilDivision(repeatTimes, 2); // 向上取整
+
+  for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j ++) {
+    for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes - 1); i++) {
+      auto x1Addr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
+      auto x2Addr = x1Addr + sizePerRepeat;
+      auto dstAddr = dstPtr + j * dstTypeUbAlignB32 + i * sizePerRepeat;
+
+      if constexpr (ifXIntIndex_) {
+        auto wScale1Addr = wScalePtr + i * sizePerRepeat * 2;
+        auto wScale2Addr = wScale1Addr + sizePerRepeat;
+
+        AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
+        AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
+      }
+
+      // vreg0 -> x1, vreg10 -> x2
+      if constexpr (ifXFloat16Index_) {
+        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+      }
+      if constexpr (ifXBf16Index_) {
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+      }
+      if constexpr (ifXIntIndex_) {
+        AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
+        AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
+      }
+
+      // 如果bias有值，且x=int32，bias=int32，则先将x+bias
+      if constexpr (hasBiasIndex_) {
+        if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
+          auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
+          auto bias2Addr = bias1Addr + sizePerRepeat;
+          AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
+          AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
+          //x + bias
+          AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
+          AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
+        }
+      }
+
+      // x:int32->float32
+      if constexpr (ifXIntIndex_) {
+        AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
+        AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
+        // x * weight
+        AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
+        AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
+      }
+      // x:float16, bfloat16 -> float32, 不进行x * weight
+      if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
+        AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
+        AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
+      }
+
+      // x * activation_scale
+      if constexpr (hasActScale_) {
+        auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
+        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
+        AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
+        AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
+      }
+
+      // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
+      if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
+        // 确认bias的计算地址
+        auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
+        auto bias2Addr = bias1Addr + sizePerRepeat;
+        if constexpr (ifBiasFloatIndex_) {
+          AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
+          AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
+        }
+        if constexpr (ifBiasFloat16Index_) {
+          AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
+          AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
+          AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
+          AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
+        }
+        if constexpr (ifBiasBfloat16Index_) {
+          AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+          AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
+          AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
+          AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
+        }
+        // 将dequant后的结果加上bias
+        AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
+        AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
+      }
+
+      // 解交织，分别取出下标为奇/偶的数
+      AscendC::MicroAPI::DeInterleave(vregX0, vregX1, vreg3, vreg13);
+
+      // swish x1:activate, x2:gate
+      AscendC::MicroAPI::Mins(vregX0, vregX0, clampLit, mask);
+      AscendC::MicroAPI::Muls(vreg20, vregX0, -gluAlpha, mask);
+      AscendC::MicroAPI::Exp(vreg21, vreg20, mask);
+      AscendC::MicroAPI::Adds(vreg21, vreg21, scalarOne, mask);
+      AscendC::MicroAPI::Div<float, &DIV_MODE>(vregX0, vregX0, vreg21, mask);
+
+      // glu
+      AscendC::MicroAPI::Mins(vregX1, vregX1, clampLit, mask);
+      AscendC::MicroAPI::Maxs(vregX1, vregX1, -clampLit, mask);
+      AscendC::MicroAPI::Adds(vregX1, vregX1, gluBias, mask);
+
+      AscendC::MicroAPI::Mul(vregRes, vregX0, vregX1, mask);
+
+      // res -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vregRes, mask);
+    }
+
+    // 单独处理最后一次循环
+    uint16_t i = repeatTimes - 1;
+    auto x1Addr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
+    auto x2Addr = x1Addr + sizePerRepeat;
+    auto dstAddr = dstPtr + j * dstTypeUbAlignB32 + i * sizePerRepeat;
+
+    if constexpr (ifXIntIndex_) {
+      auto wScale1Addr = wScalePtr + i * sizePerRepeat * 2;
+      auto wScale2Addr = wScale1Addr + sizePerRepeat;
+
+      AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
+      AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
+    }
+
+    // vreg0 -> x1, vreg10 -> x2
+    if constexpr (ifXFloat16Index_) {
+      AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+      AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+    }
+    if constexpr (ifXBf16Index_) {
+      AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+      AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+    }
+    if constexpr (ifXIntIndex_) {
+      AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
+      AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
+    }
+
+    // 如果bias有值，且x=int32，bias=int32，则先将x+bias
+    if constexpr (hasBiasIndex_) {
+      // 使用bias的地址指针时，做判空处理
+      if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
+        auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
+        auto bias2Addr = bias1Addr + sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
+        AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
+        //x + bias
+        AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
+        AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
+      }
+    }
+
+    // x:int32->float32
+    if constexpr (ifXIntIndex_) {
+      AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
+      AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
+      // x * weight
+      AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
+      AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
+    }
+    // x:float16, bfloat16 -> float32, 不进行x * weight
+    if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
+      AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
+      AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
+    }
+
+    // x * activation_scale
+    if constexpr (hasActScale_) {
+      auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
+      AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
+      AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
+      AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
+    }
+
+    // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
+    if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
+      // 确认bias的计算地址
+      auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
+      auto bias2Addr = bias1Addr + sizePerRepeat;
+      if constexpr (ifBiasFloatIndex_) {
+        AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
+        AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
+      }
+      if constexpr (ifBiasFloat16Index_) {
+        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
+        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
+        AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
+        AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
+      }
+      if constexpr (ifBiasBfloat16Index_) {
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
+        AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
+        AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
+      }
+      // 将dequant后的结果加上bias
+      AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
+      AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
+    }
+
+    // 解交织，分别取出下标为奇/偶的数
+    AscendC::MicroAPI::DeInterleave(vregX0, vregX1, vreg3, vreg13);
+
+    // swish x1:activate, x2:gate
+    AscendC::MicroAPI::Mins(vregX0, vregX0, clampLit, tailMask);
+    AscendC::MicroAPI::Muls(vreg20, vregX0, -gluAlpha, tailMask);
+    AscendC::MicroAPI::Exp(vreg21, vreg20, tailMask);
+    AscendC::MicroAPI::Adds(vreg21, vreg21, scalarOne, tailMask);
+    AscendC::MicroAPI::Div<float, &DIV_MODE>(vregX0, vregX0, vreg21, tailMask);
+
+    // glu
+    AscendC::MicroAPI::Mins(vregX1, vregX1, clampLit, tailMask);
+    AscendC::MicroAPI::Maxs(vregX1, vregX1, -clampLit, tailMask);
+    AscendC::MicroAPI::Adds(vregX1, vregX1, gluBias, tailMask);
+
+    AscendC::MicroAPI::Mul(vregRes, vregX0, vregX1, tailMask);
+
+    // res -> ub
+    AscendC::MicroAPI::DataCopy(dstAddr, vregRes, tailMask);
+  }
+
+} // end
+
+template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_, bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_, bool ifBiasBfloat16Index_>
+__simd_vf__ void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* x2Ptr, __ubuf__ float* dstPtr,
+                                    __ubuf__ float* wScale1Ptr, __ubuf__ float* wScale2Ptr, __ubuf__ float* aScalePtr,
+                                    __ubuf__ TBias* bias1Ptr, __ubuf__ TBias* bias2Ptr, uint32_t xDimPerLoop, uint32_t count,
+                                    uint16_t repeatTimes, uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
+                                    uint32_t xTUbAlignB32, uint32_t dstTypeUbAlignB32,
+                                    uint32_t aScaleUbAlignB32, uint32_t offset) {
+
+  AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
+  AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
+  AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
+  AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
+  AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
+  AscendC::MicroAPI::RegTensor<float> vreg20, vreg21;
+  AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
+  AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
+  AscendC::MicroAPI::MaskReg mask;
+
+  const float scalarOne = 1.0;
+
+  // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
+  for (uint16_t j = 0; j < repeatTimes; j++) {
+      mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+
+      // 计算，当x=int32时，weight_scale才参与计算
+      if constexpr (ifXIntIndex_) {
+        auto wScale1Addr = wScale1Ptr + j * sizePerRepeat;
+        auto wScale2Addr = wScale2Ptr + j * sizePerRepeat;
+
+        AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
+        AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
+      }
+
+      // ub的循环次数，也即ub每次可以处理多少行数据
+      for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
+          // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数
+          auto x1Addr = x1Ptr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+          auto x2Addr = x2Ptr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+          auto dstAddr = dstPtr + i * dstTypeUbAlignB32 + j * sizePerRepeat;
+
+          // vreg0 -> x1, vreg10 -> x2
+          if constexpr (ifXFloat16Index_) {
+            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+          }
+          if constexpr (ifXBf16Index_) {
+            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
+          }
+          if constexpr (ifXIntIndex_) {
+            AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
+            AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
+          }
+
+          // 如果bias有值，且x=int32，bias=int32，则先将x+bias
+          if constexpr (hasBiasIndex_) {
+            // 使用bias的地址指针时，做判空处理
+            if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
+              auto bias1Addr = bias1Ptr + j * sizePerRepeat;
+              auto bias2Addr = bias2Ptr + j * sizePerRepeat;
+              AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
+              AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
+              //x + bias
+              AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
+              AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
+            }
+          }
+
+          // x:int32->float32
+          if constexpr (ifXIntIndex_) {
+            AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
+            AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
+            // x * weight
+            AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
+            AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
+          }
+          // x:float16, bfloat16 -> float32, 不进行x * weight
+          if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
+            AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
+            AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
+          }
+
+          // x * activation_scale
+          if constexpr (hasActScale_) {
+            auto aScaleAddr = aScalePtr + i * aScaleUbAlignB32;
+            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
+            AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
+            AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
+          }
+
+          // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
+          if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
+            // 确认bias的计算地址
+            auto bias1Addr = bias1Ptr + j * sizePerRepeat;
+            auto bias2Addr = bias2Ptr + j * sizePerRepeat;
+            if constexpr (ifBiasFloatIndex_) {
+              AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
+              AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
+            }
+            if constexpr (ifBiasFloat16Index_) {
+              AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
+              AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
+              AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
+              AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
+            }
+            if constexpr (ifBiasBfloat16Index_) {
+              AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+              AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
+              AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
+              AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
+            }
+            // 将dequant后的结果加上bias
+            AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
+            AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
+          }
+
+          // Swish
+          AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
+          AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
+          AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
+          AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+
+          // glu
+          AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
+
+          // store: reg->ub
+          AscendC::MicroAPI::DataCopy(dstAddr, vreg15, mask);
+      }
+  }
+
+} // end
+
+template <bool hasQuantScale>
+__simd_vf__ void DynamicQuantReduceMaxPerRows(
+    __local_mem__ float* tmpXPtr, __local_mem__ float* qScalePtr, __local_mem__ float* scalePtr,
+    uint32_t xDimPerLoop, uint32_t width, uint16_t repeatTimes, uint16_t sizePerRepeat,
+    uint32_t xTypeUbAlignB32, uint32_t aScaleUbAlignB32, float scalarMaxNum)
+{
+    AscendC::MicroAPI::RegTensor<float> vreg0, vreg1, vreg2, vreg3, vreg4, vreg5, vreg6, vreg7, vreg8, vregDiv;
+    AscendC::MicroAPI::RegTensor<float> vregTmpX;
+    AscendC::MicroAPI::RegTensor<float> vreg16;
+    AscendC::MicroAPI::RegTensor<int16_t> vreg17;
+    AscendC::MicroAPI::RegTensor<half> vreg18;
+    AscendC::MicroAPI::RegTensor<int8_t> vreg19;
+    AscendC::MicroAPI::MaskReg mask, maskTail, maskOne;
+
+    uint32_t block = static_cast<uint32_t>(sizePerRepeat);
+    uint32_t tailBlock = width - sizePerRepeat * (repeatTimes - 1);
+    uint32_t numOne = 1;
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(block);
+    maskTail = AscendC::MicroAPI::UpdateMask<uint32_t>(tailBlock);
+    maskOne = AscendC::MicroAPI::UpdateMask<uint32_t>(numOne);
+
+    float scalarZero = 0;
+
+    AscendC::MicroAPI::Duplicate(vregDiv, scalarMaxNum);
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
+      auto scaleAddr = scalePtr + i * aScaleUbAlignB32;
+      AscendC::MicroAPI::Duplicate(vregTmpX, scalarZero);
+
+      uint16_t j = repeatTimes - 1;
+      auto tmpXAddr = tmpXPtr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+      AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
+
+      if constexpr (hasQuantScale) {
+        auto qScaleAddr = qScalePtr + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg1, qScaleAddr);
+        AscendC::MicroAPI::Mul(vreg0, vreg0, vreg1, maskTail);
+        AscendC::MicroAPI::DataCopy(tmpXAddr, vreg0, maskTail);
+      }
+
+      AscendC::MicroAPI::Abs(vreg3, vreg0, maskTail);
+      AscendC::MicroAPI::Max(vregTmpX, vregTmpX, vreg3, maskTail);
+
+      for (uint16_t j = 0; j < static_cast<uint16_t>(repeatTimes - 1); j++) {
+        auto tmpXAddr = tmpXPtr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
+
+        if constexpr (hasQuantScale) {
+          auto qScaleAddr = qScalePtr + j * sizePerRepeat;
+          AscendC::MicroAPI::DataCopy(vreg1, qScaleAddr);
+          AscendC::MicroAPI::Mul(vreg0, vreg0, vreg1, mask);
+          AscendC::MicroAPI::DataCopy(tmpXAddr, vreg0, mask);
+        }
+
+        AscendC::MicroAPI::Abs(vreg3, vreg0, mask);
+        AscendC::MicroAPI::Max(vregTmpX, vregTmpX, vreg3, mask);
+      }
+
+      AscendC::MicroAPI::ReduceMax(vreg4, vregTmpX, mask);
+      AscendC::MicroAPI::Div(vreg5, vreg4, vregDiv, mask);
+      AscendC::MicroAPI::DataCopy(scaleAddr, vreg5, maskOne);
     }
 }
 
-template <typename TXtype, typename TYtype, bool ifYFloat8e4m3Index_, bool ifYFloat8e5m2Index_,
-          bool ifYFloat4e2m1Index_, bool ifYFloat4e1m2Index_, bool ifYHiFloat8Index_>
-__aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf__ uint8_t* yFp4Ptr,
-                             uint32_t ubFactorDimy, uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
-                             int64_t roundMode, uint32_t xTypeUbAlignB32, uint32_t yUbAlignB8, uint32_t yUbAlignB4)
+template <typename TYtype, bool ifYFloat8e4m3Index_, bool ifYFloat8e5m2Index_, bool ifYFloat4e2m1Index_, bool ifYFloat4e1m2Index_, bool ifYHiFloat8Index_>
+__simd_vf__ void DynamicQuantAndCastPerRows(
+    __local_mem__ float* tmpXPtr, __local_mem__ TYtype* yPtr, __local_mem__ uint8_t* yFp4Ptr,
+    __local_mem__ float* scalePtr, uint32_t xDimPerLoop, uint32_t width, uint16_t repeatTimes,
+    uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint32_t yUbAlignB8, uint32_t yUbAlignB4,
+    uint32_t aScaleUbAlignB32, int64_t roundMode)
 {
     AscendC::MicroAPI::RegTensor<float> vreg6, vreg7, vreg8;
     AscendC::MicroAPI::RegTensor<int16_t> vreg9;
@@ -582,368 +1175,83 @@ __aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf
     maskFull8 = AscendC::MicroAPI::UpdateMask<uint32_t>(fp4Width);
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
-        uint32_t width = static_cast<uint32_t>(ubFactorDimy);
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
+      auto scaleAddr = scalePtr + i * aScaleUbAlignB32;
+      AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6, scaleAddr);
 
-            auto tmpXAddr = xPtr + i * xTypeUbAlignB32 + j * sizePerRepeat;
-            auto yAddr = yPtr + i * yUbAlignB8 + j * sizePerRepeat;
-            auto yFp4Addr = yFp4Ptr + i * yUbAlignB4 + (j * sizePerRepeat / 2);
+      uint32_t w = static_cast<uint32_t>(width);
+      for(uint16_t j = 0; j < repeatTimes; j++) {
+        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(w);
 
-            AscendC::MicroAPI::DataCopy(vreg8, tmpXAddr);
+        auto tmpXAddr = tmpXPtr + i * xTypeUbAlignB32 + j * sizePerRepeat;
+        auto yAddr = yPtr + i * yUbAlignB8 + j * sizePerRepeat;
+        auto yFp4Addr = yFp4Ptr + i * yUbAlignB4 + (j * sizePerRepeat / 2);
 
-            // 根据输出类型进行不同的cast操作
-            if constexpr (ifYFloat8e4m3Index_) {
-                // float32 -> float8_e4m3
-                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
-                AscendC::MicroAPI::DataCopy<fp8_e4m3fn_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg12,
-                                                                                                        mask);
-            } else if constexpr (ifYFloat8e5m2Index_) {
-                // float32 -> float8_e5m2
-                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
-                AscendC::MicroAPI::DataCopy<fp8_e5m2_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg13,
-                                                                                                      mask);
-            } else if constexpr (ifYFloat4e2m1Index_) {
-                // float32 -> bfloat16 -> float4_e2m1
-                AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
-                AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg14,
-                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg14);
-                // 获取对应的CastTrait
-                if (roundMode == 1) {
-                    AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
-                } else if (roundMode == 2) {
-                    AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg16, vreg14, mask);
-                } else if (roundMode == 3) {
-                    AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg16, vreg14, mask);
-                } else if (roundMode == 4) {
-                    AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg16, vreg14, mask);
-                } else {
-                    AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg16, vreg14, mask);
-                }
-                // 搬出
-                AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg16, maskFull8);
-            } else if constexpr (ifYFloat4e1m2Index_) {
-                // float32 -> bfloat16 -> float4_e1m2
-                AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
-                AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg15,
-                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg15);
-                // 获取对应的CastTrait
-                if (roundMode == 1) {
-                    AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
-                } else if (roundMode == 2) {
-                    AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg17, vreg15, mask);
-                } else if (roundMode == 3) {
-                    AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg17, vreg15, mask);
-                } else if (roundMode == 4) {
-                    AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg17, vreg15, mask);
-                } else {
-                    AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg17, vreg15, mask);
-                }
-                // 搬出
-                AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg17, maskFull8);
-            } else if constexpr (ifYHiFloat8Index_) {
-                AscendC::MicroAPI::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
-                AscendC::MicroAPI::DataCopy<hifloat8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg18,
-                                                                                                      mask);
-            } else {
-                // float32 -> int8
-                AscendC::MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(vreg9, vreg8, mask);
-                AscendC::MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
-                AscendC::MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
+        AscendC::MicroAPI::DataCopy(vreg7, tmpXAddr);
+        AscendC::MicroAPI::Div(vreg8, vreg7, vreg6, mask);
 
-                AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
-            }
+        if constexpr (ifYFloat8e4m3Index_) {
+          AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<fp8_e4m3fn_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg12, mask);
+        } else if constexpr (ifYFloat8e5m2Index_) {
+          AscendC::MicroAPI::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<fp8_e5m2_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg13, mask);
+        } else if constexpr (ifYFloat4e2m1Index_) {
+          AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
+          AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg14, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg14);
+          if (roundMode == 1) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
+          } else if (roundMode == 2) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg16, vreg14, mask);
+          } else if (roundMode == 3) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg16, vreg14, mask);
+          } else if (roundMode == 4) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg16, vreg14, mask);
+          } else {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg16, vreg14, mask);
+          }
+          AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg16, maskFull8);
+        } else if constexpr (ifYFloat4e1m2Index_) {
+          AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
+          AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg15, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg15);
+          if (roundMode == 1) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
+          } else if (roundMode == 2) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg17, vreg15, mask);
+          } else if (roundMode == 3) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg17, vreg15, mask);
+          } else if (roundMode == 4) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg17, vreg15, mask);
+          } else {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg17, vreg15, mask);
+          }
+          AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg17, maskFull8);
+        } else if constexpr (ifYHiFloat8Index_) {
+          AscendC::MicroAPI::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<hifloat8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg18, mask);
+        } else {
+          AscendC::MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(vreg9, vreg8, mask);
+          AscendC::MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
+          AscendC::MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
+          AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
         }
+      }
     }
+}
 
-} // CastY end
-
-template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_,
-          bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
-          bool ifBiasBfloat16Index_>
-__aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
-                                       __ubuf__ float* aScalePtr, __ubuf__ TBias* biasPtr, uint32_t xDimPerLoop,
-                                       uint32_t count, uint16_t repeatTimes, uint16_t sizePerRepeat,
-                                       uint32_t xTypeUbAlignB32, uint32_t xTUbAlignB32, uint32_t dstTypeUbAlignB32,
-                                       uint32_t aScaleUbAlignB32, uint32_t offset, float clampLit, float gluAlpha,
-                                       float gluBias)
-{
-    AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
-    AscendC::MicroAPI::RegTensor<float> vregX0, vregX1;
-    AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
-    AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
-    AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
-    AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
-    AscendC::MicroAPI::RegTensor<float> vreg20, vreg21, vreg44, vregRes;
-    AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
-    AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
-    AscendC::MicroAPI::MaskReg mask, tailMask;
-
-    const float scalarOne = 1.0;
-    uint32_t tailCount = count - (repeatTimes - 1) * sizePerRepeat;
-    uint32_t tailWidth = 0;
-    uint32_t width = sizePerRepeat;
-    uint32_t ifEven = 0;
-
-    // 根据repeatTime的循环次数判断尾块需要处理的mask
-    // 如果repeatTime是偶数，则尾块的mask是：(64 + tailCount) / 2；奇数的话，则尾块的mask是：tailCount / 2
-    if ((repeatTimes & 1) == 0) {
-        // repeatTimes是偶数
-        tailWidth = (64 + tailCount) / 2;
-        ifEven = 1;
-    } else {
-        // repeatTimes是奇数
-        tailWidth = tailCount / 2;
-    }
-
-    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
-    tailMask = AscendC::MicroAPI::UpdateMask<uint32_t>(tailWidth);
-    repeatTimes = CeilDivision(repeatTimes, 2); // 向上取整
-
-    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
-        for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes - 1); i++) {
-            auto x1Addr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
-            auto x2Addr = x1Addr + sizePerRepeat;
-            auto dstAddr = dstPtr + j * dstTypeUbAlignB32 + i * sizePerRepeat;
-
-            if constexpr (ifXIntIndex_) {
-                auto wScale1Addr = wScalePtr + i * sizePerRepeat * 2;
-                auto wScale2Addr = wScale1Addr + sizePerRepeat;
-
-                AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
-                AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
-            }
-
-            // vreg0 -> x1, vreg10 -> x2
-            if constexpr (ifXFloat16Index_) {
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-            }
-            if constexpr (ifXBf16Index_) {
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-            }
-            if constexpr (ifXIntIndex_) {
-                AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
-            }
-
-            // 如果bias有值，且x=int32，bias=int32，则先将x+bias
-            if constexpr (hasBiasIndex_) {
-                if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
-                    auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
-                    auto bias2Addr = bias1Addr + sizePerRepeat;
-                    AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
-                    AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
-                    // x + bias
-                    AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
-                    AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
-                }
-            }
-
-            // x:int32->float32
-            if constexpr (ifXIntIndex_) {
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
-                // x * weight
-                AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
-                AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
-            }
-            // x:float16, bfloat16 -> float32, 不进行x * weight
-            if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
-            }
-
-            // x * activation_scale
-            if constexpr (hasActScale_) {
-                auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
-                AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
-                AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
-            }
-
-            // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
-            if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
-                // 确认bias的计算地址
-                auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
-                auto bias2Addr = bias1Addr + sizePerRepeat;
-                if constexpr (ifBiasFloatIndex_) {
-                    AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
-                    AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
-                }
-                if constexpr (ifBiasFloat16Index_) {
-                    AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
-                    AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
-                    AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
-                    AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
-                }
-                if constexpr (ifBiasBfloat16Index_) {
-                    AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                          bias1Addr);
-                    AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                          bias2Addr);
-                    AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
-                    AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
-                }
-                // 将dequant后的结果加上bias
-                AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
-                AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
-            }
-
-            // 解交织，分别取出下标为奇/偶的数
-            AscendC::MicroAPI::DeInterleave(vregX0, vregX1, vreg3, vreg13);
-
-            // swish x1:activate, x2:gate
-            AscendC::MicroAPI::Mins(vregX0, vregX0, clampLit, mask);
-            AscendC::MicroAPI::Muls(vreg20, vregX0, -gluAlpha, mask);
-            AscendC::MicroAPI::Exp(vreg21, vreg20, mask);
-            AscendC::MicroAPI::Adds(vreg21, vreg21, scalarOne, mask);
-            AscendC::MicroAPI::Div(vregX0, vregX0, vreg21, mask);
-
-            // glu
-            AscendC::MicroAPI::Mins(vregX1, vregX1, clampLit, mask);
-            AscendC::MicroAPI::Maxs(vregX1, vregX1, -clampLit, mask);
-            AscendC::MicroAPI::Adds(vregX1, vregX1, gluBias, mask);
-
-            AscendC::MicroAPI::Mul(vregRes, vregX0, vregX1, mask);
-
-            // res -> ub
-            AscendC::MicroAPI::DataCopy(dstAddr, vregRes, mask);
-        }
-
-        // 单独处理最后一次循环
-        uint16_t i = repeatTimes - 1;
-        auto x1Addr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat * 2;
-        auto x2Addr = x1Addr + sizePerRepeat;
-        auto dstAddr = dstPtr + j * dstTypeUbAlignB32 + i * sizePerRepeat;
-
-        if constexpr (ifXIntIndex_) {
-            auto wScale1Addr = wScalePtr + i * sizePerRepeat * 2;
-            auto wScale2Addr = wScale1Addr + sizePerRepeat;
-
-            AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
-            AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
-        }
-
-        // vreg0 -> x1, vreg10 -> x2
-        if constexpr (ifXFloat16Index_) {
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-        }
-        if constexpr (ifXBf16Index_) {
-            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-        }
-        if constexpr (ifXIntIndex_) {
-            AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
-            AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
-        }
-
-        // 如果bias有值，且x=int32，bias=int32，则先将x+bias
-        if constexpr (hasBiasIndex_) {
-            // 使用bias的地址指针时，做判空处理
-            if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
-                auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
-                auto bias2Addr = bias1Addr + sizePerRepeat;
-                AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
-                AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
-                // x + bias
-                AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
-                AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
-            }
-        }
-
-        // x:int32->float32
-        if constexpr (ifXIntIndex_) {
-            AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
-            AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
-            // x * weight
-            AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
-            AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
-        }
-        // x:float16, bfloat16 -> float32, 不进行x * weight
-        if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
-            AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
-            AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
-        }
-
-        // x * activation_scale
-        if constexpr (hasActScale_) {
-            auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
-            AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
-            AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
-        }
-
-        // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
-        if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
-            // 确认bias的计算地址
-            auto bias1Addr = biasPtr + i * sizePerRepeat * 2;
-            auto bias2Addr = bias1Addr + sizePerRepeat;
-            if constexpr (ifBiasFloatIndex_) {
-                AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
-                AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
-            }
-            if constexpr (ifBiasFloat16Index_) {
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
-                AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
-                AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
-            }
-            if constexpr (ifBiasBfloat16Index_) {
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                      bias1Addr);
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                      bias2Addr);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
-            }
-            // 将dequant后的结果加上bias
-            AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
-            AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
-        }
-
-        // 解交织，分别取出下标为奇/偶的数
-        AscendC::MicroAPI::DeInterleave(vregX0, vregX1, vreg3, vreg13);
-
-        // swish x1:activate, x2:gate
-        AscendC::MicroAPI::Mins(vregX0, vregX0, clampLit, tailMask);
-        AscendC::MicroAPI::Muls(vreg20, vregX0, -gluAlpha, tailMask);
-        AscendC::MicroAPI::Exp(vreg21, vreg20, tailMask);
-        AscendC::MicroAPI::Adds(vreg21, vreg21, scalarOne, tailMask);
-        AscendC::MicroAPI::Div(vregX0, vregX0, vreg21, tailMask);
-
-        // glu
-        AscendC::MicroAPI::Mins(vregX1, vregX1, clampLit, tailMask);
-        AscendC::MicroAPI::Maxs(vregX1, vregX1, -clampLit, tailMask);
-        AscendC::MicroAPI::Adds(vregX1, vregX1, gluBias, tailMask);
-
-        AscendC::MicroAPI::Mul(vregRes, vregX0, vregX1, tailMask);
-
-        // res -> ub
-        AscendC::MicroAPI::DataCopy(dstAddr, vregRes, tailMask);
-    }
-
-} // end
-
-template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_,
-          bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
-          bool ifBiasBfloat16Index_>
-__aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* x2Ptr, __ubuf__ float* dstPtr,
-                                       __ubuf__ float* wScale1Ptr, __ubuf__ float* wScale2Ptr,
-                                       __ubuf__ float* aScalePtr, __ubuf__ TBias* bias1Ptr, __ubuf__ TBias* bias2Ptr,
-                                       uint32_t xDimPerLoop, uint32_t count, uint16_t repeatTimes,
-                                       uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint32_t xTUbAlignB32,
-                                       uint32_t dstTypeUbAlignB32, uint32_t aScaleUbAlignB32, uint32_t offset)
+template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXBf16Index_, bool ifXFloat16Index_,
+          bool hasBiasIndex_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
+          bool ifBiasBfloat16Index_, bool hasActScale_>
+__simd_vf__ void DequantSwigluNlast(
+    __local_mem__ TXtype* x1Ptr, __local_mem__ TXtype* x2Ptr, __local_mem__ float* dstPtr,
+    __local_mem__ float* wScalePtr, __local_mem__ float* aScale1Ptr, __local_mem__ float* aScale2Ptr,
+    __local_mem__ TBias* biasPtr, uint32_t curNlastSize, uint32_t width, uint16_t repeatTimes,
+    uint16_t sizePerRepeat, uint32_t xLastAlign, uint32_t aScaleAlignB32)
 {
     AscendC::MicroAPI::RegTensor<TXtype> vreg0, vreg10;
     AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
     AscendC::MicroAPI::RegTensor<float> vreg7, vreg8, vreg9, vreg11, vreg12;
     AscendC::MicroAPI::RegTensor<float> vreg13, vreg14, vreg15;
-    AscendC::MicroAPI::RegTensor<int32_t> vreg16, vreg17, verg18, vreg19;
+    AscendC::MicroAPI::RegTensor<int32_t> vreg16, verg18, vreg19;
     AscendC::MicroAPI::RegTensor<float> vreg20, vreg21;
     AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
     AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
@@ -951,119 +1259,235 @@ __aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* 
 
     const float scalarOne = 1.0;
 
-    // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
     for (uint16_t j = 0; j < repeatTimes; j++) {
-        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
-
-        // 计算，当x=int32时，weight_scale才参与计算
-        if constexpr (ifXIntIndex_) {
-            auto wScale1Addr = wScale1Ptr + j * sizePerRepeat;
-            auto wScale2Addr = wScale2Ptr + j * sizePerRepeat;
-
-            AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
-            AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
-        }
-
-        // ub的循环次数，也即ub每次可以处理多少行数据
-        for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
-            // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数
-            auto x1Addr = x1Ptr + i * xTypeUbAlignB32 + j * sizePerRepeat;
-            auto x2Addr = x2Ptr + i * xTypeUbAlignB32 + j * sizePerRepeat;
-            auto dstAddr = dstPtr + i * dstTypeUbAlignB32 + j * sizePerRepeat;
-
-            // vreg0 -> x1, vreg10 -> x2
-            if constexpr (ifXFloat16Index_) {
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-            }
-            if constexpr (ifXBf16Index_) {
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
-            }
+        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
+        auto wScaleAddr = wScalePtr + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg2, wScaleAddr);
+        for (uint16_t i = 0; i < static_cast<uint16_t>(curNlastSize); i++) {
+            auto x1Addr = x1Ptr + i * xLastAlign + j * sizePerRepeat;
+            auto x2Addr = x2Ptr + i * xLastAlign + j * sizePerRepeat;
+            auto dstAddr = dstPtr + i * xLastAlign + j * sizePerRepeat;
             if constexpr (ifXIntIndex_) {
-                AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
-                AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
+              AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
+              AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
+            } else {
+              AscendC::MicroAPI::DataCopy<TXtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, x1Addr);
+              AscendC::MicroAPI::DataCopy<TXtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg10, x2Addr);
             }
 
-            // 如果bias有值，且x=int32，bias=int32，则先将x+bias
-            if constexpr (hasBiasIndex_) {
-                // 使用bias的地址指针时，做判空处理
-                if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
-                    auto bias1Addr = bias1Ptr + j * sizePerRepeat;
-                    auto bias2Addr = bias2Ptr + j * sizePerRepeat;
-                    AscendC::MicroAPI::DataCopy(vreg16, bias1Addr);
-                    AscendC::MicroAPI::DataCopy(vreg17, bias2Addr);
-                    // x + bias
-                    AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
-                    AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
-                }
+            if constexpr (ifXIntIndex_ && ifBiasIntIndex_) {
+              auto biasAddr = biasPtr + j * sizePerRepeat;
+              AscendC::MicroAPI::DataCopy(vreg16, biasAddr);
+              AscendC::MicroAPI::Add(vreg0, vreg0, vreg16, mask);
+              AscendC::MicroAPI::Add(vreg10, vreg10, vreg16, mask);
             }
 
-            // x:int32->float32
             if constexpr (ifXIntIndex_) {
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
-                // x * weight
-                AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
-                AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
-            }
-            // x:float16, bfloat16 -> float32, 不进行x * weight
-            if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
-                AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
+              AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
+              AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg11, vreg10, mask);
+              AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
+              AscendC::MicroAPI::Mul(vreg13, vreg11, vreg2, mask);
+            } else {
+              AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
+              AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
             }
 
-            // x * activation_scale
             if constexpr (hasActScale_) {
-                auto aScaleAddr = aScalePtr + i * aScaleUbAlignB32;
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
-                AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
-                AscendC::MicroAPI::Mul(vreg13, vreg13, vreg4, mask);
+              auto aScale1Addr = aScale1Ptr + i * aScaleAlignB32;
+              AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg4, aScale1Addr);
+              AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, mask);
+              auto aScale2Addr = aScale2Ptr + i * aScaleAlignB32;
+              AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg12, aScale2Addr);
+              AscendC::MicroAPI::Mul(vreg13, vreg13, vreg12, mask);
             }
 
-            // 如果bias有值，且x!=int32 && bias!=int32，则先将dequant后的结果加上bias
             if constexpr (ifBiasFloatIndex_ || ifBiasFloat16Index_ || ifBiasBfloat16Index_) {
-                // 确认bias的计算地址
-                auto bias1Addr = bias1Ptr + j * sizePerRepeat;
-                auto bias2Addr = bias2Ptr + j * sizePerRepeat;
-                if constexpr (ifBiasFloatIndex_) {
-                    AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
-                    AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
-                }
-                if constexpr (ifBiasFloat16Index_) {
-                    AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
-                    AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
-                    AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
-                    AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
-                }
-                if constexpr (ifBiasBfloat16Index_) {
-                    AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                          bias1Addr);
-                    AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                          bias2Addr);
-                    AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
-                    AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
-                }
-                // 将dequant后的结果加上bias
-                AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
-                AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
+              auto biasAddr = biasPtr + j * sizePerRepeat;
+              if constexpr (ifBiasFloatIndex_) {
+                AscendC::MicroAPI::DataCopy(vreg20, biasAddr);
+                AscendC::MicroAPI::DataCopy(vreg21, biasAddr);
+              }
+              if constexpr (ifBiasFloat16Index_) {
+                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, biasAddr);
+                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, biasAddr);
+                AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
+                AscendC::MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
+              }
+              if constexpr (ifBiasBfloat16Index_) {
+                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg26, biasAddr);
+                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg27, biasAddr);
+                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
+                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
+              }
+              AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
+              AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
             }
-
-            // Swish
             AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
             AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
             AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-            AscendC::MicroAPI::Div(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
 
-            // glu
             AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
 
-            // store: reg->ub
             AscendC::MicroAPI::DataCopy(dstAddr, vreg15, mask);
         }
     }
+}
 
-} // end
+template <bool hasQuantScale>
+__simd_vf__ void DynamicQuantReduceMaxNlast(
+    __local_mem__ float* tmpXPtr, __local_mem__ float* qScalePtr, __local_mem__ float* scalePtr,
+    uint32_t curNlastSize, uint32_t width, uint16_t repeatTimes, uint16_t sizePerRepeat,
+    uint32_t xLastAlign, uint32_t aScaleAlignB32, float scalarMaxNum)
+{
+    AscendC::MicroAPI::RegTensor<float> vreg0, vreg1, vreg2, vreg3, vreg4, vreg5, vreg6, vreg7, vreg8, vregDiv;
+    AscendC::MicroAPI::RegTensor<float> vregTmpX;
+    AscendC::MicroAPI::RegTensor<float> vreg16;
+    AscendC::MicroAPI::RegTensor<int16_t> vreg17;
+    AscendC::MicroAPI::RegTensor<half> vreg18;
+    AscendC::MicroAPI::RegTensor<int8_t> vreg19;
+    AscendC::MicroAPI::MaskReg mask, maskTail, maskOne;
 
-} // namespace DequantSwigluQuantV35Ops
-#endif // DEQUANT_SWIGLU_QUANT_COMMON_H
+    uint32_t block = static_cast<uint32_t>(sizePerRepeat);
+    uint32_t tailBlock = width - sizePerRepeat * (repeatTimes - 1);
+    uint32_t numOne = 1;
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(block);
+    maskTail = AscendC::MicroAPI::UpdateMask<uint32_t>(tailBlock);
+    maskOne = AscendC::MicroAPI::UpdateMask<uint32_t>(numOne);
+
+    float scalarZero = 0;
+
+    AscendC::MicroAPI::Duplicate(vregDiv, scalarMaxNum);
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(curNlastSize); i++) {
+      auto scaleAddr = scalePtr + i * aScaleAlignB32;
+      AscendC::MicroAPI::Duplicate(vregTmpX, scalarZero);
+
+      uint16_t j = repeatTimes - 1;
+      auto tmpXAddr = tmpXPtr + i * xLastAlign + j * sizePerRepeat;
+      AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
+
+      if constexpr (hasQuantScale) {
+        auto qScaleAddr = qScalePtr + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg1, qScaleAddr);
+        AscendC::MicroAPI::Mul(vreg0, vreg0, vreg1, maskTail);
+        AscendC::MicroAPI::DataCopy(tmpXAddr, vreg0, maskTail);
+      }
+
+      AscendC::MicroAPI::Abs(vreg3, vreg0, maskTail);
+      AscendC::MicroAPI::Max(vregTmpX, vregTmpX, vreg3, maskTail);
+
+      for (uint16_t j = 0; j < static_cast<uint16_t>(repeatTimes - 1); j++) {
+        auto tmpXAddr = tmpXPtr + i * xLastAlign + j * sizePerRepeat;
+        AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
+
+        if constexpr (hasQuantScale) {
+          auto qScaleAddr = qScalePtr + j * sizePerRepeat;
+          AscendC::MicroAPI::DataCopy(vreg1, qScaleAddr);
+          AscendC::MicroAPI::Mul(vreg0, vreg0, vreg1, mask);
+          AscendC::MicroAPI::DataCopy(tmpXAddr, vreg0, mask);
+        }
+
+        AscendC::MicroAPI::Abs(vreg3, vreg0, mask);
+        AscendC::MicroAPI::Max(vregTmpX, vregTmpX, vreg3, mask);
+      }
+
+      AscendC::MicroAPI::ReduceMax(vreg4, vregTmpX, mask);
+      AscendC::MicroAPI::Div(vreg5, vreg4, vregDiv, mask);
+      AscendC::MicroAPI::DataCopy(scaleAddr, vreg5, maskOne);
+    }
+}
+
+template <typename TYtype, bool ifYFloat8e4m3Index_, bool ifYFloat8e5m2Index_, bool ifYFloat4e2m1Index_, bool ifYFloat4e1m2Index_, bool ifYHiFloat8Index_, bool ifYInt8Index_>
+__simd_vf__ void DynamicQuantAndCastNlast(
+    __local_mem__ float* tmpXPtr, __local_mem__ TYtype* yPtr, __local_mem__ uint8_t* yFp4Ptr,
+    __local_mem__ float* scalePtr, uint32_t curNlastSize, uint32_t width, uint16_t repeatTimes,
+    uint16_t sizePerRepeat, uint32_t xLastAlign, uint32_t yLastAlign, uint32_t yLastAlignB4,
+    uint32_t aScaleAlignB32, int64_t roundMode)
+{
+    AscendC::MicroAPI::RegTensor<float> vreg6, vreg7, vreg8;
+    AscendC::MicroAPI::RegTensor<int16_t> vreg9;
+    AscendC::MicroAPI::RegTensor<half> vreg10;
+    AscendC::MicroAPI::RegTensor<int8_t> vreg11;
+    AscendC::MicroAPI::RegTensor<fp8_e4m3fn_t> vreg12;
+    AscendC::MicroAPI::RegTensor<fp8_e5m2_t> vreg13;
+    AscendC::MicroAPI::RegTensor<bfloat16_t> vreg14, vreg15;
+    AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vreg16;
+    AscendC::MicroAPI::RegTensor<fp4x2_e1m2_t> vreg17;
+    AscendC::MicroAPI::RegTensor<hifloat8_t> vreg18;
+
+    AscendC::MicroAPI::MaskReg mask;
+    AscendC::MicroAPI::MaskReg maskFP4;
+    uint32_t fp4ElemNum = static_cast<uint32_t>(sizePerRepeat) / FP4_WEIGHT;
+    maskFP4 = AscendC::MicroAPI::UpdateMask<uint32_t>(fp4ElemNum);
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(curNlastSize); i++) {
+      auto scaleAddr = scalePtr + i * aScaleAlignB32;
+      AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6, scaleAddr);
+
+      uint32_t w = static_cast<uint32_t>(width);
+      for(uint16_t j = 0; j < repeatTimes; j++) {
+        mask = AscendC::MicroAPI::UpdateMask<uint32_t>(w);
+
+        auto tmpXAddr = tmpXPtr + i * xLastAlign + j * sizePerRepeat;
+        auto yAddr = yPtr + i * yLastAlign + j * sizePerRepeat;
+        auto yFp4Addr = yFp4Ptr + i * yLastAlignB4 + j * sizePerRepeat / FP4_WEIGHT;
+
+        AscendC::MicroAPI::DataCopy(vreg7, tmpXAddr);
+        AscendC::MicroAPI::Div(vreg8, vreg7, vreg6, mask);
+
+        if constexpr (ifYFloat8e4m3Index_) {
+          AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<fp8_e4m3fn_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg12, mask);
+        } else if constexpr (ifYFloat8e5m2Index_) {
+          AscendC::MicroAPI::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<fp8_e5m2_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg13, mask);
+        } else if constexpr (ifYFloat4e2m1Index_) {
+          AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
+          AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg14, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg14);
+          if (roundMode == 1) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
+          } else if (roundMode == 2) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg16, vreg14, mask);
+          } else if (roundMode == 3) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg16, vreg14, mask);
+          } else if (roundMode == 4) {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg16, vreg14, mask);
+          } else {
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg16, vreg14, mask);
+          }
+          AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+            yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg16, maskFP4
+          );
+        } else if constexpr (ifYFloat4e1m2Index_) {
+          AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
+          AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg15, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg15);
+          if (roundMode == 1) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
+          } else if (roundMode == 2) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_FLOOR>(vreg17, vreg15, mask);
+          } else if (roundMode == 3) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_CEIL>(vreg17, vreg15, mask);
+          } else if (roundMode == 4) {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_TRUNC>(vreg17, vreg15, mask);
+          } else {
+            AscendC::MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_RINT>(vreg17, vreg15, mask);
+          }
+          AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+            yFp4Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vreg17, maskFP4
+          );
+        } else if constexpr (ifYInt8Index_) {
+          AscendC::MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(vreg9, vreg8, mask);
+          AscendC::MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
+          AscendC::MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
+          AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
+        } else if constexpr (ifYHiFloat8Index_) {
+          AscendC::MicroAPI::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
+          AscendC::MicroAPI::DataCopy<hifloat8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yAddr, vreg18, mask);
+        }
+      }
+    }
+}
+
+}
+#endif  // DEQUANT_SWIGLU_QUANT_COMMON_H
