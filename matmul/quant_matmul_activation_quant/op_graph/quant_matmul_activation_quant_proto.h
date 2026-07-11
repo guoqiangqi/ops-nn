@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -123,9 +123,9 @@ namespace ge {
 REG_OP(QuantMatmulActivationQuant)
     .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .INPUT(x2, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT32}))
     .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT8_E8M0}))
     .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT8_E8M0}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT32}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(transpose_x1, Bool, false)
