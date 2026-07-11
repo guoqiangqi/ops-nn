@@ -34,6 +34,7 @@ constexpr int64_t DTYPE_FACTOR = 2;
 constexpr int64_t UB_RESERVE = 1024;
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t SIZE_OF_BF16_FP16 = 2;
+constexpr int64_t MAX_GROUP_NUM = 8192;
 
 constexpr float CLAMP_LIMIT_DEFAULT = 7.0;
 constexpr float GLU_ALPHA_DEFAULT = 1.702;
@@ -240,6 +241,13 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
             OP_LOGE(context_->GetNodeName(), "groupIndex dtype only support int64, please check."),
             return ge::GRAPH_FAILED);
         groupNum_ = inputShapeGroupIndex.GetDim(0);
+        OP_CHECK_IF(
+            (groupNum_ > MAX_GROUP_NUM),
+            OP_LOGE(
+                context_->GetNodeName(),
+                "the number of elements of group_index should be no more than %ld, but get %ld.", MAX_GROUP_NUM,
+                groupNum_),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

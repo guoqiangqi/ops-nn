@@ -67,7 +67,10 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& numCo
 
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
-    OP_CHECK_IF(xDimNum <= gammaDimNum, OP_LOGE(context, "x dim num must be greater than gamma dim num"),
+    OP_CHECK_IF(xDimNum <= gammaDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+            "The shape dim of x must be greater than the shape dim of gamma"),
         return ge::GRAPH_FAILED);
 
     numCol = gammaShape.GetShapeSize();

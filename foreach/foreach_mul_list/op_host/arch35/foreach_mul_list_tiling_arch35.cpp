@@ -15,6 +15,7 @@
  * \brief arch35 tiling for foreach_mul_list
  */
 
+#include <string>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -29,6 +30,8 @@ using namespace Ops::NN::Optiling;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
+constexpr int32_t INPUT_IDX_X2_MUL = 1;
+constexpr size_t FOREACH_MAX_DIMS = 8;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int32_t MAX_TENSOR_NUM = 256;
@@ -78,8 +81,41 @@ static ge::graphStatus ForeachMulListTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(
         tensorNum > MAX_TENSOR_NUM,
-        OP_LOGE(context, "tensorNum should be less than or equal to 256"),
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x1",
+            static_cast<int64_t>(tensorNum), "256"),
         return ge::GRAPH_FAILED);
+
+    // ---- Input validation: parity with A2 ForeachCommonTiling ----
+    auto x2InstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_X2_MUL);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2InstanceInfoPtr);
+    OP_CHECK_IF((x2InstanceInfoPtr->GetInstanceNum() != tensorNum),
+        OP_LOGE(context->GetNodeName(), "x2 tensor count %lu must equal x1 tensor count %lu.",
+            x2InstanceInfoPtr->GetInstanceNum(), tensorNum), return ge::GRAPH_FAILED);
+    auto x1Desc0 = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc0);
+    ge::DataType x1Dtype = x1Desc0->GetDataType();
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        OP_CHECK_IF((x1ShapePtr->GetStorageShape().GetDimNum() > FOREACH_MAX_DIMS),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1",
+                std::to_string(x1ShapePtr->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
+            return ge::GRAPH_FAILED);
+        auto x1DescI = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1DescI);
+        OP_CHECK_IF((x1DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "All tensors in x1 must share the same dtype."), return ge::GRAPH_FAILED);
+        auto x2DescI = context->GetDynamicInputDesc(INPUT_IDX_X2_MUL, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2DescI);
+        OP_CHECK_IF((x2DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "x2 dtype must equal x1 dtype."), return ge::GRAPH_FAILED);
+        auto x2ShapePtr = context->GetDynamicInputShape(INPUT_IDX_X2_MUL, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2ShapePtr);
+        OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1ShapePtr->GetStorageShape()),
+            OP_LOGE(context->GetNodeName(), "The shape of the %lu-th tensor in x2 must equal x1.", i),
+            return ge::GRAPH_FAILED);
+    }
+
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
@@ -125,7 +161,8 @@ static ge::graphStatus ForeachMulListTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_INT32) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_MUL_LIST_TPL_SCH_MODE_INT32);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_mul_list");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1",
+            Ops::Base::ToString(dataType).c_str(), "unsupported dtype for foreach_mul_list");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

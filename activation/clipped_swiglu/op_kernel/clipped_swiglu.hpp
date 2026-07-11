@@ -116,7 +116,7 @@ __aicore__ inline void ClippedSwigluBase<inType>::Process()
         realBatchSize_ = tl_->dimBatchSize;
     } else {
         LocalTensor<int64_t> groupLocal = groupQueue_.AllocTensor<int64_t>();
-        DataCopyPad(groupLocal, groupIndexGm_, {1, static_cast<uint16_t>(tl_->groupNum * sizeof(int64_t)), 0, 0}, {false, 0, 0, 0});
+        DataCopyPad(groupLocal, groupIndexGm_, {1, static_cast<uint32_t>(tl_->groupNum * sizeof(int64_t)), 0, 0}, {false, 0, 0, 0});
         groupQueue_.EnQue<int64_t>(groupLocal);
         groupLocal = groupQueue_.DeQue<int64_t>();
         LocalTensor<float> groupFloatLocal = groupLocal.template ReinterpretCast<float>();

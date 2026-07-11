@@ -838,7 +838,26 @@ ge::graphStatus ForeachRegbaseTilingBinary::GetShapeAttrsInfo()
             descSecond == nullptr, OP_LOGE(context_, "The input2 %u desc is null.", i), return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             descSecond->GetDataType() != dataType_,
-            OP_LOGE(context_, "The dtypes of x1 and x2 must be the same."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x1 and x2",
+                (ge::TypeUtils::DataTypeToSerialString(dataType_) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(descSecond->GetDataType())).c_str(),
+                "The dtypes of x1 and x2 must be the same"),
+            return ge::GRAPH_FAILED);
+    }
+    // add/sub_list_inplace carry a 3rd input (alpha, IR idx 2) that must be a single element;
+    // mul/div_list_inplace declare only {x1, x2}, so this stays a no-op for them.
+    auto computeNodeInfoAlpha = context_->GetComputeNodeInfo();
+    OP_CHECK_IF(computeNodeInfoAlpha == nullptr, OP_LOGE(context_, "GetComputeNodeInfo failed."),
+        return ge::GRAPH_FAILED);
+    if (computeNodeInfoAlpha->GetIrInputsNum() > SIZE_2) {
+        auto alphaShape = context_->GetRequiredInputShape(THIRD_INPUT_IDX);
+        OP_CHECK_IF(alphaShape == nullptr, OP_LOGE(context_, "The alpha shape is null."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            alphaShape->GetStorageShape().GetShapeSize() != 1,
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                context_->GetNodeName(), "alpha",
+                std::to_string(alphaShape->GetStorageShape().GetShapeSize()).c_str(), "1"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

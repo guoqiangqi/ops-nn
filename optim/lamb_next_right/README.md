@@ -28,19 +28,21 @@
 <table><thead>
     <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
 </thead><tbody>
-    <tr><td>input_square</td><td>输入</td><td>公式中的input_square。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_mul2</td><td>输入</td><td>公式中的input_mul2。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>mul2_x</td><td>输入</td><td>公式中的mul2_x。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>mul3_x</td><td>输入</td><td>公式中的mul3_x。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>truediv1_recip</td><td>输入</td><td>公式中的truediv1_recip。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>add2_y</td><td>输入</td><td>公式中的add2_y。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>y1</td><td>输出</td><td>公式中的y1。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>y2</td><td>输出</td><td>公式中的y2。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_square</td><td>输入</td><td>公式中的input_square（梯度g），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_mul2</td><td>输入</td><td>公式中的input_mul2（二阶矩v），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>mul2_x</td><td>输入</td><td>公式中的mul2_x（beta2），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>mul3_x</td><td>输入</td><td>公式中的mul3_x（1-beta2），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>truediv1_recip</td><td>输入</td><td>公式中的truediv1_recip（偏差校正分母的倒数），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>add2_y</td><td>输入</td><td>公式中的add2_y（epsilon），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>y1</td><td>输出</td><td>公式中的y1（next_v）。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>y2</td><td>输出</td><td>公式中的y2（偏差校正分母）。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
 </tbody></table>
 
 ## 约束说明
 
-无
+- 是否支持空tensor：支持空进空出。
+- 数据类型约束：所有输入与输出的数据类型必须一致，且同为FLOAT16或同为FLOAT；标量类输入为单元素系数（元素个数为1），其数据类型同样遵循上述一致性约束。
+- shape关系：主张量input_square与input_mul2的shape需满足broadcast，各输出取input_square与input_mul2的broadcast结果。
 
 ## 调用说明
 

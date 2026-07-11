@@ -27,13 +27,13 @@
 <table><thead>
     <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
 </thead><tbody>
-    <tr><td>x</td><td>输入/输出</td><td>待计算的张量列表（原地更新）</td><td>FLOAT16、FLOAT、BFLOAT16、INT32</td><td>ND</td></tr>
-    <tr><td>scalar</td><td>输入</td><td>标量减数</td><td>FLOAT16、FLOAT、BFLOAT16、INT32</td><td>ND</td></tr>
+    <tr><td>x</td><td>输入/输出</td><td>表示减法运算的输入张量列表，对应公式中的`x`，同时作为输出，计算结果原地写回该参数。该参数中所有Tensor的数据类型保持一致，支持包含的最大Tensor个数为256；每个Tensor的维度数（Dim）不大于8。</td><td>FLOAT32、FLOAT16、INT32、BFLOAT16</td><td>ND</td></tr>
+    <tr><td>scalar</td><td>输入</td><td>表示减法运算的输入张量，对应公式中的`scalar`。元素个数为1，维度数（Dim）不大于8。数据类型与入参`x`的数据类型具有一定对应关系：当`x`的数据类型为FLOAT32、INT32时，数据类型与`x`的数据类型保持一致；当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32；当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32。</td><td>FLOAT32、FLOAT16、INT32</td><td>ND</td></tr>
 </tbody></table>
 
 ## 约束说明
 
-无
+- 支持空Tensor输入（元素个数为0的Tensor不参与计算）。
 
 ## 调用说明
 

@@ -35,9 +35,10 @@ static ge::graphStatus InferShape4LambNextRight(gert::InferShapeContext* context
         OP_CHECK_NULL_WITH_CONTEXT(context, out);
         OP_CHECK_IF(
             !BroadcastShape(sq, v, out),
-            OP_LOGE(
-                context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*sq).c_str(),
-                ToString(*v).c_str()),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeName(), "input_square and input_mul2",
+                (ToString(*sq) + " and " + ToString(*v)).c_str(),
+                "The two shapes cannot broadcast"),
             return ge::GRAPH_FAILED);
     }
     return GRAPH_SUCCESS;

@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -47,7 +47,6 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</td>
       <td><ul><li>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</li><li>shape支持2-8维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -55,21 +54,21 @@
     <tr>
       <td>gx</td>
       <td>输入</td>
-      <td>输入数据的梯度，用于反向传播，公式中的输入`gx`。<ul><li>输入数据的梯度，用于反向传播，公式中的输入`gx`。</li><li>数据类型与输入`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>输入数据的梯度，用于反向传播，公式中的输入`gx`。</li><li>数据类型与输入`x`一致，shape与输入`x`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>偏置参数，用于调整归一化后的输出，公式中的输入`beta`。</td>
+      <td><ul><li>偏置参数，用于调整归一化后的输出，公式中的输入`beta`。</li><li>数据类型与输入`x`一致，shape与输入`x`的后几维（需要norm的维度）一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>缩放参数，用于调整归一化后的输出，公式中的输入`gamma`。</td>
+      <td><ul><li>缩放参数，用于调整归一化后的输出，公式中的输入`gamma`。</li><li>数据类型与输入`x`一致，shape与输入`x`的后几维（需要norm的维度）一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -90,21 +89,21 @@
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>计算输出的均值，用于归一化操作，公式中的输出`mean`。</td>
+      <td>计算输出的均值，用于归一化操作，公式中的输出`mean`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>计算输出的标准差，用于归一化操作，公式中的输出`rstd`。</td>
+      <td>计算输出的标准差倒数，用于归一化操作，公式中的输出`rstd`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>归一化后的输出数据。Device侧的aclTensor，公式中的输出`y`。</td>
+      <td>归一化后的输出数据，公式中的输出`y`。数据类型与输入`x`一致，shape与输入`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -116,7 +115,9 @@
 
 ## 约束说明
 
-无
+- 输入`x`的shape维度数取值范围为[2, 8]，输入`gamma`的shape维度数取值范围为[1, 7]。
+- 输入`x`的维度数必须大于输入`gamma`的维度数，且输入`beta`的维度数与输入`gamma`的维度数一致。
+- 是否支持空tensor：不支持空进空出。
 
 ## 调用说明
 

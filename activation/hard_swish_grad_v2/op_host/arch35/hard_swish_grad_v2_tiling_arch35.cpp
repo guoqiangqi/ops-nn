@@ -80,10 +80,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
 
     // shape validation: grad_output and self must have the same shape
     OP_CHECK_IF(
-        shapeGradOutput.GetShapeSize() != shapeSelf.GetShapeSize(),
-        OP_LOGE(context,
-            "HardSwishGradV2: grad_output and self shape mismatch: %ld vs %ld",
-            shapeGradOutput.GetShapeSize(), shapeSelf.GetShapeSize()),
+        shapeGradOutput != shapeSelf,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "grad_output and self",
+            (Ops::Base::ToString(shapeGradOutput) + " and " + Ops::Base::ToString(shapeSelf)).c_str(),
+            "The shape of grad_output must be the same as the shape of self"),
         return ge::GRAPH_FAILED);
 
     totalIdx = shapeGradOutput.GetShapeSize();
@@ -94,9 +95,23 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "HardSwishGradV2: unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "grad_output",
+            Ops::Base::ToString(dataType).c_str(), "float32, float16, bfloat16");
         return ge::GRAPH_FAILED;
     }
+
+    // dtype consistency: self must have the same dtype as grad_output
+    auto inputDescSelf = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDescSelf);
+    auto dataTypeSelf = inputDescSelf->GetDataType();
+    OP_CHECK_IF(
+        dataTypeSelf != dataType,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "grad_output, self",
+            (Ops::Base::ToString(dataType) + ", " + Ops::Base::ToString(dataTypeSelf)).c_str(),
+            "The dtype of self must be the same as the dtype of grad_output"),
+        return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 

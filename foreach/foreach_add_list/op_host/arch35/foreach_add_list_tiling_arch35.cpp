@@ -18,6 +18,7 @@
 
 #include <vector>
 #include <algorithm>
+#include <string>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
@@ -35,6 +36,7 @@ constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INPUT_IDX_X1 = 0;
 constexpr int64_t INPUT_IDX_X2 = 1;
 constexpr int64_t INPUT_IDX_ALPHA = 2;
+constexpr size_t FOREACH_MAX_DIMS = 8;
 
 static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 {
@@ -94,9 +96,56 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
     uint64_t tensorNum = x1InstanceInfoPtr->GetInstanceNum();
 
     OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADD_LIST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d",
-            tensorNum, MAX_TENSOR_NUM_FOREACH_ADD_LIST),
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x1",
+            static_cast<int64_t>(tensorNum), "256"),
         return ge::GRAPH_FAILED);
+
+    // ---- Input validation: parity with A2 ForeachCommonTiling (checks every tensor of every list) ----
+    // x2 tensor count must equal x1
+    auto x2InstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_X2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2InstanceInfoPtr);
+    OP_CHECK_IF((x2InstanceInfoPtr->GetInstanceNum() != tensorNum),
+        OP_LOGE(context->GetNodeName(), "x2 tensor count %lu must equal x1 tensor count %lu.",
+            x2InstanceInfoPtr->GetInstanceNum(), tensorNum),
+        return ge::GRAPH_FAILED);
+    // x1 list dtype anchor
+    auto x1Desc0 = context->GetDynamicInputDesc(INPUT_IDX_X1, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc0);
+    ge::DataType x1Dtype = x1Desc0->GetDataType();
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_X1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        // every x1 tensor: dim <= 8
+        OP_CHECK_IF((x1ShapePtr->GetStorageShape().GetDimNum() > FOREACH_MAX_DIMS),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1",
+                std::to_string(x1ShapePtr->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
+            return ge::GRAPH_FAILED);
+        // x1 list internal dtype consistency
+        auto x1DescI = context->GetDynamicInputDesc(INPUT_IDX_X1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1DescI);
+        OP_CHECK_IF((x1DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "All tensors in x1 must share the same dtype."),
+            return ge::GRAPH_FAILED);
+        // x2 dtype == x1
+        auto x2DescI = context->GetDynamicInputDesc(INPUT_IDX_X2, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2DescI);
+        OP_CHECK_IF((x2DescI->GetDataType() != x1Dtype),
+            OP_LOGE(context->GetNodeName(), "x2 dtype must equal x1 dtype."),
+            return ge::GRAPH_FAILED);
+        // x1/x2 shape strictly equal (per tensor)
+        auto x2ShapePtr = context->GetDynamicInputShape(INPUT_IDX_X2, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2ShapePtr);
+        OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1ShapePtr->GetStorageShape()),
+            OP_LOGE(context->GetNodeName(), "The shape of the %lu-th tensor in x2 must equal x1.", i),
+            return ge::GRAPH_FAILED);
+    }
+    // alpha: single element
+    auto alphaShapePtr = context->GetDynamicInputShape(INPUT_IDX_ALPHA, 0);
+    if (alphaShapePtr != nullptr) {
+        OP_CHECK_IF((alphaShapePtr->GetStorageShape().GetShapeSize() != 1),
+            OP_LOGE(context->GetNodeName(), "alpha must be a single-element scalar."),
+            return ge::GRAPH_FAILED);
+    }
 
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;

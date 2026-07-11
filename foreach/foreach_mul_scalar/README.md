@@ -76,7 +76,7 @@
   - 当`x`的数据类型为FLOAT32、INT32时，`scalar`数据类型与`x`的数据类型保持一致。
   - 当`x`的数据类型为BFLOAT16时，`scalar`数据类型支持FLOAT32。
   - 当`x`的数据类型为FLOAT16时，`scalar`数据类型支持FLOAT16、FLOAT32。
-  - `x`支持包含的最大Tensor个数为50。
+  - `x`支持包含的最大Tensor个数为256。
 
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 

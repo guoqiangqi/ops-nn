@@ -44,23 +44,26 @@ static ge::graphStatus InferShape4LambApplyOptimizerAssign(gert::InferShapeConte
 
     OP_CHECK_IF(
         !BroadcastShape(grad_shape, inputv_shape, output0_shape),
-        OP_LOGE(
-            context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*grad_shape).c_str(),
-            ToString(*inputv_shape).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "grad and inputv",
+            (ToString(*grad_shape) + " and " + ToString(*inputv_shape)).c_str(),
+            "The two shapes cannot broadcast"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         !BroadcastShape(grad_shape, inputv_shape, outputv_shape),
-        OP_LOGE(
-            context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*grad_shape).c_str(),
-            ToString(*inputv_shape).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "grad and inputv",
+            (ToString(*grad_shape) + " and " + ToString(*inputv_shape)).c_str(),
+            "The two shapes cannot broadcast"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         !BroadcastShape(grad_shape, inputm_shape, outputm_shape),
-        OP_LOGE(
-            context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*grad_shape).c_str(),
-            ToString(*inputm_shape).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "grad and inputm",
+            (ToString(*grad_shape) + " and " + ToString(*inputm_shape)).c_str(),
+            "The two shapes cannot broadcast"),
         return ge::GRAPH_FAILED);
 
     return GRAPH_SUCCESS;

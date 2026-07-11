@@ -157,7 +157,10 @@ ge::graphStatus ScatterListTiling::GetVarTensorNum()
     auto anchorInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, anchorInstanceInfoPtr);
     varTensorNum = anchorInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(varTensorNum == 0, OP_LOGE(context, "var can not be a empty tensor list"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varTensorNum == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varTensorNum),
+            "var tensor list can not be empty"),
+        return ge::GRAPH_FAILED);
     auto varTensorShapePtr = context->GetDynamicInputShape(VAR_INDEX, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varTensorShapePtr);
     auto varTensorShape = varTensorShapePtr->GetStorageShape();
@@ -166,7 +169,9 @@ ge::graphStatus ScatterListTiling::GetVarTensorNum()
         OP_CHECK_NULL_WITH_CONTEXT(context, varTensorShape2Ptr);
         auto varTensorShape2 = varTensorShape2Ptr->GetStorageShape();
         OP_CHECK_IF(
-            varTensorShape2 != varTensorShape, OP_LOGE(context, "all var tensor shape should be equal"),
+            varTensorShape2 != varTensorShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var",
+                Ops::Base::ToString(varTensorShape2).c_str(), "all var tensor shape should be equal"),
             return ge::GRAPH_FAILED);
     }
     indiceIndex = varTensorNum;
@@ -178,11 +183,16 @@ ge::graphStatus ScatterListTiling::ReShape(const gert::Shape& updatesShape, cons
 {
     for (int64_t i = 0; i < updatesDims; ++i) {
         OP_CHECK_IF(
-            updatesShape.GetDim(i) <= 0, OP_LOGE(context, "updates can't be empty tensor"), return ge::GRAPH_FAILED);
+            updatesShape.GetDim(i) <= 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "updates",
+                std::to_string(updatesShape.GetDim(i)), "updates can not be an empty tensor"),
+            return ge::GRAPH_FAILED);
         updateShape.push_back(updatesShape.GetDim(i));
         if (i < (updatesDims - 1)) {
             OP_CHECK_IF(
-                varTensorShape.GetDim(i) <= 0, OP_LOGE(context, "var tensor can't be empty tensor"),
+                varTensorShape.GetDim(i) <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var",
+                    std::to_string(varTensorShape.GetDim(i)), "var tensor can not be an empty tensor"),
                 return ge::GRAPH_FAILED);
             varShape.push_back(varTensorShape.GetDim(i));
         }
@@ -199,10 +209,19 @@ ge::graphStatus ScatterListTiling::ReShape(const gert::Shape& updatesShape, cons
     varDim3Count = std::accumulate(varShape.begin() + newAxis, varShape.end(), NUM_ONE, std::multiplies<int64_t>());
 
     OP_CHECK_IF(
-        varDim1Count != dim1Count, OP_LOGE(context, "var shape1 must be equal update shape1"), return ge::GRAPH_FAILED);
+        varDim1Count != dim1Count,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varDim1Count),
+            "var shape1 must be equal to updates shape1"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        varDim3Count != dim3Count, OP_LOGE(context, "var shape3 must be equal update shape3"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(dim2Count > varDim2Count, OP_LOGE(context, "update shape2 must < var shape2"), return ge::GRAPH_FAILED);
+        varDim3Count != dim3Count,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varDim3Count),
+            "var shape3 must be equal to updates shape3"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dim2Count > varDim2Count,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", std::to_string(dim2Count),
+            "updates shape2 can not be greater than var shape2"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -212,21 +231,32 @@ ge::graphStatus ScatterListTiling::GetVarAndUpdateData()
     OP_CHECK_NULL_WITH_CONTEXT(context, varTensorShapePtr);
     auto varTensorShape = varTensorShapePtr->GetStorageShape();
     varTensorDims = varTensorShape.GetDimNum();
-    OP_CHECK_IF(varTensorDims < DIM_1, OP_LOGE(context, "The dimension of var must > 1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varTensorDims < DIM_1,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var", std::to_string(varTensorDims),
+            "The dimension of var must be >= 1"),
+        return ge::GRAPH_FAILED);
     auto updatesShapePtr = context->GetInputShape(updatesIndex);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesShapePtr);
     auto updatesShape = updatesShapePtr->GetStorageShape();
     updatesDims = updatesShape.GetDimNum();
     dim0Count = updatesShape.GetDim(DIM_0);
-    OP_CHECK_IF(updatesDims < 2, OP_LOGE(context, "The dimension of updates must >= 2"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesDims < 2,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "updates", std::to_string(updatesDims),
+            "The dimension of updates must be >= 2"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        varTensorNum != dim0Count, OP_LOGE(context, "The tensor num of var must equal to update first dim"),
+        varTensorNum != dim0Count,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varTensorNum),
+            "The tensor num of var must be equal to the first dim of updates"),
         return ge::GRAPH_FAILED);
     const int64_t* axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, axis);
     newAxis = *axis;
     newAxis = newAxis < 0 ? (updatesDims + newAxis) : newAxis;
-    OP_CHECK_IF((newAxis <= 0 || newAxis >= updatesDims), OP_LOGE(context, "axis is error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((newAxis <= 0 || newAxis >= updatesDims),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(newAxis),
+            "normalized axis must be in range (0, updatesDims)"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         ReShape(updatesShape, varTensorShape) != ge::GRAPH_SUCCESS, OP_LOGE(context, "get var and update failed"),
         return ge::GRAPH_FAILED);
@@ -242,7 +272,9 @@ ge::graphStatus ScatterListTiling::GetVarAndUpdateData()
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         varTensorDtype != updatesDtype,
-        OP_LOGE(context, "The dtype of all elements of var should be euqal to the dtype of updates"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var",
+            Ops::Base::ToString(varTensorDtype).c_str(),
+            "The dtype of all elements of var should be equal to the dtype of updates"),
         return ge::GRAPH_FAILED);
     updatesOneBlock = BLOCK_SIZE / updatesDtypeSize;
     dim3CountAlign = Ops::Base::CeilAlign(dim3Count, updatesOneBlock);
@@ -256,17 +288,22 @@ ge::graphStatus ScatterListTiling::GetIndiceData()
     auto indiceShape = indiceShapePtr->GetStorageShape();
     indiceDims = indiceShape.GetDimNum();
     OP_CHECK_IF(
-        indiceDims != DIM_1 && indiceDims != DIM_2, OP_LOGE(context, "The dimension of indice only support 1 or 2 now"),
+        indiceDims != DIM_1 && indiceDims != DIM_2,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indice", std::to_string(indiceDims),
+            "The dimension of indice only support 1 or 2 now"),
         return ge::GRAPH_FAILED);
     auto indiceDim0 = indiceShape.GetDim(DIM_0);
     OP_CHECK_IF(
         indiceDim0 != dim0Count,
-        OP_LOGE(context, "The first dim of indice should be euqal to the first dim of updates"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indice", std::to_string(indiceDim0),
+            "The first dim of indice should be equal to the first dim of updates"),
         return ge::GRAPH_FAILED);
     indiceCount = dim0Count;
     if (indiceDims == DIM_2) {
         OP_CHECK_IF(
-            indiceShape.GetDim(DIM_1) != DOUBLE_SIZE, OP_LOGE(context, "The second dim of indice should be 2"),
+            indiceShape.GetDim(DIM_1) != DOUBLE_SIZE,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indice",
+                std::to_string(indiceShape.GetDim(DIM_1)), "The second dim of indice should be 2"),
             return ge::GRAPH_FAILED);
         indiceCount = indiceCount * DOUBLE_SIZE;
     }
@@ -296,10 +333,15 @@ ge::graphStatus ScatterListTiling::GetMaskData()
     auto maskShape = maskShapePtr->GetStorageShape();
     auto maskDims = maskShape.GetDimNum();
     OP_CHECK_IF(
-        maskDims != DIM_1, OP_LOGE(context, "The dimension of mask only support 1 now"), return ge::GRAPH_FAILED);
+        maskDims != DIM_1,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "mask", std::to_string(maskDims),
+            "The dimension of mask only support 1 now"),
+        return ge::GRAPH_FAILED);
     auto maskDim0 = maskShape.GetDim(DIM_0);
     OP_CHECK_IF(
-        maskDim0 != dim0Count, OP_LOGE(context, "The first dim of mask must be euqal to the first dim of updates"),
+        maskDim0 != dim0Count,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "mask", std::to_string(maskDim0),
+            "The first dim of mask must be equal to the first dim of updates"),
         return ge::GRAPH_FAILED);
     maskCount = dim0Count;
     auto maskDescPtr = context->GetOptionalInputDesc(MASK_INDEX);
@@ -571,7 +613,10 @@ ge::graphStatus ScatterListTiling::GetOtherData()
 {
     const char* reduce = context->GetAttrs()->GetAttrPointer<char>(0);
     OP_CHECK_IF(
-        strcmp(reduce, "update") != 0, OP_LOGE(context, "reduce only support update now"), return ge::GRAPH_FAILED);
+        strcmp(reduce, "update") != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduce", reduce,
+            "reduce only support update now"),
+        return ge::GRAPH_FAILED);
 
     if (ChooseGetOtherData()) {
         CalculateParams();
