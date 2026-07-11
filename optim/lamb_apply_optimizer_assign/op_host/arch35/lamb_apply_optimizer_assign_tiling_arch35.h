@@ -43,6 +43,10 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    ge::graphStatus CheckDtypeConsistency();  // 各输入/输出 dtype 与 input0 一致
+    ge::graphStatus CheckScalarNotEmpty();    // 标量系数输入不支持空 Tensor
+    // 校验 in-place 更新的动量输入(inputv/inputm)形状 == 全广播输出网格(grad/input3 可向上广播)。
+    ge::graphStatus CheckInplaceShapeConstraint();
     uint64_t tilingKey = 0;
 };
 

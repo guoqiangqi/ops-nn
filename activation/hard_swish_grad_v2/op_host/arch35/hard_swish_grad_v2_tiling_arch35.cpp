@@ -42,6 +42,7 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 constexpr int64_t SIZE_5 = 5;
 constexpr int64_t SIZE_8 = 8;
 constexpr int64_t SIZE_11 = 11;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -76,9 +77,29 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto shapeSelf = EnsureNotScalar(inputSelf->GetStorageShape());
 
     // shape validation: grad_output and self must have the same shape
-    OP_CHECK_IF(shapeGradOutput.GetShapeSize() != shapeSelf.GetShapeSize(),
-                OP_LOGE(context, "HardSwishGradV2: grad_output and self shape mismatch: %ld vs %ld",
-                        shapeGradOutput.GetShapeSize(), shapeSelf.GetShapeSize()),
+    OP_CHECK_IF(shapeGradOutput != shapeSelf,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "grad_output and self",
+                    (Ops::Base::ToString(shapeGradOutput) + " and " + Ops::Base::ToString(shapeSelf)).c_str(),
+                    "The shape of grad_output must be the same as the shape of self"),
+                return ge::GRAPH_FAILED);
+
+    // shape validation: out must have the same shape as grad_output
+    auto outputOut = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputOut);
+    auto shapeOut = EnsureNotScalar(outputOut->GetStorageShape());
+    OP_CHECK_IF(shapeOut != shapeGradOutput,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "grad_output and out",
+                    (Ops::Base::ToString(shapeGradOutput) + " and " + Ops::Base::ToString(shapeOut)).c_str(),
+                    "The shape of out must be the same as the shape of grad_output"),
+                return ge::GRAPH_FAILED);
+
+    // shape validation: dim num must not exceed 8
+    OP_CHECK_IF(shapeGradOutput.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "grad_output", std::to_string(shapeGradOutput.GetDimNum()).c_str(),
+                    "The dim num of grad_output must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
 
     totalIdx = shapeGradOutput.GetShapeSize();
@@ -89,9 +110,33 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "HardSwishGradV2: unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "grad_output", Ops::Base::ToString(dataType).c_str(),
+                                  "float32, float16, bfloat16");
         return ge::GRAPH_FAILED;
     }
+
+    // dtype consistency: self must have the same dtype as grad_output
+    auto inputDescSelf = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDescSelf);
+    auto dataTypeSelf = inputDescSelf->GetDataType();
+    OP_CHECK_IF(dataTypeSelf != dataType,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "grad_output, self",
+                    (Ops::Base::ToString(dataType) + ", " + Ops::Base::ToString(dataTypeSelf)).c_str(),
+                    "The dtype of self must be the same as the dtype of grad_output"),
+                return ge::GRAPH_FAILED);
+
+    // dtype consistency: out must have the same dtype as grad_output
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    auto dataTypeOut = outputDesc->GetDataType();
+    OP_CHECK_IF(dataTypeOut != dataType,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "grad_output, out",
+                    (Ops::Base::ToString(dataType) + ", " + Ops::Base::ToString(dataTypeOut)).c_str(),
+                    "The dtype of out must be the same as the dtype of grad_output"),
+                return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
