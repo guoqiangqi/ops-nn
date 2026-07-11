@@ -98,14 +98,14 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>公式中的输入x。维度必须大于0且必须在入参dim对应维度上是偶数。输入不支持包含±inf或nan。</td>
+      <td>不支持空Tensor。公式中的输入x。维度必须大于0且必须在入参dim对应维度上是偶数。输入不支持包含±inf或nan。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td>公式中的输入group_index。维度必须是1维，且元素个数必须小于等于1024。输入不支持包含±inf或nan。</td>
+      <td>不支持空Tensor。公式中的输入group_index。维度必须是1维，且元素个数必须小于等于8192。输入不支持包含±inf或nan。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -147,7 +147,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>公式中的输出y。维度在入参dim对应维度上为x的一半，其他维度上与x一致。</td>
+      <td>不支持空Tensor。公式中的输出y。维度数需与输入x一致，在入参dim对应维度上为x的一半，其他维度上与x一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -155,8 +155,7 @@
 
 ## 约束说明
 
-- 可选输入group_index为1维，且元素个数必须小于等于1024。
-- 可选属性limit必须大于0。
+无。
 
 ## 调用说明
 

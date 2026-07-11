@@ -38,36 +38,36 @@
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>表示待被更新的张量，Device侧的aclTensor。</td>
+      <td>不支持空Tensor。表示待被更新的张量列表，Device侧的aclTensor，为动态输入（tensor list），原地更新。列表中每个张量的shape需相同，每个张量≥1维，数据类型需与updates一致。</td>
       <td>DT_INT8、DT_INT16、DT_INT32、DT_UINT8、DT_UINT16、DT_UINT32、DT_FLOAT16、DT_BF16、DT_FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indice</td>
       <td>输入</td>
-      <td>表示待更新的索引张量，Device侧的aclTensor。</td>
+      <td>不支持空Tensor。表示待更新的索引张量，Device侧的aclTensor。shape支持1~2维，第一维大小等于var列表中的张量个数，第二维大小为2，数据类型为INT32或INT64。</td>
       <td>INT32、INT64。</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>updates</td>
       <td>输入</td>
-      <td>表示需要更新到var上的张量，Device侧的aclTensor。</td>
+      <td>不支持空Tensor。表示需要更新到var上的张量，Device侧的aclTensor。updates≥2维，第一维大小等于var列表中的张量个数，axis轴的大小不大于var对应轴，其余维度与var一致，数据类型需与var一致。</td>
       <td>DT_INT8、DT_INT16、DT_INT32、DT_UINT8、DT_UINT16、DT_UINT32、DT_FLOAT16、DT_BF16、DT_FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mask</td>
       <td>输入</td>
-      <td>表示需要更新数据的掩码，Device侧的aclTensor。</td>
+      <td>不支持空Tensor。表示需要更新数据的掩码，Device侧的aclTensor，可选输入。shape支持1维，第一维大小等于var列表中的张量个数，数据类型为UINT8。</td>
       <td>DT_UINT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输出</td>
-      <td>表示更新后的张量，Device侧的aclTensor。</td>
-      <td>FLOAT32、FLOAT16、DOUBLE、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、BOOL</td>
+      <td>不支持空Tensor。表示更新后的张量列表，Device侧的aclTensor，与输入var共享内存，shape、数据类型均与输入var一致。</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_UINT8、DT_UINT16、DT_UINT32、DT_FLOAT16、DT_BF16、DT_FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -90,7 +90,15 @@
 
 ## 约束说明
 
-无
+- 输入shape限制：
+  - var列表内每个张量的shape必须完全相同，每个张量≥1维。
+  - updates≥2维，其维度数比var张量的维度数多1：第0维为张量列表维，大小等于var列表中的张量个数，其余各维与var张量按序一一对应。
+  - axis轴之前的各维度、axis轴之后的各维度，var与updates必须逐一相等（实现按axis前维度之积、axis后维度之积分别校验相等）；axis轴上updates的大小不得大于var对应轴的大小（允许相等）。
+  - indice只支持1维或2维；第一维大小必须等于updates的第一维（即var列表张量个数）；为2维时第二维大小必须为2。
+  - mask为可选输入，如提供则只支持1维，且第一维大小必须等于updates的第一维（即var列表张量个数）。
+- indice值域：不支持索引越界。
+- 属性axis：归一化（负数按updates维度数折算）后的取值必须落在开区间(0, updates维度数)内，即不能指向第0维，也不能越界。
+- 属性reduce：当前仅支持取值"update"。
 
 ## 调用说明
 
