@@ -284,16 +284,23 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         DataCopy(al1, fmapGm, p);
     } else {
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
+        // Group conv: use padded cin stride + group fmap offset to match per-group-block GM layout.
+        // Original groups=1 path: use tiling_->cin (matches framework's un-padded fmap allocation).
+        uint32_t batchFmapStride = (tiling_->groups > 1) ? paddedCin : tiling_->cin;
+        uint64_t groupFmapOff = (tiling_->groups > 1) ? groupFmapCinOff * hwIn : 0;
+        uint32_t fmapBufElems = (tiling_->groups > 1) ? cinAligned_ * hwIn : tiling_->cin * hwIn;
+        uint32_t dnValue = (tiling_->groups > 1) ? cinAligned_ : tiling_->cin;
+
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * batchFmapStride * hwIn;
         fmapGm.SetGlobalBuffer(
-            reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupFmapCinOff * hwIn +
+            reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupFmapOff +
                 static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-            cinAligned_ * hwIn);
+            fmapBufElems);
 
         Dn2NzParams p;
         p.dnNum = 1;
         p.nValue = curHiLoadL1_ * orgWin_;
-        p.dValue = static_cast<uint32_t>(cinAligned_);
+        p.dValue = static_cast<uint32_t>(dnValue);
         p.srcDnMatrixStride = 0;
         p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
         p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
