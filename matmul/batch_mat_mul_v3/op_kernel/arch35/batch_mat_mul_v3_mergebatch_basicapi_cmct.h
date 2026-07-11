@@ -40,7 +40,7 @@ struct MergeBatchFusionSelector<OP_TYPE_MUL, MmOutType, X3Type> {
 };
 
 template <class BlockMmad, class DispatchPolicy, class OutType, class MmOutType, class X3Type, uint64_t FUSED_OPTYPE>
-__aicore__ inline void RunMergeBatchFusionKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
+__aicore__ inline void RunMergeBatchFusionKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR outputGM,
     const BatchMatMulV3MergeBatchBasicTilingData& tilingDataGM, GM_ADDR x3GM)
 {
     using ProblemShape = MatmulShape;
@@ -53,6 +53,7 @@ __aicore__ inline void RunMergeBatchFusionKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
 
     EpilogueParams epilogueParams;
     epilogueParams.cGmAddr = cGM;
+    epilogueParams.outputGmAddr = outputGM;
     epilogueParams.fusionParams.inputGmAddr = x3GM;
     epilogueParams.fusionParams.x3BatchBroadcast = (x3GM != nullptr && tilingDataGM.b > 1 && tilingDataGM.batchX3 == 1);
     epilogueParams.fusionParams.x3M = tilingDataGM.m;
@@ -98,14 +99,18 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
     using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC,
                                               L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
 
-    (void)workspaceGM;
     if (biasGM != nullptr) {
         return;
     }
     if constexpr ((FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL) &&
                   FIXPIPE_OPT == MERGE_BATCH_FIXPIPE_1V2) {
-        RunMergeBatchFusionKernel<BlockMmad, DispatchPolicy, OutType, MmadOutType, C_TYPE, FUSED_OPTYPE>(
-            aGM, bGM, biasGM, cGM, tilingDataGM, x3GM);
+        if constexpr (AscendC::IsSameType<MmadOutType, OutType>::value) {
+            RunMergeBatchFusionKernel<BlockMmad, DispatchPolicy, OutType, MmadOutType, C_TYPE, FUSED_OPTYPE>(
+                aGM, bGM, biasGM, cGM, cGM, tilingDataGM, x3GM);
+        } else {
+            RunMergeBatchFusionKernel<BlockMmad, DispatchPolicy, OutType, MmadOutType, C_TYPE, FUSED_OPTYPE>(
+                aGM, bGM, biasGM, workspaceGM, cGM, tilingDataGM, x3GM);
+        }
     } else {
         RunMergeBatchBasicKernel<BlockMmad>(aGM, bGM, biasGM, cGM, tilingDataGM);
     }

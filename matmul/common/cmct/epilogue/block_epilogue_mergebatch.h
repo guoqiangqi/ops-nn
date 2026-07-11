@@ -41,6 +41,7 @@ public:
 
     struct Params {
         GM_ADDR cGmAddr{nullptr};
+        GM_ADDR outputGmAddr{nullptr};
         FusionParams fusionParams{};
     };
 
@@ -59,6 +60,7 @@ public:
         uint32_t dstStride{0};
     };
 
+    AscendC::GlobalTensor<DataTypeIn> cGlobal_;
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
     AscendC::LocalTensor<DataTypeIn> fusionUbLocal_{
         AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
@@ -68,7 +70,8 @@ public:
 
     __aicore__ inline void Init(Params const& params, const TupleShape& problemShape)
     {
-        outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.cGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.cGmAddr));
+        outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outputGmAddr));
         m_ = Get<MNK_M>(problemShape);
         n_ = Get<MNK_N>(problemShape);
         fusionOp_.Init(params.fusionParams);
@@ -103,7 +106,7 @@ public:
     {
         AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), 0, dstStride, 0};
-        AscendC::DataCopyPad(yLocal, outputGlobal_[curOffset], copyParams, padParams);
+        AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
     }
 
     __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<X3Type> x3Local,
@@ -168,8 +171,13 @@ public:
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
+        uint32_t outputSrcStride = dstStride;
+        if constexpr (highPrecision) {
+            outputSrcStride = static_cast<uint32_t>((Align(n_, AscendC::AuxGetC0Size<DataTypeOut>()) - n_) *
+                                                    sizeof(DataTypeOut) / UB_ALIGN_SIZE);
+        }
         AscendC::DataCopyExtParams outParams{
-            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeOut)), dstStride, 0, 0};
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeOut)), outputSrcStride, 0, 0};
         AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], outputLocal, outParams);
     }
 

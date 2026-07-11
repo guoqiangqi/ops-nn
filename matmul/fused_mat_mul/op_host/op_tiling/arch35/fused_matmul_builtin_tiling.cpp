@@ -447,7 +447,18 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
                               &fusedMatmulTilingKey);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     MMRegisterCfg registerCfg{"FusedMatMul", npuArch_, strategy::GetFusedMatMulPriorities(npuArch_)};
-    return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
+    ge::graphStatus ret = MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
+    if (ret != ge::GRAPH_SUCCESS || !IsFusedMatMulAddMulOp(opType) || *innerPrecise != 0) {
+        return ret;
+    }
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    size_t outputElements = static_cast<size_t>(context_->GetOutputShape(0)->GetStorageShape().GetShapeSize());
+    size_t floatWorkspaceSize = outputElements * sizeof(float);
+    if (workspaces[0] < floatWorkspaceSize) {
+        workspaces[0] = floatWorkspaceSize;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus FusedMatMulBuiltInTiling::GetArgs()
