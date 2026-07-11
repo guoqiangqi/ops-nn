@@ -179,7 +179,7 @@ public:
             AscendC::Cast(outputLocal, yLocal, AscendC::RoundMode::CAST_RINT, curCount);
             AscendC::PipeBarrier<PIPE_V>();
             if (AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && curOffset == 0) {
-                AscendC::printf("[FMM_HP][MergeBatch][CastOut] output=%f\n", static_cast<float>(outputLocal.GetValue(0)));
+                AscendC::printf("[FMM_HP][MergeBatch][CastOut] output_bits=0x%04x\n", static_cast<unsigned>(outputLocal.template ReinterpretCast<uint16_t>().GetValue(0)));
             }
 
         }

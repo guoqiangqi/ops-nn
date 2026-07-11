@@ -516,7 +516,7 @@ public:
         } else if (AscendC::IsSameType<C_T, float>::value) {
             fixpipeParams.quantPre = QuantMode_t::NoQuant;
             if (AscendC::GetBlockIdx() == 0) {
-                printf("[FMM_HP][FixPipe][UB] C_T=float, quantPre=NoQuant, m=%llu, n=%llu\n", static_cast<unsigned long long>(baseM), static_cast<unsigned long long>(baseN));
+                AscendC::printf("[FMM_HP][FixPipe][UB] C_T=float, quantPre=NoQuant, m=%llu, n=%llu\n", static_cast<unsigned long long>(baseM), static_cast<unsigned long long>(baseN));
             }
         }
         // set cvRatio=1:2 默认splitM

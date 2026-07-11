@@ -166,8 +166,8 @@ public:
                                 AscendC::PipeBarrier<PIPE_V>();
                                 if (AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && iter1 == 0 &&
                                     iterNL0 == 0 && iterML0 == 0 && loop == 0) {
-                                    AscendC::printf("[FMM_HP][IterBatch][CastOut] output=%f\n",
-                                           static_cast<float>(outputLocal_.GetValue(0)));
+                                    AscendC::printf("[FMM_HP][IterBatch][CastOut] output_bits=0x%04x\n",
+                                           static_cast<unsigned>(outputLocal_.template ReinterpretCast<uint16_t>().GetValue(0)));
                                 }
                             }
                             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
