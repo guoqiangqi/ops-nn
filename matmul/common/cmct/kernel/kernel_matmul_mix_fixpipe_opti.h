@@ -116,6 +116,7 @@ public:
         ProblemShape problemShape;
         BlockMmadArguments mmadArgs;
         BlockEpilogueArguments epilogueArgs;
+        GM_ADDR x3GmAddr{nullptr};
         Arguments() = default;
     };
 
@@ -190,6 +191,9 @@ public:
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
                                                                       bs.GetL1BuferNum_(), bs.GetL0cDB(),
                                                                       bs.GetNonContinuousParams());
+            if constexpr (BlockMmadOp::DispatchPolicy::enableQuant) {
+                blockMmadOp.SetQuantScalar(LoadQuantScalarFromGm(params.x3GmAddr));
+            }
             blockMmadOp.SetDualParam(enable2UB);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
@@ -325,7 +329,7 @@ public:
     {
         BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
         // mmad params with epiligue takes workspaceGm as output
-        Params params = {args.problemShape, mmadParams, {}};
+        Params params = {args.problemShape, mmadParams, {}, {}, args.x3GmAddr};
         return params;
     }
 
