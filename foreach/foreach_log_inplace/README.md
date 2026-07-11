@@ -27,12 +27,12 @@
 <table><thead>
     <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
 </thead><tbody>
-    <tr><td>x</td><td>输入/输出</td><td>待计算的张量列表（原地更新）</td><td>FLOAT16、FLOAT、BFLOAT16</td><td>ND</td></tr>
+    <tr><td>x</td><td>输入/输出</td><td>表示按元素以e为底做对数函数运算的输入张量列表，对应公式中的`x`，同时作为输出，计算结果原地写回该参数。取值范围为(0, +∞)，小于等于0的元素结果为-inf或NaN。该参数中所有Tensor的数据类型保持一致，支持包含的最大Tensor个数为256；每个Tensor的维度数（Dim）不大于8。</td><td>FLOAT32、FLOAT16、BFLOAT16</td><td>ND</td></tr>
 </tbody></table>
 
 ## 约束说明
 
-- inplace操作的输入/输出不支持非连续Tensor。
+- 支持空Tensor输入（元素个数为0的Tensor不参与计算）。
 
 ## 调用说明
 

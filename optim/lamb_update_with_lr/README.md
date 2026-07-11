@@ -30,21 +30,23 @@
 <table><thead>
     <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
 </thead><tbody>
-    <tr><td>input_greater1</td><td>输入</td><td>公式中的input_greater1。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_greater_realdiv</td><td>输入</td><td>公式中的input_greater_realdiv。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_realdiv</td><td>输入</td><td>公式中的input_realdiv。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_mul0</td><td>输入</td><td>公式中的input_mul0。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_mul1</td><td>输入</td><td>公式中的input_mul1。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_sub</td><td>输入</td><td>公式中的input_sub。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>greater_y</td><td>输入</td><td>公式中的greater_y。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>select_e</td><td>输入</td><td>公式中的select_e。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>minimum_y</td><td>输入</td><td>公式中的minimum_y。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>y</td><td>输出</td><td>公式中的y。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_greater1</td><td>输入</td><td>公式中的input_greater1（权重范数），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_greater_realdiv</td><td>输入</td><td>公式中的input_greater_realdiv（信任比分子），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_realdiv</td><td>输入</td><td>公式中的input_realdiv（信任比分母），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_mul0</td><td>输入</td><td>公式中的input_mul0（学习率），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_mul1</td><td>输入</td><td>公式中的input_mul1（update），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_sub</td><td>输入</td><td>公式中的input_sub（参数），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>greater_y</td><td>输入</td><td>公式中的greater_y（阈值），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>select_e</td><td>输入</td><td>公式中的select_e（回退值），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>minimum_y</td><td>输入</td><td>公式中的minimum_y（裁剪上界），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>y</td><td>输出</td><td>公式中的y（更新后的参数）。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
 </tbody></table>
 
 ## 约束说明
 
-无
+- 是否支持空tensor：支持空进空出。
+- 数据类型约束：所有输入与输出的数据类型必须一致，且同为FLOAT16或同为FLOAT；标量类输入为单元素系数（元素个数为1），其数据类型同样遵循上述一致性约束。
+- shape关系：主张量input_greater1与input_sub的shape需满足broadcast，输出y取其broadcast结果。
 
 ## 调用说明
 

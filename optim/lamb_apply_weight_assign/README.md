@@ -28,17 +28,19 @@
 <table><thead>
     <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
 </thead><tbody>
-    <tr><td>input0</td><td>输入</td><td>公式中的input0。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input1</td><td>输入</td><td>公式中的input1。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input2</td><td>输入</td><td>公式中的input2。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input3</td><td>输入</td><td>公式中的input3。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_param</td><td>输入</td><td>公式中的input_param。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
-    <tr><td>input_param</td><td>输出</td><td>公式中的input_param。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input0</td><td>输入</td><td>公式中的input0（权重范数），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input1</td><td>输入</td><td>公式中的input1（梯度范数），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input2</td><td>输入</td><td>公式中的input2（学习率），标量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input3</td><td>输入</td><td>公式中的input3（update），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_param</td><td>输入</td><td>公式中的input_param（参数），主张量。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>input_param</td><td>输出</td><td>更新后的input_param（原地更新）。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
 </tbody></table>
 
 ## 约束说明
 
-无
+- 是否支持空tensor：支持空进空出。
+- 数据类型约束：所有输入与输出的数据类型必须一致，且同为FLOAT16或同为FLOAT；标量类输入为单元素系数（元素个数为1），其数据类型同样遵循上述一致性约束。
+- shape关系：主张量input3与input_param的shape需满足broadcast，输出input_param取input3与input_param的broadcast结果。
 
 ## 调用说明
 

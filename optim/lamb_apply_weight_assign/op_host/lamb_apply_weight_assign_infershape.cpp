@@ -33,10 +33,13 @@ static ge::graphStatus InferShape4LambApplyWeightAssign(gert::InferShapeContext*
     auto output_shape = context->GetOutputShape(OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
-    OP_CHECK_IF(!BroadcastShape(update_shape, param_shape, output_shape),
-                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*update_shape).c_str(),
-                        ToString(*param_shape).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !BroadcastShape(update_shape, param_shape, output_shape),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "update and param",
+            (ToString(*update_shape) + " and " + ToString(*param_shape)).c_str(),
+            "The two shapes cannot broadcast"),
+        return ge::GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }
