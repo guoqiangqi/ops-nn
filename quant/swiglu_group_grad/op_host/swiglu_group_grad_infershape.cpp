@@ -106,8 +106,8 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     auto x_shape = context->GetInputShape(X_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
 
-    auto weight_shape = context->GetInputShape(WEIGHT_INDEX);
-    auto y_origin_shape = context->GetInputShape(Y_ORIGIN_INDEX);
+    auto weight_shape = context->GetOptionalInputShape(WEIGHT_INDEX);
+    auto y_origin_shape = context->GetOptionalInputShape(Y_ORIGIN_INDEX);
 
     ge::graphStatus ret = HandleUnknownShape(context, grad_y_shape, x_shape, weight_shape, y_origin_shape);
     if (ret == ge::GRAPH_SUCCESS) {
@@ -158,7 +158,7 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
 
     // ── grad_weight: (T, 1) when weight present ────────────────
     // weight and yOrigin must both present to compute gradWeight
-    const gert::Tensor* weight_tensor = context->GetInputTensor(WEIGHT_INDEX);
+    const gert::Tensor* weight_tensor = context->GetOptionalInputTensor(WEIGHT_INDEX);
     bool has_weight =
         (weight_shape != nullptr && weight_shape->GetDimNum() > 0 && weight_tensor != nullptr &&
          weight_tensor->GetDataType() == ge::DT_FLOAT);
@@ -219,10 +219,10 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
     ge::graphStatus ret = context->SetOutputDataType(GRAD_X_INDEX, grad_y_dtype);
 
     // ── grad_weight.dtype = float32 (when weight and yOrigin present) ─────────
-    const ge::DataType weight_dtype = context->GetInputDataType(WEIGHT_INDEX);
-    const ge::DataType y_origin_dtype = context->GetInputDataType(Y_ORIGIN_INDEX);
+    const ge::DataType weight_dtype = context->GetOptionalInputDataType(WEIGHT_INDEX);
+    const ge::DataType y_origin_dtype = context->GetOptionalInputDataType(Y_ORIGIN_INDEX);
 
-    const ge::DataType group_index_dtype = context->GetInputDataType(GROUP_INDEX_INDEX);
+    const ge::DataType group_index_dtype = context->GetOptionalInputDataType(GROUP_INDEX_INDEX);
 
     bool has_weight = (weight_dtype == ge::DT_FLOAT);
     bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
