@@ -475,7 +475,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_fp16_3x3)
 {
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}}; // n*c = 64
     gert::StorageShape y_shape = {{1, 64, 2, 2}, {1, 64, 2, 2}};
-    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 2}, ge::DT_FLOAT16, 32);
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 2}, ge::DT_FLOAT16, 64);
 }
 
 // 测试用例3: BF16 小kernel 4x4，n*c=128 >= 32
@@ -483,7 +483,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_bf16_4x4)
 {
     gert::StorageShape x_shape = {{4, 32, 4, 4}, {4, 32, 4, 4}}; // n*c = 128
     gert::StorageShape y_shape = {{4, 32, 1, 1}, {4, 32, 1, 1}};
-    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {1, 1}, ge::DT_BF16, 32);
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {1, 1}, ge::DT_BF16, 64);
 }
 
 // 测试用例4: 小kernel边界条件 - kernel大小刚好在限制内 (8x8 = 64 < 128)
@@ -501,4 +501,50 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_non_square_output)
     gert::StorageShape x_shape = {{1, 64, 6, 8}, {1, 64, 6, 8}}; // n*c = 64
     gert::StorageShape y_shape = {{1, 64, 3, 4}, {1, 64, 3, 4}};
     ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {3, 4}, ge::DT_FLOAT, 0);
+}
+
+// UpsampleH guard: wOut=1 triggers isWOutValid=false, falls to SmallKernel
+// hOut=4 > hIn=2 → UpsampleH tries; wOut=1 → reject; kH*kW=1*4=4 < 128 → SmallKernel
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_upsample_h_reject_wout_eq1)
+{
+    gert::StorageShape x_shape = {{1, 64, 2, 4}, {1, 64, 2, 4}};
+    gert::StorageShape y_shape = {{1, 64, 4, 1}, {1, 64, 4, 1}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {4, 1}, ge::DT_FLOAT, 0);
+}
+
+// SplitW guard: wOut=1 triggers isWOutValid=false, falls to SmallKernel
+// kWMax=ceil(32/1)=32 >= 32 → SplitW tries; wOut=1 → reject; kH*kW=2*32=64 < 128 → SmallKernel
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_split_w_reject_wout_eq1)
+{
+    gert::StorageShape x_shape = {{1, 64, 4, 32}, {1, 64, 4, 32}};
+    gert::StorageShape y_shape = {{1, 64, 2, 1}, {1, 64, 2, 1}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 1}, ge::DT_FLOAT, 0);
+}
+
+// SplitH guard: hIn > 90*hOut*wOut triggers isDmaPerOutputTooHigh, fallback to BigKernel/SIMT
+// wOut=5 > wIn=3 → SplitH tries; 1000 > 90*2*5=900 → reject; kH*kW=500 → not SmallKernel
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_split_h_reject_dma_per_output_too_high)
+{
+    gert::StorageShape x_shape = {{1, 64, 1000, 3}, {1, 64, 1000, 3}};
+    gert::StorageShape y_shape = {{1, 64, 2, 5}, {1, 64, 2, 5}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 5}, ge::DT_FLOAT, 1);
+}
+
+// SplitH guard: hOut<=1 && kH*kW<128 triggers isSingleRowSmallKernel, falls to SmallKernel
+// wOut=5 > wIn=3 → SplitH tries; hOut=1, kH*kW=10*1=10 < 128 → reject → SmallKernel
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_split_h_reject_single_row_small_kernel)
+{
+    gert::StorageShape x_shape = {{1, 64, 10, 3}, {1, 64, 10, 3}};
+    gert::StorageShape y_shape = {{1, 64, 1, 5}, {1, 64, 1, 5}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {1, 5}, ge::DT_FLOAT, 0);
+}
+
+// SplitC guard: kernelWMax>=1000 triggers isWKernelBounded=false, fallback to BigKernel/SIMT
+// SplitW fails IsMeetUbSize (wIn=3000 too large); SmallKernel rejects (kH*kW=3000);
+// SplitC: kWMax=1500 >= 1000 → reject
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_split_c_reject_w_kernel_unbounded)
+{
+    gert::StorageShape x_shape = {{1, 64, 4, 3000}, {1, 64, 4, 3000}};
+    gert::StorageShape y_shape = {{1, 64, 2, 2}, {1, 64, 2, 2}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 2}, ge::DT_FLOAT, 129);
 }
