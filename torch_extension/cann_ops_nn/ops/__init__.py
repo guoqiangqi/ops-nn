@@ -8,6 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["activation", "norm"]
+__all__ = ["activation", "norm", "quant"]
 
-from . import activation, norm
+from . import activation, norm, quant
+ 
+# from .matmul import mat_mul_v3
+# from .quant import mx_to_block_mx_quant
+# from .graph_convert.graph_convert_mat_mul_v3 import convert_mat_mul_v3
