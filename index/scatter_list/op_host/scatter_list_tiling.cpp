@@ -42,10 +42,9 @@ static const int64_t RESERVED_UB_SIZE = 4 * BLOCK_SIZE;
 static const int64_t WORK_SPACE_SIZE = 32;
 static const int64_t NUM_ONE = 1;
 
-class ScatterListTiling
-{
+class ScatterListTiling {
 public:
-    explicit ScatterListTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
+    explicit ScatterListTiling(gert::TilingContext* tilingContext) : context(tilingContext){};
     ge::graphStatus GetPlatformData();
     ge::graphStatus GetVarTensorNum();
     ge::graphStatus GetVarAndUpdateData();
@@ -56,8 +55,8 @@ public:
     ge::graphStatus GetOtherData();
     ge::graphStatus CalculateParams();
     ge::graphStatus GetOtherDataNeg1();
-    ge::graphStatus GetDataNeg(
-        const int64_t& maxUbSize, const int64_t& preCoreBatchUbSize, const int64_t& updateSizeMore);
+    ge::graphStatus GetDataNeg(const int64_t& maxUbSize, const int64_t& preCoreBatchUbSize,
+                               const int64_t& updateSizeMore);
     ge::graphStatus GetOtherDataNeg2();
     ge::graphStatus GetRSBSEData();
     ge::graphStatus GetRLBSEData();
@@ -138,7 +137,8 @@ ge::graphStatus ScatterListTiling::GetPlatformData()
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    supportMovePad = (socVersion == platform_ascendc::SocVersion::ASCEND910B || Ops::NN::OpTiling::IsRegbaseSocVersion(context));
+    supportMovePad = (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
+                      Ops::NN::OpTiling::IsRegbaseSocVersion(context));
     isAscend910 = (socVersion == platform_ascendc::SocVersion::ASCEND910);
 
     totalCoreNum = ascendcPlatform.GetCoreNumAiv();
@@ -200,12 +200,12 @@ ge::graphStatus ScatterListTiling::ReShape(const gert::Shape& updatesShape, cons
     isNeg1 = (newAxis == (updatesDims - 1));
     dim2Count = updatesShape.GetDim(newAxis);
     varDim2Count = varTensorShape.GetDim(newAxis - 1);
-    dim1Count =
-        std::accumulate(updateShape.begin() + 1, updateShape.begin() + newAxis, NUM_ONE, std::multiplies<int64_t>());
-    varDim1Count =
-        std::accumulate(varShape.begin(), varShape.begin() + newAxis - 1, NUM_ONE, std::multiplies<int64_t>());
-    dim3Count =
-        std::accumulate(updateShape.begin() + newAxis + 1, updateShape.end(), NUM_ONE, std::multiplies<int64_t>());
+    dim1Count = std::accumulate(updateShape.begin() + 1, updateShape.begin() + newAxis, NUM_ONE,
+                                std::multiplies<int64_t>());
+    varDim1Count = std::accumulate(varShape.begin(), varShape.begin() + newAxis - 1, NUM_ONE,
+                                   std::multiplies<int64_t>());
+    dim3Count = std::accumulate(updateShape.begin() + newAxis + 1, updateShape.end(), NUM_ONE,
+                                std::multiplies<int64_t>());
     varDim3Count = std::accumulate(varShape.begin() + newAxis, varShape.end(), NUM_ONE, std::multiplies<int64_t>());
 
     OP_CHECK_IF(
@@ -311,9 +311,8 @@ ge::graphStatus ScatterListTiling::GetIndiceData()
     OP_CHECK_NULL_WITH_CONTEXT(context, indiceDescPtr);
     auto indiceDtype = indiceDescPtr->GetDataType();
     int64_t indiceDtypeSize = ge::GetSizeByDataType(indiceDtype);
-    OP_CHECK_IF(
-        indiceDtypeSize <= 0, OP_LOGE(context, "typeSize is invalid %ld, please check.", indiceDtypeSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indiceDtypeSize <= 0, OP_LOGE(context, "typeSize is invalid %ld, please check.", indiceDtypeSize),
+                return ge::GRAPH_FAILED);
     indiceOneBlock = BLOCK_SIZE / indiceDtypeSize;
     indiceCount = Ops::Base::CeilAlign(indiceCount, indiceOneBlock);
     indiceUbSize = indiceCount * indiceDtypeSize;
@@ -348,9 +347,8 @@ ge::graphStatus ScatterListTiling::GetMaskData()
     OP_CHECK_NULL_WITH_CONTEXT(context, maskDescPtr);
     auto maskDtype = maskDescPtr->GetDataType();
     int64_t maskDtypeSize = ge::GetSizeByDataType(maskDtype);
-    OP_CHECK_IF(
-        maskDtypeSize <= 0, OP_LOGE(context, "typeSize is invalid %ld, please check.", maskDtypeSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(maskDtypeSize <= 0, OP_LOGE(context, "typeSize is invalid %ld, please check.", maskDtypeSize),
+                return ge::GRAPH_FAILED);
     auto maskOneBlock = BLOCK_SIZE / maskDtypeSize;
     maskCount = Ops::Base::CeilAlign(maskCount, maskOneBlock);
     maskUbSize = maskCount * maskDtypeSize;
@@ -421,8 +419,8 @@ ge::graphStatus ScatterListTiling::CalculateParams()
         dim2Count = updateShape[1];
     } else {
         dim1Count = updateShape[1];
-        dim2Count =
-            std::accumulate(updateShape.begin() + DIM_2, updateShape.end() - 1, NUM_ONE, std::multiplies<int64_t>());
+        dim2Count = std::accumulate(updateShape.begin() + DIM_2, updateShape.end() - 1, NUM_ONE,
+                                    std::multiplies<int64_t>());
     }
     varDim1Count = dim1Count;
     varDim2Count = dim2Count;
@@ -436,8 +434,8 @@ ge::graphStatus ScatterListTiling::CalculateParams()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterListTiling::GetDataNeg(
-    const int64_t& maxUbSize, const int64_t& preCoreBatchUbSize, const int64_t& updateSizeMore)
+ge::graphStatus ScatterListTiling::GetDataNeg(const int64_t& maxUbSize, const int64_t& preCoreBatchUbSize,
+                                              const int64_t& updateSizeMore)
 {
     bool isAlign = (varDim3Count % updatesOneBlock == 0);
     bool isAlignDim2 = (dim2Count % updatesOneBlock == 0);
@@ -456,8 +454,8 @@ ge::graphStatus ScatterListTiling::GetDataNeg(
     }
     if (isAlign && dimIsOne && (updatesDtypeSize != INT64_SIZE) && (!istransMore)) {
         tilingKey = static_cast<int64_t>(ScatterListTilingKey::TILINGKEY_TLARGE); // ub < c*e
-        eachPreLoopEle =
-            ((maxUbSize / updatesDtypeSize) / (DIM_2 * updatesOneBlock + 1)) / updatesOneBlock * updatesOneBlock;
+        eachPreLoopEle = ((maxUbSize / updatesDtypeSize) / (DIM_2 * updatesOneBlock + 1)) / updatesOneBlock *
+                         updatesOneBlock;
         eachPreLoopEle = (eachPreLoopEle / REPEAT_NUM) * REPEAT_NUM;
 
         eachPreLoopEle = updatesDtypeSize != 1 ? eachPreLoopEle : (eachPreLoopEle / BLOCK_SIZE) * BLOCK_SIZE;
@@ -644,28 +642,27 @@ ge::graphStatus ScatterListTiling::GetOtherData()
 
 void ScatterListTiling::PrintTilingData()
 {
-    OP_LOGI(
-        context,
-        "ScatterList tilingData is dim0Count:%ld, dim1Count:%ld, varDim2Count:%ld, dim2Count:%ld, dim3Count:%ld, "
-        "dim3CountAlign:%ld, updatesOneBlock:%ld, indiceDims:%ld, indiceCount:%ld, indiceUbSize:%ld, "
-        "maskCount:%ld, maskUbSize:%ld, srcBatchStride:%ld, srcBatchStrideAlign:%ld, dstBatchStride:%ld, "
-        "useCoreNum:%ld, preCoreBatchNum:%ld, lastCoreBatchNum:%ld, eachLoopNum:%ld, eachPreLoopEle:%ld, "
-        "eachLastLoopEle:%ld, eachLastLoopEleAlign:%ld, updatesCount:%ld, updatesUbSize:%ld, dataUbSize:%ld, "
-        "transposeUbSize:%ld, transRepeatTimes:%ld, transRepeatTimesTail:%ld, updateDim23Align:%ld, "
-        "preCoreUpdateDim23:%ld, varDim3Stride:%ld, varDim3Count:%ld, dim3CountSize:%ld, eachLastSize:%ld, "
-        "tilingKey:%ld",
-        tilingData.get_dim0Count(), tilingData.get_dim1Count(), tilingData.get_varDim2Count(),
-        tilingData.get_dim2Count(), tilingData.get_dim3Count(), tilingData.get_dim3CountAlign(),
-        tilingData.get_updatesOneBlock(), tilingData.get_indiceDims(), tilingData.get_indiceCount(),
-        tilingData.get_indiceUbSize(), tilingData.get_maskCount(), tilingData.get_maskUbSize(),
-        tilingData.get_srcBatchStride(), tilingData.get_srcBatchStrideAlign(), tilingData.get_dstBatchStride(),
-        tilingData.get_useCoreNum(), tilingData.get_preCoreBatchNum(), tilingData.get_lastCoreBatchNum(),
-        tilingData.get_eachLoopNum(), tilingData.get_eachPreLoopEle(), tilingData.get_eachLastLoopEle(),
-        tilingData.get_eachLastLoopEleAlign(), tilingData.get_updatesCount(), tilingData.get_updatesUbSize(),
-        tilingData.get_dataUbSize(), tilingData.get_transposeUbSize(), tilingData.get_transRepeatTimes(),
-        tilingData.get_transRepeatTimesTail(), tilingData.get_updateDim23Align(), tilingData.get_preCoreUpdateDim23(),
-        tilingData.get_varDim3Stride(), tilingData.get_varDim3Count(), tilingData.get_dim3CountSize(),
-        tilingData.get_eachLastSize(), tilingData.get_tilingKey());
+    OP_LOGI(context,
+            "ScatterList tilingData is dim0Count:%ld, dim1Count:%ld, varDim2Count:%ld, dim2Count:%ld, dim3Count:%ld, "
+            "dim3CountAlign:%ld, updatesOneBlock:%ld, indiceDims:%ld, indiceCount:%ld, indiceUbSize:%ld, "
+            "maskCount:%ld, maskUbSize:%ld, srcBatchStride:%ld, srcBatchStrideAlign:%ld, dstBatchStride:%ld, "
+            "useCoreNum:%ld, preCoreBatchNum:%ld, lastCoreBatchNum:%ld, eachLoopNum:%ld, eachPreLoopEle:%ld, "
+            "eachLastLoopEle:%ld, eachLastLoopEleAlign:%ld, updatesCount:%ld, updatesUbSize:%ld, dataUbSize:%ld, "
+            "transposeUbSize:%ld, transRepeatTimes:%ld, transRepeatTimesTail:%ld, updateDim23Align:%ld, "
+            "preCoreUpdateDim23:%ld, varDim3Stride:%ld, varDim3Count:%ld, dim3CountSize:%ld, eachLastSize:%ld, "
+            "tilingKey:%ld",
+            tilingData.get_dim0Count(), tilingData.get_dim1Count(), tilingData.get_varDim2Count(),
+            tilingData.get_dim2Count(), tilingData.get_dim3Count(), tilingData.get_dim3CountAlign(),
+            tilingData.get_updatesOneBlock(), tilingData.get_indiceDims(), tilingData.get_indiceCount(),
+            tilingData.get_indiceUbSize(), tilingData.get_maskCount(), tilingData.get_maskUbSize(),
+            tilingData.get_srcBatchStride(), tilingData.get_srcBatchStrideAlign(), tilingData.get_dstBatchStride(),
+            tilingData.get_useCoreNum(), tilingData.get_preCoreBatchNum(), tilingData.get_lastCoreBatchNum(),
+            tilingData.get_eachLoopNum(), tilingData.get_eachPreLoopEle(), tilingData.get_eachLastLoopEle(),
+            tilingData.get_eachLastLoopEleAlign(), tilingData.get_updatesCount(), tilingData.get_updatesUbSize(),
+            tilingData.get_dataUbSize(), tilingData.get_transposeUbSize(), tilingData.get_transRepeatTimes(),
+            tilingData.get_transRepeatTimesTail(), tilingData.get_updateDim23Align(),
+            tilingData.get_preCoreUpdateDim23(), tilingData.get_varDim3Stride(), tilingData.get_varDim3Count(),
+            tilingData.get_dim3CountSize(), tilingData.get_eachLastSize(), tilingData.get_tilingKey());
     return;
 }
 

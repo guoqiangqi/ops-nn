@@ -79,7 +79,6 @@ static ge::graphStatus InferShape4ForeachInplace(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-
 static ge::graphStatus InferDataType4ForeachInplace(gert::InferDataTypeContext* context)
 {
     (void)context;
@@ -282,25 +281,17 @@ IMPL_OP_INFERSHAPE(ForeachNonFiniteCheckAndUnscale)
     .InferShape(ops::InferShape4ForeachInplace)
     .InferDataType(ops::InferDataType4ForeachInplace);
 
-IMPL_OP_INFERSHAPE(ForeachSigmoid)
-    .InferShape(InferShape4ForeachCommon)
-    .InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSigmoid).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSinh)
-    .InferShape(InferShape4ForeachCommon)
-    .InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSinh).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSubList)
-    .InferShape(InferShape4ForeachCommon)
-    .InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSubList).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachSubScalarList)
     .InferShape(InferShape4ForeachCommon)
     .InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSubScalar)
-    .InferShape(InferShape4ForeachCommon)
-    .InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSubScalar).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachReciprocal)
     .InferShape(ops::InferShape4ForeachCommon)

@@ -37,15 +37,9 @@ constexpr uint32_t TILING_BEYOND_LIMIT_OFFSET = 4;
 constexpr uint32_t TILING_ISFP32_OFFSET = 2;
 constexpr uint32_t TILING_ISFP16_OFFSET = 1;
 
-static uint32_t CEIL_DIV(uint32_t x, uint32_t y)
-{
-    return y == 0U ? x : (x + y - 1U) / y;
-}
+static uint32_t CEIL_DIV(uint32_t x, uint32_t y) { return y == 0U ? x : (x + y - 1U) / y; }
 
-static uint32_t ROUND_UP(uint32_t x, uint32_t blockNumEl)
-{
-    return CEIL_DIV(x, blockNumEl) * blockNumEl;
-}
+static uint32_t ROUND_UP(uint32_t x, uint32_t blockNumEl) { return CEIL_DIV(x, blockNumEl) * blockNumEl; }
 
 static bool CheckInputOutputShapeDim(const gert::TilingContext* context)
 {
@@ -177,9 +171,8 @@ static bool CheckInputOutputShapeValue(const gert::TilingContext* context)
     return true;
 }
 
-static void SetTilingKey4DeepNorm(
-    gert::TilingContext* context, uint32_t& numCol, uint32_t& shortLimit, uint32_t& limitLastDim,
-    uint32_t& limitLastDim2, ge::DataType& dataType)
+static void SetTilingKey4DeepNorm(gert::TilingContext* context, uint32_t& numCol, uint32_t& shortLimit,
+                                  uint32_t& limitLastDim, uint32_t& limitLastDim2, ge::DataType& dataType)
 {
     uint32_t isShort = numCol <= shortLimit ? 1U : 0U;
     uint32_t upperLimit = limitLastDim2 < numCol ? 1U : 0U;
@@ -199,12 +192,10 @@ static void SetTilingKey4DeepNorm(
 static ge::graphStatus Tiling4DeepNorm(gert::TilingContext* context)
 {
     DeepNormTilingData tiling;
-    OP_CHECK_IF(
-        !CheckInputOutputShapeDim(context), OP_LOGE(context, "Input shape dim invalid."),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !CheckInputOutputShapeValue(context), OP_LOGE(context, "Input shape value invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShapeDim(context), OP_LOGE(context, "Input shape dim invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShapeValue(context), OP_LOGE(context, "Input shape value invalid."),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t maxUbSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
@@ -246,9 +237,17 @@ static ge::graphStatus Tiling4DeepNorm(gert::TilingContext* context)
     uint32_t rowWork = CEIL_DIV(static_cast<uint32_t>(numRow), numCore);
     uint32_t lFirstdimPerCoreNum = static_cast<uint32_t>(numRow) - rowWork * (numCore - 1U);
 
-    float tempAlpha = *context->GetAttrs()->GetFloat(0);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+
+    const float* tempAlphaPtr = attrs->GetFloat(0);
+    OP_CHECK_IF(nullptr == tempAlphaPtr, OP_LOGE(context, "Get required attr tempAlphaPtr failed. "),
+                return ge::GRAPH_FAILED);
+    float tempAlpha = *tempAlphaPtr;
     float tempAve = numCol == 0U ? 1 : float(1.0 / numCol);
-    float eps = *context->GetAttrs()->GetFloat(1);
+    const float* epsPtr = attrs->GetFloat(1);
+    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    float eps = *epsPtr;
 
     // About tiling
     uint32_t usedLastDim = numCol;
@@ -340,7 +339,6 @@ static ge::graphStatus TilingPrepare4DeepNorm(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-struct DeepNormCompileInfo {
-};
+struct DeepNormCompileInfo {};
 IMPL_OP_OPTILING(DeepNorm).Tiling(Tiling4DeepNorm).TilingParse<DeepNormCompileInfo>(TilingPrepare4DeepNorm);
 } // namespace optiling

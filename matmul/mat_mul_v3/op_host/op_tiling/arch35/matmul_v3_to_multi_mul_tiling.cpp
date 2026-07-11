@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_to_multi_mul_tiling.cc
  * \brief
@@ -29,6 +28,9 @@ bool MatMulV3ToVectorTiling::IsCapable()
 {
     // 未使能高精度模式
     if (!args_.isForceGrpAccForFp32) {
+        return false;
+    }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
     // !ATrans && BTrans
@@ -120,5 +122,5 @@ ge::graphStatus MatMulV3ToVectorTiling::GetTilingData(TilingResult& tiling) cons
 {
     return GetTilingDataImpl<MatMulToVectorBasicTilingData>(tiling);
 }
-}
-}
+} // namespace matmul_v3_advanced
+} // namespace optiling
