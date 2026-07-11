@@ -15,6 +15,7 @@
 
 #include "lamb_apply_weight_assign_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
+#include <string>
 #include "../../op_kernel/arch35/lamb_apply_weight_assign_dag.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "log/log.h"
@@ -31,6 +32,28 @@ namespace optiling {
 constexpr static uint64_t LAMB_APPLY_WEIGHT_ASSIGN_TILING_PRIORITY = 0;
 constexpr static int32_t INPUT_NUM = 5;
 constexpr static int32_t OUTPUT_NUM = 1;
+
+namespace {
+// input_param 是 in-place 更新的参数输出,内核按 broadcast(input3, input_param) 全网格写回,
+// 故 input_param 形状必须 == 该网格,等价于 input3 能广播进 input_param。下列 helper 供校验用。
+// s 能否广播进 dst(右对齐:s 每维 == dst 对应维 或 == 1,且 s 的 rank 不超过 dst)
+bool LambBroadcastsInto(const gert::Shape& s, const gert::Shape& dst)
+{
+    size_t sn = s.GetDimNum();
+    size_t dn = dst.GetDimNum();
+    if (sn > dn) {
+        return false;
+    }
+    for (size_t i = 0; i < sn; i++) {
+        int64_t sd = s.GetDim(sn - 1 - i);
+        int64_t dd = dst.GetDim(dn - 1 - i);
+        if (sd != dd && sd != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
 
 static ge::graphStatus TilingPrepareForLambApplyWeightAssign(gert::TilingParseContext* context)
 {
@@ -77,6 +100,33 @@ ge::graphStatus LambApplyWeightAssignTiling::GetShapeAttrsInfo()
                                                    "Their dtypes should be the same");
             return ge::GRAPH_FAILED;
         }
+    }
+    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
+    static const int32_t kScalarInputIdx[] = {0, 1, 2};
+    for (int32_t scalarIdx : kScalarInputIdx) {
+        auto scalarShape = context_->GetInputShape(scalarIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
+        OP_CHECK_IF(
+            scalarShape->GetStorageShape().GetShapeSize() == 0,
+            OP_LOGE(context_->GetNodeName(), "Scalar input %s does not support empty tensor.", kInputNames[scalarIdx]),
+            return ge::GRAPH_FAILED);
+    }
+    // ---- in-place 形状约束校验(A5/arch35)----
+    // input_param 是 in-place 更新的参数输出(next_param 原地写回其输入 buffer,见 proto 中 "(in-place)")。
+    // 内核按 broadcast(input3, input_param) 的完整网格计算并写回 input_param,故 input_param 的 shape 必须 == 该网格,
+    // 否则原地写会越界(设备侧 VEC_ERROR / MTE address out of range)。等价充要条件:input3 能广播进 input_param。
+    auto input3Shape = context_->GetInputShape(3);
+    auto inputParamShape = context_->GetInputShape(4);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, input3Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputParamShape);
+    const auto& i3s = input3Shape->GetStorageShape();
+    const auto& ips = inputParamShape->GetStorageShape();
+    if (!LambBroadcastsInto(i3s, ips)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "input3", Ops::Base::ToString(i3s).c_str(),
+            "input3 must be broadcastable into the in-place param shape input_param (input_param is updated "
+            "in-place and must equal the broadcast output shape)");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
