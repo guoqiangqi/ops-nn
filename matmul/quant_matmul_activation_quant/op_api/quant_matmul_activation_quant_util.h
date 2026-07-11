@@ -56,6 +56,7 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
 constexpr int64_t SPLIT_SIZE = 64L;
+static constexpr int PENULTIMATE_DIM = 2;
 
 static const int32_t GROUP_M_OFFSET = 32;
 static const int32_t GROUP_N_OFFSET = 16;

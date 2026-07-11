@@ -240,7 +240,52 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n)
             "the N dimension of x2 must be positive");
         return false;
     }
+    if (n % 2 != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 N", std::to_string(n).c_str(),
+            "the N dimension of x2 must be even");
+        return false;
+    }
     return true;
+}
+
+static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2)
+{
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        return ACLNN_SUCCESS;
+    }
+
+    if (x1 == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", "null",
+                                              "x1 can not be null");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x2 == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", "null",
+                                              "x2 can not be null");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
+                                               op::ToString(x2->GetStorageFormat()).GetString(),
+                                               "the format of x2 must be FRACTAL_NZ");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // NZ情况下，x2的k和n不能为1
+    int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
+    int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 K, x2 N",
+            FormatString("%ld, %ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
+            "when the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    OP_LOGD("QuantMatmulWeightNz check params success.");
+    return ACLNN_SUCCESS;
 }
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
@@ -397,9 +442,9 @@ static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQ
 {
     OP_LOGD("QuantMatmulActivationQuant check params.");
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("QuantMatmulActivationQuant check params success.");
 
     return ACLNN_SUCCESS;
@@ -572,8 +617,22 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
             dstTypeMax),
         DFX_OUT(y, yScale));
 
+    auto ret = CheckWeightNzParamsDAV3510(params.x1, params.x2);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 空tensor 处理
+    if (params.x1->IsEmpty() || params.x2->IsEmpty() || params.x1Scale->IsEmpty() || params.x2Scale->IsEmpty()) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
+            Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                                  op::ToString(x2->GetViewShape()).GetString(), op::ToString(x1Scale->GetViewShape()).GetString(), op::ToString(x2Scale->GetViewShape()).GetString())
+                .c_str(),
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale", "empty").c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // Step 1: 设置original_shape（必须在Contiguous之前）
-    auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
+    ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     CHECK_RET(x2, ACLNN_ERR_PARAM_NULLPTR);
