@@ -17,6 +17,10 @@
  *        (e.g. NC below the SplitW threshold), keeping such cases off the slow
  *        scalar BigKernel path.
  *
+ *        For H-upsampling (hOut > hIn) with hoFactor > 1, uses WReduceChunkAndScatter
+ *        to W-reduce each (hi, chunk) once and scatter to all covering ho positions,
+ *        avoiding redundant W-reduction per ho.
+ *
  *        Hides base CopyInputBatch/TransInputBatch with wi-chunk versions
  *        (different signatures: wiBase/wiLen/wChunkAlign parameters).
  */
@@ -49,7 +53,8 @@ private:
                                           int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign);
     __aicore__ inline void TransInputBatch(int64_t hiBatch, uint32_t wChunkAlign);
     __aicore__ inline void AccumulateW(int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
-    __aicore__ inline void AccumulateWHUpsample(int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
+    __aicore__ inline void WReduceChunkAndScatter(int64_t rowOffset, int64_t wiBase, int64_t wiLen, int64_t hoStart,
+                                                  int64_t hoCount);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
     // Uses wInFactor (chunk width) alignment, not full wIn
@@ -186,57 +191,88 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
     }
 }
 
+// W-reduce once per (hi, chunk), then scatter to multiple ho positions.
+// Combines AccumulateW's chunk overlap clipping with UpsampleH's WReduceAndScatter pattern.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWHUpsample(int64_t rowOffset,
-                                                                                         int64_t hoLocal,
-                                                                                         int64_t wiBase, int64_t wiLen)
+__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunkAndScatter(
+    int64_t rowOffset, int64_t wiBase, int64_t wiLen, int64_t hoStart, int64_t hoCount)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
-    uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
-    int64_t wIn = this->tilingData_->wIn;
-    int64_t wOut = this->tilingData_->wOut;
+    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
+    uint16_t hoCnt = static_cast<uint16_t>(hoCount);
+    int32_t chunkStart = static_cast<int32_t>(wiBase);
+    int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
 
-    for (int64_t localWi = 0; localWi < wiLen; localWi++) {
-        int64_t globalWi = wiBase + localWi;
-        uint32_t inputOffset = (rowBase + static_cast<uint32_t>(localWi)) * this->vlNum_;
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<float> inputReg;
+        MicroAPI::RegTensor<float> sumReg;
+        MicroAPI::RegTensor<float> outReg;
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        int64_t woStartI64 = (globalWi * wOut) / wIn;
-        int64_t woEndI64 = ((globalWi + 1) * wOut + wIn - 1) / wIn;
-        if (woEndI64 > wOut) {
-            woEndI64 = wOut;
+        uint16_t woFirst = 0;
+        uint16_t woLast = woNum;
+        for (uint16_t wo = 0; wo < woNum; wo++) {
+            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
+                woFirst = wo;
+                break;
+            }
         }
-        uint16_t wsVal = static_cast<uint16_t>(woStartI64);
-        uint16_t weVal = static_cast<uint16_t>(woEndI64);
+        for (uint16_t wo = woNum; wo > woFirst; wo--) {
+            if (wStartAddr[wo - 1] < chunkEnd) {
+                woLast = wo;
+                break;
+            }
+        }
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<float> inputReg;
-            MicroAPI::RegTensor<float> outReg;
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        for (uint16_t wo = woFirst; wo < woLast; wo++) {
+            int32_t wStart = wStartAddr[wo];
+            int32_t wEnd = wStart + wKerSizeAddr[wo];
+            int32_t ovStart = wStart > chunkStart ? wStart : chunkStart;
+            int32_t ovEnd = wEnd < chunkEnd ? wEnd : chunkEnd;
+            uint16_t cnt = ovEnd > ovStart ? static_cast<uint16_t>(ovEnd - ovStart) : 0;
+            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(ovStart - chunkStart)) * this->vlNum_;
 
-            ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-            for (uint16_t wo = wsVal; wo < weVal; wo++) {
-                uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
-                MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                MicroAPI::Add(outReg, outReg, inputReg, preg);
-                MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
+            MicroAPI::Duplicate(sumReg, 0.0f);
+            for (uint16_t k = 0; k < cnt; k++) {
+                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
+                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            }
+
+            for (uint16_t j = 0; j < hoCnt; j++) {
+                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * this->wOutAlign_ *
+                                         this->vlNum_ +
+                                     static_cast<uint32_t>(wo) * this->vlNum_;
+                MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                MicroAPI::Add(outReg, outReg, sumReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
             }
 
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                uint32_t inputOffset2 = inputOffset + vfLenFp32;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset2);
-                for (uint16_t wo = wsVal; wo < weVal; wo++) {
-                    uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
-                    MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                    MicroAPI::Add(outReg, outReg, inputReg, preg);
-                    MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
+                MicroAPI::Duplicate(sumReg, 0.0f);
+                for (uint16_t k = 0; k < cnt; k++) {
+                    uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
+                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+                }
+                for (uint16_t j = 0; j < hoCnt; j++) {
+                    uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) *
+                                             this->wOutAlign_ * this->vlNum_ +
+                                         static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
+                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                    MicroAPI::Add(outReg, outReg, sumReg, preg);
+                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
                 }
             }
         }
@@ -263,6 +299,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wInTile = this->tilingData_->wInFactor;
+    bool isHUpsample = (hOut > hIn && hoNum > 1);
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
@@ -280,17 +317,41 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
             for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
                 int64_t hi = hiBase + hiOff;
-                for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-                    int64_t hoGlobal = hoGlobalStart + hoLocal;
-                    int64_t hStart = (hoGlobal * hIn) / hOut;
-                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                    if (hEnd <= hi) {
-                        continue;
+
+                if (isHUpsample) {
+                    int64_t hoScatterStart = -1;
+                    int64_t hoScatterCount = 0;
+                    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+                        int64_t hoGlobal = hoGlobalStart + hoLocal;
+                        int64_t hStart = (hoGlobal * hIn) / hOut;
+                        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                        if (hi >= hStart && hi < hEnd) {
+                            if (hoScatterStart < 0) {
+                                hoScatterStart = hoLocal;
+                            }
+                            hoScatterCount++;
+                        } else if (hoScatterStart >= 0) {
+                            break;
+                        }
                     }
-                    if (hStart > hi) {
-                        break;
+                    if (hoScatterCount > 1) {
+                        WReduceChunkAndScatter(hiOff * wChunkAlign, wiBase, wiLen, hoScatterStart, hoScatterCount);
+                    } else if (hoScatterCount == 1) {
+                        AccumulateW(hiOff * wChunkAlign, hoScatterStart, wiBase, wiLen);
                     }
-                    AccumulateW(hiOff * wChunkAlign, hoLocal, wiBase, wiLen);
+                } else {
+                    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+                        int64_t hoGlobal = hoGlobalStart + hoLocal;
+                        int64_t hStart = (hoGlobal * hIn) / hOut;
+                        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                        if (hEnd <= hi) {
+                            continue;
+                        }
+                        if (hStart > hi) {
+                            break;
+                        }
+                        AccumulateW(hiOff * wChunkAlign, hoLocal, wiBase, wiLen);
+                    }
                 }
             }
         }
