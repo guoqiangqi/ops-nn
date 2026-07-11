@@ -31,7 +31,7 @@ namespace ge {
           (batch,x1_k1,x1_m1,x1_m0,x1_k0), where batch is optional, x1_m0 = 16, and x1_k0 = 32. \n
           When the data type is int4, float4_e2m1, the last dim must be even. \n
 * @li x2: A matrix tensor. Must be one of the following types: float8_e5m2, float8_e4m3fn. \n
-          when the data type is float8_e4m3fn, the format supports ND and NZ formats. \n
+          when the data type is float8_e4m3fn, the format only supports NZ formats. \n
           when the data type is float8_e5m2, the format only supports ND. \n
           - In ND format, the shape ranges from 2D to 6D. When transpose_x2 is false, the shape is (batch,k,n), where
           batch is optional. \n
@@ -131,8 +131,8 @@ REG_OP(QuantMatmulActivationQuant)
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(group_size, Int, 0)
-    .ATTR(activation_mode, String, "gelu_tanh")
-    .ATTR(y_dtype, Int, 292)
+    .ATTR(activation_type, String, "gelu_tanh")
+    .ATTR(y_dtype, Int)
     .ATTR(quant_mode, String, "mx")
     .ATTR(round_mode, String, "rint")
     .ATTR(scale_alg, Int, 0)

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file qbmm_mx_tensor_api_blaze.h
+ * \file quant_matmul_activation_quant.h
  * \brief
  */
 #pragma once

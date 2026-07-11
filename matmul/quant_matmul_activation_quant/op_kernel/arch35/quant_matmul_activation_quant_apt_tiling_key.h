@@ -16,7 +16,7 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-namespace QuantMatmulActivationQuantBaseArch35TilingKey {
+namespace QuantBatchMatmulV3Arch35TilingKey {
 
 // Bias Mode
 #define TPL_EXCLUDE_FROM_TEMPLATE 0
@@ -35,7 +35,7 @@ namespace QuantMatmulActivationQuantBaseArch35TilingKey {
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI 8
 
 ASCENDC_TPL_ARGS_DECL(
-    QuantMatmulActivationQuantBase, ASCENDC_TPL_UINT_DECL(ATRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
+    QuantBatchMatmulV3, ASCENDC_TPL_UINT_DECL(ATRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
     ASCENDC_TPL_UINT_DECL(BTRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
     ASCENDC_TPL_UINT_DECL(
         BIASMODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_EXCLUDE_FROM_TEMPLATE, TPL_CUBE_BIAS_BF16_TEMPLATE,
@@ -58,5 +58,5 @@ ASCENDC_TPL_SEL(
             TPL_NO_VEC_EPILOGUE_WITH_MMAPI, 
             TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI))
 );
-} // namespace QuantMatmulActivationQuantBaseArch35TilingKey
+} // namespace QuantBatchMatmulV3Arch35TilingKey
 
