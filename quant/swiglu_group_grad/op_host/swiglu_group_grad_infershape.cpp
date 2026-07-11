@@ -158,7 +158,10 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
 
     // ── grad_weight: (T, 1) when weight present ────────────────
     // weight and yOrigin must both present to compute gradWeight
-    bool has_weight = (weight_shape != nullptr && weight_shape->GetDimNum() > 0);
+    const gert::Tensor* weight_tensor = context->GetInputTensor(WEIGHT_INDEX);
+    bool has_weight =
+        (weight_shape != nullptr && weight_shape->GetDimNum() > 0 && weight_tensor != nullptr &&
+         weight_tensor->GetDataType() == ge::DT_FLOAT);
     bool has_y_origin = (y_origin_shape != nullptr && y_origin_shape->GetDimNum() > 0);
 
     if (has_weight && has_y_origin) {
@@ -219,11 +222,19 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
     const ge::DataType weight_dtype = context->GetInputDataType(WEIGHT_INDEX);
     const ge::DataType y_origin_dtype = context->GetInputDataType(Y_ORIGIN_INDEX);
 
-    bool has_weight = (weight_dtype != ge::DT_UNDEFINED);
+    const ge::DataType group_index_dtype = context->GetInputDataType(GROUP_INDEX_INDEX);
+
+    bool has_weight = (weight_dtype == ge::DT_FLOAT);
     bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
+    bool has_group_index = (group_index_dtype != ge::DT_UNDEFINED);
 
     if (has_weight != has_y_origin) {
         OP_LOGE(context->GetNodeName(), "Invalid inputs: weight and y_origin must both be present or both absent.");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (has_group_index && group_index_dtype != ge::DT_INT64) {
+        OP_LOGE(context->GetNodeName(), "group_index dtype must be int64.");
         return ge::GRAPH_FAILED;
     }
 
