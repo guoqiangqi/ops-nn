@@ -162,8 +162,8 @@ ge::graphStatus GruGradTiling::DoOpTiling()
     int64_t D_aligned = (params_.hiddenSize + DEFAULT_ALIGNED_FP32 - 1) / DEFAULT_ALIGNED_FP32 * DEFAULT_ALIGNED_FP32;
 
     // 3) B 轴按核切分: 每核负责 B_per_core 行 (使用 aicCoreNum, 与 kernel GetBlockNum 一致)
-    int64_t B_per_core = (params_.batch + params_.sysAicCoreNum - 1) / params_.sysAicCoreNum;
-    formerCoreNum = params_.batch % params_.sysAicCoreNum;
+    int64_t B_per_core = (params_.batch + params_.sysAivCoreNum - 1) / params_.sysAivCoreNum;
+    formerCoreNum = params_.batch % params_.sysAivCoreNum;
 
     // 4) 判断 D 是否需要切分, 计算 B_tile
     int64_t B_tile_max = elementsPerPart / D_aligned;
@@ -208,7 +208,8 @@ ge::graphStatus GruGradTiling::DoOpTiling()
          << ", B_tile_tail=" << B_tile_tail << std::endl;
     std::cout << "[GruGradTiling] D_tile=" << D_tile
          << ", D_tile_cnt=" << D_tile_cnt
-         << ", D_tile_tail=" << D_tile_tail << std::endl;
+         << ", D_tile_tail=" << D_tile_tail << std::endl
+         << ", params_.batch > params_.sysAivCoreNum ? params_.sysAivCoreNum : params_.batch" << (params_.batch > params_.sysAivCoreNum ? params_.sysAivCoreNum : params_.batch) << std::endl;
 
     // 写入 params (复用现有字段: singleCoreM=B_tile, singleCoreMTail=B_tile_tail,
     //              singleCoreN=D_tile, singleCoreNTail=D_tile_tail,
@@ -236,7 +237,7 @@ ge::graphStatus GruGradTiling::DoOpTiling()
 
     // ===================== 设置 blockDim / tilingKey =====================
     SetTilingData();
-    context_->SetBlockDim(params_.sysAicCoreNum);
+    context_->SetBlockDim(params_.batch > params_.sysAivCoreNum ? params_.sysAivCoreNum : params_.batch);
     int64_t gF = params_.hiddenSize * GATES_NUM > GM2L1_CHECK ? MM_GATE_KEY_FACTOR : 0;
     int64_t wF = params_.timeStep * params_.batch > GM2L1_CHECK ? MM_WEIGHT_KEY_FACTOR : 0;
     tilingKey_ += gF + wF;
@@ -258,12 +259,15 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t TB = params_.timeStep * params_.batch;
     int64_t H = params_.hiddenSize;
     int64_t I = params_.inputSize;
-    int64_t r1 = TB * GATES_NUM * H;               // dGiAll
-    int64_t r2 = TB * GATES_NUM * H;                // dghAll (all time steps)
-    int64_t r3 = TB * H;                            // hPrevAll (all time steps)
-    int64_t r4 = TB * params_.inputSize;            // xRevAll (all time steps)
+    int64_t aligned3H = ((H * GATES_NUM + 15) / 16) * 16;
+    int64_t alignedH  = ((H + 15) / 16) * 16;
+    int64_t alignedI  = ((params_.inputSize + 15) / 16) * 16;
+    int64_t r1 = TB * aligned3H;                    // dGhAll (cube-aligned)
+    int64_t r2 = TB * aligned3H;                    // dGiAll (cube-aligned)
+    int64_t r3 = TB * alignedH;                     // hPrevAll (cube-aligned)
+    int64_t r4 = TB * alignedI;                     // xRevAll (cube-aligned)
     int64_t r5 = params_.batch * H;                 // dhpStep (dhPrevWs)
-    int64_t r6 = params_.batch * H;
+    int64_t r6 = TB * H;                            // dhFromHGm [TB,H] per-step
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * FP32_BYTES;
 
     size_t *ws = context_->GetWorkspaceSizes(1);
@@ -437,11 +441,13 @@ void GruGradTiling::GetMatmulTiling()
         ret = dwIhMM.SetDim(params_.sysAicCoreNum);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetDim fail."), return);
-        ret = dwIhMM.SetOrgShape(params_.inputSize, params_.hiddenSize * GATES_NUM,
-                               params_.batch * params_.timeStep);  // M=I, N=3H, K=T*B (x^T @ d_gi)
+        int64_t dwAligned3H = ((params_.hiddenSize * GATES_NUM + 15) / 16) * 16;
+        int64_t dwAlignedI = ((params_.inputSize + 15) / 16) * 16;
+        ret = dwIhMM.SetOrgShape(dwAligned3H, dwAlignedI,
+                               params_.batch * params_.timeStep);  // M=aligned3H, N=alignedI (match padded workspace stride)
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetOrgShape fail."), return);
-        ret = dwIhMM.SetShape(params_.inputSize, params_.hiddenSize * GATES_NUM,
+        ret = dwIhMM.SetShape(dwAligned3H, dwAlignedI,
                             params_.batch * params_.timeStep);
         OP_TILING_CHECK(ret == -1,
             VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetShape fail."), return);
@@ -456,7 +462,8 @@ void GruGradTiling::GetMatmulTiling()
                   << " Ka=" << tilingData_.dwIhMMParam.get_Ka()
                   << " Kb=" << tilingData_.dwIhMMParam.get_Kb()
                   << " sM=" << tilingData_.dwIhMMParam.get_singleCoreM()
-                  << " sN=" << tilingData_.dwIhMMParam.get_singleCoreN() << std::endl;
+                  << " sN=" << tilingData_.dwIhMMParam.get_singleCoreN() 
+                  << " usedCoreNum() =" << tilingData_.dwIhMMParam.get_usedCoreNum() << std::endl;
     }
 
     // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh  [H,T*B]×[T*B,3H]=[H,3H] ==========
