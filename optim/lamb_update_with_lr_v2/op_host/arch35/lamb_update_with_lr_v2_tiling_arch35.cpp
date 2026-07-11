@@ -78,6 +78,16 @@ ge::graphStatus LambUpdateWithLrV2Tiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED;
         }
     }
+    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
+    static const int32_t kScalarInputIdx[] = {0, 1, 2, 5, 6};
+    for (int32_t scalarIdx : kScalarInputIdx) {
+        auto scalarShape = context_->GetInputShape(scalarIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
+        OP_CHECK_IF(
+            scalarShape->GetStorageShape().GetShapeSize() == 0,
+            OP_LOGE(context_->GetNodeName(), "Scalar input %s does not support empty tensor.", kInputNames[scalarIdx]),
+            return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 

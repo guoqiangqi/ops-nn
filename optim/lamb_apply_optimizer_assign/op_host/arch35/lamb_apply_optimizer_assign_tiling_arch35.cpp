@@ -15,6 +15,8 @@
 
 #include "lamb_apply_optimizer_assign_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
+#include <string>
+#include "infershape_broadcast_util.h"
 #include "../../op_kernel/arch35/lamb_apply_optimizer_assign_dag.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "log/log.h"
@@ -78,6 +80,60 @@ ge::graphStatus LambApplyOptimizerAssignTiling::GetShapeAttrsInfo()
                                                    "Their dtypes should be the same");
             return ge::GRAPH_FAILED;
         }
+    }
+    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
+    static const int32_t kScalarInputIdx[] = {4, 5, 6, 7, 8, 9, 10, 11};
+    for (int32_t scalarIdx : kScalarInputIdx) {
+        auto scalarShape = context_->GetInputShape(scalarIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
+        if (scalarShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), kInputNames[scalarIdx],
+                                                  Ops::Base::ToString(scalarShape->GetStorageShape()).c_str(),
+                                                  "scalar input does not support empty tensor");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return CheckInplaceShapeConstraint();
+}
+
+// inputv、inputm 是 in-place 更新的动量输出(next_v/next_m 原地写回它们的输入 buffer,见 proto "(in-place)"),
+// 内核按 grad/inputv/inputm/input3 广播出的最大网格计算并写回,故 inputv、inputm 形状必须 == 该广播网格。
+// 等价充要条件:inputv 与 inputm 同形状,且 grad、input3 均能广播进 inputv(非 in-place 与标量可向上广播)。
+ge::graphStatus LambApplyOptimizerAssignTiling::CheckInplaceShapeConstraint()
+{
+    auto gradShape = context_->GetInputShape(0);
+    auto inputvShape = context_->GetInputShape(1);
+    auto inputmShape = context_->GetInputShape(2);
+    auto input3Shape = context_->GetInputShape(3);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gradShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputvShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputmShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, input3Shape);
+    const auto& gs = gradShape->GetStorageShape();
+    const auto& vs = inputvShape->GetStorageShape();
+    const auto& ms = inputmShape->GetStorageShape();
+    const auto& ps = input3Shape->GetStorageShape();
+    gert::Shape bcShape;
+    if (!(vs == ms)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "inputv and inputm",
+            (Ops::Base::ToString(vs) + " and " + Ops::Base::ToString(ms)).c_str(),
+            "inputv and inputm are in-place updated moments and must have the same shape equal to the broadcast "
+            "output shape");
+        return ge::GRAPH_FAILED;
+    }
+    // grad/input3 能广播进 inputv <=> broadcast(x, inputv) == inputv
+    if (!Ops::Base::BroadcastShape(&gs, &vs, &bcShape) || !(bcShape == vs)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "grad", Ops::Base::ToString(gs).c_str(),
+            "grad must be broadcastable into the in-place moment shape inputv/inputm");
+        return ge::GRAPH_FAILED;
+    }
+    if (!Ops::Base::BroadcastShape(&ps, &vs, &bcShape) || !(bcShape == vs)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "input3", Ops::Base::ToString(ps).c_str(),
+            "input3 must be broadcastable into the in-place moment shape inputv/inputm");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }

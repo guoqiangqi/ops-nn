@@ -15,6 +15,8 @@
 
 #include "lamb_apply_weight_assign_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
+#include <string>
+#include "infershape_broadcast_util.h"
 #include "../../op_kernel/arch35/lamb_apply_weight_assign_dag.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "log/log.h"
@@ -77,6 +79,41 @@ ge::graphStatus LambApplyWeightAssignTiling::GetShapeAttrsInfo()
                                                    "Their dtypes should be the same");
             return ge::GRAPH_FAILED;
         }
+    }
+    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
+    static const int32_t kScalarInputIdx[] = {0, 1, 2};
+    for (int32_t scalarIdx : kScalarInputIdx) {
+        auto scalarShape = context_->GetInputShape(scalarIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
+        if (scalarShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), kInputNames[scalarIdx],
+                                                  Ops::Base::ToString(scalarShape->GetStorageShape()).c_str(),
+                                                  "scalar input does not support empty tensor");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return CheckInplaceShapeConstraint();
+}
+
+// input_param 是 in-place 更新的参数输出(next_param 原地写回其输入 buffer,见 proto "(in-place)"),
+// 内核按 broadcast(input3, input_param) 的完整网格计算并写回,故 input_param 形状必须 == 该网格。
+// 等价充要条件:input3 能广播进 input_param。
+ge::graphStatus LambApplyWeightAssignTiling::CheckInplaceShapeConstraint()
+{
+    auto input3Shape = context_->GetInputShape(3);
+    auto inputParamShape = context_->GetInputShape(4);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, input3Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputParamShape);
+    const auto& i3s = input3Shape->GetStorageShape();
+    const auto& ips = inputParamShape->GetStorageShape();
+    // input3 能广播进 input_param <=> broadcast(input3, input_param) == input_param
+    gert::Shape bcShape;
+    if (!Ops::Base::BroadcastShape(&i3s, &ips, &bcShape) || !(bcShape == ips)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "input3", Ops::Base::ToString(i3s).c_str(),
+            "input3 must be broadcastable into the in-place param shape input_param (input_param is updated "
+            "in-place and must equal the broadcast output shape)");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }

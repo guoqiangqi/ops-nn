@@ -43,6 +43,8 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    // 校验 in-place 更新的动量输入(inputv/inputm)形状 == 全广播输出网格(grad/input3 可向上广播)。
+    ge::graphStatus CheckInplaceShapeConstraint();
     uint64_t tilingKey = 0;
 };
 
