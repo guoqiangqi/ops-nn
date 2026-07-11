@@ -46,12 +46,7 @@ extern "C" __global__ __aicore__ void gru_grad(
     // 当前仅 FP32; FP16 需 host 增加 dtype tilingKey 后在此分支
     GruGradKernel<float> gruGradOp;
 
-    // ② 注册三个 matmul: 参数两两成对 (对象, tiling) 追加
-    /*REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
-                      gruGradOp.dgateMM, dgateMMTiling,
-                      gruGradOp.dwIhMM, dwIhMMTiling,
-                      gruGradOp.dwHhMM, dwHhMMTiling,
-                      gruGradOp.dxMM, dxMMTiling); */
+    // ② 注册四个 matmul: 参数两两成对 (对象, tiling) 追加
     REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
                       gruGradOp.dgateMM, dgateMMTiling,
                       gruGradOp.dwIhMM, dwIhMMTiling,
