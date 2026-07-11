@@ -436,8 +436,9 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
+    // 3: 倒数第3维
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&
         mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
@@ -460,17 +461,11 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
         }
     }
 
-    OP_LOGI("MxScaleContiguousProcess", 
-        "transposeFlag: %s, shape: [%ld, %ld, %ld]",
-        transposeFlag ? "true (CreateView)" : "false (Contiguous)",
-        mxScaleTensor->GetViewShape().GetDim(0),
-        mxScaleTensor->GetViewShape().GetDim(1),
-        mxScaleTensor->GetViewShape().GetDim(2));
-
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3: 倒数第3维
+        // 3: 倒数第3维
+        swapedShape.SetDim(dimNum - 3, lastSecondDim);
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
