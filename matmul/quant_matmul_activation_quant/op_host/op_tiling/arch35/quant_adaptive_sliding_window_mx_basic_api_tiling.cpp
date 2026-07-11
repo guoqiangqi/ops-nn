@@ -248,5 +248,5 @@ void QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, QuantAdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
+    QuantMatmulActivationQuantBase, QuantAdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
 } // namespace optiling
