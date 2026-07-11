@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -11,29 +11,6 @@
 /*!
  * \file swiglu_group_grad_infershape.cpp
  * \brief SwigluGroupGrad InferShape implementation
- *
- * Shape rules (per DESIGN.md §2):
- *   gradY:  [T, H] or [B, S, H]
- *   x:          [T, 2H] or [B, S, 2H]
- *   weight:     [T, 1] or [B, S, 1]
- *   yOrigin:    [T, H] or [B, S, H]
- *   groupIndex: [G]
- *   grad_x:     same as x
- *   grad_weight: [T, 1] when weight present
- *
- * Dtype rules:
- *   gradY/x:     BF16/FP16/FP32 (must be same)
- *   weight:           FP32
- *   yOrigin:          same as gradY
- *   groupIndex:       INT64
- *   grad_x:           same as gradY
- *   grad_weight:      FP32
- *
- * Constraints:
- *   1. x.ndim == gradY.ndim (must be 2 or 3)
- *   2. x.shape[-1] == 2 * gradY.shape[-1]
- *   3. x.shape[0:-1] == gradY.shape[0:-1]
- *   4. weight and yOrigin must both present to compute gradWeight
  */
 
 #include "log/log.h"
@@ -44,223 +21,303 @@
 using namespace ge;
 
 namespace {
+
 constexpr size_t GRAD_Y_INDEX = 0;
 constexpr size_t X_INDEX = 1;
 constexpr size_t WEIGHT_INDEX = 2;
 constexpr size_t Y_ORIGIN_INDEX = 3;
 constexpr size_t GROUP_INDEX_INDEX = 4;
+
 constexpr size_t GRAD_X_INDEX = 0;
 constexpr size_t GRAD_WEIGHT_INDEX = 1;
-constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
-static ge::graphStatus HandleUnknownShape(
-    gert::InferShapeContext* context, const gert::Shape* gradYShape, const gert::Shape* xShape,
-    const gert::Shape* weightShape, const gert::Shape* yOriginShape)
+inline bool IsUnknownDim(const int64_t dim) { return dim < 0; }
+
+inline bool IsCompatibleDim(const int64_t lhs, const int64_t rhs)
 {
-    size_t xDimNum = xShape->GetDimNum();
-    bool hasWeight = (weightShape != nullptr);
-    bool hasYOrigin = (yOriginShape != nullptr);
+    return IsUnknownDim(lhs) || IsUnknownDim(rhs) || lhs == rhs;
+}
 
-    if (Ops::Base::IsUnknownShape(*gradYShape) || Ops::Base::IsUnknownShape(*xShape) ||
-        (hasWeight && Ops::Base::IsUnknownShape(*weightShape)) ||
-        (hasYOrigin && Ops::Base::IsUnknownShape(*yOriginShape))) {
-        auto gradXOut = context->GetOutputShape(GRAD_X_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, gradXOut);
-        gradXOut->SetDimNum(xDimNum);
-        for (size_t i = 0; i < xDimNum; ++i) {
-            gradXOut->SetDim(i, UNKNOWN_DIM_VALUE_);
-        }
-        auto gradWOut = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        if (gradWOut != nullptr) {
-            gradWOut->SetDimNum(0);
-        }
-        OP_LOGD(context->GetNodeName(), "runtime2.0 SwigluGroupGrad infershape handle unknown shape.");
-        return ge::GRAPH_SUCCESS;
+inline bool IsCompatibleMultipleDim(const int64_t lhs, const int64_t rhs, const int64_t multiple)
+{
+    if (IsUnknownDim(lhs) || IsUnknownDim(rhs)) {
+        return true;
     }
-    if (Ops::Base::IsUnknownRank(*gradYShape) || Ops::Base::IsUnknownRank(*xShape) ||
-        (hasWeight && Ops::Base::IsUnknownRank(*weightShape)) ||
-        (hasYOrigin && Ops::Base::IsUnknownRank(*yOriginShape))) {
-        auto gradXOut = context->GetOutputShape(GRAD_X_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, gradXOut);
-        Ops::Base::SetUnknownRank(*gradXOut);
-        auto gradWOut = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        if (gradWOut != nullptr) {
-            Ops::Base::SetUnknownRank(*gradWOut);
-        }
-        OP_LOGD(context->GetNodeName(), "runtime2.0 SwigluGroupGrad infershape handle unknown rank.");
-        return ge::GRAPH_SUCCESS;
-    }
-    return ge::GRAPH_FAILED;
+    return lhs == multiple * rhs;
 }
 
 } // namespace
 
 namespace ops {
+
 static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluGroupGrad");
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context);
 
-    // ── Get input shapes ──────────────────────────────────────────────────────
-    auto grad_y_shape = context->GetInputShape(GRAD_Y_INDEX);
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluGroupGrad.");
+
+    const gert::Shape* grad_y_shape = context->GetInputShape(GRAD_Y_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, grad_y_shape);
-    auto x_shape = context->GetInputShape(X_INDEX);
+
+    const gert::Shape* x_shape = context->GetInputShape(X_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
 
-    auto weight_shape = context->GetOptionalInputShape(WEIGHT_INDEX);
-    auto y_origin_shape = context->GetOptionalInputShape(Y_ORIGIN_INDEX);
+    const gert::Shape* weight_shape = context->GetOptionalInputShape(WEIGHT_INDEX);
+    const gert::Shape* y_origin_shape = context->GetOptionalInputShape(Y_ORIGIN_INDEX);
+    const gert::Shape* group_index_shape = context->GetOptionalInputShape(GROUP_INDEX_INDEX);
 
-    ge::graphStatus ret = HandleUnknownShape(context, grad_y_shape, x_shape, weight_shape, y_origin_shape);
-    if (ret == ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_SUCCESS;
-    }
+    const bool has_weight = (weight_shape != nullptr);
+    const bool has_y_origin = (y_origin_shape != nullptr);
+    const bool has_group_index = (group_index_shape != nullptr);
 
-    // ── Shape validation ──────────────────────────────────────────────────────
-    // 1. ndim check: must be 2 or 3
-    size_t grad_y_ndim = grad_y_shape->GetDimNum();
-    size_t x_ndim = x_shape->GetDimNum();
-    if (grad_y_ndim != x_ndim) {
+    if (has_weight != has_y_origin) {
         OP_LOGE(
-            context->GetNodeName(), "Shape mismatch: gradY.ndim(%zu) != x.ndim(%zu), must be equal.", grad_y_ndim,
-            x_ndim);
-        return ge::GRAPH_FAILED;
-    }
-    if (grad_y_ndim != 2 && grad_y_ndim != 3) {
-        OP_LOGE(context->GetNodeName(), "Invalid ndim: gradY.ndim(%zu) must be 2 or 3.", grad_y_ndim);
-        return ge::GRAPH_FAILED;
-    }
-
-    // 2. x.shape[-1] == 2 * gradY.shape[-1]
-    int64_t x_last_dim = x_shape->GetDim(grad_y_ndim - 1);
-    int64_t grad_y_last_dim = grad_y_shape->GetDim(grad_y_ndim - 1);
-    if (x_last_dim != 2 * grad_y_last_dim) {
-        OP_LOGE(
-            context->GetNodeName(), "Shape constraint violation: x.shape[-1](%lld) must be 2 * gradY.shape[-1](%lld).",
-            x_last_dim, grad_y_last_dim);
+            context->GetNodeName(),
+            "Invalid optional inputs: weight and y_origin must both be present or both be absent. "
+            "has_weight=%d, has_y_origin=%d.",
+            static_cast<int>(has_weight), static_cast<int>(has_y_origin));
         return ge::GRAPH_FAILED;
     }
 
-    // 3. x.shape[0:-1] == gradY.shape[0:-1]
-    for (size_t i = 0; i < grad_y_ndim - 1; i++) {
-        int64_t x_dim = x_shape->GetDim(i);
-        int64_t grad_y_dim = grad_y_shape->GetDim(i);
-        if (x_dim != grad_y_dim) {
+    gert::Shape* grad_x_shape = context->GetOutputShape(GRAD_X_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, grad_x_shape);
+
+    if (Ops::Base::IsUnknownRank(*x_shape)) {
+        Ops::Base::SetUnknownRank(*grad_x_shape);
+    } else {
+        *grad_x_shape = *x_shape;
+    }
+
+    if (has_group_index && !Ops::Base::IsUnknownRank(*group_index_shape)) {
+        const size_t group_index_rank = group_index_shape->GetDimNum();
+        if (group_index_rank != 1U) {
             OP_LOGE(
-                context->GetNodeName(), "Shape mismatch: x.shape[%zu](%lld) != gradY.shape[%zu](%lld).", i, x_dim, i,
-                grad_y_dim);
+                context->GetNodeName(), "Invalid group_index rank: expected rank 1, but got rank %zu.",
+                group_index_rank);
             return ge::GRAPH_FAILED;
         }
     }
 
-    // ── grad_x: same shape as x ──────────────────────────────────────────────
-    auto grad_x_shape = context->GetOutputShape(GRAD_X_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, grad_x_shape);
-    *grad_x_shape = *x_shape;
+    const bool grad_y_unknown_rank = Ops::Base::IsUnknownRank(*grad_y_shape);
+    const bool x_unknown_rank = Ops::Base::IsUnknownRank(*x_shape);
 
-    // ── grad_weight: (T, 1) when weight present ────────────────
-    // weight and yOrigin must both present to compute gradWeight
-    const gert::Tensor* weight_tensor = context->GetOptionalInputTensor(WEIGHT_INDEX);
-    bool has_weight =
-        (weight_shape != nullptr && weight_shape->GetDimNum() > 0 && weight_tensor != nullptr &&
-         weight_tensor->GetDataType() == ge::DT_FLOAT);
-    bool has_y_origin = (y_origin_shape != nullptr && y_origin_shape->GetDimNum() > 0);
-
-    if (has_weight && has_y_origin) {
-        auto grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        OPS_CHECK_NULL_WITH_CONTEXT(context, grad_weight_shape);
-        gert::Shape gWeightShape;
-        gWeightShape.AppendDim(grad_y_shape->GetDim(0)); // T or B
-        if (grad_y_ndim == 3) {
-            gWeightShape.AppendDim(grad_y_shape->GetDim(1)); // S
+    if (grad_y_unknown_rank || x_unknown_rank) {
+        if (has_weight) {
+            gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
+            if (grad_weight_shape != nullptr) {
+                if (Ops::Base::IsUnknownRank(*weight_shape)) {
+                    Ops::Base::SetUnknownRank(*grad_weight_shape);
+                } else {
+                    *grad_weight_shape = *weight_shape;
+                }
+            }
         }
-        gWeightShape.AppendDim(1); // 1
-        *grad_weight_shape = gWeightShape;
-    } else if (has_weight && !has_y_origin) {
+        OP_LOGD(context->GetNodeName(), "Finish InferShapeForSwigluGroupGrad with unknown required-input rank.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const size_t grad_y_rank = grad_y_shape->GetDimNum();
+    const size_t x_rank = x_shape->GetDimNum();
+
+    if (grad_y_rank != x_rank) {
         OP_LOGE(
-            context->GetNodeName(), "Invalid inputs: weight present but y_origin missing. weight and y_origin must "
-                                    "both be present or both absent.");
+            context->GetNodeName(), "Rank mismatch: grad_y rank(%zu) must be equal to x rank(%zu).", grad_y_rank,
+            x_rank);
         return ge::GRAPH_FAILED;
-    } else {
-        // grad_weight optional and not computed: scalar (0-dim) shape
-        auto grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        if (grad_weight_shape != nullptr) {
-            grad_weight_shape->SetDimNum(0);
+    }
+
+    if (grad_y_rank != 2U && grad_y_rank != 3U) {
+        OP_LOGE(context->GetNodeName(), "Invalid grad_y rank: expected rank 2 or 3, but got rank %zu.", grad_y_rank);
+        return ge::GRAPH_FAILED;
+    }
+
+    for (size_t i = 0; i + 1U < grad_y_rank; ++i) {
+        const int64_t grad_y_dim = grad_y_shape->GetDim(i);
+        const int64_t x_dim = x_shape->GetDim(i);
+        if (!IsCompatibleDim(grad_y_dim, x_dim)) {
+            OP_LOGE(
+                context->GetNodeName(),
+                "Shape mismatch: grad_y.shape[%zu](%lld) must be equal to "
+                "x.shape[%zu](%lld).",
+                i, static_cast<long long>(grad_y_dim), i, static_cast<long long>(x_dim));
+            return ge::GRAPH_FAILED;
         }
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluGroupGrad");
+    const size_t last_dim_index = grad_y_rank - 1U;
+    const int64_t grad_y_last_dim = grad_y_shape->GetDim(last_dim_index);
+    const int64_t x_last_dim = x_shape->GetDim(last_dim_index);
+
+    if (!IsCompatibleMultipleDim(x_last_dim, grad_y_last_dim, 2)) {
+        OP_LOGE(
+            context->GetNodeName(),
+            "Invalid last dimension: x.shape[-1](%lld) must be equal to "
+            "2 * grad_y.shape[-1](%lld).",
+            static_cast<long long>(x_last_dim), static_cast<long long>(grad_y_last_dim));
+        return ge::GRAPH_FAILED;
+    }
+
+    if (has_weight) {
+        const bool weight_unknown_rank = Ops::Base::IsUnknownRank(*weight_shape);
+        const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
+
+        if (!weight_unknown_rank) {
+            const size_t weight_rank = weight_shape->GetDimNum();
+            if (weight_rank != grad_y_rank) {
+                OP_LOGE(
+                    context->GetNodeName(),
+                    "Invalid weight rank: weight rank(%zu) must be equal to "
+                    "grad_y rank(%zu).",
+                    weight_rank, grad_y_rank);
+                return ge::GRAPH_FAILED;
+            }
+
+            for (size_t i = 0; i + 1U < grad_y_rank; ++i) {
+                const int64_t weight_dim = weight_shape->GetDim(i);
+                const int64_t grad_y_dim = grad_y_shape->GetDim(i);
+                if (!IsCompatibleDim(weight_dim, grad_y_dim)) {
+                    OP_LOGE(
+                        context->GetNodeName(),
+                        "Shape mismatch: weight.shape[%zu](%lld) must be equal to "
+                        "grad_y.shape[%zu](%lld).",
+                        i, static_cast<long long>(weight_dim), i, static_cast<long long>(grad_y_dim));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+
+            const int64_t weight_last_dim = weight_shape->GetDim(last_dim_index);
+            if (!IsUnknownDim(weight_last_dim) && weight_last_dim != 1) {
+                OP_LOGE(
+                    context->GetNodeName(), "Invalid weight last dimension: weight.shape[-1](%lld) must be 1.",
+                    static_cast<long long>(weight_last_dim));
+                return ge::GRAPH_FAILED;
+            }
+        }
+
+        if (!y_origin_unknown_rank) {
+            const size_t y_origin_rank = y_origin_shape->GetDimNum();
+            if (y_origin_rank != grad_y_rank) {
+                OP_LOGE(
+                    context->GetNodeName(),
+                    "Invalid y_origin rank: y_origin rank(%zu) must be equal to "
+                    "grad_y rank(%zu).",
+                    y_origin_rank, grad_y_rank);
+                return ge::GRAPH_FAILED;
+            }
+
+            for (size_t i = 0; i < grad_y_rank; ++i) {
+                const int64_t y_origin_dim = y_origin_shape->GetDim(i);
+                const int64_t grad_y_dim = grad_y_shape->GetDim(i);
+                if (!IsCompatibleDim(y_origin_dim, grad_y_dim)) {
+                    OP_LOGE(
+                        context->GetNodeName(),
+                        "Shape mismatch: y_origin.shape[%zu](%lld) must be equal "
+                        "to grad_y.shape[%zu](%lld).",
+                        i, static_cast<long long>(y_origin_dim), i, static_cast<long long>(grad_y_dim));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
+
+        gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
+        if (grad_weight_shape != nullptr) {
+            if (weight_unknown_rank) {
+                Ops::Base::SetUnknownRank(*grad_weight_shape);
+            } else {
+                *grad_weight_shape = *weight_shape;
+            }
+        }
+    }
+
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluGroupGrad.");
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSwigluGroupGrad");
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context);
 
-    // ── Dtype validation ──────────────────────────────────────────────────────
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSwigluGroupGrad.");
+
     const ge::DataType grad_y_dtype = context->GetInputDataType(GRAD_Y_INDEX);
     const ge::DataType x_dtype = context->GetInputDataType(X_INDEX);
 
-    // gradY and x must have same dtype
-    if (grad_y_dtype != x_dtype) {
+    if (grad_y_dtype != ge::DT_FLOAT16 && grad_y_dtype != ge::DT_FLOAT && grad_y_dtype != ge::DT_BF16) {
         OP_LOGE(
-            context->GetNodeName(), "Dtype mismatch: gradY.dtype(%d) != x.dtype(%d), must be equal.",
-            static_cast<int>(grad_y_dtype), static_cast<int>(x_dtype));
-        return ge::GRAPH_FAILED;
-    }
-
-    // gradY/x must be BF16/FP16/FP32
-    if (grad_y_dtype != ge::DT_BF16 && grad_y_dtype != ge::DT_FLOAT16 && grad_y_dtype != ge::DT_FLOAT) {
-        OP_LOGE(
-            context->GetNodeName(), "Invalid dtype: gradY.dtype(%d) must be BF16/FP16/FP32.",
+            context->GetNodeName(), "Invalid grad_y dtype(%d): expected FP16, FP32 or BF16.",
             static_cast<int>(grad_y_dtype));
         return ge::GRAPH_FAILED;
     }
 
-    // grad_x.dtype = grad_y.dtype
-    ge::graphStatus ret = context->SetOutputDataType(GRAD_X_INDEX, grad_y_dtype);
+    if (x_dtype != grad_y_dtype) {
+        OP_LOGE(
+            context->GetNodeName(), "Dtype mismatch: x dtype(%d) must be equal to grad_y dtype(%d).",
+            static_cast<int>(x_dtype), static_cast<int>(grad_y_dtype));
+        return ge::GRAPH_FAILED;
+    }
 
-    // ── grad_weight.dtype = float32 (when weight and yOrigin present) ─────────
     const ge::DataType weight_dtype = context->GetOptionalInputDataType(WEIGHT_INDEX);
     const ge::DataType y_origin_dtype = context->GetOptionalInputDataType(Y_ORIGIN_INDEX);
-
     const ge::DataType group_index_dtype = context->GetOptionalInputDataType(GROUP_INDEX_INDEX);
 
-    bool has_weight = (weight_dtype == ge::DT_FLOAT);
-    bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
-    bool has_group_index = (group_index_dtype != ge::DT_UNDEFINED);
+    const bool has_weight = (weight_dtype != ge::DT_UNDEFINED);
+    const bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
+    const bool has_group_index = (group_index_dtype != ge::DT_UNDEFINED);
 
     if (has_weight != has_y_origin) {
-        OP_LOGE(context->GetNodeName(), "Invalid inputs: weight and y_origin must both be present or both absent.");
+        OP_LOGE(
+            context->GetNodeName(),
+            "Invalid optional inputs: weight and y_origin must both be present "
+            "or both be absent. has_weight=%d, has_y_origin=%d.",
+            static_cast<int>(has_weight), static_cast<int>(has_y_origin));
         return ge::GRAPH_FAILED;
     }
 
-    if (has_group_index && group_index_dtype != ge::DT_INT64) {
-        OP_LOGE(context->GetNodeName(), "group_index dtype must be int64.");
-        return ge::GRAPH_FAILED;
-    }
-
-    if (has_weight && has_y_origin) {
-        // weight must be FP32
+    if (has_weight) {
         if (weight_dtype != ge::DT_FLOAT) {
             OP_LOGE(
-                context->GetNodeName(), "Invalid dtype: weight.dtype(%d) must be FP32.",
+                context->GetNodeName(), "Invalid weight dtype(%d): weight must be FP32.",
                 static_cast<int>(weight_dtype));
             return ge::GRAPH_FAILED;
         }
-        // yOrigin must have same dtype as gradY
+
         if (y_origin_dtype != grad_y_dtype) {
             OP_LOGE(
-                context->GetNodeName(), "Dtype mismatch: yOrigin.dtype(%d) != gradY.dtype(%d).",
+                context->GetNodeName(),
+                "Dtype mismatch: y_origin dtype(%d) must be equal to "
+                "grad_y dtype(%d).",
                 static_cast<int>(y_origin_dtype), static_cast<int>(grad_y_dtype));
             return ge::GRAPH_FAILED;
         }
-        ret = context->SetOutputDataType(GRAD_WEIGHT_INDEX, ge::DT_FLOAT);
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForSwigluGroupGrad");
-    return ret;
+    if (has_group_index && group_index_dtype != ge::DT_INT64) {
+        OP_LOGE(
+            context->GetNodeName(), "Invalid group_index dtype(%d): group_index must be INT64.",
+            static_cast<int>(group_index_dtype));
+        return ge::GRAPH_FAILED;
+    }
+
+    ge::graphStatus ret = context->SetOutputDataType(GRAD_X_INDEX, grad_y_dtype);
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Failed to set grad_x output dtype, ret=%d.", static_cast<int>(ret));
+        return ret;
+    }
+
+    if (has_weight) {
+        ret = context->SetOutputDataType(GRAD_WEIGHT_INDEX, ge::DT_FLOAT);
+        if (ret != ge::GRAPH_SUCCESS) {
+            OP_LOGE(context->GetNodeName(), "Failed to set grad_weight output dtype, ret=%d.", static_cast<int>(ret));
+            return ret;
+        }
+    }
+
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForSwigluGroupGrad.");
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(SwigluGroupGrad)
     .InferShape(InferShapeForSwigluGroupGrad)
     .InferDataType(InferDataTypeForSwigluGroupGrad);
+
 } // namespace ops
