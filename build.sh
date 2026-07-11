@@ -1449,10 +1449,16 @@ build_example() {
     echo "INFO: not find ${OP_NAME} A2/A3 examples."
   }
   if [[ "$COMPUTE_UNIT" == "ascend950" || "$COMPUTE_UNIT" == "ascend350" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+    arch35_files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
+    if [[ ${#arch35_files[@]} -gt 0 ]]; then
+      files=("${arch35_files[@]}")
+    fi
   fi
   if [[ "$COMPUTE_UNIT" == "ascend310p" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+    arch20_files=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
+    if [[ ${#arch20_files[@]} -gt 0 ]]; then
+      files=("${arch20_files[@]}")
+    fi
   fi
   IFS=$OLDIFS
 
