@@ -61,7 +61,7 @@ public:
         this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
         this->Attr("group_size").AttrType(OPTIONAL).Int(0);
         this->Attr("activation_type").AttrType(OPTIONAL).String("gelu_tanh");
-        this->Attr("y_dtype").AttrType(OPTIONAL).Int(292);
+        this->Attr("y_dtype").AttrType(OPTIONAL).Int(-1);
         this->Attr("quant_mode").AttrType(OPTIONAL).String("mx");
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(DEFAULT_SCALE_ALG);

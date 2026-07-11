@@ -13,7 +13,6 @@
  * \brief
  */
 #pragma once
-#include "quant_matmul_activation_quant.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
 #include "quant_matmul_activation_quant.h"

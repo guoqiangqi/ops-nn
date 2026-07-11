@@ -415,7 +415,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
     <details>
 
-    <summary><term>Ascend 950PR/Ascend 950DT</term>、<term>Ascend 350</term></summary>
+    <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持。
     - 支持groupSize传非0。
@@ -567,7 +567,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-- <term>Ascend 950PR/Ascend 950DT</term>、<term>Ascend 350</term>：
+- <term>Ascend 950PR/Ascend 950DT</term>：
 x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，x2Scale为FLOAT8_E8M0，激活为gelu_tanh，scaleAlg为0（OCP）。
 
   ```cpp

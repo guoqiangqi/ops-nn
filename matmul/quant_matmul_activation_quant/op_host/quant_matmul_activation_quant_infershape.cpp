@@ -69,7 +69,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     
     auto dim_a = shape_x1->GetDimNum();
     auto dim_b = shape_x2->GetDimNum();
-    bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
+    bool any_unknown_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
     
     auto out_shape_y = context->GetOutputShape(Y_INDEX);
     auto out_shape_y_scale = context->GetOutputShape(Y_SCALE_INDEX);
@@ -78,7 +78,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     
     
     
-    if (!any_unknow_rank &&
+    if (!any_unknown_rank &&
         (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
         dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE)) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -88,7 +88,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         return ge::GRAPH_FAILED;
     }
 
-    if (any_unknow_rank) {
+    if (any_unknown_rank) {
         out_shape_y->SetDimNum(1);
         out_shape_y->SetDim(0, UNKNOWN_DIM_NUM);
         out_shape_y_scale->SetDimNum(1);
