@@ -551,37 +551,37 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
             // Dequant，根据x的数据类型选择Dequant分支
             if constexpr (ifXIntIndex_) {
                 if (ifBiasIntIndex_ || !hasBiasIndex_) {
-                    VF_CALL<Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasInt32Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
-                    VF_CALL<Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>(
                         x2Ptr, tmp2Ptr, wScale2Ptr, aScalePtr, bias2Int32Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
                 } else if (ifBiasBfloat16Index_) {
-                    VF_CALL<Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasBf16Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
-                    VF_CALL<Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>(
                         x2Ptr, tmp2Ptr, wScale2Ptr, aScalePtr, bias2Bf16Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
                 } else if (ifBiasFloat16Index_) {
-                    VF_CALL<Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>>(xPtr, tmpPtr, wScalePtr, aScalePtr,
+                    Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>(xPtr, tmpPtr, wScalePtr, aScalePtr,
                                                                                      biasFp16Ptr, repeatTimesPerFactor,
                                                                                      sizePerRepeat, processNum);
-                    VF_CALL<Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>(
                         x2Ptr, tmp2Ptr, wScale2Ptr, aScalePtr, bias2Fp16Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
                 } else if (ifBiasFloatIndex_) {
-                    VF_CALL<Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasPtr, repeatTimesPerFactor, sizePerRepeat, processNum);
-                    VF_CALL<Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>(
                         x2Ptr, tmp2Ptr, wScale2Ptr, aScalePtr, bias2Ptr, repeatTimesPerFactor, sizePerRepeat,
                         processNum);
                 }
             } else {
-                VF_CALL<FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>>(xPtr, tmpPtr, repeatTimesPerFactor,
+                FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>(xPtr, tmpPtr, repeatTimesPerFactor,
                                                                                sizePerRepeat, processNum);
-                VF_CALL<FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>>(x2Ptr, tmp2Ptr, repeatTimesPerFactor,
+                FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>(x2Ptr, tmp2Ptr, repeatTimesPerFactor,
                                                                                sizePerRepeat, processNum);
             }
             xQueue_.FreeTensor(xLocal);
@@ -608,35 +608,35 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
             }
             // SwiGlu with QuantScale
             if (ifQuantIsOne_) {
-                VF_CALL<SwigluSingleYWithQuantScale<hasQuantScale_, true>>(
+                SwigluSingleYWithQuantScale<hasQuantScale_, true>(
                     tmpPtr, qScalePtr, tmpPtr, static_cast<uint32_t>(tl_->UbFactorDimy), repeatTimesPerFactor,
                     sizePerRepeat, processNum, ifQuantIsOne_);
             } else {
-                VF_CALL<SwigluSingleYWithQuantScale<hasQuantScale_, false>>(
+                SwigluSingleYWithQuantScale<hasQuantScale_, false>(
                     tmpPtr, qScalePtr, tmpPtr, static_cast<uint32_t>(tl_->UbFactorDimy), repeatTimesPerFactor,
                     sizePerRepeat, processNum, ifQuantIsOne_);
             }
         } else {
             if constexpr (ifXIntIndex_) {
                 if (ifBiasIntIndex_ || !hasBiasIndex_) {
-                    VF_CALL<Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, int32_t, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasInt32Ptr, repeatTimesPerFactorForV2, sizePerRepeat,
                         processNum * 2);
                 } else if (ifBiasBfloat16Index_) {
-                    VF_CALL<Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, bfloat16_t, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasBf16Ptr, repeatTimesPerFactorForV2, sizePerRepeat,
                         processNum * 2);
                 } else if (ifBiasFloat16Index_) {
-                    VF_CALL<Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, half, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasFp16Ptr, repeatTimesPerFactorForV2, sizePerRepeat,
                         processNum * 2);
                 } else if (ifBiasFloatIndex_) {
-                    VF_CALL<Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>>(
+                    Int32Dequant<TXtype, float, hasBiasIndex_, hasActScale_>(
                         xPtr, tmpPtr, wScalePtr, aScalePtr, biasPtr, repeatTimesPerFactorForV2, sizePerRepeat,
                         processNum * 2);
                 }
             } else {
-                VF_CALL<FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>>(xPtr, tmpPtr, repeatTimesPerFactorForV2,
+                FloatDequant<TXtype, ifXFloat16Index_, ifXBf16Index_>(xPtr, tmpPtr, repeatTimesPerFactorForV2,
                                                                                sizePerRepeat, processNum * 2);
             }
             xQueue_.FreeTensor(xLocal);
@@ -663,11 +663,11 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
             }
             // SwiGluV2 with QuantScale
             if (ifQuantIsOne_) {
-                VF_CALL<SwigluV2SingleYWithQuantScale<hasQuantScale_, true>>(
+                SwigluV2SingleYWithQuantScale<hasQuantScale_, true>(
                     tmpPtr, qScalePtr, tmpPtr, processNum * 2, 0, 1, repeatTimesPerFactorForV2, sizePerRepeat, 0,
                     ifQuantIsOne_, tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
             } else {
-                VF_CALL<SwigluV2SingleYWithQuantScale<hasQuantScale_, false>>(
+                SwigluV2SingleYWithQuantScale<hasQuantScale_, false>(
                     tmpPtr, qScalePtr, tmpPtr, processNum * 2, 0, 1, repeatTimesPerFactorForV2, sizePerRepeat, 0,
                     ifQuantIsOne_, tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
             }
@@ -683,10 +683,10 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
         // static quant with QuantOffset
         if constexpr (hasQuantOffset_) {
             if (ifQuantIsOne_) {
-                VF_CALL<StaticQuantSingleY<hasQuantOffset_, true>>(tmpPtr, qOffsetPtr, tmpPtr, repeatTimesPerFactor,
+                StaticQuantSingleY<hasQuantOffset_, true>(tmpPtr, qOffsetPtr, tmpPtr, repeatTimesPerFactor,
                                                                    sizePerRepeat, processNum, ifQuantIsOne_);
             } else {
-                VF_CALL<StaticQuantSingleY<hasQuantOffset_, false>>(tmpPtr, qOffsetPtr, tmpPtr, repeatTimesPerFactor,
+                StaticQuantSingleY<hasQuantOffset_, false>(tmpPtr, qOffsetPtr, tmpPtr, repeatTimesPerFactor,
                                                                     sizePerRepeat, processNum, ifQuantIsOne_);
             }
         }
@@ -700,8 +700,8 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
         // fp4
         LocalTensor<uint8_t> yFp4Local = yLocal.template ReinterpretCast<uint8_t>();
         __local_mem__ uint8_t* yFp4Ptr = (__local_mem__ uint8_t*)yFp4Local.GetPhyAddr();
-        VF_CALL<CastY<TXtype, TYtype, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_,
-                      ifYFloat4e1m2Index_, ifYHiFloat8Index_>>(
+        CastY<TXtype, TYtype, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_,
+                      ifYFloat4e1m2Index_, ifYHiFloat8Index_>(
             tmpPtr, yPtr, yFp4Ptr, processNum, 1, repeatTimesPerFactor, sizePerRepeat, tl_->roundMode, 1, 1, 1);
         yQueue_.EnQue<TYtype>(yLocal);
         yLocal = yQueue_.DeQue<TYtype>();
