@@ -30,6 +30,8 @@ constexpr uint32_t BIAS_INDEX = 4;
 constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t Y_SCALE_INDEX = 1;
 
+constexpr uint32_t Y_DTYPE_INDEX = 4;
+
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t UNKNOWN_DIM = -1;
@@ -38,7 +40,19 @@ constexpr size_t QUANT_MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t QUANT_MATMUL_MAX_SHAPE_SIZE = 6;
 constexpr const char *OP_NAME = "QuantMatmulActivationQuant";
 
-const char *GetValidOpName(gert::InferShapeContext *context)
+const char *GetValidOpNameForInferShape(gert::InferShapeContext *context)
+{
+    if (context == nullptr) {
+        return OP_NAME;
+    }
+    const char *nodeName = context->GetNodeName();
+    if (nodeName != nullptr && nodeName[0] != '\0') {
+        return nodeName;
+    }
+    return OP_NAME;
+}
+
+const char *GetValidOpNameForInferDataType(gert::InferDataTypeContext *context)
 {
     if (context == nullptr) {
         return OP_NAME;
@@ -55,7 +69,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     OP_LOGI(context, "Begin to do InferShape4QuantMatmulActivationQuant");
 
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    const char *opName = GetValidOpName(context);
+    const char *opName = GetValidOpNameForInferShape(context);
     
     auto shape_x1 = context->GetInputShape(X1_INDEX);
     auto shape_x2 = context->GetInputShape(X2_INDEX);
@@ -130,6 +144,13 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     for (size_t i = 0; i < num_dim - 2; ++i) {
         int64_t dim_a_val = (i < dim_a - 2) ? shape_x1->GetDim(i) : 1;
         int64_t dim_b_val = (i < dim_b - 2) ? shape_x2->GetDim(i) : 1;
+
+        if (dim_a_val != UNKNOWN_DIM && dim_b_val != UNKNOWN_DIM &&
+            dim_a_val != dim_b_val && dim_a_val != 1 && dim_b_val != 1) {
+            OP_LOGE(opName, "Batch dimension broadcast mismatch at dim %zu: x1=%ld, x2=%ld", i, dim_a_val, dim_b_val);
+            return ge::GRAPH_FAILED;
+        }
+
         int64_t broadcast_dim = std::max(dim_a_val, dim_b_val);
         out_shape_y->SetDim(i, broadcast_dim);
     }
@@ -167,8 +188,23 @@ static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataT
     OP_LOGD(context, "Begin to do InferDataType4QuantMatmulActivationQuant");
     
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    const char *opName = GetValidOpNameForInferDataType(context);
     
-    context->SetOutputDataType(Y_INDEX, context->GetInputDataType(X1_INDEX));
+    auto attrs = context->GetAttrs();
+    int64_t y_dtype = -1;
+    if (attrs != nullptr) {
+        const int64_t* y_dtype_ptr = attrs->GetAttrPointer<int64_t>(Y_DTYPE_INDEX);
+        if (y_dtype_ptr != nullptr) {
+            y_dtype = *y_dtype_ptr;
+        }
+    }
+    
+    if (y_dtype < 0) {
+        OP_LOGE(opName, "Failed to get y_dtype attr");
+        return ge::GRAPH_FAILED;
+    }
+
+    context->SetOutputDataType(Y_INDEX, static_cast<ge::DataType>(y_dtype));
     context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT8_E8M0);
 
     OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant");
