@@ -62,6 +62,8 @@ def quantize_golden(x, scales, zero_points=None, *, dtype, axis=1, **kwargs):
         round_data = round_data.astype("int32", copy=False)
     elif dst_type_str == "float8_e5m2":
         from ml_dtypes import float8_e5m2
+        np.clip(round_data,a_min=-57344.0,a_max=57344.0,out=round_data)
+        round_data = np.nan_to_num(round_data,nan=0.0,copy=False)
         round_data = round_data.astype(float8_e5m2, copy=False)
     elif dst_type_str == "float8_e4m3fn":
         from ml_dtypes import float8_e4m3fn
