@@ -850,7 +850,7 @@
           {
             "name": "inner_precise",
             "dtype": "int",
-            "value": 0
+            "value": 1
           }
         ]
       },
@@ -935,7 +935,7 @@
           {
             "name": "inner_precise",
             "dtype": "int",
-            "value": 0
+            "value": 1
           }
         ]
       }
