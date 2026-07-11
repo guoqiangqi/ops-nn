@@ -12,10 +12,10 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"logsigmoid_grad": "logsigmoid_grad_golden"}}
+__golden__ = {"kernel": {"log_sigmoid_grad": "log_sigmoid_grad_golden"}}
 
 
-def logsigmoid_grad_golden(grads, features, **kwargs):
+def log_sigmoid_grad_golden(grads, features, **kwargs):
     '''
     Golden function for logsigmoid_grad.
     All the parameters (names and order) follow @logsigmoid_grad_def.cpp without outputs.
