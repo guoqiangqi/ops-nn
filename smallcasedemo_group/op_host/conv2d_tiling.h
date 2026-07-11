@@ -55,6 +55,7 @@ struct Conv2DParams {
     uint32_t nDim;
     uint32_t hoDim;
     uint32_t kL0;
+    uint32_t hasBias;
 };
 
 // Compute hoL0 (per-chunk M) to satisfy Fixpipe scalar quant constraint.
@@ -115,6 +116,8 @@ constexpr Conv2DOpsTiling MakeConstexprOpsTilingT(const Conv2DParams& p)
     uint32_t hiAL1 = ConstInferHiL1(hoL1, p.hin, p.kh, p.strideH, p.dilationH);
 
     uint32_t hoL0 = ComputeHoL0(singleCoreM, singleCoreCo);
+    // Clamp kL0 to cinAligned (Load3D can't load more cin than available per core).
+    uint32_t kL0Clamped = ConstMin(p.kL0, cinAligned);
 
     // runInfo
     ot.runInfo.hin = p.hin; ot.runInfo.win = p.win;
@@ -129,7 +132,7 @@ constexpr Conv2DOpsTiling MakeConstexprOpsTilingT(const Conv2DParams& p)
     ot.runInfo.strideH = p.strideH; ot.runInfo.strideW = p.strideW;
     ot.runInfo.dilationH = p.dilationH; ot.runInfo.dilationW = p.dilationW;
     ot.runInfo.padTop = p.padTop; ot.runInfo.padLeft = p.padLeft;
-    ot.runInfo.hasBias = 1;
+    ot.runInfo.hasBias = p.hasBias;
     ot.runInfo.groups = p.groups;
 
     // apiTiling
@@ -146,20 +149,20 @@ constexpr Conv2DOpsTiling MakeConstexprOpsTilingT(const Conv2DParams& p)
     ot.apiTiling.nBL1 = singleCoreCo;
     ot.apiTiling.hoL0 = hoL0;
     ot.apiTiling.woL0 = wout;
-    ot.apiTiling.kL0 = p.kL0; ot.apiTiling.nL0 = singleCoreCo;
+    ot.apiTiling.kL0 = kL0Clamped; ot.apiTiling.nL0 = singleCoreCo;
     ot.apiTiling.kernelHxkernelW = kernelHxW;
     ot.apiTiling.aL1SpaceSize = hiAL1 * p.win * cinAligned;
     ot.apiTiling.cinAInCore = cinAligned;
     ot.apiTiling.cinATailInCore = cinAligned;
     ot.apiTiling.mStep = CeilDiv(singleCoreM, CUBE_M0);
-    ot.apiTiling.kStep = CeilDiv(p.kL0, K0);
+    ot.apiTiling.kStep = CeilDiv(kL0Clamped, K0);
     ot.apiTiling.nStep = CeilDiv(singleCoreCo, CUBE_N0);
     ot.apiTiling.kernelH = p.kh; ot.apiTiling.kernelW = p.kw;
     ot.apiTiling.strideH = p.strideH; ot.apiTiling.strideW = p.strideW;
     ot.apiTiling.dilationH = p.dilationH; ot.apiTiling.dilationW = p.dilationW;
     ot.apiTiling.padTop = p.padTop; ot.apiTiling.padBottom = p.padBottom;
     ot.apiTiling.padLeft = p.padLeft; ot.apiTiling.padRight = p.padRight;
-    ot.apiTiling.hasBias = 1;
+    ot.apiTiling.hasBias = p.hasBias;
     ot.apiTiling.groups = p.groups;
 
     return ot;
@@ -215,6 +218,7 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
     uint32_t hiAL1 = ConstInferHiL1(hoL1, p.hin, p.kh, p.strideH, p.dilationH);
 
     uint32_t hoL0 = ComputeHoL0(singleCoreM, singleCoreCo);
+    uint32_t kL0Clamped2 = ConstMin(p.kL0, cinAligned);
 
     // --- uint64_t block ---
     td.orgHi = p.hin; td.orgWi = p.win;
@@ -236,7 +240,7 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
     td.khL1 = 0; td.kwL1 = 0;
     td.nBL1 = singleCoreCo;
     td.hoL0 = hoL0; td.woL0 = wout;
-    td.kL0 = p.kL0; td.nL0 = singleCoreCo;
+    td.kL0 = kL0Clamped2; td.nL0 = singleCoreCo;
     td.pBufferFlag = 0;
     td.groups = p.groups;
     td.enlarge = 0;
@@ -252,7 +256,7 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
     td.cinATailInCore = cinAligned;
     td.cinBInCore = 0; td.cinBTailInCore = 0;
     td.mStep = CeilDiv(singleCoreM, CUBE_M0);
-    td.kStep = CeilDiv(p.kL0, K0);
+    td.kStep = CeilDiv(kL0Clamped2, K0);
     td.nStep = CeilDiv(singleCoreCo, CUBE_N0);
     td.fmapKStride = 0; td.weightKStride = 0;
     td.cinOffsetBlockInGM = 0; td.coutOffsetBlock = 0;
@@ -278,7 +282,7 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
     td.biasFullLoadFlag = 0;
     td.fixpParamsFullLoadFlag = 0;
     td.hf32Enable = 0; td.hf32TransMode = 0;
-    td.hasBias = 1;
+    td.hasBias = p.hasBias;
     td.hasScale = 0;
     td.dualOutput = 0;
     td.quantMode0 = 0; td.reluMode0 = 0; td.clipMode0 = 0;
@@ -289,24 +293,53 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
 }
 
 // ---- INT8 cases ----
-//                               B  Cin  Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp gDim nDim hoDim kL0
-static constexpr Conv2DParams kCaseParams[13] = {
-    {1, 128,  88, 160, 128, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64},  // 0
-    {1, 256,  44,  80, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,  1,  4, 2,  64},  // 1 (L1 OVERFLOW)
-    {1, 256,  22,  40, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  8, 1,  32},  // 2
-    {1, 256,  22,  40, 512, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  4, 2,  64},  // 3
-    {1, 512,  22,  40, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  4, 2,  64},  // 4
-    {1, 256,  44,  80, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  2, 4, 128},  // 5
-    {4, 256,  32,  48, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,  1,  2, 1,  64},  // 6 (L1 OVERFLOW)
-    {4, 256,  32,  48, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 2, 128},  // 7
-    {4, 256,  16,  24, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  2, 1,  64},  // 8
-    {4, 512,  16,  24, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  2, 1,  64},  // 9
-    {1,  64,  40,  40,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64},  // 10 M-tail
-    {1,  64,   3,1278,   2, 3, 3, 3, 5, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8, 576},  // 11 N-tail
-    {1,  64,  96,  80,  64, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 64, 2,  1, 4,  64},  // 12 group conv (groups=64, groupDim=2)
+//                               B  Cin Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp gDim nDim hoDim kL0 bias
+static constexpr Conv2DParams kCaseParams[42] = {
+    {1, 128,  88, 160, 128, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 0
+    {1, 256,  44,  80, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,  1,  4, 2,  64, 1},  // 1 (L1 OVERFLOW)
+    {1, 256,  22,  40, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  8, 1,  32, 1},  // 2
+    {1, 256,  22,  40, 512, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  4, 2,  64, 1},  // 3
+    {1, 512,  22,  40, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  4, 2,  64, 1},  // 4
+    {1, 256,  44,  80, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  2, 4, 128, 1},  // 5
+    {4, 256,  32,  48, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,  1,  2, 1,  64, 1},  // 6 (L1 OVERFLOW)
+    {4, 256,  32,  48, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 2, 128, 1},  // 7
+    {4, 256,  16,  24, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  2, 1,  64, 1},  // 8
+    {4, 512,  16,  24, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  2, 1,  64, 1},  // 9
+    {1,  64,  40,  40,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 10 M-tail
+    {1,  64,   3,1278,   2, 3, 3, 3, 5, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8, 576, 1},  // 11 N-tail
+    {1,  64,  96,  80,  64, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 64, 2,  1, 4,  64, 1},  // 12 group conv (groups=64, groupDim=2)
+    {1,  32,  96,  80,  16, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  32, 1},  // 13 kL0=32
+    {1,  32,  96,  80,  64, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  64, 1},  // 14 group conv (groups=2)
+    {1,  64,  48,  40,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  64, 1},  // 15 group conv (groups=2)
+    {1,  64,  48,  40, 128, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  1,  1, 2,  64, 1},  // 16 group conv (groups=2)
+    {1, 128,  24,  20, 128, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  64, 1},  // 17 group conv (groups=2)
+    {1, 128,  24,  20, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  2,  1, 1,  64, 1},  // 18 group conv (groups=2, groupDim=2, hoDim=1 修复M-tail)
+    {1, 256,  12,  10, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  1, 1,  64, 1},  // 19 group conv (groups=2, groupDim=2)
+    {1,  64,  96,  80,  64, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 64, 2,  1, 4,  64, 1},  // 20 depthwise groups=64
+    {1, 128,  48,  40, 128, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 128,4,  1, 2,  64, 1},  // 21 depthwise groups=128
+    {1, 256,  24,  20, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 256,8,  1, 1,  64, 1},  // 22 depthwise groups=256
+    {1, 512,  12,  10, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 512,16, 1, 1,  64, 1},  // 23 depthwise groups=512
+    {1,  96,  96, 150,  96, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 96, 3,  1, 8,  64, 0},  // 24 depthwise groups=96 nobias
+    {1,  96,  96, 150,  96, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 96, 3,  1, 8,  64, 1},  // 25 depthwise groups=96
+    {1, 192,  48,  75, 192, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 192,6,  1, 4,  64, 0},  // 26 depthwise groups=192 nobias
+    {1, 192,  48,  75, 192, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 192,6,  1, 4,  64, 1},  // 27 depthwise groups=192
+    {1, 384,  24,  38, 384, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 384,12, 1, 1,  64, 0},  // 28 depthwise groups=384 nobias
+    {1, 384,  24,  38, 384, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 384,12, 1, 1,  64, 1},  // 29 depthwise groups=384
+    {1, 768,  12,  19, 768, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 768,24, 1, 1,  64, 0},  // 30 depthwise groups=768 nobias
+    {1, 768,  12,  19, 768, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 768,24, 1, 1,  64, 1},  // 31 depthwise groups=768
+    {1, 288,  44,  80, 288, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 18, 3,  1, 4,  64, 1},  // 32 depthwise groups=18
+    {1, 672,  22,  40, 672, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 42, 6,  1, 2,  64, 1},  // 33 depthwise groups=42
+    {1,  32, 192, 300,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  32, 0},  // 34 K0 test
+    {1, 512,   8,  12, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  2, 1,  64, 1},  // 35 nDim=2 split cout
+    {1,  32, 192, 300,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  32, 0},  // 36 1×1 nobias H300
+    {1,  32, 192, 160,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  32, 1},  // 37 3×3 conv H160
+    {1,  32, 192, 160,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  32, 0},  // 38 1×1 nobias H160
+    {1,  32, 192, 300,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  32, 1},  // 39 3×3 conv H300
+    {1,  32,  32,  32,  24, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  32, 1},  // 40 1×1 cout=24
+    {1,  32,  32,  32,  56, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  32, 1},  // 41 1×1 cout=56 stride=2
 };
 
-static constexpr Conv2DOpsTiling kTilings[13] = {
+static constexpr Conv2DOpsTiling kTilings[42] = {
     MakeConstexprOpsTiling(kCaseParams[0]),
     MakeConstexprOpsTiling(kCaseParams[1]),
     MakeConstexprOpsTiling(kCaseParams[2]),
@@ -320,35 +353,131 @@ static constexpr Conv2DOpsTiling kTilings[13] = {
     MakeConstexprOpsTiling(kCaseParams[10]),
     MakeConstexprOpsTiling(kCaseParams[11]),
     MakeConstexprOpsTiling(kCaseParams[12]),
+    MakeConstexprOpsTiling(kCaseParams[13]),
+    MakeConstexprOpsTiling(kCaseParams[14]),
+    MakeConstexprOpsTiling(kCaseParams[15]),
+    MakeConstexprOpsTiling(kCaseParams[16]),
+    MakeConstexprOpsTiling(kCaseParams[17]),
+    MakeConstexprOpsTiling(kCaseParams[18]),
+    MakeConstexprOpsTiling(kCaseParams[19]),
+    MakeConstexprOpsTiling(kCaseParams[20]),
+    MakeConstexprOpsTiling(kCaseParams[21]),
+    MakeConstexprOpsTiling(kCaseParams[22]),
+    MakeConstexprOpsTiling(kCaseParams[23]),
+    MakeConstexprOpsTiling(kCaseParams[24]),
+    MakeConstexprOpsTiling(kCaseParams[25]),
+    MakeConstexprOpsTiling(kCaseParams[26]),
+    MakeConstexprOpsTiling(kCaseParams[27]),
+    MakeConstexprOpsTiling(kCaseParams[28]),
+    MakeConstexprOpsTiling(kCaseParams[29]),
+    MakeConstexprOpsTiling(kCaseParams[30]),
+    MakeConstexprOpsTiling(kCaseParams[31]),
+    MakeConstexprOpsTiling(kCaseParams[32]),
+    MakeConstexprOpsTiling(kCaseParams[33]),
+    MakeConstexprOpsTiling(kCaseParams[34]),
+    MakeConstexprOpsTiling(kCaseParams[35]),
+    MakeConstexprOpsTiling(kCaseParams[36]),
+    MakeConstexprOpsTiling(kCaseParams[37]),
+    MakeConstexprOpsTiling(kCaseParams[38]),
+    MakeConstexprOpsTiling(kCaseParams[39]),
+    MakeConstexprOpsTiling(kCaseParams[40]),
+    MakeConstexprOpsTiling(kCaseParams[41]),
 };
 
-static constexpr uint32_t kNumCases = 13;
+static constexpr uint32_t kNumCases = 42;
 
 // ---- FP16 cases (fullload fits 512KB L1; hoL0 auto-computed for Fixpipe limit) ----
-//                                  B  Cin Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp nDim hoDim kL0
-static constexpr Conv2DParams kCaseParamsFp16[6] = {
-    {1, 128,  44,  80, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1, 8,  64},  // 0  M-tiling test
-    {1, 128,  48,  40,  64, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1, 8,  64},  // 1
-    {1, 128,  88, 160, 128, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1, 8,  64},  // 2
-    {1, 256,  22,  40, 512, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  4, 2,  64},  // 3
-    {1, 256,  44,  80, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  2, 4, 128},  // 4
-    {4, 256,  32,  48, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1, 2, 128},  // 5
+//                                  B  Cin Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp gDim nDim hoDim kL0 bias
+static constexpr Conv2DParams kCaseParamsFp16[39] = {
+    {1, 128,  44,  80, 256, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 0  M-tiling test
+    {1, 128,  48,  40,  64, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 1
+    {1, 128,  88, 160, 128, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 2
+    {1, 256,  22,  40, 512, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1,  1,  4, 2,  64, 1},  // 3
+    {1, 256,  44,  80, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  2, 4, 128, 1},  // 4
+    {4, 256,  32,  48, 256, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 2, 128, 1},  // 5
+    // Group conv FP16 (cases 6-24, mapping to INT8 cases 13-31)
+    {1,  32,  96,  80,  16, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  1, 2,  32, 1},  // 6  FP16 group (INT8 13, gDim=2 fix)
+    {1,  32,  96,  80,  64, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  64, 1},  // 7  FP16 group (INT8 14)
+    {1,  64,  48,  40,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  32, 1},  // 8  FP16 group (INT8 15, mirror INT8 kL0=32)
+    {1,  64,  48,  40, 128, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  1,  1, 2,  64, 1},  // 9  FP16 group (INT8 16)
+    {1, 128,  24,  20, 128, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  1,  1, 4,  64, 1},  // 10 FP16 group (INT8 17)
+    {1, 128,  24,  20, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2,  2,  1, 1,  64, 1},  // 11 FP16 group (INT8 18)
+    {1, 256,  12,  10, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  1, 1,  64, 1},  // 12 FP16 group (INT8 19)
+    {1,  64,  96,  80,  64, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 64, 2,  1, 4,  64, 1},  // 13 FP16 depthwise (INT8 20)
+    {1, 128,  48,  40, 128, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 128,4,  1, 2,  64, 1},  // 14 FP16 depthwise (INT8 21)
+    {1, 256,  24,  20, 256, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 256,8,  1, 1,  64, 1},  // 15 FP16 depthwise (INT8 22)
+    {1, 512,  12,  10, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 512,16, 1, 1,  64, 1},  // 16 FP16 depthwise (INT8 23)
+    {1,  96,  96, 150,  96, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 96, 3,  1, 8,  64, 0},  // 17 FP16 depthwise nobias (INT8 24)
+    {1,  96,  96, 150,  96, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 96, 3,  1, 8,  64, 1},  // 18 FP16 depthwise (INT8 25)
+    {1, 192,  48,  75, 192, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 192,6,  1, 4,  64, 0},  // 19 FP16 depthwise nobias (INT8 26)
+    {1, 192,  48,  75, 192, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 192,6,  1, 4,  64, 1},  // 20 FP16 depthwise (INT8 27)
+    {1, 384,  24,  38, 384, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 384,12, 1, 1,  64, 0},  // 21 FP16 depthwise nobias (INT8 28)
+    {1, 384,  24,  38, 384, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 384,12, 1, 1,  64, 1},  // 22 FP16 depthwise (INT8 29)
+    {1, 768,  12,  19, 768, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 768,24, 1, 1,  64, 0},  // 23 FP16 depthwise nobias (INT8 30)
+    {1, 768,  12,  19, 768, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 768,24, 1, 1,  64, 1},  // 24 FP16 depthwise (INT8 31)
+    {1, 512,   8,  12, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  4, 1,  16, 1},  // 25 FP16 group conv
+    {1,   8, 192, 300,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  16, 0},  // 26 FP16 1×1 nobias
+    {1,   8, 192, 160,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  16, 1},  // 27 FP16 3×3 conv
+    {1,   8, 192, 160,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  16, 0},  // 28 FP16 1×1 nobias
+    {1,   8, 192, 300,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  16, 1},  // 29 FP16 3×3 conv
+    {1,  24,  32,  32,  24, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  16, 1},  // 30 FP16 1×1 conv
+    {1,  24,  32,  32,  56, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  16, 1},  // 31 FP16 1×1 stride=2
+    {1, 512,   8,  12, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2,  2,  4, 1,  16, 1},  // 32 FP16 group conv (spec #1)
+    {1,   8, 192, 300,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  16, 0},  // 33 FP16 1×1 nobias (spec #2)
+    {1,   8, 192, 160,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  16, 1},  // 34 FP16 3×3 conv (spec #3)
+    {1,   8, 192, 160,  32, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 8,  16, 0},  // 35 FP16 1×1 nobias (spec #4)
+    {1,   8, 192, 300,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  16, 1},  // 36 FP16 3×3 conv (spec #5)
+    {1,  24,  32,  32,  24, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  16, 1},  // 37 FP16 1×1 conv (spec #6)
+    {1,  24,  32,  32,  56, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  16, 1},  // 38 FP16 1×1 stride=2 (spec #7)
 };
 
-static constexpr Conv2DOpsTiling kTilingsFp16[6] = {
+static constexpr Conv2DOpsTiling kTilingsFp16[39] = {
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[0]),
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[1]),
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[2]),
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[3]),
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[4]),
     MakeConstexprOpsTilingFp16(kCaseParamsFp16[5]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[6]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[7]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[8]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[9]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[10]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[11]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[12]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[13]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[14]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[15]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[16]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[17]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[18]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[19]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[20]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[21]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[22]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[23]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[24]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[25]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[26]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[27]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[28]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[29]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[30]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[31]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[32]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[33]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[34]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[35]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[36]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[37]),
+    MakeConstexprOpsTilingFp16(kCaseParamsFp16[38]),
 };
 
-static constexpr uint32_t kNumCasesFp16 = 6;
+static constexpr uint32_t kNumCasesFp16 = 39;
 
 // ---- Flat ops-nn Conv2DTilingData arrays (for migration to ops-nn) ----
 
-static constexpr Conv2DTilingData kFlatTilings[13] = {
+static constexpr Conv2DTilingData kFlatTilings[42] = {
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[0]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[1]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[2]),
@@ -362,15 +491,77 @@ static constexpr Conv2DTilingData kFlatTilings[13] = {
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[10]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[11]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[12]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[13]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[14]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[15]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[16]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[17]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[18]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[19]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[20]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[21]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[22]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[23]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[24]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[25]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[26]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[27]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[28]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[29]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[30]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[31]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[32]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[33]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[34]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[35]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[36]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[37]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[38]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[39]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[40]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[41]),
 };
 
-static constexpr Conv2DTilingData kFlatTilingsFp16[6] = {
+static constexpr Conv2DTilingData kFlatTilingsFp16[39] = {
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[0]),
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[1]),
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[2]),
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[3]),
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[4]),
     MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[5]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[6]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[7]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[8]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[9]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[10]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[11]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[12]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[13]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[14]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[15]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[16]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[17]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[18]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[19]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[20]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[21]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[22]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[23]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[24]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[25]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[26]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[27]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[28]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[29]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[30]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[31]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[32]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[33]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[34]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[35]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[36]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[37]),
+    MakeConstexprFlatTiling<CUBE_K0_FP16>(kCaseParamsFp16[38]),
 };
 
 #endif  // CONV2D_TILING_H
