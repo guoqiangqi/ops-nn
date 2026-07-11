@@ -338,8 +338,9 @@ stages:
               action: DEPLOY
               repo: ${{ steps.process_checkout.outputs.path }}
               file_path: ${{ steps.process_checkout.outputs.path }}/ci/smoke-conf/smoke-A2.yaml
-              manifest_image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_arm:pre_mindspore_A2_conda_v1.1024
+              manifest_image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/${{ jobs.JOB_image.outputs.Smoke_A900_npupool }}
               custom_shell_script: |-
+                set -e
                 export single_tar_url=${{jobs.JOB_compile_single.outputs.arm_run_url}}
                 export experimental_run_url=${{jobs.JOB_Compile_Ascend_experimental_ubuntu24.outputs.arm_run_url}}
                 export fatrelu_run_url=${{jobs.JOB_Pre_compile.outputs.arm_run_url}}
@@ -359,7 +360,7 @@ stages:
               repo: ${{ steps.process_checkout.outputs.path }}
               file_path: ${{ steps.process_checkout.outputs.path }}/ci/smoke-conf/smoke-A2.yaml
         if: "${{ default() }}"
-        runs-on: ['self-hosted','arch=arm','smoke=a2']
+        runs-on: ['self-hosted','arch=arm','smoke=204']
     pre:
     - type: auto
     fail-fast: true
