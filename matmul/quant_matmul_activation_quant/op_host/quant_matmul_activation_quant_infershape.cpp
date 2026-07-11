@@ -144,6 +144,13 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     for (size_t i = 0; i < num_dim - 2; ++i) {
         int64_t dim_a_val = (i < dim_a - 2) ? shape_x1->GetDim(i) : 1;
         int64_t dim_b_val = (i < dim_b - 2) ? shape_x2->GetDim(i) : 1;
+
+        if (dim_a_val != UNKNOWN_DIM && dim_b_val != UNKNOWN_DIM &&
+            dim_a_val != dim_b_val && dim_a_val != 1 && dim_b_val != 1) {
+            OP_LOGE(opName, "Batch dimension broadcast mismatch at dim %zu: x1=%ld, x2=%ld", i, dim_a_val, dim_b_val);
+            return ge::GRAPH_FAILED;
+        }
+
         int64_t broadcast_dim = std::max(dim_a_val, dim_b_val);
         out_shape_y->SetDim(i, broadcast_dim);
     }
