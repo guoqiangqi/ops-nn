@@ -15,7 +15,7 @@ jobs:
   JOB_precommit:
     name: precommit
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout

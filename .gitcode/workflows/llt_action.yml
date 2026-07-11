@@ -1,4 +1,4 @@
-name: llt_action 
+name: llt_action
 
 on:
   workflow_call:
@@ -11,13 +11,13 @@ on:
         default: 'ut_cov_*.tar.gz'
       image_version:
         required: true
-        type: string       
+        type: string
 
 jobs:
   JOB_ut:
     name: ut
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -63,7 +63,7 @@ jobs:
           secret-key: ${{secrets.SK}}
           artifact-path: |
             ${{ steps.process_checkout.outputs.path }}/${{ inputs.ut_package }}
-          object-prefix: ${{ env.obs_path }}/            
+          object-prefix: ${{ env.obs_path }}/
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, xlarge]
     container:

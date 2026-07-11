@@ -75,14 +75,14 @@ stages:
       JOB_shell:
         name: get_shell_files
         steps:
-          - 
+          -
             name: Checkout
             identifier: process_checkout
             uses: checkout
             with:
               ref: master
               token: ${{secrets.GIT_TOKEN}}
-          - 
+          -
             name: upload
             uses: obs-upload
             with:
@@ -94,7 +94,7 @@ stages:
                 ${{ steps.process_checkout.outputs.path }}/.gitcode/scripts/*
               object-prefix: ${{ env.obs_path }}/
         if: "${{ default() }}"
-        runs-on: 
+        runs-on:
         - default
     pre:
     - type: auto

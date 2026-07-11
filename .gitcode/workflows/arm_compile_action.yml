@@ -1,8 +1,8 @@
-name: arm_compile_action 
+name: arm_compile_action
 
 on:
   workflow_call:
-    inputs: 
+    inputs:
       task_name:
         required: true
         type: string
@@ -19,7 +19,7 @@ jobs:
   JOB_compile:
     name: compile
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -64,7 +64,7 @@ jobs:
           access-key: ${{ secrets.AK }}
           secret-key: ${{ secrets.SK }}
           artifact-path: "${{ steps.process_checkout.outputs.path }}/${{ steps.compile.outputs.buildout_package }}"
-          object-prefix: ${{ env.obs_path }}/  
+          object-prefix: ${{ env.obs_path }}/
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, arm64, xlarge]
     container:

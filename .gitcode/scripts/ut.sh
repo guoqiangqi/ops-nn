@@ -27,7 +27,7 @@ if [ "$TARGET_BRANCH" = "master" ];then
             coverage_save="true"
             ;;
         opgraph)
-            bash build.sh -u --opgraph --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16     
+            bash build.sh -u --opgraph --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
@@ -40,12 +40,12 @@ if [ "$TARGET_BRANCH" = "master" ];then
 else
     case "${ut_type}" in
         ophost)
-            bash build.sh -u --ophost --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16          
+            bash build.sh -u --ophost --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
         opapi)
-            bash build.sh -u --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16                     
+            bash build.sh -u --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
@@ -68,4 +68,4 @@ if [ $ret -eq 0 ]; then
     echo "ut_process=ut_cov" >> $ATOMGIT_OUTPUT
     fi
 fi
-exit 0 
+exit 0

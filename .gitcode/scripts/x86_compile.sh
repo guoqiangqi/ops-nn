@@ -38,7 +38,7 @@ case "${task_name}" in
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910b
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910b]"
         exit 0
-        ;;  
+        ;;
     X86_monitor_910c)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910_93
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910_93]"
