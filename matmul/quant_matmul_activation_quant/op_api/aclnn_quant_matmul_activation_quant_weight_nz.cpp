@@ -300,29 +300,63 @@ static void GetExpectedScaleShape(
 static aclnnStatus CheckExpectedShapes(
     const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, const MatmulShapeInfo& shapeInfo)
 {
-    int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
-    int64_t x2DimNum = params.x1->GetViewShape().GetDimNum();
-    if (x1DimNum == MX_X1_DIM && x2DimNum == MX_X2_DIM) {
-        op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
-                                                  op::Shape{shapeInfo.mDim, shapeInfo.kDim};
-        op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
-                                                    op::Shape{shapeInfo.kDim, shapeInfo.nDim};
-        if (params.x1->GetViewShape() != x1ExpectShape) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
-                StripEnclosingSquareBrackets(op::ToString(params.x1->GetViewShape()).GetString()).c_str(),
-                FormatString("the shape of x1 must be %s", op::ToString(x1ExpectShape).GetString()).c_str());
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    auto& x1View = params.x1->GetViewShape();
+    auto& x2View = params.x2->GetViewShape();
+    int64_t x1DimNum = x1View.GetDimNum();
+    int64_t x2DimNum = x2View.GetDimNum();
 
-        if (params.x2->GetViewShape() != x2ExpectShape) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
-                StripEnclosingSquareBrackets(op::ToString(params.x2->GetViewShape()).GetString()).c_str(),
-                FormatString("the shape of x2 must be %s", op::ToString(x2ExpectShape).GetString()).c_str());
+    // 维度下限校验
+    if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X2_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "unsupported dim combination: x1DimNum=%ld, x2DimNum=%ld", x1DimNum, x2DimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 1. batch 维 broadcast 合法性校验（2D 时 batchDimNum=0，循环不执行）
+    int64_t x1BatchCount = x1DimNum - 2;
+    int64_t x2BatchCount = x2DimNum - 2;
+    int64_t batchDimNum = std::max(x1BatchCount, x2BatchCount);
+    for (int64_t i = 0; i < batchDimNum; ++i) {
+        // 右对齐：batch 维从左向右编号，不足的补 1
+        int64_t x1Idx = i - (batchDimNum - x1BatchCount);
+        int64_t x2Idx = i - (batchDimNum - x2BatchCount);
+        int64_t x1BatchDim = (x1Idx >= 0) ? x1View.GetDim(x1Idx) : 1;
+        int64_t x2BatchDim = (x2Idx >= 0) ? x2View.GetDim(x2Idx) : 1;
+        if (x1BatchDim != x2BatchDim && x1BatchDim != 1 && x2BatchDim != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "batch dim %ld mismatch: x1=%ld, x2=%ld", i, x1BatchDim, x2BatchDim);
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
+
+    // 2. 校验 x1 最后两维
+    int64_t x1M = params.transposeX1 ? x1View.GetDim(x1DimNum - 1) : x1View.GetDim(x1DimNum - 2);
+    int64_t x1K = params.transposeX1 ? x1View.GetDim(x1DimNum - 2) : x1View.GetDim(x1DimNum - 1);
+    if (x1M != shapeInfo.mDim || x1K != shapeInfo.kDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
+            StripEnclosingSquareBrackets(op::ToString(x1View).GetString()).c_str(),
+            FormatString("x1 last two dims must be [%ld, %ld], but got [%ld, %ld]",
+                        params.transposeX1 ? shapeInfo.kDim : shapeInfo.mDim,
+                        params.transposeX1 ? shapeInfo.mDim : shapeInfo.kDim,
+                        x1View.GetDim(x1DimNum - 2), x1View.GetDim(x1DimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 3. 校验 x2 最后两维
+    int64_t x2K = params.transposeX2 ? x2View.GetDim(x2DimNum - 1) : x2View.GetDim(x2DimNum - 2);
+    int64_t x2N = params.transposeX2 ? x2View.GetDim(x2DimNum - 2) : x2View.GetDim(x2DimNum - 1);
+    if (x2K != shapeInfo.kDim || x2N != shapeInfo.nDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
+            StripEnclosingSquareBrackets(op::ToString(x2View).GetString()).c_str(),
+            FormatString("x2 last two dims must be [%ld, %ld], but got [%ld, %ld]",
+                        params.transposeX2 ? shapeInfo.nDim : shapeInfo.kDim,
+                        params.transposeX2 ? shapeInfo.kDim : shapeInfo.nDim,
+                        x2View.GetDim(x2DimNum - 2), x2View.GetDim(x2DimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     op::Shape x1ScaleExpectShape;
     op::Shape x2ScaleExpectShape;
     GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
