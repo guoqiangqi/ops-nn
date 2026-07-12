@@ -13,10 +13,12 @@
 import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
+from atk.configs.results_config import AccuracyConfig, TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
+from atk.tasks.post_process import ACCURACY_REGISTRY
+from atk.tasks.post_process.base_compare import BaseAccuracyCompare
 
 # ascend910b (DAV_2201) quantize output dtypes: INT8 / UINT8 / INT32 (no fp8 on this SoC).
 _QDTYPE_MAP = {
@@ -33,7 +35,6 @@ _OUT_NP_DTYPE = {
 
 @register("function_quantize")
 class FunctionQuantizeApi(BaseApi):
-
     def __init__(self, task_result: TaskResult):
         super(FunctionQuantizeApi, self).__init__(task_result)
         OpsDataset.seed_everything()
@@ -59,7 +60,9 @@ class FunctionQuantizeApi(BaseApi):
         # output with the requested integer dtype/shape; torch.quantize_per_channel cannot
         # run on an empty channel axis, so handle it directly.
         if 0 in tuple(x_value.shape):
-            return torch.from_numpy(np.empty(tuple(x_value.shape), dtype=_OUT_NP_DTYPE[dtype]))
+            return torch.from_numpy(
+                np.empty(tuple(x_value.shape), dtype=_OUT_NP_DTYPE[dtype])
+            )
 
         x_value = x_value.to(torch.float32)
         scales = scales.to(torch.float32)
@@ -67,20 +70,19 @@ class FunctionQuantizeApi(BaseApi):
 
         # zeroPoints absent => offset 0 (match scales element count for per-channel repeat below).
         if zero_points is None:
-            zero_points = torch.zeros(scales.shape if scales.dim() > 0 else (1,), dtype=torch.int64)
+            zero_points = torch.zeros(
+                scales.shape if scales.dim() > 0 else (1,), dtype=torch.int64
+            )
 
         if len(scales.shape) == 1 and scales.shape[0] == 1:
             repeat_num = x_value.shape[axis]
             if repeat_num != 1:
                 scales = scales.repeat(repeat_num)
                 zero_points = zero_points.repeat(repeat_num)
-        output = torch.quantize_per_channel(x_value, scales, zero_points, axis, qdtype).int_repr()
+        output = torch.quantize_per_channel(
+            x_value, scales, zero_points, axis, qdtype
+        ).int_repr()
         return output
-
-
-from atk.configs.results_config import AccuracyConfig
-from atk.tasks.post_process import ACCURACY_REGISTRY
-from atk.tasks.post_process.base_compare import BaseAccuracyCompare
 
 
 @ACCURACY_REGISTRY.register("stand_quantize")

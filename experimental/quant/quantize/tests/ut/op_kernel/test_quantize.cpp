@@ -52,11 +52,11 @@ __global__ __aicore__ void quantize_ut_entry(GM_ADDR x, GM_ADDR scales, GM_ADDR 
 }
 
 // Non-template wrappers (avoid comma-in-macro issues when passing to ICPU_RUN_KF).
-#define DEFINE_QZ_ENTRY(name, T, S, Z, Y, KEY)                                                                    \
-    __global__ __aicore__ void name(GM_ADDR x, GM_ADDR scales, GM_ADDR zeroPoints, GM_ADDR y, GM_ADDR workspace,  \
-                                    GM_ADDR tiling)                                                               \
+#define DEFINE_QZ_ENTRY(name, T, S, Z, Y, KEY)                                                                   \
+    __global__ __aicore__ void name(GM_ADDR x, GM_ADDR scales, GM_ADDR zeroPoints, GM_ADDR y, GM_ADDR workspace, \
+                                    GM_ADDR tiling)                                                              \
     {                                                                                                            \
-        quantize_ut_entry<T, S, Z, Y, KEY>(x, scales, zeroPoints, y, workspace, tiling);                          \
+        quantize_ut_entry<T, S, Z, Y, KEY>(x, scales, zeroPoints, y, workspace, tiling);                         \
     }
 
 DEFINE_QZ_ENTRY(qz_pt_f32_f32_i32_i8, float, float, int32_t, int8_t, 1)

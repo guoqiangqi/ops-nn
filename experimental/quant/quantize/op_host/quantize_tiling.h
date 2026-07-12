@@ -27,16 +27,16 @@ struct QuantizeCompileInfo {
 };
 
 BEGIN_TILING_DATA_DEF(QuantizeTilingData)
-TILING_DATA_FIELD_DEF(uint32_t, numCore);         // AI cores actually launched (== block dim)
-TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoint);    // 1 if zero_points present, else 0
-TILING_DATA_FIELD_DEF(int64_t, channelNum);       // per-channel: x.shape[axis]; per-tensor: 1
-TILING_DATA_FIELD_DEF(int64_t, rowLen);           // per-channel: prod(dims after axis); per-tensor: 1
-TILING_DATA_FIELD_DEF(int64_t, totalRows);        // per-channel: prod(dims up to and incl. axis); per-tensor: 1
-TILING_DATA_FIELD_DEF(int64_t, totalElems);       // total element count (both modes)
-TILING_DATA_FIELD_DEF(int64_t, blockFactor);      // per-channel: rows/core; per-tensor: elems/core
-TILING_DATA_FIELD_DEF(int64_t, blockTailFactor);  // factor of the last active core
-TILING_DATA_FIELD_DEF(int64_t, baseLen);          // UB tile length in elements
-TILING_DATA_FIELD_DEF(uint32_t, zpDtype);         // runtime zero_points ge::DataType code (0 when absent)
+TILING_DATA_FIELD_DEF(uint32_t, numCore);        // AI cores actually launched (== block dim)
+TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoint);   // 1 if zero_points present, else 0
+TILING_DATA_FIELD_DEF(int64_t, channelNum);      // per-channel: x.shape[axis]; per-tensor: 1
+TILING_DATA_FIELD_DEF(int64_t, rowLen);          // per-channel: prod(dims after axis); per-tensor: 1
+TILING_DATA_FIELD_DEF(int64_t, totalRows);       // per-channel: prod(dims up to and incl. axis); per-tensor: 1
+TILING_DATA_FIELD_DEF(int64_t, totalElems);      // total element count (both modes)
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);     // per-channel: rows/core; per-tensor: elems/core
+TILING_DATA_FIELD_DEF(int64_t, blockTailFactor); // factor of the last active core
+TILING_DATA_FIELD_DEF(int64_t, baseLen);         // UB tile length in elements
+TILING_DATA_FIELD_DEF(uint32_t, zpDtype);        // runtime zero_points ge::DataType code (0 when absent)
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Quantize, QuantizeTilingData)

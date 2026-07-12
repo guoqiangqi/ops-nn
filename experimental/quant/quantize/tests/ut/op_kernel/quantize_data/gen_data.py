@@ -36,7 +36,13 @@ YRANGE = {
 
 
 def main():
-    x_dt, s_dt, z_dt, y_dt, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    x_dt, s_dt, z_dt, y_dt, mode = (
+        sys.argv[1],
+        sys.argv[2],
+        sys.argv[3],
+        sys.argv[4],
+        sys.argv[5],
+    )
     has_zp, saturate = int(sys.argv[6]), int(sys.argv[7])
     shape = [int(v) for v in sys.argv[8].split(",")]
     axis = int(sys.argv[9])
@@ -86,7 +92,22 @@ def main():
     if has_zp:
         zp.tofile("zp.bin")
     g.tofile("golden.bin")
-    print("gen_data:", x_dt, s_dt, z_dt, y_dt, mode, "has_zp", has_zp, "sat", saturate, "shape", shape, "axis", axis)
+    print(
+        "gen_data:",
+        x_dt,
+        s_dt,
+        z_dt,
+        y_dt,
+        mode,
+        "has_zp",
+        has_zp,
+        "sat",
+        saturate,
+        "shape",
+        shape,
+        "axis",
+        axis,
+    )
 
 
 if __name__ == "__main__":

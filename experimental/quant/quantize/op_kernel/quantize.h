@@ -156,10 +156,7 @@ protected:
     // Reciprocal of the quantization scale, applied as a scalar Muls in place of a vector Div.
     // A zero scale is degenerate (no meaningful quantization step), so fall back to 1.0f instead of
     // dividing by zero — same convention as quant/dequant_swiglu_quant.
-    __aicore__ inline float ReciprocalOfScale(float scaleF)
-    {
-        return (scaleF == 0.0f) ? 1.0f : (1.0f / scaleF);
-    }
+    __aicore__ inline float ReciprocalOfScale(float scaleF) { return (scaleF == 0.0f) ? 1.0f : (1.0f / scaleF); }
 
     // process one contiguous tile [off, off+count) with a scalar reciprocal-scale/offset (fp32).
     // x / scale is computed as x * (1/scale): the reciprocal is an exact IEEE fp32 scalar division

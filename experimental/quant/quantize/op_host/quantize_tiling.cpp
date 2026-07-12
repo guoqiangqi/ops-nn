@@ -60,15 +60,9 @@ struct QuantizeSplit {
     int64_t blockTailFactor = 0;
 };
 
-inline int64_t CeilDiv(int64_t a, int64_t b)
-{
-    return (b == 0) ? 0 : (a + b - 1) / b;
-}
+inline int64_t CeilDiv(int64_t a, int64_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
 
-inline int64_t FloorAlign(int64_t a, int64_t b)
-{
-    return (b == 0) ? a : (a / b) * b;
-}
+inline int64_t FloorAlign(int64_t a, int64_t b) { return (b == 0) ? a : (a / b) * b; }
 
 inline int64_t DtypeSize(ge::DataType dt)
 {
@@ -196,10 +190,10 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     int64_t coreNum = compileInfo->coreNum;
     int64_t ubSize = static_cast<int64_t>(compileInfo->ubSize);
-    OP_CHECK_IF((coreNum <= 0 || ubSize <= 0),
-                OP_LOGE(context->GetNodeName(), "Quantize tiling: bad platform info coreNum=%ld ubSize=%ld", coreNum,
-                        ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (coreNum <= 0 || ubSize <= 0),
+        OP_LOGE(context->GetNodeName(), "Quantize tiling: bad platform info coreNum=%ld ubSize=%ld", coreNum, ubSize),
+        return ge::GRAPH_FAILED);
 
     auto xShapePtr = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
