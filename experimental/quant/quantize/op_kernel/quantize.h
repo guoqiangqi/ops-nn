@@ -153,6 +153,14 @@ protected:
         }
     }
 
+    // Reciprocal of the quantization scale, applied as a scalar Muls in place of a vector Div.
+    // A zero scale is degenerate (no meaningful quantization step), so fall back to 1.0f instead of
+    // dividing by zero — same convention as quant/dequant_swiglu_quant.
+    __aicore__ inline float ReciprocalOfScale(float scaleF)
+    {
+        return (scaleF == 0.0f) ? 1.0f : (1.0f / scaleF);
+    }
+
     // process one contiguous tile [off, off+count) with a scalar reciprocal-scale/offset (fp32).
     // x / scale is computed as x * (1/scale): the reciprocal is an exact IEEE fp32 scalar division
     // (<=0.5 ULP), and the scalar Muls avoids materializing a scale-broadcast buffer + a vector Div.
@@ -225,7 +233,7 @@ public:
         int64_t gmOffset = static_cast<int64_t>(this->blockIdx_) * blockFactor;
 
         float scaleF = this->ScaleToFp32(this->scaleGm_.GetValue(0));
-        float recipScaleF = 1.0f / scaleF;
+        float recipScaleF = this->ReciprocalOfScale(scaleF);
         float offsetF = this->ReadOffsetFp32(0);
 
         int64_t baseLen = this->tiling_.baseLen;
@@ -266,7 +274,7 @@ public:
             int64_t r = rowStart + k;
             int64_t channel = (channelNum > 0) ? (r % channelNum) : 0;
             float scaleF = this->ScaleToFp32(this->scaleGm_.GetValue(channel));
-            float recipScaleF = 1.0f / scaleF;
+            float recipScaleF = this->ReciprocalOfScale(scaleF);
             float offsetF = this->ReadOffsetFp32(channel);
 
             int64_t base = r * rowLen;
