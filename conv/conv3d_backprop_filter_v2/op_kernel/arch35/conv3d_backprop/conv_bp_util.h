@@ -20,76 +20,7 @@
 
 const uint32_t STEP_2 = 2;
 
-__aicore__ inline uint64_t Ceil(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
-
-__aicore__ inline uint64_t DivStepM(uint64_t a, uint32_t stepM)
-{
-    if (stepM == 1) {
-        return a;
-    } else if (stepM == STEP_2) {
-        return a >> 1;
-    } else {
-        return a / stepM;
-    }
-}
-
-__aicore__ inline uint64_t CeilStepM(uint64_t a, uint32_t stepM)
-{
-    if (stepM == 1) {
-        return a;
-    } else if (stepM == STEP_2) {
-        return (a + 1) >> 1;
-    } else {
-        return (a + stepM - 1) / stepM;
-    }
-}
-
-__aicore__ inline uint64_t RemainderStepM(uint64_t a, uint32_t stepM)
-{
-    if (stepM == 1) {
-        return 0;
-    } else if (stepM == STEP_2) {
-        return a & 1;
-    } else {
-        return a % stepM;
-    }
-}
-
-__aicore__ inline uint64_t DivStepN(uint64_t a, uint32_t stepN)
-{
-    if (stepN == 1) {
-        return a;
-    } else if (stepN == STEP_2) {
-        return a >> 1;
-    } else {
-        return a / stepN;
-    }
-}
-
-__aicore__ inline uint64_t CeilStepN(uint64_t a, uint32_t stepN)
-{
-    if (stepN == 1) {
-        return a;
-    } else if (stepN == STEP_2) {
-        return (a + 1) >> 1;
-    } else {
-        return (a + stepN - 1) / stepN;
-    }
-}
-
-__aicore__ inline uint64_t RemainderStepN(uint64_t a, uint32_t stepN)
-{
-    if (stepN == 1) {
-        return 0;
-    } else if (stepN == STEP_2) {
-        return a & 1;
-    } else {
-        return a % stepN;
-    }
-}
+__aicore__ inline uint64_t Ceil(uint64_t a, uint64_t b) { return (a + b - 1) / b; }
 
 __aicore__ inline uint64_t DivHkWk(uint64_t a, uint32_t hkWk)
 {
@@ -113,17 +44,6 @@ __aicore__ inline uint64_t CeilHkWk(uint64_t a, uint32_t hkWk)
     }
 }
 
-__aicore__ inline uint64_t RemainderOfHkWk(uint64_t a, uint32_t hkWk)
-{
-    if (hkWk > a) {
-        return a;
-    } else if (hkWk == 1) {
-        return 0;
-    } else {
-        return a % hkWk;
-    }
-}
-
 // only use for div channelSize
 template <class Intf>
 static __aicore__ inline uint64_t ShiftDivChannelSize(uint64_t a, uint32_t channelSize)
@@ -134,8 +54,6 @@ static __aicore__ inline uint64_t ShiftDivChannelSize(uint64_t a, uint32_t chann
         return a >> 4; // 4: bit
     } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, bfloat16_t>::value) {
         return a >> 4; // 4: bit
-    } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, hifloat8_t>::value) {
-        return a >> 5; // 5: bit
     } else {
         return a >> 4; // 4: bit
     }
@@ -150,8 +68,6 @@ static __aicore__ inline uint64_t ShiftCeilChannelSize(uint64_t a, uint32_t chan
         return (a + 15) >> 4; // (a + channelSize - 1) / channelSize
     } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, bfloat16_t>::value) {
         return (a + 15) >> 4; // (a + channelSize - 1) / channelSize
-    } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, hifloat8_t>::value) {
-        return (a + 31) >> 5; // (a + channelSize - 1) / channelSize
     } else {
         return (a + 15) >> 4; // (a + channelSize - 1) / channelSize
     }
@@ -197,7 +113,7 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
 // API类中定义call函数的默认重载函数，支持任意类型任意数量的参数
 #define DECLARE_DEFAULT_OVERLOADING_FUN(T, NAMESPACE)                       \
     template <class... Ts>                                                  \
-    static __aicore__ inline NAMESPACE::TypeFalse call(T *self, Ts... args) \
+    static __aicore__ inline NAMESPACE::TypeFalse call(T* self, Ts... args) \
     {                                                                       \
         return (NAMESPACE::TypeFalse){0};                                   \
     }
@@ -306,7 +222,9 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
     }
 
 // 供类继承使用，返回一个供继承的父类类型
-#define DEFINE_STUCT(T, M) public decltype(__AuxTiling::T##_##M##_checkdefine<T>())
+#define DEFINE_STUCT(T, M) \
+public                     \
+    decltype(__AuxTiling::T##_##M##_checkdefine<T>())
 
 #define DEFINE_STUCT_FIELD(T, FIELD) \
     T FIELD;                         \
@@ -314,12 +232,12 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
 
 #define CHECK_CONST(T, M) (T::__CONST_TYPE_##M)
 
-#define DEFINE_STUCT_TEMPLATE_FIELD(T, FIELD, C,...) \
-    T <C, ##__VA_ARGS__> FIELD; \
+#define DEFINE_STUCT_TEMPLATE_FIELD(T, FIELD, C, ...) \
+    T<C, ##__VA_ARGS__> FIELD;                        \
     constexpr static bool __CONST_TYPE_##FIELD = false
 
 #define DEFINE_STUCT_ARRAY_FIELD(T, FIELD, NUM) \
-    T FIELD[NUM]; \
+    T FIELD[NUM];                               \
     constexpr static bool __CONST_TYPE_##FIELD = false
 
 #endif

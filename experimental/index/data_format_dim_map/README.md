@@ -82,6 +82,6 @@
   <tr>
     <td>aclnn调用</td>
     <td><a href="examples/arch35/test_aclnn_data_format_dim_map.cpp">test_aclnn_data_format_dim_map</a></td>
-    <td>参见<a href="doc/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+    <td>参见<a href="../../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
   </tr>
 </tbody></table>

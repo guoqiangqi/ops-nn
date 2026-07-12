@@ -26,14 +26,10 @@ using namespace AscendC::MicroAPI;
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode>
 class RmsNormDynamicMxQuantFullLoad {
 public:
-    __aicore__ inline RmsNormDynamicMxQuantFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline RmsNormDynamicMxQuantFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd,
-        const RmsNormDynamicMxQuantFullLoadTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd,
+                                const RmsNormDynamicMxQuantFullLoadTilingData* tilingData)
     {
         tilingData_ = tilingData;
         blockIdx_ = GetBlockIdx();
@@ -66,8 +62,8 @@ public:
         int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
         pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
-        int64_t rstdBufSize =
-            ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * sizeof(float)), UB_BLOCK_SIZE);
+        int64_t rstdBufSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * sizeof(float)),
+                                             UB_BLOCK_SIZE);
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
         pipe_->InitBuffer(xReduceOutBuffer_, rstdBufSize);
 
@@ -111,8 +107,8 @@ public:
         int64_t usedTailCores = blockIdx_ < tilingData_->mTailCores ? blockIdx_ : tilingData_->mTailCores;
         int64_t xBlockOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numN;
         int64_t rstdBlockOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
-        int64_t scaleBlockOffset =
-            (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->nMxblockNumAlignedTwo;
+        int64_t scaleBlockOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) *
+                                   tilingData_->nMxblockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
         curM = blockIdx_ < tilingData_->mTailCores ? (curM + 1) : curM;
@@ -175,17 +171,19 @@ public:
         xInQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void ComputeRmsNormAndQuant(
-        int64_t curM, int64_t rstdOffset, int64_t xOffset, int64_t scaleOffset)
+    __aicore__ inline void ComputeRmsNormAndQuant(int64_t curM, int64_t rstdOffset, int64_t xOffset,
+                                                  int64_t scaleOffset)
     {
         LocalTensor<T_X> xLocal = xInQueue_.DeQue<T_X>();
         LocalTensor<float> rstdLocal = rstdOutQueue_.AllocTensor<float>();
         LocalTensor<float> xReduceTmpLocal = xReduceTmpBuffer_.Get<float>();
         LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
-        ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(
-            xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM), tilingData_->epsilon,
-            tilingData_->avgFactor, VL_FP32);
+        NormCommon::NormCommonRegbase::CalculateSquareReduceSum<T_X>(
+            xLocal, xReduceOutTmpLocal, xReduceTmpLocal, static_cast<uint16_t>(curM),
+            static_cast<uint32_t>(tilingData_->nMxblockAligned), static_cast<uint32_t>(tilingData_->numN),
+            static_cast<uint32_t>(tilingData_->binAddFoldPoint), static_cast<uint32_t>(UB_BLOCK_SIZE_FP32));
+        NormCommon::ComputeRstdNewtonRaphson<false, true>(xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM),
+                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
         if (tilingData_->hasOutputRstd) {
@@ -221,185 +219,10 @@ public:
         rstdOutQueue_.FreeTensor(rstdLocal);
     }
 
-    __aicore__ inline void ComputeSquareReduceSum(
-        LocalTensor<T_X> xLocal, LocalTensor<float> xTmpLocal, LocalTensor<float> xReduceTmpLocal, uint64_t curUbFactor)
-    {
-        __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ float* xTmpLocalUbAddr = (__local_mem__ float*)xTmpLocal.GetPhyAddr();
-        __local_mem__ float* xReduceTmpLocalUbAddr = (__local_mem__ float*)xReduceTmpLocal.GetPhyAddr();
-
-        if (tilingData_->numN <= VL_FP32) {
-            CalculateSquareReduceSumRLessThanVL(
-                xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN, tilingData_->nMxblockAligned);
-        } else if (tilingData_->numN <= (VL_FP32 + VL_FP32)) {
-            CalculateSquareReduceSumRLessThanTwoVL(
-                xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN, tilingData_->nMxblockAligned);
-        } else if (tilingData_->numN <= VL_FP32 * VL_FP32 * NUM_TWO) {
-            CalculateSquareReduceSumRCommon<NUM_ONE>(
-                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN,
-                tilingData_->nMxblockAligned, tilingData_->binAddFoldPoint);
-        } else {
-            CalculateSquareReduceSumRCommon<NUM_TWO>(
-                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN,
-                tilingData_->nMxblockAligned, tilingData_->binAddFoldPoint);
-        }
-    }
-
-    __aicore__ inline void CalculateSquareReduceSumRLessThanVL(
-        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor,
-        uint64_t numCol, uint64_t numColAlign)
-    {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> squareReg;
-            RegTensor<float> sumReg;
-
-            // rstd cal
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            uint32_t colCountSreg = colNum;
-            MaskReg pregLoop = UpdateMask<float>(colCountSreg);
-            for (uint16_t i = 0; i < curAloops; i++) {
-                LoadTensorForDtypeT(xLocalAddr, xReg, pregLoop, (i * colNumAlign));
-                Mul(squareReg, xReg, xReg, pregLoop);
-                ReduceSum(sumReg, squareReg, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateSquareReduceSumRLessThanTwoVL(
-        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, uint64_t curUbFactor,
-        uint64_t numCol, uint64_t numColAlign)
-    {
-        uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> squareTailReg;
-            RegTensor<float> squareReg;
-            RegTensor<float> sumReg;
-            RegTensor<float> addReg;
-            RegTensor<float> xTailReg;
-            RegTensor<float> xReg;
-
-            // 64 CHANGE dtype need check
-            uint32_t colTailSreg = colNum - VL_FP32;
-            MaskReg pregTail = UpdateMask<float>(colTailSreg);
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            for (uint16_t i = 0; i < curAloops; i++) {
-                LoadTensorForDtypeT(xLocalAddr, xReg, pregFull, (i * colNumAlign));
-                Mul(squareReg, xReg, xReg, pregFull);
-                LoadTensorForDtypeT(xLocalAddr + VL_FP32, xTailReg, pregTail, (i * colNumAlign));
-                Mul(squareTailReg, xTailReg, xTailReg, pregTail);
-                Add(addReg, squareReg, squareTailReg, pregFull);
-                ReduceSum(sumReg, addReg, pregFull);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
-            }
-        }
-    }
-
-    template <int32_t LAST_LOOP_NUMS>
-    __aicore__ inline void CalculateSquareReduceSumRCommon(
-        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
-        uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t binAddFoldPoint)
-    {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        uint32_t colFlodNum = static_cast<uint32_t>(binAddFoldPoint);
-        uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-
-        // first flod
-        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - binAddFoldPoint);
-        uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_FP32 - 1) / VL_FP32);
-        uint16_t firstFlodWithOutAddLoops =
-            static_cast<uint16_t>((colFlodNum + VL_FP32 - 1) / VL_FP32) - firstFlodAddLoops;
-
-        // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((binAddFoldPoint + VL_FP32 - 1) / VL_FP32);
-        uint32_t firstVcaddNumCeilAlign =
-            static_cast<uint32_t>((firstVcaddNum + UB_BLOCK_SIZE_FP32 - 1) / UB_BLOCK_SIZE_FP32 * UB_BLOCK_SIZE_FP32);
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sumReg3;
-            RegTensor<float> squareReg3;
-            RegTensor<float> xReg3;
-
-            RegTensor<float> sumReg;
-            RegTensor<float> addReg;
-            RegTensor<float> squareReg2;
-            RegTensor<float> squareReg1;
-            RegTensor<float> xReg2;
-            RegTensor<float> xReg1;
-
-
-            MaskReg pregLoop;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-
-            for (uint16_t i = 0; i < curAloops; i++) {
-                uint32_t sregfirstFlodTial = firstFlodTial;
-                for (uint16_t j = 0; j < firstFlodAddLoops; j++) {
-                    pregLoop = UpdateMask<float>(sregfirstFlodTial);
-                    LoadTensorForDtypeT(xLocalAddr, xReg1, pregFull, (i * colNumAlign + j * VL_FP32));
-                    Mul(squareReg1, xReg1, xReg1, pregFull);
-                    LoadTensorForDtypeT(xLocalAddr + colFlodNum, xReg2, pregFull, (i * colNumAlign + j * VL_FP32));
-                    Mul(squareReg2, xReg2, xReg2, pregLoop);
-                    Add(addReg, squareReg1, squareReg2, pregFull);
-                    ReduceSum(sumReg, addReg, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
-                }
-                for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
-                    LoadTensorForDtypeT(
-                        xLocalAddr + firstFlodAddLoops * VL_FP32, xReg3, pregFull, (i * colNumAlign + j * VL_FP32));
-                    Mul(squareReg3, xReg3, xReg3, pregFull);
-                    ReduceSum(sumReg3, squareReg3, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
-                        sumReg3, pregOne);
-                }
-            }
-
-            // if need a add to last repeat
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            if constexpr (LAST_LOOP_NUMS == 1) {
-                uint32_t sregSecondReduce = firstVcaddNum;
-                MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
-                for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    ReduceSum(sumReg, xReg1, pregLast);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
-                }
-            } else if constexpr (LAST_LOOP_NUMS == NUM_TWO) {
-                uint32_t sregSecondReduce = firstVcaddNum - VL_FP32;
-                MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
-                RegTensor<float> shiftLeft;
-                for (uint16_t i = 0; i < curAloops; i++) {
-                    DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    DataCopy(xReg2, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_FP32));
-                    ShiftLefts(
-                        (RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
-                        pregLast);
-                    Add(addReg, xReg1, shiftLeft, pregFull);
-                    ReduceSum(sumReg, addReg, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
-                }
-            }
-        }
-    }
-
     template <bool hasInputBeta = false>
-    __aicore__ inline void ComputeY(
-        LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curM)
+    __aicore__ inline void ComputeY(LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal,
+                                    LocalTensor<T_GAMMA> betaLocal, LocalTensor<float> rstdLocal,
+                                    LocalTensor<T_X> yLocal, int64_t curM)
     {
         __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
@@ -425,8 +248,8 @@ public:
 
                 uint32_t sreg = nNum;
                 MaskReg pregMask = UpdateMask<float>(sreg);
-                AscendC::MicroAPI::MaskReg pregFull =
-                    AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    pregFull = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 for (uint16_t i = 0; i < mloops; i++) {
                     DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
                     uint32_t xElemOffset = i * xInputStride;
@@ -453,8 +276,8 @@ public:
                 RegTensor<float> betaReg;
                 RegTensor<float> yReg;
                 MaskReg pregMask;
-                AscendC::MicroAPI::MaskReg pregFull =
-                    AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    pregFull = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 for (uint16_t i = 0; i < mloops; i++) {
                     uint32_t sreg = nNum;
                     DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
@@ -481,8 +304,8 @@ public:
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeMxQuantAndOutput(
-        LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, int64_t scaleOutOffset)
+    __aicore__ inline void ComputeMxQuantAndOutput(LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset,
+                                                   int64_t scaleOutOffset)
     {
         uint32_t totalScaleInUB = curM * tilingData_->nMxblockNumAlignedTwo;
         uint32_t totalCountInUB = curM * tilingData_->nMxblockNumAlignedTwo * tilingData_->mxBlockSize;
@@ -505,11 +328,11 @@ public:
             ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
 
             if constexpr (isOptimizeMode) {
-                ComputeDataMxfp4Optimize<T_X, T_Y, toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+                ComputeDataMxfp4Optimize<T_X, T_Y, toBf16RoundMode, roundMode>(srcAddr, halfScaleAddr, outLocalAddr,
+                                                                               totalCountInUB, loopNum);
             } else {
-                ComputeDataMxfp4General<T_X, T_Y, toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+                ComputeDataMxfp4General<T_X, T_Y, toBf16RoundMode, roundMode>(srcAddr, halfScaleAddr, outLocalAddr,
+                                                                              totalCountInUB, loopNum);
             }
         } else {
             if (tilingData_->scaleAlg == 0) {
@@ -520,8 +343,8 @@ public:
                 ComputeMaxExpcuBLAS<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
                 ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
             }
-            ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
-                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+            ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB,
+                                                              loopNum);
         }
 
         yOutQueue_.EnQue(yOutLocal);

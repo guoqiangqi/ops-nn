@@ -35,7 +35,7 @@ uint32_t FLOAT16_DTYPE_BYTES = 2;
 constexpr uint32_t BATCH_MODE = 1;
 class ChamferDistanceGradTiling {
 public:
-    explicit ChamferDistanceGradTiling(gert::TilingContext* context) : TilingContext(context) {};
+    explicit ChamferDistanceGradTiling(gert::TilingContext* context) : TilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint();
@@ -44,12 +44,12 @@ private:
     void SetTilingKeyMode(ge::DataType dType_str);
     ChamferDistanceGradTilingData TilingData;
     gert::TilingContext* TilingContext = nullptr;
-    uint32_t batch_size = 1;
-    uint32_t num = 100;
+    uint64_t batch_size = 1;
+    uint64_t num = 100;
     uint64_t ub_size = 192 * 1024;
-    uint32_t task_per_core = 1;
-    uint32_t core_used = 1;
-    uint32_t task_tail_core = 1;
+    uint64_t task_per_core = 1;
+    uint64_t core_used = 1;
+    uint64_t task_tail_core = 1;
 };
 
 void ChamferDistanceGradTiling::SetTilingKeyMode(ge::DataType dType_str)
@@ -72,10 +72,11 @@ ge::graphStatus ChamferDistanceGradTiling::Init()
     OP_LOGD(TilingContext, "Tiling initing.");
     auto xyz_shape = TilingContext->GetInputShape(0)->GetStorageShape();
     auto compileInfo = reinterpret_cast<const ChamferDistanceGradCompileInfo*>(TilingContext->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(TilingContext, compileInfo);
     uint64_t total_ub_size = compileInfo->ubSizePlatForm;
     ub_size = total_ub_size - RESERVE_SAPCE;
-    uint32_t core_num = compileInfo->totalCoreNum;
-    OP_LOGD(TilingContext, "core_num is %u.", core_num);
+    uint64_t core_num = static_cast<uint64_t>(compileInfo->totalCoreNum);
+    OP_LOGD(TilingContext, "core_num is %lu.", core_num);
     batch_size = xyz_shape.GetDim(0);
     num = xyz_shape.GetDim(1);
     auto dtype_str = TilingContext->GetInputDesc(0)->GetDataType();
@@ -100,8 +101,8 @@ ge::graphStatus ChamferDistanceGradTiling::RunKernelTiling()
     size_t sysWorkspaceSize = WORKSPACE_16MBYTE_SIZE;
     size_t* currentWorkspace = TilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = sysWorkspaceSize;
-    TilingData.SaveToBuffer(
-        TilingContext->GetRawTilingData()->GetData(), TilingContext->GetRawTilingData()->GetCapacity());
+    TilingData.SaveToBuffer(TilingContext->GetRawTilingData()->GetData(),
+                            TilingContext->GetRawTilingData()->GetCapacity());
     TilingContext->GetRawTilingData()->SetDataSize(TilingData.GetDataSize());
     TilingDataPrint();
     TilingContext->SetScheduleMode(BATCH_MODE);
@@ -111,12 +112,12 @@ ge::graphStatus ChamferDistanceGradTiling::RunKernelTiling()
 
 void ChamferDistanceGradTiling::TilingDataPrint()
 {
-    OP_LOGD(TilingContext, "batch_size:       %d.", batch_size);
-    OP_LOGD(TilingContext, "num:  %d.", num);
+    OP_LOGD(TilingContext, "batch_size:       %lu.", batch_size);
+    OP_LOGD(TilingContext, "num:  %lu.", num);
     OP_LOGD(TilingContext, "ub_size:               %lu.", ub_size);
-    OP_LOGD(TilingContext, "task_per_core:      %d.", task_per_core);
-    OP_LOGD(TilingContext, "core_used:     %d.", core_used);
-    OP_LOGD(TilingContext, "task_tail_core:     %d.", task_tail_core);
+    OP_LOGD(TilingContext, "task_per_core:      %lu.", task_per_core);
+    OP_LOGD(TilingContext, "core_used:     %lu.", core_used);
+    OP_LOGD(TilingContext, "task_tail_core:     %lu.", task_tail_core);
 }
 
 static ge::graphStatus TilingChamferDistanceGrad(gert::TilingContext* context)
@@ -135,16 +136,14 @@ static ge::graphStatus TilingPrepareForChamferDistanceGrad(gert::TilingParseCont
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+                return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context, "TilingPrepareForChamferDistanceGrad end.");
     return ge::GRAPH_SUCCESS;
 }

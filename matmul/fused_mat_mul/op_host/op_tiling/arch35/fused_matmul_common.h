@@ -13,8 +13,11 @@
  * \brief
  */
 #pragma once
+#include <cstdint>
 #include <map>
 #include <set>
+#include "error_util.h"
+#include "exe_graph/runtime/tiling_context.h"
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
 
 namespace optiling {
@@ -29,19 +32,33 @@ constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
 constexpr size_t ATTR_ENABLE_HF32_IDX = 2UL;
 constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
+constexpr size_t ATTR_INNER_PRECISE_IDX = 4UL;
 
 constexpr size_t TRANS_MODE_BIT_WIDTH = 4UL;
+constexpr size_t FUSED_MATMUL_MATMUL_DIM_NUM = 2UL;
+constexpr int64_t INNER_PRECISE_HIGH_PRECISION = 0L;
+constexpr int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1L;
 
-enum class FusedMatmulTrans : std::uint8_t
+inline bool CheckInnerPrecise(const gert::TilingContext& context, const char* logPrefix)
 {
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, innerPrecise);
+    OP_TILING_CHECK(*innerPrecise != INNER_PRECISE_HIGH_PRECISION && *innerPrecise != INNER_PRECISE_HIGH_PERFORMANCE,
+                    CUBE_INNER_ERR_REPORT(context.GetNodeName(), "inner_precise only supports 0 or 1"), return false);
+    OP_LOGI(context.GetNodeName(), "FusedMatMul %s inner_precise is %ld", logPrefix, *innerPrecise);
+    return true;
+}
+
+enum class FusedMatmulTrans : std::uint8_t {
     NO_TRANS = F_NO_TRANS,
     A_TRANS = F_A_TRANS,
     B_TRANS = F_B_TRANS,
     AB_TRANS = F_AB_TRANS
 };
 
-enum class FusedOpType : std::uint8_t
-{
+enum class FusedOpType : std::uint8_t {
     NONE = F_OPTYPE_NONE,
     ADD = F_OPTYPE_ADD,
     MUL = F_OPTYPE_MUL,
@@ -51,16 +68,30 @@ enum class FusedOpType : std::uint8_t
     CAST32 = F_OPTYPE_16CAST32,
 };
 
-const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {
-    {"", FusedOpType::NONE},
-    {"add", FusedOpType::ADD},
-    {"mul", FusedOpType::MUL},
-    {"gelu_erf", FusedOpType::GELU_ERF},
-    {"gelu_tanh", FusedOpType::GELU_TANH},
-    {"relu", FusedOpType::RELU},
-    {"16cast32", FusedOpType::CAST32}};
+enum class FusedInnerPrecise : std::uint8_t {
+    HIGH_PRECISION = F_INNER_PRECISE_HIGH_PRECISION,
+    HIGH_PERFORMANCE = F_INNER_PRECISE_HIGH_PERFORMANCE,
+};
 
-const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32"};
+const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::NONE},
+                                                              {"add", FusedOpType::ADD},
+                                                              {"mul", FusedOpType::MUL},
+                                                              {"gelu_erf", FusedOpType::GELU_ERF},
+                                                              {"gelu_tanh", FusedOpType::GELU_TANH},
+                                                              {"relu", FusedOpType::RELU},
+                                                              {"16cast32", FusedOpType::CAST32}};
+
+const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul"};
+
+inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)
+{
+    if (context == nullptr || context->GetInputShape(INPUT_X1_IDX) == nullptr ||
+        context->GetInputShape(INPUT_X2_IDX) == nullptr || context->GetOutputShape(0) == nullptr) {
+        return false;
+    }
+    return context->GetInputShape(INPUT_X1_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
+           context->GetInputShape(INPUT_X2_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
+           context->GetOutputShape(0)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM;
+}
 
 } // namespace optiling
-

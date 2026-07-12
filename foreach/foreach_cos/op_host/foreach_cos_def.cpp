@@ -16,7 +16,7 @@
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
-class ForeachCos: public OpDef {
+class ForeachCos : public OpDef {
 public:
     explicit ForeachCos(const char* name) : OpDef(name)
     {
@@ -40,8 +40,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_cos_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");

@@ -24,6 +24,8 @@
 
 namespace NsForeachMinimumScalar {
 
+constexpr int TENSOR_PTR_SHIFT = 3;
+
 using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
@@ -36,7 +38,7 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> TENSOR_PTR_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
@@ -44,9 +46,17 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
  * \brief Type promotion helper: low-precision types promote to float32 for computation
  */
 template <typename T>
-struct ComputeType { using type = T; };
-template <> struct ComputeType<half> { using type = float; };
-template <> struct ComputeType<bfloat16_t> { using type = float; };
+struct ComputeType {
+    using type = T;
+};
+template <>
+struct ComputeType<half> {
+    using type = float;
+};
+template <>
+struct ComputeType<bfloat16_t> {
+    using type = float;
+};
 
 /**
  * \brief NaN-propagating minimum for float type (IEEE 754-2019 minimum)
@@ -83,22 +93,16 @@ __simt_callee__ inline float SimtMinimum(float a, float b)
 /**
  * \brief Simple minimum for int32_t type (no NaN concept)
  */
-__simt_callee__ inline int32_t SimtMinimum(int32_t a, int32_t b)
-{
-    return (a <= b) ? a : b;
-}
+__simt_callee__ inline int32_t SimtMinimum(int32_t a, int32_t b) { return (a <= b) ? a : b; }
 
 /**
  * \brief SIMT VF kernel: compute min(x, scalar) for all elements across all tensors
  */
 template <typename T, typename S>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachMinimumScalarSimt(
-    int32_t tensorCount,
-    __gm__ int64_t* tensorElements,
-    GM_ADDR xList,
-    GM_ADDR yList,
-    S scalarVal)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMinimumScalarSimt(int32_t tensorCount,
+                                                                                       __gm__ int64_t* tensorElements,
+                                                                                       GM_ADDR xList, GM_ADDR yList,
+                                                                                       S scalarVal)
 {
     using C = typename ComputeType<T>::type;
 
@@ -111,11 +115,9 @@ inline void OpForeachMinimumScalarSimt(
         __gm__ T* xData = SimtGetTensorAddr<T>(xList, t);
         __gm__ T* yData = SimtGetTensorAddr<T>(yList, t);
 
-        uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
-        uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+        uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
+                                             AscendC::Simt::GetThreadIdx());
+        uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             C xVal = static_cast<C>(xData[idx]);
@@ -130,9 +132,8 @@ inline void OpForeachMinimumScalarSimt(
  * \brief Process entry: read scalar from GM, launch SIMT VF for foreach_minimum_scalar
  */
 template <typename T, typename S>
-__aicore__ inline void Process(
-    GM_ADDR x, GM_ADDR scalar, GM_ADDR y,
-    const __gm__ ForeachMinimumScalarTilingData* tilingGm)
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR scalar, GM_ADDR y,
+                               const __gm__ ForeachMinimumScalarTilingData* tilingGm)
 {
     // Read scalar value from GM (single-element tensor)
     __gm__ S* scalarGm = reinterpret_cast<__gm__ S*>(scalar);
@@ -140,19 +141,13 @@ __aicore__ inline void Process(
 
     // Extract tensorElements array pointer from GM tiling data
     __gm__ int64_t* elemCounts = reinterpret_cast<__gm__ int64_t*>(
-        reinterpret_cast<__gm__ char*>(
-            const_cast<__gm__ ForeachMinimumScalarTilingData*>(tilingGm)) +
+        reinterpret_cast<__gm__ char*>(const_cast<__gm__ ForeachMinimumScalarTilingData*>(tilingGm)) +
         offsetof(ForeachMinimumScalarTilingData, tensorElements));
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachMinimumScalarSimt<T, S>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
-        tensorCount,
-        elemCounts,
-        x,
-        y,
-        scalarVal);
+    AscendC::Simt::VF_CALL<OpForeachMinimumScalarSimt<T, S>>(AscendC::Simt::Dim3(THREAD_NUM), tensorCount, elemCounts,
+                                                             x, y, scalarVal);
 }
 
 } // namespace NsForeachMinimumScalar

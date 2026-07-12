@@ -17,7 +17,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "conv3d_backprop_filter_v2_basic_block_tiling.h"
+#include "conv3d_backprop_filter_v2_basic_block_tiling_arch35.h"
 #include "conv3d_backprop_filter_v2_common.h"
 
 namespace Ops {
@@ -25,8 +25,8 @@ namespace NN {
 namespace Conv {
 class Conv3DBackpropFilterV2StreamKTiling : public Conv3DDWV2BasicBlockTilingArch35 {
 public:
-    explicit Conv3DBackpropFilterV2StreamKTiling(gert::TilingContext* context) : Conv3DDWV2BasicBlockTilingArch35(
-        context)
+    explicit Conv3DBackpropFilterV2StreamKTiling(gert::TilingContext* context)
+        : Conv3DDWV2BasicBlockTilingArch35(context)
     {
         Reset();
     }
@@ -44,7 +44,7 @@ private:
     void InitSplitWOI();
 
     void AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt);
-    
+
     void AdjustSmallCaseBaseBlockForSingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt);
 
     void AdjustSmallCaseBaseBlock();
@@ -59,7 +59,7 @@ private:
 
     void DoStreamkByHWout();
 };
-}
-}
-}
-#endif  // CONV3D_DW_BASIC_BLOCK_TILING_H
+} // namespace Conv
+} // namespace NN
+} // namespace Ops
+#endif // CONV3D_DW_BASIC_BLOCK_TILING_H

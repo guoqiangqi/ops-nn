@@ -25,13 +25,12 @@ using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxSplitD {
 public:
-        __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+    __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
-        __gm__ uint8_t* dgamma)
+    __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
+                                __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
     {
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
@@ -77,7 +76,7 @@ public:
 
     __aicore__ inline void SubProcess(int64_t rowIdx)
     {
-        CopyInRstd(rowIdx, 1);
+        CopyInRstdCommon(inQueueRstd_, rstdGm_, rowIdx, 1);
         LocalTensor<float> rstdLocal = inQueueRstd_.DeQue<float>();
         FormerProcess(rstdLocal, rowIdx);
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
@@ -123,8 +122,8 @@ public:
         Duplicate(level2Local, 0.0f, ONCE_VECTOR_SIZE);
     }
 
-    __aicore__ inline void ComputeIntoMultiLevel(
-        int64_t count, uint32_t& level0Offset, uint32_t& level1Offset, uint32_t& level2Offset)
+    __aicore__ inline void ComputeIntoMultiLevel(int64_t count, uint32_t& level0Offset, uint32_t& level1Offset,
+                                                 uint32_t& level2Offset)
     {
         LocalTensor<float> level0Local = level0Buf_.Get<float>();
         LocalTensor<float> level1Local = level1Buf_.Get<float>();
@@ -142,20 +141,6 @@ public:
         LocalTensor<float> level2Local = level2Buf_.Get<float>();
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
         ComputeMultiLevelMean(tmpSumLocal, 0, level0Local, level1Local, level2Local, level0Offset, level1Offset);
-    }
-
-    __aicore__ inline void CopyInRstd(int64_t rowIdx, int64_t count)
-    {
-        LocalTensor<float> rstdLocal = inQueueRstd_.AllocTensor<float>();
-        DataCopyExtParams copyParams{
-            1,                                            // blockCount
-            static_cast<uint32_t>(count * sizeof(float)), // blockLen
-            0,                                            // srcStride
-            0,                                            // dstStride
-            0                                             // rsv
-        };
-        DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0});
-        inQueueRstd_.EnQue(rstdLocal);
     }
 
     __aicore__ inline void CopyInGamma(int64_t colIdx, int64_t count)
@@ -231,7 +216,8 @@ public:
                 if constexpr (IsBody) {
                     DataCopy(reduceAddr + static_cast<uint32_t>(i * oneRepeat), mulReg3, maskReg);
                 } else {
-                    DataCopy(reduceAddr + static_cast<uint32_t>(ubFactorD_ + i * oneRepeat), mulReg3, maskReg); // 注意补零
+                    DataCopy(reduceAddr + static_cast<uint32_t>(ubFactorD_ + i * oneRepeat), mulReg3,
+                             maskReg); // 注意补零
                 }
             }
         }
@@ -241,8 +227,8 @@ public:
         inQueueX_.FreeTensor(xLocal);
     }
 
-    __aicore__ inline void WholeReduceSum(
-        LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t count, int32_t dstOffset)
+    __aicore__ inline void WholeReduceSum(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t count,
+                                          int32_t dstOffset)
     {
         // 对齐到512BYTE, reduce需要
         int64_t countBlockAlign = AlignUp(count, FLOAT_NUM_BLOCK); // 搬入已对齐
@@ -308,7 +294,8 @@ public:
                 } else {
                     RegTensor<T_X> dxRegB16;
                     Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                    DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
+                    DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16,
+                                                            maskReg);
                 }
             }
         }

@@ -22,7 +22,6 @@
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
@@ -32,41 +31,54 @@ namespace optiling {
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
 constexpr int32_t CUBE_BASIC_API_TILING_PRIORITY = 1;
-const std::vector<int32_t> INPLACE_ADD_TILING_PRIORITIES = {
-    MX_BASIC_API_TILING_PRIORITY, CUBE_BASIC_API_TILING_PRIORITY};
+constexpr const char* OP_NAME = "QuantBatchMatmulInplaceAdd";
+const std::vector<int32_t> INPLACE_ADD_TILING_PRIORITIES = {MX_BASIC_API_TILING_PRIORITY,
+                                                            CUBE_BASIC_API_TILING_PRIORITY};
+
+template <typename Context>
+const char* GetValidOpName(Context* context)
+{
+    if (context == nullptr) {
+        return OP_NAME;
+    }
+    const char* nodeName = context->GetNodeName();
+    if (nodeName != nullptr && nodeName[0] != '\0') {
+        return nodeName;
+    }
+    return OP_NAME;
+}
 } // namespace
 
 static ge::graphStatus QuantBatchMatmulInplaceAddTilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulInplaceAdd", "TilingContext is null!");
+    const char* opName = GetValidOpName(context);
 
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    OP_LOGE_IF(
-        compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
     if (!compileInfoPtr->supportL12BtBf16) {
-        OP_LOGD(
-            "QuantBatchMatmulInplaceAddTilingFunc",
-            "Do op tiling failed, only supports on Ascend 950PR/Ascend 950DT for now.");
+        OP_LOGD("QuantBatchMatmulInplaceAddTilingFunc",
+                "Do op tiling failed, only supports on Ascend 950PR/Ascend 950DT for now.");
         return ge::GRAPH_FAILED;
     }
 
     OP_LOGD("QuantBatchMatmulInplaceAddTilingFunc", "Using the basic api tiling strategy.");
     ResetQuantBatchMatmulV3InputParams();
-    ResetAdaptiveSlidingWindowPlatformInfoCache();
-    return TilingRegistryArch::GetInstance().DoTilingImpl(
-        context, INPLACE_ADD_TILING_PRIORITIES, static_cast<int32_t>(compileInfoPtr->npuArch));
+    return TilingRegistryArch::GetInstance().DoTilingImpl(context, INPLACE_ADD_TILING_PRIORITIES,
+                                                          static_cast<int32_t>(compileInfoPtr->npuArch));
 }
 
 static ge::graphStatus TilingPrepareForQuantBatchMatmulInplaceAdd(gert::TilingParseContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulInplaceAdd", "TilingParseContext is null!");
+    const char* opName = GetValidOpName(context);
     auto platformInfoPtr = context->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The platformInfoPtr is null!");
+    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The platformInfoPtr is null!");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<QuantBatchMatmulV3CompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
 
-    PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
+    PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, opName, *platformInfoPtr);
 
     compileInfoPtr->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();

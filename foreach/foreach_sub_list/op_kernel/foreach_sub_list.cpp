@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,9 +25,8 @@ using namespace Common::OpKernel;
 constexpr uint8_t BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void SubListNormalAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1, const LocalTensor<T>& srcLocal2,
-    const T& scalarVal, const int32_t& uValue)
+__aicore__ void SubListNormalAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1,
+                                     const LocalTensor<T>& srcLocal2, const T& scalarVal, const int32_t& uValue)
 {
     Muls(srcLocal2, srcLocal2, scalarVal, uValue);
     PipeBarrier<PIPE_V>();
@@ -35,9 +34,8 @@ __aicore__ void SubListNormalAdapter(
 }
 
 template <typename T>
-__aicore__ void SubListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1, const LocalTensor<T>& srcLocal2,
-    const T& scalarVal, const int32_t& uValue)
+__aicore__ void SubListFloatAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1,
+                                    const LocalTensor<T>& srcLocal2, const T& scalarVal, const int32_t& uValue)
 {
     Axpy<T, T>(srcLocal1, srcLocal2, -scalarVal, uValue);
     if (dstLocal.GetPhyAddr() != srcLocal1.GetPhyAddr()) {
@@ -51,8 +49,8 @@ __aicore__ void SubListFloatAdapter(
     }
 }
 
-extern "C" __global__ __aicore__ void foreach_sub_list(
-    GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR alpha, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_sub_list(GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR alpha,
+                                                       GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 

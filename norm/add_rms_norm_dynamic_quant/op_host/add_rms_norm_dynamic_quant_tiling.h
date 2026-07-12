@@ -66,6 +66,7 @@ REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant, AddRmsNormDynamicQuantTilingD
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_100, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_101, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_102, AddRmsNormDynamicQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_103, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_199, AddRmsNormDynamicQuantRegbaseTilingData)
 
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantEmptyTilingData)
@@ -84,9 +85,10 @@ TILING_DATA_FIELD_DEF(uint64_t, mlastCoreTailUb);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_500, AddRmsNormDynamicQuantEmptyTilingData)
 
-constexpr uint32_t TILING_TYPE_NORMAL = 0;
-constexpr uint32_t TILING_TYPE_SPILT = 1;
-constexpr uint32_t TILING_TYPE_PERF = 2;
+constexpr uint32_t TILING_TYPE_PERF = 0;
+constexpr uint32_t TILING_TYPE_NORMAL = 1;
+constexpr uint32_t TILING_TYPE_SINGLE_ROW = 2;
+constexpr uint32_t TILING_TYPE_SPILT = 3;
 constexpr uint32_t TILING_OFFSET_REGBASE = 100;
 constexpr uint64_t TILING_KEY_UNRUN = 199;
 
@@ -96,12 +98,7 @@ struct AddRmsNormDynamicQuantCompileInfo {
     uint64_t maxUbSize = 0;
 };
 
-enum class UB_TILING_POLICY : std::int32_t
-{
-    NORMAL,
-    SINGLE_ROW,
-    SLICE_D
-};
+enum class UB_TILING_POLICY : std::int32_t { NORMAL, SINGLE_ROW, SLICE_D };
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -115,8 +112,7 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 
 class AddRmsNormDynamicQuantTilingHelper {
 public:
-    explicit AddRmsNormDynamicQuantTilingHelper(gert::TilingContext* context) : context_(context)
-    {}
+    explicit AddRmsNormDynamicQuantTilingHelper(gert::TilingContext* context) : context_(context) {}
 
     ~AddRmsNormDynamicQuantTilingHelper() = default;
     bool DoTiling();
@@ -212,15 +208,14 @@ public:
     explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* tilingContext)
         : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
-    ~AddRmsNormDynamicQuantRegbaseTiling() override
-    {}
+    ~AddRmsNormDynamicQuantRegbaseTiling() override {}
 
     const string nodeName = "AddRmsNormDynamicQuantRegbase";
     AddRmsNormDynamicQuantRegbaseTilingData tilingData;
     AddRmsNormDynamicQuantRegbaseTilingParams tilingParams;
 
-    ge::graphStatus CheckDtypeVaild(
-        ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName);
+    ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList,
+                                    string srcName);
     bool CheckShapeNull();
     bool CheckOptionalInput();
     bool CheckInputShapeDim();
@@ -230,12 +225,17 @@ public:
     ge::graphStatus SetInputParams();
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
     int64_t CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower);
-    uint64_t CalUsedSize(
-        uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, 
-        int64_t firstVcaddLength);
+    uint64_t CalUsedSize(uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign,
+                         int64_t firstVcaddLength);
     ge::graphStatus SetTilingParams();
     void SetTilingData();
     void PrintTilingData();
+
+private:
+    bool TryPerfTiling();
+    bool TryNormTiling();
+    bool TrySingleRowTiling();
+    bool TrySplitTiling();
 
 protected:
     // Order: GetShapeAttrsInfo->GetPlatformInfo->
@@ -256,13 +256,12 @@ public:
     explicit AddRmsNormDynamicQuantEmptyTiling(gert::TilingContext* tilingContext)
         : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
-    ~AddRmsNormDynamicQuantEmptyTiling() override
-    {}
+    ~AddRmsNormDynamicQuantEmptyTiling() override {}
 
     const string nodeName_ = "AddRmsNormDynamicQuantEmpty";
 
-    ge::graphStatus CheckDtypeVaild(
-        ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName);
+    ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList,
+                                    string srcName);
     bool CheckShapeNull();
     bool CheckOptionalInput();
     bool CheckInputShapeDim();

@@ -23,7 +23,7 @@
   $$
   
   $$
-  \text { where } rstd = \sqrt{\frac{1}{n} \sum_{i=1}^n (x^{\prime}_i - \bar{x^{\prime}})^2 + eps} , \quad \operatorname{x^{\prime}_i} = alpha * x_i   + gx_i
+  \text { where } rstd = \sqrt{\frac{1}{n} \sum_{i=1}^n (x^{\prime}_i - \bar{x^{\prime}})^2 + eps} , \quad x^{\prime}_i = alpha * x_i   + gx_i
   $$
 
 ## 参数说明
@@ -55,7 +55,7 @@
     <tr>
       <td>gx</td>
       <td>输入</td>
-      <td>输入数据的梯度，用于反向传播，公式中的输入`gx`。</td><ul><li>输入数据的梯度，用于反向传播，公式中的输入`gx`。</li><li>数据类型与输入`x`的数据类型保持一致。</li></ul>
+      <td>输入数据的梯度，用于反向传播，公式中的输入`gx`。<ul><li>输入数据的梯度，用于反向传播，公式中的输入`gx`。</li><li>数据类型与输入`x`的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

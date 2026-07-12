@@ -23,11 +23,11 @@
 #include "kernel_common.h"
 #include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
-using AscendC::TQue;
-using AscendC::TPipe;
-using AscendC::MmadParams;
 using AscendC::LoadData2DParams;
 using AscendC::LoadData3DParamsV2;
+using AscendC::MmadParams;
+using AscendC::TPipe;
+using AscendC::TQue;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 using AscendC::LoadData2DParamsV2;
 #endif
@@ -53,7 +53,6 @@ public:
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShapeParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShape, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetStartIdx, Intf);
-    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetFullLoadFlag, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBatchCoreIdx, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeB1Tensor, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeBiasTensor, Intf);
@@ -67,7 +66,7 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
-        DEFINE_STUCT_FIELD(const conv_bp_v2_kernel::TConv3DInputV2Tiling *, tiling_);
+        DEFINE_STUCT_FIELD(const conv_bp_v2_kernel::TConv3DInputV2Tiling*, tiling_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
         DEFINE_STUCT_FIELD(uint64_t, kIter_);
@@ -111,7 +110,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, singleShapeCin_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeCout_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlargeCin1_);
-        DEFINE_STUCT_FIELD(uint32_t, curEnlargeCout1_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeDin_);
         DEFINE_STUCT_FIELD(uint32_t, curDinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curHoStartIdx_);
@@ -119,9 +117,6 @@ public:
         DEFINE_STUCT_FIELD(int32_t, curCoutStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, hoExpand_);
 
-        DEFINE_STUCT_FIELD(uint32_t, kSegment_);
-        DEFINE_STUCT_FIELD(uint32_t, kSegmentTail_);
-        DEFINE_STUCT_FIELD(uint64_t, kValueSegment_);
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
@@ -142,7 +137,6 @@ public:
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadLeftList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadRightList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadUpList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadDownList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_FIELD(uint64_t, curMStartIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint32_t, groupIterIdx_);
@@ -154,17 +148,15 @@ public:
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
-        DEFINE_STUCT_FIELD(bool, isLastDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, hasBias_);
         DEFINE_STUCT_FIELD(bool, computeBiasOnce_);
-        DEFINE_STUCT_FIELD(bool, enableFullLoad_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
-        using NDDMACopyParams = MultiCopyParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
+        using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
 
         using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcAT>;
@@ -221,15 +213,13 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, curStepKb_);
         DEFINE_STUCT_FIELD(uint32_t, kSCoutFullLoad_);
         DEFINE_STUCT_FIELD(uint32_t, kSUseWorkSpace_);
-        DEFINE_STUCT_FIELD(uint64_t, subKernelM_);
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
-        DEFINE_STUCT_FIELD(uint64_t, deqScalar_);
 #endif
     };
 };
 
-}  // namespace Convolution3DBackprop
+} // namespace Convolution3DBackprop
 
 #endif

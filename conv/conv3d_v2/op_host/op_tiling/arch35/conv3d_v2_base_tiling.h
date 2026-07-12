@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_base.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "conv3d_v2_tiling.h"
 #include "conv3d_v2_api_tiling.h"
 #include "conv3d_v2_tiling_utils.h"
@@ -32,7 +31,7 @@ namespace optiling {
 namespace conv_ops_tiling {
 using conv_tiling::IterateMNOrder;
 using conv_tiling::TPosition;
-class Conv3dTilingCache : public ConvTilingCache<Ops::NN::Conv3dV2::Conv3DV2TilingData> {
+class Conv3dTilingCache : public ConvTilingCache<Ops::NN::Conv3dV2::Conv3DV2TilingDataV2> {
 public:
     static Conv3dTilingCache& GetInstance()
     {
@@ -43,14 +42,12 @@ public:
 
 class Conv3dBaseTilingV2 : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit Conv3dBaseTilingV2(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {};
-    ~Conv3dBaseTilingV2() override {};
+    explicit Conv3dBaseTilingV2(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context){};
+    ~Conv3dBaseTilingV2() override{};
 
 protected:
-    bool IsCapable() override {
-        return true;
-    };
-    ge::graphStatus GetPlatformInfo() override {return ge::GRAPH_SUCCESS;};
+    bool IsCapable() override { return true; };
+    ge::graphStatus GetPlatformInfo() override { return ge::GRAPH_SUCCESS; };
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
@@ -60,10 +57,10 @@ protected:
 
     ge::graphStatus Conv3DInfoInitAndCheck();
     bool GetTilingFromRepo();
-    bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
+    bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr& tuningTiling);
     void TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     void TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
-    void GetTilingInputArgs(std::shared_ptr<void> &inputArgs, size_t &size);
+    void GetTilingInputArgs(std::shared_ptr<void>& inputArgs, size_t& size);
     void TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     uint32_t CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     bool CheckSupportCacheTiling();
@@ -75,8 +72,8 @@ protected:
 
 private:
     conv_tiling::Conv3dTiling conv3dApiTiling_;
-    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData_;
-    Ops::NN::Conv3dV2::Conv3DV2TilingData cachedTilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 cachedTilingData_;
     optiling::conv_ops_tiling::ConvOriGroupInfo oriGroupInfo_;
     optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::PlatformInfo apiInputPlatformInfo_;
@@ -114,6 +111,7 @@ private:
     ge::graphStatus CheckFmapShape();
     ge::graphStatus ParseWeightShape();
     ge::graphStatus CheckWeightShape();
+    ge::graphStatus CheckWeightNZFormatShape();
     ge::graphStatus ParseBiasShape();
     ge::graphStatus ParseOutputShape();
     ge::graphStatus CheckOutputShape();
@@ -132,8 +130,8 @@ private:
     ge::graphStatus CheckL1SizeLimits();
     ge::graphStatus CheckQuantScaleDesc();
     ge::graphStatus CheckQuantScaleDtype();
-    bool GetPosByFormat(const ge::Format format, const std::string &pos, const std::string &inputStr,
-        size_t &posIdx) const;
+    bool GetPosByFormat(const ge::Format format, const std::string& pos, const std::string& inputStr,
+                        size_t& posIdx) const;
     void GetDescInfo();
     void PrintTilingInfo();
     void PrintOpTilingData();
@@ -160,12 +158,14 @@ private:
     void SetQuantFlag();
     void SetScaleBiasFlag();
     ge::graphStatus GetConv3DAxisPosInfo();
+    ge::Format GetWeightFormat() const;
+    gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
     ge::graphStatus ApplySamesPad(const string& padMode);
     ge::graphStatus PrepareTiling();
     void SetApiInputPlatformInfo();
     void SetUnionDataXt(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     void PrintInputArgs(shared_ptr<tuningtiling::Conv3DV2InputArgs> conv3DInput);
 };
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling
 #endif

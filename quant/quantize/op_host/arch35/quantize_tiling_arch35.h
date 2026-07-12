@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file quantize_tiling_arch35.h
  * \brief quantize op tiling
@@ -34,7 +33,7 @@ protected:
     ge::graphStatus GetOpParam();
     ge::graphStatus CheckDtype();
     ge::graphStatus CheckAttrs();
-    ge::DataType GetDataType(const std::string &dtype) const;
+    ge::DataType GetDataType(const std::string& dtype) const;
     ge::graphStatus CheckShape();
     void SelectMode();
     void MergeInputShape();
@@ -49,7 +48,7 @@ protected:
     void CalcTiling();
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcPerChannelMaxN(int64_t ubSize, int64_t base) const;
-    uint32_t GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum);
+    uint32_t GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum) const;
     void CalTilingKey();
     void WriteTilingData();
 

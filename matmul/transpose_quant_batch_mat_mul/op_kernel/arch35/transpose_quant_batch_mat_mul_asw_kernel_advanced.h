@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -21,11 +21,13 @@
 
 using namespace Cmct::Gemm;
 
-#define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                                \
-    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, bool aTrans,  \
-              bool bTrans, class l0cDtype, class blockType, const MatmulConfig& mmCfg>
-#define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                                 \
-    aType, bType, scaleType, biasType, ptScaleType, cType, aTrans, bTrans, l0cDtype, blockType, mmCfg
+#define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                            \
+    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType,           \
+              int8_t precisionMode, bool aTrans, bool bTrans, CubeFormat bFormat, class l0cDtype, class blockType, \
+              const MatmulConfig& mmCfg>
+#define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                       \
+    aType, bType, scaleType, biasType, ptScaleType, cType, precisionMode, aTrans, bTrans, bFormat, l0cDtype, \
+        blockType, mmCfg
 
 namespace TransposeQuantBatchMatMulAdvanced {
 using AscendC::AIC;
@@ -70,21 +72,25 @@ public:
 public:
     using aT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, aType, aTrans>,
+        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, aType, aTrans, TPosition::GM,
+                                     CubeFormat::ND, aTrans, TPosition::GM>,
         AscendC::MatmulType<TPosition::GM, CubeFormat::ND, aType, aTrans>>::type;
     using bT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, bType, bTrans>,
-        AscendC::MatmulType<TPosition::GM, CubeFormat::ND, bType, bTrans>>::type;
+        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, bFormat, bType, bTrans, TPosition::GM,
+                                     CubeFormat::ND, bTrans, TPosition::GM>,
+        AscendC::MatmulType<TPosition::GM, bFormat, bType, bTrans>>::type;
     using biasT = AscendC::MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     using cT = typename AscendC::Conditional<
-        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
+        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+            precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
         AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, cType>,
         AscendC::MatmulType<TPosition::VECIN, CubeFormat::ND_ALIGN, l0cDtype>>::type;
     using MmType = typename AscendC::Conditional<
-        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg,
-                           MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
+        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+            precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
+        AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg, MatmulCallBackFunc<nullptr, nullptr, nullptr>,
+                            AscendC::Impl::Detail::MatmulWithScalePolicy>,
         AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg, AscendC::MatmulCallBackFunc<nullptr, nullptr, nullptr>,
                             AscendC::TQBmmCustomMatmulPolicy>>::type;
     MmType mm;
@@ -106,10 +112,7 @@ protected:
                                                      uint16_t mSize);
     __aicore__ inline void VFDoDequant(__ubuf__ cType* dst, __ubuf__ l0cDtype* l0cOut, __ubuf__ scaleType* scale,
                                        __ubuf__ ptScaleType* perTokenScale, uint16_t mSize, uint16_t nSize);
-    __aicore__ inline void NotifyCube()
-    {
-        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(AIV_SYNC_AIC_FLAG);
-    }
+    __aicore__ inline void NotifyCube() { AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(AIV_SYNC_AIC_FLAG); }
     __aicore__ inline void WaitForVector()
     {
         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
@@ -120,10 +123,7 @@ protected:
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
     }
-    __aicore__ inline void WaitForCube()
-    {
-        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_V>(AIC_SYNC_AIV_FLAG);
-    }
+    __aicore__ inline void WaitForCube() { AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_V>(AIC_SYNC_AIV_FLAG); }
     __aicore__ inline void CopyDataFromGm2Ub();
     __aicore__ inline void CopyX1ScaleFromGm2Ub(LocalTensor<ptScaleType>& dst, uint64_t blockLen, uint64_t offset);
     __aicore__ inline void CopyX2ScaleFromGm2Ub(LocalTensor<scaleType>& dst);
@@ -139,6 +139,7 @@ protected:
     GlobalTensor<bType> bGlobal_;
     GlobalTensor<cType> cGlobal_;
     GlobalTensor<scaleType> scaleGlobal_;
+    GlobalTensor<uint64_t> scaleVectorGlobal_;
     GlobalTensor<ptScaleType> pertokenScaleGlobal_;
     LocalTensor<l0cDtype> l0cOutUb_;
     LocalTensor<scaleType> scaleUb_;
@@ -160,26 +161,29 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 {
     pipe_ = pipe;
     tilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
-    if ASCEND_IS_AIC {
-        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
-        SetOrgShape();
-    }
-    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+                  precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         if ASCEND_IS_AIV {
             return;
         }
+        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
         mm.SetSubBlockIdx(0);
         blockIdx_ = AscendC::GetBlockIdx();
         UpdateGlobalAddr(aGM, bGM, scaleGM, ptScaleGM, cGM, workSpace);
+        SetOrgShape();
     } else {
+        if ASCEND_IS_AIC {
+            mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
+            SetOrgShape();
+        }
         blockIdx_ = AscendC::GetBlockIdx();
         if ASCEND_IS_AIV {
             blockIdx_ = blockIdx_ / AscendC::GetTaskRation();
             subBlockIdx_ = AscendC::GetSubBlockIdx();
         }
         UpdateGlobalAddr(aGM, bGM, scaleGM, ptScaleGM, cGM, workSpace);
-        uint32_t mForSingleVec =
-            CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseM), CV_RATIO);
+        uint32_t mForSingleVec = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseM),
+                                         CV_RATIO);
         pipe_->InitBuffer(vecQueMMRes_, 1,
                           mForSingleVec * tilingData_->matMulTilingData.tCubeTiling.baseN * sizeof(l0cDtype));
         l0cOutUb_ = vecQueMMRes_.AllocTensor<l0cDtype>();
@@ -209,7 +213,7 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateGlobalAddr(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scaleGM, GM_ADDR ptScaleGM, GM_ADDR cGM, GM_ADDR workSpace)
 {
-    block_.Init(tilingData_, blockIdx_);
+    block_.template Init<bTrans, bFormat>(tilingData_, blockIdx_);
     if ASCEND_IS_AIC {
         aGlobal_.SetGlobalBuffer((__gm__ aType*)aGM);
         bGlobal_.SetGlobalBuffer((__gm__ bType*)bGM);
@@ -217,6 +221,9 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
         pertokenScaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)ptScaleGM);
         scaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scaleGM);
+        cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
+    } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+        scaleVectorGlobal_.SetGlobalBuffer((__gm__ uint64_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else {
         if ASCEND_IS_AIV {
@@ -237,7 +244,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         if (block_.params_.index < block_.params_.totalCnt) {
             block_.UpdateBlockParams();
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                block_.template CalcGMOffset<bTrans>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
+                block_.template CalcGMOffset<bTrans, bFormat, precisionMode>(
+                    TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
                 if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
                     if ASCEND_IS_AIV {
                         return;
@@ -246,6 +254,14 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                                       tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
                     mm.SetTensorScaleA(pertokenScaleGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
                     mm.SetTensorScaleB(scaleGlobal_[block_.offset_.offsetScale], bTrans);
+                    MMCompute();
+                } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+                    if ASCEND_IS_AIV {
+                        return;
+                    }
+                    mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
+                                      tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
+                    mm.SetQuantVector(scaleVectorGlobal_[block_.offset_.offsetScale]);
                     MMCompute();
                 } else {
                     if ASCEND_IS_AIC {
@@ -281,7 +297,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     mm.SetTensorA(aGlobal_[block_.offset_.offsetA], aTrans);
     mm.SetTensorB(bGlobal_[block_.offset_.offsetB], bTrans);
     mm.Iterate();
-    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+                  precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         mm.GetTensorC(cGlobal_[block_.offset_.offsetC]);
     } else {
         mm.GetTensorC(l0cOutUb_, 0, true);
@@ -303,8 +320,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     auto mSizeForOnce = CeilDiv(singleMInVec, static_cast<uint64_t>(splitNumOfOut));
     for (uint16_t i = 0; i < splitNumOfOut; i++) {
         // do dequant in vector
-        uint64_t offsetL0c =
-            i * mSizeForOnce * Align(block_.params_.singleCoreN, static_cast<uint64_t>(DATA_BLOCK / sizeof(l0cDtype)));
+        uint64_t offsetL0c = i * mSizeForOnce *
+                             Align(block_.params_.singleCoreN, static_cast<uint64_t>(DATA_BLOCK / sizeof(l0cDtype)));
         if (i * mSizeForOnce >= singleMInVec) {
             break;
         }
@@ -320,10 +337,10 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         vecQueOut_.EnQue<cType>(dequantOutInUB);
         // mmDequant result: UB -> GM
         dequantOutInUB = vecQueOut_.DeQue<cType>();
-        CopyDequantResFromUb2Gm(mSize,
-                                (mOffset + i * mSizeForOnce) * tilingData_->matMulTilingData.tCubeTiling.N *
-                                    tilingData_->cBatchDimAll,
-                                dequantOutInUB);
+        CopyDequantResFromUb2Gm(
+            mSize,
+            (mOffset + i * mSizeForOnce) * tilingData_->matMulTilingData.tCubeTiling.N * tilingData_->cBatchDimAll,
+            dequantOutInUB);
         vecQueOut_.FreeTensor(dequantOutInUB);
     }
     FreeUbTensor();
@@ -359,8 +376,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
-__aicore__ inline void
-TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::CopyX2ScaleFromGm2Ub(LocalTensor<scaleType>& dst)
+__aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::CopyX2ScaleFromGm2Ub(
+    LocalTensor<scaleType>& dst)
 {
     DataCopyParams scale2UbParams{1, 0, 0, 0};
     DataCopyPadParams padParams;
@@ -375,9 +392,9 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     DataCopyExtParams ub2GmParams{1, 0, 0, 0, 0};
     ub2GmParams.blockLen = block_.params_.singleCoreN * sizeof(cType);
     ub2GmParams.blockCount = blockCount;
-    ub2GmParams.dstStride =
-        (tilingData_->matMulTilingData.tCubeTiling.N * tilingData_->cBatchDimAll - block_.params_.singleCoreN) *
-        sizeof(cType);
+    ub2GmParams.dstStride = (tilingData_->matMulTilingData.tCubeTiling.N * tilingData_->cBatchDimAll -
+                             block_.params_.singleCoreN) *
+                            sizeof(cType);
     AscendC::DataCopyPad(cGlobal_[block_.offset_.offsetC + offset], src, ub2GmParams);
 }
 
@@ -409,8 +426,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     uint16_t nLoopCnt = (nSize + eleNumPerVf - 1) / eleNumPerVf;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::MaskReg maskN4B16 =
-            AscendC::MicroAPI::CreateMask<bfloat16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg
+            maskN4B16 = AscendC::MicroAPI::CreateMask<bfloat16_t, AscendC::MicroAPI::MaskPattern::ALL>();
         for (uint16_t mIdx = 0; mIdx < mSize; mIdx++) {
             uint32_t elementNum = nSize;
             for (uint16_t vfBlockIdx = 0; vfBlockIdx < nLoopCnt; vfBlockIdx++) {
@@ -445,4 +462,3 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 }
 
 } // namespace TransposeQuantBatchMatMulAdvanced
-

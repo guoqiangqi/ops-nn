@@ -77,7 +77,7 @@ aclnnStatus aclnnTake(
       <td>-</td>
       <td>UINT64、INT64、UINT32、FLOAT32、INT32、UINT16、INT16、FLOAT16、BFLOAT16、INT8、UINT8、DOUBLE、COMPLEX64、COMPLEX128、BOOL。</td>
       <td>ND</td>
-      <td>≥8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -87,7 +87,7 @@ aclnnStatus aclnnTake(
       <td>不支持负索引，取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。</td>
       <td>INT32、INT64。</td>
       <td>ND</td>
-      <td>≥8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -97,7 +97,7 @@ aclnnStatus aclnnTake(
       <td>数据类型同self，shape与index一致。</td>
       <td>UINT64、INT64、UINT32、FLOAT32、INT32、UINT16、INT16、FLOAT16、BFLOAT16、INT8、UINT8、DOUBLE、COMPLEX64、COMPLEX128、BOOL。</td>
       <td>ND</td>
-      <td>≥8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -277,7 +277,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -324,7 +324,7 @@ int main() {
   ret = aclnnTake(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTake failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -343,7 +343,7 @@ int main() {
   aclDestroyTensor(index);
   aclDestroyTensor(out);
 
-  // 7. 释放device 资源
+  // 7. 释放device资源
   aclrtFree(selfDeviceAddr);
   aclrtFree(indexDeviceAddr);
   aclrtFree(outDeviceAddr);

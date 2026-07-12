@@ -48,8 +48,8 @@ int ExecuteCommand(const std::string& command, const std::string& workDir)
     int exitCode = system(fullCommand.c_str());
 
     if (exitCode == -1) {
-        KERNEL_UT_LOG_ERROR(
-            "[KernelUTExecutor] Failed to execute command (system() returned -1): %s", fullCommand.c_str());
+        KERNEL_UT_LOG_ERROR("[KernelUTExecutor] Failed to execute command (system() returned -1): %s",
+                            fullCommand.c_str());
         return -1;
     } else if (exitCode != 0) {
         KERNEL_UT_LOG_ERROR("[KernelUTExecutor] Command failed with exit code %d: %s", exitCode, fullCommand.c_str());
@@ -93,8 +93,8 @@ bool RunCompareData(const std::string& dataDir, const std::vector<std::string>& 
 
     std::string compareDataScript = dataDir + "/compare_data.py";
     if (!CheckScriptExists(compareDataScript)) {
-        KERNEL_UT_LOG_ERROR(
-            "[KernelUTExecutor] Cannot run compare_data.py: script not found at %s", compareDataScript.c_str());
+        KERNEL_UT_LOG_ERROR("[KernelUTExecutor] Cannot run compare_data.py: script not found at %s",
+                            compareDataScript.c_str());
         return false;
     }
 
@@ -121,8 +121,8 @@ bool RunGenTiling(const std::string& dataDir, const std::string& caseName)
 
     std::string genTilingScript = dataDir + "/gen_tiling.py";
     if (!CheckScriptExists(genTilingScript)) {
-        KERNEL_UT_LOG_WARN(
-            "[KernelUTExecutor] Cannot run gen_tiling.py: script not found at %s", genTilingScript.c_str());
+        KERNEL_UT_LOG_WARN("[KernelUTExecutor] Cannot run gen_tiling.py: script not found at %s",
+                           genTilingScript.c_str());
         return false;
     }
 
@@ -137,6 +137,34 @@ bool RunGenTiling(const std::string& dataDir, const std::string& caseName)
     }
 
     KERNEL_UT_LOG_INFO("[KernelUTExecutor] gen_tiling.py completed successfully");
+    return true;
+}
+
+bool RunScript(const std::string& dataDir, const std::string& scriptName, const std::vector<std::string>& args)
+{
+    KERNEL_UT_LOG_INFO("[KernelUTExecutor] Running %s in directory: %s", scriptName.c_str(), dataDir.c_str());
+
+    std::string scriptPath = dataDir + "/" + scriptName;
+    if (!CheckScriptExists(scriptPath)) {
+        KERNEL_UT_LOG_ERROR("[KernelUTExecutor] Cannot run %s: script not found at %s", scriptName.c_str(),
+                            scriptPath.c_str());
+        return false;
+    }
+
+    std::ostringstream cmdBuilder;
+    cmdBuilder << "python3 " << scriptName;
+    for (const auto& arg : args) {
+        cmdBuilder << " " << arg;
+    }
+
+    int result = ExecuteCommand(cmdBuilder.str(), dataDir);
+
+    if (result == -1) {
+        KERNEL_UT_LOG_ERROR("[KernelUTExecutor] %s execution failed", scriptName.c_str());
+        return false;
+    }
+
+    KERNEL_UT_LOG_INFO("[KernelUTExecutor] %s completed successfully", scriptName.c_str());
     return true;
 }
 

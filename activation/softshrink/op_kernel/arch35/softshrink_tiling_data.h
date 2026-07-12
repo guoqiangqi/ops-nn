@@ -21,11 +21,13 @@
 #ifndef _SOFTSHRINK_TILING_DATA_H_
 #define _SOFTSHRINK_TILING_DATA_H_
 
+#include <cstdint>
+
 struct SoftshrinkTilingData {
-    int64_t totalNum = 0;     // 总元素数量
-    int64_t blockFactor = 0;  // 每个核处理的元素数量
-    int64_t ubFactor = 0;     // 每次 UB 循环处理的元素数量（已256B对齐）
-    float lambd = 0.5f;       // 阈值参数 λ
+    int64_t totalNum = 0;    // 总元素数量
+    int64_t blockFactor = 0; // 每个核处理的元素数量
+    int64_t ubFactor = 0;    // 每次 UB 循环处理的元素数量（已256B对齐）
+    float lambd = 0.5f;      // 阈值参数 λ
 };
 
 #endif
