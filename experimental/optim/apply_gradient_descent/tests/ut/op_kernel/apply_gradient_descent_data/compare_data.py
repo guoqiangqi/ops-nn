@@ -12,6 +12,7 @@
 Usage: python3 compare_data.py <dtype>   where <dtype> in {float16, float32, bfloat16}
 Exit code 0 on pass, 1 on mismatch.
 """
+
 import sys
 import numpy as np
 import ml_dtypes
@@ -47,12 +48,16 @@ def main():
     fail_mask = diff > tol
     fail_cnt = int(np.sum(fail_mask))
     max_err = float(np.max(diff)) if diff.size else 0.0
-    print("[compare] dtype=%s count=%d max_abs_err=%.6g fail_cnt=%d (rtol=%g atol=%g)" %
-          (dtype_str, out.size, max_err, fail_cnt, rtol, atol))
+    print(
+        "[compare] dtype=%s count=%d max_abs_err=%.6g fail_cnt=%d (rtol=%g atol=%g)"
+        % (dtype_str, out.size, max_err, fail_cnt, rtol, atol)
+    )
 
     if fail_cnt > 0:
         idx = np.argmax(diff)
-        print("[compare] worst idx=%d out=%.6g golden=%.6g" % (idx, out[idx], golden[idx]))
+        print(
+            "[compare] worst idx=%d out=%.6g golden=%.6g" % (idx, out[idx], golden[idx])
+        )
         sys.exit(1)
     sys.exit(0)
 

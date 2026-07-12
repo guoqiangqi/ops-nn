@@ -28,7 +28,6 @@
 # output, so we drop the freshly-appended output tensor and read input_args[0] back after the kernel.
 # ----------------------------------------------------------------------------
 
-import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register

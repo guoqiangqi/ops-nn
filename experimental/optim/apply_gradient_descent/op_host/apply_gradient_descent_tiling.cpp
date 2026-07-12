@@ -28,9 +28,9 @@ namespace optiling {
 // (fp32 1024B, fp16/bf16 512B), the alignment MTE2 prefers for full-width read bursts on this
 // memory-bound op. The kernel consumes tiling.blockElems dynamically, so only this host constant moves.
 constexpr uint32_t BLOCK_ELEMS = 256;
-constexpr uint64_t TILE_ALIGN = 128;    // UB tile alignment (covers vector repeat rounding)
-constexpr uint64_t MAX_TILE = 8192;     // cap so per-copy byte length fits DataCopyParams blockLen
-constexpr uint64_t UB_RESERVE = 16384;  // reserved UB for tiling struct / sync / scalar bufs
+constexpr uint64_t TILE_ALIGN = 128;   // UB tile alignment (covers vector repeat rounding)
+constexpr uint64_t MAX_TILE = 8192;    // cap so per-copy byte length fits DataCopyParams blockLen
+constexpr uint64_t UB_RESERVE = 16384; // reserved UB for tiling struct / sync / scalar bufs
 constexpr uint32_t FP32_SIZE = 4;
 constexpr uint32_t FP16_BF16_SIZE = 2;
 constexpr uint64_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -124,8 +124,8 @@ void ApplyGradientDescentTiling::CalcTileDataCount()
     // per-element UB bytes:
     //   fp32     : 3 T queues * BUFFER_NUM(2) * 4 bytes = 24
     //   fp16/bf16: 3 T queues * 2 * dtypeSize + 2 fp32 temp buffers * 4 = 20
-    uint64_t perElemBytes = (varDtype_ == ge::DT_FLOAT) ? (3ULL * 2ULL * FP32_SIZE)
-                                                        : (3ULL * 2ULL * dtypeSize_ + 2ULL * FP32_SIZE);
+    uint64_t perElemBytes = (varDtype_ == ge::DT_FLOAT) ? (3ULL * 2ULL * FP32_SIZE) :
+                                                          (3ULL * 2ULL * dtypeSize_ + 2ULL * FP32_SIZE);
     uint64_t maxTile = ubAvail / perElemBytes;
     maxTile = maxTile / TILE_ALIGN * TILE_ALIGN;
     if (maxTile < TILE_ALIGN) {

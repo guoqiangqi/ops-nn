@@ -12,6 +12,7 @@
 Semantics: var_out = var - alpha * delta, computed elementwise in fp32.
 Usage: python3 gen_data.py <dtype>   where <dtype> in {float16, float32, bfloat16}
 """
+
 import sys
 import numpy as np
 import ml_dtypes

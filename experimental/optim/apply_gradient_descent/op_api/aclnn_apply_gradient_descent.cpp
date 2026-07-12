@@ -109,8 +109,8 @@ static aclnnStatus CheckParams(const aclTensor* var, const aclTensor* alpha, con
 }
 
 extern "C" aclnnStatus aclnnApplyGradientDescentGetWorkspaceSize(aclTensor* var, const aclTensor* alpha,
-                                                                  const aclTensor* delta, uint64_t* workspaceSize,
-                                                                  aclOpExecutor** executor)
+                                                                 const aclTensor* delta, uint64_t* workspaceSize,
+                                                                 aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnApplyGradientDescent, DFX_IN(var, alpha, delta), DFX_OUT(var));
 
@@ -148,7 +148,7 @@ extern "C" aclnnStatus aclnnApplyGradientDescentGetWorkspaceSize(aclTensor* var,
 }
 
 extern "C" aclnnStatus aclnnApplyGradientDescent(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                                  aclrtStream stream)
+                                                 aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnApplyGradientDescent);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

@@ -22,8 +22,8 @@
 using namespace std;
 
 // Kernel entry: var_out = var - alpha * delta. Dispatch (tiling key): 1=fp16, 2=fp32, 3=bf16.
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta,
-                                                                GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
+                                                             GM_ADDR workspace, GM_ADDR tiling);
 
 class apply_gradient_descent_test : public testing::Test {
 protected:
@@ -39,8 +39,7 @@ static constexpr size_t ALPHA_BUF = 32;      // one 32B block, holds the single 
 // depend on a fixed relative depth.
 static std::string DataSrcDir()
 {
-    const std::string rel =
-        "experimental/optim/apply_gradient_descent/tests/ut/op_kernel/apply_gradient_descent_data";
+    const std::string rel = "experimental/optim/apply_gradient_descent/tests/ut/op_kernel/apply_gradient_descent_data";
     std::string prefix;
     for (int i = 0; i < 12; i++) {
         std::string cand = prefix + rel;
@@ -105,17 +104,8 @@ static void RunKernelCase(const char* dtypeStr, uint64_t tilingKey, size_t elemB
     EXPECT_EQ(cmpRet, 0) << "precision compare failed for dtype " << dtypeStr;
 }
 
-TEST_F(apply_gradient_descent_test, test_case_float32)
-{
-    RunKernelCase("float32", 2, sizeof(float));
-}
+TEST_F(apply_gradient_descent_test, test_case_float32) { RunKernelCase("float32", 2, sizeof(float)); }
 
-TEST_F(apply_gradient_descent_test, test_case_float16)
-{
-    RunKernelCase("float16", 1, sizeof(uint16_t));
-}
+TEST_F(apply_gradient_descent_test, test_case_float16) { RunKernelCase("float16", 1, sizeof(uint16_t)); }
 
-TEST_F(apply_gradient_descent_test, test_case_bfloat16)
-{
-    RunKernelCase("bfloat16", 3, sizeof(uint16_t));
-}
+TEST_F(apply_gradient_descent_test, test_case_bfloat16) { RunKernelCase("bfloat16", 3, sizeof(uint16_t)); }

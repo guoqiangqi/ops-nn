@@ -91,7 +91,7 @@ __aicore__ inline void ApplyGradientDescentKernel<T>::ReadAlpha(GM_ADDR alpha)
 
 template <typename T>
 __aicore__ inline void ApplyGradientDescentKernel<T>::Init(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                             const ApplyGradientDescentTilingData& tiling)
+                                                           const ApplyGradientDescentTilingData& tiling)
 {
     uint32_t blockIdx = GetBlockIdx();
     tileDataCount_ = tiling.tileDataCount;

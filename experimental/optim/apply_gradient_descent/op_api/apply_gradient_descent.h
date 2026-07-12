@@ -25,7 +25,7 @@ namespace l0op {
 // Returns the computed var_out tensor (allocated by the executor). The L2 API
 // completes the inplace write-back to the caller's var buffer via ViewCopy.
 const aclTensor* ApplyGradientDescent(const aclTensor* var, const aclTensor* alpha, const aclTensor* delta,
-                                        aclOpExecutor* executor);
+                                      aclOpExecutor* executor);
 
 } // namespace l0op
 

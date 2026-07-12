@@ -36,11 +36,11 @@ extern "C" {
 #endif
 
 ACLNN_API aclnnStatus aclnnApplyGradientDescentGetWorkspaceSize(aclTensor* var, const aclTensor* alpha,
-                                                                  const aclTensor* delta, uint64_t* workspaceSize,
-                                                                  aclOpExecutor** executor);
+                                                                const aclTensor* delta, uint64_t* workspaceSize,
+                                                                aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnApplyGradientDescent(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                                  aclrtStream stream);
+                                                aclrtStream stream);
 
 #ifdef __cplusplus
 }

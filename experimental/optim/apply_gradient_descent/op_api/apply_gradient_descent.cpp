@@ -31,14 +31,10 @@ OP_TYPE_REGISTER(ApplyGradientDescent);
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_BF16, DataType::DT_FLOAT16,
                                                                               DataType::DT_FLOAT};
 
-static bool IsAiCoreSupport(const aclTensor* var)
-{
-    return CheckType(var->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
-}
+static bool IsAiCoreSupport(const aclTensor* var) { return CheckType(var->GetDataType(), AICORE_DTYPE_SUPPORT_LIST); }
 
-static const aclTensor* ApplyGradientDescentAiCore(const aclTensor* var, const aclTensor* alpha,
-                                                     const aclTensor* delta, const aclTensor* varOut,
-                                                     aclOpExecutor* executor)
+static const aclTensor* ApplyGradientDescentAiCore(const aclTensor* var, const aclTensor* alpha, const aclTensor* delta,
+                                                   const aclTensor* varOut, aclOpExecutor* executor)
 {
     L0_DFX(ApplyGradientDescentAiCore, var, alpha, delta, varOut);
 
@@ -51,7 +47,7 @@ static const aclTensor* ApplyGradientDescentAiCore(const aclTensor* var, const a
 }
 
 const aclTensor* ApplyGradientDescent(const aclTensor* var, const aclTensor* alpha, const aclTensor* delta,
-                                        aclOpExecutor* executor)
+                                      aclOpExecutor* executor)
 {
     if (!IsAiCoreSupport(var)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ApplyGradientDescent not supported: dtype=%d.",

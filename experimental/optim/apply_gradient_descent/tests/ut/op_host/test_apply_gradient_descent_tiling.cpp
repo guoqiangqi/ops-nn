@@ -48,8 +48,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 }
 
 static void RunApplyGradientDescentTilingCase(const std::vector<int64_t>& varDims,
-                                                const std::vector<int64_t>& alphaDims, ge::DataType dtype,
-                                                uint64_t expectTilingKey)
+                                              const std::vector<int64_t>& alphaDims, ge::DataType dtype,
+                                              uint64_t expectTilingKey)
 {
     gert::StorageShape varShape = MakeStorageShape(varDims);
     gert::StorageShape alphaShape = MakeStorageShape(alphaDims);

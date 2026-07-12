@@ -24,7 +24,7 @@ using namespace ApplyGradientDescentClassic;
 namespace {
 template <typename T>
 __aicore__ inline void RunApplyGradientDescent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                 const ApplyGradientDescentTilingData& tilingData, TPipe* pipe)
+                                               const ApplyGradientDescentTilingData& tilingData, TPipe* pipe)
 {
     ApplyGradientDescentKernel<T> op(pipe);
     op.Init(var, alpha, delta, var_out, tilingData);
@@ -33,8 +33,8 @@ __aicore__ inline void RunApplyGradientDescent(GM_ADDR var, GM_ADDR alpha, GM_AD
 } // namespace
 
 #ifdef __CCE_UT_TEST__
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta,
-                                                                GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
+                                                             GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
@@ -48,8 +48,8 @@ extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADD
     }
 }
 #else
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta,
-                                                                GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
+                                                             GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
