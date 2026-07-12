@@ -41,6 +41,8 @@ static const int64_t REDUCTION_MEAN_NUM = 1;
 static const int64_t REDUCTION_SUM_NUM = 2;
 static const int64_t MAX_SELF_DIM_NUM = 2;
 static const int64_t OUT_COUNTS = 2;
+// 非regbase下1维self在计算前补batch维/算完squeeze回去，补的都是第0维
+static const int64_t SQUEEZE_DIM = 0;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
@@ -229,6 +231,99 @@ static aclnnStatus NLLLossEmptyTensorCompute(int64_t reduction, aclTensor* out, 
     return ACLNN_SUCCESS;
 }
 
+static op::DataType GetPromoteType(const aclTensor* self)
+{
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return self->GetDataType();
+    }
+    return self->GetDataType() == op::DataType::DT_BF16 ? op::DataType::DT_BF16 : op::DataType::DT_FLOAT;
+}
+
+// 固定写法，将输入self转换成连续的tensor，再转换成计算类型；非regbase下1维self需要补batch维
+static aclnnStatus PrepareSelf(const aclTensor* self, op::DataType promoteType, aclOpExecutor* executor,
+                               const aclTensor** selfReshape)
+{
+    auto selfContiguous = l0op::Contiguous(self, executor);
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto selfCast = l0op::Cast(selfContiguous, promoteType, executor);
+    CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        *selfReshape = selfCast;
+    } else {
+        *selfReshape = self->GetViewShape().GetDimNum() == 1 ?
+                           l0op::UnsqueezeNd(selfCast, SQUEEZE_DIM, executor) :
+                           selfCast;
+    }
+    CHECK_RET(*selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+// 固定写法，将输入target转换成连续的tensor，再提升到kernel支持的索引类型
+static aclnnStatus PrepareTarget(const aclTensor* target, aclOpExecutor* executor, const aclTensor** targetCasted)
+{
+    auto targetContiguous = l0op::Contiguous(target, executor);
+    CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    op::DataType targetPromoteType;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        targetPromoteType = target->GetDataType();
+    } else {
+        targetPromoteType = target->GetDataType() == op::DataType::DT_INT64 ? op::DataType::DT_INT64 :
+                                                                              op::DataType::DT_INT32;
+    }
+
+    *targetCasted = l0op::Cast(targetContiguous, targetPromoteType, executor);
+    CHECK_RET(*targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+// 固定写法，将输入weight转换成连续的tensor，再转换成与self一致的计算类型
+static aclnnStatus PrepareWeight(const aclTensor* weight, op::DataType promoteType, aclOpExecutor* executor,
+                                 const aclTensor** weightCast)
+{
+    auto weightContiguous = l0op::Contiguous(weight, executor);
+    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    *weightCast = l0op::Cast(weightContiguous, promoteType, executor);
+    CHECK_RET(*weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+// 非regbase下1维self在计算前补了batch维，reduction=none时需要把结果的batch维squeeze回去
+static const aclTensor* SqueezeLossIfNeeded(const aclTensor* self, int64_t reduction, const aclTensor* rawLoss,
+                                            aclOpExecutor* executor)
+{
+    if (self->GetViewShape().GetDimNum() == 1 && reduction == 0) {
+        return Ops::NN::AclnnUtil::IsRegbase() ? rawLoss : l0op::SqueezeNd(rawLoss, SQUEEZE_DIM, executor);
+    }
+    return rawLoss;
+}
+
+static aclnnStatus WriteNLLLossOutputs(const aclTensor* loss, const aclTensor* totalWeight, int64_t reduction,
+                                       aclTensor* out, aclTensor* totalWeightOut, aclOpExecutor* executor)
+{
+    // 固定写法，将计算结果转换成输出out的数据类型
+    auto castOut = l0op::Cast(loss, out->GetDataType(), executor);
+    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    auto viewCopyResult = l0op::ViewCopy(castOut, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (reduction != 0) {
+        // 固定写法，将计算结果转换成输出totalWeightOut的数据类型
+        auto castTotalWeightOut = l0op::Cast(totalWeight, totalWeightOut->GetDataType(), executor);
+        CHECK_RET(castTotalWeightOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 固定写法，将计算结果拷贝到输出totalWeightOut上，可能是非连续的tensor
+        auto viewCopyTotalweightResult = l0op::ViewCopy(castTotalWeightOut, totalWeightOut, executor);
+        CHECK_RET(viewCopyTotalweightResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
                                          int64_t reduction, int64_t ignoreIndex, aclTensor* out,
                                          aclTensor* totalWeightOut, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -237,7 +332,7 @@ aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor* self, const aclTensor*
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+
     // 固定写法，参数检查
     auto ret = CheckParams(self, target, weight, reduction, out, totalWeightOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -250,85 +345,32 @@ aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor* self, const aclTensor*
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    op::DataType promoteType;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        promoteType = self->GetDataType();
-    } else {
-        promoteType = self->GetDataType() == op::DataType::DT_BF16 ? op::DataType::DT_BF16 : op::DataType::DT_FLOAT;
-    }
 
-    // 固定写法，将输入self转换成连续的tensor
-    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const op::DataType promoteType = GetPromoteType(self);
 
-    auto selfCast = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    int64_t squeezeDim = 0;
     const aclTensor* selfReshape = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        selfReshape = selfCast;
-    } else {
-        selfReshape = self->GetViewShape().GetDimNum() == 1 ?
-                          l0op::UnsqueezeNd(selfCast, squeezeDim, uniqueExecutor.get()) :
-                          selfCast;
-    }
-    CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    ret = PrepareSelf(self, promoteType, uniqueExecutor.get(), &selfReshape);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 固定写法，将输入target转换成连续的tensor
-    auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
-    CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* targetCasted = nullptr;
+    ret = PrepareTarget(target, uniqueExecutor.get(), &targetCasted);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    op::DataType targetPromoteType;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        targetPromoteType = target->GetDataType();
-    } else {
-        targetPromoteType = target->GetDataType() == op::DataType::DT_INT64 ? op::DataType::DT_INT64 :
-                                                                              op::DataType::DT_INT32;
-    }
+    const aclTensor* weightCast = nullptr;
+    ret = PrepareWeight(weight, promoteType, uniqueExecutor.get(), &weightCast);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto targetCasted = l0op::Cast(targetContiguous, targetPromoteType, uniqueExecutor.get());
-    CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将输入weight转换成连续的tensor
-    auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
-    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto weightCast = l0op::Cast(weightContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 进行nllloss计算
     std::array<const aclTensor*, OUT_COUNTS> lossOut = l0op::NLLLoss(
         selfReshape, targetCasted, weightCast, GetReductionStr(reduction), ignoreIndex, uniqueExecutor.get());
     CHECK_RET(lossOut[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(lossOut[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const aclTensor* loss;
-    auto totalWeight = lossOut[1];
-    if (self->GetViewShape().GetDimNum() == 1 && reduction == 0) {
-        loss = Ops::NN::AclnnUtil::IsRegbase() ? lossOut[0] :
-                                                 l0op::SqueezeNd(lossOut[0], squeezeDim, uniqueExecutor.get());
-    } else {
-        loss = lossOut[0];
-    }
+    const aclTensor* loss = SqueezeLossIfNeeded(self, reduction, lossOut[0], uniqueExecutor.get());
     CHECK_RET(loss != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将计算结果转换成输出out的数据类型
-    auto castOut = l0op::Cast(loss, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    if (reduction != 0) {
-        // 固定写法，将计算结果转换成输出out的数据类型
-        auto castTotalWeightOut = l0op::Cast(totalWeight, totalWeightOut->GetDataType(), uniqueExecutor.get());
-        CHECK_RET(castTotalWeightOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-        auto viewCopyTotalweightResult = l0op::ViewCopy(castTotalWeightOut, totalWeightOut, uniqueExecutor.get());
-        CHECK_RET(viewCopyTotalweightResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+    ret = WriteNLLLossOutputs(loss, lossOut[1], reduction, out, totalWeightOut, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
