@@ -26,13 +26,14 @@ namespace l0op {
 
 OP_TYPE_REGISTER(NLLLoss);
 
-static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-
+// L2层对ascend910b(DAV_2201)会把fp16提升为fp32、bf16保持bf16，故AICore kernel只需支持这两种dtype。
 static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                          op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND91095_AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+// 本算子只在ascend910b上注册了AICore kernel（op_host def中仅AddConfig("ascend910b")）。
+// 其它芯片上没有可用的AICore二进制，若仍上报支持会导致ADD_TO_LAUNCHER_LIST_AICORE找不到kernel而
+// 直接返回ACLNN_ERR_INNER_NULLPTR；返回空列表使IsAiCoreSupport为false，从而回退到AICPU实现。
+static const std::initializer_list<op::DataType> EMPTY_AICORE_DTYPE_SUPPORT_LIST = {};
 
 static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportListBySocVersion()
 {
@@ -41,14 +42,8 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
         case NpuArch::DAV_2201: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_3510: {
-            return ASCEND91095_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_1001: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
         default: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
+            return EMPTY_AICORE_DTYPE_SUPPORT_LIST;
         }
     }
 }
