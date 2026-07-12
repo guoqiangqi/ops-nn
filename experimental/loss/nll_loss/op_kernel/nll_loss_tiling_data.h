@@ -19,12 +19,12 @@
 
 struct NLLLossTilingData {
     // int64 field placed first to keep 8-byte alignment identical on host and device
-    int64_t ignoreIndex;      // ignore_index attr; sample with target == ignoreIndex contributes 0
-    uint32_t sampleNum;       // N: number of samples (rows)
-    uint32_t classNum;        // C: number of classes (columns)
-    uint32_t reduction;       // 0=none, 1=mean, 2=sum
-    uint32_t isWeightPresent; // 1 if weight tensor is present, else 0
-    uint32_t coreNum;         // actual number of cores used
+    int64_t ignoreIndex;         // ignore_index attr; sample with target == ignoreIndex contributes 0
+    uint32_t sampleNum;          // N: number of samples (rows)
+    uint32_t classNum;           // C: number of classes (columns)
+    uint32_t reduction;          // 0=none, 1=mean, 2=sum
+    uint32_t isWeightPresent;    // 1 if weight tensor is present, else 0
+    uint32_t coreNum;            // actual number of cores used
     uint32_t bigCoreSampleNum;   // samples handled by each big core
     uint32_t smallCoreSampleNum; // samples handled by each small core
     uint32_t bigCoreNum;         // number of big cores (first bigCoreNum cores get bigCoreSampleNum)

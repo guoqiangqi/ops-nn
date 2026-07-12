@@ -252,9 +252,8 @@ static aclnnStatus PrepareSelf(const aclTensor* self, op::DataType promoteType, 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         *selfReshape = selfCast;
     } else {
-        *selfReshape = self->GetViewShape().GetDimNum() == 1 ?
-                           l0op::UnsqueezeNd(selfCast, SQUEEZE_DIM, executor) :
-                           selfCast;
+        *selfReshape = self->GetViewShape().GetDimNum() == 1 ? l0op::UnsqueezeNd(selfCast, SQUEEZE_DIM, executor) :
+                                                               selfCast;
     }
     CHECK_RET(*selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;

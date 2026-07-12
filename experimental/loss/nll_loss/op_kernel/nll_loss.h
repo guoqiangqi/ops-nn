@@ -99,19 +99,19 @@ private:
     GlobalTensor<float> workGm;
 
     // vectorised-path UB tensors
-    TBuf<TPosition::VECCALC> tgtRawBuf;   // target tile (TIdx)
-    TBuf<TPosition::VECCALC> tgtFBuf;     // target as float
-    TBuf<TPosition::VECCALC> keepBuf;     // ignore-keep multiplier (1.0 keep, 0.0 ignore)
-    TBuf<TPosition::VECCALC> idxBuf;      // target clamped to [0, C-1] (float)
-    TBuf<TPosition::VECCALC> scratchBuf;  // float offset scratch
-    TBuf<TPosition::VECCALC> offBuf;      // int32 byte offsets (reinterpret to uint32 for Gather)
-    TBuf<TPosition::VECCALC> baseIdxBuf;  // [0, C, 2C, ...] element bases (float)
-    TBuf<TPosition::VECCALC> xRowsFBuf;   // staged [tile, C] x rows (float)
-    TBuf<TPosition::VECCALC> xRowsTBuf;   // staged [tile, C] x rows raw (bf16 load)
-    TBuf<TPosition::VECCALC> xGathBuf;    // gathered x[i, t_i]
-    TBuf<TPosition::VECCALC> wGathBuf;    // gathered weight[t_i]
-    TBuf<TPosition::VECCALC> lossBuf;     // per-sample loss (float)
-    TBuf<TPosition::VECCALC> wEffBuf;     // per-sample effective weight (float)
+    TBuf<TPosition::VECCALC> tgtRawBuf;    // target tile (TIdx)
+    TBuf<TPosition::VECCALC> tgtFBuf;      // target as float
+    TBuf<TPosition::VECCALC> keepBuf;      // ignore-keep multiplier (1.0 keep, 0.0 ignore)
+    TBuf<TPosition::VECCALC> idxBuf;       // target clamped to [0, C-1] (float)
+    TBuf<TPosition::VECCALC> scratchBuf;   // float offset scratch
+    TBuf<TPosition::VECCALC> offBuf;       // int32 byte offsets (reinterpret to uint32 for Gather)
+    TBuf<TPosition::VECCALC> baseIdxBuf;   // [0, C, 2C, ...] element bases (float)
+    TBuf<TPosition::VECCALC> xRowsFBuf;    // staged [tile, C] x rows (float)
+    TBuf<TPosition::VECCALC> xRowsTBuf;    // staged [tile, C] x rows raw (bf16 load)
+    TBuf<TPosition::VECCALC> xGathBuf;     // gathered x[i, t_i]
+    TBuf<TPosition::VECCALC> wGathBuf;     // gathered weight[t_i]
+    TBuf<TPosition::VECCALC> lossBuf;      // per-sample loss (float)
+    TBuf<TPosition::VECCALC> wEffBuf;      // per-sample effective weight (float)
     TBuf<TPosition::VECCALC> reduceTmpBuf; // ReduceSum work buffer
     TBuf<TPosition::VECCALC> redDstBuf;    // ReduceSum result
     TBuf<TPosition::VECCALC> yCastBuf;     // T-cast staging for reduction=none output
@@ -282,8 +282,7 @@ __aicore__ inline void NLLLoss<T, TIdx, schMode>::ProcessVector(float& lossSum, 
     uint64_t remaining = this->coreSampleNum_;
     uint64_t off = 0;
     while (remaining > 0) {
-        uint32_t len =
-            (remaining < this->tileSampleNum_) ? static_cast<uint32_t>(remaining) : this->tileSampleNum_;
+        uint32_t len = (remaining < this->tileSampleNum_) ? static_cast<uint32_t>(remaining) : this->tileSampleNum_;
         ProcessTileVec(this->nStart_ + off, len, lossSum, twSum);
         off += len;
         remaining -= len;

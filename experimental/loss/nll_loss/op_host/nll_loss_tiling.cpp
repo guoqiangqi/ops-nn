@@ -95,10 +95,10 @@ static ge::graphStatus ParseXShape(gert::TilingContext* context, NLLLossTilingPa
         OP_LOGE(context, "x only supports 1D or 2D on ascend910b, got dim num %zu", xDimNum);
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(params.sampleNum == 0 || params.classNum == 0,
-                OP_LOGE(context, "invalid shape: N=%lu C=%lu", (unsigned long)params.sampleNum,
-                        (unsigned long)params.classNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        params.sampleNum == 0 || params.classNum == 0,
+        OP_LOGE(context, "invalid shape: N=%lu C=%lu", (unsigned long)params.sampleNum, (unsigned long)params.classNum),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -191,8 +191,7 @@ static ge::graphStatus ComputeTileSize(gert::TilingContext* context, uint64_t ub
 static ge::graphStatus WriteTilingData(gert::TilingContext* context, const NLLLossTilingParams& params,
                                        NLLLossTilingData* tiling)
 {
-    OP_CHECK_IF(params.sampleNum > UINT32_MAX || params.classNum > UINT32_MAX ||
-                    params.bigCoreSampleNum > UINT32_MAX,
+    OP_CHECK_IF(params.sampleNum > UINT32_MAX || params.classNum > UINT32_MAX || params.bigCoreSampleNum > UINT32_MAX,
                 OP_LOGE(context, "tiling data overflow: shape too large for uint32_t"), return ge::GRAPH_FAILED);
 
     tiling->ignoreIndex = params.ignoreIndex;
