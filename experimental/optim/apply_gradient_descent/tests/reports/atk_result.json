@@ -1,0 +1,7 @@
+{
+  "passed": 30,
+  "total": 30,
+  "pass_rate": 100.0,
+  "standard": "single_bm/high_precision (float-compute community standard): per-dtype relative-error threshold fp16=2^-10, bf16=2^-7, fp32=2^-13",
+  "verdict": "PASS"
+}
