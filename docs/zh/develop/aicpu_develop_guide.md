@@ -63,18 +63,18 @@ ${op_name}                              # 替换为实际算子名的小写下�
 ```
 
  若```${op_class}```为全新算子分类需额外在`CMakeLists`中添加```add_subdirectory(${op_class})```，否则无法正常编译。
- 	 
- 	 ```
- 	 if(ENABLE_EXPERIMENTAL)
- 	   # genop新增experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(experimental/nn)
- 	 else()
- 	   # genop新增非experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(nn)
- 	 endif()
- 	 ```
+
+  ```bash
+  if(ENABLE_EXPERIMENTAL)
+      # genop新增experimenta算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(experimental/nn)
+  else()
+      # genop新增非experimental算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(nn)
+      endif()
+  ```
 
 ## 算子定义
 
@@ -159,7 +159,7 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
   // 从CpuKernelContext中获取output tensor
   Tensor* output = ctx.Output(0);
 
-  // 对tensor进行基本校验, 判断是否为空指针
+  // 对tensor进行基本校验,判断是否为空指针
   if (input0 == nullptr || input1 == nullptr || output == nullptr) {
     return kParamInvalid;
   }
@@ -169,7 +169,7 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
   // 获取input tensor的数据地址，例如输入的数据类型是int32
   auto input0_data = reinterpret_cast<int32_t*>(input0->GetData());
   // 获取tensor的shape
-  auto input0_shape = input->GetTensorShape();
+  auto input0_shape = input0->GetTensorShape();
 
   // 获取output tensor的数据地址，例如输出的数据类型是int32
   auto y = reinterpret_cast<int32_t*>(output->GetData());
@@ -193,7 +193,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 ## aclnn适配
 
-通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C 的API），无需做其他配置，可直接在应用程序中调用aclnn接口实现调用算子。
+通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C的API），无需做其他配置，可直接在应用程序中调用aclnn接口实现调用算子。
 
 ## 编译部署
 

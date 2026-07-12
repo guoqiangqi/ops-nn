@@ -70,10 +70,10 @@ float bf16_to_float(uint16_t bf16)
         if (mant == 0) {
             return sign ? -0.0f : 0.0f;
         } else {
-            // 非规格化 BF16 -> float
+            // 非规格化 BF16 -> float，7为bfloat指数位偏移，126为最小正规格化数的指数
             return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7) / std::ldexp(1.0, 126));
         }
-    } else if (exp == 255) {
+    } else if (exp == 255) { // exp为255，则float表示特殊值
         // 无穷大或 NaN
         if (mant == 0) {
             return sign ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
@@ -90,9 +90,8 @@ float bf16_to_float(uint16_t bf16)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请Device侧内存
@@ -110,9 +109,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -124,9 +122,9 @@ void Finalize(int32_t deviceId, aclrtStream stream)
 }
 
 template <typename T>
-int CreateAclTensorWithFormat(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, int64_t** storageShape,
-    uint64_t* storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format)
+int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape, int64_t** storageShape,
+                              uint64_t* storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor,
+                              aclFormat format)
 {
     auto size = hostData.size() * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -142,8 +140,8 @@ int CreateAclTensorWithFormat(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape, *storageShapeSize, *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape,
+                              *storageShapeSize, *deviceAddr);
     return 0;
 }
 
@@ -227,14 +225,13 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
 
     uint64_t formatCastWorkspaceSize = 0;
     void* formatCastWorkspaceAddr = nullptr;
-    // 计算目标tensor的shape和format
+    // 计算目标tensor的shape和format，29表NZ格式
     ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 
-    ret = CreateAclTensorWithFormat(
-        x2HostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2NZ,
-        static_cast<aclFormat>(actualFormat));
+    ret = CreateAclTensorWithFormat(x2HostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2NZ,
+                                    static_cast<aclFormat>(actualFormat));
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
 
     // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
@@ -265,9 +262,9 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     // aclnnTransposeQuantBatchMatMulWeightNz接口调用示例
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnTransposeQuantBatchMatMulWeightNz第一段接口
-    ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
-        x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
-        batchSplitFactor, out, &tqbmmWorkspaceSize, &executor);
+    ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale,
+                                                                 dtype, groupSize, permX1, permX2, permY,
+                                                                 batchSplitFactor, out, &tqbmmWorkspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
@@ -290,9 +287,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<uint16_t> resultData(size, 0); // bf16
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     float resultDataBF16 = 0;
     for (int64_t i = 0; i < size; i++) {

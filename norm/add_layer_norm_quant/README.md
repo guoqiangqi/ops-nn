@@ -172,14 +172,14 @@
     <tr>
       <td>quant_mode</td>
       <td>可选属性</td>
-      <td><ul><li>用于确定融合算子融合的是静态还是动态量化算子，对应公式中的`quantMode`。取值可以是 "static"或 "dynamic"。</li><li>默认值为"dynamic"。</li></ul></td>
+      <td><ul><li>用于确定融合算子融合的是静态还是动态量化算子，对应公式中的`quantMode`。取值可以是"static"或"dynamic"。</li><li>默认值为"dynamic"。</li></ul></td>
       <td>String</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

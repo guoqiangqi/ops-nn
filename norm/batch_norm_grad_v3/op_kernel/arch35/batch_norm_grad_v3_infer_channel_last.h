@@ -79,8 +79,8 @@ public:
             // ping、pang搬运首次或者tile块沿B轴换列时需要拷贝gamma、runningVar
             bool needCopy = (curIdx <= beginIdx + 1) || (curRowIdx <= 1);
 
-            int64_t curTileBLen =
-                curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail : tilingData_->tileBlockBLen;
+            int64_t curTileBLen = curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail :
+                                                                           tilingData_->tileBlockBLen;
 
             int64_t curTileALen = tilingData_->tileBlockALen;
             int64_t ubStrideT1 = 0;
@@ -96,7 +96,8 @@ public:
             int64_t dyOffset = curRowIdx * tilingData_->totalALen * tilingData_->tileBlockBLen + weightOffset;
 
             CopyInDy(dyOffset, curTileBLen, curTileALen, ubStrideT1);
-            CopyInGammaVar(needCopy, weightOffset, curTileALen);
+            CopyInGammaVarCommon(gammaQueue_, runningVarQueue_, gammaGm_, runningVarGm_, needCopy, weightOffset,
+                                 curTileALen);
             Compute(curTileBLen, curTileALen);
             CopyOutDx(dyOffset, curTileBLen, curTileALen, ubStrideT1);
         }
@@ -120,36 +121,6 @@ private:
         dyQueue_.EnQue(dyLocal);
     }
 
-    __aicore__ inline void CopyInGammaVar(bool needCopy, int64_t offset, int64_t curTileALen)
-    {
-        LocalTensor<T2> gammaLocal = gammaQueue_.AllocTensor<T2>();
-        LocalTensor<T3> varLocal = runningVarQueue_.AllocTensor<T3>();
-
-        if (needCopy) {
-            DataCopyExtParams extParam;
-            extParam.blockCount = 1;
-
-            // gamma
-            extParam.blockLen = curTileALen * sizeof(T2);
-
-            DataCopyPadExtParams<T2> padExtParam;
-            padExtParam.isPad = false;
-
-            DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
-
-            // runningVar
-            extParam.blockLen = curTileALen * sizeof(T3);
-
-            DataCopyPadExtParams<T3> padExtParams1;
-            padExtParams1.isPad = false;
-
-            DataCopyPad(varLocal, runningVarGm_[offset], extParam, padExtParams1);
-        }
-
-        gammaQueue_.EnQue(gammaLocal);
-        runningVarQueue_.EnQue(varLocal);
-    }
-
     __aicore__ inline void Compute(int64_t curTileBLen, int64_t curTileALen)
     {
         LocalTensor<T1> dy = dyQueue_.DeQue<T1>();
@@ -171,9 +142,9 @@ private:
         runningVarQueue_.FreeTensor<T3>(runningVar);
     }
 
-    __aicore__ inline void VFNormalize(
-        __local_mem__ T1* dyLocal, __local_mem__ T2* gammaLocal, __local_mem__ T3* varLocal, __local_mem__ T1* dxLocal,
-        uint16_t curTileBLen, uint16_t curTileALen)
+    __aicore__ inline void VFNormalize(__local_mem__ T1* dyLocal, __local_mem__ T2* gammaLocal,
+                                       __local_mem__ T3* varLocal, __local_mem__ T1* dxLocal, uint16_t curTileBLen,
+                                       uint16_t curTileALen)
     {
         __VEC_SCOPE__
         {
@@ -192,8 +163,8 @@ private:
 
                 // load runningVar, gamma
                 LoadOneTensor<T3>(varLocal, runningVar, pregMaskFp32, offset);
-                AscendC::MicroAPI::MaskReg pregRstdAll1 =
-                    AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
 
                 LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);

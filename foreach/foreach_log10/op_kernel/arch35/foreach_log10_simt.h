@@ -29,6 +29,8 @@
 
 namespace NsForeachLog10 {
 
+constexpr int TENSOR_PTR_SHIFT = 3;
+
 using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
@@ -38,7 +40,7 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> TENSOR_PTR_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
@@ -46,27 +48,27 @@ template <typename T>
 __simt_callee__ inline T Log10Func(T x);
 
 template <>
-__simt_callee__ inline float Log10Func<float>(float x) {
+__simt_callee__ inline float Log10Func<float>(float x)
+{
     return log10f(x);
 }
 
 template <>
-__simt_callee__ inline half Log10Func<half>(half x) {
+__simt_callee__ inline half Log10Func<half>(half x)
+{
     return hlog10(x);
 }
 
 template <>
-__simt_callee__ inline bfloat16_t Log10Func<bfloat16_t>(bfloat16_t x) {
+__simt_callee__ inline bfloat16_t Log10Func<bfloat16_t>(bfloat16_t x)
+{
     return hlog10(x);
 }
 
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachLog10Simt(
-    int32_t tensorCount,
-    __gm__ int64_t* tensorElements,
-    GM_ADDR xList,
-    GM_ADDR yList)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachLog10Simt(int32_t tensorCount,
+                                                                               __gm__ int64_t* tensorElements,
+                                                                               GM_ADDR xList, GM_ADDR yList)
 {
     for (int32_t t = 0; t < tensorCount; t++) {
         int64_t count = tensorElements[t];
@@ -77,11 +79,8 @@ inline void OpForeachLog10Simt(
         __gm__ T* xData = SimtGetTensorAddr<T>(xList, t);
         __gm__ T* yData = SimtGetTensorAddr<T>(yList, t);
 
-        uint64_t tid = static_cast<uint64_t>(
-            blockIdx.x * blockDim.x +
-            threadIdx.x);
-        uint64_t stride = static_cast<uint64_t>(
-            blockDim.x * gridDim.x);
+        uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+        uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             T val = xData[idx];
@@ -91,23 +90,15 @@ inline void OpForeachLog10Simt(
 }
 
 template <typename T>
-__aicore__ inline void Process(
-    GM_ADDR x, GM_ADDR y,
-    const __gm__ ForeachLog10TilingData* tilingGm)
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const __gm__ ForeachLog10TilingData* tilingGm)
 {
     __gm__ int64_t* elemCounts = reinterpret_cast<__gm__ int64_t*>(
-        reinterpret_cast<__gm__ char*>(
-            const_cast<__gm__ ForeachLog10TilingData*>(tilingGm)) +
+        reinterpret_cast<__gm__ char*>(const_cast<__gm__ ForeachLog10TilingData*>(tilingGm)) +
         offsetof(ForeachLog10TilingData, tensorElements));
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    asc_vf_call<OpForeachLog10Simt<T>>(
-        dim3(THREAD_NUM),
-        tensorCount,
-        elemCounts,
-        x,
-        y);
+    asc_vf_call<OpForeachLog10Simt<T>>(dim3(THREAD_NUM), tensorCount, elemCounts, x, y);
 }
 
 } // namespace NsForeachLog10

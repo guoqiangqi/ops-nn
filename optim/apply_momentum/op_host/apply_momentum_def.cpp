@@ -16,8 +16,7 @@
 
 namespace ops {
 
-class ApplyMomentum : public OpDef
-{
+class ApplyMomentum : public OpDef {
 public:
     explicit ApplyMomentum(const char* name) : OpDef(name)
     {
@@ -52,7 +51,6 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_momentum_apt")
             .ExtendCfgInfo("opInterface.value", "apply_momentum");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }

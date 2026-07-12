@@ -28,7 +28,7 @@ using namespace op;
 
 static constexpr size_t MIN_DIM_LEN_MXSCALE = 2;
 static constexpr size_t MAX_DIM_LEN = 7;
-static constexpr size_t MAX_DIM_LEN_MXSCALE= 8;
+static constexpr size_t MAX_DIM_LEN_MXSCALE = 8;
 static constexpr int64_t FP4_NUMS_IN_UINT8 = 2;
 static constexpr int64_t NUM_FLOAT32 = 0;
 static constexpr int64_t NUM_FLOAT16 = 1;
@@ -40,8 +40,8 @@ static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0};
 
-static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+                                                                     op::DataType::DT_FLOAT};
 
 static inline bool CheckNotNull(const aclTensor* x, const aclTensor* mxscale, const aclTensor* y)
 {
@@ -106,7 +106,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     return true;
 }
 
-static bool CheckAttrValid(int64_t axis, int64_t dstType)
+static bool CheckAttrValid(int64_t dstType)
 {
     if (dstType != NUM_FLOAT32 && dstType != NUM_FLOAT16 && dstType != NUM_BFLOAT16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType must be 0(FLOAT32), 1(FLOAT16) or 27(BF16), but got %ld.", dstType);
@@ -125,7 +125,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* mxscale, int
     CHECK_RET(CheckDtypeValid(x, mxscale, y, dstType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. Check attr
-    CHECK_RET(CheckAttrValid(axis, dstType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckAttrValid(dstType), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Check shape
     CHECK_RET(CheckShape(x, y, mxscale, axis), ACLNN_ERR_PARAM_INVALID);
@@ -154,7 +154,8 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     }
 
     // input参数如果非连续，需要转连续
-    if ((x->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || x->GetDataType() == op::DataType::DT_FLOAT4_E1M2) && !IsContiguous(x)) {
+    if ((x->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || x->GetDataType() == op::DataType::DT_FLOAT4_E1M2) &&
+        !IsContiguous(x)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the data type of x is float4, it must be contiguous");
         return ACLNN_ERR_PARAM_INVALID;
     }

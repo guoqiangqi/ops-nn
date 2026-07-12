@@ -29,8 +29,23 @@ namespace l0op {
 
 OP_TYPE_REGISTER(IndexCheck);
 
-void IndexCheck(
-    const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
+                                                                              op::DataType::DT_INT32};
+
+static bool IsAiCoreSupport(const aclTensorList* indices)
+{
+    for (size_t i = 0; i < indices->Size(); i++) {
+        if (!CheckType((*indices)[i]->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
+            OP_LOGW("Tensor indices not implemented for %s, should be in dtype support list %s.",
+                    op::ToString((*indices)[i]->GetDataType()).GetString(),
+                    op::ToString(AICORE_DTYPE_SUPPORT_LIST).GetString());
+            return false;
+        }
+    }
+    return true;
+}
+
+void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
@@ -38,16 +53,27 @@ void IndexCheck(
         return;
     }
 
+    if (!IsAiCoreSupport(indices)) {
+        OP_LOGD("Unsupported dtype of indices in IndexCheck, skip.");
+        return;
+    }
+
+    if (indices->Size() == 0) {
+        OP_LOGD("available indices is empty, skip IndexCheck.");
+        return;
+    }
+
+    if (static_cast<int64_t>(bounds->Size()) != static_cast<int64_t>(indices->Size())) {
+        OP_LOGW("bounds size %d not equal indices size %d, skip IndexCheck.", bounds->Size(), indices->Size());
+        return;
+    }
+
     L0_DFX(IndexCheck, bounds, indices);
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        IndexCheck, 
-        OP_INPUT(bounds, indices)
-    );
-    
-    OP_CHECK(
-        ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-        return);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexCheck, OP_INPUT(bounds, indices));
+
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return );
 }
 
 } // namespace l0op

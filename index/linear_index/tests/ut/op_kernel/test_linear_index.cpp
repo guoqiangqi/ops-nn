@@ -31,8 +31,8 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void linear_index(
-    GM_ADDR indices, GM_ADDR var, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void linear_index(GM_ADDR indices, GM_ADDR var, GM_ADDR output, GM_ADDR workspace,
+                                                   GM_ADDR tiling);
 class linear_index_test : public testing::Test {
 protected:
     static void SetUpTestCase() { cout << "linear_index_test SetUp\n" << endl; }
@@ -59,7 +59,6 @@ TEST_F(linear_index_test, test_case_int32)
     uint32_t blockDim = 48;
 
     kernel_ut::SetupTestEnvironment("index/linear_index/tests/ut/op_kernel/linear_index_data", "linear_index_data");
-    ;
     kernel_ut::RunGenData("./linear_index_data", {"int32"});
     kernel_ut::RunGenTiling("./linear_index_data", {});
 
@@ -103,7 +102,6 @@ TEST_F(linear_index_test, test_case_int64)
     uint32_t blockDim = 48;
 
     kernel_ut::SetupTestEnvironment("index/linear_index/tests/ut/op_kernel/linear_index_data", "linear_index_data");
-    ;
     kernel_ut::RunGenData("./linear_index_data", {"int64"});
     kernel_ut::RunGenTiling("./linear_index_data", {});
 

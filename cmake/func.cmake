@@ -40,6 +40,7 @@ function(add_opbase_modules)
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/elewise/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/broadcast/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/reduce/*.cpp
+    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/tiling_util.cpp
   )
 
   file(GLOB_RECURSE OPS_BASE_UTIL_SRC
@@ -282,7 +283,7 @@ function(add_aicpu_cust_kernel_modules target_name)
 endfunction()
 
 # Compiles aicpu source as OBJECT for host side (x86).
-# Collects into AICPU_HOST_OBJ_TARGETS; linking into libnn_constant_folding_ops.so
+# Collects into AICPU_HOST_OBJ_TARGETS; linking into libopconstant_folding_nn.so
 # is done in symbol.cmake gen_aicpu_const_symbol().
 function(add_aicpu_host_kernel_modules host_target_name)
   message(STATUS "add_aicpu_host_kernel_modules for ${host_target_name}")
@@ -327,8 +328,10 @@ function(add_graph_plugin_modules)
     else()
       add_library(${GRAPH_PLUGIN_NAME}_obj OBJECT)
     endif()
+    add_dependencies(${GRAPH_PLUGIN_NAME}_obj json)
     target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
       ${OP_PROTO_INCLUDE}
+      ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
       ${PROJECT_SOURCE_DIR}/common/graph_fusion
       ${ASCEND_DIR}/include
@@ -336,7 +339,6 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/exe_graph
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
-      ${ASCEND_DIR}/include/aclnn
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -1000,6 +1002,7 @@ function(add_cube_utils_plugin_modules)
         $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
         $<BUILD_INTERFACE:dlog_headers>
         eager_style_graph_builder_base
+        acl_rt
     )
   endif()
 endfunction()

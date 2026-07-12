@@ -33,21 +33,21 @@ public:
     __aicore__ inline ~GroupNormGradBase(){};
 
 protected:
-    __aicore__ inline void InitCommon(
-        GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-        GM_ADDR workspace, const GroupNormGradRegBaseTilingData* __restrict tilingData);
+    __aicore__ inline void InitCommon(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
+                                      GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
+                                      const GroupNormGradRegBaseTilingData* __restrict tilingData);
     __aicore__ inline void InitOutPutOrWorkSpace();
     __aicore__ inline void Stage2Process();
 
 protected:
     __aicore__ inline void ParseTilingData(const GroupNormGradRegBaseTilingData* tilingData);
     __aicore__ inline void GetStage2Mode2TilingData(const GroupNormGradRegBaseTilingData* tilingData);
-    __aicore__ inline void CustomReduceSum(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const uint32_t idx);
+    __aicore__ inline void CustomReduceSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                           const uint32_t idx);
     __aicore__ inline bool IsNeedUpdateLevel1Cache(const int64_t basicBlockIdx);
     __aicore__ inline bool IsNeedUpdateLevel2Cache(const int64_t basicBlockIdx);
-    __aicore__ inline void UpdateCache(
-        const int64_t basicBlockIdx, const LocalTensor<float>& cacheDbeta, const LocalTensor<float>& cacheDgamma);
+    __aicore__ inline void UpdateCache(const int64_t basicBlockIdx, const LocalTensor<float>& cacheDbeta,
+                                       const LocalTensor<float>& cacheDgamma);
     __aicore__ inline void LoadMeanRstd(int32_t taskIdx);
     __aicore__ inline void LoadDataToUb(
         TQue<TPosition::VECIN, 1>& inQue, TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<U>& gm,
@@ -56,11 +56,9 @@ protected:
         const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor, const int64_t offset, const uint32_t burstLen);
     __aicore__ inline void StoreDxToGm(
         TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset, const uint32_t count);
-    __aicore__ inline void Fp32StoreDgamma(
-        int64_t channelIdx, const GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
-    __aicore__ inline void NonFp32StoreDgamma(
-        int64_t channelIdx, const GlobalTensor<U>& dgammaOut, const LocalTensor<float>& dsTensor,
+    template <typename OUT>
+    __aicore__ inline void StoreDgamma(
+        int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
         const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
     __aicore__ inline void Fp32DgammaDbeta2GM(
         int64_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
@@ -80,42 +78,49 @@ protected:
     __aicore__ inline void VFComputeBinaryFoldSum1Sum2(
         const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
         const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
+    __aicore__ inline void VFDbetaDgammaBinaryFoldCommon(
+        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
+        const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum);
+    __aicore__ inline void VFComputeMode1DxCommon(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
+        const uint32_t curCNum);
     __aicore__ inline void InitStage2Mode2Buffer();
     __aicore__ inline void InitStage2Mode1Buffer();
     __aicore__ inline void stage2Mode1Process(int64_t cOffset, uint32_t currentCNum);
     __aicore__ inline void ProcessStage2Mode2(const GlobalTensor<float>& workspace, const GlobalTensor<U>& gmOut);
-    __aicore__ inline void reduceNMode1Wsp2Ub(
-        TQue<QuePosition::VECIN, 1>& vecInQue, const GlobalTensor<float>& workspace, int64_t gmOffset,
-        uint32_t currentCNum);
-    __aicore__ inline void stage2Mode1B32Compute(
-        TQue<QuePosition::VECIN, 1>& inQue, TQue<QuePosition::VECOUT, 1>& calQue, TBuf<TPosition::VECCALC>& outTbuf,
-        TBuf<TPosition::VECCALC>& tempbuf, const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
-        int64_t cOffset, uint32_t currentCNum);
-    __aicore__ inline void stage2Mode1B16Compute(
-        TQue<QuePosition::VECIN, 1>& inQue, TQue<QuePosition::VECOUT, 1>& calQue, TBuf<TPosition::VECCALC>& outTbuf,
-        TBuf<TPosition::VECCALC>& tempbuf, const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
-        int64_t cOffset, uint32_t currentCNum);
-    __aicore__ inline void reduceNMode1LessThan2(
-        __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum);
-    __aicore__ inline void reduceNMode1LessThan4(
-        __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum);
-    __aicore__ inline void reduceNMode1LessThan8(
-        __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum);
-    __aicore__ inline void reduceNMode1MoreThan8(
-        __local_mem__ float* inUbAddr, __local_mem__ float* tempUbAddr, __local_mem__ float* calUbAddr,
-        uint32_t currentCNum);
-    __aicore__ inline void TwoRowAddWithTail(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        uint32_t offset3, uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow,
-        RegTensor<float>& remNextRow);
-    __aicore__ inline void TwoRowAdd(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        RegTensor<float>& nextRow);
+    __aicore__ inline void reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
+                                              const GlobalTensor<float>& workspace, int64_t gmOffset,
+                                              uint32_t currentCNum);
+    __aicore__ inline void stage2Mode1B32Compute(TQue<QuePosition::VECIN, 1>& inQue,
+                                                 TQue<QuePosition::VECOUT, 1>& calQue,
+                                                 TBuf<TPosition::VECCALC>& outTbuf, TBuf<TPosition::VECCALC>& tempbuf,
+                                                 const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                                 int64_t cOffset, uint32_t currentCNum);
+    __aicore__ inline void stage2Mode1B16Compute(TQue<QuePosition::VECIN, 1>& inQue,
+                                                 TQue<QuePosition::VECOUT, 1>& calQue,
+                                                 TBuf<TPosition::VECCALC>& outTbuf, TBuf<TPosition::VECCALC>& tempbuf,
+                                                 const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                                 int64_t cOffset, uint32_t currentCNum);
+    __aicore__ inline void reduceNMode1LessThan2(__local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr,
+                                                 uint32_t currentCNum);
+    __aicore__ inline void reduceNMode1LessThan4(__local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr,
+                                                 uint32_t currentCNum);
+    __aicore__ inline void reduceNMode1LessThan8(__local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr,
+                                                 uint32_t currentCNum);
+    __aicore__ inline void reduceNMode1MoreThan8(__local_mem__ float* inUbAddr, __local_mem__ float* tempUbAddr,
+                                                 __local_mem__ float* calUbAddr, uint32_t currentCNum);
+    __aicore__ inline void TwoRowAddWithTail(RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg,
+                                             uint32_t offset1, uint32_t offset2, uint32_t offset3, uint32_t offset4,
+                                             RegTensor<float>& rem, RegTensor<float>& nextRow,
+                                             RegTensor<float>& remNextRow);
+    __aicore__ inline void TwoRowAdd(RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1,
+                                     uint32_t offset2, RegTensor<float>& nextRow);
     __aicore__ inline void FlodSumDgammaVF(__local_mem__ float* src1, __local_mem__ float* src2, int32_t num);
-    __aicore__ inline void CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<float>& inGm, 
-                                    int64_t offset, int64_t currentNNum, int64_t currentCNum);
-    __aicore__ inline void ProcessStage2Mode2Once(int64_t ubTimes, int64_t currentCNum, 
-                                    const GlobalTensor<float>& workspace, const GlobalTensor<U>& gmOut);                               
+    __aicore__ inline void CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<float>& inGm,
+                                             int64_t offset, int64_t currentNNum, int64_t currentCNum);
+    __aicore__ inline void ProcessStage2Mode2Once(int64_t ubTimes, int64_t currentCNum,
+                                                  const GlobalTensor<float>& workspace, const GlobalTensor<U>& gmOut);
 
 protected:
     // Pipe object
@@ -263,9 +268,10 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::InitCommon(
-    GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-    GM_ADDR workspace, const GroupNormGradRegBaseTilingData* __restrict tilingData)
+__aicore__ inline void GroupNormGradBase<T, U>::InitCommon(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
+                                                           GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
+                                                           GM_ADDR workspace,
+                                                           const GroupNormGradRegBaseTilingData* __restrict tilingData)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     this->curBlockIdx_ = GetBlockIdx();
@@ -346,8 +352,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::ParseTilingData(const GroupNormG
     GetStage2Mode2TilingData(tilingData);
 }
 
-template<typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::GetStage2Mode2TilingData(const GroupNormGradRegBaseTilingData* tilingData)
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBase<T, U>::GetStage2Mode2TilingData(
+    const GroupNormGradRegBaseTilingData* tilingData)
 {
     this->cFactorStage2Mode2 = tilingData->gNGKernel2Params.cFactorStage2Mode2;
     this->nFactorStage2Mode2 = tilingData->gNGKernel2Params.nFactorStage2Mode2;
@@ -379,7 +386,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
         currClrBlockSize = this->clrBlockSize_;
     }
     if (this->curBlockIdx_ < this->clrBlockNum_) {
-        if (this->N_ <= 2) {
+        if (this->N_ <= 1) {
             InitOutput<U>(dgammaGm_[clrBlockOffset], currClrBlockSize, 0.0f);
             InitOutput<U>(dbetaGm_[clrBlockOffset], currClrBlockSize, 0.0f);
         } else {
@@ -392,15 +399,16 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBase<T, U>::Stage2Process()
 {
-    if (this->N_ > 2) {
+    if (this->N_ > 1) {
         // wait core
         this->pipe->Reset();
         SyncAll();
         if (this->curBlockIdx_ < this->stage2CoreUsed_) {
             if (stage2Mode_ == STAGE2_MODE_1) {
                 InitStage2Mode1Buffer();
-                uint32_t stage2CurCoreCNum =
-                    (this->curBlockIdx_ == (this->stage2CoreUsed_ - 1)) ? this->cTailBlockFactor_ : this->cBlockFactor_;
+                uint32_t stage2CurCoreCNum = (this->curBlockIdx_ == (this->stage2CoreUsed_ - 1)) ?
+                                                 this->cTailBlockFactor_ :
+                                                 this->cBlockFactor_;
                 uint32_t quotient = (stage2CurCoreCNum + this->cFactor_ - 1) / this->cFactor_;
                 for (uint32_t ubLoopIdx = 0; ubLoopIdx < quotient; ubLoopIdx++) {
                     int64_t cOffset = ubLoopIdx * this->cFactor_ + this->curBlockIdx_ * this->cBlockFactor_;
@@ -423,8 +431,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::Stage2Process()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CustomReduceSum(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const uint32_t idx)
+__aicore__ inline void GroupNormGradBase<T, U>::CustomReduceSum(const LocalTensor<float>& dstTensor,
+                                                                const LocalTensor<float>& srcTensor, const uint32_t idx)
 {
     __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
     __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
@@ -467,8 +475,9 @@ __aicore__ inline bool GroupNormGradBase<T, U>::IsNeedUpdateLevel2Cache(const in
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::UpdateCache(
-    const int64_t basicBlockIdx, const LocalTensor<float>& cacheDbeta, const LocalTensor<float>& cacheDgamma)
+__aicore__ inline void GroupNormGradBase<T, U>::UpdateCache(const int64_t basicBlockIdx,
+                                                            const LocalTensor<float>& cacheDbeta,
+                                                            const LocalTensor<float>& cacheDgamma)
 {
     if (IsNeedUpdateLevel1Cache(basicBlockIdx)) {
         CustomReduceSum(cacheDbeta[CACHE_LEVEL1_IDX], cacheDbeta[CACHE_LEVEL0_IDX], (basicBlockIdx & 0Xff00) >> 8);
@@ -499,9 +508,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::LoadMeanRstd(int32_t taskIdx)
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::LoadDataToUb(
-    TQue<TPosition::VECIN, 1>& inQue, TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<U>& gm,
-    const int64_t gmOffset, const uint32_t count)
+__aicore__ inline void GroupNormGradBase<T, U>::LoadDataToUb(TQue<TPosition::VECIN, 1>& inQue,
+                                                             TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<U>& gm,
+                                                             const int64_t gmOffset, const uint32_t count)
 {
     DataCopyExtParams params;
     params.blockCount = 1;
@@ -526,8 +535,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::LoadDataToUb(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CopyInDyAndX(
-    const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor, const int64_t offset, const uint32_t burstLen)
+__aicore__ inline void GroupNormGradBase<T, U>::CopyInDyAndX(const LocalTensor<T>& dyTensor,
+                                                             const LocalTensor<T>& xTensor, const int64_t offset,
+                                                             const uint32_t burstLen)
 {
     DataCopyExtParams params;
     params.blockCount = 1;
@@ -541,8 +551,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::CopyInDyAndX(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(
-    TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset, const uint32_t count)
+__aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset,
+                                                            const uint32_t count)
 {
     LocalTensor<T> out = outQue.DeQue<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
@@ -550,61 +560,21 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(
     outQue.FreeTensor(out);
 }
 
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::Fp32StoreDgamma(
-    int64_t channelIdx, const GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-    const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
-{
-    auto rstdScalar = rstd;
-    auto meanScalar = mean;
-    LocalTensor<float> dgammaTensor = outQueDgamma_.AllocTensor<float>();
-    __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
-    __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
-    __ubuf__ float* ubDgamma = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
-    uint32_t calCount = this->C_G_;
-    uint16_t repeatTimes = CeilDiv(calCount, this->VecLen_);
-
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregDbeta;
-        RegTensor<float> vregDs;
-        MaskReg preg;
-        uint32_t sreg = (uint32_t)calCount;
-        uint32_t sregvl = (uint32_t)this->VecLen_;
-        for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-            preg = UpdateMask<float>(sreg);
-            DataCopy(vregDs, ubDs + i * sregvl);
-            DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
-            Muls(vregDs, vregDs, rstdScalar, preg);
-            DataCopy(ubDgamma + i * sregvl, vregDs, preg);
-        }
-    }
-    TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(float)), 0, 0, 0};
-    SetAtomicAdd<float>();
-    DataCopyPad(dgammaOut[channelIdx], dgammaTensor, copyParams);
-    SetAtomicNone();
-    outQueDgamma_.FreeTensor(dgammaTensor);
-}
-
 /*
-    Reduce((ds[N] - db[N] * mean) * rstd)
+    dgamma = Reduce((ds[N] - db[N] * mean) * rstd)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
-    int64_t channelIdx, const GlobalTensor<U>& dgammaOut, const LocalTensor<float>& dsTensor,
+template <typename OUT>
+__aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(
+    int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
     const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     auto rstdScalar = rstd;
-    auto meanScalar = mean;
-    LocalTensor<U> dgammaTensor = outQueDgamma_.AllocTensor<U>();
+    auto negMeanScalar = -mean;
+    LocalTensor<OUT> dgammaTensor = outQueDgamma_.AllocTensor<OUT>();
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
-    __ubuf__ U* ubDgamma = (__ubuf__ U*)dgammaTensor.GetPhyAddr();
+    __ubuf__ OUT* ubDgamma = (__ubuf__ OUT*)dgammaTensor.GetPhyAddr();
     uint32_t calCount = this->C_G_;
     uint16_t repeatTimes = CeilDiv(calCount, this->VecLen_);
 
@@ -619,26 +589,27 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32StoreDgamma(
             preg = UpdateMask<float>(sreg);
             DataCopy(vregDs, ubDs + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
-            Muls(vregDbeta, vregDbeta, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDbeta, preg);
+            Axpy(vregDs, vregDbeta, negMeanScalar, preg);
             Muls(vregDs, vregDs, rstdScalar, preg);
-            StoreOneTensorForDtypeT<U>(ubDgamma, vregDs, preg, i * sregvl);
+            StoreOneTensorForDtypeT<OUT>(ubDgamma, vregDs, preg, i * sregvl);
         }
     }
     TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(U)), 0, 0, 0};
-    SetAtomicAdd<U>();
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(OUT)), 0, 0, 0};
+    SetAtomicAdd<OUT>();
     DataCopyPad(dgammaOut[channelIdx], dgammaTensor, copyParams);
     SetAtomicNone();
     outQueDgamma_.FreeTensor(dgammaTensor);
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(
-    int64_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-    GlobalTensor<float>& dbetaOut, const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
+__aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(int64_t channelIdx, GlobalTensor<float>& dgammaOut,
+                                                                   const LocalTensor<float>& dsTensor,
+                                                                   GlobalTensor<float>& dbetaOut,
+                                                                   const LocalTensor<float>& dbetaTensor,
+                                                                   const float mean, const float rstd)
 {
     if (dbetaIsRequire_) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(float)), 0, 0, 0};
@@ -647,7 +618,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(
         SetAtomicNone();
     }
     if (dgammaIsRequire_) {
-        Fp32StoreDgamma(channelIdx, dgammaOut, dsTensor, dbetaTensor, mean, rstd);
+        StoreDgamma(channelIdx, dgammaOut, dsTensor, dbetaTensor, mean, rstd);
         TEventID eventIDMTE3ToV = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
@@ -655,14 +626,15 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(
-    int64_t channelIdx, const LocalTensor<float>& dsTensor, const LocalTensor<float>& dbetaTensor, const float mean,
-    const float rstd)
+__aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(int64_t channelIdx,
+                                                                      const LocalTensor<float>& dsTensor,
+                                                                      const LocalTensor<float>& dbetaTensor,
+                                                                      const float mean, const float rstd)
 {
     if (dbetaIsRequire_) {
         LocalTensor<U> dbeta_temp = tBufDbeta_.Get<U>();
-        VFCastFloat2T<U>(
-            (__ubuf__ U*)dbeta_temp.GetPhyAddr(), (__ubuf__ float*)dbetaTensor.GetPhyAddr(), this->C_G_, this->VecLen_);
+        VFCastFloat2T<U>((__ubuf__ U*)dbeta_temp.GetPhyAddr(), (__ubuf__ float*)dbetaTensor.GetPhyAddr(), this->C_G_,
+                         this->VecLen_);
         TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
         SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -675,7 +647,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
     }
     if (dgammaIsRequire_) {
-        NonFp32StoreDgamma(channelIdx, dgammaGm_, dsTensor, dbetaTensor, mean, rstd);
+        StoreDgamma(channelIdx, dgammaGm_, dsTensor, dbetaTensor, mean, rstd);
         TEventID eventIDMTE3ToV = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
@@ -683,13 +655,14 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(
-    const int32_t taskIdx, const LocalTensor<float>& dsTensor, const LocalTensor<float>& dbetaTensor, const float mean,
-    const float rstd)
+__aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(const int32_t taskIdx,
+                                                                 const LocalTensor<float>& dsTensor,
+                                                                 const LocalTensor<float>& dbetaTensor,
+                                                                 const float mean, const float rstd)
 {
     int64_t cIdx;
-    // When N == 1 or N = 2, directly written to the GM, workSpace is not required.
-    if (this->N_ <= 2) {
+    // When N <= 1, directly written to the GM, workSpace is not required.
+    if (this->N_ <= 1) {
         cIdx = (taskIdx % this->G_) * this->C_G_;
         if constexpr (IsSameType<U, float>::value) {
             Fp32DgammaDbeta2GM(cIdx, dgammaGm_, dsTensor, dbetaGm_, dbetaTensor, mean, rstd);
@@ -704,13 +677,14 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(
 }
 
 /*
-  sum1 = reduceSum(dbeta * gamma)
-  sum2 = reduceSum(dgamma * gamma)
+  sum1 = reduceSum(dgamma * gamma)
+  sum2 = reduceSum(dbeta * gamma)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
-    const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor, const LocalTensor<float>& gammaTensor,
-    float& sum1, float& sum2)
+__aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                            const LocalTensor<float>& dsTensor,
+                                                                            const LocalTensor<float>& gammaTensor,
+                                                                            float& sum1, float& sum2)
 {
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDgamma = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -758,21 +732,16 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
         // step1: reduce quotient remaider overlap part, reduce to 1
         for (uint16_t i = 0; i < remainderGeneral; i++) {
             MaskReg pregLoop = UpdateMask<float>(sreg0);
-            LoadTwoTensorForDtypeT<float>(
-                ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop, i * sregvl,
-                i * sregvl + binaryQuotientOffset);
-            LoadTwoTensorForDtypeT<float>(
-                ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop, i * sregvl,
-                i * sregvl + binaryQuotientOffset);
-            LoadTwoTensorForDtypeT<float>(
-                ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, i * sregvl,
-                i * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop, i * sregvl,
+                                          i * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop, i * sregvl,
+                                          i * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, i * sregvl,
+                                          i * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(vregDbetaQ, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(vregDgammaQ, vregDgammaQ, vregDgammaR, pregLoop);
+            MulAddDst(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
+            MulAddDst(vregDgammaQ, vregDgammaR, vregGammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregSumDgamma, pregMerge);
             ReduceSum(vregSumDbeta, vregDbetaQ, pregLoop);
@@ -781,29 +750,24 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
         // step2: the tail (last 64 or less than 64) blocks reduce to 1.
         {
             MaskReg pregLoop = UpdateMask<float>(sreg0);
-            LoadTwoTensorForDtypeT<float>(
-                ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop, remainderGeneral * sregvl,
-                remainderGeneral * sregvl + binaryQuotientOffset);
-            LoadTwoTensorForDtypeT<float>(
-                ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop, remainderGeneral * sregvl,
-                remainderGeneral * sregvl + binaryQuotientOffset);
-            LoadTwoTensorForDtypeT<float>(
-                ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, remainderGeneral * sregvl,
-                remainderGeneral * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop,
+                                          remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop,
+                                          remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
+            LoadTwoTensorForDtypeT<float>(ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop,
+                                          remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
-            Mul(vregDbetaR, vregGammaR, vregDbetaR, pregLoop);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
-            Mul(vregDgammaR, vregGammaR, vregDgammaR, pregLoop);
-            Add(tempDbeta, vregDbetaQ, vregDbetaR, pregLoop);
-            Add(tempDgamma, vregDgammaQ, vregDgammaR, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, tempDbeta, pregLoop);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, tempDgamma, pregLoop);
+            MulDstAdd(vregDbetaR, vregGammaR, vregDbetaQ, pregLoop);
+            MulDstAdd(vregDgammaR, vregGammaR, vregDgammaQ, pregLoop);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, pregLoop);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, pregLoop);
             ReduceSum(vregSumDgamma, vregDgammaQ, pregMain);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDgamma + remainderGeneral, vregSumDgamma, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregSumDgamma,
+                                                               pregMerge);
             ReduceSum(vregSumDbeta, vregDbetaQ, pregMain);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDbeta + remainderGeneral, vregSumDbeta, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderGeneral, vregSumDbeta,
+                                                               pregMerge);
         }
         // step3: non-overlapping portions of the first half reduce by 64, this part always 64 align
         for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
@@ -813,11 +777,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
             Mul(vregDbeta, vregGamma, vregDbeta, pregMain);
             Mul(vregDgamma, vregGamma, vregDgamma, pregMain);
             ReduceSum(vregSumDgamma, vregDgamma, pregMain);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDgamma + remainderLoop + i, vregSumDgamma, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderLoop + i, vregSumDgamma,
+                                                               pregMerge);
             ReduceSum(vregSumDbeta, vregDbeta, pregMain);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDbeta + remainderLoop + i, vregSumDbeta, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderLoop + i, vregSumDbeta,
+                                                               pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         // step4: binary folding reduce calculation
@@ -858,13 +822,14 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(
 }
 
 /*
-    sum1 = ReduceSum(dbeta * gamma) / D * HxW
-    sum2 = ReduceSum(dgamma * gamma) / D * HxW
+    sum1 = ReduceSum(dgamma * gamma) / D * HxW
+    sum2 = ReduceSum(dbeta * gamma) / D * HxW
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
-    const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor, const LocalTensor<float>& gammaTensor,
-    float& sum1, float& sum2)
+__aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                  const LocalTensor<float>& dsTensor,
+                                                                  const LocalTensor<float>& gammaTensor, float& sum1,
+                                                                  float& sum2)
 {
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -895,12 +860,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
             DataCopy(vregGamma, ubGamma + i * sregvl);
             DataCopy(vregDbeta, ubDbeta + i * sregvl);
             DataCopy(vregDs, ubDs + i * sregvl);
-            Mul(vregDbeta, vregGamma, vregDbeta, preg);
-            Mul(vregDs, vregGamma, vregDs, preg);
-            Add(tempDbeta, vregSumDbeta, vregDbeta, preg);
-            Add(tempDs, vregSumDs, vregDs, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, tempDbeta, preg);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, tempDs, preg);
+            MulDstAdd(vregDbeta, vregGamma, vregSumDbeta, preg);
+            MulDstAdd(vregDs, vregGamma, vregSumDs, preg);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, preg);
+            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregSumDs, vregDs, preg);
         }
         ReduceSum(vregSumDbeta, vregSumDbeta, pregAll);
         ReduceSum(vregSumDs, vregSumDs, pregAll);
@@ -916,9 +879,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ComputeSum1Sum2(
-    const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor, const LocalTensor<float>& gammaTensor,
-    float& sum1, float& sum2)
+__aicore__ inline void GroupNormGradBase<T, U>::ComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                const LocalTensor<float>& dsTensor,
+                                                                const LocalTensor<float>& gammaTensor, float& sum1,
+                                                                float& sum2)
 {
     if (this->C_G_ == 1) {
         TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
@@ -942,7 +906,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::ComputeSum1Sum2(
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBase<T, U>::InitStage2Mode2Buffer()
 {
-    pipe->InitBuffer(inQueDgammaChannel_, TRIPLE_BUFFER, this->nFactorStage2Mode2 * this->cFactorStage2Mode2 * sizeof(float));
+    pipe->InitBuffer(inQueDgammaChannel_, TRIPLE_BUFFER,
+                     this->nFactorStage2Mode2 * this->cFactorStage2Mode2 * sizeof(float));
     pipe->InitBuffer(outQueDgamma_, DOUBLE_BUFFER, this->cFactorStage2Mode2 * sizeof(U));
     pipe->InitBuffer(sumDgammaAllCacheBuffer, this->cacheBufferCount * this->cFactorStage2Mode2 * sizeof(float));
 }
@@ -971,36 +936,32 @@ __aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1Process(int64_t cOffs
 {
     if (dgammaIsRequire_) {
         if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-            stage2Mode1B16Compute(
-                inQueDgammaChannel_, calQueDgammaReduce_, outTbufDgammaChannel_, tempDgammaBuf_, dgammaWorkSpace_,
-                dgammaGm_, cOffset, currentCNum);
+            stage2Mode1B16Compute(inQueDgammaChannel_, calQueDgammaReduce_, outTbufDgammaChannel_, tempDgammaBuf_,
+                                  dgammaWorkSpace_, dgammaGm_, cOffset, currentCNum);
         } else {
-            stage2Mode1B32Compute(
-                inQueDgammaChannel_, calQueDgammaReduce_, outTbufDgammaChannel_, tempDgammaBuf_, dgammaWorkSpace_,
-                dgammaGm_, cOffset, currentCNum);
+            stage2Mode1B32Compute(inQueDgammaChannel_, calQueDgammaReduce_, outTbufDgammaChannel_, tempDgammaBuf_,
+                                  dgammaWorkSpace_, dgammaGm_, cOffset, currentCNum);
         }
     }
     if (dbetaIsRequire_) {
         if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-            stage2Mode1B16Compute(
-                inQueDbetaChannel_, calQueDbetaReduce_, outTbufDbetaChannel_, tempDbetaBuf_, dbetaWorkspace_, dbetaGm_,
-                cOffset, currentCNum);
+            stage2Mode1B16Compute(inQueDbetaChannel_, calQueDbetaReduce_, outTbufDbetaChannel_, tempDbetaBuf_,
+                                  dbetaWorkspace_, dbetaGm_, cOffset, currentCNum);
         } else {
-            stage2Mode1B32Compute(
-                inQueDbetaChannel_, calQueDbetaReduce_, outTbufDbetaChannel_, tempDbetaBuf_, dbetaWorkspace_, dbetaGm_,
-                cOffset, currentCNum);
+            stage2Mode1B32Compute(inQueDbetaChannel_, calQueDbetaReduce_, outTbufDbetaChannel_, tempDbetaBuf_,
+                                  dbetaWorkspace_, dbetaGm_, cOffset, currentCNum);
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1Wsp2Ub(
-    TQue<QuePosition::VECIN, 1>& vecInQue, const GlobalTensor<float>& workspace, int64_t gmOffset,
-    uint32_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
+                                                                   const GlobalTensor<float>& workspace,
+                                                                   int64_t gmOffset, uint32_t currentCNum)
 {
     LocalTensor<float> vecInTensor = vecInQue.AllocTensor<float>();
-    uint32_t currentANumAlign =
-        (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
+    uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
+                                sizeof(float);
     DataCopyPadExtParams<float> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = (currentCNum != currentANumAlign);
     dataCopyPadExtParams.leftPadding = 0;
@@ -1079,8 +1040,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1B16Compute(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2(
-    const GlobalTensor<float>& workspace, const GlobalTensor<U>& gmOut)
+__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2(const GlobalTensor<float>& workspace,
+                                                                   const GlobalTensor<U>& gmOut)
 {
     for (int64_t i = 0; i < this->cBlockLoop - 1; i++) {
         ProcessStage2Mode2Once(i, this->cFactorStage2Mode2, workspace, gmOut);
@@ -1089,23 +1050,28 @@ __aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(
-        int64_t ubTimes, int64_t currentCNum, const GlobalTensor<float>& workspace, const GlobalTensor<U>& gmOut)
+__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(int64_t ubTimes, int64_t currentCNum,
+                                                                       const GlobalTensor<float>& workspace,
+                                                                       const GlobalTensor<U>& gmOut)
 {
     int64_t baseOffset = ((this->cLoopMainBlock - 1) * this->cFactorStage2Mode2 + this->cTailMainBlock) * curBlockIdx_;
     int64_t resultOffset = baseOffset + ubTimes * this->cFactorStage2Mode2;
-    int64_t currentCAlignNum = (currentCNum + (BLOCK_SIZE / sizeof(float)) - 1) / (BLOCK_SIZE / sizeof(float)) * (BLOCK_SIZE / sizeof(float));
+    int64_t currentCAlignNum = (currentCNum + (BLOCK_SIZE / sizeof(float)) - 1) / (BLOCK_SIZE / sizeof(float)) *
+                               (BLOCK_SIZE / sizeof(float));
     LocalTensor<float> sumDgammaAllCacheUb = sumDgammaAllCacheBuffer.Get<float>();
 
     for (int64_t basicBlockIdx = 0; basicBlockIdx < this->nLoop; basicBlockIdx++) {
         int64_t sum1Offset = ubTimes * this->cFactorStage2Mode2 + basicBlockIdx * this->nFactorStage2Mode2 * this->C_;
-        CopyInStage2Mode2(inQueDgammaChannel_, workspace[baseOffset], sum1Offset, this->nFactorStage2Mode2, currentCNum);
+        CopyInStage2Mode2(inQueDgammaChannel_, workspace[baseOffset], sum1Offset, this->nFactorStage2Mode2,
+                          currentCNum);
         LocalTensor<float> sum1Ub = inQueDgammaChannel_.DeQue<float>();
         __local_mem__ float* sum1Local = (__local_mem__ float*)sum1Ub.GetPhyAddr();
 
-        int64_t sum2Offset = ubTimes * this->cFactorStage2Mode2 + (basicBlockIdx + this->nLoop) * this->nFactorStage2Mode2 * this->C_;
+        int64_t sum2Offset = ubTimes * this->cFactorStage2Mode2 +
+                             (basicBlockIdx + this->nLoop) * this->nFactorStage2Mode2 * this->C_;
         if (basicBlockIdx < this->nMainFlodCount) {
-            CopyInStage2Mode2(inQueDgammaChannel_, workspace[baseOffset], sum2Offset, this->nFactorStage2Mode2, currentCNum);
+            CopyInStage2Mode2(inQueDgammaChannel_, workspace[baseOffset], sum2Offset, this->nFactorStage2Mode2,
+                              currentCNum);
             LocalTensor<float> sum2Ub = inQueDgammaChannel_.DeQue<float>();
             __local_mem__ float* sum2Local = (__local_mem__ float*)sum2Ub.GetPhyAddr();
             FlodSumDgammaVF(sum1Local, sum2Local, this->nFactorStage2Mode2 * currentCAlignNum);
@@ -1122,16 +1088,21 @@ __aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(
         uint32_t shape[] = {static_cast<uint32_t>(this->nFactorStage2Mode2), static_cast<uint32_t>(currentCAlignNum)};
         ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumDgammaAllCacheUb[tempIndex], sum1Ub, shape, false);
         inQueDgammaChannel_.FreeTensor(sum1Ub);
-        UpdateCacheStage2Mode2<float>(sumDgammaAllCacheUb, sumDgammaAllCacheUb[tempIndex], cacheId, this->cFactorStage2Mode2, currentCNum);
+        UpdateCacheStage2Mode2<float>(sumDgammaAllCacheUb, sumDgammaAllCacheUb[tempIndex], cacheId,
+                                      this->cFactorStage2Mode2, currentCNum);
     }
 
     LocalTensor<U> outDgammaTensor = outQueDgamma_.template AllocTensor<U>();
     if constexpr (IsSameType<U, float>::value) {
-        DataCopy(outDgammaTensor, sumDgammaAllCacheUb[this->resultCacheId * this->cFactorStage2Mode2], 
-            Aligned(static_cast<int64_t>(this->cFactorStage2Mode2), static_cast<int64_t>(GetUbBlockSize() / sizeof(float))));
+        DataCopy(outDgammaTensor, sumDgammaAllCacheUb[this->resultCacheId * this->cFactorStage2Mode2],
+                 Aligned(static_cast<int64_t>(this->cFactorStage2Mode2),
+                         static_cast<int64_t>(GetUbBlockSize() / sizeof(float))));
     } else {
         __local_mem__ U* outDgammaLocal = (__local_mem__ U*)outDgammaTensor.GetPhyAddr();
-        __local_mem__ float* sumDgammaResultCacheLocal = (__local_mem__ float*)sumDgammaAllCacheUb[this->resultCacheId * this->cFactorStage2Mode2].GetPhyAddr();
+        __local_mem__ float*
+            sumDgammaResultCacheLocal = (__local_mem__ float*)
+                                            sumDgammaAllCacheUb[this->resultCacheId * this->cFactorStage2Mode2]
+                                                .GetPhyAddr();
         VFCastFloat2T(outDgammaLocal, sumDgammaResultCacheLocal, this->cFactorStage2Mode2, GetVRegSize());
     }
     DataCopyExtParams copyOutParams;
@@ -1146,8 +1117,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan2(
-    __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan2(__local_mem__ float* inUbAddr,
+                                                                      __local_mem__ float* calUbAddr,
+                                                                      uint32_t currentCNum)
 {
     uint32_t rStride = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
     uint16_t rLoopCount = static_cast<uint16_t>(reduceNCnt_);
@@ -1173,11 +1145,12 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan2(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(
-    __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(__local_mem__ float* inUbAddr,
+                                                                      __local_mem__ float* calUbAddr,
+                                                                      uint32_t currentCNum)
 {
-    uint32_t currentANumAlign =
-        (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
+    uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
+                                sizeof(float);
     uint32_t remainderOffset = SCALE_COEF_TWO * currentANumAlign;
     uint32_t aLength = currentANumAlign;
     uint32_t validNumInXUb = reduceNCnt_ * currentANumAlign;
@@ -1204,30 +1177,30 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(
             uint32_t aLoopOffset = k * VecLen_;
             DataCopy(((__local_mem__ float*)inUbAddr + validNumInXUb + aLoopOffset), zero, pregLoop);
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            TwoRowAddWithTail(
-                x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
+            TwoRowAddWithTail(x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                              aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
             DataCopy(((__local_mem__ float*)calUbAddr + aLoopOffset), x1, pregLoop);
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(
-    __local_mem__ float* inUbAddr, __local_mem__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(__local_mem__ float* inUbAddr,
+                                                                      __local_mem__ float* calUbAddr,
+                                                                      uint32_t currentCNum)
 {
-    uint32_t currentANumAlign =
-        (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
+    uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
+                                sizeof(float);
     uint32_t remainderOffset = SCALE_COEF_FOUR * currentANumAlign;
     uint32_t aLength = currentANumAlign;
     uint32_t validNumInXUb = reduceNCnt_ * currentANumAlign;
     uint16_t remainderTailCount = reduceNCnt_ - SCALE_COEF_FOUR;
     uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
     uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-    uint32_t remainderTailOffset2 =
-        (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_TWO_OFFSET * aLength;
-    uint32_t remainderTailOffset3 =
-        (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_THREE_OFFSET * aLength;
+    uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
+                                                                     remainderOffset + ROW_TWO_OFFSET * aLength;
+    uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ? validNumInXUb :
+                                                                       remainderOffset + ROW_THREE_OFFSET * aLength;
 
     uint16_t aLoopCount = CeilDiv(currentCNum, VecLen_);
     __VEC_SCOPE__
@@ -1249,12 +1222,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(
             uint32_t aLoopOffset = k * VecLen_;
             DataCopy(((__local_mem__ float*)inUbAddr + validNumInXUb + aLoopOffset), zero, pregLoop);
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            TwoRowAddWithTail(
-                x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
-            TwoRowAddWithTail(
-                x2, inUbAddr, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset, remainderTailOffset2 + aLoopOffset,
-                ROW_THREE_OFFSET * aLength + aLoopOffset, remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
+            TwoRowAddWithTail(x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                              aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
+            TwoRowAddWithTail(x2, inUbAddr, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
+                              remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
+                              remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
             Add(x1, x1, x2, pregLoop);
             DataCopy(((__local_mem__ float*)calUbAddr + aLoopOffset), x1, pregLoop);
         }
@@ -1262,14 +1234,15 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
-    __local_mem__ float* inUbAddr, __local_mem__ float* tempUbAddr, __local_mem__ float* calUbAddr,
-    uint32_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(__local_mem__ float* inUbAddr,
+                                                                      __local_mem__ float* tempUbAddr,
+                                                                      __local_mem__ float* calUbAddr,
+                                                                      uint32_t currentCNum)
 {
-    uint32_t currentANumAlign =
-        (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
-    uint16_t remainderLoopCount =
-        (reduceNCnt_ - this->stage2BinaryAddQuotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
+    uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
+                                sizeof(float);
+    uint16_t remainderLoopCount = (reduceNCnt_ - this->stage2BinaryAddQuotient_ + SCALE_COEF_EIGHT - 1) /
+                                  SCALE_COEF_EIGHT;
     uint16_t quotientLoopCount = (this->stage2BinaryAddQuotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
     uint32_t remainderOffset = this->stage2BinaryAddQuotient_ * currentANumAlign;
 
@@ -1279,24 +1252,24 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
     uint16_t binaryAddInnerLoop = this->stage2BinaryAddQuotient_ / SCALE_COEF_EIGHT;
     uint32_t validNumInXUb = this->reduceNCnt_ * currentANumAlign;
 
-    uint16_t remainderTailCount =
-        (this->reduceNCnt_ - this->stage2BinaryAddQuotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
+    uint16_t remainderTailCount = (this->reduceNCnt_ - this->stage2BinaryAddQuotient_) -
+                                  (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
     uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
     uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
     uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
     uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderTailOffset + aLength;
-    uint32_t remainderTailOffset2 =
-        (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_TWO_OFFSET * aLength;
-    uint32_t remainderTailOffset3 =
-        (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_THREE_OFFSET * aLength;
-    uint32_t remainderTailOffset4 =
-        (ROW_FOUR > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_FOUR_OFFSET * aLength;
-    uint32_t remainderTailOffset5 =
-        (ROW_FIVE > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_FIVE_OFFSET * aLength;
-    uint32_t remainderTailOffset6 =
-        (ROW_SIX > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_SIX_OFFSET * aLength;
-    uint32_t remainderTailOffset7 =
-        (ROW_SEVEN > remainderTailCount) ? validNumInXUb : remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
+    uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
+                                                                     remainderTailOffset + ROW_TWO_OFFSET * aLength;
+    uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ? validNumInXUb :
+                                                                       remainderTailOffset + ROW_THREE_OFFSET * aLength;
+    uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ? validNumInXUb :
+                                                                      remainderTailOffset + ROW_FOUR_OFFSET * aLength;
+    uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ? validNumInXUb :
+                                                                      remainderTailOffset + ROW_FIVE_OFFSET * aLength;
+    uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ? validNumInXUb :
+                                                                     remainderTailOffset + ROW_SIX_OFFSET * aLength;
+    uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ? validNumInXUb :
+                                                                       remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
 
     uint32_t rowTwoOffset = ROW_TWO_OFFSET;
     uint32_t rowThreeOffset = ROW_THREE_OFFSET;
@@ -1332,70 +1305,60 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
             for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
                 uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                 uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                TwoRowAddWithTail(
-                    x1, inUbAddr, pregLoop, quotOffset, remOffset, quotOffset + aLength, remOffset + aLength, rem,
-                    nextRow, remNextRow);
-                TwoRowAddWithTail(
-                    x2, inUbAddr, pregLoop, quotOffset + rowTwoOffset * aLength, remOffset + rowTwoOffset * aLength,
-                    quotOffset + rowThreeOffset * aLength, remOffset + rowThreeOffset * aLength, rem, nextRow,
-                    remNextRow);
+                TwoRowAddWithTail(x1, inUbAddr, pregLoop, quotOffset, remOffset, quotOffset + aLength,
+                                  remOffset + aLength, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x2, inUbAddr, pregLoop, quotOffset + rowTwoOffset * aLength,
+                                  remOffset + rowTwoOffset * aLength, quotOffset + rowThreeOffset * aLength,
+                                  remOffset + rowThreeOffset * aLength, rem, nextRow, remNextRow);
                 Add(x1, x1, x2, pregLoop);
-                TwoRowAddWithTail(
-                    x3, inUbAddr, pregLoop, quotOffset + rowFourOffset * aLength, remOffset + rowFourOffset * aLength,
-                    quotOffset + rowFiveOffset * aLength, remOffset + rowFiveOffset * aLength, rem, nextRow,
-                    remNextRow);
-                TwoRowAddWithTail(
-                    x4, inUbAddr, pregLoop, quotOffset + rowSixOffset * aLength, remOffset + rowSixOffset * aLength,
-                    quotOffset + rowSevenOffset * aLength, remOffset + rowSevenOffset * aLength, rem, nextRow,
-                    remNextRow);
+                TwoRowAddWithTail(x3, inUbAddr, pregLoop, quotOffset + rowFourOffset * aLength,
+                                  remOffset + rowFourOffset * aLength, quotOffset + rowFiveOffset * aLength,
+                                  remOffset + rowFiveOffset * aLength, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x4, inUbAddr, pregLoop, quotOffset + rowSixOffset * aLength,
+                                  remOffset + rowSixOffset * aLength, quotOffset + rowSevenOffset * aLength,
+                                  remOffset + rowSevenOffset * aLength, rem, nextRow, remNextRow);
                 Add(x3, x3, x4, pregLoop);
                 Add(x1, x1, x3, pregLoop);
                 DataCopy(((__local_mem__ float*)tempUbAddr + i * aLength + aLoopOffset), x1, pregLoop);
             }
             // 前半部分为8行，后半部分可能不足8行
             {
-                TwoRowAddWithTail(
-                    x1, inUbAddr, pregLoop, quotientTailOffset + aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                    quotientTailOffset + aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
-                    remNextRow);
-                TwoRowAddWithTail(
-                    x2, inUbAddr, pregLoop, quotientTailOffset + rowTwoOffset * aLength + aLoopOffset,
-                    remainderTailOffset2 + aLoopOffset, quotientTailOffset + rowThreeOffset * aLength + aLoopOffset,
-                    remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x1, inUbAddr, pregLoop, quotientTailOffset + aLoopOffset,
+                                  remainderTailOffset0 + aLoopOffset, quotientTailOffset + aLength + aLoopOffset,
+                                  remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x2, inUbAddr, pregLoop, quotientTailOffset + rowTwoOffset * aLength + aLoopOffset,
+                                  remainderTailOffset2 + aLoopOffset,
+                                  quotientTailOffset + rowThreeOffset * aLength + aLoopOffset,
+                                  remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
                 Add(x1, x1, x2, pregLoop);
-                TwoRowAddWithTail(
-                    x3, inUbAddr, pregLoop, quotientTailOffset + rowFourOffset * aLength + aLoopOffset,
-                    remainderTailOffset4 + aLoopOffset, quotientTailOffset + rowFiveOffset * aLength + aLoopOffset,
-                    remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
-                TwoRowAddWithTail(
-                    x4, inUbAddr, pregLoop, quotientTailOffset + rowSixOffset * aLength + aLoopOffset,
-                    remainderTailOffset6 + aLoopOffset, quotientTailOffset + rowSevenOffset * aLength + aLoopOffset,
-                    remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x3, inUbAddr, pregLoop, quotientTailOffset + rowFourOffset * aLength + aLoopOffset,
+                                  remainderTailOffset4 + aLoopOffset,
+                                  quotientTailOffset + rowFiveOffset * aLength + aLoopOffset,
+                                  remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(x4, inUbAddr, pregLoop, quotientTailOffset + rowSixOffset * aLength + aLoopOffset,
+                                  remainderTailOffset6 + aLoopOffset,
+                                  quotientTailOffset + rowSevenOffset * aLength + aLoopOffset,
+                                  remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
                 Add(x3, x3, x4, pregLoop);
                 Add(x1, x1, x3, pregLoop);
-                DataCopy(
-                    ((__local_mem__ float*)tempUbAddr + (remainderLoopCount - 1) * aLength + aLoopOffset), x1,
-                    pregLoop);
+                DataCopy(((__local_mem__ float*)tempUbAddr + (remainderLoopCount - 1) * aLength + aLoopOffset), x1,
+                         pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
                 uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
                 TwoRowAdd(x1, inUbAddr, pregLoop, baseOffset, baseOffset + aLength, nextRow);
-                TwoRowAdd(
-                    x2, inUbAddr, pregLoop, baseOffset + rowTwoOffset * aLength, baseOffset + rowThreeOffset * aLength,
-                    nextRow);
+                TwoRowAdd(x2, inUbAddr, pregLoop, baseOffset + rowTwoOffset * aLength,
+                          baseOffset + rowThreeOffset * aLength, nextRow);
                 Add(x1, x1, x2, pregLoop);
-                TwoRowAdd(
-                    x3, inUbAddr, pregLoop, baseOffset + rowFourOffset * aLength, baseOffset + rowFiveOffset * aLength,
-                    nextRow);
-                TwoRowAdd(
-                    x4, inUbAddr, pregLoop, baseOffset + rowSixOffset * aLength, baseOffset + rowSevenOffset * aLength,
-                    nextRow);
+                TwoRowAdd(x3, inUbAddr, pregLoop, baseOffset + rowFourOffset * aLength,
+                          baseOffset + rowFiveOffset * aLength, nextRow);
+                TwoRowAdd(x4, inUbAddr, pregLoop, baseOffset + rowSixOffset * aLength,
+                          baseOffset + rowSevenOffset * aLength, nextRow);
                 Add(x3, x3, x4, pregLoop);
                 Add(x1, x1, x3, pregLoop);
-                DataCopy(
-                    ((__local_mem__ float*)tempUbAddr + (remainderLoopCount + i) * aLength + aLoopOffset), x1,
-                    pregLoop);
+                DataCopy(((__local_mem__ float*)tempUbAddr + (remainderLoopCount + i) * aLength + aLoopOffset), x1,
+                         pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
@@ -1403,8 +1366,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
                 curBinaryAddInnerLoop = curBinaryAddInnerLoop / 2;
                 for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
                     DataCopy(x1, ((__local_mem__ float*)tempUbAddr) + j * aLength + aLoopOffset);
-                    DataCopy(
-                        x2, ((__local_mem__ float*)tempUbAddr) + (j + curBinaryAddInnerLoop) * aLength + aLoopOffset);
+                    DataCopy(x2,
+                             ((__local_mem__ float*)tempUbAddr) + (j + curBinaryAddInnerLoop) * aLength + aLoopOffset);
                     Add(x1, x1, x2, pregLoop);
                     DataCopy(((__local_mem__ float*)tempUbAddr + j * aLength + aLoopOffset), x1, pregLoop);
                 }
@@ -1417,9 +1380,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAddWithTail(
-    RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-    uint32_t offset3, uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow, RegTensor<float>& remNextRow)
+__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAddWithTail(RegTensor<float>& dst, __local_mem__ float* input,
+                                                                  MaskReg& preg, uint32_t offset1, uint32_t offset2,
+                                                                  uint32_t offset3, uint32_t offset4,
+                                                                  RegTensor<float>& rem, RegTensor<float>& nextRow,
+                                                                  RegTensor<float>& remNextRow)
 {
     DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
     DataCopy(rem, ((__local_mem__ float*)(input) + (offset2)));
@@ -1431,9 +1396,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::TwoRowAddWithTail(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAdd(
-    RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-    RegTensor<float>& nextRow)
+__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAdd(RegTensor<float>& dst, __local_mem__ float* input,
+                                                          MaskReg& preg, uint32_t offset1, uint32_t offset2,
+                                                          RegTensor<float>& nextRow)
 {
     DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
     DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset2)));
@@ -1441,22 +1406,24 @@ __aicore__ inline void GroupNormGradBase<T, U>::TwoRowAdd(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<float>& inGm, 
-                                int64_t offset, int64_t currentNNum, int64_t currentCNum)
+__aicore__ inline void GroupNormGradBase<T, U>::CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue,
+                                                                  const GlobalTensor<float>& inGm, int64_t offset,
+                                                                  int64_t currentNNum, int64_t currentCNum)
 {
     DataCopyExtParams dataCopyExtParams;
     dataCopyExtParams.blockCount = currentNNum;
     dataCopyExtParams.blockLen = currentCNum * sizeof(float);
     dataCopyExtParams.srcStride = (this->C_ - currentCNum) * sizeof(float);
     dataCopyExtParams.dstStride = 0;
-    DataCopyPadExtParams<float> dataCopyPadExtParams {false, 0, 0, 0};
+    DataCopyPadExtParams<float> dataCopyPadExtParams{false, 0, 0, 0};
     LocalTensor<float> sumUb = inQueue.AllocTensor<float>();
     DataCopyPad(sumUb, inGm[offset], dataCopyExtParams, dataCopyPadExtParams);
     inQueue.EnQue(sumUb);
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__local_mem__ float* src1, __local_mem__ float* src2, int32_t num)
+__aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__local_mem__ float* src1, __local_mem__ float* src2,
+                                                                int32_t num)
 {
     uint16_t vlFp32 = GetVRegSize() / sizeof(float);
     __VEC_SCOPE__
@@ -1475,6 +1442,217 @@ __aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__local_mem__ fl
             DataCopy<float, LoadDist::DIST_NORM>(src2Reg, src2Addr);
             Add(src1Reg, src1Reg, src2Reg, mask);
             DataCopy<float, StoreDist::DIST_NORM>(src1Addr, src1Reg, mask);
+        }
+    }
+}
+
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
+    const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
+    const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum)
+{
+    __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ float* ubDbeta = (__ubuf__ float*)dbeta.GetPhyAddr();
+    __ubuf__ float* ubDgamma = (__ubuf__ float*)dgamma.GetPhyAddr();
+    uint32_t binaryQuotientOffset = this->binaryAddQuotient_;
+    uint32_t binaryAddRemainder = this->eleNumPerC_ - this->binaryAddQuotient_;
+    uint16_t remainderLoop = CeilDiv(binaryAddRemainder, this->VecLen_);
+    uint16_t remainderGeneral = remainderLoop == 0 ? 0 : remainderLoop - 1;
+    uint16_t quotientLoop = CeilDiv(this->binaryAddQuotient_, this->VecLen_);
+    uint16_t binaryAddKLoop = this->binaryAddK_;
+    uint16_t binaryAddLoop = ((this->binaryAddQuotient_ / this->VecLen_) / this->VecLen_);
+    uint32_t binaryAddLastNum = this->binaryAddLastNum_;
+    LocalTensor<float> binaryDbetaTensor = this->outQueDx_.template AllocTensor<float>();
+    uint32_t HxWSpaceOffset = this->eleNumPerC_ / DOUBLE_BUFFER / DOUBLE_BUFFER;
+    HxWSpaceOffset = CeilAlign(HxWSpaceOffset, this->PF32_PER_BLOCK);
+    LocalTensor<float> binaryDgammaTensor = binaryDbetaTensor[HxWSpaceOffset];
+    __ubuf__ T* ubXR = (__ubuf__ T*)ubX + binaryQuotientOffset;
+    __ubuf__ T* ubDyR = (__ubuf__ T*)ubDy + binaryQuotientOffset;
+    __ubuf__ float* ubBinaryDbeta = (__ubuf__ float*)binaryDbetaTensor.GetPhyAddr();
+    __ubuf__ float* ubBinaryDgamma = (__ubuf__ float*)binaryDgammaTensor.GetPhyAddr();
+    uint32_t eleNumPerC = this->eleNumPerC_;
+    uint32_t sregvl = this->VecLen_;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbXR;
+    __ubuf__ T* curUbDy;
+    __ubuf__ T* curUbDyR;
+
+    __VEC_SCOPE__
+    {
+        UnalignReg uSrcX;
+        UnalignReg uSrcXR;
+        UnalignReg uSrcDy;
+        UnalignReg uSrcDyR;
+        RegTensor<float> vregDbeta;
+        RegTensor<float> vregDgamma;
+        RegTensor<float> vregX;
+        RegTensor<float> vregXQ;
+        RegTensor<float> vregXR;
+        RegTensor<float> vregDy;
+        RegTensor<float> vregDyQ;
+        RegTensor<float> vregDyR;
+        RegTensor<float> tempX;
+        RegTensor<float> tempDy;
+        for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(curCNum); cgIdx++) {
+            uint32_t sreg0 = binaryAddRemainder;
+            uint32_t ubOffSet = cgIdx * eleNumPerC;
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+            curUbX = ubX + ubOffSet;
+            curUbXR = ubXR + ubOffSet;
+            curUbDy = ubDy + ubOffSet;
+            curUbDyR = ubDyR + ubOffSet;
+            Duplicate(vregDbeta, 0, pregMain);
+            Duplicate(vregDgamma, 0, pregMain);
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcXR, curUbXR);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            DataCopyUnAlignPre(uSrcDyR, curUbDyR);
+            for (uint16_t i = 0; i < remainderGeneral; i++) {
+                MaskReg pregLoop = UpdateMask<float>(sreg0);
+                LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
+                Mul(vregXQ, vregXQ, vregDyQ, pregMain);
+                MulAddDst(vregXQ, vregXR, vregDyR, pregLoop);
+                Add(vregDyQ, vregDyQ, vregDyR, pregLoop);
+                ReduceSum(vregDgamma, vregXQ, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
+                ReduceSum(vregDbeta, vregDyQ, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta, pregMerge);
+            }
+            {
+                MaskReg pregLoop = UpdateMask<float>(sreg0);
+                DataCopyUnAlignPre(uSrcX, curUbX);
+                DataCopyUnAlignPre(uSrcXR, curUbXR);
+                DataCopyUnAlignPre(uSrcDy, curUbDy);
+                DataCopyUnAlignPre(uSrcDyR, curUbDyR);
+                LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
+                Mul(vregXQ, vregXQ, vregDyQ, pregMain);
+                MulDstAdd(vregXR, vregDyR, vregXQ, pregLoop);
+                Add(tempDy, vregDyQ, vregDyR, pregLoop);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
+                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
+                ReduceSum(vregDgamma, vregXQ, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregDgamma,
+                                                                   pregMerge);
+                ReduceSum(vregDbeta, vregDyQ, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderGeneral, vregDbeta,
+                                                                   pregMerge);
+            }
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, pregMain, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, pregMain, sregvl);
+                Mul(vregX, vregX, vregDy, pregMain);
+                ReduceSum(vregDgamma, vregX, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderLoop + i, vregDgamma,
+                                                                   pregMerge);
+                ReduceSum(vregDbeta, vregDy, pregMain);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderLoop + i, vregDbeta,
+                                                                   pregMerge);
+            }
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            pregMain = CreateMask<float, MaskPattern::ALL>();
+            uint16_t curBinaryAddLoop = binaryAddLoop;
+            for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+                curBinaryAddLoop = curBinaryAddLoop / 2;
+                for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+                    DataCopy(vregXQ, ((__ubuf__ float*)ubBinaryDgamma + j * sregvl));
+                    DataCopy(vregXR, ((__ubuf__ float*)ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
+                    Add(vregXQ, vregXQ, vregXR, pregMain);
+                    DataCopy(ubBinaryDgamma + j * sregvl, vregXQ, pregMain);
+                    DataCopy(vregDyQ, ((__ubuf__ float*)ubBinaryDbeta + j * sregvl));
+                    DataCopy(vregDyR, ((__ubuf__ float*)ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
+                    Add(vregDyQ, vregDyQ, vregDyR, pregMain);
+                    DataCopy(ubBinaryDbeta + j * sregvl, vregDyQ, pregMain);
+                }
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            }
+            {
+                uint32_t sreg2 = binaryAddLastNum;
+                MaskReg pregLoop = UpdateMask<float>(sreg2);
+                DataCopy(vregDgamma, ((__ubuf__ float*)ubBinaryDgamma));
+                ReduceSum(vregDgamma, vregDgamma, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + outputOffset + cgIdx, vregDgamma,
+                                                                   pregMerge);
+                DataCopy(vregDbeta, ((__ubuf__ float*)ubBinaryDbeta));
+                ReduceSum(vregDbeta, vregDbeta, pregLoop);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + outputOffset + cgIdx, vregDbeta,
+                                                                   pregMerge);
+            }
+        }
+    }
+    this->outQueDx_.FreeTensor(binaryDbetaTensor);
+}
+
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+    const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
+    const uint32_t curCNum)
+{
+    __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+    __ubuf__ T* ubDst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+    __ubuf__ float* ubGamma = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+    uint32_t eleNumPerC = this->eleNumPerC_;
+    float rstdScalar = this->rstdScalar_;
+    uint32_t sregvl = (uint32_t)this->VecLen_;
+    uint16_t loopCnt = eleNumPerC / sregvl;
+    uint32_t tailNum = eleNumPerC - (uint32_t)loopCnt * sregvl;
+    __ubuf__ T* curUbDst;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbDy;
+
+    __VEC_SCOPE__
+    {
+        UnalignReg uSrcX;
+        UnalignReg uSrcDy;
+        UnalignReg uValue;
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        RegTensor<float> vregGamma;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
+            MaskReg preg;
+            uint32_t ubOffSet = idx * eleNumPerC;
+            curUbX = ubX + ubOffSet;
+            curUbDy = ubDy + ubOffSet;
+            curUbDst = ubDst + ubOffSet;
+            uint32_t dataLen = loopCnt * sregvl;
+            DataCopy<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + gammaOffset + idx);
+            DataCopyUnAlignPre(uSrcX, curUbX);
+            DataCopyUnAlignPre(uSrcDy, curUbDy);
+            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
+            for (uint16_t i = 0; i < loopCnt; ++i) {
+                preg = UpdateMask<float>(dataLen);
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
+            }
+            {
+                uint32_t tail = tailNum;
+                preg = UpdateMask<float>(tail);
+                DataCopyUnAlignPre(uSrcX, curUbX);
+                DataCopyUnAlignPre(uSrcDy, curUbDy);
+                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
+                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
+            }
+            DataCopyUnAlignPost(curUbDst, uValue, 0);
         }
     }
 }

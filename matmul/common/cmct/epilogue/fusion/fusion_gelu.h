@@ -33,6 +33,7 @@ constexpr float BETA = 0.044715;
 constexpr float ALPHA = -1.5957691;
 constexpr float REQ_SQRT2 = 0.70710678;
 constexpr float SCALAR_HALF = 0.5;
+constexpr uint16_t ZERO_FLAG = 0;
 
 template <typename DataTypeOut_, typename DataTypeIn_, GeluApproxiMate approxiMate>
 class FusionGelu {
@@ -54,6 +55,7 @@ public:
     int64_t ubCalcN_{0};
     int64_t strideN_{0};
     AscendC::LocalTensor<DataTypeIn> inputLocal_;
+    static constexpr bool kSupportsWorkspaceCopy = false;
 
     template <class LocalTensor>
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
@@ -73,9 +75,10 @@ public:
 
     __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
                                       AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
-                                      int64_t curAivN, int64_t strideN, int64_t stageSize)
+                                      int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
-        TPipeSetWaitFlag<AscendC::HardEvent::MTE3_V>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(ZERO_FLAG);
         if constexpr (approxiMate == GeluApproxiMate::ERF) {
             AscendC::Muls(inputLocal_, srcLocal, REQ_SQRT2, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
@@ -107,12 +110,8 @@ public:
         }
     }
 
-    __host_aicore__ static Params InitParams(Arguments const /* &args */, GM_ADDR /* workspaceGm */)
-    {
-        return {};
-    }
+    __host_aicore__ static Params InitParams(Arguments const /* &args */, GM_ADDR /* workspaceGm */) { return {}; }
 };
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

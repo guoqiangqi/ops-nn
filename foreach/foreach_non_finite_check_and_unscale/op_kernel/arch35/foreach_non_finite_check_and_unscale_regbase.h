@@ -23,6 +23,8 @@
 
 namespace ForeachNonFiniteCheckAndUnscaleRegbase {
 using namespace AscendC;
+
+constexpr int TENSOR_PTR_SHIFT = 3;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
@@ -33,23 +35,18 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BYTE_BLOCK = GetUbBlockSize();
 constexpr uint32_t TEM_BUFFER_REMAIN = 32;
 
 template <typename T>
-class ForeachNonFiniteCheckAndUnscaleNDRegbase
-{
+class ForeachNonFiniteCheckAndUnscaleNDRegbase {
 public:
     __aicore__ inline ForeachNonFiniteCheckAndUnscaleNDRegbase(){};
-    __aicore__ inline void Init(
-        GM_ADDR scaled_grads, GM_ADDR found_inf, GM_ADDR inv_scale, GM_ADDR workspace,
-        const ForeachNonFiniteCheckAndUnscaleRegbaseTilingData* __restrict tilingData);
+    __aicore__ inline void Init(GM_ADDR scaled_grads, GM_ADDR found_inf, GM_ADDR inv_scale, GM_ADDR workspace,
+                                const ForeachNonFiniteCheckAndUnscaleRegbaseTilingData* __restrict tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -176,9 +173,8 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::CopyIn(uint1
 {
     LocalTensor<T> copyInLT = copyInQueue_.AllocTensor<T>();
     if (dataCount % perBlockCount_) {
-        DataCopyExtParams extParams{
-            static_cast<uint16_t>(1), static_cast<uint32_t>(dataCount * sizeof(T)), static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0), 0};
+        DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(dataCount * sizeof(T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), 0};
         DataCopyPadExtParams<T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0.0)};
         DataCopyPad(copyInLT, scaledGradsGM_[index * maxDataCount_], extParams, padParams);
     } else {
@@ -251,9 +247,8 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::CopyOut(uint
 {
     LocalTensor<T> copyOutLT = copyOutQueue_.DeQue<T>();
     if (dataCount % perBlockCount_) {
-        DataCopyExtParams extParams{
-            static_cast<uint16_t>(1), static_cast<uint32_t>(dataCount * sizeof(T)), static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0), 0};
+        DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(dataCount * sizeof(T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), 0};
         DataCopyPad(scaledGradsGM_[index * maxDataCount_], copyOutLT, extParams);
     } else {
         DataCopy(scaledGradsGM_[index * maxDataCount_], copyOutLT, dataCount);
@@ -279,7 +274,7 @@ __aicore__ inline __gm__ T* ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::GetTens
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(scaledGradsPtr_);
     uint64_t tensorPtrOffset = *dataAddr; // The offset of the data address from the first address.
     // Moving 3 bits to the right means dividing by sizeof(uint64 t).
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> TENSOR_PTR_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + index));
 }
 

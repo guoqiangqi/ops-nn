@@ -36,15 +36,12 @@ $$
 
 ## 参数说明
 
-  <table style="undefined;table-layout: fixed; width: 1305px"><colgroup>
-  <col style="width: 171px">
-  <col style="width: 115px">
-  <col style="width: 247px">
-  <col style="width: 108px">
-  <col style="width: 177px">
-  <col style="width: 104px">
-  <col style="width: 238px">
-  <col style="width: 145px">
+ <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
   </colgroup>
   <thead>
     <tr>
@@ -102,4 +99,3 @@ $$
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_prelu_backward](./examples/test_aclnn_prelu_backward.cpp) | 通过[aclnnPReluBackward](./docs/aclnnPreluBackward.md)接口方式调用PReluGradUpdate算子。 |
-| 图模式 | - | 通过[算子IR]()构图方式调用PReluGradUpdate算子。 |

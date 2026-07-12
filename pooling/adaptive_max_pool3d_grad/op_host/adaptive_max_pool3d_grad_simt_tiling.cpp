@@ -19,16 +19,12 @@ using namespace AdaptiveMaxPool3dGradOp;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
-static constexpr int64_t MAX_THREAD_NUM = 1024;
 
-bool AdaptiveMaxPool3dGradTilingSimt::IsCapable()
-{
-    return true;
-}
+bool AdaptiveMaxPool3dGradTilingSimt::IsCapable() { return true; }
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
 {
- OP_LOGD(context_->GetNodeName(), "Enter AdaptiveMaxPool3dGradTilingSimt DoOpTiling.");
+    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveMaxPool3dGradTilingSimt DoOpTiling.");
     tilingData_->nDim = inputData.nX;
     tilingData_->cDim = inputData.cX;
     tilingData_->dInDim = inputData.dGrad;
@@ -37,7 +33,10 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
     tilingData_->dOutDim = inputData.dX;
     tilingData_->hOutDim = inputData.hX;
     tilingData_->wOutDim = inputData.wX;
-    tilingData_->isOverLap = (inputData.dX % inputData.dGrad != 0 || inputData.hX % inputData.hGrad != 0 || inputData.wX % inputData.wGrad != 0) ? 1 : 0;
+    tilingData_->isOverLap = (inputData.dX % inputData.dGrad != 0 || inputData.hX % inputData.hGrad != 0 ||
+                              inputData.wX % inputData.wGrad != 0) ?
+                                 1 :
+                                 0;
     tilingData_->deterministicFlag = (context_->GetDeterministic() == 1 && tilingData_->isOverLap) ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
@@ -51,11 +50,10 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
         blockNum = Ops::Base::CeilDiv(totalNC, detThreadDim);
     } else {
         int64_t outDataCount = inputData.nX * inputData.cX * inputData.dGrad * inputData.hGrad * inputData.wGrad;
-        int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
-        blockNum = Ops::Base::CeilDiv(outDataCount, threads);
+        blockNum = (outDataCount == 0) ? 1 : std::min(outDataCount, static_cast<int64_t>(coreNum_));
     }
-    blockNum = std::max(blockNum, static_cast<int64_t>(1));
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));
+    blockNum = std::max(blockNum, static_cast<int64_t>(1));
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;
@@ -77,4 +75,4 @@ uint64_t AdaptiveMaxPool3dGradTilingSimt::GetTilingKey() const
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3dGradTilingSimt, 1);
-}  // namespace optiling
+} // namespace optiling

@@ -1,7 +1,7 @@
 # CeluV2
 
- ## 产品支持情况
- 	 
+## 产品支持情况
+
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
@@ -21,7 +21,9 @@ CELU(x) = \max(0,x) + \min(0, \alpha \ast (\exp(x/\alpha) - 1))
 $$
 
 其中：
+
 - x: 输入张量
+
 - alpha: CELU公式中的激活系数，默认值为1.0
 
 ## 参数说明
@@ -68,4 +70,4 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_celu.cpp](examples/test_aclnn_celu.cpp) | 通过aclnnCelu接口方式调用CeluV2算子。 |
+| aclnn接口  | [test_aclnn_celu.cpp](examples/test_aclnn_celu.cpp) | 通过[aclnnCelu&aclnnInplaceCelu](docs/aclnnCelu&aclnnInplaceCelu.md)接口方式调用CeluV2算子。 |

@@ -16,7 +16,7 @@ set(OPHOST_NAME ophost_${PKG_NAME})
 set(OPSTATIC_NAME cann_${PKG_NAME}_static)
 set(OPAPI_NAME opapi_${PKG_NAME})
 set(OPGRAPH_NAME opgraph_${PKG_NAME})
-set(ONNX_PLUGIN_NAME op_${PKG_NAME}_onnx_plugin)
+set(ONNX_PLUGIN_NAME oponnx_plugin_${PKG_NAME})
 set(TF_PLUGIN_NAME optf_plugin_${PKG_NAME})
 set(CUBE_UTILS_PLUGIN_NAME cube_utils_${PKG_NAME}_util)
 set(GRAPH_PLUGIN_NAME graph_plugin_${PKG_NAME})
@@ -63,7 +63,6 @@ get_filename_component(OPS_KERNEL_BINARY_SCRIPT   "${OPS_NN_DIR}/scripts/kernel/
 get_filename_component(OPS_KERNEL_BINARY_CONFIG   "${OPS_NN_DIR}/scripts/kernel/binary_config"    REALPATH)
 get_filename_component(OPS_CMCT                   "${OPS_NN_DIR}/matmul/common/cmct"              REALPATH)
 get_filename_component(BLAZE                      "${OPTENSOR_SOURCE_PATH}/include/blaze"         REALPATH)
-get_filename_component(TENSOR_API                 "${OPTENSOR_SOURCE_PATH}/include/tensor_api"    REALPATH)
 
 # python
 if(NOT DEFINED ASCEND_PYTHON_EXECUTABLE)
@@ -161,9 +160,9 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 set(OPAPI_INCLUDE
+  ${OPBASE_INC_DIRS}
   ${C_SEC_INCLUDE}
   ${PLATFORM_INC_DIRS}
-  ${OPBASE_INC_DIRS}
   ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc/profiling # include profiling/prof_common.h
   ${METADEF_INCLUDE_DIRS}
   ${NNOPBASE_INCLUDE_DIRS}
@@ -180,10 +179,10 @@ set(OPAPI_INCLUDE
 )
 
 set(OP_TILING_INCLUDE
+  ${OPBASE_INC_DIRS}
   ${C_SEC_INCLUDE}
   ${PLATFORM_INC_DIRS}
   ${JSON_INCLUDE}
-  ${OPBASE_INC_DIRS}
   ${METADEF_INCLUDE_DIRS}
   ${TILINGAPI_INC_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
@@ -195,10 +194,10 @@ set(OP_TILING_INCLUDE
 )
 
 set(OP_PROTO_INCLUDE
+  ${OPBASE_INC_DIRS}
   ${C_SEC_INCLUDE}
   ${PLATFORM_INC_DIRS}
   ${METADEF_INCLUDE_DIRS}
-  ${OPBASE_INC_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/matmul

@@ -23,8 +23,7 @@
 constexpr uint64_t TILINGDATA_OFFSET = 512;
 constexpr uint64_t TILINGDATA_SPLIT_NUM = 2;
 
-enum class L2CacheMode : std::uint32_t
-{
+enum class L2CacheMode : std::uint32_t {
     L2_CACHE_DEFAULT = 0x00,
     A_L2_CACHE_DISABLE = 0x01,
     B_L2_CACHE_DISABLE = 0x02,
@@ -57,7 +56,7 @@ struct MatMulV3TilingData {
 #pragma pack(push, 8)
 struct MatMulV3TilingDataCopy {
     MatMulV3TilingData matMulTilingData;
-    uint8_t reserved[TILINGDATA_OFFSET] = {};  // 申请一个空的512B大小的空间，用于tiling分块
+    uint8_t reserved[TILINGDATA_OFFSET] = {}; // 申请一个空的512B大小的空间，用于tiling分块
 };
 #pragma pack(pop)
 
@@ -83,6 +82,21 @@ struct BatchMatMulV3TilingData {
     uint32_t iterBatch = 1;
     uint32_t batchOutNum = 1;
     uint32_t batchSplitFactor = 1;
+    // 以下为tensorApi实现batchMatmul广播模板的新增变量
+    uint32_t mL1 = 0;
+    uint32_t nL1 = 0;
+    uint32_t kL1 = 0;
+    uint8_t isHf32 = 0;
+    uint8_t l1BufferNum = 0;
+    uint8_t ubDB = 1;          // ub默认不开db为1
+    uint8_t l0cDB = 1;         // ub默认不开db为1
+    uint32_t sliceM = 1;       // 非连续场景m轴
+    uint32_t srcNdStride = 1;  // 非连续场景m轴stride
+    uint32_t innerBatch = 1;   // 非连续transpose场景内轴batch值
+    uint32_t iterBatchL1 = 1;
+    uint32_t iterBatchL0 = 1;
+    uint32_t broadcastAxisA = 4;
+    uint32_t broadcastAxisB = 4;
 };
 #pragma pack(pop)
 
@@ -107,12 +121,12 @@ struct MatMulV3BasicTilingData {
     uint32_t nTailMain = 1;
     uint8_t isHf32 = 0;
     uint8_t l1BufferNum = 0;
-    uint8_t l0cDB = 1; // 默认不开db为1
-    uint8_t ubDB = 1; // ub默认不开db为1
+    uint8_t l0cDB = 1;                                          // 默认不开db为1
+    uint8_t ubDB = 1;                                           // ub默认不开db为1
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
-    uint32_t sliceM;  // 非连续场景m轴
-    uint32_t srcNdStride; // 非连续场景m轴stride
-    uint32_t innerBatch = 1; // 非连续transpose场景内轴batch值
+    uint32_t sliceM;                                            // 非连续场景m轴
+    uint32_t srcNdStride;                                       // 非连续场景m轴stride
+    uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
 };
 #pragma pack(pop)
 
@@ -120,7 +134,7 @@ struct MatMulV3BasicTilingData {
 struct BatchMatMulV3BasicTilingData {
     MatMulV3BasicTilingData matMulTilingData;
     uint32_t batchDimAll = 1;
-    uint32_t reserved = 0;
+    uint32_t batchX3 = 1;
 };
 #pragma pack(pop)
 
@@ -136,15 +150,15 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t baseM = 16;
     uint32_t baseN = 16;
     uint32_t baseK = 16;
-    uint32_t innerBatch = 0; // 非连续场景B2内轴
+    uint32_t innerBatch = 0;
     uint32_t batchX3 = 1;
-    uint32_t needNdDma = 0; // x3是否需要broadCast
+    uint32_t needNdDma = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
 };
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct BatchMatMulToMulBasicTilingData{
+struct BatchMatMulToMulBasicTilingData {
     uint32_t m = 1;
     uint32_t n = 1;
     uint32_t b = 1;
@@ -158,31 +172,32 @@ struct BatchMatMulToMulBasicTilingData{
 };
 #pragma pack(pop)
 
-#pragma pack(push, 8) 
-struct BatchMatMulV3MergeBatchBasicTilingData { 
-    uint32_t m = 1; 
-    uint32_t n = 1; 
-    uint32_t k = 1; 
-    uint32_t b = 1; 
-    uint32_t batchAL1 = 1; 
-    uint32_t batchBL1 = 1; 
-    uint32_t batchL0 = 1; 
-    uint32_t kL1 = 1; 
-    uint32_t baseK = 16; 
+#pragma pack(push, 8)
+struct BatchMatMulV3MergeBatchBasicTilingData {
+    uint32_t m = 1;
+    uint32_t n = 1;
+    uint32_t k = 1;
+    uint32_t b = 1;
+    uint32_t batchAL1 = 1;
+    uint32_t batchBL1 = 1;
+    uint32_t batchL0 = 1;
+    uint32_t kL1 = 1;
+    uint32_t baseK = 16;
     uint32_t isHf32 = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
-}; 
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-struct MatMulV3KEqZeroBasicTilingData {
-    uint64_t totalDataAmount = 1;
-    uint64_t aivNum = 1;
+    uint32_t batchX3 = 1;
 };
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct MatMulToMulBasicTilingData{
+struct MatMulV3KEqZeroBasicTilingData {
+    uint32_t totalDataAmount = 1;
+    uint32_t aivNum = 1;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+struct MatMulToMulBasicTilingData {
     uint32_t usedCoreNum = 1;
     uint32_t tileNum = 1;
     uint32_t m = 1;
@@ -198,7 +213,7 @@ struct MatMulToMulBasicTilingData{
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct MatMulToVectorBasicTilingData{
+struct MatMulToVectorBasicTilingData {
     uint32_t usedCoreNum = 1;
     uint32_t m = 1;
     uint32_t n = 1;
@@ -208,4 +223,3 @@ struct MatMulToVectorBasicTilingData{
     uint32_t baseK = 0;
 };
 #pragma pack(pop)
-

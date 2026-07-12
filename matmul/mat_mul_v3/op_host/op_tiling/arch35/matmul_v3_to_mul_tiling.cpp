@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_to_mul_tiling.cc
  * \brief
@@ -31,14 +30,14 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (!args_.isForceGrpAccForFp32) {
         return false;
     }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        return false;
+    }
     // m=1 || n=1
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
-        return false;
-    }
-    if (args_.kValue < LIMIT_K) {
         return false;
     }
     return true;
@@ -67,6 +66,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
         baseK = (ubCount - baseMN - biasCount) / NUM_FIVE / baseMN;
     } else { // (m, k) || (n, k)
         biasCount = args_.hasBias ? tmpMN : 0;
+        OP_CHECK_IF(tmpMN == 0, OP_LOGE(args_.opName, "tmpMN is 0"), return ge::GRAPH_FAILED);
         uint64_t tmpK = ubCount <= (tmpMN + biasCount) ? 0 : (ubCount - tmpMN - biasCount) / NUM_FIVE / tmpMN;
         baseK = std::max(ops::FloorAlign(tmpK, ALIGN_NUM), BASE_K);
         biasCount = args_.hasBias ? 1 : 0;
@@ -109,5 +109,5 @@ ge::graphStatus MatMulV3ToMulTiling::GetTilingData(TilingResult& tiling) const
 {
     return GetTilingDataImpl<MatMulToMulBasicTilingData>(tiling);
 }
-}
-}
+} // namespace matmul_v3_advanced
+} // namespace optiling

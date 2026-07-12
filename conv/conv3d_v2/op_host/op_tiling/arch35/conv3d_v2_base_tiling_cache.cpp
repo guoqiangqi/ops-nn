@@ -32,8 +32,8 @@ bool Conv3dBaseTilingV2::GetTilingFromCache()
     }
 
     Conv3dTilingCache& tilingCache = Conv3dTilingCache::GetInstance();
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is %zu.",
-            paramInfo_.nodeType.c_str(), tilingCache.GetCacheSize());
+    OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is %zu.", paramInfo_.nodeType.c_str(),
+            tilingCache.GetCacheSize());
     GetCacheTilingInputArgs();
     if (tilingCache.GetCachedTiling(cacheInputArgs_, cachedTilingData_)) {
         TranslateCachedTilingData();
@@ -106,19 +106,18 @@ void Conv3dBaseTilingV2::GetCacheTilingInputArgs()
     cacheInputArgs_.scaleFlag1 = 0;
 }
 
-
-void Conv3dBaseTilingV2::GetCachedTilingData()
-{
-    cachedTilingData_ = tilingData_;
-}
+void Conv3dBaseTilingV2::GetCachedTilingData() { cachedTilingData_ = tilingData_; }
 
 void Conv3dBaseTilingV2::TranslateCachedTilingData()
 {
     tilingData_ = cachedTilingData_;
-    tilingData_.convApiTiling.hasScale = static_cast<uint8_t>(flagInfo_.quantFlag);
-    tilingData_.convApiTiling.offsetx = attrInfo_.offsetx;
-    tilingData_.convApiTiling.roundMode = attrInfo_.roundMode;
-    flagInfo_.mSplitModeFlag = cachedTilingData_.convApiTiling.outputOrder == 0 ? true : false;
+    tilingData_.hasScale = static_cast<uint8_t>(flagInfo_.quantFlag);
+    tilingData_.offsetx = attrInfo_.offsetx;
+    tilingData_.roundMode = attrInfo_.roundMode;
+    flagInfo_.mSplitModeFlag = cachedTilingData_.outputOrder == 0 ? true : false;
+    flagInfo_.isKernelSplit = (cachedTilingData_.khL1 > 0 && cachedTilingData_.khL1 < cacheInputArgs_.weightShapeH) ||
+                              (cachedTilingData_.kwL1 > 0 && cachedTilingData_.kwL1 < cacheInputArgs_.weightShapeW);
+    flagInfo_.convGroupType = GetGroupsInfo();
 }
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

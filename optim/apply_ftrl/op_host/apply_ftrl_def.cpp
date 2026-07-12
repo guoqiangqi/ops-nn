@@ -16,8 +16,7 @@
 
 namespace ops {
 
-class ApplyFtrl : public OpDef
-{
+class ApplyFtrl : public OpDef {
 public:
     explicit ApplyFtrl(const char* name) : OpDef(name)
     {
@@ -63,7 +62,6 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_ftrl_apt")
             .ExtendCfgInfo("opInterface.value", "apply_ftrl");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
