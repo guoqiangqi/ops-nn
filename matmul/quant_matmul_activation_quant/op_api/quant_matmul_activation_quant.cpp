@@ -16,7 +16,6 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "quant_matmul_activation_quant.h"
-#include "util/math_util.h"
 #include "quant_matmul_activation_quant_util.h"
 
 using namespace op;

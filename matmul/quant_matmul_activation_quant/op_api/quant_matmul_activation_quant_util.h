@@ -47,30 +47,11 @@ constexpr uint32_t MX_X2_DIM_MIN = 4U;
 constexpr uint32_t MX_X2_DIM_MAX = 8L;
 constexpr uint32_t MX_X1_SCALE_DIM = 3U;
 constexpr uint32_t MX_X2_SCALE_DIM = 3U;
-constexpr uint32_t PERTENSOR_SCALE_DIM = 1U;
-constexpr uint32_t Y_INPUT_DIM = 2U;
-constexpr uint32_t Y_OUTPUT_DIM = 2U;
-constexpr uint32_t MX_X1_PER_TOKEN_SCALE_DIM = 3U;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
-constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
 constexpr int64_t SPLIT_SIZE = 64L;
-static constexpr int PENULTIMATE_DIM = 2;
+constexpr size_t MX_SCALE_MAX_DIM = 3;
 
-static const int32_t GROUP_M_OFFSET = 32;
-static const int32_t GROUP_N_OFFSET = 16;
-static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
-static const int64_t PERGROUP_GROUP_SIZE = 32L;
-static const size_t MX_SCALE_MAX_DIM = 3;
-
-static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
-{
-    if (x1 == nullptr || x2 == nullptr) {
-        return false;
-    }
-    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
-}
 } // namespace QBMMActivationQuant
 #endif
