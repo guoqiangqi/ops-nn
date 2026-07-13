@@ -10,137 +10,192 @@
 
 /* !
  * \file smooth_l1_loss_grad_v2_dag.h
- * \brief
+ * \brief RegBase custom VF nodes for smooth_l1_loss_grad_v2.
+ *        Fuses Sub+Cast and Clamp+Mul into MicroAPI __VEC_SCOPE__ nodes.
+ *        Scalar Muls (invertSigma, norm) stay as Vec::Muls with Var placeholders.
  */
 
 #ifndef CANN_CUSTOM_OPS_SMOOTH_L1_LOSS_GRAD_V2_DAG_H
 #define CANN_CUSTOM_OPS_SMOOTH_L1_LOSS_GRAD_V2_DAG_H
+
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
-namespace SmoothL1LossGradV2Op {
-using namespace AscendC;
-constexpr int COMPARE_MODE_LT = 0;
-constexpr int COMPARE_MODE_GT = 1;
-constexpr int COMPARE_MODE_LE = 3;
-constexpr int COMPARE_MODE_GE = 4;
-constexpr int SELECT_SCALAR = 1;
-constexpr int SELECT_TENSOR = 2;
+#ifdef __CCE_AICORE__
+#include "kernel_operator.h"
+#include "op_kernel/math_util.h"
+#endif
+
+// ── Scalar indices (must match tiling SetScalar order) ──
 constexpr int SCALAR_SIGMA_IDX = 0;
 constexpr int SCALAR_NEG_SIGMA_IDX = 1;
 constexpr int SCALAR_INVERT_SIGMA_IDX = 2;
 constexpr int SCALAR_NORM_IDX = 3;
 
-/*
- * norm = 1
- * x = predict - label
- * if x < -sigma:
- *    return -norm * dout
- * else if x > sigma:
- *    return norm * dout
- * else:
- *    return norm * x * dout / sigma
- */
-template <typename T, typename PromteT = float>
-struct SmoothL1LossGradV2OpDag {
-    // 通过Compute构造计算图
-    using ConstValueZero = MAKE_CONST(PromteT, 0.0);
-    using ConstValueOne = MAKE_CONST(PromteT, 1.0);
-    using ConstValueNegOne = MAKE_CONST(PromteT, -1.0);
-    using OpZeroTensor = Ops::Base::Bind<Ops::Base::Vec::Duplicate<PromteT>, ConstValueZero>;
+namespace SmoothL1LossGradV2Op {
+using namespace Ops::Base;
 
-    using OpPredict = Ops::Base::Bind<Ops::Base::Vec::CopyInBrc<T>, Ops::Base::Placeholder::In0<T>>;
-    using OpLabel = Ops::Base::Bind<Ops::Base::Vec::CopyInBrc<T>, Ops::Base::Placeholder::In1<T>>;
-    using OpDout = Ops::Base::Bind<Ops::Base::Vec::CopyInBrc<T>, Ops::Base::Placeholder::In2<T>>;
+#ifdef __CCE_AICORE__
+using namespace AscendC;
+constexpr static uint32_t SL1_VEC_LEN = AscendC::GetVecLen();
 
-    using OpPredictCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpPredict>;
-    using OpLabelCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpLabel>;
-    using OpDoutCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpDout>;
+constexpr static MicroAPI::CastTrait SL1_CAST_B16_TO_B32 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+    MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+#endif
 
-    using OpX = Ops::Base::Bind<Ops::Base::Vec::Sub<PromteT>, OpPredictCast, OpLabelCast>;
-    using OpXAbs = Ops::Base::Bind<Ops::Base::Vec::Abs<PromteT>, OpX>;
-    using OpXInvertSigma = Ops::Base::Bind<Ops::Base::Vec::Muls<PromteT>, OpX,
-                                           Ops::Base::Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
+// Custom op 1: fused Sub with U→T cast on inputs.
+// Replaces predict Cast + label Cast + Sub (3 Vec nodes) → 1 node.
+template <typename U, typename T = float>
+struct CalcSubOp : public Vec::ElemwiseBinaryOP<T, U, U> {
+    __aicore__ inline CalcSubOp(LocalTensor<T> &result,
+                                 LocalTensor<U> &predict,
+                                 LocalTensor<U> &label,
+                                 int32_t count)
+    {
+#ifdef __CCE_AICORE__
+        uint32_t oneRepeat = SL1_VEC_LEN / sizeof(T);
+        uint32_t totalLen = count;
+        uint16_t repeatTimes = (uint16_t)CeilDiv<uint32_t>(totalLen, oneRepeat);
 
-    using OpCommpareNeg = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_LT>, OpX,
-                                          Ops::Base::Placeholder::Var<PromteT, SCALAR_NEG_SIGMA_IDX>>;
-    using OpCommparePos = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_GT>, OpX,
-                                          Ops::Base::Placeholder::Var<PromteT, SCALAR_SIGMA_IDX>>;
-    using OpCommpareX = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_GT>, OpXAbs,
-                                        Ops::Base::Placeholder::Var<PromteT, SCALAR_SIGMA_IDX>>;
-    // x > sigma ? 1.0 : 0.0
-    using OpSelectPos = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommparePos,
-                                        ConstValueOne, OpZeroTensor>;
-    // x < -sigma ? -1.0 : 0.0
-    using OpSelectNeg = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommpareNeg,
-                                        ConstValueNegOne, OpZeroTensor>;
-    // |x| > sigma ? 0.0 : (predict-latbel) / beta
-    using OpSelectX = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommpareX,
-                                      ConstValueZero, OpXInvertSigma>;
+        __ubuf__ U *predictAddr = (__ubuf__ U *)predict.GetPhyAddr();
+        __ubuf__ U *labelAddr = (__ubuf__ U *)label.GetPhyAddr();
+        __ubuf__ T *outAddr = (__ubuf__ T *)result.GetPhyAddr();
 
-    using OpAddPosNeg = Ops::Base::Bind<Ops::Base::Vec::Add<PromteT>, OpSelectPos, OpSelectNeg>;
-    using OpAdd = Ops::Base::Bind<Ops::Base::Vec::Add<PromteT>, OpAddPosNeg, OpSelectX>;
-    using OpRes = Ops::Base::Bind<Ops::Base::Vec::Mul<PromteT>, OpAdd, OpDoutCast>;
-    using Mul0 = Ops::Base::Bind<Ops::Base::Vec::Muls<PromteT>, OpRes,
-                                 Ops::Base::Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
-    using OpResultCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, PromteT, 1>, Mul0>;
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pregUp;
+            MicroAPI::RegTensor<T> regPredict;
+            MicroAPI::RegTensor<T> regLabel;
+            MicroAPI::RegTensor<T> regResult;
 
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, OpResultCast>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
+            for (uint16_t vfRepeat = 0; vfRepeat < repeatTimes; vfRepeat++) {
+                pregUp = MicroAPI::UpdateMask<T>(totalLen);
+
+                if constexpr (IsSameType<T, float>::value && !IsSameType<U, T>::value) {
+                    MicroAPI::RegTensor<U> regTmp;
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, predictAddr, (int32_t)oneRepeat);
+                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regPredict, regTmp, pregUp);
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, labelAddr, (int32_t)oneRepeat);
+                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regLabel, regTmp, pregUp);
+                } else {
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPredict, predictAddr, (int32_t)oneRepeat);
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regLabel, labelAddr, (int32_t)oneRepeat);
+                }
+
+                MicroAPI::Sub(regResult, regPredict, regLabel, pregUp);
+
+                // Store in compute type T
+                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(outAddr, regResult, (int32_t)oneRepeat, pregUp);
+            }
+        }
+#endif
+    }
 };
 
+// Custom op 2: fused clamp(-1,1) * dout with dout U→T cast.
+// Replaces Duplicate(1.0) + Min + Duplicate(-1.0) + Max + Mul(dout) + dout Cast (6 Vec nodes) → 1 node.
+template <typename U, typename T = float>
+struct CalcClampMulDoutOp : public Vec::ElemwiseBinaryOP<T, T, U> {
+    __aicore__ inline CalcClampMulDoutOp(LocalTensor<T> &result,
+                                          LocalTensor<T> &xOverSigma,
+                                          LocalTensor<U> &dout,
+                                          int32_t count)
+    {
+#ifdef __CCE_AICORE__
+        uint32_t oneRepeat = SL1_VEC_LEN / sizeof(T);
+        uint32_t totalLen = count;
+        uint16_t repeatTimes = (uint16_t)CeilDiv<uint32_t>(totalLen, oneRepeat);
+
+        __ubuf__ T *xAddr = (__ubuf__ T *)xOverSigma.GetPhyAddr();
+        __ubuf__ U *doutAddr = (__ubuf__ U *)dout.GetPhyAddr();
+        __ubuf__ T *outAddr = (__ubuf__ T *)result.GetPhyAddr();
+
+        constexpr T oneFloat = static_cast<T>(1.0f);
+        constexpr T negOneFloat = static_cast<T>(-1.0f);
+
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pregUp;
+            MicroAPI::RegTensor<T> regX;
+            MicroAPI::RegTensor<T> regDout;
+            MicroAPI::RegTensor<T> regOne;
+            MicroAPI::RegTensor<T> regNegOne;
+
+            for (uint16_t vfRepeat = 0; vfRepeat < repeatTimes; vfRepeat++) {
+                pregUp = MicroAPI::UpdateMask<T>(totalLen);
+
+                // Load x (already in compute type T from Muls output)
+                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
+
+                // Load dout (raw type U, cast to T)
+                if constexpr (IsSameType<T, float>::value && !IsSameType<U, T>::value) {
+                    MicroAPI::RegTensor<U> regTmp;
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, doutAddr, (int32_t)oneRepeat);
+                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regDout, regTmp, pregUp);
+                } else {
+                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regDout, doutAddr, (int32_t)oneRepeat);
+                }
+
+                // clamp(x, -1.0, 1.0) = max(-1.0, min(1.0, x))
+                MicroAPI::Duplicate(regOne, oneFloat, pregUp);
+                MicroAPI::Min(regX, regX, regOne, pregUp);
+                MicroAPI::Duplicate(regNegOne, negOneFloat, pregUp);
+                MicroAPI::Max(regX, regX, regNegOne, pregUp);
+
+                // result = clamped * dout
+                MicroAPI::Mul(regX, regX, regDout, pregUp);
+
+                // Store in compute type T
+                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(outAddr, regX, (int32_t)oneRepeat, pregUp);
+            }
+        }
+#endif
+    }
+};
+
+// ── Tensor dout DAG ──
+// 9 nodes: 3 CopyInBrc + CalcSubOp + Muls(invertSigma) + CalcClampMulDoutOp + Muls(norm) + Cast + CopyOut
+template <typename T, typename PromteT = float>
+struct SmoothL1LossGradV2OpDag {
+    using OpPredict = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
+    using OpLabel = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
+    using OpDout = Bind<Vec::CopyInBrc<T>, Placeholder::In2<T>>;
+
+    using OpCalcSub = Bind<CalcSubOp<T, PromteT>, OpPredict, OpLabel>;
+    using OpXInvertSigma = Bind<Vec::Muls<PromteT>, OpCalcSub,
+                                 Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
+    using OpClampMul = Bind<CalcClampMulDoutOp<T, PromteT>, OpXInvertSigma, OpDout>;
+    using OpMulNorm = Bind<Vec::Muls<PromteT>, OpClampMul,
+                            Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
+    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpMulNorm>;
+
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
+// ── Scalar dout DAG ──
 template <typename T, typename PromteT = float>
 struct SmoothL1LossGradV2OpScalarDag {
-    // 通过Compute构造计算图
-    using ConstValueZero = MAKE_CONST(PromteT, 0.0);
-    using ConstValueOne = MAKE_CONST(PromteT, 1.0);
-    using ConstValueNegOne = MAKE_CONST(PromteT, -1.0);
-    using OpZeroTensor = Ops::Base::Bind<Ops::Base::Vec::Duplicate<PromteT>, ConstValueZero>;
+    using OpPredict = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
+    using OpLabel = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
+    using OpDout = Bind<Vec::Duplicate<T>, Placeholder::In2<T, Placeholder::ScalarAttr<true>>>;
 
-    using OpPredict = Ops::Base::Bind<Ops::Base::Vec::CopyInBrc<T>, Ops::Base::Placeholder::In0<T>>;
-    using OpLabel = Ops::Base::Bind<Ops::Base::Vec::CopyInBrc<T>, Ops::Base::Placeholder::In1<T>>;
-    using OpDout = Ops::Base::Bind<Ops::Base::Vec::Duplicate<T>,
-                                   Ops::Base::Placeholder::In2<T, Ops::Base::Placeholder::ScalarAttr<true>>>;
+    using OpCalcSub = Bind<CalcSubOp<T, PromteT>, OpPredict, OpLabel>;
+    using OpXInvertSigma = Bind<Vec::Muls<PromteT>, OpCalcSub,
+                                 Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
+    using OpClampMul = Bind<CalcClampMulDoutOp<T, PromteT>, OpXInvertSigma, OpDout>;
+    using OpMulNorm = Bind<Vec::Muls<PromteT>, OpClampMul,
+                            Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
+    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpMulNorm>;
 
-    using OpPredictCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpPredict>;
-    using OpLabelCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpLabel>;
-    using OpDoutCast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpDout>;
-
-    using OpX = Ops::Base::Bind<Ops::Base::Vec::Sub<PromteT>, OpPredictCast, OpLabelCast>;
-    using OpXAbs = Ops::Base::Bind<Ops::Base::Vec::Abs<PromteT>, OpX>;
-    using OpXInvertSigma = Ops::Base::Bind<Ops::Base::Vec::Muls<PromteT>, OpX,
-                                           Ops::Base::Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
-
-    using OpCommpareNeg = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_LE>, OpX,
-                                          Ops::Base::Placeholder::Var<PromteT, SCALAR_NEG_SIGMA_IDX>>;
-    using OpCommparePos = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_GE>, OpX,
-                                          Ops::Base::Placeholder::Var<PromteT, SCALAR_SIGMA_IDX>>;
-    using OpCommpareX = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, PromteT, COMPARE_MODE_GE>, OpXAbs,
-                                        Ops::Base::Placeholder::Var<PromteT, SCALAR_SIGMA_IDX>>;
-    // x > sigma ? 1.0 : 0.0
-    using OpSelectPos = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommparePos,
-                                        ConstValueOne, OpZeroTensor>;
-    // x < -sigma ? -1.0 : 0.0
-    using OpSelectNeg = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommpareNeg,
-                                        ConstValueNegOne, OpZeroTensor>;
-    // |x| >= sigma ? 0.0 : (predict-latbel) / beta
-    using OpSelectX = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, PromteT, SELECT_SCALAR>, OpCommpareX,
-                                      ConstValueZero, OpXInvertSigma>;
-
-    using OpAddPosNeg = Ops::Base::Bind<Ops::Base::Vec::Add<PromteT>, OpSelectPos, OpSelectNeg>;
-    using OpAdd = Ops::Base::Bind<Ops::Base::Vec::Add<PromteT>, OpAddPosNeg, OpSelectX>;
-    using OpRes = Ops::Base::Bind<Ops::Base::Vec::Mul<PromteT>, OpAdd, OpDoutCast>;
-    using Mul0 = Ops::Base::Bind<Ops::Base::Vec::Muls<PromteT>, OpRes,
-                                 Ops::Base::Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
-    using OpResultCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, PromteT, 1>, Mul0>;
-
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, OpResultCast>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 } // namespace SmoothL1LossGradV2Op
