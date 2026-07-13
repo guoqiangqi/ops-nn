@@ -127,15 +127,27 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t coreNum = static_cast<uint64_t>(coreNum_);
     uint64_t m0 = static_cast<uint64_t>(tilingRunInfo_.m0);
 
+    // The small kernel accumulates one whole core block in L0C and only then
+    // writes it back to GM.  L0C is therefore a tiling contract: the kernel
+    // must not be asked to process more M than can fit with this core's N.
+    // Keep this check in host tiling instead of duplicating capacity checks in
+    // the kernel.
+    uint64_t l0cElementCount = platformInfo_.l0_c_size /
+        l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t maxSingleCoreMByL0C =
+        (l0cElementCount / cinAlign / m0) * m0;
+
     auto calcSingleCoreM = [&](uint64_t mCnt) -> uint64_t {
         uint64_t s = Ops::Base::CeilDiv(hwI, mCnt);
         s = Ops::Base::CeilAlign(s, m0);
         s = std::min(s, hwI);
         s = std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
+        s = std::min(s, maxSingleCoreMByL0C);
         uint64_t alignedWi = std::max(s / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
         if (Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, s)) {
             s = alignedWi;
         }
+        s = std::min(s, maxSingleCoreMByL0C);
         return std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
     };
 
@@ -156,6 +168,15 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
     uint64_t minMCnt = std::max(idealMCnt / 2, ONE_U64);
     maxMCnt = std::min(maxMCnt, idealMCnt * 2);
+
+    // IsCapable() rejects the case where even one M0 tile cannot fit.  Keep
+    // the guard here as well so this helper remains safe if called directly
+    // by another tiling path in the future.
+    if (maxSingleCoreMByL0C < m0) {
+        coreParams.singleCoreM = 0;
+        l0Params.baseM = 0;
+        return;
+    }
 
     uint64_t bestSingleCoreM = calcSingleCoreM(idealMCnt);
     uint64_t bestScore = evalScore(bestSingleCoreM);
@@ -220,22 +241,32 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     if (!(runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC && runInfo_.yFormat == ge::FORMAT_NCDHW)) {
         return false;
     }
-    // L1支持A矩阵和B矩阵全载
+    // 显式拦截backprop_pad非法场景
     if (runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_r < 0 || runInfo_.backprop_pad_u < 0 ||
         runInfo_.backprop_pad_d < 0 || runInfo_.backprop_pad_l > PAD_DIM_UP ||
         runInfo_.backprop_pad_r > PAD_DIM_UP || runInfo_.backprop_pad_u > PAD_DIM_UP ||
         runInfo_.backprop_pad_d > PAD_DIM_UP) {
         return false;
     }
+    // L1支持A矩阵和B矩阵全载
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
     uint64_t coutAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
-    if (cinAlign < static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w) {
+
+    // The small kernel keeps the complete MxN accumulator in L0C.  This is
+    // not a runtime check for the kernel; it is the host-side proof that the
+    // tiling emitted below is legal for the kernel's fixed execution shape.
+    uint64_t l0cElementCount = platformInfo_.l0_c_size /
+        ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t maxSingleCoreMByL0C =
+        (l0cElementCount / cinAlign / tilingRunInfo_.m0) * tilingRunInfo_.m0;
+    if (maxSingleCoreMByL0C < tilingRunInfo_.m0) {
         return false;
     }
+
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
     uint64_t maxSingleCoreCin = std::min(cinAlign, static_cast<uint64_t>(MAX_BASE_MN));
