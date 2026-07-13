@@ -16,15 +16,18 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> xDataType91095 = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
-                                                         ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16};
-static const std::vector<ge::DataType> scalesOutDataType91095 = {
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
-static const std::vector<ge::DataType> yDataType91095 = {ge::DT_INT8,          ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN,
-                                                         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2,
-                                                         ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8};
-static const std::vector<ge::Format> format91095 = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+static const std::vector<ge::DataType> xDataType950 = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
+                                                       ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
+                                                       ge::DT_FLOAT16, ge::DT_BF16};
+static const std::vector<ge::DataType> scalesOutDataType950 = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                               ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                               ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::DataType> yDataType950 = {
+    ge::DT_INT8,        ge::DT_INT8,     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
+    ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,      ge::DT_INT4,          ge::DT_INT4};
+static const std::vector<ge::Format> format950 = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                  ge::FORMAT_ND, ge::FORMAT_ND};
 class AddRmsNormDynamicQuant : public OpDef {
 public:
     explicit AddRmsNormDynamicQuant(const char* name) : OpDef(name)
@@ -102,69 +105,69 @@ public:
         OpAICoreConfig aicoreConfig;
         aicoreConfig.Input("x1")
             .ParamType(REQUIRED)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Input("x2")
             .ParamType(REQUIRED)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Input("gamma")
             .ParamType(REQUIRED)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Input("smooth_scale1")
             .ParamType(OPTIONAL)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Input("smooth_scale2")
             .ParamType(OPTIONAL)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Input("beta")
             .ParamType(OPTIONAL)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Output("y1")
             .ParamType(REQUIRED)
-            .DataType(yDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(yDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Output("y2")
             .ParamType(REQUIRED)
-            .DataType(yDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(yDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Output("x")
             .ParamType(REQUIRED)
-            .DataType(xDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Output("scale1")
             .ParamType(REQUIRED)
-            .DataType(scalesOutDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(scalesOutDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.Output("scale2")
             .ParamType(REQUIRED)
-            .DataType(scalesOutDataType91095)
-            .Format(format91095)
-            .UnknownShapeFormat(format91095)
+            .DataType(scalesOutDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
