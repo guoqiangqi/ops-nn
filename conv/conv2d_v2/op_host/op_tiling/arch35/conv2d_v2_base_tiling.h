@@ -237,6 +237,7 @@ private:
     ge::graphStatus CheckExtendDtypeLegal();
     ge::graphStatus CheckExtendDualOutputShape();
     ge::graphStatus ParseExtendDualOutputShape();
+    ge::graphStatus CheckFixedShiftValueLegal();
     ge::graphStatus CheckC04Mdc();
     void GetCacheTilingInputArgsExtend();
     void SetFixpipeTiling();
