@@ -604,16 +604,17 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
 extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale, const aclTensor* biasOptional,
     aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
+    auto y_dtype =x1->GetDataType();
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1ScaleOptional, x2Scale, biasOptional, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
-            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
+            x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
@@ -625,7 +626,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
             Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
-                                  op::ToString(x2->GetViewShape()).GetString(), op::ToString(x1Scale->GetViewShape()).GetString(), op::ToString(x2Scale->GetViewShape()).GetString())
+                                  op::ToString(x2->GetViewShape()).GetString(), op::ToString(x1ScaleOptional->GetViewShape()).GetString(), op::ToString(x2Scale->GetViewShape()).GetString())
                 .c_str(),
             Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale", "empty").c_str());
         return ACLNN_ERR_PARAM_INVALID;
