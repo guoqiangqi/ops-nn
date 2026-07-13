@@ -319,14 +319,14 @@ public:
             int64_t curBlockIdx = AscendC::GetBlockIdx();
 
             TupleShape tileL0 = bs.GetTileL0Shape();
-            int64_t ifHf32 = bs.GetMmadParam();
+            int64_t isHf32 = bs.GetMmadParam();
 
             if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
                 CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
                 CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
                 return;
             }
-            if (ifHf32) {
+            if (isHf32) {
                 AscendC::SetHF32Mode(1);
                 AscendC::SetHF32TransMode(1);
             }
@@ -371,7 +371,7 @@ public:
                 }
             }
             SetMMLayoutTransform(false);
-            if (ifHf32) {
+            if (isHf32) {
                 AscendC::SetHF32Mode(0);
             }
         }
