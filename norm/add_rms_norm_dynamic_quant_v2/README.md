@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -27,60 +27,59 @@
   $$
 
   $$
-  yFP32=cast(y)
-  $$
-
-  - 若smoothScale1Optional和smoothScale2Optional均不输入，则y2Out和scale2Out输出无实际意义。计算过程如下所示：
-
-  $$
-   scale1Out=row\_max(abs(y))/127
+  yFP32=\begin{cases}
+  cast(y) & outputMask[2]=True\ ||\ outputMask\ = null \\
+  无效输出 & outputMask[2]=False
+  \end{cases}
   $$
 
   $$
-   y1Out=round(y/scale1Out)
+  y\_input=y+beta
   $$
 
-  - 若仅输入smoothScale1Optional，则y2Out和scale2Out输出无实际意义。计算过程如下所示：
+  $$
+  input1 =\begin{cases}
+    y\_input \cdot smoothScale1Optional & \ \ smoothScale1Optional\ != null \\
+    y\_input & \ \  smoothScale1Optional\ = null
+    \end{cases}
+  $$
+
+  $$
+  input2 =\begin{cases}
+    y\_input \cdot smoothScale2Optional & \ \ smoothScale2Optional\ != null  \\
+    y\_input & \ \ smoothScale2Optional\ = null
+    \end{cases}
+  $$
   
   $$
-    input = y\cdot smoothScale1Optional
+  scale1Out=\begin{cases}
+    row\_max(abs(input1))/127 & outputMask[0]=True\ ||\ outputMask\ = null \\
+    无效输出 & outputMask[0]=False
+    \end{cases}
+  $$
+
+  $$
+  y1Out=\begin{cases}
+    round(input1/scale1Out) & outputMask[0]=True\ ||\ outputMask\ = null \\
+    无效输出 & outputMask[0]=False
+    \end{cases}
   $$
   
   $$
-   scale1Out=row\_max(abs(input))/127
+  scale2Out=\begin{cases}
+    row\_max(abs(input2))/127 & outputMask[1]=True\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ != null) \\
+    无效输出 & outputMask[1]=False\ ||\ (outputMask\ = null\ \&\ (smoothScale1Optional\ = null\ ||\ smoothScale2Optional\ = null))
+    \end{cases}
   $$
-
-  $$
-   y1Out=round(input/scale1Out)
-  $$
-
-  - 若smoothScale1Optional和smoothScale2Optional均输入，则算子的五个输出均为有效输出。计算过程如下所示：
   
   $$
-    input1 = y\cdot smoothScale1Optional
+  y2Out=\begin{cases}
+    round(input2/scale2Out) & outputMask[1]=True\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ != null)\\
+    无效输出 & outputMask[1]=False\ ||\ (outputMask\ = null\ \&\ (smoothScale1Optional\ = null\ ||\ smoothScale2Optional\ = null))
+    \end{cases}
   $$
 
-  $$
-    input2 = y\cdot smoothScale2Optional
-  $$
-
-  $$
-   scale1Out=row\_max(abs(input1))/127
-  $$
-
-  $$
-   scale2Out=row\_max(abs(input2))/127
-  $$
-
-  $$
-   y1Out=round(input1/scale1Out)
-  $$
-
-  $$
-   y2Out=round(input2/scale2Out)
-  $$
-
-  其中row\_max代表每行求最大值。
+  其中row\_max代表每行求最大值，当outputMask[3]=False时，不输出y。
   
 ## 参数说明
 
@@ -136,6 +135,13 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>beta</td>
+      <td>可选输入</td>
+      <td>表示标准化过程中的偏置项，对应公式中的`beta`。</td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>epsilon</td>
       <td>可选属性</td>
       <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
@@ -143,17 +149,31 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>output_mask</td>
+      <td>可选属性</td>
+      <td><ul><li>表示输出的掩码，对应公式中的`outputMask`。只支持空指针，或者长度为4的数组。</li><li>默认值为nullptr。</li></ul></td>
+      <td>LISTBOOL</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type</td>
+      <td>可选属性</td>
+      <td><ul><li>指定`y1`和`y2`的输出数据类型。</li><li>默认值为INT8。</li></ul></td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y1</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
-      <td>INT8</td>
+      <td>INT8、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td>INT8</td>
+      <td>INT8、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -193,7 +213,11 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：x1、x2、gamma、smooth_scale1、smooth_scale2、y4和x的数据类型不支持BFLOAT16。
+- Atlas A2 训练系列产品/Atlas A2 推理系列产品/Kirin X90/Kirin 9030处理器系列产品：
+  - x1、x2、gamma、smooth_scale1、smooth_scale2、y4和x的数据类型不支持BFLOAT16。
+  - y1和y2的数据类型仅支持INT8。
+  - beta、output_mask和dst_type的配置无效。
+  - y1和y2输出情况仅与smooth_scale1和smooth_scale2的输入情况有关，且仅y2可不输出。
 
 ## 约束说明
 
