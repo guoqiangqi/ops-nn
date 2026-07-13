@@ -132,9 +132,9 @@ public:
         }
     }
 
-    __aicore__ inline void UnsetHf32(bool ifHf32)
+    __aicore__ inline void UnsetHf32(bool isHf32)
     {
-        if (ifHf32) {
+        if (isHf32) {
             AscendC::SetHF32Mode(0);
         }
     }
@@ -226,8 +226,8 @@ public:
 
         // come from the block_mmad_pingpong_without_que.h
 #if __NPU_ARCH__ != 5102
-        bool ifHf32 = bs.GetMmadParam();
-        if (ifHf32) {
+        bool isHf32 = bs.GetMmadParam();
+        if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
@@ -271,7 +271,7 @@ public:
                             tileL1, bs.GetSplitOffset(), bs.GetTailParams(), bs.isSplitSingleK_);
                         if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
 #if __NPU_ARCH__ != 5102
-                            UnsetHf32(ifHf32);
+                            UnsetHf32(isHf32);
 #endif
                             return;
                         }
@@ -291,7 +291,7 @@ public:
 
         SetMMLayoutTransform(false);
 #if __NPU_ARCH__ != 5102
-        UnsetHf32(ifHf32);
+        UnsetHf32(isHf32);
 #endif
     }
 };
