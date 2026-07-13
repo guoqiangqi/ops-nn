@@ -159,6 +159,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/fused_bias_leaky_relu_grad/README.md">fused_bias_leaky_relu_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>BiasAdd + LeakyReLU + Scale 三合一反向梯度算子，对应MMCV FusedBiasLeakyReLU反向。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/ge_glu_grad_v2/README.md">ge_glu_grad_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -246,6 +256,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>GLU是一个门控线性单元函数，它将输入张量沿着指定的维度dim平均分成两个张量，并将其前部分张量与后部分张量的Sigmoid函数输出的结果逐元素相乘。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/glu_grad/README.md">glu_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成Glu的反向。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -609,6 +629,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/softplus_grad/README.md">softplus_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Softplus激活函数的反向传播算子，公式：backprops = gradients × sigmoid(features)。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/softplus_v2/README.md">softplus_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -640,12 +670,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softshrink_grad/README.md">softshrink_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>完成SoftShrink激活函数的反向梯度计算。给定上游梯度和前向输入，按元素判断绝对值是否超过阈值lambd，超过则传递梯度，否则置零。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1569,6 +1599,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/bucketize/README.md">bucketize</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据属性boundaries为输入张量中的每个元素计算所属区间下标。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/bucketize_v2/README.md">bucketize_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2206,6 +2246,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>用于计算经过Sigmoid激活后的交叉熵损失的函数。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
+    <td><a href="../../loss/sigmoid_cross_entropy_with_logits_grad/README.md">sigmoid_cross_entropy_with_logits_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Sigmoid + 二元交叉熵融合损失的反向梯度计算。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3500,6 +3550,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_centered_rms_prop/README.md">apply_centered_rms_prop</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行Centered RMSProp优化器的单步参数更新，在标准RMSProp基础上额外维护一阶梯度移动平均mg，以ms - mg²作为方差估计，根据当前梯度更新mg、ms和动量累积mom，原地更新权重参数var以及mg、ms、mom。对标TensorFlow的tf.raw_ops.ApplyCenteredRMSProp接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_adagrad_d/README.md">apply_adagrad_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3690,6 +3750,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/avg_pool1d_avg_matrix/README.md">avg_pool1d_avg_matrix</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>为1DAvgPool反向传播场景生成平均矩阵权重。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/avg_pool_v2/README.md">avg_pool_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3727,6 +3797,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>三维平均池化的反向传播，计算三维平均池化正向传播的输入梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/global_lp_pool/README.md">global_lp_pool</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算输入张量空间维度的 Lp 范数：y = (sum(|x|^p))^(1/p)。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -4217,6 +4297,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>unsorted_segment_max主要功能是对一个张量分段求最大值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unsorted_segment_min/README.md">unsorted_segment_min</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_min主要功能是对一个张量分段求最小值。</td>
   </tr>
   <tr>
     <td>index</td>
