@@ -720,11 +720,12 @@ private:
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
-            inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) ?
-                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
             if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
-                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+                inputsTensorUbSize = (canUseUbSize / ALIGN_BYTES) * BYTE_BLOCK_FOR_BF16 * 2U;
+            } else if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) {
+                inputsTensorUbSize = (canUseUbSize / BYTE_BLOCK_FOR_BF16) * BYTE_BLOCK_FOR_BF16;
+            } else {
+                inputsTensorUbSize = (canUseUbSize / BYTE_BLOCK) * BYTE_BLOCK;
             }
         } else if (opCode == SOLO_LOG_OP_CODE) {
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
