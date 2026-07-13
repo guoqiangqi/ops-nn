@@ -16,7 +16,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnn_sleep.h"
+#include "aclnnop/aclnn_sleep.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \

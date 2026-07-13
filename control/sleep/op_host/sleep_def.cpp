@@ -27,6 +27,7 @@ public:
     {
         this->Input("cycles")
             .ParamType(REQUIRED)
+            .ValueDepend(REQUIRED)
             .DataType({ge::DT_INT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
