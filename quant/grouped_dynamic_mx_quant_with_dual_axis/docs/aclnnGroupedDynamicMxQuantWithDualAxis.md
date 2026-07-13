@@ -345,8 +345,8 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
 ## 约束说明
 
 - 确定性说明：aclnnGroupedDynamicMxQuantWithDualAxis默认确定性实现。
-- y1Out和y2Out的shape需要与x一致，均为[M,N]齐；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
-- mxscale1Out的shape由x决定，需要为[M,N/64,2]；mxscale2Out的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
+- y1Out和y2Out的shape需要与x一致，均为[M,N]；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
+- mxscale1Out的shape由x决定，需要为[M,ceil(N/64),2]；mxscale2Out的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
 - groupIndex的最后一个元素需要等于x.shape[0]，采用 cumsum 模式，每个值表示对应 group 的行数累积值，groupIndex的每个元素值需要大于0且最后一个元素值等于M。
 - N需要64对齐。
 
