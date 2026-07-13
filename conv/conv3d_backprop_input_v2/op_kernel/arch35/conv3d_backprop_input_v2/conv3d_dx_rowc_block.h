@@ -18,12 +18,6 @@
 #include "conv3d_dx_block_base.h"
 
 namespace AscendC {
-constexpr uint8_t LOOP_DNM = 1;
-constexpr uint8_t LOOP_DMN = 2;
-constexpr uint8_t LOOP_MDN = 3;
-static constexpr uint8_t SYNC_MODE2 = 2;
-static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
-constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,

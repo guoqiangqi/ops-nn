@@ -33,7 +33,11 @@
 #endif
 
 namespace AscendC {
-constexpr uint8_t LOOP_DMN = 2;
+constexpr uint8_t LOOP_DNM = 1;
+constexpr uint8_t LOOP_MDN = 3;
+static constexpr uint8_t SYNC_MODE2 = 2;
+static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
+constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
 
 using Conv3dConfig = typename Convolution3DBackprop::Conv3dConfig;
 
