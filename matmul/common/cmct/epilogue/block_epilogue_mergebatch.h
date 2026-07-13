@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file block_epilogue_mergebatch.h
+ * \brief MergeBatch epilogue for fused Add/Mul.
+ */
+
 #pragma once
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -157,18 +162,9 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
         if constexpr (highPrecision) {
-            float mmadValue = 0.0f;
-            bool isDebugTile = AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && curOffset == 0;
-            if (isDebugTile) {
-                mmadValue = yLocal.GetValue(0);
-            }
             AscendC::Cast(castX3Local, x3Local, AscendC::RoundMode::CAST_NONE, curCount);
             AscendC::PipeBarrier<PIPE_V>();
             fusionOp_.Apply(yLocal, castX3Local, yLocal, curCount);
-            if (isDebugTile) {
-                AscendC::printf("[FMM_HP][MergeBatch][FusionFP32] mmad=%f, x3_fp32=%f, fusion=%f, count=%ld\n",
-                       mmadValue, castX3Local.GetValue(0), yLocal.GetValue(0), curCount);
-            }
 
         } else {
             fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
@@ -178,9 +174,6 @@ public:
             outputLocal = x3Local.template ReinterpretCast<DataTypeOut>();
             AscendC::Cast(outputLocal, yLocal, AscendC::RoundMode::CAST_RINT, curCount);
             AscendC::PipeBarrier<PIPE_V>();
-            if (AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && curOffset == 0) {
-                AscendC::printf("[FMM_HP][MergeBatch][CastOut] output_bits=0x%04x\n", static_cast<unsigned>(outputLocal.template ReinterpretCast<uint16_t>().GetValue(0)));
-            }
 
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);

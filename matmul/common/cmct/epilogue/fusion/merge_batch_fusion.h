@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file merge_batch_fusion.h
+ * \brief MergeBatch fusion ops for x3 copy and Add/Mul.
+ */
+
 #pragma once
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"

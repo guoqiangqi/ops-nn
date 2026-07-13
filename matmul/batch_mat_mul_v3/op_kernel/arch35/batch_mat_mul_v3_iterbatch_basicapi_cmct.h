@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/* !
+ * \file batch_mat_mul_v3_iterbatch_basicapi_cmct.h
+ * \brief
+ */
 #pragma once
 
 #include "cmct/block/block_scheduler_policy.h"
@@ -18,6 +22,7 @@
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
+// 用于偏特化选择BlockEpilogue类型
 template <int8_t InnerPrecise, uint64_t OpType, class CType>
 struct IterBatchMmadOutTypeSelector {
     static constexpr bool useFloat =
@@ -57,39 +62,43 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
                                                      GM_ADDR workspaceGM,
                                                      const BatchMatMulV3IterBatchBasicTilingData& tilingData)
 {
+    // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
     using L0TileShape = AscendC::Shape<_0, _0, _0>;
+    // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+
     using MmadOutType = typename IterBatchMmadOutTypeSelector<INNER_PRECISE, FUSED_OPTYPE, C_TYPE>::type;
-    if constexpr (INNER_PRECISE == 0 && (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL)) {
-        if (AscendC::GetBlockIdx() == 0) {
-            AscendC::printf("[FMM_HP][IterBatch][Enter] op=%llu, fixpipe=%d, m=%llu, n=%llu, k=%llu, b=%llu, mmad_bytes=%u, out_bytes=%u, quant=NoQuant\n",
-                   static_cast<unsigned long long>(FUSED_OPTYPE), static_cast<int>(FIXPIPE_OPT),
-                   static_cast<unsigned long long>(tilingData.m), static_cast<unsigned long long>(tilingData.n),
-                   static_cast<unsigned long long>(tilingData.k), static_cast<unsigned long long>(tilingData.b),
-                   static_cast<unsigned>(sizeof(MmadOutType)), static_cast<unsigned>(sizeof(OutType)));
-        }
-    }
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
+    // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInIterBatchScheduler;
+
+    // 定义MMAD类型
     using DispatchPolicy = MatmulIterBatch<FIXPIPE_OPT, AscendC::Shape<_0, _0, _0, _0>, FUSED_OPTYPE>;
     using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC,
                                               L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
+
+    // 定义BlockEpilogue类型
     using BlockEpilogue = typename BlockEpilogueSelector<FIXPIPE_OPT, OutType, MmadOutType, C_TYPE, FUSED_OPTYPE>::type;
+
+    // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
+
+    // 定义Kernel类型
     using MatmulKernel = Kernel::KernelMatMulIterBatch<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    Params params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.b},
-                     {aGM, bGM, cGM, biasGM},
-                     {},
+    Params params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
+                     {aGM, bGM, cGM, biasGM},                                  // gm addr
+                     {},                                                       // epilogue args
                      {&tilingData}};
     if constexpr (FIXPIPE_OPT == MatMulL0C2Out::ND_FIXPIPE_1_2) {
         if constexpr (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL) {
+            // For fused Add/Mul IterBatch, this wrapper's fifth argument carries x3GM.
             params.epilogueParams = {cGM, {workspaceGM}};
         } else {
             params.epilogueParams = {cGM};

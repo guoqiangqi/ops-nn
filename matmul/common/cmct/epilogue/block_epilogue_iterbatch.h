@@ -157,18 +157,8 @@ public:
                                       static_cast<int64_t>(blockShapeM), static_cast<int64_t>(blockShapeN),
                                       static_cast<int64_t>(n_), stageSize);
                             if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-                                if (AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && iter1 == 0 &&
-                                    iterNL0 == 0 && iterML0 == 0 && loop == 0) {
-                                    AscendC::printf("[FMM_HP][IterBatch][FusionFP32] mmad=%f, fusion=%f, count=%ld\n",
-                                           inLocal_[stageOffset].GetValue(0), outputLocalTmp_.GetValue(0), stageSize);
-                                }
                                 AscendC::Cast(outputLocal_, outputLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
                                 AscendC::PipeBarrier<PIPE_V>();
-                                if (AscendC::GetBlockIdx() == 0 && AscendC::GetSubBlockIdx() == 0 && iter1 == 0 &&
-                                    iterNL0 == 0 && iterML0 == 0 && loop == 0) {
-                                    AscendC::printf("[FMM_HP][IterBatch][CastOut] output_bits=0x%04x\n",
-                                           static_cast<unsigned>(outputLocal_.template ReinterpretCast<uint16_t>().GetValue(0)));
-                                }
                             }
                             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);
                             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENTID_V_MTE3);

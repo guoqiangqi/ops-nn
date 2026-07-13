@@ -458,8 +458,6 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     if (workspaces[0] < floatWorkspaceSize) {
         workspaces[0] = floatWorkspaceSize;
     }
-    printf(args_.opName, "[FMM_HP][Tiling] inner_precise=%ld, output_elements=%zu, fp32_workspace=%zu",
-            *innerPrecise, outputElements, workspaces[0]);
     return ge::GRAPH_SUCCESS;
 }
 
