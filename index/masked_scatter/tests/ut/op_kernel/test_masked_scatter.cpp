@@ -22,7 +22,9 @@
 #include <string>
 #endif
 #include "../../../op_kernel/masked_scatter.cpp"
+#include "../../../op_kernel/masked_scatter_apt.cpp"
 #include "../../../op_kernel/masked_scatter_tiling_data.h"
+#include "masked_scatter_tiling_def.h"
 #include <cstdint>
 
 using namespace std;
@@ -191,6 +193,240 @@ TEST_F(masked_scatter_test, test_case_updates_exceed)
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(MaskedScatterKernel, numBlocks, x, mask, updates, y, workspace, (uint8_t*)(tilingDatafrombin));
+    AscendC::GmFree(x);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(updates);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// ==================== New kernel (masked_scatter_apt.cpp) test cases ====================
+
+// Tiling key 40: FP32 data, INT32 prefix sum (dataTypeSize=4, isInt64Mask=false)
+// x shape [4, 32] = 128 elements
+TEST_F(masked_scatter_test, test_apt_fp32_int32_prefix)
+{
+    size_t xByteSize = 4 * 32 * sizeof(float);
+    size_t maskByteSize = 4 * 32 * sizeof(bool);
+    size_t updatesByteSize = 4 * 32 * sizeof(float);
+    size_t yByteSize = 4 * 32 * sizeof(float);
+    size_t tilingSize = sizeof(MaskedScatterSimdTilingData);
+    size_t workSpaceSize = 20 * 1024 * 1024;
+    uint32_t numBlocks = 8;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(maskByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(updatesByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workSpaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    memset(workspace, 0, workSpaceSize);
+
+    MaskedScatterSimdTilingData tilingData = {};
+    tilingData.normalCoreData = 1024;
+    tilingData.tailCoreData = 128;
+    tilingData.ubFactor = 25344;
+    tilingData.blockFactor = 1;
+    tilingData.tailBlockFactor = 1;
+    tilingData.tailUbFactor = 1024;
+    tilingData.tailCoreTailUbFactor = 128;
+    tilingData.updateEleNums = 128;
+    tilingData.bufferSize = 0;
+    tilingData.prefixSumUbSize = 0;
+    memcpy(tiling, &tilingData, sizeof(tilingData));
+
+    ICPU_SET_TILING_KEY(TILING_KEY_BIT_WIDTH_4_PREFIX_SUM_INT32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(masked_scatter, numBlocks, x, mask, updates, y, workspace, tiling);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(updates);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// Tiling key 20: FP16/INT16 data, INT32 prefix sum (dataTypeSize=2, isInt64Mask=false)
+// x shape [4, 32] = 128 elements
+TEST_F(masked_scatter_test, test_apt_fp16_int32_prefix)
+{
+    size_t xByteSize = 4 * 32 * sizeof(uint16_t);
+    size_t maskByteSize = 4 * 32 * sizeof(bool);
+    size_t updatesByteSize = 4 * 32 * sizeof(uint16_t);
+    size_t yByteSize = 4 * 32 * sizeof(uint16_t);
+    size_t tilingSize = sizeof(MaskedScatterSimdTilingData);
+    size_t workSpaceSize = 20 * 1024 * 1024;
+    uint32_t numBlocks = 8;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(maskByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(updatesByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workSpaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    memset(workspace, 0, workSpaceSize);
+
+    MaskedScatterSimdTilingData tilingData = {};
+    tilingData.normalCoreData = 1024;
+    tilingData.tailCoreData = 128;
+    tilingData.ubFactor = 25344;
+    tilingData.blockFactor = 1;
+    tilingData.tailBlockFactor = 1;
+    tilingData.tailUbFactor = 1024;
+    tilingData.tailCoreTailUbFactor = 128;
+    tilingData.updateEleNums = 128;
+    tilingData.bufferSize = 0;
+    tilingData.prefixSumUbSize = 0;
+    memcpy(tiling, &tilingData, sizeof(tilingData));
+
+    ICPU_SET_TILING_KEY(TILING_KEY_BIT_WIDTH_2_PREFIX_SUM_INT32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(masked_scatter, numBlocks, x, mask, updates, y, workspace, tiling);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(updates);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// Tiling key 10: INT8 data, INT32 prefix sum (dataTypeSize=1, isInt64Mask=false)
+// x shape [4, 32] = 128 elements
+TEST_F(masked_scatter_test, test_apt_int8_int32_prefix)
+{
+    size_t xByteSize = 4 * 32 * sizeof(int8_t);
+    size_t maskByteSize = 4 * 32 * sizeof(bool);
+    size_t updatesByteSize = 4 * 32 * sizeof(int8_t);
+    size_t yByteSize = 4 * 32 * sizeof(int8_t);
+    size_t tilingSize = sizeof(MaskedScatterSimdTilingData);
+    size_t workSpaceSize = 20 * 1024 * 1024;
+    uint32_t numBlocks = 8;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(maskByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(updatesByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workSpaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    memset(workspace, 0, workSpaceSize);
+
+    MaskedScatterSimdTilingData tilingData = {};
+    tilingData.normalCoreData = 1024;
+    tilingData.tailCoreData = 128;
+    tilingData.ubFactor = 25344;
+    tilingData.blockFactor = 1;
+    tilingData.tailBlockFactor = 1;
+    tilingData.tailUbFactor = 1024;
+    tilingData.tailCoreTailUbFactor = 128;
+    tilingData.updateEleNums = 128;
+    tilingData.bufferSize = 0;
+    tilingData.prefixSumUbSize = 0;
+    memcpy(tiling, &tilingData, sizeof(tilingData));
+
+    ICPU_SET_TILING_KEY(TILING_KEY_BIT_WIDTH_1_PREFIX_SUM_INT32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(masked_scatter, numBlocks, x, mask, updates, y, workspace, tiling);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(updates);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// Tiling key 80: INT64/FP64 data, INT32 prefix sum (dataTypeSize=8, isInt64Mask=false)
+// x shape [4, 32] = 128 elements
+TEST_F(masked_scatter_test, test_apt_int64_int32_prefix)
+{
+    size_t xByteSize = 4 * 32 * sizeof(int64_t);
+    size_t maskByteSize = 4 * 32 * sizeof(bool);
+    size_t updatesByteSize = 4 * 32 * sizeof(int64_t);
+    size_t yByteSize = 4 * 32 * sizeof(int64_t);
+    size_t tilingSize = sizeof(MaskedScatterSimdTilingData);
+    size_t workSpaceSize = 20 * 1024 * 1024;
+    uint32_t numBlocks = 8;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(maskByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(updatesByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workSpaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    memset(workspace, 0, workSpaceSize);
+
+    MaskedScatterSimdTilingData tilingData = {};
+    tilingData.normalCoreData = 1024;
+    tilingData.tailCoreData = 128;
+    tilingData.ubFactor = 25344;
+    tilingData.blockFactor = 1;
+    tilingData.tailBlockFactor = 1;
+    tilingData.tailUbFactor = 1024;
+    tilingData.tailCoreTailUbFactor = 128;
+    tilingData.updateEleNums = 128;
+    tilingData.bufferSize = 0;
+    tilingData.prefixSumUbSize = 0;
+    memcpy(tiling, &tilingData, sizeof(tilingData));
+
+    ICPU_SET_TILING_KEY(TILING_KEY_BIT_WIDTH_8_PREFIX_SUM_INT32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(masked_scatter, numBlocks, x, mask, updates, y, workspace, tiling);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(updates);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// Tiling key 41: FP32 data, INT64 prefix sum (dataTypeSize=4, isInt64Mask=true)
+// Large shape to trigger INT64 prefix sum path
+TEST_F(masked_scatter_test, test_apt_fp32_int64_prefix)
+{
+    // Use a large number of elements to simulate INT64 prefix sum (isInt64Mask=true)
+    // For kernel UT, we just need to verify the tiling key path compiles and runs
+    size_t xByteSize = 1024 * 1024 * sizeof(float);
+    size_t maskByteSize = 1024 * 1024 * sizeof(bool);
+    size_t updatesByteSize = 1024 * 1024 * sizeof(float);
+    size_t yByteSize = 1024 * 1024 * sizeof(float);
+    size_t tilingSize = sizeof(MaskedScatterSimdTilingData);
+    size_t workSpaceSize = 128 * 1024 * 1024;
+    uint32_t numBlocks = 8;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(maskByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(updatesByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workSpaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    memset(workspace, 0, workSpaceSize);
+
+    MaskedScatterSimdTilingData tilingData = {};
+    tilingData.normalCoreData = 131072;
+    tilingData.tailCoreData = 131072;
+    tilingData.ubFactor = 10176;
+    tilingData.blockFactor = 13;
+    tilingData.tailBlockFactor = 13;
+    tilingData.tailUbFactor = 8960;
+    tilingData.tailCoreTailUbFactor = 8960;
+    tilingData.updateEleNums = 1048576;
+    tilingData.bufferSize = 0;
+    tilingData.prefixSumUbSize = 0;
+    memcpy(tiling, &tilingData, sizeof(tilingData));
+
+    ICPU_SET_TILING_KEY(TILING_KEY_BIT_WIDTH_4_PREFIX_SUM_INT64);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(masked_scatter, numBlocks, x, mask, updates, y, workspace, tiling);
+
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(updates);
