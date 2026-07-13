@@ -153,12 +153,16 @@ __aicore__ inline void MatmulStreamKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BL
         SetAtomicNone();
         mm_.SetSubBlockIdx(0);
         mm_.Init(&block_.matmulTilingData_->tCubeTiling, pipe_);
+#if __NPU_ARCH__ != 5102
         mm_.SetHF32(block_.matmulTilingData_->mmadParam, 1);
+#endif
         SetMMLayoutTransform(true); // fixp使用n搬出，达到cube和fixp并行的效果
         for (uint64_t j = 0; j < block_.params_.round; j++) {
             StreamKAicProcess(block_.UpdateLoopIndex(j));
         }
+#if __NPU_ARCH__ != 5102
         mm_.SetHF32(false, 0);
+#endif
         SetMMLayoutTransform(false);
         SetAtomicNone();
         return;
