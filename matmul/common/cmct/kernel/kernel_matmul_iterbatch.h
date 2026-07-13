@@ -286,11 +286,14 @@ public:
             epilogueOp.Init(params.epilogueParams, problemShape_, mainIterBatchL0, baseM, baseN, batchX3, needNdDma);
             cLocal = epilogueOp.GetTensor();
         }
-        blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_);
-        if (bs.GetHf32Flag()) {
+        blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_,
+                         static_cast<uint8_t>(bs.GetMmadParam()));
+#if __NPU_ARCH__ != 5102
+        if (bs.GetMmadParam()) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
+#endif
         // Process tiles in ping-pong mode
         bool isPreLoadRound = true; // records if first loop, which need copy double buffer data parts to L1.
         bool isFinalRound = false;  // records if last loop, which do not need copy any data.
@@ -330,9 +333,11 @@ public:
                 }
             }
         }
-        if (bs.GetHf32Flag()) {
+#if __NPU_ARCH__ != 5102
+        if (bs.GetMmadParam()) {
             AscendC::SetHF32Mode(0);
         }
+#endif
     }
 };
 
