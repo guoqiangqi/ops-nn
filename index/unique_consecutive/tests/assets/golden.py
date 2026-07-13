@@ -15,18 +15,24 @@ import numpy as np
 __golden__ = {"kernel": {"unique_consecutive": "unique_consecutive_golden"}}
 
 
-def unique_consecutive_golden(x, *, return_idx=False, return_counts=True, axis=1000, out_idx=3, **kwargs):
+def unique_consecutive_golden(x, *, return_idx=False, return_counts=True, axis=1000, out_idx=9, **kwargs):
     import torch
 
     ori_dtype = x.dtype
-    if ori_dtype == np.uint16:
+    is_bfloat16 = ori_dtype.name == 'bfloat16'
+    if is_bfloat16:
+        x = x.view(np.int16)
+    elif ori_dtype == np.uint16:
         x = x.astype(np.int16)
     elif ori_dtype == np.uint32:
         x = x.astype(np.int32)
     elif ori_dtype == np.uint64:
         x = x.astype(np.int64)
 
-    input_t = torch.from_numpy(x)
+    if is_bfloat16:
+        input_t = torch.from_numpy(x).view(torch.bfloat16)
+    else:
+        input_t = torch.from_numpy(x)
     force_int64_counts = (out_idx == 9)
     idx_dtype = np.int64 if force_int64_counts else np.int32
 
@@ -37,13 +43,14 @@ def unique_consecutive_golden(x, *, return_idx=False, return_counts=True, axis=1
     else:
         value, idx, count = torch.unique_consecutive(input_t, return_inverse=True, return_counts=True)
 
-        y0 = value.numpy()
-        if ori_dtype == np.uint16:
-            y0 = y0.astype(np.uint16)
-        elif ori_dtype == np.uint32:
-            y0 = y0.astype(np.uint32)
-        elif ori_dtype == np.uint64:
-            y0 = y0.astype(np.uint64)
+        y0 = value.view(torch.int16).numpy().view(np.dtype('bfloat16')) if is_bfloat16 else value.numpy()
+        if not is_bfloat16:
+            if ori_dtype == np.uint16:
+                y0 = y0.astype(np.uint16)
+            elif ori_dtype == np.uint32:
+                y0 = y0.astype(np.uint32)
+            elif ori_dtype == np.uint64:
+                y0 = y0.astype(np.uint64)
 
         y1 = np.ones([1], dtype=idx_dtype)
         if return_counts:

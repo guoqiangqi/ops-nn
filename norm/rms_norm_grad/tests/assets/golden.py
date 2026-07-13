@@ -38,8 +38,9 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
     import torch
     
     ori_dtype = x.dtype
-    _np_to_torch = {np.float16: torch.float16, np.float32: torch.float32,
-                    np.int8: torch.int8, np.int16: torch.int16, np.int32: torch.int32}
+    _np_to_torch = {'float16': torch.float16, 'float32': torch.float32,
+                    'int8': torch.int8, 'int16': torch.int16,
+                    'int32': torch.int32}
     
     def _to_torch(arr):
         if arr.dtype.name == 'bfloat16':
@@ -65,7 +66,7 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
         if ori_dtype.name == 'bfloat16':
             dx = _torch_to_np(dx)
         else:
-            dx = dx.to(_np_to_torch[ori_dtype]).numpy()
+            dx = dx.to(_np_to_torch[ori_dtype.name]).numpy()
         dgamma = dgamma.to(torch.float32)
         return dx, dgamma.numpy()
     
@@ -80,7 +81,7 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
     if ori_dtype.name == 'bfloat16':
         dx = _torch_to_np(dx)
     else:
-        dx = dx.to(_np_to_torch[ori_dtype]).numpy()
+        dx = dx.to(_np_to_torch[ori_dtype.name]).numpy()
     dgamma = dgamma.to(torch.float32)
     
     return dx, dgamma.numpy()
