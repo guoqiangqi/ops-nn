@@ -151,6 +151,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
+    runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
         auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 : DEFAULT_FIXED_SHIFT_VAL;
@@ -1775,6 +1776,7 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DIn
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
     dxt.offsetX = runInfo_.offsetX;
+    dxt.fixedShiftVal = runInfo_.fixedShiftVal;
 }
 
 void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
