@@ -536,57 +536,95 @@ for mOff = 0; mOff < actualM_; mOff += hoL0_:
 
 ### 关键修复：groups=1 回归问题 (2026-07-11)
 
-**问题**：添加 group conv 支持时，`LoadFmapL1` 的 NCHW 分支无条件使用了 `paddedCin` 和 `cinAligned_`，影响到了 groups=1 的正则卷积。
+#### 问题背景
+
+为支持 group conv，`LoadFmapL1` 的 NCHW 分支引入了 `paddedCin`（每 batch 的 fmap stride）和 `cinAligned_`（Dn2Nz 读取的通道数），**但未区分 groups=1 和 groups>1**。
+
+#### 根因分析
 
 ```
-groups=1 时：
+groups=1 时的错误计算:
   groupsPerCore = 1, groupCin = cin, groupDim = 1
-  paddedCin = 0*cin + AlignUp(cin, K0) = AlignUp(8, 16) = 16
-  
-  kernel: batchFmapOff = batchIdx * 16 * HW       // 读 16 通道的 stride
-          fmapGm buffer = 16 * HW                 // 声明 16 通道的 buffer
-          p.dValue = 16                           // Dn2Nz 按 16 通道读
-  host:   xSize = batch * 8 * HW                  // 只分配了 8 通道！
-  
-  → GM 越界读取，输出全零/错乱。
+  paddedCin = (1-1)*1*cin + AlignUp(cin, K0) = AlignUp(cin, K0)
+
+  例: cin=8, K0_FP16=16 → paddedCin=16, cinAligned_=16
 ```
 
-**根因**：多 group 的 padded cin 逻辑**无条件覆盖了 groups=1 的原始路径**。groups=1 时框架分配的 fmap buffer 是 `cin × H × W`（未经 padding），kernel 按 `cinAligned_` 读必然越界。
+```
+                  GM Layout (host 分配)
+  ┌────────────────────────────────────────────────┐
+  │ batch0 fmap (cin=8 × H × W)                    │  框架只分配 8ch
+  │ │ 8ch │                                         │
+  └────────────────────────────────────────────────┘
+  ↑                                                  ↑
+  0                                             8×H×W - 1
 
-**修复**（涉及 3 个文件）：
-
-**`op_kernel/conv2d_kernel.h` — LoadFmapL1**（demo 工程）：
-```cpp
-// groups=1: 保持原始逻辑，匹配 host 分配的 cin 大小
-// groups>1: 使用 paddedCin + cinAligned_，匹配 per-group-block GM 布局
-if (tiling_->groups > 1) {
-    batchFmapOff = batchIdx_ * paddedCin * hwIn;
-    fmapGm_.SetGlobalBuffer(..., cinAligned_ * hwIn);    // group conv padded
-} else {
-    batchFmapOff = batchIdx_ * tiling_->cin * hwIn;
-    fmapGm_.SetGlobalBuffer(..., tiling_->cin * hwIn);   // 原始逻辑
-}
+  Kernel 读取（错误）:
+  ┌──────────────────────────┬─────────────────────┐
+  │ fmapGm buffer = 16 × HW  │  越界!              │
+  │ batchFmapOff = 16 × HW   │  batch1 读到        │
+  │ p.dValue = 16            │  batch0 外          │
+  └──────────────────────────┴─────────────────────┘
 ```
 
-**`conv/conv2d_v2/op_kernel/arch35/conv2d_small_kernel.h`**（ops-nn 工程）：
-相同的 groups>1 分支，已通过 `if (tiling_->groups > 1)` 区分。
+#### 数据流图
 
-**`conv/conv2d_v2/op_kernel/arch35/conv2d_small_kernel_parallelism.h`**（ops-nn 工程）：
-Parallelism kernel 的 `Process()` 中 fmap/weight GM 初始化同样加了 `if (tiling_->groups > 1)` 分支。
+```
+  Host（OP 框架）                 Kernel（aicore）
+  ────────────────                ──────────────
+  xSize = cin × H × W   ────GM──→ fmapGm_.SetGlobalBuffer(x + batchOff, elemCnt)
 
-**`conv2d_small.asc` — Host 端 paddedCin**（demo 工程）：
-```cpp
-// 同时修复 INT8 和 FP16 路径
-if (ri.groups > 1) {
-    paddedCin = (groupDim-1)*gpc*groupCin + AlignUp(gpc*groupCin, K0);
-} else {
-    paddedCin = AlignUp(ri.cin, K0);   // groups=1 时也 pad xSize 到 K0 对齐
-}
+  groups=1:
+    batchOff  = batchIdx × cin × HW        ← 匹配
+    elemCnt   = cin × HW                   ← 匹配
+    Dn2Nz.d   = cin                        ← 匹配
+
+  groups>1（group conv）:
+    paddedCin = (gDim-1)×gpc×gCin + AlignUp(gpc×gCin,K0)
+    batchOff  = batchIdx × paddedCin × HW  ← 需要 padding
+    groupOff  = groupIdx × gpc × gCin × HW ← 需要 group 偏移
+    elemCnt   = cinAligned_ × HW           ← 需要对齐
+    Dn2Nz.d   = cinAligned_                ← 需要对齐
 ```
 
-**影响范围**：groups=1 且 `cin < K0`（如 cin=8, K0_FP16=16）或 `cin % K0 ≠ 0` 的正则卷积场景。
+#### 修复对比
 
-**注意**：demo 工程中 groups=1 时 host 侧 `xSize` 也 pad 到了 `AlignUp(cin, K0)`，所以 kernel 可以用 `cinAligned_`。但 ops-nn 工程中 host 侧的 GM 分配由框架管理，kernel 必须用 `tiling_->cin` 以避免越界。两者处理方式不同，分别对应当前仓库的实际情况。
+```
+  修复前（错误）                        修复后
+  ────────────                         ──────
+  if (isNHWCin) {                      if (isNHWCin) {
+      ...                                  ...
+  } else {                             } else {
+      // 无条件使用 group 参数              if (groups > 1) {
+      batchOff = batchIdx * paddedCin       batchOff = batchIdx * paddedCin
+      bufSize  = cinAligned_ * HW           bufSize  = cinAligned_ * HW
+      gmOff    = groupFmapCinOff * HW       gmOff    = groupFmapCinOff * HW
+      p.dValue = cinAligned_                p.dValue = cinAligned_
+                                        } else {
+                                            batchOff = batchIdx * cin
+                                            bufSize  = cin * HW
+                                            gmOff    = 0
+                                            p.dValue = cin
+                                        }
+  }                                     }
+```
+
+#### 影响范围
+
+| 场景 | 影响 |
+|------|------|
+| groups=1, cin ≥ K0（如 cin=32, K0=16） | 无影响（`paddedCin = cin`，巧合一致） |
+| groups=1, cin < K0（如 cin=8, K0=16） | **崩溃**（越界读） |
+| groups=1, cin % K0 ≠ 0（如 cin=24, K0=16） | **崩溃**（越界读） |
+| groups>1 | 正常工作（需要 padded 布局） |
+
+#### 涉及文件
+
+| 仓库 | 文件 | 修改内容 |
+|------|------|----------|
+| demo | `op_kernel/conv2d_kernel.h` | `LoadFmapL1`: `if (groups>1)` 分支 |
+| ops-nn | `conv2d_small_kernel.h` | `LoadFmapL1`: 同上 |
+| ops-nn | `conv2d_small_kernel_parallelism.h` | `Process`: 同上 |
 
 ---
 
