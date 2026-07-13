@@ -865,14 +865,56 @@ bool QBMMV3StreamKTiling::IsMxInput() const
     return isMxfp8 || isMxfp4;
 }
 
+bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
+{
+    bool isFp8OrHif8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
+                        inputParams_.aDtype == ge::DT_HIFLOAT8) &&
+                       (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2 ||
+                        inputParams_.bDtype == ge::DT_HIFLOAT8);
+    bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16;
+    bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
+    bool isInt8Out = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16;
+    bool isFp8OrHif8Out = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16 ||
+                          inputParams_.cDtype == ge::DT_FLOAT;
+    bool isSupportedOut = (isInt8 && isInt8Out) || (isFp8OrHif8 && isFp8OrHif8Out);
+    bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
+                             (inputParams_.bFormat == ge::FORMAT_ND || inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    bool isSupportedTranspose = inputParams_.transB;
+    // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
+    // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
+    // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
+    bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
+                                !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
+                                !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    // 非 MX StreamK 路径把 raw accumulator 写入 workspace，最终在 AIV/UB 上统一做 scale/bias 反量化。
+    // float/bf16 scale 直接作为数值乘；uint64/int64 scale 按低 32bit 的 deq_scale 编码解出 fp32 后再乘。
+    bool isInt8FloatScale = isInt8 && !inputParams_.isDoubleScale && isFloatScale &&
+                            inputParams_.cDtype == ge::DT_BF16;
+    bool isInt8IntScale = isInt8 && !inputParams_.isDoubleScale && isIntScale && isInt8Out;
+    bool isFp8OrHif8IntScale = isFp8OrHif8 && !inputParams_.isDoubleScale && isIntScale && isFp8OrHif8Out;
+    bool isFp8OrHif8DoubleScale = isFp8OrHif8 && inputParams_.isDoubleScale && inputParams_.isPerTensor &&
+                                  inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                  inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
+    bool isSupportedScale = isInt8FloatScale || isInt8IntScale || isFp8OrHif8IntScale || isFp8OrHif8DoubleScale;
+    bool isInt8Bias = isInt8 && ((isIntScale && inputParams_.biasDtype == ge::DT_INT32) ||
+                                (isFloatScale && (inputParams_.biasDtype == ge::DT_INT32 ||
+                                                  inputParams_.biasDtype == ge::DT_FLOAT ||
+                                                  inputParams_.biasDtype == ge::DT_BF16)));
+    bool isFp8OrHif8Bias = isFp8OrHif8 && inputParams_.biasDtype == ge::DT_FLOAT;
+    bool isSupportedBias = !inputParams_.hasBias || isInt8Bias || isFp8OrHif8Bias;
+    return (isInt8 || isFp8OrHif8) && isSupportedScale && isSupportedOut && isSupportedFormat &&
+           isSupportedTranspose && isSupportedQuantMode && isSupportedBias;
+}
+
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    if (!IsMxInput()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
+    if (!IsMxInput() && !IsPertensorStreamKInput()) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
         return false;
     }
     if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch input, batchC=%lu.", inputParams_.batchC);
         return false;
     }
     if (compileInfo_.aivNum == 0UL) {
@@ -915,6 +957,14 @@ bool QBMMV3StreamKTiling::CalcBaseBlock()
     basicTiling_.singleCoreM = std::min(inputParams_.mSize, baseBlockRes.baseM);
     basicTiling_.singleCoreN = std::min(inputParams_.nSize, baseBlockRes.baseN);
     basicTiling_.singleCoreK = static_cast<uint32_t>(baseBlockRes.singleCoreK);
+    if (!inputParams_.isMxPerGroup && basicTiling_.baseK != 0U) {
+        // 非 MX 的 vector-dequant StreamK 会把每个 split-K partial 写入 workspace 后再由 AIV reduce。
+        // singleCoreK 如果不是 baseK 的整数倍，每个 partial 都会产生一个很小的 K 尾块；fp8/hif8
+        // 底层 MMAD/L0C 搬出对这种重复尾块很敏感，所以这里对齐到 baseK，只保留全局最后一个 K 尾块。
+        uint64_t alignedSingleCoreK = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.singleCoreK),
+                                                     static_cast<uint64_t>(basicTiling_.baseK));
+        basicTiling_.singleCoreK = static_cast<uint32_t>(std::min<uint64_t>(inputParams_.kSize, alignedSingleCoreK));
+    }
     mCnt_ = baseBlockRes.mCnt;
     nCnt_ = baseBlockRes.nCnt;
     streamKCnt_ = baseBlockRes.streamKCnt;
@@ -990,8 +1040,7 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
 void QBMMV3StreamKTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-    tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+    SetStreamKQuantMode();
     tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
     tilingData_.matmulTiling.n = static_cast<uint32_t>(inputParams_.nSize);
     tilingData_.matmulTiling.k = static_cast<uint32_t>(inputParams_.kSize);
@@ -1007,7 +1056,11 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1_);
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
-    CalculateNBufferNum4MX();
+    if (IsMxInput()) {
+        CalculateNBufferNum4MX();
+    } else {
+        tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+    }
     // adaptiveSlidingWin is kept only to preserve the shared BasicAPI tiling data layout. StreamK scheduling uses
     // streamKTiling fields instead of ASW tail/window parameters, so fill neutral placeholders here.
     tilingData_.adaptiveSlidingWin.mTailTile = 1U;
@@ -1024,6 +1077,22 @@ void QBMMV3StreamKTiling::SetTilingData()
             tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1, tilingData_.matmulTiling.scaleKL1,
             basicTiling_.usedCoreNum, tilingData_.matmulTiling.kAL1, tilingData_.matmulTiling.kBL1,
             tilingData_.matmulTiling.nBufferNum);
+}
+
+void QBMMV3StreamKTiling::SetStreamKQuantMode()
+{
+    tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::DEFAULT);
+    tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::DEFAULT);
+    if (IsMxInput()) {
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+    } else if (inputParams_.isDoubleScale) {
+        // x1Scale 使用接口入参 pertokenScaleOptional，但 shape 为 {1} 时语义是 x1 侧 per-tensor scale。
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
+    } else if (inputParams_.isPerTensor) {
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
+    }
 }
 
 ge::graphStatus QBMMV3StreamKTiling::DoLibApiTiling()

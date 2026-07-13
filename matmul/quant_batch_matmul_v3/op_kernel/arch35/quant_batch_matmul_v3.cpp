@@ -51,6 +51,7 @@
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
 #include "qbmm_mix_without_batch_tensor_api_blaze.h"
+#include "qbmm_pertensor_streamk_tensor_api_blaze.h"
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_without_batch_tensor_api_blaze.h"
@@ -150,6 +151,19 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define DTYPE_X2 AscendC::int4b_t
 #endif
 
+#define QBMMV3_IS_FP8_OR_HIF8_TYPE(type) \
+    (AscendC::IsSameType<type, fp8_e4m3fn_t>::value || AscendC::IsSameType<type, fp8_e5m2_t>::value || \
+     AscendC::IsSameType<type, hifloat8_t>::value)
+#define QBMMV3_IS_HALF_OR_BF16_TYPE(type) \
+    (AscendC::IsSameType<type, half>::value || AscendC::IsSameType<type, bfloat16_t>::value)
+#define QBMMV3_IS_INT_SCALE_TYPE(type) \
+    (AscendC::IsSameType<type, uint64_t>::value || AscendC::IsSameType<type, int64_t>::value)
+#define QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED \
+    ((AscendC::IsSameType<DTYPE_X1, int8_t>::value && AscendC::IsSameType<DTYPE_X2, int8_t>::value && \
+      QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y)) || \
+     (QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X1) && QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X2) && \
+      (QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y) || AscendC::IsSameType<DTYPE_Y, float>::value)))
+
 #define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)             \
     do {                                                                                                              \
         templateClass<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_PERTOKEN_SCALE, DTYPE_Y, formatX1, formatX2, \
@@ -239,6 +253,20 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                                     tiling);                                                                           \
         QbmmMixWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,     \
                                            cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData); \
+    } while (0)
+
+#define QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
+    do {                                                                                                             \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \
+        QbmmPertensorStreamKTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,  \
+                                            cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, user1,     \
+                                                                   &tilingData);                                     \
+    } while (0)
+
+#define QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS()                                             \
+    do {                                                                                                       \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
+        return;                                                                                                \
     } while (0)
 #endif
 
@@ -726,6 +754,29 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if CUBE_TEMPLATE_ND
 #if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                }
+            } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                                 TPL_APILEVEL == TPL_API_LEVEL_BLAZE && !QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS();
+            }
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 0;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
@@ -793,6 +844,29 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             }
 #elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
 #if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::NZLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
+                                                                 AscendC::Te::ZNLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::NZLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
+                                                                 AscendC::Te::ZNLayoutPtn,
+                                                                 AscendC::Te::NDExtLayoutPtn, 0);
+                }
+            } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                                 TPL_APILEVEL == TPL_API_LEVEL_BLAZE && !QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS();
+            }
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn,
