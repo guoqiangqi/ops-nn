@@ -12,13 +12,8 @@
  * \file sleep_tiling.cpp
  * \brief Sleep operator tiling — A5 SIMT cycle pass-through
  *
- * User semantic:  sleep(N) ⇒ wall time = N / AI_Core_freq seconds.
- *
- * A5 (Ascend 950): SIMT clock() returns core-cycle ticks in the same
- * domain as the user-supplied N.  Cycles are passed directly — no
- * conversion needed.  Other platforms are not yet supported.
- *
- * cycles 从 input tensor（INT64 标量）读取，而非属性。
+ * cycles 从 input tensor（INT64）读取，def.cpp 中通过 .ValueDepend(REQUIRED)
+ * 声明值依赖，确保 tiling 阶段 GetData 可用。
  */
 
 #include "log/log.h"
@@ -46,8 +41,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
 {
-    const gert::Tensor* cyclesTensor = context->GetInputTensor(0);
-    OP_CHECK_IF(cyclesTensor == nullptr, OP_LOGE(context, "GetInputTensor cycles failed"), return ge::GRAPH_FAILED);
+    auto cyclesTensor = context->GetRequiredInputTensor(0);
+    OP_CHECK_IF(cyclesTensor == nullptr, OP_LOGE(context, "GetRequiredInputTensor cycles failed"), return ge::GRAPH_FAILED);
 
     const int64_t* cyclesPtr = cyclesTensor->GetData<int64_t>();
     OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetData cycles failed"), return ge::GRAPH_FAILED);
@@ -73,13 +68,10 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
 
-    int64_t kernelCycles = 0;
-    if (socVersion == platform_ascendc::SocVersion::ASCEND950) {
-        kernelCycles = cycles;
-    } else {
-        return ge::GRAPH_FAILED;
-    }
-    tiling->cycles = kernelCycles;
+    OP_CHECK_IF(socVersion != platform_ascendc::SocVersion::ASCEND950,
+                OP_LOGE(context, "unsupported soc version"), return ge::GRAPH_FAILED);
+
+    tiling->cycles = cycles;
 
     context->SetBlockDim(1);
 
@@ -94,5 +86,8 @@ static ge::graphStatus TilingParseForSleep([[maybe_unused]] gert::TilingParseCon
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Sleep).Tiling(SleepTilingFunc).TilingParse<SleepCompileInfo>(TilingParseForSleep);
+IMPL_OP_OPTILING(Sleep)
+    .TilingInputsDataDependency({0})
+    .Tiling(SleepTilingFunc)
+    .TilingParse<SleepCompileInfo>(TilingParseForSleep);
 } // namespace optiling
