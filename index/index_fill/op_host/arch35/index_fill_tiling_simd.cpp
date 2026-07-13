@@ -38,6 +38,39 @@ bool IndexFillSimdTiling::IsCapable()
     return true;
 }
 
+int64_t IndexFillSimdTiling::CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype)
+{
+    int64_t indicesDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(indicesDtype));
+    int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesDtype, indicesUbFactor, false));
+    int64_t vfLen = Ops::Base::GetVRegSize(context_) / indicesDtypeSize;
+    int64_t indicesBuffSize = Ops::Base::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * indicesDtypeSize + UB_AGLIN_VALUE;
+    int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)            // indicesQueue占用的大小
+        + Ops::Base::CeilAlign(indicesBuffSize, UB_AGLIN_VALUE)                                                            // indicesBuff占用的大小
+        + Ops::Base::CeilAlign(static_cast<int64_t>((indicesUbFactor + 1) * sizeof(int32_t)), UB_AGLIN_VALUE)              // uniqueIdBuff占用的大小
+        + Ops::Base::CeilAlign(sortNeedTmpSize, UB_AGLIN_VALUE);                                                           // sort排序占用的tmp大小
+    return calcBufSize;
+}
+
+void IndexFillSimdTiling::DoIndicesTilingTask()
+{
+    uint64_t availableUb = ubSize_ - SIMT_DCACHE_SIZE;
+    int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
+    int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
+
+    int64_t indicesNum = static_cast<int64_t>(inputData.indicesNum);
+    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(availableUb), static_cast<int64_t>(UB_AGLIN_VALUE));
+    int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
+    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
+    int64_t indicesUbFactor = maxUbIndicesNum;
+    int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
+    while (calcBufSize > maxUbAvailable) {
+        indicesUbFactor = indicesUbFactor - 1024;
+        calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
+    }
+
+    inputData.indicesUbFactor = indicesUbFactor;
+}
+
 void IndexFillSimdTiling::CalcUsedCoreNum()
 {
     // usedCoreNumPN表示PN两个维度使用的核数.
@@ -69,20 +102,32 @@ void IndexFillSimdTiling::CalcUBBlock()
     ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
+    uint64_t compareAlignElements = static_cast<uint64_t>(COMPARE_ALIGN_BYTES / sizeof(uint8_t));
 
     uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
-    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    uint64_t selectMask = Ops::Base::CeilAlign(blockFactorAlignQ, compareAlignElements);
+    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
     } else {
         blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
-        blockFactorUbFactorQ_ = Ops::Base::FloorAlign(
-            (ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
-        if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
-            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
+        uint64_t remainUbSize = ubSize_ - blockFactorUbBufferMask_;
+        uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
+        while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, compareAlignElements);
+            if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
+                break;
+            }
+            // 不满足则递减一个INDICES_UB_FACTOR_MIN_THRESHOLD大小
+            ubFactorQ = (ubFactorQ >= INDICES_UB_FACTOR_MIN_THRESHOLD) ? (ubFactorQ - INDICES_UB_FACTOR_MIN_THRESHOLD) : INDICES_UB_FACTOR_MIN_THRESHOLD;
         }
+
+        if (ubFactorQ * TWO > blockFactorQ_) {
+            ubFactorQ = Ops::Base::FloorAlign(Ops::Base::FloorDiv(blockFactorQ_, TWO), oneBlockNum);
+        }
+        blockFactorUbFactorQ_ = ubFactorQ;
     }
 
     blockFactorUbFactorQ_ = std::min(blockFactorUbFactorQ_, blockFactorQ_);
@@ -91,16 +136,27 @@ void IndexFillSimdTiling::CalcUBBlock()
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    selectMask = Ops::Base::CeilAlign(blockTailAlignQ, compareAlignElements);
+    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockTailUbBufferMask_ = blockTailAlignMask;
         blockTailUbFactorQ_ = blockTailAlignQ;
     } else {
         blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
-        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize,
-                                                    oneBlockNum);
-        if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
-            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
+        uint64_t remainUbSize = ubSize_ - blockTailUbBufferMask_;
+        uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
+        while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, compareAlignElements);
+            if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
+                break;
+            }
+            // 不满足则递减一个INDICES_UB_FACTOR_MIN_THRESHOLD大小
+            ubFactorQ = (ubFactorQ >= INDICES_UB_FACTOR_MIN_THRESHOLD) ? (ubFactorQ - INDICES_UB_FACTOR_MIN_THRESHOLD) : INDICES_UB_FACTOR_MIN_THRESHOLD;
         }
+
+        if (ubFactorQ * TWO > blockTailQ_) {
+            ubFactorQ = Ops::Base::FloorAlign(Ops::Base::FloorDiv(blockTailQ_, TWO), oneBlockNum);
+        }
+        blockTailUbFactorQ_ = ubFactorQ;
     }
 
     blockTailUbFactorQ_ = std::min(blockTailUbFactorQ_, blockTailQ_);
@@ -112,7 +168,16 @@ ge::graphStatus IndexFillSimdTiling::DoOpTiling()
 {
     CalcUsedCoreNum();
     CalcUBBlock();
+    DoIndicesTilingTask();
     SetTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillSimdTiling::PostTiling()
+{
+    // 设置blockDim，即参与计算的Vector核数
+    context_->SetBlockDim(usedCoreNum_);
+    context_->SetLocalMemorySize(ubSize_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -134,7 +199,7 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t indicesNum = inputData.indicesNum;
-    if (indicesNum > MAX_INT32) {
+    if (indicesNum > MAX_INT32 || inputData.N > MAX_INT32) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
@@ -164,6 +229,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
+    tilingData->indicesUbFactor = inputData.indicesUbFactor;
 }
 
 void IndexFillSimdTiling::DumpTilingInfo()
@@ -191,6 +257,7 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << "\n blockTailTileNumQ: " << tilingData->blockTailTileNumQ;
     info << "\n blockTailUbFactorQ: " << tilingData->blockTailUbFactorQ;
     info << "\n blockTailUbTailQ: " << tilingData->blockTailUbTailQ;
+    info << "\n indicesUbFactor: " << tilingData->indicesUbFactor;
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
 }
 
