@@ -89,6 +89,58 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
     }
 
+    // Try larger hiFactor to batch multiple input rows per DMA, reducing startup overhead.
+    // With hiFactor=1 (default), each row triggers a separate DMA+transpose. For cases
+    // with large kernelHMax and small wIn, this makes DMA startup the bottleneck.
+    // Batching rows (hiFactor>1) amortizes the fixed cost across more useful work.
+    auto estimateDmaPerCore = [this](const SplitCComputeInfo& ci) -> uint64_t {
+        uint64_t nc = input_.nIn * input_.cIn;
+        uint64_t ncOuter = Ops::Base::CeilDiv(nc, ci.ncFactor);
+        uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        uint64_t totalOuter = ncOuter * hoOuter;
+        uint64_t blocksPerCore = Ops::Base::CeilDiv(totalOuter, input_.coreNum);
+        uint64_t chunks = Ops::Base::CeilDiv(input_.wIn, ci.wInFactor);
+        uint64_t hiRange = ci.hoFactor * ci.kernelHMax;
+        uint64_t hiBatches = Ops::Base::CeilDiv(hiRange, ci.hiFactor);
+        return blocksPerCore * chunks * hiBatches;
+    };
+
+    if (computeInfo_.kernelHMax > 1) {
+        uint64_t origHiFactor = computeInfo_.hiFactor;
+        uint64_t origHoFactor = computeInfo_.hoFactor;
+        uint64_t origWInFactor = computeInfo_.wInFactor;
+        uint64_t origDma = estimateDmaPerCore(computeInfo_);
+
+        computeInfo_.hiFactor = computeInfo_.kernelHMax;
+        computeInfo_.wInFactor = 1;
+        computeInfo_.hoFactor = 1;
+
+        while (computeInfo_.hiFactor > 1 && !meetUb()) {
+            computeInfo_.hiFactor--;
+        }
+
+        if (computeInfo_.hiFactor > 1) {
+            BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+
+            uint64_t newDma = estimateDmaPerCore(computeInfo_);
+            if (newDma < origDma) {
+                OP_LOGI(context_->GetNodeName(),
+                        "SplitC hiFactor opt: hi %lu->%lu, wIn %lu->%lu, ho %lu->%lu, dma %lu->%lu", origHiFactor,
+                        computeInfo_.hiFactor, origWInFactor, computeInfo_.wInFactor, origHoFactor,
+                        computeInfo_.hoFactor, origDma, newDma);
+            } else {
+                computeInfo_.hiFactor = origHiFactor;
+                computeInfo_.hoFactor = origHoFactor;
+                computeInfo_.wInFactor = origWInFactor;
+            }
+        } else {
+            computeInfo_.hiFactor = origHiFactor;
+            computeInfo_.hoFactor = origHoFactor;
+            computeInfo_.wInFactor = origWInFactor;
+        }
+    }
+
     OptimizeHoFactorForCores(computeInfo_);
 
     CalUbSplitSize();
