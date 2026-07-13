@@ -49,6 +49,8 @@ private:
                                           int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign);
     __aicore__ inline void TransInputBatch(int64_t hiBatch, uint32_t wChunkAlign);
     __aicore__ inline void AccumulateW(int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
+    __aicore__ inline void AccumulateWBatchedReg(int64_t hiBatch, uint32_t wChunkAlign, int64_t hiBase,
+                                                 int64_t hoGlobalStart, int64_t hoNum, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void AccumulateWHUpsample(int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
@@ -187,6 +189,102 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWBatchedReg(
+    int64_t hiBatch, uint32_t wChunkAlign, int64_t hiBase, int64_t hoGlobalStart, int64_t hoNum, int64_t wiBase,
+    int64_t wiLen)
+{
+    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
+    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+
+    uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
+    int64_t hIn = this->tilingData_->hIn;
+    int64_t hOut = this->tilingData_->hOut;
+    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
+    int32_t chunkStart = static_cast<int32_t>(wiBase);
+    int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<float> inputReg;
+        MicroAPI::RegTensor<float> sumReg;
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+        uint16_t woFirst = 0;
+        uint16_t woLast = woNum;
+        for (uint16_t wo = 0; wo < woNum; wo++) {
+            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
+                woFirst = wo;
+                break;
+            }
+        }
+        for (uint16_t wo = woNum; wo > woFirst; wo--) {
+            if (wStartAddr[wo - 1] < chunkEnd) {
+                woLast = wo;
+                break;
+            }
+        }
+
+        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+            int64_t hoGlobal = hoGlobalStart + hoLocal;
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+
+            int64_t hiOffStart = hStart > hiBase ? hStart - hiBase : 0;
+            int64_t hiOffEnd = hEnd - hiBase < hiBatch ? hEnd - hiBase : hiBatch;
+            if (hiOffStart >= hiOffEnd) {
+                continue;
+            }
+
+            uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
+
+            for (uint16_t wo = woFirst; wo < woLast; wo++) {
+                int32_t wStart = wStartAddr[wo];
+                int32_t wEnd = wStart + wKerSizeAddr[wo];
+                int32_t ovStart = wStart > chunkStart ? wStart : chunkStart;
+                int32_t ovEnd = wEnd < chunkEnd ? wEnd : chunkEnd;
+                uint16_t cnt = ovEnd > ovStart ? static_cast<uint16_t>(ovEnd - ovStart) : 0;
+                if (cnt == 0) {
+                    continue;
+                }
+
+                uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
+                uint32_t wiOffset = static_cast<uint32_t>(ovStart - chunkStart);
+
+                MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
+                for (int64_t hiOff = hiOffStart; hiOff < hiOffEnd; hiOff++) {
+                    uint32_t baseOffset = (static_cast<uint32_t>(hiOff) * wChunkAlign + wiOffset) * this->vlNum_;
+                    for (uint16_t k = 0; k < cnt; k++) {
+                        uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
+                        ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                        MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+                    }
+                }
+                MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
+
+                if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+                    MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
+                    for (int64_t hiOff = hiOffStart; hiOff < hiOffEnd; hiOff++) {
+                        uint32_t baseOffset = (static_cast<uint32_t>(hiOff) * wChunkAlign + wiOffset) * this->vlNum_;
+                        for (uint16_t k = 0; k < cnt; k++) {
+                            uint32_t inputOffsetC = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
+                            ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffsetC);
+                            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+                        }
+                    }
+                    MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);
+                }
+            }
+        }
+    }
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWHUpsample(int64_t rowOffset,
                                                                                          int64_t hoLocal,
                                                                                          int64_t wiBase, int64_t wiLen)
@@ -253,10 +351,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hoNum = blockPara.hoNum;
     int64_t hOut = this->tilingData_->hOut;
 
-    this->CalWKernelInfo();
-    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIdVToS);
-    WaitFlag<HardEvent::V_S>(eventIdVToS);
     this->ClearOutBuf();
 
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
@@ -278,21 +372,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
             CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch, wiBase, wiLen, wChunkAlign);
             TransInputBatch(hiBatch, wChunkAlign);
 
-            for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
-                int64_t hi = hiBase + hiOff;
-                for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-                    int64_t hoGlobal = hoGlobalStart + hoLocal;
-                    int64_t hStart = (hoGlobal * hIn) / hOut;
-                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                    if (hEnd <= hi) {
-                        continue;
-                    }
-                    if (hStart > hi) {
-                        break;
-                    }
-                    AccumulateW(hiOff * wChunkAlign, hoLocal, wiBase, wiLen);
-                }
-            }
+            AccumulateWBatchedReg(hiBatch, wChunkAlign, hiBase, hoGlobalStart, hoNum, wiBase, wiLen);
         }
     }
 
@@ -313,6 +393,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Process()
     if (GetBlockIdx() >= this->tilingData_->useCoreNum) {
         return;
     }
+
+    this->CalWKernelInfo();
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
 
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
         BlockParam blockPara;
