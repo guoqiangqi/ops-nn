@@ -135,19 +135,16 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
     const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
 
-    // MatMul: x1,x2,bias(3端口)
-    // MatMulV2: x1,x2,bias,offset_w(4端口)
-    // BatchMatMul: x1,x2(2端口)
-    // BatchMatMulV2: x1,x2,bias,offset_w(4端口)
-    bool irHasBias = (strcmp(opType, "BatchMatMul") != 0);
+    // MatMul: x1,x2,bias,offset_w(bias/offset_w可选)
+    // MatMulV2: x1,x2,bias,offset_w(bias/offset_w可选)
+    // BatchMatMul: x1,x2,bias(bias可选)
+    // BatchMatMulV2: x1,x2,bias,offset_w(bias/offset_w可选)
     bool irHasOffsetW = (strcmp(opType, "MatMulV2") == 0 || strcmp(opType, "BatchMatMulV2") == 0);
     std::vector<CompliantNodeBuilder::IrInputDef> irInputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
-    if (irHasBias) {
-        irInputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-    }
     if (irHasOffsetW) {
         irInputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
@@ -699,6 +696,94 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8CastFp16FusionSuccess)
     TensorDesc checkOutDesc;
     ASSERT_EQ(bmmV3Node.GetOutputDesc(0, checkOutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(checkOutDesc.GetDataType(), DT_FLOAT16);
+}
+
+// ===================== BatchMatMul with bias (post-biasadd state) -> BatchMatMulV3 =====================
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasFp16FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasFp16", "BatchMatMul", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT16, false, false, {128});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
+    ASSERT_EQ(v3Node.GetInputsSize(), 3U);
+    TensorDesc biasDesc;
+    ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetDataType(), DT_FLOAT16);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasTransX1Fp16FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasTransX1Fp16", "BatchMatMul", {2, 3, 64, 32}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_FLOAT16, true, false, {128});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
+    ASSERT_EQ(v3Node.GetInputsSize(), 3U);
+
+    CheckFusedBatchMatMulV3Node({true, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasBf16FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasBf16", "BatchMatMul", {2, 3, 32, 64}, {2, 3, 64, 128},
+                                      {2, 3, 32, 128}, DT_BF16, false, false, {128});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
+    ASSERT_EQ(v3Node.GetInputsSize(), 3U);
+    TensorDesc biasDesc;
+    ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetDataType(), DT_BF16);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasUserShapeFp16FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("batchMatMulWithBiasUserShapeFp16", "BatchMatMul", {3000, 1, 60}, {3000, 60, 64},
+                                      {3000, 1, 64}, DT_FLOAT16, false, false, {64});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
+    ASSERT_EQ(v3Node.GetInputsSize(), 3U);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
 }
 
 // ===================== BatchMatMulV2 with bias (post-biasadd state) -> BatchMatMulV3 =====================
