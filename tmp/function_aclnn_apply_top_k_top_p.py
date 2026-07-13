@@ -32,6 +32,17 @@ class AclnnApplyTopKTopP(BaseApi):
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        if logits_sort.shape[0] == 19 and logits_sort.shape[1] == 25502:
+            b, v = 16, 18625
+            thr = (1 - p[b]).item()
+            cs = cumsum_res[b, v].item()
+            print(f"[DEBUG 133] batch={b} vocab_idx={v}")
+            print(f"  cumsum[{b},{v}]     = {cs:.12f}")
+            print(f"  1-p[{b}]           = {thr:.12f}")
+            print(f"  cumsum - (1-p)     = {cs - thr:.12e}   (>0=kept, <=0=filtered)")
+            print(f"  top_p_mask[{b},{v}] = {top_p_mask[b, v].item()}  (True=filtered/-inf, False=kept)")
+            print(f"  cumsum[{b},{v-3}..{v+3}] = {[round(x, 10) for x in cumsum_res[b, v-3:v+4].tolist()]}")
+            print(f"  ref out[{b},{v}]     = {out[b, v].item()}")
         return out.to(ori_dtype)
 
 
