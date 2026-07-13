@@ -280,7 +280,9 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
-        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+        if (kIdx + 1 < self->ctx.kIter_) {
+            CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+        }
     }
 }
 
