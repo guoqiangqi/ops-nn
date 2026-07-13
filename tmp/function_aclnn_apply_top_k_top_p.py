@@ -45,16 +45,17 @@ class AclnnApplyTopKTopP(BaseApi):
             print(f"  cumsum[{b},{j-3}..{j+3}] = {[round(x, 10) for x in cumsum_res[b, j-3:j+4].tolist()]}")
             print(f"  ref out[{b},{v_orig}]  = {out[b, v_orig].item()}  (original position)")
         if logits_sort.shape[0] == 17 and logits_sort.shape[1] == 79565:
-            print("[DEBUG 314] scanning cumsum near 1-p boundary per batch:")
-            for b314 in range(logits_sort.shape[0]):
-                thr314 = (1 - p[b314]).item()
-                cs_b = cumsum_res[b314]
-                near = ((cs_b - thr314).abs() < 1e-3) & (cs_b > 0)
-                idxs = near.nonzero().squeeze(-1)
-                if idxs.numel() > 0:
-                    for jj in idxs[:3]:
-                        jj = jj.item()
-                        print(f"  batch {b314}: sorted_idx={jj} cumsum={cs_b[jj].item():.12f} 1-p={thr314:.12f} diff={(cs_b[jj]-thr314).item():.2e} mask={top_p_mask[b314,jj].item()}")
+            b, v_orig = 9, 77727
+            j = (logits_idx[b] == v_orig).nonzero().squeeze().item()
+            thr = (1 - p[b]).item()
+            cs = cumsum_res[b, j].item()
+            print(f"[DEBUG 314] batch={b} orig_idx={v_orig} -> sorted_idx={j}")
+            print(f"  cumsum[{b},{j}]     = {cs:.12f}   (sorted position)")
+            print(f"  1-p[{b}]           = {thr:.12f}")
+            print(f"  cumsum - (1-p)     = {cs - thr:.12e}   (>0=kept, <=0=filtered)")
+            print(f"  top_p_mask[{b},{j}] = {top_p_mask[b, j].item()}  (True=filtered/-inf, False=kept)")
+            print(f"  cumsum[{b},{j-3}..{j+3}] = {[round(x, 10) for x in cumsum_res[b, j-3:j+4].tolist()]}")
+            print(f"  ref out[{b},{v_orig}]  = {out[b, v_orig].item()}  (original position)")
         return out.to(ori_dtype)
 
 
