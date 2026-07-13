@@ -308,7 +308,7 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     // 连续且非全载场景才支持切K
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
+    if (!isSlice_ && isFp32 && !args_.mmadParam && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         model_ = MatMulV3Model::BASIC_SPLIT_K;
     }

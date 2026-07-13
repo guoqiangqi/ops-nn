@@ -61,7 +61,7 @@ public:
     int64_t baseN_{0};
     int64_t baseK_{0};
 
-    int64_t isHf32_{0};
+    int64_t mmadParam_{0};
 
     static constexpr int64_t WINDOW_LEN = 4UL;
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -91,7 +91,7 @@ public:
         baseK_ = params.tilingData->baseK;                 // fix basek to 32, need to be adjusted by baseM, baseN, L0
         kL1_ = params.tilingData->kL1;
 
-        isHf32_ = params.tilingData->isHf32;
+        mmadParam_ = params.tilingData->mmadParam;
         mTileNum_ = CeilDiv(shape.m, mL1_);
         nTileNum_ = CeilDiv(shape.n, nL1_);
         skKTileNum_ = CeilDiv(k_, skKSingleCore_);
@@ -102,14 +102,14 @@ public:
         totalMNTileNumInDP_ = mTileNum_ * nTileNum_ - tailMNTileNum;
 
         // fp32 split singlecorek
-        if (isFp32_ && !isHf32_ && isNdFormat_ && skKSingleCore_ > splitSingleK_) {
+        if (isFp32_ && !mmadParam_ && isNdFormat_ && skKSingleCore_ > splitSingleK_) {
             isSplitSingleK_ = true;
         }
     }
 
     __aicore__ inline int64_t GetTotalTileNum() { return tileNum_; }
 
-    __aicore__ inline int64_t GetHf32Flag() { return isHf32_; }
+    __aicore__ inline int64_t GetMmadParam() { return mmadParam_; }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {mL1_, nL1_, kL1_, 1}; }
 
