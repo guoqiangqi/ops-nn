@@ -196,7 +196,7 @@ static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActiv
     }
     if (x2DimNum < MX_X2_DIM_MIN || x2DimNum > MX_X2_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x2DimNum).c_str(),
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", FormatString("%zuD", x2DimNum).c_str(),
             FormatString("the shape dim of x2 must be in the range of 4 to 8"));
         return ACLNN_ERR_PARAM_INVALID;
     }
