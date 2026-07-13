@@ -189,7 +189,7 @@ bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
     }
     // format支持
     // outBackprop/y: NCDHW, filter: NDHWC
-    if (!(runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC && runInfo_.yFormat == ge::FORMAT_NCDHW)) {
+    if (!(runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW)) {
         return false;
     }
     // L1支持A矩阵和B矩阵全载
@@ -1064,6 +1064,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+    CheckSmallKernelEnable();
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
