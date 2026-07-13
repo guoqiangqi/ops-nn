@@ -90,7 +90,7 @@ struct MatMulV3Args {
     const char* opName = nullptr;
     bool isATrans = false;
     bool isBTrans = false;
-    bool mmadParam = false;
+    bool isHf32 = false;
     bool hasBias = false;
     bool hasScale = false;
     ge::DataType aType = ge::DT_FLOAT16;
