@@ -843,9 +843,7 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
 {
     RegTensor<float> weight;
     RegTensor<float> one;
-    RegTensor<uint32_t> oneUint32;
     RegTensor<float> zero;
-    RegTensor<uint32_t> zeroUint32;
     RegTensor<T0> x0;
     RegTensor<T0> x1;
     RegTensor<float> x0Layout0;
@@ -869,17 +867,12 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     RegTensor<float> scale0;
     RegTensor<float> scale1;
     RegTensor<uint32_t> scale2;
-    RegTensor<uint32_t> scale3;
-    RegTensor<int32_t> scale4;
     RegTensor<int32_t> scale5;
     RegTensor<uint8_t> scale6;
     RegTensor<uint16_t> scale7;
     RegTensor<uint32_t> coeff;
     RegTensor<float> tmp;
-    RegTensor<uint32_t> tmp0;
     RegTensor<uint32_t> tmp1;
-    RegTensor<uint32_t> tmp2;
-    RegTensor<uint32_t> tmp3;
     RegTensor<int32_t> tmp4;
     RegTensor<uint8_t> tmp5;
     UnalignRegForStore uReg;
@@ -889,16 +882,11 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     MaskReg pregMain1 = CreateMask<T0, MaskPattern::ALL>();
     MaskReg pregMerge = UpdateMask<float>(sreg);
     MaskReg pregMerge1 = UpdateMask<float>(sreg1);
-    MaskReg compareMask0;
     Duplicate(one, 1.0f, pregMain0);
-    Duplicate(zeroUint32, static_cast<uint32_t>(0), pregMain0);
     Duplicate(zero, 0.0f, pregMain0);
-    Duplicate(oneUint32, static_cast<uint32_t>(1), pregMain0);
     Duplicate(coeff, maxValueInt, pregMain0);
-    Duplicate(tmp0, FAST_LOG_AND_VALUE1, pregMerge);
-    Duplicate(tmp1, FAST_LOG_AND_VALUE2, pregMerge);
-    Duplicate(tmp3, static_cast<uint32_t>(127), pregMerge);
-    Duplicate(tmp4, static_cast<int32_t>(127), pregMerge);
+    Duplicate(tmp1, FAST_LOG_AND_VALUE2, pregMerge);       // 0x7FFFFF：round-up 进位常量
+    Duplicate(tmp4, static_cast<int32_t>(254), pregMerge); // inv 计算：254 - biased_exp
     for (uint16_t i = 0; i < curRowNum; i++) {
         if constexpr (hasWeight) {
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightLocalAddr + i);
@@ -939,8 +927,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Abs(yLayout0, yLayout0, pregMain0);
             Abs(yLayout1, yLayout1, pregMain0);
 
-            // fp32场景，32个数对应4个Block；先做一次Max，接着ReduceMaxWithBlock
-            // 然后DeInterLeave并且Max，得到每4个Block的最大值
             Max(yMax0, yLayout0, yLayout1, pregMain0); // 4 --> 2
             ReduceMaxWithDataBlock(yMax1, yMax0, pregMain0);
             DeInterleave(yMax1Layout0, yMax1Layout1, yMax1, yMax1);
@@ -948,26 +934,23 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Max(scale, yMax1Layout0, yMax1Layout1, pregMerge);
 
             Maxs(clampScale, scale, 0.0001f, pregMerge);                 // amax
-            Mul(scale, clampScale, (RegTensor<float>&)coeff, pregMerge); // sf = amax / 448.0
+            Mul(scale, clampScale, (RegTensor<float>&)coeff, pregMerge); // sf = amax / fp8_max（coeff = 1/448 e4m3 或 1/57344 e5m2）
 
-            // 量化逻辑
-            ShiftRights(scale2, (RegTensor<uint32_t>&)scale, static_cast<int16_t>(FAST_LOG_SHIFT_BITS), pregMerge);
-            And(scale2, scale2, tmp0, pregMerge);                      // exp
-            And(scale3, (RegTensor<uint32_t>&)scale, tmp1, pregMerge); // man_bits
-            Compare<uint32_t, AscendC::CMPMODE::NE>(compareMask0, scale3, zeroUint32, pregMerge);
-            Select(tmp2, oneUint32, zeroUint32, compareMask0); // man_bits != 0
-            Sub(scale3, scale2, tmp3, pregMerge);              // exp - 127
-            // exp_scale-uint32 = exp - 127 + (man_bits != 0)
-            Add((RegTensor<uint32_t>&)scale4, scale3, tmp2, pregMerge);
-            Adds(scale5, scale4, 127, pregMerge); // sf_uint32
+            // 量化逻辑（mantissa 进位 + 免掩码优化），格式无关：e4m3/e5m2 仅 coeff 不同
+            // biased_exp = ((bits>>23)&0xFF) + (man!=0) = (bits + 0x7FFFFF) >> 23
+            //   进位：man!=0 时低 23 位加 0x7FFFFF 必进位 1 到 exp，man==0 时不进位（等价 round-up）；
+            //   免掩码：sf>0（amax≥1e-4 钳位）故符号位为 0，(bits+0x7FFFFF)>>23 ≤ 256，&0xFF 冗余，
+            //           Cast<uint8> 取低字节即为 scale；有限 amax 下 biased_exp≤254，254-biased_exp 恒为正。
+            Add(scale2, (RegTensor<uint32_t>&)scale, tmp1, pregMerge); // bits + 0x7FFFFF
+            ShiftRights(scale2, scale2, static_cast<int16_t>(FAST_LOG_SHIFT_BITS), pregMerge); // >>23 = biased_exp
 
-            Cast<uint8_t, int32_t, castTraitU32toU8Even>(tmp5, scale5, pregMerge);
+            Cast<uint8_t, int32_t, castTraitU32toU8Even>(tmp5, (RegTensor<int32_t>&)scale2, pregMerge);
             Pack(scale7, (RegTensor<uint32_t>&)tmp5);
             Pack(scale6, scale7);
             StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleLocalAddr, scale6, uReg, 4);
 
-            Sub(scale5, tmp4, scale4, pregMerge); // 127 - exp_scale
-            // ((127 - exp_scale) << 23).view(float32)
+            Sub(scale5, tmp4, (RegTensor<int32_t>&)scale2, pregMerge); // 254 - biased_exp == 127 - exp_scale
+            // (2^(127 - biased_exp))：((254 - biased_exp) << 23).view(float32)
             ShiftLefts((RegTensor<int32_t>&)invScale, scale5, static_cast<int16_t>(23), pregMerge);
             Interleave(invScale0, invScale1, invScale, invScale);
             Interleave(invScale1, invScale, invScale0, invScale0);
