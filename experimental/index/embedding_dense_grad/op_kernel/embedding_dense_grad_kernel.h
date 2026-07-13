@@ -122,7 +122,18 @@ private:
             if constexpr (UNIQUE) {
                 ProcessUniqueBlock(
                     idxLocal, row, acc, n, lead, blkStart, cOff, w, contiguousChunk, curIdx, segCnt, accRows, rowDirty);
-            } else if (contiguousChunk && !SCALE) {
+            } else if (contiguousChunk && !SCALE && t_->rowsPerLoop > 1) {
+                // rowsPerLoop==1 only happens when D>=MAX_DIM_CHUNK forces row-wise DMA
+                // (avoids a 310P multi-row-batch DataCopy lane-drop bug, see Init()/tiling).
+                // ProcessShortSegBlock only sees n==1 there, so its run-length scan is a
+                // no-op and every row atomically flushes on its own -- for a long same-id
+                // run (e.g. L~16k) that is thousands of independent GM atomic-add
+                // combinations, which is both slow and numerically the worst-conditioned
+                // reduction order available. ProcessDefaultBlock already threads
+                // curIdx/segCnt/accRows across outer-loop calls (persists across the
+                // n==1 iterations) and caps combination length at EDG_FLUSH_LIMIT, so
+                // route this case there instead -- same math, far fewer/better-conditioned
+                // atomic combinations.
                 ProcessShortSegBlock(idxLocal, row, n, lead, w, rowDirty);
             } else {
                 ProcessDefaultBlock(
