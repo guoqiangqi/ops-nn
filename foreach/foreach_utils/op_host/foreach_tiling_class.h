@@ -141,7 +141,7 @@ enum class ForeachReturnType : uint8_t {
 };
 class ForeachCommonTiling {
 public:
-    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context){};
     /**
      ** function: Init
      */
@@ -724,8 +724,8 @@ private:
                 inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
             } else {
                 inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) ?
-                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+                                         canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                         canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
             }
         } else if (opCode == SOLO_LOG_OP_CODE) {
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
