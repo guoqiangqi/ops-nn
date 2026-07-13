@@ -10,7 +10,7 @@
 
 /*!
  * \file dequant_swiglu_quant_dynamic_not_full_vf.h
- * \brief 动态非全载模板VF_CALL的实现
+ * \brief 动态非全载模板 __simd_vf__ 矢量函数的实现
  */
 
 #ifndef DEQUANT_SWIGLU_QUANT_DYNAMIC_NOT_FULL_VF_H
@@ -21,7 +21,7 @@ using namespace AscendC;
 
 template <typename XType, typename BiasType, bool IsXInt, bool IsXFloat16, bool IsXBfloat16, bool HasBias,
           bool IsBiasInt, bool HasActiScale, bool IsBiasFloat, bool IsBiasFloat16, bool IsBiasBfloat16>
-__aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* wScalePtr, __ubuf__ float* aScalePtr,
+__simd_vf__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* wScalePtr, __ubuf__ float* aScalePtr,
                                           __ubuf__ BiasType* biasPtr, float clampLit, float gluAlpha, float gluBias,
                                           __ubuf__ float* xTempPtr, uint32_t tileData)
 {
@@ -321,7 +321,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
 
 template <typename XType, typename BiasType, bool IsXInt, bool IsXFloat16, bool IsXBfloat16, bool HasBias,
           bool IsBiasInt, bool HasActiScale, bool IsBiasFloat, bool IsBiasFloat16, bool IsBiasBfloat16>
-__aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x2Ptr, __ubuf__ float* wScale1Ptr,
+__simd_vf__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x2Ptr, __ubuf__ float* wScale1Ptr,
                                         __ubuf__ float* wScale2Ptr, __ubuf__ float* aScalePtr,
                                         __ubuf__ BiasType* bias1Ptr, __ubuf__ BiasType* bias2Ptr,
                                         __ubuf__ float* xTempPtr, uint32_t tileData)
@@ -443,7 +443,7 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
 }
 
 template <bool HasQuantScale>
-__aicore__ inline void CalculateReduceMax(__local_mem__ float* xTempPtr, __local_mem__ float* qScalePtr,
+__simd_vf__ inline void CalculateReduceMax(__local_mem__ float* xTempPtr, __local_mem__ float* qScalePtr,
                                           __local_mem__ float* scalePtr, uint32_t tileData, float scalarMaxValue)
 {
     AscendC::MicroAPI::RegTensor<float> vreg0, vreg1, vreg2, vreg3, vreg4, vreg5, vreg6, vreg7, vreg8, vregDiv;
@@ -516,7 +516,7 @@ __aicore__ inline void CalculateReduceMax(__local_mem__ float* xTempPtr, __local
 }
 
 template <typename YType, bool IsFloat8E4M3, bool IsFloat8E5M2, bool IsFloat4E2M1, bool IsFloat4E1M2, bool IsHiFloat8>
-__aicore__ inline void QuantAndCast(__local_mem__ float* xTempPtr, __local_mem__ YType* yPtr,
+__simd_vf__ inline void QuantAndCast(__local_mem__ float* xTempPtr, __local_mem__ YType* yPtr,
                                     __local_mem__ uint8_t* yFp4Ptr, __local_mem__ float* scalePtr, int64_t roundMode,
                                     uint32_t tileData)
 {

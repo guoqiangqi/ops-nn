@@ -101,7 +101,7 @@ __aicore__ inline void SetFloatOverflowModeForRegbase()
 }
 
 template <typename TXtype, bool ifXFloat16Index_, bool ifXBf16Index_>
-__aicore__ inline void FloatDequant(__local_mem__ TXtype* xPtr, __local_mem__ float* dstPtr, uint32_t repeatTimes,
+__simd_vf__ inline void FloatDequant(__local_mem__ TXtype* xPtr, __local_mem__ float* dstPtr, uint32_t repeatTimes,
                                     uint32_t sizePerRepeat, uint32_t count)
 {
     /*
@@ -129,7 +129,7 @@ __aicore__ inline void FloatDequant(__local_mem__ TXtype* xPtr, __local_mem__ fl
 }
 
 template <typename TXtype, typename TBias, bool hasBiasIndex_, bool hasActScale_>
-__aicore__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
+__simd_vf__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
                                     __ubuf__ float* aScalePtr, __ubuf__ TBias* biasPtr, uint16_t repeatTimes,
                                     uint16_t sizePerRepeat, uint32_t count)
 {
@@ -196,7 +196,7 @@ __aicore__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPt
 } // Int32Dequant end
 
 template <bool hasQuantScale, bool quantIsOne>
-__aicore__ inline void SwigluSingleYWithQuantScale(__local_mem__ float* xPtr, __local_mem__ float* qScalePtr,
+__simd_vf__ inline void SwigluSingleYWithQuantScale(__local_mem__ float* xPtr, __local_mem__ float* qScalePtr,
                                                    __local_mem__ float* dstPtr, uint32_t offset, uint32_t repeatTimes,
                                                    uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne)
 {
@@ -248,7 +248,7 @@ __aicore__ inline void SwigluSingleYWithQuantScale(__local_mem__ float* xPtr, __
 }
 
 template <bool HasQuantScale, bool quantIsOne>
-__aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ubuf__ float* quantScalePtr,
+__simd_vf__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ubuf__ float* quantScalePtr,
                                                      __ubuf__ float* dstPtr, uint32_t count, uint32_t offset,
                                                      uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
                                                      uint32_t xTypeUbAlignB32, bool ifQuantIsOne, float clampLit,
@@ -378,7 +378,7 @@ __aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ub
     }
 } // SwigluV2SingleYWithQuantScale end
 
-__aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, __ubuf__ float* quantOffsetPtr,
+__simd_vf__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, __ubuf__ float* quantOffsetPtr,
                                    __ubuf__ float* dstPtr, uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
                                    uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint16_t quantIsOne,
                                    bool hasQuantOffset)
@@ -411,7 +411,7 @@ __aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantSc
 
 } // StaticQuant end
 
-__aicore__ inline void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+__simd_vf__ inline void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
                                                   __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
                                                   uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
                                                   uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint16_t quantIsOne,
@@ -448,7 +448,7 @@ __aicore__ inline void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__
 
 } // StaticQuantWithQuantOffset end
 
-__aicore__ inline void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+__simd_vf__ inline void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
                                           __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr, uint32_t count,
                                           uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
                                           uint32_t xTypeUbAlignB32, uint16_t quantIsOne, bool hasQuantOffset)
@@ -481,7 +481,7 @@ __aicore__ inline void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* 
 
 } // StaticQuantWithOne end
 
-__aicore__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+__simd_vf__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
                                                      __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
                                                      uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
                                                      uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
@@ -519,7 +519,7 @@ __aicore__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubu
 } // StaticQuantWithQuantoffsetOne end
 
 template <bool hasQuantOffset, bool quantIsOne>
-__aicore__ inline void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem__ float* qOffsetPtr,
+__simd_vf__ inline void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem__ float* qOffsetPtr,
                                           __local_mem__ float* dstPtr, uint32_t repeatTimes, uint32_t sizePerRepeat,
                                           uint32_t count, bool ifQuantIsOne)
 {
@@ -558,7 +558,7 @@ __aicore__ inline void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem
 
 template <typename TXtype, typename TYtype, bool ifYFloat8e4m3Index_, bool ifYFloat8e5m2Index_,
           bool ifYFloat4e2m1Index_, bool ifYFloat4e1m2Index_, bool ifYHiFloat8Index_>
-__aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf__ uint8_t* yFp4Ptr,
+__simd_vf__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf__ uint8_t* yFp4Ptr,
                              uint32_t ubFactorDimy, uint32_t xDimPerLoop, uint16_t repeatTimes, uint16_t sizePerRepeat,
                              int64_t roundMode, uint32_t xTypeUbAlignB32, uint32_t yUbAlignB8, uint32_t yUbAlignB4)
 {
@@ -663,7 +663,7 @@ __aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf
 template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_,
           bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
           bool ifBiasBfloat16Index_>
-__aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
+__simd_vf__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* wScalePtr,
                                        __ubuf__ float* aScalePtr, __ubuf__ TBias* biasPtr, uint32_t xDimPerLoop,
                                        uint32_t count, uint16_t repeatTimes, uint16_t sizePerRepeat,
                                        uint32_t xTypeUbAlignB32, uint32_t xTUbAlignB32, uint32_t dstTypeUbAlignB32,
@@ -932,7 +932,7 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
 template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_,
           bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
           bool ifBiasBfloat16Index_>
-__aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* x2Ptr, __ubuf__ float* dstPtr,
+__simd_vf__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* x2Ptr, __ubuf__ float* dstPtr,
                                        __ubuf__ float* wScale1Ptr, __ubuf__ float* wScale2Ptr,
                                        __ubuf__ float* aScalePtr, __ubuf__ TBias* bias1Ptr, __ubuf__ TBias* bias2Ptr,
                                        uint32_t xDimPerLoop, uint32_t count, uint16_t repeatTimes,
