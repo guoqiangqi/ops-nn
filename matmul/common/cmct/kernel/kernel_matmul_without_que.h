@@ -132,9 +132,9 @@ public:
         }
     }
 
-    __aicore__ inline void UnsetHf32(bool ifHf32)
+    __aicore__ inline void UnsetHf32(bool isHf32)
     {
-        if (ifHf32) {
+        if (isHf32) {
             AscendC::SetHF32Mode(0);
         }
     }
@@ -272,10 +272,14 @@ public:
                         if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
 #if __NPU_ARCH__ != 5102
 <<<<<<< HEAD
+<<<<<<< HEAD
                             UnsetHf32(isHf32);
 =======
                             UnsetHf32(ifHf32);
 >>>>>>> e3ca1fba0...  support shift_value
+=======
+                            UnsetHf32(isHf32);
+>>>>>>> c4ba66dcb... update
 #endif
                             return;
                         }
@@ -296,10 +300,14 @@ public:
         SetMMLayoutTransform(false);
 #if __NPU_ARCH__ != 5102
 <<<<<<< HEAD
+<<<<<<< HEAD
         UnsetHf32(isHf32);
 =======
         UnsetHf32(ifHf32);
 >>>>>>> e3ca1fba0...  support shift_value
+=======
+        UnsetHf32(isHf32);
+>>>>>>> c4ba66dcb... update
 #endif
     }
 };
