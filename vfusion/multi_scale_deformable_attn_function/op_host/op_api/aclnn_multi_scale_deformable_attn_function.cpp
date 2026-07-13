@@ -308,14 +308,54 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
         CHECK_RET(attnWeightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     // 输入如果是float16/bfloat16，需要cast为float32
-    auto valueCasted = l0op::Cast(valueContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-    CHECK_RET(valueCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 950 路由策略（仅基于 channels/embedDims，不区分 dtype）：
+    //   - channels (embedDims) >= 64 -> SIMD (Generic kernel)
+    //   - channels < 64             -> SIMT (SIMT kernel 原生支持 fp16/bf16/fp32)
+    // 950 Cast 策略：
+    //   - channels >= 64 且非 fp32 -> Cast 到 fp32（Generic kernel 硬编码 DTYPE_VALUE=float，
+    //     bisheng 不支持 Cast<int32, half/bfloat16_t>）
+    //   - channels >= 64 且 fp32   -> 不 Cast
+    //   - channels < 64            -> 不 Cast，走 SIMT
+    bool is950SocVersion = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    // 950 SIMD path: channels (embedDims) >= 64
+    bool is950SimdShape = false;
+    if (is950SocVersion) {
+        int64_t embedDimsCheck = valueShape.GetDim(3);
+        is950SimdShape = (embedDimsCheck >= 64);
+    }
+    auto inputValueDtype = valueContiguous->GetDataType();
+    // 950 上需要 Cast 到 fp32 的场景：channels >= 64 且输入非 fp32（走 Generic/SIMD）。
+    bool needCastOn950 = is950SocVersion && is950SimdShape &&
+                         (inputValueDtype != op::DataType::DT_FLOAT);
 
-    auto locationCasted = l0op::Cast(locationContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-    CHECK_RET(locationCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor *valueInput = nullptr;
+    const aclTensor *locationInput = nullptr;
+    const aclTensor *attnWeightInput = nullptr;
+    if (needCastOn950) {
+        valueInput = l0op::Cast(valueContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(valueInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto attnWeightCasted = l0op::Cast(attnWeightContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-    CHECK_RET(attnWeightCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        locationInput = l0op::Cast(locationContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(locationInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        attnWeightInput = l0op::Cast(attnWeightContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(attnWeightInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (is950SocVersion) {
+        // 950 不需要 Cast 的场景：channels < 64（走 SIMT），或 channels >= 64 且 fp32（走 SIMD）
+        valueInput = valueContiguous;
+        locationInput = locationContiguous;
+        attnWeightInput = attnWeightContiguous;
+    } else {
+        // 910b/310p: always cast to fp32
+        valueInput = l0op::Cast(valueContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(valueInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        locationInput = l0op::Cast(locationContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(locationInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        attnWeightInput = l0op::Cast(attnWeightContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(attnWeightInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 索引和spatialShape如果非int32类型，需要强转
     auto spatialShapeCasted = l0op::Cast(spatialShapeContiguous, DataType::DT_INT32, uniqueExecutor.get());
@@ -325,8 +365,8 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     CHECK_RET(levelStartIndexCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用l0算子MultiScaleDeformableAttnFunction进行计算
-    auto multiScaleDeformableAttnFunctionResult = l0op::MultiScaleDeformableAttnFunction(
-        valueCasted, spatialShapeCasted, levelStartIndexCasted, locationCasted, attnWeightCasted, uniqueExecutor.get());
+    auto multiScaleDeformableAttnFunctionResult = l0op::MultiScaleDeformableAttnFunction(valueInput,
+        spatialShapeCasted, levelStartIndexCasted, locationInput, attnWeightInput, uniqueExecutor.get());
     auto outputTensor = std::get<0>(multiScaleDeformableAttnFunctionResult);
     CHECK_RET(outputTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
