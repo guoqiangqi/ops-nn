@@ -284,45 +284,35 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         DataCopy(al1, fmapGm, p);
     } else {
+        uint32_t stride    = tiling_->cin;
+        uint32_t dnVal     = tiling_->cin;
+        uint32_t bufElems  = tiling_->cin * hwIn;
+        uint64_t groupOff  = 0;
         if (tiling_->groups > 1) {
-            // Group conv: use padded cin stride + group fmap offset.
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
-            fmapGm.SetGlobalBuffer(
-                reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupFmapCinOff * hwIn +
-                    static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-                cinAligned_ * hwIn);
-
-            Dn2NzParams p;
-            p.dnNum = 1;
-            p.nValue = curHiLoadL1_ * orgWin_;
-            p.dValue = static_cast<uint32_t>(cinAligned_);
-            p.srcDnMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-            p.dstNzNStride = 1;
-            p.dstNzMatrixStride = 0;
-
-            DataCopy(al1, fmapGm, p);
-        } else {
-            // Original groups=1 path.
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * hwIn;
-            fmapGm.SetGlobalBuffer(
-                reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
-                    static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-                tiling_->cin * hwIn);
-
-            Dn2NzParams p;
-            p.dnNum = 1;
-            p.nValue = curHiLoadL1_ * orgWin_;
-            p.dValue = static_cast<uint32_t>(tiling_->cin);
-            p.srcDnMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-            p.dstNzNStride = 1;
-            p.dstNzMatrixStride = 0;
-
-            DataCopy(al1, fmapGm, p);
+            stride   = paddedCin;
+            dnVal    = cinAligned_;
+            bufElems = cinAligned_ * hwIn;
+            groupOff = groupFmapCinOff * hwIn;
         }
+
+        uint64_t batchFmapOff =
+            static_cast<uint64_t>(batchIdx_) * stride * static_cast<uint64_t>(tiling_->hin) * tiling_->win;
+        fmapGm.SetGlobalBuffer(
+            reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
+                static_cast<uint64_t>(hiLoadStart_) * orgWin_,
+            bufElems);
+
+        Dn2NzParams p;
+        p.dnNum = 1;
+        p.nValue = curHiLoadL1_ * orgWin_;
+        p.dValue = static_cast<uint32_t>(dnVal);
+        p.srcDnMatrixStride = 0;
+        p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+        p.dstNzNStride = 1;
+        p.dstNzMatrixStride = 0;
+
+        DataCopy(al1, fmapGm, p);
     }
 }
 
