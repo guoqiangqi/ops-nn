@@ -75,9 +75,10 @@ ge::graphStatus LpNormV2Tiling::SetTilingData()
     uint64_t tilingKey;
     GEN_REDUCE_TILING_KEY(tilingKey, key_.reduceTiling, key_.templateNum);
     OP_LOGI(tilingContext_->GetNodeName(),
-            "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu, templateNum is: %u, p: %f, recp: %f",
-            key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount, tilingKey,
-            key_.templateNum, p_, recp_);
+            "patternID: %u, loopARCount: %u, loopInnerARCount: %u, batchInvariant: %d, "
+            "Tiling Key is: %lu, templateNum is: %u, p: %f, recp: %f",
+            key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount,
+            key_.reduceTiling.batchInvariant, tilingKey, key_.templateNum, p_, recp_);
 
     tilingContext_->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
@@ -239,7 +240,9 @@ bool LpNormV2Tiling::ChechReduceAxisIsOne()
 ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileInfo)
 {
     ReduceOpInputParam opInput;
-    OP_CHECK_IF((ReduceOpTmpl::GetInputParam(tilingContext_, opInput, 0) == ge::GRAPH_FAILED),
+    // PTA deterministic level 3 is not wired through yet, so enable batch invariant behavior directly.
+    key_.reduceTiling.batchInvariant = true;
+    OP_CHECK_IF((ReduceOpTmpl::GetInputParam(tilingContext_, opInput, 0, key_.reduceTiling) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext_->GetNodeName(), "ReduceOp get x input failed"), return ge::GRAPH_FAILED);
 
     opInput.axes = reduceAxis_;
