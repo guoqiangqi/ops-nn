@@ -16,12 +16,32 @@ blockDim = batchDim × groupDim × nDim × hoDim
 
 多核拆分为四级：**Batch → Group → Cout(N) → 空间(M)**。
 
+```
+                     blockDim = batchDim × groupDim × nDim × hoDim
+                              ┌──────────────────────────┐
+   blockIdx ─────────────────→│ 4-level decomposition    │
+                              └──────────────────────────┘
+                                         │
+     ┌───────────────────────────────────┼───────────────────────────────────┐
+     │                                   │                                   │
+     ▼                                   ▼                                   ▼
+  普通卷积 (3 级)                     分组卷积 (4 级)                     级数
+  ═══════════════                     ═══════════════                     ════
+  totalBlocks = B × N × M            totalBlocks = B × G × N × M
+                                                                          
+  batchIdx = blkIdx / (N×M)          batchIdx = blkIdx / (G×N×M)         ← 1
+  nIdx     = rem / M                 groupIdx  = r1 / (N×M)              ← 2 (新增)
+  mIdx     = rem % M                 nIdx      = r2 / M                  ← 3
+                                     mIdx      = r2 % M                  ← 4
+```
+
 ```cpp
 // conv2d_kernel.h:189-204
-blockIdx → batchIdx = blockIdx / (groupDim × nDim × hoDim)
-         → groupIdx = (blockIdx % gxmBlocks) / (nDim × hoDim)
-         → nIdx     = r2 / hoDim
-         → mIdx     = r2 % hoDim
+gxmBlocks = groupDim × nDim × hoDim;
+batchIdx_ = blockIdx / gxmBlocks;
+groupIdx_ = (blockIdx % gxmBlocks) / (nDim × hoDim);
+nIdx_     = r2 / hoDim;
+mIdx_     = r2 % hoDim;
 ```
 
 ---
@@ -114,6 +134,55 @@ groupCout     = cout / groups       // 1
 每个核处理 `groupsPerCore` 个连续 group。等效于每核执行 `[32, 1, 3, 3] → [32, 1, 1]` 的普通卷积。
 
 ### GM 地址偏移
+
+分组卷积的 GM 数据布局：每个 group-block 占据一段连续的 GM 空间，kernel 通过 `groupIdx_` 定位。
+
+```
+  GM ─────────────────────────────────────────────────────────────────────→
+  
+  Fmap (NCHW, batch0, 以 groupDim=2, groupsPerCore=32 为例):
+  ┌───────────────────────┬───────────────────────┬─────────────────────┐
+  │  group-block 0        │  group-block 1        │  zero-pad           │
+  │  cinAligned_ × H × W  │  cinAligned_ × H × W  │  (alignment tail)   │
+  │  8192 elements         │  8192 elements         │                     │
+  └───────────────────────┴───────────────────────┴─────────────────────┘
+  ↑                       ↑
+  group0 data              group1 data
+  (32 groups, 1ch each)    (32 groups, 1ch each)
+  ↑                                              ↑
+  groupFmapCinOff=0                              groupFmapCinOff=32
+  batchOff + 0                                   batchOff + 32×HW
+  paddedCin = 48×1 + AlignUp(32×1,32) = 48+0 = 48  (no padding needed)
+                                          但 cinAligned_=32
+
+  Weight (FractalZ, 每个 group-block 一个 K1×N1×N0×K0 块):
+  ┌──────────────────────────┬──────────────────────────┐
+  │  group-block 0           │  group-block 1           │
+  │  K1×N1_total×N0×K0       │  K1×N1_total×N0×K0       │
+  └──────────────────────────┴──────────────────────────┘
+  ↑                          ↑
+  groupWtOff = 0             groupWtOff = K1×N1_total×N0×K0
+
+  Bias/Scale (NCHW 通道顺序):
+  ┌───────────────┬───────────────┬───────────────┬───────────────┐
+  │ group-block 0 │ group-block 0 │ group-block 1 │ group-block 1 │
+  │ nIdx=0 (sCo)  │ nIdx=1 (sCo)  │ nIdx=0 (sCo)  │ nIdx=1 (sCo)  │
+  └───────────────┴───────────────┴───────────────┴───────────────┘
+  ↑
+  offset = groupIdx × gpc × groupCout + nIdx × sCo
+         = groupCoutOff              + nOff
+
+  Output (NCHW):
+  ┌────────────────────────────┬────────────────────────────┐
+  │ group-block 0              │ group-block 1              │
+  │ sCo × Hout × Wout          │ sCo × Hout × Wout          │
+  └────────────────────────────┴────────────────────────────┘
+  ↑                            ↑
+  groupCoutOff × HW            groupCoutOff × HW
+  + batchOff + nOutOff         + batchOff + nOutOff
+```
+
+代码实现：
 
 ```
 groupFmapCinOff = groupIdx * groupsPerCore * groupCin
@@ -240,6 +309,84 @@ Process()（L1 split）
 | L1 fmap 布局 | 单 buffer | 双 buffer |
 | bias→BT 时机 | 每 M-chunk 首轮 K-iter | 所有循环开始前仅一次 |
 | Load3D cin 参数 | `cinAligned_` | `cinL1_` |
+
+### Group Conv + L1 Split 执行全景
+
+分组卷积走 L1 split 时，Init 和 Process 两层叠加。以下是完整数据流：
+
+```
+  InitCommon (分组版 4 级分解)
+  │
+  ├─ Block: B→G→N→M 分解
+  ├─ cinAligned_ = AlignUp(gpc×gCin, GK0)
+  ├─ N-tail: coutEndTotal = (groupIdx_+1)×gpc×groupCout (组内限界)
+  │
+  └─ GM 寻址 (groups>1 时改写):
+       fmapGm_  = x + batchOff×paddedCin + groupFmapOff       ──┐
+       filterGm_= filter + groupWtOff                          ──┤ group 偏移
+       biasGm_  = bias + groupCoutOff + nOff                   ──┘
+       outputGm_= y + groupCoutOff×HW + nOff×HW
+
+  Parallelism Init
+  │
+  ├─ cinL1_ 分片检测: cinL1Blocks_ > 1 ?
+  ├─ L1 布局: [fm_buf0 | fm_buf1 | weight | bias | scale]
+  └─ fmap 乒乓缓冲: al1BufBytes_ = 2 × maxHi × orgWin_ × cinL1_
+
+  Process (三级循环)
+  │
+  ├─ LoadBiasScaleL1 + LoadBiasToBT (一次性)
+  │
+  └─ for mOff:
+       ├─ CalcChunkFmap(mOff)  → curHi, padTop, padBottom
+       │
+       └─ for cinChunk ∈ [0, cinL1Blocks_):
+            ├─ WaitFlag(FMAP_BUF) → LoadFmapL1Chunk (Dn2Nz, cinOff 偏移)
+            ├─ if mOff==0: LoadWeightL1Block (fmapGm_ 已有 group 偏移)
+            ├─ SetupLoad3DForChunk (cinL1_ 替代 cinAligned_)
+            │
+            └─ for kl0: LoadAL0 → LoadBL0 → Mmad
+                 unitFlag = 末段? ENABLE_WITH_FLIP : ENABLE_ONLY
+       
+       └─ DoCopyOut0 (所有 cin 完成后一次性 Fixpipe)
+            outputGm_ 已带 groupCoutOff 偏移
+```
+
+**Group Conv 当前走 L1 split 的用例**（已全部 PASS）：
+
+| Case | cinAligned | L1 总量 | groups | gdim | cinSplit 触发 |
+|------|------------|---------|--------|------|--------------|
+| 15 | 64 | 56KB | 2 | 1 | `64 ≥ 2×GK0` |
+| 16 | 64 | 141KB | 2 | 1 | `64 ≥ 2×GK0` |
+| 17 | 128 | 170KB | 2 | 1 | `128 ≥ 4×GK0` |
+| 18 | 64 | 104KB | 2 | 2 | `64 ≥ 2×GK0` |
+| 19 | 128 | 160KB | 2 | 2 | `128 ≥ 4×GK0` |
+| 32 | 96 | 187KB | 18 | 3 | `96 ≥ 2×GK0` |
+| 33 | 128 | 202KB | 42 | 6 | `128 ≥ 4×GK0` |
+| 35 | 256 | 314KB | 2 | 2 | `256 ≥ 4×GK0` |
+
+### GM 寻址对比（groups=1 vs groups>1）
+
+```
+  普通卷积 (groups=1)                  分组卷积 (groups>1)
+  ═══════════════════                   ═══════════════════
+  
+  LoadFmapL1:                           LoadFmapL1:
+    stride   = tiling_->cin               stride   = paddedCin (pad 到 K0 对齐)
+    gmOff    = 0                          gmOff    = groupFmapCinOff × HW
+    bufSize  = cin × HW                   bufSize  = cinAligned_ × HW
+    dnValue  = cin                        dnValue  = cinAligned_
+  
+  LoadWeightL1:                         LoadWeightL1:
+    gmOff    = 0                          gmOff    = groupIdx × K1×N1_total×N0×K0
+    n1Total  = AlignB(cout,N0)/N0         n1Total  = AlignB(gpc×gCout,N0)/N0
+  
+  LoadBiasScaleL1:                      LoadBiasScaleL1:
+    gmOff    = nIdx × sCo                gmOff    = groupCoutOff + nIdx × sCo
+  
+  DoCopyOut0:                           DoCopyOut0:
+    gmOff    = nIdx × sCo × HW           gmOff    = groupCoutOff × HW + nIdx × sCo × HW
+```
 
 ---
 
@@ -452,6 +599,25 @@ if (!useL1Split_) {
 **产生条件**: `coutAligned % nDim != 0`，即最后一个 nIdx 的 `singleCoreCo_` 超出 group-block 内剩余 channel。
 
 **处理流程** (`conv2d_kernel.h:216-227`)：
+
+```
+  普通卷积 N-tail                       分组卷积 N-tail
+  ════════════════                       ════════════════
+  上限: tiling_->cout (全局)             上限: (groupIdx_+1)×gpc×groupCout (组内)
+  
+  Cout 轴:                              Cout 轴:
+  ┌──────┬──────┬────┐                  ┌──────────┬──────────┬──────────┐
+  │nIdx=0│nIdx=1│tail│                  │ group 0  │ group 1  │ group 2  │
+  │ sCo  │ sCo  │    │                  │ ┌──┬──┐  │ ┌──┬──┐  │ ┌──┬──┐  │
+  └──────┴──────┴────┘                  │ │n0│n1│  │ │n0│n1│  │ │n0│n1│  │
+                                        │ └──┴──┘  │ └──┴──┘  │ └──┴──┘  │
+  N-tail 起点:                          │  sCo×HW  │  sCo×HW  │  sCo×HW  │
+    coutStart = nIdx × sCo              └──────────┴──────────┴──────────┘
+
+  N-tail 起点 (分组):                    每个 group-block 内独立 N-tail:
+    coutStart = groupIdx×gpc×gCout       groupIdx=1: coutStart = 1×32×1 + 0×sCo = 32
+               + nIdx × sCo              groupIdx=1: coutEndTotal = (1+1)×32×1 = 64
+```
 
 ```
 coutStart = groupIdx_ × groupsPerCore × groupCout  +  nIdx_ × singleCoreCo_
