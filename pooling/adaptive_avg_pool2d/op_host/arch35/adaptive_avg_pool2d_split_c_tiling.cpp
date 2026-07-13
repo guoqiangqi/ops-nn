@@ -43,24 +43,18 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
-    // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    // Degenerate single-row output: SplitC's transpose/accumulate overhead dominates,
-    // SIMT handles this more efficiently with direct scalar computation.
-    bool isHOutValid = (input_.hOut > 1);
     // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
     // is high relative to useful work. SIMT's simpler per-element approach wins.
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid &&
-                     isShapeEfficient && IsMeetUbSize();
+    bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isShapeEfficient &&
+                     IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
+            "NC=%lu, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
-            isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false", isWKernelBounded ? "true" : "false",
-            isCapable ? "true" : "false");
+            isShapeEfficient ? "true" : "false", isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
@@ -87,6 +81,73 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
+    }
+
+    // Try larger hiFactor to batch multiple input rows per DMA, reducing startup overhead.
+    // With hiFactor=1 (default), each row triggers a separate DMA+transpose. For cases
+    // with large kernelHMax and small wIn, this makes DMA startup the bottleneck.
+    // Batching rows (hiFactor>1) amortizes the fixed cost across more useful work.
+    // For fp16/bf16, also try ncFactor=vfLen/2 which may allow larger hiFactor and more cores.
+    auto estimateDmaPerCore = [this](const SplitCComputeInfo& ci) -> uint64_t {
+        uint64_t nc = input_.nIn * input_.cIn;
+        uint64_t ncOuter = Ops::Base::CeilDiv(nc, ci.ncFactor);
+        uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        uint64_t totalOuter = ncOuter * hoOuter;
+        uint64_t blocksPerCore = Ops::Base::CeilDiv(totalOuter, input_.coreNum);
+        uint64_t chunks = Ops::Base::CeilDiv(input_.wIn, ci.wInFactor);
+        uint64_t hiRange = ci.hoFactor * ci.kernelHMax;
+        uint64_t hiBatches = Ops::Base::CeilDiv(hiRange, ci.hiFactor);
+        return blocksPerCore * chunks * hiBatches;
+    };
+
+    if (computeInfo_.kernelHMax > 1) {
+        uint64_t bestNcF = computeInfo_.ncFactor;
+        uint64_t bestHiF = computeInfo_.hiFactor;
+        uint64_t bestHoF = computeInfo_.hoFactor;
+        uint64_t bestWiF = computeInfo_.wInFactor;
+        uint64_t bestDma = estimateDmaPerCore(computeInfo_);
+
+        auto searchHiFactor = [&](uint64_t ncFactor) {
+            computeInfo_.ncFactor = ncFactor;
+            computeInfo_.hiFactor = computeInfo_.kernelHMax;
+            computeInfo_.wInFactor = 1;
+            computeInfo_.hoFactor = 1;
+
+            while (computeInfo_.hiFactor > 1 && !meetUb()) {
+                computeInfo_.hiFactor--;
+            }
+            if (computeInfo_.hiFactor <= 1) {
+                return;
+            }
+            BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+
+            uint64_t dma = estimateDmaPerCore(computeInfo_);
+            if (dma < bestDma) {
+                bestDma = dma;
+                bestNcF = computeInfo_.ncFactor;
+                bestHiF = computeInfo_.hiFactor;
+                bestHoF = computeInfo_.hoFactor;
+                bestWiF = computeInfo_.wInFactor;
+            }
+        };
+
+        searchHiFactor(computeInfo_.ncFactor);
+        if (computeInfo_.xDtypeSize == TILING_DOUBLE) {
+            searchHiFactor(computeInfo_.vfLen / TILING_DOUBLE);
+        }
+
+        if (bestHiF > 1) {
+            OP_LOGI(context_->GetNodeName(),
+                    "SplitC hiFactor opt: ncF %lu->%lu, hi %lu->%lu, wIn %lu->%lu, ho %lu->%lu, dma %lu",
+                    computeInfo_.ncFactor, bestNcF, computeInfo_.hiFactor, bestHiF, computeInfo_.wInFactor, bestWiF,
+                    computeInfo_.hoFactor, bestHoF, bestDma);
+        }
+
+        computeInfo_.ncFactor = bestNcF;
+        computeInfo_.hiFactor = bestHiF;
+        computeInfo_.hoFactor = bestHoF;
+        computeInfo_.wInFactor = bestWiF;
     }
 
     OptimizeHoFactorForCores(computeInfo_);
