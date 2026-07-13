@@ -17,6 +17,7 @@
 #include "index/common/op_api/gather_elements.h"
 #include "index/gather_elements_v2/op_host/op_api/gather_elements_v2.h"
 #include "level0/mod.h"
+#include "level0/broadcast_to.h"
 #include "level0/split_v.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transpose.h"
@@ -50,10 +51,10 @@ extern "C" {
 const int64_t MAX_AICORE_CALC_INPUTSIZE = 32768;
 const int64_t PARALLEL_K = 32;
 const int64_t MAX_AICORE_CALC_DIM = 8;
-const int64_t CONCAT_MAX = 512;                   // Concat能处理的最大Tensor
-const int64_t SORT_WITH_INDEX_THRESHOLD = 2000;   // TopK后调用SortWithIndex的阈值
-const float SORT_AND_TOP_K_THRESHOLD = 0.5;       // 走先排序后取前K个值k/n的比值的阈值
-const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3; // float16或者bf16类型走sortAndTopk分支的k和尾轴的占比
+const int64_t CONCAT_MAX = 512;                                // Concat能处理的最大Tensor
+const int64_t SORT_WITH_INDEX_THRESHOLD = 2000;                // TopK后调用SortWithIndex的阈值
+const float SORT_AND_TOP_K_THRESHOLD = 0.5;                    // 走先排序后取前K个值k/n的比值的阈值
+const float FLOAT_SORT_AND_TOP_K_THRESHOLD = 0.3;              // float16或者bf16类型走sortAndTopk分支的k和尾轴的占比
 const int64_t MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD = 1024; // int32/int64类型走sortAndTopk的尾轴上限值
 const int64_t SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD = 192;    // int16/uint16类型走sortAndTopk的尾轴上限值
 const int64_t SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD = 128;     // int8/uint8类型走sortAndTopk的尾轴上限值
@@ -295,8 +296,8 @@ static bool IsTopKCopy(const aclTensor* self, int64_t k, int64_t sortDimValue, b
     return !sorted;
 }
 
-static aclnnStatus TopKCopy(const aclTensor* self, int64_t k, aclTensor* values, aclTensor* indices,
-                            aclOpExecutor* executor)
+static aclnnStatus TopKCopy(const aclTensor* self, int64_t k, int64_t positiveDim, int64_t lastDim, aclTensor* values,
+                            aclTensor* indices, aclOpExecutor* executor)
 {
     const aclTensor* viewCopyValuesResult = nullptr;
     if (op::IsContiguous(self) && op::IsContiguous(values) && self->GetStorageShape() == values->GetStorageShape()) {
@@ -321,51 +322,74 @@ static aclnnStatus TopKCopy(const aclTensor* self, int64_t k, aclTensor* values,
     const aclTensor* indiceRet = nullptr;
     int64_t batchNum = inputSize / k;
 
-    /**
-     * 索引生成方案总体上有2个:
-     * 1、生成[0,inputSize)的索引，然后对K取余，可以得到每行的索引
-     * 2、由于Mod当前不支持int64，因此对于inputSize >
-     * int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又分2种情况：
-     *   （1）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch轴 /
-     * N次循环生成，最后ConcatD （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
-     */
-    if (inputSize <= INT32_MAX) {
-        auto end = executor->AllocScalar(inputSize);
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
-        indiceRet = l0op::Mod(arangeCasted, kCasted, executor);
-    } else if (k <= INT32_MAX) {
-        int64_t int32MaxBatchNum = INT32_MAX / k;
-        auto end = executor->AllocScalar(int32MaxBatchNum * k);
-        int64_t int32Num = batchNum / int32MaxBatchNum;
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
-        auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
-        op::FVector<const aclTensor*> tensorFVector;
-        for (int64_t i = 0; i < int32Num; i++) {
-            tensorFVector.emplace_back(singleIndiceRet);
+    if (positiveDim != lastDim) {
+        OP_LOGD("positiveDim not equal lastDim, positiveDim=%lu, lastDim=%lu", positiveDim, lastDim);
+        // 排序轴positiveDim是非尾轴的情况
+        auto end = executor->AllocScalar(k);
+        op::Shape arangeShape = {k};
+        auto arangeRefTensor = executor->AllocTensor(arangeShape, indices->GetDataType());
+        CHECK_RET(arangeRefTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto arangeIndiceRet = l0op::Arange(start, end, step, arangeRefTensor, false, executor);
+        CHECK_RET(arangeIndiceRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        std::vector<int64_t> reshapeDims(tmpDim, 1);
+        reshapeDims[positiveDim] = k;
+        aclIntArray* reshapeShape = executor->AllocIntArray(reshapeDims.data(), reshapeDims.size());
+        auto reshaped = l0op::Reshape(arangeIndiceRet, reshapeShape, executor);
+        CHECK_RET(reshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        std::vector<int64_t> outputDims(tmpDim);
+        for (int64_t i = 0; i < tmpDim; i++) {
+            outputDims[i] = inputShape.GetDim(i);
         }
-        int64_t remainIn32Num = batchNum % int32MaxBatchNum;
-        if (remainIn32Num != 0) {
-            end = executor->AllocScalar(remainIn32Num * k);
-            arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-            arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-            singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
-            tensorFVector.emplace_back(singleIndiceRet);
-        }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
-        indiceRet = l0op::ConcatD(tensorList, 0, executor);
+        aclIntArray* broadcastShape = executor->AllocIntArray(outputDims.data(), outputDims.size());
+        indiceRet = l0op::BroadcastTo(reshaped, broadcastShape, executor);
+        CHECK_RET(indiceRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        auto end = executor->AllocScalar(inputSize);
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-        op::FVector<const aclTensor*> tensorFVector;
-        for (int64_t i = 0; i < batchNum; i++) {
-            tensorFVector.emplace_back(arangeIndiceRet);
+        /**
+         * 索引生成方案总体上有2个:
+         * 1、生成[0,inputSize)的索引，然后对K取余，可以得到每行的索引
+         * 2、由于Mod当前不支持int64，因此对于inputSize >
+         * int32_max时，不能用Mod，因此使用Arange+ConcatD进行处理，此时又分2种情况：
+         *   （1）K小于int32_max,此时int32_max能够生成N行大小为K的索引，那么要生成所有的索引就需要Batch轴 /
+         * N次循环生成，最后ConcatD （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
+         */
+        if (inputSize <= INT32_MAX) {
+            auto end = executor->AllocScalar(inputSize);
+            auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
+            auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
+            auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
+            indiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+        } else if (k <= INT32_MAX) {
+            int64_t int32MaxBatchNum = INT32_MAX / k;
+            auto end = executor->AllocScalar(int32MaxBatchNum * k);
+            int64_t int32Num = batchNum / int32MaxBatchNum;
+            auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
+            auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
+            auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
+            auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+            op::FVector<const aclTensor*> tensorFVector;
+            for (int64_t i = 0; i < int32Num; i++) {
+                tensorFVector.emplace_back(singleIndiceRet);
+            }
+            int64_t remainIn32Num = batchNum % int32MaxBatchNum;
+            if (remainIn32Num != 0) {
+                end = executor->AllocScalar(remainIn32Num * k);
+                arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
+                arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
+                singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+                tensorFVector.emplace_back(singleIndiceRet);
+            }
+            auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+            indiceRet = l0op::ConcatD(tensorList, 0, executor);
+        } else {
+            auto end = executor->AllocScalar(inputSize);
+            auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
+            op::FVector<const aclTensor*> tensorFVector;
+            for (int64_t i = 0; i < batchNum; i++) {
+                tensorFVector.emplace_back(arangeIndiceRet);
+            }
+            auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+            indiceRet = l0op::ConcatD(tensorList, 0, executor);
         }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
-        indiceRet = l0op::ConcatD(tensorList, 0, executor);
     }
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
@@ -675,7 +699,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t 
 
     if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
         OP_LOGD("aclnn topk copy, positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
-        TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
+        TopKCopy(selfCast, k, positiveDim, lastDim, valuesOut, indicesOut, uniqueExecutor.get());
         // 获取计算过程中需要使用的workspace大小
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
