@@ -18,13 +18,23 @@ import torch
 def find_pts(atk_dir, case_id):
     pattern = os.path.join(atk_dir, "**", str(case_id), "output_0.pt")
     pts = glob.glob(pattern, recursive=True)
-    dev_pt = ref_pt = None
-    for p in pts:
-        if "pyaclnn" in p:
-            dev_pt = p
-        elif "npu" in p:
-            ref_pt = p
-    return dev_pt, ref_pt
+    if not pts:
+        return None, None
+    # 按 mtime 降序排（最新的在前）
+    pts.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    dev_pts = [p for p in pts if "pyaclnn" in p]
+    ref_pts = [p for p in pts if "npu" in p]
+    if dev_pts:
+        print(f"  found {len(dev_pts)} dev pt(s):")
+        for p in dev_pts:
+            tag = "  <- using" if p == dev_pts[0] else ""
+            print(f"    {p}{tag}")
+    if ref_pts:
+        print(f"  found {len(ref_pts)} ref pt(s):")
+        for p in ref_pts:
+            tag = "  <- using" if p == ref_pts[0] else ""
+            print(f"    {p}{tag}")
+    return (dev_pts[0] if dev_pts else None), (ref_pts[0] if ref_pts else None)
 
 
 def load_tensor(path):
