@@ -91,6 +91,23 @@ inline bool IsTensorapiCapable()
     return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
 }
 
+inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
+{
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        return size + size;
+    }
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
+
+inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
+{
+    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
+        return (shape + 1UL) >> 1UL;
+    }
+    return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ? ge::DT_INT8 :
@@ -117,9 +134,12 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return isMxfp8 || isMxfp4;
 }
 
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.isPerBlock && (inputParams.bFormat == ge::FORMAT_ND || inputParams.bFormat == ge::FORMAT_FRACTAL_NZ);
+    return inputParams.isPerBlock &&
+           (inputParams.bFormat == ge::FORMAT_ND || inputParams.bFormat == ge::FORMAT_FRACTAL_NZ);
 }
 
 inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
@@ -156,7 +176,13 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8,
     NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH = 9,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 10
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 10,
+    NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG = 11,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG = 12,
+    NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH = 13,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH = 14,
+    VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH = 16,
+    VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 17
 };
 
 class QuantBatchMatMulV3TilingUtil {
