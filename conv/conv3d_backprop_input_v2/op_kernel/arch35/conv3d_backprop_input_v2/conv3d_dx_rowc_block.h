@@ -119,6 +119,10 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
+    // Precomputed index decomposition constants to avoid recomputing per iteration
+    uint64_t mnCnt_ = 0;
+    uint64_t depthMNCnt_ = 0;
+    uint64_t depthNcnt_ = 0;
 
     __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -183,6 +187,11 @@ protected:
 
         this->calRound_ = this->totalCnt_ / this->usedCoreNum_;
         this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
+
+        // Precompute index decomposition constants for CalBasicBlockIdx
+        this->mnCnt_ = this->mCnt_ * this->nCnt_;
+        this->depthMNCnt_ = this->dinCnt_ * this->mnCnt_;
+        this->depthNcnt_ = this->dinCnt_ * this->nCnt_;
     }
 
     __aicore__ inline void InitBasicBlockLoopDirect()
@@ -202,35 +211,33 @@ protected:
 
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
     {
-        uint64_t mnCnt = this->mCnt_ * this->nCnt_;
-        uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
-        if (unlikely(this->tiling_->group > 1)) {
-            uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+        const int32_t group = this->tiling_->group;
+        if (unlikely(group > 1)) {
+            uint64_t groupDepthMNCnt = static_cast<uint64_t>(group) * this->depthMNCnt_;
             this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
             basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
-            this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
+            this->groupCoreIdx_ = basicBlockIdx / this->depthMNCnt_;
+            basicBlockIdx -= this->groupCoreIdx_ * this->depthMNCnt_;
         } else {
-            this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+            this->batchCoreIdx_ = basicBlockIdx / this->depthMNCnt_;
+            basicBlockIdx -= this->batchCoreIdx_ * this->depthMNCnt_;
         }
 
         if (this->loopDirect_ == LOOP_MDN) {
-            uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
-            this->mCoreIdx_ = basicBlockIdx / depthNcnt;
-            basicBlockIdx -= this->mCoreIdx_ * depthNcnt;
+            this->mCoreIdx_ = basicBlockIdx / this->depthNcnt_;
+            basicBlockIdx -= this->mCoreIdx_ * this->depthNcnt_;
             this->dCoreIdx_ = basicBlockIdx / this->nCnt_;
             basicBlockIdx -= this->dCoreIdx_ * this->nCnt_;
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DMN) {
-            this->dCoreIdx_ = basicBlockIdx / mnCnt;
-            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
+            basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
             this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
             basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DNM) {
-            this->dCoreIdx_ = basicBlockIdx / mnCnt;
-            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
+            basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
             this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
@@ -318,6 +325,10 @@ protected:
     {
         bool firstloadbias = false;
         uint64_t basicIdx = blockIdx;
+        // Cache loop-invariant tiling values to reduce scalar pointer-chasing overhead
+        const int32_t group = this->tiling_->group;
+        const int32_t singleCoreM = this->tiling_->singleCoreM;
+        const uint32_t singleCoreCin = this->tiling_->singleCoreCin;
 
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(basicIdx);
@@ -327,10 +338,10 @@ protected:
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
             uint64_t coutCoreUse = this->singleShapeK_;
-            if (unlikely(this->tiling_->group > 1)) {
-                coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+            if (unlikely(group > 1)) {
+                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
                 if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 &&
-                             this->groupCoreIdx_ == (this->tiling_->group - 1))) {
+                             this->groupCoreIdx_ == (group - 1))) {
                     if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
                         nCoreUse = this->nGroupCoreTail_;
                     } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
@@ -341,8 +352,8 @@ protected:
             this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_,
-                                    this->mCoreIdx_ * this->tiling_->singleCoreM,
-                                    this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+                                    this->mCoreIdx_ * singleCoreM,
+                                    this->nCoreIdx_ * singleCoreCin, 0);
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
             this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
