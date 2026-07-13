@@ -52,6 +52,10 @@ namespace ge {
 * @par Attributes
 * @li epsilon: An optional attribute. Describing the epsilon of the rmsnorm operation.
 *          The type is float. Defaults to 1e-6.
+* @li output_mask: An optional attribute. Describing the output mask for controlling the validity of each output.
+*          Only supports a list of length 0 or length 2.
+*          output_mask[0] controls y1 and scale1, output_mask[1] controls y2 and scale2,
+*          The type is list of bool. Defaults to {}.
 * @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
 *               DT_FLOAT8_E4M3FN. Defaults to DT_INT8.
 
