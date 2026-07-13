@@ -39,15 +39,15 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // UB feasibility check must mirror DoOpTiling's ncFactor fallback:
+    // UB feasibility check must mirror DoOpTiling's ncFactor fallback: for fp16/bf16,
     // DoOpTiling may halve ncFactor (vfLen -> vfLen/2) to fit UB. IsCapable must try the
     // same fallback, otherwise a case that DoOpTiling could handle with ncFactor=vfLen/2
     // is wrongly rejected here (ncFactor=vfLen only) and sinks to SmallKernel.
     bool ubFit = IsMeetUbSize();
-    if (!ubFit) {
+    if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
-        computeInfo_.ncFactor = computeInfo_.vfLen;
+        computeInfo_.ncFactor = computeInfo_.vfLen; // restore; DoOpTiling recomputes
     }
     bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
                      ubFit;
@@ -85,12 +85,12 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
-    // Try half vfLen (ncFactor/2) when hoFactor is stuck at 1. Halving the
+    // For fp16/bf16, try half vfLen (ncFactor/2) when hoFactor is stuck at 1. Halving the
     // buffers usually unlocks hoFactor>1, and is also required for correctness on chips whose
     // runtime UB is smaller than the compile-time UB (ncFactor=vfLen would overflow there).
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    if (hoFactorStuckAt1 || largeKernel) {
+    if (computeInfo_.xDtypeSize == TILING_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
