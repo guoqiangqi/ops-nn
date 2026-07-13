@@ -10,10 +10,9 @@
 
 /*!
  * \file add_rms_norm_dynamic_quant_tiling.cpp
- * \brief
+ * \brief A3 (ascend910b) tiling implementation
  */
 #include "add_rms_norm_dynamic_quant_tiling.h"
-#include "op_host/tiling_util.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -440,20 +439,7 @@ bool AddRmsNormDynamicQuantTilingHelper::CheckUbSliceDTiling()
 ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
 {
     OP_TILING_CHECK(nullptr == context, OP_LOGE("AddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuant");
-    auto colShape = context->GetInputShape(GAMMA_IDX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, colShape);
-    auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
-    uint32_t col_val = colStorageShape.GetDim(0);
-    bool isEmptyTensor = (col_val == 0);
-    if (IsRegbaseSocVersion(context)) {
-        if (isEmptyTensor) {
-            AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
-            return emptyTiling.DoTiling();
-        }
-        AddRmsNormDynamicQuantRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
-    }
+    OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuant (A3)");
 
     AddRmsNormDynamicQuantTilingData tiling;
     AddRmsNormDynamicQuantTilingHelper instanceNormV3TilingHelper(context);
