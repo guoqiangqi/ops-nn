@@ -209,6 +209,26 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
     int32_t chunkStart = static_cast<int32_t>(wiBase);
     int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
 
+    uint16_t hoCount = static_cast<uint16_t>(hoNum);
+    uint16_t hiStartArr[hoCount];
+    uint16_t hiEndArr[hoCount];
+    uint32_t outBaseArr[hoCount];
+    uint16_t validHoCount = 0;
+
+    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+        int64_t hoGlobal = hoGlobalStart + hoLocal;
+        int64_t hStart = (hoGlobal * hIn) / hOut;
+        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+        int64_t s = hStart > hiBase ? hStart - hiBase : 0;
+        int64_t e = hEnd - hiBase < hiBatch ? hEnd - hiBase : hiBatch;
+        if (s < e) {
+            hiStartArr[validHoCount] = static_cast<uint16_t>(s);
+            hiEndArr[validHoCount] = static_cast<uint16_t>(e);
+            outBaseArr[validHoCount] = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
+            validHoCount++;
+        }
+    }
+
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> inputReg;
@@ -230,18 +250,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
             }
         }
 
-        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-            int64_t hoGlobal = hoGlobalStart + hoLocal;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-
-            int64_t hiOffStart = hStart > hiBase ? hStart - hiBase : 0;
-            int64_t hiOffEnd = hEnd - hiBase < hiBatch ? hEnd - hiBase : hiBatch;
-            if (hiOffStart >= hiOffEnd) {
-                continue;
-            }
-
-            uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
+        for (uint16_t h = 0; h < validHoCount; h++) {
+            uint16_t hiStart16 = hiStartArr[h];
+            uint16_t hiEnd16 = hiEndArr[h];
+            uint32_t outBase = outBaseArr[h];
 
             for (uint16_t wo = woFirst; wo < woLast; wo++) {
                 int32_t wStart = wStartAddr[wo];
@@ -257,7 +269,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
                 uint32_t wiOffset = static_cast<uint32_t>(ovStart - chunkStart);
 
                 MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
-                for (int64_t hiOff = hiOffStart; hiOff < hiOffEnd; hiOff++) {
+                for (uint16_t hiOff = hiStart16; hiOff < hiEnd16; hiOff++) {
                     uint32_t baseOffset = (static_cast<uint32_t>(hiOff) * wChunkAlign + wiOffset) * this->vlNum_;
                     for (uint16_t k = 0; k < cnt; k++) {
                         uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
@@ -269,7 +281,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
 
                 if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                     MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
-                    for (int64_t hiOff = hiOffStart; hiOff < hiOffEnd; hiOff++) {
+                    for (uint16_t hiOff = hiStart16; hiOff < hiEnd16; hiOff++) {
                         uint32_t baseOffset = (static_cast<uint32_t>(hiOff) * wChunkAlign + wiOffset) * this->vlNum_;
                         for (uint16_t k = 0; k < cnt; k++) {
                             uint32_t inputOffsetC = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
