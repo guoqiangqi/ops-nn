@@ -22,6 +22,10 @@
 #define DTYPE_Y1 int8_t
 
 #pragma pack(1)
+#include "../../../op_kernel/arch35/add_rms_norm_dynamic_quant_tiling_data.h"
+#pragma pack()
+
+#pragma pack(1)
 
 struct AddRmsNormDynamicQuantTilingData {
     uint64_t useCore = 0;
