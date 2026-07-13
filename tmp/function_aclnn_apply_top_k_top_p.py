@@ -32,30 +32,6 @@ class AclnnApplyTopKTopP(BaseApi):
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
-        if logits_sort.shape[0] == 19 and logits_sort.shape[1] == 25502:
-            b, v_orig = 16, 18625
-            j = (logits_idx[b] == v_orig).nonzero().squeeze().item()
-            thr = (1 - p[b]).item()
-            cs = cumsum_res[b, j].item()
-            print(f"[DEBUG 133] batch={b} orig_idx={v_orig} -> sorted_idx={j}")
-            print(f"  cumsum[{b},{j}]     = {cs:.12f}   (sorted position)")
-            print(f"  1-p[{b}]           = {thr:.12f}")
-            print(f"  cumsum - (1-p)     = {cs - thr:.12e}   (>0=kept, <=0=filtered)")
-            print(f"  top_p_mask[{b},{j}] = {top_p_mask[b, j].item()}  (True=filtered/-inf, False=kept)")
-            print(f"  cumsum[{b},{j-3}..{j+3}] = {[round(x, 10) for x in cumsum_res[b, j-3:j+4].tolist()]}")
-            print(f"  ref out[{b},{v_orig}]  = {out[b, v_orig].item()}  (original position)")
-        if logits_sort.shape[0] == 17 and logits_sort.shape[1] == 79565:
-            b, v_orig = 9, 77727
-            j = (logits_idx[b] == v_orig).nonzero().squeeze().item()
-            thr = (1 - p[b]).item()
-            cs = cumsum_res[b, j].item()
-            print(f"[DEBUG 314] batch={b} orig_idx={v_orig} -> sorted_idx={j}")
-            print(f"  cumsum[{b},{j}]     = {cs:.12f}   (sorted position)")
-            print(f"  1-p[{b}]           = {thr:.12f}")
-            print(f"  cumsum - (1-p)     = {cs - thr:.12e}   (>0=kept, <=0=filtered)")
-            print(f"  top_p_mask[{b},{j}] = {top_p_mask[b, j].item()}  (True=filtered/-inf, False=kept)")
-            print(f"  cumsum[{b},{j-3}..{j+3}] = {[round(x, 10) for x in cumsum_res[b, j-3:j+4].tolist()]}")
-            print(f"  ref out[{b},{v_orig}]  = {out[b, v_orig].item()}  (original position)")
         return out.to(ori_dtype)
 
 
