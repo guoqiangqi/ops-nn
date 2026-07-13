@@ -334,10 +334,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
                             break;
                         }
                     }
-                    if (hoScatterCount > 1) {
+                    if (hoScatterCount > 2) {
                         WReduceChunkAndScatter(hiOff * wChunkAlign, wiBase, wiLen, hoScatterStart, hoScatterCount);
-                    } else if (hoScatterCount == 1) {
-                        AccumulateW(hiOff * wChunkAlign, hoScatterStart, wiBase, wiLen);
+                    } else {
+                        for (int64_t j = 0; j < hoScatterCount; j++) {
+                            AccumulateW(hiOff * wChunkAlign, hoScatterStart + j, wiBase, wiLen);
+                        }
                     }
                 } else {
                     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
