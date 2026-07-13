@@ -301,6 +301,16 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
         blockTiling_.stepKb = std::min(blockTiling_.stepKb,
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+        if (IsCurBlockL1Invalid()) {
+            ShrinkBaseBlock();
+            UpdateStepMNK();
+            blockTiling_.stepKa = std::min(blockTiling_.stepKa,
+                static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK,
+                    static_cast<uint64_t>(blockTiling_.blockBaseK))));
+            blockTiling_.stepKb = std::min(blockTiling_.stepKb,
+                static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK,
+                    static_cast<uint64_t>(blockTiling_.blockBaseK))));
+        }
     }
 }
 
