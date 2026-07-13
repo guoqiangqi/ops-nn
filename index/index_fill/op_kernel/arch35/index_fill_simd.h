@@ -201,16 +201,6 @@ __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ReadMaskValue(
     return maskLocal.GetValue(nIdx - maskOffsetBase_);
 }
 
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ReadMaskValue(uint64_t nIdx)
-{
-    if (nIdx >= maskOffsetBase_ + maskChunkSize_ || nIdx < maskOffsetBase_) {
-        LoadMaskChunk(nIdx);
-    }
-    LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
-    return maskLocal.GetValue(nIdx - maskOffsetBase_);
-}
-
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
