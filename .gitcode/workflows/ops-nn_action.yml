@@ -15,7 +15,7 @@ env:
   MERGE_ID: ${{atomgit.event.pull_request.number}}
   TARGET_BRANCH: ${{atomgit.ref_name}}
   SOURCE_BRANCH: ${{atomgit.head_ref}}
-  obs_path: "${{ vars.OBS_PATH}}/${{ env.MERGE_ID }}"
+  obs_path: "${{ vars.OBS_PATH }}/${{ env.MERGE_ID }}"
   obs_smoke_path: "presmoke/${{ env.repo_name }}/2/${{ env.MERGE_ID }}"
 
 stages:
