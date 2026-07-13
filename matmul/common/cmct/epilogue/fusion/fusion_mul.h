@@ -97,9 +97,9 @@ public:
                                       AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
-        bool copyOk = Detail::CopyFusionX3<X3Type, X3Type>(
-            inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN, stageSize, needNdDma_, fixp1v2_,
-            x3BatchBroadcast_, x3M_, true);
+        bool copyOk = Detail::CopyFusionX3<X3Type, X3Type>(inputLocal_, inputGlobal_, offset, curAivM, curAivN, strideN,
+                                                           stageSize, needNdDma_, fixp1v2_, x3BatchBroadcast_, x3M_,
+                                                           true);
         if (!copyOk) {
             return;
         }
