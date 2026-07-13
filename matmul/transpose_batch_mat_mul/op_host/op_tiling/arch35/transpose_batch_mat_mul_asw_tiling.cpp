@@ -92,7 +92,7 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
     }
 }
 
-TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
+void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
 {
     bool isTBMM = strcmp(context_->GetNodeType(), "TransposeBatchMatMul") == 0;
 
