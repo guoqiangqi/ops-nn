@@ -44,6 +44,7 @@ class AclnnApplyTopKTopP(BaseApi):
             print(f"  top_p_mask[{b},{j}] = {top_p_mask[b, j].item()}  (True=filtered/-inf, False=kept)")
             print(f"  cumsum[{b},{j-3}..{j+3}] = {[round(x, 10) for x in cumsum_res[b, j-3:j+4].tolist()]}")
             print(f"  ref out[{b},{v_orig}]  = {out[b, v_orig].item()}  (original position)")
+        out.masked_fill_(out == -float('inf'), -2000.0)
         return out.to(ori_dtype)
 
 
@@ -97,7 +98,9 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:
-            output.append(self.acl_tensor_to_torch(output_pack))
+            t = self.acl_tensor_to_torch(output_pack)
+            t.masked_fill_(t == -float('inf'), -2000.0)
+            output.append(t)
         return output
 
     def get_cpp_func_signature_type(self):
