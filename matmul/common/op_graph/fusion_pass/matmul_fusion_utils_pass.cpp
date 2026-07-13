@@ -59,12 +59,6 @@ bool IsBatchOp(const char* opType)
     return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
 }
 
-// MatMul: bias有, offset_w无
-// MatMulV2: bias有, offset_w有
-// BatchMatMul: bias有, offset_w无
-// BatchMatMulV2: bias有, offset_w有
-bool HasBias(const char* opType) { return true; }
-
 bool HasOffsetW(const char* opType)
 {
     return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
@@ -146,10 +140,8 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
-    if (HasBias(opType)) {
-        inputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-    }
     if (HasOffsetW(opType)) {
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
