@@ -469,29 +469,51 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
                                                     LocalTensor<typename Intf::L0cT>& l0c, uint8_t& l0PingPongFlag)
 {
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
-    const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t strideD = tiling->strideD;
+    const int64_t strideDMulDout = tiling->dout * strideD;
     const bool strideDgtOne = strideD > 1;
-    for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
-         curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
+    const uint32_t singleIterateDk = tiling->singleIterateDk;
+    // Fast path: singleIterateDk==1 is common for small shapes, skip loop overhead
+    if (singleIterateDk == 1) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
         }
+        int64_t dTmp = self->ctx.curDinIdx_ + tiling->padFront -
+                       static_cast<int64_t>(self->ctx.curDkIdx_) * tiling->dilationD;
+        if (!(dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout)) {
+            int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
+            if (self->ctx.kSCoutFullLoad_) {
+                ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, self->ctx.curDkIdx_, curDoutIdx, isFirstDk,
+                                                     l0PingPongFlag);
+            } else {
+                ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, self->ctx.curDkIdx_, curDoutIdx, isFirstDk,
+                                                      l0PingPongFlag);
+            }
+            isFirstDk = false;
+        }
+    } else {
+        for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
+             curInnerKdIdx < self->ctx.curDkIdx_ + singleIterateDk; curInnerKdIdx++) {
+            if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+                self->ctx.groupIterIdx_ = 0;
+            }
 
-        int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront -
-                       curInnerKdIdx * self->ctx.tiling_->dilationD;
-        if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout) {
-            continue;
+            int64_t dTmp = self->ctx.curDinIdx_ + tiling->padFront -
+                           curInnerKdIdx * tiling->dilationD;
+            if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout) {
+                continue;
+            }
+            int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
+            if (self->ctx.kSCoutFullLoad_) {
+                ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                     l0PingPongFlag);
+            } else {
+                ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                      l0PingPongFlag);
+            }
+            isFirstDk = false;
         }
-        int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
-        if (self->ctx.kSCoutFullLoad_) {
-            ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                 l0PingPongFlag);
-        } else {
-            ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                  l0PingPongFlag);
-        }
-        isFirstDk = false;
     }
     if (hasBias) {
         if (!self->ctx.computeBiasOnce_) {
@@ -577,24 +599,25 @@ template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf* self)
 {
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
-    uint32_t curWi = self->ctx.tiling_->wi;
+    const auto* tiling = self->ctx.tiling_;
+    uint32_t curWi = tiling->wi;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         curWi = self->ctx.splitWi_;
     }
 
-    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
+    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * tiling->baseM;
     uint32_t curHiIdx = curMIdx / curWi;
     uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
+        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - tiling->backpropPadUp;
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (tiling->hk - 1) * tiling->dilationH);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
         endHoIdx = self->ctx.curHoIdx_ +
-                   (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
+                   (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * tiling->dilationH);
     }
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
 }
@@ -606,22 +629,29 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
-    const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDThreshold = self->ctx.tiling_->dout * strideD;
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t strideD = tiling->strideD;
+    const int64_t strideDThreshold = tiling->dout * strideD;
     const bool strideDgtOne = strideD > 1;
-    const int64_t DkThreshold = self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk;
-    bool isKNeedCompute = false;
-    for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {
-        // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
-        int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curKdIdx * self->ctx.tiling_->dilationD;
-        if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDThreshold) {
-            continue;
+    // Fast path: singleIterateDk==1 is common for small shapes, skip loop overhead
+    if (tiling->singleIterateDk == 1) {
+        int64_t dTmp = self->ctx.curDinIdx_ + tiling->padFront -
+                       static_cast<int64_t>(self->ctx.curDkIdx_) * tiling->dilationD;
+        self->ctx.needComputeFlag_ = !(dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDThreshold);
+    } else {
+        const int64_t DkThreshold = self->ctx.curDkIdx_ + tiling->singleIterateDk;
+        bool isKNeedCompute = false;
+        for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {
+            // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
+            int64_t dTmp = self->ctx.curDinIdx_ + tiling->padFront - curKdIdx * tiling->dilationD;
+            if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDThreshold) {
+                continue;
+            }
+            isKNeedCompute = true;
+            break;
         }
-        isKNeedCompute = true;
-        break;
+        self->ctx.needComputeFlag_ = isKNeedCompute;
     }
-
-    self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
     }
@@ -675,21 +705,25 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
 {
-    self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+    // Cache invariant tiling values to reduce scalar pointer-chasing overhead
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t baseM = tiling->baseM;
+    const uint32_t baseN = tiling->baseN;
+    self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+        uint32_t Hd = (tiling->hk - 1) * tiling->dilationH + 1;
+        uint32_t Wd = (tiling->wk - 1) * tiling->dilationW + 1;
         // load3d指令的padList[3]固定为255
-        uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
-                      self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
+        uint32_t backpropPadDown = tiling->backpropPadDown > 255 ? tiling->backpropPadDown : 255;
+        uint32_t Hp = self->ctx.hoExpand_ + tiling->backpropPadUp + backpropPadDown;
+        uint32_t Wp = (tiling->wo - 1) * tiling->strideW + 1 +
+                      tiling->backpropPadLeft + tiling->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
         if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
             self->ctx.baseUseM_ = M;
         }
     }
-    self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+    self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : baseN;
     self->ctx.needComputeFlag_ = true;
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);

@@ -241,16 +241,28 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 {
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
+    // Hoist invariant tiling checks out of the k-loop to reduce scalar overhead
+    const bool al1MultiPbuffer = self->ctx.tiling_->al1Pbuffer > 1;
+    const bool bl1MultiPbuffer = self->ctx.tiling_->bl1Pbuffer > 1;
+    const bool skipBiasBtLoad = hasBias ? self->ctx.tiling_->isBiasFullLoad : false;
+
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        if (hasBias) {
-            ComputeBTBias<Intf>(self);
+        // Skip PreLoad calls entirely when pbuffer is 1 (common for small shapes)
+        if (al1MultiPbuffer) {
+            ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
+        }
+        if (bl1MultiPbuffer) {
+            ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+        }
+        if (hasBias && !skipBiasBtLoad) {
+            Convolution3DBackpropFunc::LoadBiasToBT<Intf>(self);
         }
 
         if ASCEND_IS_AIC_SCALAR {
@@ -278,7 +290,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
