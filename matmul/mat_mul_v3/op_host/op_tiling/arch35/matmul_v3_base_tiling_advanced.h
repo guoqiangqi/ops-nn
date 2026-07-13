@@ -329,7 +329,7 @@ protected:
         if (supportMmadS8S4_) {
             tilingData.mmadParam = static_cast<uint8_t>(shiftValue_);
         } else {
-            tilingData.mmadParam = args_.mmadParam;
+            tilingData.mmadParam = args_.isHf32;
         }
         tilingData.aswWindowLen = GetAswWindowLen();
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
@@ -392,7 +392,7 @@ protected:
         if (supportMmadS8S4_) {
             tilingData.mmadParam = static_cast<uint8_t>(shiftValue_);
         } else {
-            tilingData.mmadParam = static_cast<uint8_t>(args_.mmadParam);
+            tilingData.mmadParam = static_cast<uint8_t>(args_.isHf32);
         }
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
@@ -427,7 +427,7 @@ protected:
         if (supportMmadS8S4_) {
             tilingData.mmadParam = static_cast<uint8_t>(shiftValue_);
         } else {
-            tilingData.mmadParam = static_cast<uint8_t>(args_.mmadParam);
+            tilingData.mmadParam = static_cast<uint8_t>(args_.isHf32);
         }
         
         tilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
@@ -471,7 +471,7 @@ protected:
         if (supportMmadS8S4_) {
             iterbatchTilingBasicData.mmadParam = static_cast<uint8_t>(shiftValue_);
         } else {
-            iterbatchTilingBasicData.mmadParam = args_.mmadParam;
+            iterbatchTilingBasicData.mmadParam = args_.isHf32;
         }
         iterbatchTilingBasicData.baseM = runInfo_.baseM;
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
@@ -499,7 +499,7 @@ protected:
         if (supportMmadS8S4_) {
             mergebatchTilingBasicData.mmadParam = static_cast<uint8_t>(shiftValue_);
         } else {
-            mergebatchTilingBasicData.mmadParam = args_.mmadParam;
+            mergebatchTilingBasicData.mmadParam = args_.isHf32;
         }
         mergebatchTilingBasicData.batchX3 = args_.batchX3;
         mergebatchTilingBasicData.l2CacheDisable =
