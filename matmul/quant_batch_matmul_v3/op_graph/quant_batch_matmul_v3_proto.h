@@ -249,13 +249,13 @@ m, ceil(k / 64), 2)                  | [1, 1, 32]      | | mx                | f
 float8_e8m0 | (batch, m, k) | (batch, k, n) | (batch, ceil(k / 64), n, 2)                  | (batch, m, ceil(k / 64), 2)
 | [1, 1, 32]      | | mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0 | (batch, k, m) | (batch, k,
 n) | (batch, ceil(k / 64), n, 2)                  | (batch, ceil(k / 64), m, 2)                  | [1, 1, 32]      |
-| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0 | (batch, k, m) | (batch, n, k) | (batch, n, ceil(k
-/ 64), 2) | (batch, ceil(k / 64), m, 2)                  | [1, 1, 32]      | | mx                | float4_e2m1 |
+| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0 | (batch, k, m) | (batch, n, k) | (batch, n,
+ceil(k / 64), 2) | (batch, ceil(k / 64), m, 2)                  | [1, 1, 32]      | | mx                | float4_e2m1 |
 float8_e8m0 | (batch, m, k) | (batch, n, k) | (batch, n, ceil(k / 64), 2)                  | (batch, m, ceil(k / 64), 2)
 | [1, 1, 32]      | | mx                | float4_e2m1                        | float8_e8m0 | (batch, m, k) | (batch, k,
 n) | (batch, ceil(k / 64), n, 2)                  | (batch, m, ceil(k / 64), 2)                  | [1, 1, 32]      |
-| mx                | float4_e2m1                        | float8_e8m0 | (batch, k, m) | (batch, k, n) | (batch, ceil(k /
-64), n, 2) | (batch, ceil(k / 64), m, 2)                  | [1, 1, 32]      | | mx                | float4_e2m1 |
+| mx                | float4_e2m1                        | float8_e8m0 | (batch, k, m) | (batch, k, n) | (batch, ceil(k
+/ 64), n, 2) | (batch, ceil(k / 64), m, 2)                  | [1, 1, 32]      | | mx                | float4_e2m1 |
 float8_e8m0 | (batch, k, m) | (batch, n, k) | (batch, n, ceil(k / 64), 2)                  | (batch, ceil(k / 64), m,
 2)                  | [1, 1, 32]      |
 

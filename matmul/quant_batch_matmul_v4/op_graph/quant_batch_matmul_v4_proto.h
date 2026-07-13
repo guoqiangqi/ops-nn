@@ -90,3 +90,4 @@ REG_OP(QuantBatchMatmulV4)
 } // namespace ge
 
 #endif // OPS_MATMUL_QUANT_BATCH_MATMUL_V4_PROTO_H_
+
