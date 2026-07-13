@@ -45,7 +45,7 @@ struct MatMulMultiBatchBaseBlockArgs {
     uint64_t batchANum;
     uint64_t batchBNum;
     uint64_t useCoreNum;
-    bool isHf32;
+    bool ifHf32;
 };
 
 class BatchMatMulMultiBatchBaseBlock {

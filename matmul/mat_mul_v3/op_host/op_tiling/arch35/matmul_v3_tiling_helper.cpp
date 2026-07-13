@@ -388,7 +388,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double hbmBW = GetHbmBW(platformInfo);
     double l2BW = GetL2BW(platformInfo);
     double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
-    bool isFP32 = args.aType == ge::DT_FLOAT && !args.isHf32;
+    bool isFP32 = args.aType == ge::DT_FLOAT && !args.mmadParam;
     if (compileInfo.npuArch == NpuArch::DAV_3510 && isFP32) {
         singleCoreComputePower /= BASIC_BLOCK_SIZE_16;
     }
