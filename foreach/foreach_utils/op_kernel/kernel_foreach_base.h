@@ -73,7 +73,6 @@ __aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData*
         std::is_same_v<T, uint8_t>) {
         totalTensorUbSize = inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         maxDataCount = totalTensorUbSize / sizeof(T);
-
         if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
             maxCastDataCount = inputsTensorUbSize / sizeof(half);
         } else {
