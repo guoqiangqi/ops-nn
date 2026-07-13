@@ -37,7 +37,7 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 {
     constexpr uint64_t STREAM_K_MAX_K_THRESHOLD = 2000000UL;
     // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
-    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32 &&
+    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.ifHf32 &&
         static_cast<uint64_t>(args_.kValue) > STREAM_K_MAX_K_THRESHOLD) {
         OP_LOGD(args_.opName, "Due to the requirement of binary accumulation, current fp32 does not support StreamK");
         return false;
@@ -51,7 +51,7 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
     }
 
     uint64_t alignValue = BASIC_BLOCK_SIZE_256;
-    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32) {
+    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.ifHf32) {
         alignValue = BLOCK_BYTE_SIZE; // 如果是Fp32 基本块判断要用32
     }
     // 判断bmn是否需要已经能切16份及以上
