@@ -97,7 +97,12 @@ template <typename T, typename IndexT>
 __aicore__ inline void ScatterDispatch(const ScatterNonAliasingAddTilingData& tilingData, __ubuf__ int64_t* stridesUb,
                                        __gm__ T* xGm, __gm__ IndexT* indicesGm, __gm__ T* updatesGm, __gm__ T* yGm)
 {
-    if (tilingData.totalElements <= static_cast<int64_t>(INT32_MAX)) {
+    int64_t totalUpdatesElements = tilingData.totalScatters * tilingData.updateDataNum;
+    int64_t totalUpdatesBytes = totalUpdatesElements * static_cast<int64_t>(sizeof(T));
+    bool useInt32 = (tilingData.totalElements <= static_cast<int64_t>(INT32_MAX)) &&
+                    (totalUpdatesBytes <= static_cast<int64_t>(UINT32_MAX));
+
+    if (useInt32) {
         asc_vf_call<OpScatterCopySimtKernel<T, int32_t>>(dim3(THREADS<int32_t>), tilingData.totalElements,
                                                          tilingData.perCoreElements, xGm, yGm);
         GlobalTensor<T> yFlushGm;

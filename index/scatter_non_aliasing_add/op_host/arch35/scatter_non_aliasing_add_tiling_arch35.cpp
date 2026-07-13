@@ -68,6 +68,9 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
         perCoreSlots = minSlots;
     }
     perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
+    if (maxIndice > 0 && perCoreSlots > maxIndice) {
+        perCoreSlots = maxIndice;
+    }
     needCoreNum = (perCoreSlots > 0) ? ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
     needCoreNum = (needCoreNum < 1) ? 1 : needCoreNum;
     perCoreElements = perCoreSlots * updateDataNum;
