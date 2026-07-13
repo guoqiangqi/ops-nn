@@ -21,6 +21,7 @@ constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
+constexpr uint64_t SPLIT_C_LOW_HIN_KW_THRESHOLD = 32;
 
 namespace optiling {
 
@@ -46,7 +47,8 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
     // is high relative to useful work. SIMT's simpler per-element approach wins.
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN &&
+                              computeInfo_.kernelWMax < SPLIT_C_LOW_HIN_KW_THRESHOLD);
     bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isShapeEfficient &&
                      IsMeetUbSize();
 
@@ -78,8 +80,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-        (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
+    if (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
     }
 
