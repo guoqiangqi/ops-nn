@@ -107,7 +107,7 @@ public:
     }
 
     __aicore__ inline void CopyY(AscendC::LocalTensor<DataTypeIn> yLocal, int64_t curRows, int64_t curOffset,
-        uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
+        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
         AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), 0, dstStride, 0};
@@ -115,12 +115,11 @@ public:
     }
 
     __aicore__ inline void CopyInputs(AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<X3Type> x3Local,
-        int64_t curRows, int64_t curOffset, int64_t localRowOffset, uint32_t dstStride,
+        int64_t curRows, int64_t curOffset, int64_t localRowOffset, int64_t nAlign, uint32_t dstStride,
         const AscendC::DataCopyPadExtParams<DataTypeIn>& padParams)
     {
-        CopyY(yLocal, curRows, curOffset, dstStride, padParams);
-        fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset,
-                          static_cast<int64_t>(Align(n_, AscendC::AuxGetC0Size<DataTypeIn>())), static_cast<int64_t>(n_));
+        CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+        fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset, nAlign, static_cast<int64_t>(n_));
     }
 
     __aicore__ inline PrefetchState PrefetchX3(int64_t offsetC, int64_t batchRows)
@@ -217,9 +216,10 @@ public:
                 prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
                 prefetchState.dstStride == dstStride;
             if (usePrefetch) {
-                CopyY(yLocal, curRows, curOffset, dstStride, padParams);
+                CopyY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
             } else {
-                CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, dstStride, padParams);
+                CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
+                           padParams);
             }
             ApplyAndCopyOut(yLocal, x3Local, castX3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }
