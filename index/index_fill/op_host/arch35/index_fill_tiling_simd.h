@@ -43,6 +43,7 @@ private:
 
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     void SetTilingData() override;
     uint64_t GetTilingKey() const override;
@@ -51,6 +52,8 @@ private:
 private:
     void CalcUsedCoreNum();
     void CalcUBBlock();
+    void DoIndicesTilingTask();
+    int64_t CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype);
 };
 
 } // namespace optiling
