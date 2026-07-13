@@ -16,7 +16,7 @@
 #include <cstdint>
 #include "adaptive_avg_pool2d_split_c_tiling.h"
 
-constexpr uint64_t SPLIT_C_KERNEL_W_LINE = 32;
+constexpr uint64_t SPLIT_C_KERNEL_W_LINE = 1;
 constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
