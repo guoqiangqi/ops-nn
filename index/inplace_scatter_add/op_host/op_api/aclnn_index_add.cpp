@@ -278,6 +278,13 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
+    // 是否确定性
+    int64_t deterministicValue = 0;
+    aclError retRts = aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != ACL_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+
     // 固定写法，参数检查
     L2_DFX_PHASE_1(aclnnIndexAdd, DFX_IN(self, dim, index, source, alpha), DFX_OUT(out));
     // 固定写法，创建OpExecutor
@@ -312,6 +319,8 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
                     dim == 0 && self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
                     (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
                     (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
+    useNewOp = useNewOp || (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && (deterministicValue == 1));
+
     if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !is91095) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

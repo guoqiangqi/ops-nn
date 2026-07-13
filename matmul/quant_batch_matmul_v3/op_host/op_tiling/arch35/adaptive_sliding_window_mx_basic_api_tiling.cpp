@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <algorithm>
+
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -21,9 +23,13 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
+// Empirical value for the L0C ping-pong template.
+constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
+constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
@@ -74,6 +80,18 @@ void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
     return IsTensorapiCapable() && inputParams_.batchC == 1UL;
+}
+
+void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
+                                                                            uint32_t baseK) const
+{
+    uint64_t scaleKUnit = static_cast<uint64_t>(step) * baseK;
+    if (scaleKUnit == 0UL) {
+        return;
+    }
+    uint64_t adjustedScaleFactor = std::max<uint64_t>(qmmv3_tiling_const::SCALER_FACTOR_MIN,
+                                                      MX_L0C_PINGPONG_SCALE_KL1_TARGET / scaleKUnit);
+    scaleFactor = static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
@@ -155,11 +173,20 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
-    tilingData_.matmulTiling.scaleKL1 = std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
-                                                 basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
+    uint64_t scaleKL1 = std::min(
+        static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.stepKa * basicTiling_.baseK,
+        static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.stepKb * basicTiling_.baseK);
+    uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
+    if (IsMxL0CPingpong(inputParams_) && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+        AdjustScaleFactorForL0CPingpong(basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.baseK);
+        AdjustScaleFactorForL0CPingpong(basicTiling_.scaleFactorB, basicTiling_.stepKb, basicTiling_.baseK);
+        scaleKL1 = std::min(
+            static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.stepKa * basicTiling_.baseK,
+            static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.stepKb * basicTiling_.baseK);
+    }
+    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
     CalculateNBufferNum4MX();
-    tilingData_.matmulTiling.scaleFactorA = basicTiling_.scaleFactorA;
-    tilingData_.matmulTiling.scaleFactorB = basicTiling_.scaleFactorB;
     if (useWithoutBatchTilingData_) {
         SetWithoutBatchTilingData();
     }
@@ -170,8 +197,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
 {
     uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
     uint64_t kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
-    tilingData_.matmulTiling.stepKa = stepK;
-    tilingData_.matmulTiling.stepKb = stepK;
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1);
+    tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     uint64_t scaleKL1 = GetHalfKFallbackScaleKL1(kL1);
     uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, scaleKL1, tilingData_.matmulTiling.baseM,
                                                       tilingData_.matmulTiling.baseN, isAFullLoad_);
@@ -187,8 +214,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     // try stepK 2 to reduce per-round L1 usage and leave room for four-buffer.
     if ((stepK == 3U || stepK == 4U) && CanReduceStepKToTwo(stepK, stepKTwoKL1)) {
         kL1 = stepKTwoKL1;
-        tilingData_.matmulTiling.stepKa = STEP_K_TWO;
-        tilingData_.matmulTiling.stepKb = STEP_K_TWO;
+        tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1);
+        tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
         uint64_t candidateScaleKL1 = GetHalfKFallbackScaleKL1(kL1);
         usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, candidateScaleKL1, tilingData_.matmulTiling.baseM,
                                                  tilingData_.matmulTiling.baseN, isAFullLoad_);
@@ -199,8 +226,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
             return;
         }
         kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
-        tilingData_.matmulTiling.stepKa = stepK;
-        tilingData_.matmulTiling.stepKb = stepK;
+        tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1);
+        tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     }
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
@@ -455,8 +482,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
-    withoutBatchTilingData_.stepKa = tilingData_.matmulTiling.stepKa;
-    withoutBatchTilingData_.stepKb = tilingData_.matmulTiling.stepKb;
+    withoutBatchTilingData_.kAL1 = tilingData_.matmulTiling.kAL1;
+    withoutBatchTilingData_.kBL1 = tilingData_.matmulTiling.kBL1;
     withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
     withoutBatchTilingData_.groupSizeN = static_cast<uint16_t>(inputParams_.groupSizeN);
     withoutBatchTilingData_.groupSizeK = static_cast<uint16_t>(inputParams_.groupSizeK);
