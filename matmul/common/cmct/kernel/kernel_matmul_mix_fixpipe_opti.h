@@ -181,8 +181,8 @@ public:
         }
         // come from the block_mmad_pingpong_without_que.h
 #if __NPU_ARCH__ != 5102
-        bool ifHf32 = bs.GetMmadParam();
-        if (ifHf32) {
+        bool isHf32 = bs.GetMmadParam();
+        if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
@@ -226,7 +226,7 @@ public:
                     // calculate block-level offset
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
 #if __NPU_ARCH__ != 5102
-                        if (ifHf32) {
+                        if (isHf32) {
                             AscendC::SetHF32Mode(0);
                         }
 #endif
@@ -272,7 +272,7 @@ public:
             }
         }
 #if __NPU_ARCH__ != 5102
-        if (ifHf32) {
+        if (isHf32) {
             AscendC::SetHF32Mode(0);
         }
 #endif
