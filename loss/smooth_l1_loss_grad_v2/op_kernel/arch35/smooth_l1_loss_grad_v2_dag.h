@@ -10,9 +10,9 @@
 
 /* !
  * \file smooth_l1_loss_grad_v2_dag.h
- * \brief RegBase custom VF nodes for smooth_l1_loss_grad_v2.
- *        Fuses Sub+Cast and Clamp+Mul into MicroAPI __VEC_SCOPE__ nodes.
- *        Scalar Muls (invertSigma, norm) stay as Vec::Muls with Var placeholders.
+ * \brief RegBase custom VF node for smooth_l1_loss_grad_v2.
+ *        Fuses Sub, Muls(invertSigma), Clamp, Mul(dout), Muls(norm) into a single VF_CALL node.
+ *        Formula: gradient = norm * dout * clamp((predict - label) * invertSigma, -1.0, 1.0)
  */
 
 #ifndef CANN_CUSTOM_OPS_SMOOTH_L1_LOSS_GRAD_V2_DAG_H
@@ -43,133 +43,123 @@ constexpr static uint32_t SL1_VEC_LEN = AscendC::GetVecLen();
 constexpr static MicroAPI::CastTrait SL1_CAST_B16_TO_B32 = {
     MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
     MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-#endif
 
-// Custom op 1: fused Sub with U→T cast on inputs.
-// Replaces predict Cast + label Cast + Sub (3 Vec nodes) → 1 node.
-template <typename U, typename T = float>
-struct CalcSubOp : public Vec::ElemwiseBinaryOP<T, U, U> {
-    __aicore__ inline CalcSubOp(LocalTensor<T> &result,
-                                 LocalTensor<U> &predict,
-                                 LocalTensor<U> &label,
-                                 int32_t count)
-    {
-#ifdef __CCE_AICORE__
-        uint32_t oneRepeat = SL1_VEC_LEN / sizeof(T);
-        uint32_t totalLen = count;
-        uint16_t repeatTimes = (uint16_t)CeilDiv<uint32_t>(totalLen, oneRepeat);
+template <typename T, typename PromteT>
+__aicore__ inline void CalcSmoothL1LossGradV2VF(
+    __ubuf__ T *predictAddr,
+    __ubuf__ T *labelAddr,
+    __ubuf__ T *doutAddr,
+    __ubuf__ PromteT *outAddr,
+    PromteT invertSigma,
+    PromteT norm,
+    uint16_t repeatTimes,
+    uint32_t oneRepeat,
+    uint32_t totalLen)
+{
+    constexpr PromteT oneFloat = static_cast<PromteT>(1.0f);
+    constexpr PromteT negOneFloat = static_cast<PromteT>(-1.0f);
 
-        __ubuf__ U *predictAddr = (__ubuf__ U *)predict.GetPhyAddr();
-        __ubuf__ U *labelAddr = (__ubuf__ U *)label.GetPhyAddr();
-        __ubuf__ T *outAddr = (__ubuf__ T *)result.GetPhyAddr();
+    MicroAPI::MaskReg pregUp;
+    MicroAPI::RegTensor<PromteT> regPredict;
+    MicroAPI::RegTensor<PromteT> regLabel;
+    MicroAPI::RegTensor<PromteT> regDout;
+    MicroAPI::RegTensor<PromteT> regOne;
+    MicroAPI::RegTensor<PromteT> regNegOne;
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<T> regPredict;
-            MicroAPI::RegTensor<T> regLabel;
-            MicroAPI::RegTensor<T> regResult;
+    for (uint16_t vfRepeat = 0; vfRepeat < repeatTimes; vfRepeat++) {
+        pregUp = MicroAPI::UpdateMask<PromteT>(totalLen);
 
-            for (uint16_t vfRepeat = 0; vfRepeat < repeatTimes; vfRepeat++) {
-                pregUp = MicroAPI::UpdateMask<T>(totalLen);
-
-                if constexpr (IsSameType<T, float>::value && !IsSameType<U, T>::value) {
-                    MicroAPI::RegTensor<U> regTmp;
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, predictAddr, (int32_t)oneRepeat);
-                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regPredict, regTmp, pregUp);
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, labelAddr, (int32_t)oneRepeat);
-                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regLabel, regTmp, pregUp);
-                } else {
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPredict, predictAddr, (int32_t)oneRepeat);
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regLabel, labelAddr, (int32_t)oneRepeat);
-                }
-
-                MicroAPI::Sub(regResult, regPredict, regLabel, pregUp);
-
-                // Store in compute type T
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(outAddr, regResult, (int32_t)oneRepeat, pregUp);
-            }
+        // Load predict and label (raw type T, cast to PromteT if needed)
+        if constexpr (IsSameType<PromteT, float>::value && !IsSameType<T, PromteT>::value) {
+            MicroAPI::RegTensor<T> regTmp;
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regTmp, predictAddr, (int32_t)oneRepeat);
+            MicroAPI::Cast<PromteT, T, SL1_CAST_B16_TO_B32>(regPredict, regTmp, pregUp);
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regTmp, labelAddr, (int32_t)oneRepeat);
+            MicroAPI::Cast<PromteT, T, SL1_CAST_B16_TO_B32>(regLabel, regTmp, pregUp);
+        } else {
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regPredict, predictAddr, (int32_t)oneRepeat);
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regLabel, labelAddr, (int32_t)oneRepeat);
         }
-#endif
+
+        // x = predict - label
+        MicroAPI::Sub(regPredict, regPredict, regLabel, pregUp);
+
+        // x = x * invertSigma
+        MicroAPI::Muls(regPredict, regPredict, invertSigma, pregUp);
+
+        // clamp(x, -1.0, 1.0) = max(-1.0, min(1.0, x))
+        MicroAPI::Duplicate(regOne, oneFloat, pregUp);
+        MicroAPI::Min(regPredict, regPredict, regOne, pregUp);
+        MicroAPI::Duplicate(regNegOne, negOneFloat, pregUp);
+        MicroAPI::Max(regPredict, regPredict, regNegOne, pregUp);
+
+        // Load dout (raw type T, cast to PromteT if needed)
+        if constexpr (IsSameType<PromteT, float>::value && !IsSameType<T, PromteT>::value) {
+            MicroAPI::RegTensor<T> regTmp;
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regTmp, doutAddr, (int32_t)oneRepeat);
+            MicroAPI::Cast<PromteT, T, SL1_CAST_B16_TO_B32>(regDout, regTmp, pregUp);
+        } else {
+            MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                regDout, doutAddr, (int32_t)oneRepeat);
+        }
+
+        // result = clamped * dout
+        MicroAPI::Mul(regPredict, regPredict, regDout, pregUp);
+
+        // result = result * norm
+        MicroAPI::Muls(regPredict, regPredict, norm, pregUp);
+
+        // Store in compute type PromteT
+        MicroAPI::DataCopy<PromteT, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            outAddr, regPredict, (int32_t)oneRepeat, pregUp);
     }
-};
+}
+#endif
 
-// Custom op 2: fused clamp(-1,1) * dout with dout U→T cast.
-// Replaces Duplicate(1.0) + Min + Duplicate(-1.0) + Max + Mul(dout) + dout Cast (6 Vec nodes) → 1 node.
-template <typename U, typename T = float>
-struct CalcClampMulDoutOp : public Vec::ElemwiseBinaryOP<T, T, U> {
-    __aicore__ inline CalcClampMulDoutOp(LocalTensor<T> &result,
-                                          LocalTensor<T> &xOverSigma,
-                                          LocalTensor<U> &dout,
-                                          int32_t count)
+// Custom op: VF_CALL 调起融合 VF
+// 5 nodes total: 3 CopyInBrc + CalcSmoothL1LossGradV2Op + Cast + CopyOut
+template <typename T, typename PromteT = float>
+struct CalcSmoothL1LossGradV2Op : public Vec::ElemwiseQuinaryOP<PromteT, T, T, T, PromteT, PromteT> {
+    __aicore__ inline CalcSmoothL1LossGradV2Op(LocalTensor<PromteT> &result,
+                                                LocalTensor<T> &predict,
+                                                LocalTensor<T> &label,
+                                                LocalTensor<T> &dout,
+                                                PromteT &invertSigma,
+                                                PromteT &norm,
+                                                int32_t count)
     {
 #ifdef __CCE_AICORE__
-        uint32_t oneRepeat = SL1_VEC_LEN / sizeof(T);
+        uint32_t oneRepeat = SL1_VEC_LEN / sizeof(PromteT);
         uint32_t totalLen = count;
         uint16_t repeatTimes = (uint16_t)CeilDiv<uint32_t>(totalLen, oneRepeat);
 
-        __ubuf__ T *xAddr = (__ubuf__ T *)xOverSigma.GetPhyAddr();
-        __ubuf__ U *doutAddr = (__ubuf__ U *)dout.GetPhyAddr();
-        __ubuf__ T *outAddr = (__ubuf__ T *)result.GetPhyAddr();
-
-        constexpr T oneFloat = static_cast<T>(1.0f);
-        constexpr T negOneFloat = static_cast<T>(-1.0f);
-
-        __VEC_SCOPE__
-        {
-            MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<T> regX;
-            MicroAPI::RegTensor<T> regDout;
-            MicroAPI::RegTensor<T> regOne;
-            MicroAPI::RegTensor<T> regNegOne;
-
-            for (uint16_t vfRepeat = 0; vfRepeat < repeatTimes; vfRepeat++) {
-                pregUp = MicroAPI::UpdateMask<T>(totalLen);
-
-                // Load x (already in compute type T from Muls output)
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
-
-                // Load dout (raw type U, cast to T)
-                if constexpr (IsSameType<T, float>::value && !IsSameType<U, T>::value) {
-                    MicroAPI::RegTensor<U> regTmp;
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTmp, doutAddr, (int32_t)oneRepeat);
-                    MicroAPI::Cast<T, U, SL1_CAST_B16_TO_B32>(regDout, regTmp, pregUp);
-                } else {
-                    MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regDout, doutAddr, (int32_t)oneRepeat);
-                }
-
-                // clamp(x, -1.0, 1.0) = max(-1.0, min(1.0, x))
-                MicroAPI::Duplicate(regOne, oneFloat, pregUp);
-                MicroAPI::Min(regX, regX, regOne, pregUp);
-                MicroAPI::Duplicate(regNegOne, negOneFloat, pregUp);
-                MicroAPI::Max(regX, regX, regNegOne, pregUp);
-
-                // result = clamped * dout
-                MicroAPI::Mul(regX, regX, regDout, pregUp);
-
-                // Store in compute type T
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(outAddr, regX, (int32_t)oneRepeat, pregUp);
-            }
-        }
+        VF_CALL<CalcSmoothL1LossGradV2VF<T, PromteT>>(
+            (__ubuf__ T *)predict.GetPhyAddr(),
+            (__ubuf__ T *)label.GetPhyAddr(),
+            (__ubuf__ T *)dout.GetPhyAddr(),
+            (__ubuf__ PromteT *)result.GetPhyAddr(),
+            invertSigma, norm, repeatTimes, oneRepeat, totalLen);
 #endif
     }
 };
 
 // ── Tensor dout DAG ──
-// 9 nodes: 3 CopyInBrc + CalcSubOp + Muls(invertSigma) + CalcClampMulDoutOp + Muls(norm) + Cast + CopyOut
+// 5 nodes: 3 CopyInBrc + CalcSmoothL1LossGradV2Op + Cast + CopyOut
 template <typename T, typename PromteT = float>
 struct SmoothL1LossGradV2OpDag {
     using OpPredict = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
     using OpLabel = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
     using OpDout = Bind<Vec::CopyInBrc<T>, Placeholder::In2<T>>;
 
-    using OpCalcSub = Bind<CalcSubOp<T, PromteT>, OpPredict, OpLabel>;
-    using OpXInvertSigma = Bind<Vec::Muls<PromteT>, OpCalcSub,
-                                 Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
-    using OpClampMul = Bind<CalcClampMulDoutOp<T, PromteT>, OpXInvertSigma, OpDout>;
-    using OpMulNorm = Bind<Vec::Muls<PromteT>, OpClampMul,
-                            Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
-    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpMulNorm>;
+    using OpCalc = Bind<CalcSmoothL1LossGradV2Op<T, PromteT>, OpPredict, OpLabel, OpDout,
+                        Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>,
+                        Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
+    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpCalc>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
     using Outputs = Elems<OpCopyOut>;
@@ -178,19 +168,17 @@ struct SmoothL1LossGradV2OpDag {
 };
 
 // ── Scalar dout DAG ──
+// 5 nodes: 2 CopyInBrc + Duplicate + CalcSmoothL1LossGradV2Op + Cast + CopyOut
 template <typename T, typename PromteT = float>
 struct SmoothL1LossGradV2OpScalarDag {
     using OpPredict = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
     using OpLabel = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
     using OpDout = Bind<Vec::Duplicate<T>, Placeholder::In2<T, Placeholder::ScalarAttr<true>>>;
 
-    using OpCalcSub = Bind<CalcSubOp<T, PromteT>, OpPredict, OpLabel>;
-    using OpXInvertSigma = Bind<Vec::Muls<PromteT>, OpCalcSub,
-                                 Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>>;
-    using OpClampMul = Bind<CalcClampMulDoutOp<T, PromteT>, OpXInvertSigma, OpDout>;
-    using OpMulNorm = Bind<Vec::Muls<PromteT>, OpClampMul,
-                            Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
-    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpMulNorm>;
+    using OpCalc = Bind<CalcSmoothL1LossGradV2Op<T, PromteT>, OpPredict, OpLabel, OpDout,
+                        Placeholder::Var<PromteT, SCALAR_INVERT_SIGMA_IDX>,
+                        Placeholder::Var<PromteT, SCALAR_NORM_IDX>>;
+    using OpResultCast = Bind<Vec::Cast<T, PromteT, 1>, OpCalc>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
     using Outputs = Elems<OpCopyOut>;
