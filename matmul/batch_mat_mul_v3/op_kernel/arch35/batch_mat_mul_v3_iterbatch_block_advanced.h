@@ -45,7 +45,7 @@ struct MatMulMultiBatchBaseBlockArgs {
     uint64_t batchANum;
     uint64_t batchBNum;
     uint64_t useCoreNum;
-    bool ifHf32;
+    bool isHf32;
 };
 
 class BatchMatMulMultiBatchBaseBlock {
@@ -64,7 +64,7 @@ public:
 __aicore__ inline void BatchMatMulMultiBatchBaseBlock::Init(const void* tilingData)
 {
     batchMatmulTilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
-    params_.ifHf32 = batchMatmulTilingData_->matMulTilingData.ifHf32;
+    params_.isHf32 = batchMatmulTilingData_->matMulTilingData.isHf32;
 
     params_.singleASize = static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.M) *
                           static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka);
