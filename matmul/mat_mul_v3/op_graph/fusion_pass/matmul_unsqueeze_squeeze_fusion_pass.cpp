@@ -143,6 +143,24 @@ bool IsBatchMatMulType(const GNode& node)
     return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
 }
 
+constexpr int32_t kMatMulIrInputNum = 3;
+constexpr int32_t kBatchMatMulIrInputNum = 2;
+
+int64_t GetIrInputNum(const GNode& node)
+{
+    AscendString opType;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return kMaxInputNum;
+    }
+    if (opType == kOpTypeMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kMatMulIrInputNum));
+    }
+    if (opType == kOpTypeBatchMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kBatchMatMulIrInputNum));
+    }
+    return kMaxInputNum;
+}
+
 bool GetMatchedNodeAttrs(const GNode& matchedMatmulNode, bool& isBatch, bool& transX1, bool& transX2)
 {
     isBatch = IsBatchMatMulType(matchedMatmulNode);
@@ -198,11 +216,7 @@ EsTensorHolder CreateReplaceInput(EsGraphBuilder& builder, int64_t idx, const ch
 int64_t CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& builder, EsTensorHolder replaceInput[])
 {
     const char* inputNames[] = {"x1", "x2", "bias", "offset_w"};
-    AscendString opTypeStr;
-    matchedMatmulNode.GetType(opTypeStr);
-    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
-    bool hasOffsetW = (opTypeStr != kOpTypeBatchMatMul);
-    int64_t irInputNum = hasOffsetW ? kMaxInputNum : batchMatmulInputNum;
+    int64_t irInputNum = GetIrInputNum(matchedMatmulNode);
     TensorDesc matchedInputDesc;
     int64_t createIdx = 0;
     for (int64_t idx = 0; idx < irInputNum; idx++) {

@@ -33,7 +33,9 @@ namespace {
 constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
-constexpr int32_t batchMatmulInputNum = 3;
+constexpr int32_t kMatMulIrInputNum = 3;
+constexpr int32_t kBatchMatMulIrInputNum = 2;
+constexpr uint64_t kHf32EnableBit = 0x40UL;
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -50,9 +52,13 @@ int64_t GetIrInputNum(const GNode& node)
     if (node.GetType(opType) != GRAPH_SUCCESS) {
         return kV3InputNum;
     }
-    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
-    bool hasOffsetW = (opType != kOpTypeBatchMatMul);
-    return hasOffsetW ? kV3InputNum : batchMatmulInputNum;
+    if (opType == kOpTypeMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kMatMulIrInputNum));
+    }
+    if (opType == kOpTypeBatchMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kBatchMatMulIrInputNum));
+    }
+    return kV3InputNum;
 }
 
 void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
@@ -104,7 +110,7 @@ bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1,
     if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
         OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
     }
-    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
+    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
     return true;
 }
 
@@ -218,9 +224,9 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
 
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
-    FUSION_PASS_CHECK(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-                          SUCCESS,
-                      OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
+    FUSION_PASS_CHECK(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
     FUSION_PASS_CHECK(!supportL12btBf16, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
