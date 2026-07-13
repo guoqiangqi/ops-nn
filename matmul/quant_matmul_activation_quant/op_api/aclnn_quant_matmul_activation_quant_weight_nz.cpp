@@ -605,7 +605,7 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale, const aclTensor* biasOptional,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto y_dtype =x1->GetDataType();
