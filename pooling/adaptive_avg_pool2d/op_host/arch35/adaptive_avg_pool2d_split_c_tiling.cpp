@@ -35,8 +35,10 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // NC must be at least vfLen/2 for vectorization to have sufficient efficiency;
     // below that threshold, the vector utilization is too low and BigKernel/SIMT
     // handles the case more efficiently. This matches SplitW's NC threshold.
-    // For H-upsampling (hOut > hIn), the kernel uses WReduceChunkAndScatter to
-    // W-reduce each (hi, chunk) once and scatter to all covering ho positions.
+    // SplitC supports both H-downsampling and H-upsampling: the kernel dispatches
+    // to AccumulateWHUpsample (wi-driven scatter) for H-upsampling cases, avoiding
+    // the wo-loop idle-spinning that makes the original AccumulateW slow when
+    // each wi-chunk overlaps only a few wo positions.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE);
     bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
@@ -88,10 +90,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
 
     OptimizeHoFactorForCores(computeInfo_);
-
-    if (input_.hOut > input_.hIn && computeInfo_.hoFactor <= 1) {
-        OptimizeHoForHUpsample(computeInfo_, meetUb);
-    }
 
     CalUbSplitSize();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
