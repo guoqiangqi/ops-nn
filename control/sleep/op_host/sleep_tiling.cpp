@@ -32,7 +32,7 @@
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t CYCLES_UPPER_LIMIT = 100000000000LL; // 1e11 cycles, ~60s @ 1.6GHz
+constexpr int64_t CYCLES_UPPER_LIMIT = 2500000000000LL; // 2.5e12 cycles, ~1560s @ 1.6GHz (AICore watchdog 1800s)
 
 struct SleepCompileInfo {};
 

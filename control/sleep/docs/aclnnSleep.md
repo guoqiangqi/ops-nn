@@ -43,7 +43,7 @@
 
 ```Cpp
 aclnnStatus aclnnSleepGetWorkspaceSize(
-  const aclScalar* cycles,
+  const aclTensor* cycles,
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
@@ -83,14 +83,14 @@ aclnnStatus aclnnSleep(
     </tr></thead>
   <tbody>
     <tr>
-      <td>cycles（aclScalar*）</td>
+      <td>cycles（aclTensor*）</td>
       <td>输入</td>
       <td>休眠的时钟周期数。</td>
-      <td>必须为正整数（cycles > 0），且不超过上限 1e11（约 60 秒 @ 1.6GHz）。</td>
+      <td>必须为正整数（cycles > 0），且不超过上限 2.5e12（约 1560 秒 @ 1.6GHz，AICore 看门狗超时 1800s）。</td>
       <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
+      <td>ND</td>
+      <td>(1,)</td>
+      <td>支持</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -137,7 +137,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>cycles参数非正数（cycles <= 0）或超过上限（cycles > 1e11）。</td>
+      <td>cycles参数非正数（cycles <= 0）或超过上限（cycles > 2.5e12）。</td>
     </tr>
   </tbody></table>
 
@@ -187,8 +187,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 ## 约束说明
 
 - 确定性计算：aclnnSleep默认确定性实现。
-- 输入限制：cycles必须为正整数（0 < cycles <= 1e11），否则返回ACLNN_ERR_PARAM_INVALID。
-- cycles以aclScalar*传入，内部转换为单元素INT64 Tensor。
+- 输入限制：cycles必须为正整数（0 < cycles <= 2.5e12），否则返回ACLNN_ERR_PARAM_INVALID。
+- cycles以aclTensor*（INT64，shape=(1,)）传入，单元素张量包含休眠周期数。
 - 该算子无输出张量。
 - 该算子使用忙等待机制，在休眠期间会占用NPU计算资源。
 - 实际休眠精度受clock频率影响。
@@ -234,8 +234,18 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   int64_t cyclesValue = 1000000;
-  aclScalar* cycles = aclCreateScalar(&cyclesValue, ACL_INT64);
   LOG_PRINT("Testing aclnnSleep with cycles = %ld\n", cyclesValue);
+
+  void* cyclesDeviceAddr = nullptr;
+  auto size = sizeof(int64_t);
+  ret = aclrtMalloc(&cyclesDeviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtMemcpy(cyclesDeviceAddr, size, &cyclesValue, size, ACL_MEMCPY_HOST_TO_DEVICE);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+  int64_t shape[] = {1};
+  int64_t strides[] = {1};
+  aclTensor* cycles = aclCreateTensor(shape, 1, ACL_INT64, strides, 0, ACL_FORMAT_ND, shape, 1, cyclesDeviceAddr);
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -256,7 +266,8 @@ int main() {
 
   LOG_PRINT("aclnnSleep test passed.\n");
 
-  aclDestroyScalar(cycles);
+  aclDestroyTensor(cycles);
+  aclrtFree(cyclesDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }

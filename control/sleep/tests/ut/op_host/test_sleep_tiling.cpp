@@ -142,7 +142,7 @@ TEST_F(SleepTilingTest, cycles_negative_failed)
 
 TEST_F(SleepTilingTest, cycles_exceed_upper_limit_failed)
 {
-    int64_t cycles = 100000000000LL + 1; // 1e11 + 1
+    int64_t cycles = 2500000000000LL + 1; // 2.5e12 + 1
     auto holder = RunTiling(cycles, "Ascend950");
 
     std::string opType("Sleep");

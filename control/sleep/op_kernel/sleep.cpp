@@ -25,12 +25,6 @@
 #if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510 && !defined(__CCE_KT_TEST__)
 #include "simt_api/asc_simt.h"
 
-#ifdef __CCE_KT_TEST__
-#define LAUNCH_BOUND(threads)
-#else
-#define LAUNCH_BOUND(threads) __launch_bounds__(threads)
-#endif
-
 using namespace AscendC;
 
 __simt_vf__ __aicore__ LAUNCH_BOUND(1) inline void SleepSpin(int64_t cycles)
