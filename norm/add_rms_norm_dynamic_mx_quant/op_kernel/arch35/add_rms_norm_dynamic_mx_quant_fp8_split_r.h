@@ -16,6 +16,7 @@
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_FP8_SPLIT_R_H
 
 #include "add_rms_norm_dynamic_mx_quant_common.h"
+// test: trigger 950 kernel UT to verify GCC14 ICE
 
 namespace AddRmsNormDynamicMxQuant {
 
