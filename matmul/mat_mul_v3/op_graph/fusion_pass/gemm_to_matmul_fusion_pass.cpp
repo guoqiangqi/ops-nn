@@ -103,25 +103,6 @@ es::EsTensorHolder CreateMulNode(es::EsGraphBuilder& graphBuilder, const es::EsT
     return es::EsTensorHolder(yHolder);
 }
 
-es::EsTensorHolder CreateAddNode(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x1,
-                                 const es::EsTensorHolder& x2, const std::string& name)
-{
-    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
-    auto addNode = es::CompliantNodeBuilder(graph)
-                       .OpType("Add")
-                       .Name(name.c_str())
-                       .IrDefInputs({
-                           {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                           {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                       })
-                       .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                       .Build();
-    AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), addNode, 0);
-    AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), addNode, 1);
-    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0);
-    return es::EsTensorHolder(yHolder);
-}
-
 } // namespace
 
 std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
@@ -298,7 +279,7 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     mul2Node.UpdateInputDesc(1, betaInDesc);
     mul2Node.UpdateOutputDesc(0, cInDesc);
 
-    auto addOutput = CreateAddNode(builder, mul1Output, mul2Output, "gemm_add");
+    auto addOutput = es::Add(mul1Output, mul2Output);
     GNode addNode = *addOutput.GetProducer();
     addNode.UpdateInputDesc(0, outDesc);
     addNode.UpdateInputDesc(1, cInDesc);
