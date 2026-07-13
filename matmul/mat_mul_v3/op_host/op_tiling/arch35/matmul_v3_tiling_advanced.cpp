@@ -57,7 +57,7 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
             args.isAvoidTensorApi = offsetX == OFFSET_X_AVOID_TENSOR_API;
         }
         if (context.GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
-            args.mmadParam = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
+            args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
             args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
         }
     } else {
@@ -66,12 +66,12 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
             args.isAvoidTensorApi = offsetX == OFFSET_X_AVOID_TENSOR_API;
         }
         if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
-            args.mmadParam = *((context.GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
+            args.isHf32 = *((context.GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
         }
     }
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
-    OP_LOGD(args.opName, "Hf32 flag is: %d, isAvoidTensorApi flag is: %d", args.mmadParam, args.isAvoidTensorApi);
+    OP_LOGD(args.opName, "Hf32 flag is: %d, isAvoidTensorApi flag is: %d", args.isHf32, args.isAvoidTensorApi);
 }
 
 ge::graphStatus InvalidDtypeErrorMsg(const MatMulV3Args& args)
