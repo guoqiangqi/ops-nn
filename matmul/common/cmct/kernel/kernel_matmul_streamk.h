@@ -319,7 +319,7 @@ public:
             int64_t curBlockIdx = AscendC::GetBlockIdx();
 
             TupleShape tileL0 = bs.GetTileL0Shape();
-            int64_t isHf32 = bs.GetMmadParam();
+            int64_t isHf32 = bs.GetHf32Flag();
 
             if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
                 CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
