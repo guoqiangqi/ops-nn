@@ -33,6 +33,8 @@
 #endif
 
 namespace AscendC {
+constexpr uint8_t LOOP_DMN = 2;
+
 using Conv3dConfig = typename Convolution3DBackprop::Conv3dConfig;
 
 __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int format)
