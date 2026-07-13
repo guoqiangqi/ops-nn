@@ -44,6 +44,7 @@ private:
     __aicore__ inline void SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff, uint32_t curM, uint32_t padTop,
                                                uint32_t padBottom);
     __aicore__ inline uint32_t CalcKL0();
+    __aicore__ inline void SetupGroupFmapBuffer(GM_ADDR x, GM_ADDR filter);
 
     uint32_t n1Total_;
     uint32_t coutAligned_;
@@ -282,6 +283,32 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout>
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout>::SetupGroupFmapBuffer(GM_ADDR x, GM_ADDR filter)
+{
+    uint32_t stride = this->tiling_->cin;
+    uint32_t bufElems = this->tiling_->cin * this->tiling_->hin * this->tiling_->win;
+    uint64_t fmapOff = 0;
+    uint64_t wtOff = 0;
+    if (this->tiling_->groups > 1) {
+        uint32_t gpc = this->tiling_->groups / this->tiling_->groupDim;
+        uint32_t gCin = this->tiling_->cin / this->tiling_->groups;
+        uint32_t caBlk = AlignB(gpc * gCin, this->GK0);
+        stride = (this->tiling_->groupDim - 1) * gpc * gCin + caBlk;
+        fmapOff = static_cast<uint64_t>(this->groupIdx_) * gpc * gCin * static_cast<uint64_t>(this->tiling_->hin) *
+                  this->tiling_->win;
+        bufElems = this->cinAligned_ * this->tiling_->hin * this->tiling_->win;
+        wtOff = static_cast<uint64_t>(this->groupIdx_) * this->k1Total_ * n1Total_ * GN0 * this->GK0;
+    }
+    uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * stride *
+                            static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
+    fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + fmapOff, bufElems);
+    filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter) + wtOff,
+                              this->k1Total_ * n1Total_ * GN0 * this->GK0);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout>
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                     isNHWCout>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                                         GM_ADDR y, const ExtendParams* extendParams)
 {
@@ -303,26 +330,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
-    // Global buffers. For group conv, add group-axis offsets + padded cin stride.
-    uint32_t stride = this->tiling_->cin;
-    uint32_t bufElems = this->tiling_->cin * this->tiling_->hin * this->tiling_->win;
-    uint64_t fmapOff = 0;
-    uint64_t wtOff = 0;
-    if (this->tiling_->groups > 1) {
-        uint32_t gpc = this->tiling_->groups / this->tiling_->groupDim;
-        uint32_t gCin = this->tiling_->cin / this->tiling_->groups;
-        uint32_t caBlk = AlignB(gpc * gCin, this->GK0);
-        stride = (this->tiling_->groupDim - 1) * gpc * gCin + caBlk;
-        fmapOff = static_cast<uint64_t>(this->groupIdx_) * gpc * gCin * static_cast<uint64_t>(this->tiling_->hin) *
-                  this->tiling_->win;
-        bufElems = this->cinAligned_ * this->tiling_->hin * this->tiling_->win;
-        wtOff = static_cast<uint64_t>(this->groupIdx_) * this->k1Total_ * n1Total_ * GN0 * this->GK0;
-    }
-    uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * stride *
-                            static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
-    fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + fmapOff, bufElems);
-    filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter) + wtOff,
-                              this->k1Total_ * n1Total_ * GN0 * this->GK0);
+    this->SetupGroupFmapBuffer(x, filter);
 
     if (this->tiling_->hasBias) {
         this->LoadBiasToBT();
