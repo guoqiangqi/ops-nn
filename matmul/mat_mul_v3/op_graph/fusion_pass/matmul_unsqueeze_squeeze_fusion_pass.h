@@ -22,10 +22,6 @@ protected:
     bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
 
     std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
-
-private:
-    bool isDequant_ = false;
-    ge::GNode matchedDequantNode_;
 };
 
 } // namespace ops
