@@ -53,7 +53,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     }
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    this->InitBuffers(wBufSize, this->wInAlign_);
+    this->InitBuffers(wBufSize, this->wInAlign_, false);
 }
 
 // Scalar W-kernel indices are read from UB pointers inside the vector scope

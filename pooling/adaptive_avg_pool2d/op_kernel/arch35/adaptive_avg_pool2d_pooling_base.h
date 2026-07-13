@@ -82,20 +82,25 @@ protected:
     }
 
     // wBufSize alignment varies by strategy; wInAlignForTrans is wInFactorAlign_ for SplitC.
-    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans)
+    // allocSumBuf: SplitC accumulates directly into outBuf_ and never touches sumBuf_.
+    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans, bool allocSumBuf = true)
     {
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hiFactor) * wInAlignForTrans,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t transBufSize = transRowAlign * vlNum_ * sizeof(T);
-        uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
         uint64_t outRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hoFactor) * wOutAlign_,
                                               static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
         pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
         pipe_->InitBuffer(resQue1_, 1, tilingData_->resQue1Size);
-        pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        if (tilingData_->resQue2Size > 0) {
+            pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        }
         pipe_->InitBuffer(transBuf_, transBufSize);
-        pipe_->InitBuffer(sumBuf_, sumBufSize);
+        if (allocSumBuf) {
+            uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
+            pipe_->InitBuffer(sumBuf_, sumBufSize);
+        }
         pipe_->InitBuffer(outBuf_, outBufSize);
         pipe_->InitBuffer(wStartBuf_, wBufSize);
         pipe_->InitBuffer(wKerSizeBuf_, wBufSize);
@@ -447,7 +452,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
                                                                                                  int64_t hiStart,
                                                                                                  int64_t hiBatch)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+    LocalTensor<T> xLocal = inputQue_.template AllocTensor<T>();
 
     int64_t gmOffset = ncIdx * tilingData_->ncFactor * inHW_ + hiStart * tilingData_->wIn;
 
@@ -473,7 +478,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransInputBatch(int64_t hiBatch)
 {
-    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
+    LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
     LocalTensor<T> transLocal = transBuf_.Get<T>();
     uint32_t colNum = static_cast<uint32_t>(hiBatch) * wInAlign_;
     if constexpr (IsSameType<T, float>::value) {
