@@ -573,11 +573,12 @@ public:
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
-        // 仅在升精度通路（DispatchPolicy::enableHighPrecision，由上游 INNER_PRECISE=0 决定）且尾块
+        // 仅在升精度通路（INNER_PRECISE=0 且 Add/Mul 融合，与 MmOutTypeSelector::useFloat 一致，
+        // 表现为 DispatchPolicy::enableHighPrecision && (enableAdd || enableMul)）且尾块
         // (baseN & 0xF) ∈ [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的对齐基从 c0 元素（fp32 32B）
         // 提升到 HIGH_PRECISION_N_ALIGN_64B=16 元素（fp32 64B），与 AIV epilogue AlignBlock<DataTypeOut>(N)
         // 预期一致，绕过 GM 中转。其他组合（INNER_PRECISE=1 / Relu / Gelu / 无融合）保持 c0 对齐语义不变。
-        if constexpr (DispatchPolicy::enableHighPrecision) {
+        if constexpr (DispatchPolicy::enableHighPrecision && (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
             if ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD) {
                 c0 = HIGH_PRECISION_N_ALIGN_64B;
             }
