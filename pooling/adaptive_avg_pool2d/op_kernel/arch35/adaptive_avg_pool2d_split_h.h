@@ -64,7 +64,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     }
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    this->InitBuffers(wBufSize, this->wInAlign_);
+    // SplitH accumulates into outBuf_ via in-register reduction and never touches sumBuf_,
+    // so skip allocating it (mirrors SplitC).
+    this->InitBuffers(wBufSize, this->wInAlign_, false);
 
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wIn) * sizeof(int32_t), dataBlock);
     this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);

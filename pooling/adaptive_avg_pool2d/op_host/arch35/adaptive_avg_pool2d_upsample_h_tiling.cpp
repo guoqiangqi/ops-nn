@@ -19,6 +19,7 @@
 constexpr uint64_t UPSAMPLE_H_WIN_THRESHOLD = 512;
 constexpr uint64_t UPSAMPLE_H_MAX_WOUT = 512;
 constexpr uint64_t UPSAMPLE_H_SMALL_KERNEL_LIMIT = 128;
+constexpr uint64_t UPSAMPLE_H_LARGE_KH_THRESHOLD = 32;
 
 namespace optiling {
 
@@ -49,15 +50,19 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen; // restore; DoOpTiling recomputes
     }
-    bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
-                     ubFit;
+    bool isLargeKhSmallKw = (computeInfo_.kernelHMax >= UPSAMPLE_H_LARGE_KH_THRESHOLD) &&
+                            (computeInfo_.kernelWMax < UPSAMPLE_H_LARGE_KH_THRESHOLD) && isWDownsampling &&
+                            isNcEnough && isWOutBounded && isWOutValid;
+    bool isCapable = (isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
+                      ubFit) ||
+                     (isLargeKhSmallKw && ubFit);
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
-            "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, result=%s",
+            "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, isLargeKhSmallKw=%s, result=%s",
             input_.hIn, input_.hOut, input_.wIn, input_.wOut, computeInfo_.kernelHMax, computeInfo_.kernelWMax,
             input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen, isWOutValid ? "true" : "false",
-            isCapable ? "true" : "false");
+            isLargeKhSmallKw ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
