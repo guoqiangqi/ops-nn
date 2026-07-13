@@ -34,7 +34,7 @@ constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
 constexpr int32_t kMatMulIrInputNum = 3;
-constexpr int32_t kBatchMatMulIrInputNum = 2;
+constexpr int32_t kBatchMatMulIrInputNum = 3;
 constexpr uint64_t kHf32EnableBit = 0x40UL;
 
 bool IsBatchMatMulType(const GNode& node)
@@ -53,12 +53,9 @@ int64_t GetIrInputNum(const GNode& node)
         return kV3InputNum;
     }
     // MatMul: 3端口(x1,x2,bias), MatMulV2: 4端口(x1,x2,bias,offset_w)
-    // BatchMatMul: 2端口(x1,x2), BatchMatMulV2: 4端口(x1,x2,bias,offset_w)
-    if (opType == kOpTypeMatMul) {
+    // BatchMatMul: 3端口(x1,x2,bias), BatchMatMulV2: 4端口(x1,x2,bias,offset_w)
+    if (opType == kOpTypeMatMul || opType == kOpTypeBatchMatMul) {
         return kMatMulIrInputNum;
-    }
-    if (opType == kOpTypeBatchMatMul) {
-        return kBatchMatMulIrInputNum;
     }
     return kV3InputNum;
 }
@@ -72,7 +69,11 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
         }
         auto matchNode = allInputs[0];
         TensorDesc tensorDesc;
+        OPS_LOG_D(kPassName, "jgx GetInputsInfo: before GetInputDesc, node index=%d",
+                  static_cast<int>(matchNode.index));
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        OPS_LOG_D(kPassName, "jgx GetInputsInfo: after GetInputDesc, dtype=%d",
+                  static_cast<int>(tensorDesc.GetDataType()));
         inputDtypes.emplace_back(tensorDesc.GetDataType());
     }
 }
@@ -83,7 +84,9 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     auto castOutput = es::Cast(input, dstDtype);
     GNode castNode = *castOutput.GetProducer();
     TensorDesc castInDesc;
+    OPS_LOG_D(kPassName, "jgx CreateCastNode: before GetInputDesc, inputIdx=%lld", static_cast<long long>(inputIdx));
     matchedNode.GetInputDesc(inputIdx, castInDesc);
+    OPS_LOG_D(kPassName, "jgx CreateCastNode: after GetInputDesc, inputIdx=%lld", static_cast<long long>(inputIdx));
     castNode.UpdateInputDesc(0, castInDesc);
     TensorDesc castOutDesc;
     castNode.GetOutputDesc(0, castOutDesc);
@@ -123,10 +126,18 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
     TensorDesc matchedInputDesc;
     int createIndex = 0;
     int64_t inputNum = GetIrInputNum(matchedNode);
+    OPS_LOG_D(kPassName, "jgx CreateV3InputsAndCast: inputNum=%lld", static_cast<long long>(inputNum));
     for (int64_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
+        OPS_LOG_D(kPassName, "jgx CreateV3InputsAndCast: before GetInputDesc, v3Idx=%lld",
+                  static_cast<long long>(v3Idx));
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            OPS_LOG_D(kPassName, "jgx CreateV3InputsAndCast: after GetInputDesc success, v3Idx=%lld",
+                      static_cast<long long>(v3Idx));
             v3InputDesc[v3Idx] = matchedInputDesc;
             v3Input[v3Idx] = builder.CreateInput(createIndex++);
+        } else {
+            OPS_LOG_D(kPassName, "jgx CreateV3InputsAndCast: after GetInputDesc failed, v3Idx=%lld",
+                      static_cast<long long>(v3Idx));
         }
     }
     rX1 = v3Input[kX1InputIdx];
@@ -160,9 +171,16 @@ void UpdateV3NodeDescs(const GNode& matchedNode, GNode& v3Node, const TensorDesc
 {
     TensorDesc matchedInputDesc;
     int64_t inputNum = GetIrInputNum(matchedNode);
+    OPS_LOG_D(kPassName, "jgx UpdateV3NodeDescs: inputNum=%lld", static_cast<long long>(inputNum));
     for (int64_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
+        OPS_LOG_D(kPassName, "jgx UpdateV3NodeDescs: before GetInputDesc, v3Idx=%lld", static_cast<long long>(v3Idx));
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            OPS_LOG_D(kPassName, "jgx UpdateV3NodeDescs: after GetInputDesc success, v3Idx=%lld",
+                      static_cast<long long>(v3Idx));
             v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
+        } else {
+            OPS_LOG_D(kPassName, "jgx UpdateV3NodeDescs: after GetInputDesc failed, v3Idx=%lld",
+                      static_cast<long long>(v3Idx));
         }
     }
     v3Node.UpdateOutputDesc(0, outputDesc);
@@ -172,8 +190,14 @@ bool CheckInputDtype(const GNode& nodeMatmul)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
+    OPS_LOG_D(kPassName, "jgx CheckInputDtype: before GetInputDesc kX1InputIdx");
     nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
+    OPS_LOG_D(kPassName, "jgx CheckInputDtype: after GetInputDesc kX1InputIdx, dtype=%d",
+              static_cast<int>(x1Desc.GetDataType()));
+    OPS_LOG_D(kPassName, "jgx CheckInputDtype: before GetInputDesc kX2InputIdx");
     nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
+    OPS_LOG_D(kPassName, "jgx CheckInputDtype: after GetInputDesc kX2InputIdx, dtype=%d",
+              static_cast<int>(x2Desc.GetDataType()));
     DataType x1Dtype = x1Desc.GetDataType();
     DataType x2Dtype = x2Desc.GetDataType();
     const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
@@ -186,10 +210,16 @@ bool ValidateNodeInputs(const ge::GNode& matchedNode)
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputTensor;
+    OPS_LOG_D(kPassName, "jgx ValidateNodeInputs: before GetInputDesc kX1InputIdx");
     FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
+    OPS_LOG_D(kPassName, "jgx ValidateNodeInputs: after GetInputDesc kX1InputIdx, dtype=%d",
+              static_cast<int>(x1Desc.GetDataType()));
+    OPS_LOG_D(kPassName, "jgx ValidateNodeInputs: before GetInputDesc kX2InputIdx");
     FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get x2 input desc failed."), return false);
+    OPS_LOG_D(kPassName, "jgx ValidateNodeInputs: after GetInputDesc kX2InputIdx, dtype=%d",
+              static_cast<int>(x2Desc.GetDataType()));
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputTensor) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get output desc failed."), return false);
     return true;

@@ -61,9 +61,9 @@ bool IsBatchOp(const char* opType)
 
 // MatMul: bias有, offset_w无
 // MatMulV2: bias有, offset_w有
-// BatchMatMul: bias无, offset_w无
+// BatchMatMul: bias有, offset_w无
 // BatchMatMulV2: bias有, offset_w有
-bool HasBias(const char* opType) { return strcmp(opType, kOpTypeBatchMatMul) != 0; }
+bool HasBias(const char* opType) { return true; }
 
 bool HasOffsetW(const char* opType)
 {
@@ -203,6 +203,7 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
     patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmul_2in", kOpTypeBatchMatMul, kBaseNodeNum));
+    patterns.emplace_back(BuildPatternWithInputCount(prefix + "_batchmatmul_3in", kOpTypeBatchMatMul, kThreeInputNum));
     return patterns;
 }
 
