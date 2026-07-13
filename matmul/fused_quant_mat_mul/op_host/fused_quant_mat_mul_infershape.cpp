@@ -81,5 +81,5 @@ ge::graphStatus InferShapeForFusedQuantMatMul(InferShapeContext* context)
 } // namespace
 
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(FusedQuantMatMul).InferShape(InferShapeForFusedQuantMatMul);
+IMPL_OP_INFERSHAPE(FusedQuantMatMul).InferShape(InferShapeForFusedQuantMatMul).PrivateAttr("enable_uncache", (int64_t)0);
 } // namespace Ops::NN::MatMul
