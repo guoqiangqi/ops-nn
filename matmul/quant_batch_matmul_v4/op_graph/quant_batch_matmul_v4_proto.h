@@ -35,14 +35,16 @@ namespace ge {
 * @li x1_scale: An Optional Tensor for quantization parameters.
 * The type supports float8_e8m0, float16, bfloat16, format supports ND.
 * The shape supprts(m, k/group_size) when type is float8_e8m0, float32.\n
-* In MxA8W4 scenario: The shape supports (m, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.
+* In MxA8W4 scenario: The shape supports (batch, m, ceildiv(k, group_size * 2), 2), where batch is consistent with
+* the batch dimension of x1. The type supports float8_e8m0.
 * The type bfloat16, bfloat16 is not supported yet.
 * @li x2_scale: An Optional Tensor for quantization parameters.
 * The type supports float8_e8m0, bfloat16, float16, uint64, format supports ND, The shape supports (n, ceildiv(k,
 group_size)).
 * - In A8W8 scenario: The shape supports (ceildiv(k, group_size_k), ceildiv(n, group_size_n)). The type supports
 float32.
-* - In MxA8W4 scenario: The shape supports (n, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.
+* - In MxA8W4 scenario: The shape supports (batch, n, ceildiv(k, group_size * 2), 2), where batch is consistent with
+the batch dimension of x2. The type supports float8_e8m0.
 * @li y_scale: An Optional Tensor for quantization parameters.
 * The type support uint64, format supports ND, The shape supprts(1, n).
 * @li x1_offset: An Optional Tensor for quantization parameters. It's not supported yet.
@@ -60,7 +62,8 @@ float32.
 * Currently, it should always be true.\n
 * In A8W8 scenario, when transpose_x2 is true, x2_scale's shape should be
 * (ceildiv(n, group_size_n), ceildiv(k, group_size_k)).\n
-* In MxA8W4 scenario, when transpose_x2 is true, x2_scale's shape should be (n, ceildiv(k, group_size * 2), 2).
+* In MxA8W4 scenario, when transpose_x2 is true, x2_scale's shape should be (batch, n, ceildiv(k, group_size * 2), 2),
+* where batch is consistent with the batch dimension of x2.
 * @li group_size: An int32. Default: -1.
 
 * @par Outputs:
