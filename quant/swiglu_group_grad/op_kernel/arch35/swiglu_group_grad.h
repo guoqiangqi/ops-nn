@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_group_grad.h
+ * \file swiglu_group_grad_fixed.h
  * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__, non-scalar DataCopyExt pad32elem)
  */
 
@@ -30,6 +30,8 @@ constexpr int64_t FP32_ALIGN = 8;
 constexpr int64_t FP32_BYTES = sizeof(float);
 constexpr uint32_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
 constexpr int64_t VEC_ALIGN = static_cast<int64_t>(VL_FP32);
+// Largest finite FP32 value. Values beyond this boundary can only be +/-INF.
+constexpr float FP32_MAX_VALUE = 3.402823466e+38F;
 
 constexpr CastTrait castTraitB162B32 = {
     RegLayout::ZERO,
@@ -86,10 +88,12 @@ private:
     static __simd_callee__ inline void Sigmoid(
         RegTensor<float>& vS, RegTensor<float>& vG, RegTensor<float>& vOnes, MaskReg& pregMask);
 
-    static __simd_callee__ inline void Silu(RegTensor<float>& vG, RegTensor<float>& vS, MaskReg& pregMask);
+    static __simd_callee__ inline void Silu(
+        RegTensor<float>& vG, RegTensor<float>& vS, RegTensor<float>& vZeros, MaskReg& pregMask);
 
     static __simd_callee__ inline void SiluPrime(
-        RegTensor<float>& vSP, RegTensor<float>& vFS, RegTensor<float>& vS, RegTensor<float>& vF, MaskReg& pregMask);
+        RegTensor<float>& vSP, RegTensor<float>& vFS, RegTensor<float>& vS, RegTensor<float>& vF,
+        RegTensor<float>& vOnes, MaskReg& pregMask);
 
     static __simd_callee__ inline void Dg(
         RegTensor<float>& vDg, RegTensor<float>& vDy, RegTensor<float>& vSP, RegTensor<float>& vU,
@@ -396,18 +400,34 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Sigm
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Silu(
-    RegTensor<float>& vG, RegTensor<float>& vS, MaskReg& pregMask)
+    RegTensor<float>& vG, RegTensor<float>& vS, RegTensor<float>& vZeros, MaskReg& pregMask)
 {
-    Mul(vG, vG, vS, pregMask);
+    // NumPy golden explicitly defines SiLU(-INF) as 0. Without this selection,
+    // the direct multiplication -INF * sigmoid(-INF) becomes -INF * 0 = NaN.
+    MaskReg negInfMask;
+    RegTensor<float> vRawF;
+    CompareScalar<float, CMPMODE::LT>(negInfMask, vG, -FP32_MAX_VALUE, pregMask);
+    Mul(vRawF, vG, vS, pregMask);
+    Select<float>(vG, vZeros, vRawF, negInfMask);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::SiluPrime(
-    RegTensor<float>& vSP, RegTensor<float>& vFS, RegTensor<float>& vS, RegTensor<float>& vF, MaskReg& pregMask)
+    RegTensor<float>& vSP, RegTensor<float>& vFS, RegTensor<float>& vS, RegTensor<float>& vF,
+    RegTensor<float>& vOnes, MaskReg& pregMask)
 {
+    // For F=SiLU(+INF)=+INF, s + F - F*s evaluates as INF-INF and produces NaN.
+    // The golden explicitly defines SiLU'(+INF)=1, so detect +INF before selecting.
+    MaskReg posInfMask;
+    RegTensor<float> vNegF;
+    RegTensor<float> vRawSP;
+    Muls(vNegF, vF, float(-1.0), pregMask);
+    CompareScalar<float, CMPMODE::LT>(posInfMask, vNegF, -FP32_MAX_VALUE, pregMask);
+
     Mul(vFS, vF, vS, pregMask);
-    Add(vSP, vS, vF, pregMask);
-    Sub(vSP, vSP, vFS, pregMask);
+    Add(vRawSP, vS, vF, pregMask);
+    Sub(vRawSP, vRawSP, vFS, pregMask);
+    Select<float>(vSP, vOnes, vRawSP, posInfMask);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -532,7 +552,7 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
         }
 
         Sigmoid(vS, vG, vOnes, mask);
-        Silu(vG, vS, mask);
+        Silu(vG, vS, vZeros, mask);
 
         if constexpr (HTK) {
             if constexpr (HYO) {
@@ -544,7 +564,7 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
             }
         }
 
-        SiluPrime(vSP, vFS, vS, vG, mask);
+        SiluPrime(vSP, vFS, vS, vG, vOnes, mask);
         Dg(vDg, vDy, vSP, vU, vWt, vMg, mrVal, mask);
         Du(vDu, vDy, vG, vWt, vMu, mrVal, mask);
 
