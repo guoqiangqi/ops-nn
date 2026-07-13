@@ -80,40 +80,20 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
-    const uint64_t kIter = self->ctx.kIter_;
-    const uint32_t baseK = self->ctx.tiling_->baseK;
-    const uint32_t tailK = self->ctx.tailK_;
-
-    // Fast path: kIter==1 is common for small shapes. All four conditions below
-    // are simultaneously true, so skip 4 branch checks and redundant assignments.
-    if (kIter == 1) {
-        self->ctx.baseUseK_ = tailK;
-        self->ctx.load3d_.kExtension = tailK;
-        if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(tailK, self->ctx.tiling_->c0);
-        } else {
-            self->ctx.mmad_.k = tailK;
-        }
-        self->ctx.curLoadKbl1_ = tailK;
-        curStepKa = self->ctx.stepKaTail;
-        curStepKb = self->ctx.stepKbTail;
-        return;
-    }
-
     if (unlikely(kIdx == 0)) {
-        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * baseK;
-        self->ctx.baseUseK_ = baseK;
-        self->ctx.load3d_.kExtension = baseK;
-        self->ctx.mmad_.k = baseK;
+        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
+        self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
+        self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
+        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     }
 
-    if (unlikely(kIdx + 1 == kIter)) {
-        self->ctx.baseUseK_ = tailK;
-        self->ctx.load3d_.kExtension = tailK;
+    if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
+        self->ctx.baseUseK_ = self->ctx.tailK_;
+        self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(tailK, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
         } else {
-            self->ctx.mmad_.k = tailK;
+            self->ctx.mmad_.k = self->ctx.tailK_;
         }
     }
 
@@ -123,7 +103,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
     }
 }
 
