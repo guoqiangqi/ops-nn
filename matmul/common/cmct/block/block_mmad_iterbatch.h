@@ -346,6 +346,8 @@ public:
             intriParams.quantPre = QuantMode_t::F322BF16;
         } else if (AscendC::IsSameType<C_T, half>::value) {
             intriParams.quantPre = QuantMode_t::F322F16;
+        } else if (AscendC::IsSameType<C_T, float>::value) {
+            intriParams.quantPre = QuantMode_t::NoQuant;
         }
         if constexpr (DispatchPolicy::enableRelu) {
             intriParams.reluPre = 1;
@@ -384,6 +386,8 @@ public:
             fixpipeParams.quantPre = QuantMode_t::F322BF16;
         } else if (AscendC::IsSameType<C_T, half>::value) {
             fixpipeParams.quantPre = QuantMode_t::F322F16;
+        } else if (AscendC::IsSameType<C_T, float>::value) {
+            fixpipeParams.quantPre = QuantMode_t::NoQuant;
         }
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params.ndNum = curIterBatchL0;
