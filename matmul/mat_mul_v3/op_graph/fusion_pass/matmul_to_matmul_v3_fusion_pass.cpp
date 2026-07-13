@@ -31,9 +31,9 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
-constexpr int kBaseNodeNum = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
+constexpr int32_t batchMatmulInputNum = 3;
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -42,6 +42,17 @@ bool IsBatchMatMulType(const GNode& node)
         return false;
     }
     return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
+}
+
+int64_t GetIrInputNum(const GNode& node)
+{
+    AscendString opType;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return kV3InputNum;
+    }
+    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
+    bool hasOffsetW = (opType != kOpTypeBatchMatMul);
+    return hasOffsetW ? kV3InputNum : batchMatmulInputNum;
 }
 
 void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
@@ -103,8 +114,8 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
 {
     TensorDesc matchedInputDesc;
     int createIndex = 0;
-    int32_t inputNum = static_cast<int32_t>(matchedNode.GetInputsSize());
-    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
+    int64_t inputNum = GetIrInputNum(matchedNode);
+    for (int64_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3InputDesc[v3Idx] = matchedInputDesc;
             v3Input[v3Idx] = builder.CreateInput(createIndex++);
@@ -140,8 +151,8 @@ void UpdateV3NodeDescs(const GNode& matchedNode, GNode& v3Node, const TensorDesc
                        const TensorDesc& outputDesc)
 {
     TensorDesc matchedInputDesc;
-    int32_t inputNum = static_cast<int32_t>(matchedNode.GetInputsSize());
-    for (int32_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
+    int64_t inputNum = GetIrInputNum(matchedNode);
+    for (int64_t v3Idx = 0; v3Idx < inputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
         }
