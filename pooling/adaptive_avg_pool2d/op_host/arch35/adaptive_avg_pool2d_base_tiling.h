@@ -261,11 +261,7 @@ protected:
         ci.hoFactor = 1;
         BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
-        uint64_t origChunks = Ops::Base::CeilDiv(input_.wIn, origWInFactor);
-        uint64_t newChunks = Ops::Base::CeilDiv(input_.wIn, ci.wInFactor);
-        bool hoImproved = (ci.hoFactor > origHoFactor);
-        bool chunksHalved = (newChunks * TILING_DOUBLE <= origChunks);
-        if (!hoImproved && !chunksHalved) {
+        if (ci.hoFactor <= origHoFactor) {
             ci.ncFactor = origNcFactor;
             ci.hoFactor = origHoFactor;
             ci.wInFactor = origWInFactor;
