@@ -939,15 +939,17 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf* self)
 {
     if (self->ctx.enableBias) {
         if (!self->ctx.convTilingData->biasFullLoadFlag) {
-            self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_EVENT);
+            self->ctx.biasL1 = self->ctx.biasL1Buf.template Get<typename Intf::BiasT>();
             self->ctx.loadBiasL1Ins.LoadChannelWiseL1(self->ctx.biasL1, self->ctx.biasgm);
-            self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
-            self->ctx.biasL1 = self->ctx.queueBiasL1.template DeQue<typename Intf::BiasT>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
         }
-        self->ctx.biasBT = self->ctx.queueBiasBT.template AllocTensor<typename Intf::L0cT>();
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(BIAS_BT_EVENT);
+        self->ctx.biasBT = self->ctx.biasBTBuf.template Get<typename Intf::L0cT>();
         self->ctx.loadBiasBTIns.LoadBiasBt(self->ctx.biasBT, self->ctx.biasL1);
-        self->ctx.queueBiasBT.EnQue(self->ctx.biasBT);
-        self->ctx.biasBT = self->ctx.queueBiasBT.template DeQue<typename Intf::L0cT>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(BIAS_BT_EVENT);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(BIAS_BT_EVENT);
     }
 
     if (!self->ctx.convTilingData->fixpParamsFullLoadFlag) {
