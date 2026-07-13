@@ -140,11 +140,6 @@ protected:
 
         this->calRound_ = this->totalCnt_ / this->usedCoreNum_;
         this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
-
-        // Precompute index decomposition constants for CalBasicBlockIdx
-        this->mnCnt_ = this->mCnt_ * this->nCnt_;
-        this->depthMNCnt_ = this->dinCnt_ * this->mnCnt_;
-        this->depthNcnt_ = this->dinCnt_ * this->nCnt_;
     }
 
     __aicore__ inline void InitBasicBlockLoopDirect()
@@ -164,28 +159,31 @@ protected:
 
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
     {
+        uint64_t mnCnt = this->mCnt_ * this->nCnt_;
+        uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * this->depthMNCnt_;
+            uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
             this->kSCoreIdx_ = basicBlockIdx / batchDepthMNCnt;
             basicBlockIdx -= this->kSCoreIdx_ * batchDepthMNCnt;
         }
-        this->batchCoreIdx_ = basicBlockIdx / this->depthMNCnt_;
-        basicBlockIdx -= this->batchCoreIdx_ * this->depthMNCnt_;
+        this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
+        basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
         if (this->loopDirect_ == LOOP_MDN) {
-            this->mCoreIdx_ = basicBlockIdx / this->depthNcnt_;
-            basicBlockIdx -= this->mCoreIdx_ * this->depthNcnt_;
+            uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
+            this->mCoreIdx_ = basicBlockIdx / depthNcnt;
+            basicBlockIdx -= this->mCoreIdx_ * depthNcnt;
             this->dCoreIdx_ = basicBlockIdx / this->nCnt_;
             basicBlockIdx -= this->dCoreIdx_ * this->nCnt_;
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DMN) {
-            this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
-            basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
+            this->dCoreIdx_ = basicBlockIdx / mnCnt;
+            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
             this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
             basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DNM) {
-            this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
-            basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
+            this->dCoreIdx_ = basicBlockIdx / mnCnt;
+            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
             this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
