@@ -299,7 +299,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wInTile = this->tilingData_->wInFactor;
-    bool isHUpsample = (hOut > hIn && hoNum > 1);
+    bool isHUpsample = (hOut > hIn && hoNum > 2);
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :

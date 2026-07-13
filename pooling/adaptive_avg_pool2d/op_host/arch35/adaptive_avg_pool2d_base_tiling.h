@@ -290,7 +290,7 @@ protected:
         uint64_t bestCost = EstimateHUpsamplePerCoreCost(ci, origHoFactor, origWInFactor);
 
         uint64_t maxTry = std::min(input_.hOut, static_cast<uint64_t>(8));
-        for (uint64_t tryHo = 2; tryHo <= maxTry; tryHo++) {
+        for (uint64_t tryHo = 3; tryHo <= maxTry; tryHo++) {
             ci.hoFactor = tryHo;
             ci.wInFactor = 1;
             BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
