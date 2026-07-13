@@ -164,7 +164,9 @@ public:
 
     __aicore__ inline int64_t GetTileNum() { return tileNum_ * batch_; }
 
-    __aicore__ inline bool GetMmadParam() { return mmadParam_ > 0; }
+    __aicore__ inline bool Gethf32Flag() { return mmadParam_ > 0; }
+
+    __aicore__ inline uint8_t GetShifValue() { return static_cast<uint8_t>(mmadParam_); }
 
     __aicore__ inline uint64_t GetL1BuferNum_() { return static_cast<uint64_t>(l1BuferNum_); }
 

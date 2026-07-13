@@ -199,7 +199,7 @@ public:
             return;
         }
 #if __NPU_ARCH__ != 5102
-        bool isHf32 = bs.GetMmadParam();
+        bool isHf32 = bs.Gethf32Flag();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
@@ -212,7 +212,7 @@ public:
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
                                                                       bs.GetL1BuferNum_(), bs.GetL0cDB(),
-                                                                      static_cast<uint8_t>(bs.GetMmadParam()),
+                                                                      static_cast<uint8_t>(bs.GetShifValue()),
                                                                       bs.GetNonContinuousParams());
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),

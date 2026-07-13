@@ -181,7 +181,7 @@ public:
         }
         // come from the block_mmad_pingpong_without_que.h
 #if __NPU_ARCH__ != 5102
-        bool isHf32 = bs.GetMmadParam();
+        bool isHf32 = bs.Gethf32Flag();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
@@ -191,7 +191,7 @@ public:
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
                                                                        bs.GetL1BuferNum_(), bs.GetL0cDB(),
-                                                                       static_cast<uint8_t>(bs.GetMmadParam()),
+                                                                       static_cast<uint8_t>(bs.GetShifValue()),
                                                                        bs.GetNonContinuousParams());
             blockMmadOp.SetDualParam(enable2UB);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
