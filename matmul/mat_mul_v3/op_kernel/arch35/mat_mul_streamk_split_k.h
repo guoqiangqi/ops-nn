@@ -50,10 +50,10 @@ __aicore__ inline void MatMulStreamKSplitKKernel(
         Blaze::Gemm::MatmulMultiBlockWithStreamKSplitK<MATMUL_L0C2OUT, IS_SPLIT_SINGLE_CORE_K>, AType, LayoutA, BType,
         LayoutB, OutType, LayoutC, BiasType, LayoutC>;
     // 定义Fusion类型
-    using FusionOp = Blaze::Gemm::Block::DefaultFusion<OutType, OutType>;
+    using FusionOp = Blaze::Epilogue::Fusion::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueMatmulStreamK<
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulStreamK<
         float, OutType, Blaze::Gemm::MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义Kernel类型
