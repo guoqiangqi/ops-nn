@@ -13,26 +13,27 @@
  * \brief Quantize kernel entry, ascend910b (DAV_2201) standard model.
  *
  * Per-binary dtypes come from compile-time macros DTYPE_X / DTYPE_SCALES / DTYPE_ZERO_POINTS / DTYPE_Y.
- * Mode is selected at runtime by the tiling key: KEY_PER_CHANNEL = 0, KEY_PER_TENSOR = 1.
+ * The schedule is selected at COMPILE time by the tiling-key template argument `perMode` (declared in
+ * quantize_tiling_key.h): one binary is instantiated per perMode value, and the host selects it by composing
+ * the matching key with GET_TPL_TILING_KEY. No runtime tiling-key branching.
  */
 
 #include "quantize.h"
-
-#define KEY_PER_CHANNEL 0
-#define KEY_PER_TENSOR 1
+#include "quantize_tiling_key.h"
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void quantize(GM_ADDR x, GM_ADDR scales, GM_ADDR zero_points, GM_ADDR y,
-                                               GM_ADDR workspace, GM_ADDR tiling)
+template <uint32_t perMode>
+__global__ __aicore__ void quantize(GM_ADDR x, GM_ADDR scales, GM_ADDR zero_points, GM_ADDR y, GM_ADDR workspace,
+                                    GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 
-    if (TILING_KEY_IS(KEY_PER_TENSOR)) {
+    if constexpr (perMode == QUANTIZE_PER_TENSOR) {
         QuantizeOp::QuantizePerTensor<DTYPE_X, DTYPE_SCALES, DTYPE_ZERO_POINTS, DTYPE_Y> op;
         op.Init(x, scales, zero_points, y, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
+    } else {
         QuantizeOp::QuantizePerChannel<DTYPE_X, DTYPE_SCALES, DTYPE_ZERO_POINTS, DTYPE_Y> op;
         op.Init(x, scales, zero_points, y, &tilingData);
         op.Process();

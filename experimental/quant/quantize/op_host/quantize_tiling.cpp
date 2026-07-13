@@ -19,6 +19,7 @@
  */
 
 #include "quantize_tiling.h"
+#include "quantize/op_kernel/quantize_tiling_key.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -26,8 +27,10 @@
 namespace optiling {
 
 namespace {
-constexpr uint64_t KEY_PER_CHANNEL = 0;
-constexpr uint64_t KEY_PER_TENSOR = 1;
+// perMode template-argument values; single source of truth is op_kernel/quantize_tiling_key.h, which both the
+// host (declare-params for GET_TPL_TILING_KEY) and the kernel (template instantiation) include.
+constexpr uint64_t KEY_PER_CHANNEL = QUANTIZE_PER_CHANNEL;
+constexpr uint64_t KEY_PER_TENSOR = QUANTIZE_PER_TENSOR;
 
 constexpr size_t INPUT_IDX_X = 0;
 constexpr size_t INPUT_IDX_SCALES = 1;
@@ -219,7 +222,8 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
     FillTilingData(tilingData, shape, split, hasZeroPoint, GetZeroPointsDtype(context, hasZeroPoint), baseLen);
 
     context->SetBlockDim(split.numCore);
-    context->SetTilingKey(split.tilingKey);
+    // Compose the templated tiling key from the perMode template argument (see op_kernel/quantize_tiling_key.h).
+    context->SetTilingKey(GET_TPL_TILING_KEY(split.tilingKey));
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
