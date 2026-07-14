@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -29,15 +29,13 @@ struct BaseBlockRes {
 
 enum class BaseBlockMode
 {
-    DEFAULT = 0,
-    PERBLOCK,
-    MMAD_S8S4
+    DEFAULT = 0
 };
 
 class QuantBaseBlockCalculator {
 public:
     QuantBaseBlockCalculator(
-        const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+        const QuantMatmulActivationQuantInfo& inputParams, const QuantMatmulActivationQuantCompileInfo& compileInfo,
         uint64_t batchCoreCnt = 1UL);
     virtual ~QuantBaseBlockCalculator() = default;
 
@@ -48,22 +46,15 @@ private:
     bool ValidateInput() const;
     bool ValidateBaseBlock() const;
     void ComputeBaseBlockDefault();
-    void ComputeBaseBlockPerblock();
-    void ComputeBaseBlockMmadS8S4();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
     bool AdjustBaseBlock(BaseBlockMode mode);
     bool AdjustBaseBlockDefault();
-    bool AdjustBaseBlockPerblock();
-    bool AdjustBaseBlockPertile(uint64_t coreNumMN);
-    bool AdjustBaseBlockMmadS8S4(BaseBlockMode mode, uint64_t oriBlock);
-    bool CalculateOptimalSplit(
-        uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
 
     const QuantMatmulActivationQuantInfo& inputParams_;
-    const QuantBatchMatmulV3CompileInfo& compileInfo_;
+    const QuantMatmulActivationQuantCompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
     BaseBlockRes baseBlockRes_;
 };

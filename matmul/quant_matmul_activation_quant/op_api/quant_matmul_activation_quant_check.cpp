@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -44,20 +44,17 @@ bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose) {
     return transpose;
 }
 
-op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
+op::Shape GetWeightNzShape(const aclTensor* input, bool transpose)
 {
     size_t viewDimNum = input->GetViewShape().GetDimNum();
-    int64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - 1)
-                           : input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
-    int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX)
-                           : input->GetViewShape().GetDim(viewDimNum - 1);
+    int64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - 1) :
+                            input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
+    int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX) :
+                            input->GetViewShape().GetDim(viewDimNum - 1);
 
-    int64_t nz_k0_value_trans =
-        (input->GetDataType() == op::DataType::DT_INT32 || input->GetDataType() == op::DataType::DT_INT4) ?
-            NZ_K0_VALUE_INT4_TRANS :
-            NZ_K0_VALUE_INT8_TRANS;
-    int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_INT8_INT4);
-    int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_INT8_INT4) : CeilDiv(n, nz_k0_value_trans);
+    int64_t nz_k0_value_trans = NZ_K0_VALUE_INT8_TRANS;
+    int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
+    int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
     op::Shape weightNzShape;
     for (size_t i = 0; i < viewDimNum - LAST_SECOND_DIM_INDEX; i++) {
@@ -94,7 +91,15 @@ bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape &storag
 
 const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, aclOpExecutor *executor)
 {
+    if (executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul SetTensorToNZFormat, executor is null");
+        return nullptr;
+    }
     auto formatTensor = executor->CreateView(input, shape, input->GetViewOffset());
+    if (formatTensor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul SetTensorToNZFormat, formatTensor is null");
+        return nullptr;
+    }
     formatTensor->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
     formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
     formatTensor->SetViewShape(input->GetViewShape());

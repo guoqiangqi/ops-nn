@@ -29,15 +29,15 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("x2")  // x2 是 NZ 格式
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN})
+            .DataType({ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN})
             .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
-            this->Input("x1_scale")
+        this->Input("x1_scale")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Input("x2_scale")
+        this->Input("x2_scale")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
@@ -47,7 +47,7 @@ public:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Output("y")
+        this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
@@ -61,7 +61,7 @@ public:
         this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
         this->Attr("group_size").AttrType(OPTIONAL).Int(0);
         this->Attr("activation_type").AttrType(OPTIONAL).String("gelu_tanh");
-        this->Attr("y_dtype").AttrType(OPTIONAL).Int(292);
+        this->Attr("y_dtype").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
         this->Attr("quant_mode").AttrType(OPTIONAL).String("mx");
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(DEFAULT_SCALE_ALG);
@@ -75,7 +75,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", config950);
-        this->AICore().AddConfig("ascend350", config950);
     }
 };
 

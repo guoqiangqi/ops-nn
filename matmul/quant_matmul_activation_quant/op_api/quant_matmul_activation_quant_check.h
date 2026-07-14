@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -50,6 +50,8 @@ static constexpr int INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE = 8;
 static constexpr int INDEX_X3_IN_FUSED_TUPLE = 0;
 static constexpr int INDEX_FUSEDOPTYPE_IN_FUSED_TUPLE = 1;
 static constexpr int INDEX_OUT_IN_TUPLE = 2;
+
+static constexpr int64_t NZ_K0_VALUE_BMM_BLOCK_NUM = 16;
 
 static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 static const int64_t NZ_K0_VALUE_INT8_INT4 = 16;

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,27 +17,27 @@
 #include "error_util.h"
 #include "quant_adaptive_sliding_window_tiling.h"
 #include "quant_matmul_activation_quant_tiling_util.h"
-#include "../../../op_kernel/arch35/quant_matmul_activation_quant_apt_tiling_key.h"
+#include "../../../op_kernel/arch35/quant_matmul_activation_quant_base_tiling_key.h"
 #include <securec.h>
 
 using Ops::NN::MathUtil;
-using namespace QuantBatchMatmulV3Arch35TilingKey;
+using namespace QuantMatmulActivationQuantBaseArch35TilingKey;
 namespace {
-constexpr uint64_t CUBE_BLOCK = 16;
-constexpr uint64_t L1_ALIGN_SIZE = 32;
-constexpr uint64_t MX_GROUP_SIZE = 32;
-constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2;
+constexpr uint64_t CUBE_BLOCK = 16UL;
+constexpr uint64_t L1_ALIGN_SIZE = 32UL;
+constexpr uint64_t MX_GROUP_SIZE = 32UL;
+constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
-constexpr uint32_t BASEN_ALIGN = 32UL;
+constexpr uint32_t BASEN_ALIGN = 32;
 
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_512 = 512UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_1024 = 1024UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16;
+constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 
 constexpr uint32_t UB_ALIGN_SIZE = 32;
-constexpr uint64_t L2_ALIGN_SIZE = 128;
+constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 
 constexpr uint32_t SCALER_FACTOR_MAX = 127;
 constexpr uint32_t SCALER_FACTOR_MIN = 1;
@@ -48,13 +48,13 @@ constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 
-constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
-constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
-constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
+constexpr uint64_t WINDOW_LEN = 4UL;                // Sliding-window length used by outer-axis tail merging.
+constexpr uint64_t MTE2_CACHELINE_SIZE = 256UL;     // MTE2 cacheline size in bytes.
+constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792UL; // Minimum M/N size to enable outer-axis load balancing.
 
 struct AswPlatformInfoCache {
     bool valid = false;
-    optiling::QuantBatchMatmulV3CompileInfo compileInfo = {};
+    optiling::QuantMatmulActivationQuantCompileInfo compileInfo = {};
     Ops::NN::Optiling::AiCoreParams aiCoreParams = {};
     uint32_t libApiWorkSpaceSize = 0U;
 };
@@ -74,7 +74,7 @@ QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(gert::TilingC
 {}
 
 QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
+    gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams* out)
     : QuantMatmulActivationQuantTilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
@@ -83,7 +83,7 @@ void QuantAdaptiveSlidingWindowTiling::Reset()
     isBf16Opt_ = false;
 
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
+        tilingData_ = DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams();
     }
 }
 
@@ -150,10 +150,10 @@ ge::graphStatus QuantAdaptiveSlidingWindowTiling::CheckContext()
 
 void QuantAdaptiveSlidingWindowTiling::LoadBalanceDataReset()
 {
-    adaptiveWin_.mBaseTailSplitCnt = 1UL;
-    adaptiveWin_.nBaseTailSplitCnt = 1UL;
-    adaptiveWin_.mTailMain = 0UL;
-    adaptiveWin_.nTailMain = 0UL;
+    adaptiveWin_.mBaseTailSplitCnt = 1;
+    adaptiveWin_.nBaseTailSplitCnt = 1;
+    adaptiveWin_.mTailMain = 0;
+    adaptiveWin_.nTailMain = 0;
 }
 
 bool QuantAdaptiveSlidingWindowTiling::CheckDtype() const

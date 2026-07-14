@@ -138,6 +138,11 @@ TEST_F(QuantMatmulActivationQuantKernelTest, kernel_basic_ff_nobias_e4m3)
     tilingData->adaptiveSlidingWin.mTailMain         = 0;
     tilingData->adaptiveSlidingWin.nTailMain         = 0;
 
+    tilingData->activationType = QMMAQ::GeluAlg::TANH;
+    tilingData->scaleAlg       = QMMAQ::QuantAlg::OCP;
+    tilingData->roundMode      = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
+    tilingData->dstTypeMax     = 6.0f;
+
     // Kernel wrapper — A_TRANS=0, B_TRANS=0, FULL_LOAD_MODE=0
     auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
                             GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale,
@@ -253,6 +258,11 @@ TEST_F(QuantMatmulActivationQuantKernelTest, kernel_transposeX2_bias_e4m3)
     tilingData->adaptiveSlidingWin.nBaseTailSplitCnt  = 1;
     tilingData->adaptiveSlidingWin.mTailMain         = 0;
     tilingData->adaptiveSlidingWin.nTailMain         = 0;
+
+    tilingData->activationType = QMMAQ::GeluAlg::ERF;
+    tilingData->scaleAlg       = QMMAQ::QuantAlg::BLAS;
+    tilingData->roundMode      = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
+    tilingData->dstTypeMax     = 6.0f;
 
     auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
                             GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale,

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_tiling_base.cc
+ * \file quant_matmul_activation_quant_tiling_base.cpp
  * \brief
  */
 
 #include "quant_matmul_activation_quant_tiling_base.h"
-#include "quant_batch_matmul_info_factory.h"
+#include "quant_matmul_activation_quant_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
@@ -35,16 +35,16 @@ constexpr int32_t IDX_N_LOW = 4;
 constexpr int32_t IDX_N_HIGH = 5;
 constexpr int32_t IDX_B_LOW = 6;
 
-constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
-constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
+constexpr uint64_t L2_REAL_SIZE = 168;
+constexpr uint64_t L2_FAKE_SIZE = 96;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr size_t SCALE_PERGROUP_MIN_DIM_NUM = 2;
 
 static constexpr int8_t OUTPUT_INFER_FAIL = static_cast<int8_t>(-1);
 static constexpr int8_t OUTPUT_INFER_SUCCESS = 1;
-constexpr const char *DEFAULT_OP_NAME = "QuantBatchMatmulV3";
+constexpr const char *DEFAULT_OP_NAME = "QuantMatmulActivationQuant";
 
-// QuantBatchMatmulV3 input index, mc2 is not same
+// QuantMatmulActivationQuant input index, mc2 is not same
 constexpr uint32_t X1_INDEX = 0;
 constexpr uint32_t X2_INDEX = 1;
 constexpr uint32_t SCALE_INDEX = 2;
@@ -52,7 +52,7 @@ constexpr uint32_t OFFSET_INDEX = 3;
 constexpr uint32_t BIAS_INDEX = 4;
 constexpr uint32_t PERTOKEN_SCALE_INDEX = 5;
 
-static optiling::QuantBatchMatmulInfoFactory g_quantBatchMatmulInfoFactory;
+static optiling::QuantMatmulActivationQuantInfoFactory g_quantMatmulActivationQuantInfoFactory;
 
 const char *GetValidOpName(gert::TilingContext *context, const char *defaultOpName)
 {
@@ -125,13 +125,13 @@ uint32_t QuantMatmulActivationQuantTilingBase::GetPertokenIdx() const
 }
 
 QuantMatmulActivationQuantTilingBase::QuantMatmulActivationQuantTilingBase(gert::TilingContext *context, bool isTilingOut)
-    : TilingBaseClass(context), inputParams_(*(g_quantBatchMatmulInfoFactory.Get())), isTilingOut_(isTilingOut)
+    : TilingBaseClass(context), inputParams_(*(g_quantMatmulActivationQuantInfoFactory.Get())), isTilingOut_(isTilingOut)
 {
 }
 
 void ResetQuantMatmulActivationQuantInputParams()
 {
-    g_quantBatchMatmulInfoFactory.Get()->Reset();
+    g_quantMatmulActivationQuantInfoFactory.Get()->Reset();
 }
 
 ge::graphStatus QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo()
@@ -205,7 +205,7 @@ bool QuantMatmulActivationQuantTilingBase::AnalyzeAttrs()
 {
     const bool isQuantBatchMatmulV4 = (strcmp(context_->GetNodeType(), "QuantBatchMatmulV4") == 0);
     auto attrs = context_->GetAttrs();
-    // if op calls QuantBatchMatmulV3 with attrs, it could rewrite as GetXXXAttr()
+    // if op calls QuantMatmulActivationQuant with attrs, it could rewrite as GetXXXAttr()
     if (attrs) {
         size_t idx = 0;
         auto dtypePtr = attrs->GetAttrPointer<int64_t>(idx++);
@@ -233,12 +233,12 @@ bool QuantMatmulActivationQuantTilingBase::AnalyzeAttrs()
         }
     }
 
-    QuantBatchMatmulV3Trans trans = QuantBatchMatmulV3Trans::NO_TRANS;
+    QuantMatmulActivationQuantTrans trans = QuantMatmulActivationQuantTrans::NO_TRANS;
     SetTransAttr(trans);
     // qbmmv4 调用时，需要对compileInfo_初始化
     if (!compileInfo_.supportL0c2Out) {
         OP_TILING_CHECK(
-            trans != QuantBatchMatmulV3Trans::B_TRANS,
+            trans != QuantMatmulActivationQuantTrans::B_TRANS,
             CUBE_INNER_ERR_REPORT(
                 inputParams_.opName,
                 "This platform only support output transpose_x1 false and transpose_x2 true, actual [%s, %s].",
@@ -785,16 +785,16 @@ void QuantMatmulActivationQuantTilingBase::SetFormat()
     }
 }
 
-void QuantMatmulActivationQuantTilingBase::SetTransAttr(QuantBatchMatmulV3Trans &trans) const
+void QuantMatmulActivationQuantTilingBase::SetTransAttr(QuantMatmulActivationQuantTrans &trans) const
 {
     if (!inputParams_.transA && inputParams_.transB) { // most for ND
-        trans = QuantBatchMatmulV3Trans::B_TRANS;
+        trans = QuantMatmulActivationQuantTrans::B_TRANS;
     } else if (!inputParams_.transA && !inputParams_.transB) { // most for weight NZ
-        trans = QuantBatchMatmulV3Trans::NO_TRANS;
+        trans = QuantMatmulActivationQuantTrans::NO_TRANS;
     } else if (inputParams_.transA && !inputParams_.transB) {
-        trans = QuantBatchMatmulV3Trans::A_TRANS;
+        trans = QuantMatmulActivationQuantTrans::A_TRANS;
     } else {
-        trans = QuantBatchMatmulV3Trans::AB_TRANS;
+        trans = QuantMatmulActivationQuantTrans::AB_TRANS;
     }
 }
 
@@ -836,9 +836,9 @@ bool QuantMatmulActivationQuantTilingBase::SetPlatformInfoForTiling()
 {
     // mc2和qbmm把compileInfo都赋值给compileInfo_，后续硬件信息可以直接从compileInfo_中获取
     if (!compileInfoInit_) {
-        auto mmCompileInfo =  reinterpret_cast<const QuantBatchMatmulV3CompileInfo*>(context_->GetCompileInfo());
+        auto mmCompileInfo =  reinterpret_cast<const QuantMatmulActivationQuantCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(mmCompileInfo == nullptr,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant_batch_matmul_v3_tiling GetCompileInfo is null"),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant_matmul_activation_quant_base_tiling GetCompileInfo is null"),
                         return false);
         compileInfo_ = *mmCompileInfo;
     }

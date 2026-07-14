@@ -23,14 +23,14 @@ extern "C" {
  * @domain aclnn_ops_infer
  * 算子功能：实现QuantMatmulActivationQuantWeightNz计算
  * @param [in] x1: matmul左矩阵，数据类型支持：FLOAT8_E4M3FN、FLOAT8_E5M2数据类型，数据格式支持ND。
- * @param [in] x2: matmul右矩阵，数据类型支持：FLOAT8_E4M3FN、FLOAT8_E5M2数据类型，数据格式支持NZ。
+ * @param [in] x2: matmul右矩阵，数据类型支持：FLOAT8_E4M3FN数据类型，数据格式支持NZ。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *bias, aclTensor *yOut, aclTensor *yScaleOut,
-    bool transposeX1, bool transposeX2, int64_t groupSzie, const char *activationType, int64_t y_dtype, const char* quantMode, const char *roundModeOptional,
+    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1ScaleOptional, const aclTensor *x2Scale, const aclTensor *biasOptional, aclTensor *yOut, aclTensor *yScaleOut,
+    bool transposeX1, bool transposeX2, int64_t groupSize, const char *activationType, const char* quantMode, const char *roundMode,
     int64_t scaleAlg, double dstTypeMax, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 /**

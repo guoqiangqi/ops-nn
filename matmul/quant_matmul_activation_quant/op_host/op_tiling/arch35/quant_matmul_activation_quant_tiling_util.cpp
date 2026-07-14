@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_tiling_util.cpp
+ * \file quant_matmul_activation_quant_tiling_util.cpp
  * \brief
  */
 #include "quant_matmul_activation_quant_tiling_util.h"
@@ -23,12 +23,12 @@ namespace {
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
+    auto *qmmaqChecker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
+        qmmaqChecker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmaqChecker."),
         return false);
-    bool res = qmmV3Checker->CheckDtype();
-    delete qmmV3Checker;
+    bool res = qmmaqChecker->CheckDtype();
+    delete qmmaqChecker;
     return res;
 }
 
@@ -38,19 +38,19 @@ bool CheckShapeWithChecker(
     const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
     const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
+    auto *qmmaqChecker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
+        qmmaqChecker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmaqChecker."),
         return false);
-    bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
-    delete qmmV3Checker;
+    bool res = qmmaqChecker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    delete qmmaqChecker;
     return res;
 }
 } // namespace
 
 void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
     const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
-    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
+    DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData)
 {
     SetCommonTilingData(inputParams, tilingData);
     tilingData.params.ubCalcN = basicTiling.ubCalcN;
@@ -62,7 +62,7 @@ void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
 
 void QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams,
                                                         const BasicRunInfoTiling& basicTiling,
-                                                        DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
+                                                        DequantBmm::QuantMatmulActivationQuantBaseTilingDataParams& tilingData)
 {
     tilingData.matmulTiling.M = inputParams.mSize;
     tilingData.matmulTiling.N = inputParams.nSize;
@@ -90,7 +90,7 @@ void QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(const QuantMatmu
 
 bool QuantMatmulActivationQuantTilingUtil::CheckDtype(
     gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
-    const QuantBatchMatmulV3CompileInfo& compileInfo)
+    const QuantMatmulActivationQuantCompileInfo& compileInfo)
 {
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
@@ -103,7 +103,7 @@ bool QuantMatmulActivationQuantTilingUtil::CheckDtype(
 
 bool QuantMatmulActivationQuantTilingUtil::CheckShape(
     gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
-    const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
+    const QuantMatmulActivationQuantCompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
     const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
     const std::vector<int64_t>& dimValueOfMKN)
 {
@@ -122,15 +122,9 @@ uint64_t QuantMatmulActivationQuantTilingUtil::GetBiasMode(const QuantMatmulActi
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
         biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-    } else if (inputParams.aDtype == ge::DT_INT8) {
-        biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
     } else {
         if (inputParams.biasDtype == ge::DT_FLOAT) {
             biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_BF16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_BF16_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_FLOAT16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_FP16_TEMPLATE);
         }
     }
     return biasMode;

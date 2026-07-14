@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,7 +20,6 @@
 #include "quant_adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "quant_base_block_calculator.h"
 #include "quant_l1_tiling_data_calculator.h"
-#include "quant_matmul_activation_quant_tiling_strategy.h"
 
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -39,9 +38,10 @@ constexpr uint8_t L1_FOUR_BUFFER = 4;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
+constexpr int32_t MX_BASIC_API_ASW = 1L;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
-constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
+constexpr int32_t TILING_PRIORITY = MX_BASIC_API_ASW;
 } // namespace
 
 namespace optiling {
@@ -50,23 +50,23 @@ QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPI
     : QuantAdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData);
 }
 
 QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPITiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
+    gert::TilingContext* context, DequantBmm::QuantMatmulActivationQuantBaseTilingData* out)
     : QuantAdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
     inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData);
 }
 
 void QuantAdaptiveSlidingWindowMXBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
+        tilingData_ = DequantBmm::QuantMatmulActivationQuantBaseTilingData();
     }
 }
 
@@ -164,6 +164,10 @@ ge::graphStatus QuantAdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
         tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
         tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
     }
+    tilingData_.activationType = static_cast<DequantBmm::GeluAlg>(
+    static_cast<int>(inputParams_.activationType));
+    tilingData_.scaleAlg = static_cast<DequantBmm::QuantAlg>(
+    static_cast<int>(inputParams_.scaleAlg));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -242,7 +246,4 @@ void QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
-
-REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, QuantAdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
 } // namespace optiling

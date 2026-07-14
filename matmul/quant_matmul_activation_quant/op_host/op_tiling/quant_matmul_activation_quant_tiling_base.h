@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_tiling_base.h
+ * \file quant_matmul_activation_quant_tiling_base.h
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V3_TILING_BASE_H
-#define QUANT_BATCH_MATMUL_V3_TILING_BASE_H
+#ifndef QUANT_MATMUL_ACTIVATION_QUANT_TILING_BASE_H
+#define QUANT_MATMUL_ACTIVATION_QUANT_TILING_BASE_H
 #include <memory>
 #include <set>
 #include "register/tilingdata_base.h"
@@ -40,17 +40,32 @@ constexpr uint32_t X2_OFFSET_INDEX_V4 = 7;
 constexpr uint32_t Y_OFFSET_INDEX_V4 = 8;
 constexpr uint32_t X2_TABLE_INDEX_V4 = 9;
 
-/**
- * QuantMatmulActivationQuantInfo 增改参数规则：
- *   1. 新增参数需要初始化
- *   2. 检查mc2依赖文件,清单列表:
- *     ops/built-in/op_tiling/runtime/matmul_all_reduce/quant_matmul_all_reduce_tiling.h
- *     ops/built-in/op_tiling/runtime/matmul_all_reduce/quant_matmul_all_reduce_tiling.cc
- *     ops/built-in/op_tiling/runtime/matmul_all_reduce/quant_matmul_all_reduce_tiling_310_general.h
- *     ops/built-in/op_tiling/runtime/matmul_all_reduce/quant_matmul_all_reduce_tiling_310_general.cc
- *     ops/built-in/op_tiling/runtime/quant_batch_matmul_v3/quant_batch_matmul_v3_tiling.cc
- *   3. 增加新参数需要和MC2开发者说明
- */
+enum class BasicQuantMode : uint32_t {
+    DEFAULT = 0x0U,
+    PERTENSOR_MODE = 0x1U,
+    PERCHANNEL_MODE = 0x1U << 1,
+    PERTOKEN_MODE = 0x1U << 2,
+    MX_PERGROUP_MODE = 0x1U << 3,
+    PERBLOCK_MODE = 0x1U << 4,
+    PERGROUP_MODE = 0x1U << 5,
+};
+
+enum class QuantAlg : uint8_t {
+    OCP = 0,
+    BLAS = 1,
+};
+
+enum class GeluAlg : uint8_t {
+    TANH = 0,
+    ERF = 1,
+};
+
+enum class MX_QUANT_ROUND_MODE : uint8_t {
+    RINT = 0,
+    FLOOR = 1,
+    ROUND = 2,
+};
+
 struct QuantMatmulActivationQuantInfo {
 public:
     uint64_t GetMatmulApiMSize() const;  // mm api单次计算的M
@@ -110,23 +125,17 @@ public:
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
+    GeluAlg activationType = GeluAlg::TANH;
+    MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;
+    QuantAlg scaleAlg = QuantAlg::OCP;
+    float dstTypeMax = 0.0;
 };
 
-enum class QuantBatchMatmulV3Trans : uint32_t {
+enum class QuantMatmulActivationQuantTrans : uint32_t {
     NO_TRANS = 0, // transA 0 transB 0
     A_TRANS = 1,  // transA 1 transB 0
     B_TRANS = 2,  // transA 0 transB 1
     AB_TRANS = 3  // transA 1 transB 1
-};
-
-enum class BasicQuantMode : uint32_t {
-    DEFAULT = 0x0U,
-    PERTENSOR_MODE = 0x1U,
-    PERCHANNEL_MODE = 0x1U << 1,
-    PERTOKEN_MODE = 0x1U << 2,
-    MX_PERGROUP_MODE = 0x1U << 3,
-    PERBLOCK_MODE = 0x1U << 4,
-    PERGROUP_MODE = 0x1U << 5,
 };
 
 void ResetQuantMatmulActivationQuantInputParams();
@@ -188,7 +197,7 @@ protected:
     bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
     bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
         uint64_t x2StorageLastFourthDim) const;
-    void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
+    void SetTransAttr(QuantMatmulActivationQuantTrans &trans) const;
     virtual bool SetPlatformInfoForTiling();
     virtual const char *GetDefaultOpName() const;
 
@@ -253,10 +262,10 @@ protected:
     bool isBf16Opt_ = false;
     bool isUbQuant_ = false;
     CacheTilingData tbeTiling_;
-    QuantBatchMatmulV3CompileInfo compileInfo_;
+    QuantMatmulActivationQuantCompileInfo compileInfo_;
     bool compileInfoInit_ = false;
     bool isTilingOut_ = false;
     size_t tilingDataSize_ = 0;
 };
 }  // namespace optiling
-#endif  // QUANT_BATCH_MATMUL_V3_TILING_BASE_H
+#endif  // QUANT_MATMUL_ACTIVATION_QUANT_TILING_BASE_H

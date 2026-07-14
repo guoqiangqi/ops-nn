@@ -65,7 +65,7 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
     if (params.x2->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", op::ToString(params.x2->GetStorageFormat()).GetString(),
-            "the format of x2 must be ND");
+            "the format of x2 must be FORMAT_FRACTAL_NZ");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x1Scale->GetStorageFormat() != Format::FORMAT_ND) {
@@ -154,7 +154,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     auto x1ScaleDtype = params.x1Scale->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2)) {
+        x2Dtype == DataType::DT_FLOAT8_E4M3FN) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         return CheckMxfp8DtypeValid(params);
     } else {
@@ -196,7 +196,7 @@ static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActiv
     }
     if (x2DimNum < MX_X2_DIM_MIN || x2DimNum > MX_X2_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", FormatString("%zuD", x2DimNum).c_str(),
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", FormatString("%zuD", x2DimNum).c_str(),
             FormatString("the shape dim of x2 must be in the range of 4 to 8"));
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -240,7 +240,52 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n)
             "the N dimension of x2 must be positive");
         return false;
     }
+    if (n % 2 != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 N", std::to_string(n).c_str(),
+            "the N dimension of x2 must be even");
+        return false;
+    }
     return true;
+}
+
+static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2)
+{
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        return ACLNN_SUCCESS;
+    }
+
+    if (x1 == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", "null",
+                                              "x1 can not be null");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x2 == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", "null",
+                                              "x2 can not be null");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
+                                               op::ToString(x2->GetStorageFormat()).GetString(),
+                                               "the format of x2 must be FRACTAL_NZ");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // NZ情况下，x2的k和n不能为1
+    int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
+    int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 K, x2 N",
+            FormatString("%ld, %ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
+            "when the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    OP_LOGD("QuantMatmulWeightNz check params success.");
+    return ACLNN_SUCCESS;
 }
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
@@ -300,33 +345,72 @@ static void GetExpectedScaleShape(
 static aclnnStatus CheckExpectedShapes(
     const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, const MatmulShapeInfo& shapeInfo)
 {
-    op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
-                                                  op::Shape{shapeInfo.mDim, shapeInfo.kDim};
-    op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
-                                                  op::Shape{shapeInfo.kDim, shapeInfo.nDim};
+    auto& x1View = params.x1->GetViewShape();
+    auto& x2View = params.x2->GetViewShape();
+    int64_t x1DimNum = x1View.GetDimNum();
+    int64_t x2DimNum = x2View.GetDimNum();
+
+    // 维度下限校验
+    if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X2_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "unsupported dim combination: x1DimNum=%ld, x2DimNum=%ld", x1DimNum, x2DimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 1. batch 维 broadcast 合法性校验（2D 时 batchDimNum=0，循环不执行）
+    int64_t x1BatchCount = x1DimNum - 2;
+    int64_t x2BatchCount = x2DimNum - 2;
+    int64_t batchDimNum = std::max(x1BatchCount, x2BatchCount);
+    for (int64_t i = 0; i < batchDimNum; ++i) {
+        // 右对齐：batch 维从左向右编号，不足的补 1
+        int64_t x1Idx = i - (batchDimNum - x1BatchCount);
+        int64_t x2Idx = i - (batchDimNum - x2BatchCount);
+        int64_t x1BatchDim = (x1Idx >= 0) ? x1View.GetDim(x1Idx) : 1;
+        int64_t x2BatchDim = (x2Idx >= 0) ? x2View.GetDim(x2Idx) : 1;
+        if (x1BatchDim != x2BatchDim && x1BatchDim != 1 && x2BatchDim != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "batch dim %ld mismatch: x1=%ld, x2=%ld", i, x1BatchDim, x2BatchDim);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    // 2. 校验 x1 最后两维
+    int64_t x1M = params.transposeX1 ? x1View.GetDim(x1DimNum - 1) : x1View.GetDim(x1DimNum - 2);
+    int64_t x1K = params.transposeX1 ? x1View.GetDim(x1DimNum - 2) : x1View.GetDim(x1DimNum - 1);
+    if (x1M != shapeInfo.mDim || x1K != shapeInfo.kDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
+            StripEnclosingSquareBrackets(op::ToString(x1View).GetString()).c_str(),
+            FormatString("x1 last two dims must be [%ld, %ld], but got [%ld, %ld]",
+                        params.transposeX1 ? shapeInfo.kDim : shapeInfo.mDim,
+                        params.transposeX1 ? shapeInfo.mDim : shapeInfo.kDim,
+                        x1View.GetDim(x1DimNum - 2), x1View.GetDim(x1DimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 3. 校验 x2 最后两维
+    int64_t x2K = params.transposeX2 ? x2View.GetDim(x2DimNum - 1) : x2View.GetDim(x2DimNum - 2);
+    int64_t x2N = params.transposeX2 ? x2View.GetDim(x2DimNum - 2) : x2View.GetDim(x2DimNum - 1);
+    if (x2K != shapeInfo.kDim || x2N != shapeInfo.nDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
+            StripEnclosingSquareBrackets(op::ToString(x2View).GetString()).c_str(),
+            FormatString("x2 last two dims must be [%ld, %ld], but got [%ld, %ld]",
+                        params.transposeX2 ? shapeInfo.nDim : shapeInfo.kDim,
+                        params.transposeX2 ? shapeInfo.kDim : shapeInfo.nDim,
+                        x2View.GetDim(x2DimNum - 2), x2View.GetDim(x2DimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     op::Shape x1ScaleExpectShape;
     op::Shape x2ScaleExpectShape;
     GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
 
-    if (params.x1->GetViewShape() != x1ExpectShape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
-            StripEnclosingSquareBrackets(op::ToString(params.x1->GetViewShape()).GetString()).c_str(),
-            FormatString("the shape of x1 must be %s", op::ToString(x1ExpectShape).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     if (params.x1Scale->GetViewShape() != x1ScaleExpectShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
             StripEnclosingSquareBrackets(op::ToString(params.x1Scale->GetViewShape()).GetString()).c_str(),
             FormatString("the shape of x1Scale must be %s", op::ToString(x1ScaleExpectShape).GetString()).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2->GetViewShape() != x2ExpectShape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
-            StripEnclosingSquareBrackets(op::ToString(params.x2->GetViewShape()).GetString()).c_str(),
-            FormatString("the shape of x2 must be %s", op::ToString(x2ExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x2Scale->GetViewShape() != x2ScaleExpectShape) {
@@ -351,17 +435,16 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
-    // return CheckExpectedShapes(params, shapeInfo);
-    return ACLNN_SUCCESS;
+    return CheckExpectedShapes(params, shapeInfo);
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     OP_LOGD("QuantMatmulActivationQuant check params.");
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("QuantMatmulActivationQuant check params success.");
 
     return ACLNN_SUCCESS;
@@ -398,8 +481,9 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
+    // 3: 倒数第3维
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&
         mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
@@ -422,71 +506,17 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
         }
     }
 
-    OP_LOGI("MxScaleContiguousProcess", 
-        "transposeFlag: %s, shape: [%ld, %ld, %ld]",
-        transposeFlag ? "true (CreateView)" : "false (Contiguous)",
-        mxScaleTensor->GetViewShape().GetDim(0),
-        mxScaleTensor->GetViewShape().GetDim(1),
-        mxScaleTensor->GetViewShape().GetDim(2));
-
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3: 倒数第3维
+        // 3: 倒数第3维
+        swapedShape.SetDim(dimNum - 3, lastSecondDim);
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
     }
     CHECK_RET(mxScaleTensor != nullptr, false);
     return true;
-}
-
-static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
-{
-    if (tensor == nullptr) {
-        OP_LOGD("PrintTensorShapes: tensor is nullptr");
-        return;
-    }
-    
-    // ViewShape
-    auto viewShape = tensor->GetViewShape();
-    std::string viewShapeStr = "[";
-    for (size_t i = 0; i < viewShape.GetDimNum(); ++i) {
-        viewShapeStr += std::to_string(viewShape.GetDim(i));
-        if (i < viewShape.GetDimNum() - 1) viewShapeStr += ", ";
-    }
-    viewShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s ViewShape = %s", tensorName, viewShapeStr.c_str());
-    
-    // StorageShape
-    auto storageShape = tensor->GetStorageShape();
-    std::string storageShapeStr = "[";
-    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
-        storageShapeStr += std::to_string(storageShape.GetDim(i));
-        if (i < storageShape.GetDimNum() - 1) storageShapeStr += ", ";
-    }
-    storageShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s StorageShape = %s", tensorName, storageShapeStr.c_str());
-    
-    // OriginalShape
-    auto originalShape = tensor->GetOriginalShape();
-    std::string originalShapeStr = "[";
-    for (size_t i = 0; i < originalShape.GetDimNum(); ++i) {
-        originalShapeStr += std::to_string(originalShape.GetDim(i));
-        if (i < originalShape.GetDimNum() - 1) originalShapeStr += ", ";
-    }
-    originalShapeStr += "]";
-    OP_LOGD("PrintTensorShapes: %s OriginalShape = %s", tensorName, originalShapeStr.c_str());
-
-    // Format
-    auto viewFormat = tensor->GetViewFormat();
-    auto storageFormat = tensor->GetStorageFormat();
-    auto originalFormat = tensor->GetOriginalFormat();
-    OP_LOGD("PrintTensorShapes: %s ViewFormat = %d, StorageFormat = %d, OriginalFormat = %d", 
-            tensorName, 
-            static_cast<int32_t>(viewFormat),
-            static_cast<int32_t>(storageFormat),
-            static_cast<int32_t>(originalFormat));
 }
 
 static bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t secondLastDim)
@@ -574,47 +604,63 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
 extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale, const aclTensor* biasOptional,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
+    auto y_dtype =x1->GetDataType();
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1ScaleOptional, x2Scale, biasOptional, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
-            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
+            x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
-    // Step 1: 设置original_shape（必须在Contiguous之前）
-    auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
+    auto ret = CheckWeightNzParamsDAV3510(params.x1, params.x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // 空tensor 处理
+    if (params.x1->IsEmpty() || params.x2->IsEmpty() || params.x1Scale->IsEmpty() || params.x2Scale->IsEmpty()) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
+            Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                                  op::ToString(x2->GetViewShape()).GetString(), op::ToString(x1ScaleOptional->GetViewShape()).GetString(), op::ToString(x2Scale->GetViewShape()).GetString())
+                .c_str(),
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale", "empty").c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // Step 1: 设置original_shape（必须在Contiguous之前）
+    ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    CHECK_RET(x2, ACLNN_ERR_PARAM_NULLPTR);
     params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
-    // 暂时先用x2的StorageShape，不执行GetWeightNzShape
-    // op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
-    op::Shape weightNzShape = x2->GetStorageShape();
-//     if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
-//       OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-//               "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
-// aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
-// affinity format.");
-//       return ACLNN_ERR_PARAM_INVALID;
-//     }
+    op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, transposeX2);
+    if (!QuantMatmulActivationQuantAclnnCheck::CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+            aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+            affinity format.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    auto executorPtr = uniqueExecutor.get();
+    CHECK_RET(executorPtr != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, executorPtr);
     params.x2 = x2;
 
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto executorPtr = uniqueExecutor.get();
     ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // Standard syntax, get the size of workspace needed during computation.
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);    
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
 
