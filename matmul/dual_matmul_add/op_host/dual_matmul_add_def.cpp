@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "register/op_def_register.h"
+#include "register/op_def_registry.h"
 
 namespace ops {
 class DualMatmulAdd : public OpDef {
@@ -17,20 +17,20 @@ public:
     {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16})
-            .Format({ge::FORMAT_ND});
+            .DataType({ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("w_high")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16})
-            .Format({ge::FORMAT_ND});
+            .DataType({ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("w_low")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16})
-            .Format({ge::FORMAT_ND});
+            .DataType({ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("result")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND});
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("scale").AttrType(REQUIRED).Float(0.00390625);
         this->Attr("transpose_x").AttrType(REQUIRED).Bool(false);
         this->Attr("transpose_w").AttrType(REQUIRED).Bool(false);

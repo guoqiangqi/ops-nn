@@ -20,26 +20,27 @@ using namespace DualMatmulAdd;
 
 #define DUAL_MATMUL_ADD_DISPATCH(KernelClass, layoutA, layoutB)                                      \
     do {                                                                                            \
-        KernelClass<layoutA, layoutB>::BlockMmad::Params mmadParams{x, wHigh, wLow,                  \
+        using Kc = KernelClass<layoutA, layoutB>;                                                    \
+        typename Kc::BlockMmad::Params mmadParams{x, wHigh, wLow,                                    \
             static_cast<uint64_t>(tilingData.kL1),                                                   \
             tilingData.baseM, tilingData.baseN, tilingData.baseK};                                   \
         DualMatmulAddEpilogue::Params epilogueParams{result, tilingData.scale};                     \
-        KernelClass<layoutA, layoutB>::ProblemShape problemShape{                                   \
+        typename Kc::ProblemShape problemShape{                                                     \
             tilingData.m, tilingData.n, tilingData.k, 1L};                                          \
-        KernelClass<layoutA, layoutB>::Params params{                                               \
+        typename Kc::Params params{                                                                 \
             problemShape, mmadParams, epilogueParams};                                              \
-        KernelClass<layoutA, layoutB> kernel;                                                       \
+        Kc kernel;                                                                                  \
         kernel(params);                                                                             \
     } while (0)
 
 template <int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS>
-__global__ __aicore__ __mix__(1, 2) void dual_matmul_add(
+__global__ __aicore__ void dual_matmul_add(
     GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR result,
     GM_ADDR workspace, GM_ADDR tilingGm)
 {
     REGISTER_TILING_DEFAULT(DualMatmulAddTilingData);
     GET_TILING_DATA_WITH_STRUCT(DualMatmulAddTilingData, tilingData, tilingGm);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_AND_VECTOR);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 
     constexpr bool aTran = (A_TRANS == DUAL_MATMUL_ADD_TRANS);
     constexpr bool bTran = (B_TRANS == DUAL_MATMUL_ADD_TRANS);
