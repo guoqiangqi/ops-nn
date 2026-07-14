@@ -252,7 +252,7 @@ ge::graphStatus AvgPool3DOneKsizeTiling::GetShapeAttrsInfo()
     return GetAvgPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DOneKsizeTiling, 0);
+// REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DOneKsizeTiling, 0);
 
 //////////////////////////////// MaxPool3DOneKsizeTiling /////////////////////////////////
 ge::graphStatus MaxPool3DOneKsizeTiling::GetPlatformInfo()
