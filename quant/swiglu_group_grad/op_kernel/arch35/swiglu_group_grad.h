@@ -229,6 +229,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
         if constexpr (!IsSameType<inType, float>::value) {
             pipe_.InitBuffer(dyDgBuf_, dyFBytes);
             pipe_.InitBuffer(xDxOutBuf_, xFBytes);
+            if constexpr (HTK && HYO) {
+                pipe_.InitBuffer(yOriginFBuf_, dyFBytes);
+            }
         }
         if constexpr (HTK) {
             pipe_.InitBuffer(weightQ_, 1, wtBytes);
@@ -998,15 +1001,13 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                     dyQ_.EnQue(yoD);
                     yoD = dyQ_.DeQue<inType>();
 
-                    LocalTensor<float> yoF = xQ_.AllocTensor<float>();
+                    LocalTensor<float> yoF = yOriginFBuf_.Get<float>();
                     AscendC::Cast(yoF, yoD, AscendC::RoundMode::CAST_NONE, chunkCount);
                     PipeBarrier<PIPE_V>();
                     dyQ_.FreeTensor(yoD);
 
                     __ubuf__ float* yoFAddr = (__ubuf__ float*)yoF.GetPhyAddr();
                     dwAccum += NumpyPairwiseBlockSumFromUB(dyFAddr, yoFAddr, 0, chunkCount);
-
-                    xQ_.FreeTensor(yoF);
                 }
 
                 PipeBarrier<PIPE_V>();
