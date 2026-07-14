@@ -215,9 +215,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     printf("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [2, %u] group0\n",
            tilingData->mSize, tilingData->kSize, tilingData->groupSize);
     printf("V200:x1[0:512] (2x256 group0):\n");
-    for (uint32_t m = 0; m < 2; m++) {
+    for (uint32_t m = 0; m < mSize_; m++) {
         printf("  m=%u:", m);
-        for (uint32_t k = 0; k < 256; k++) {
+        for (uint32_t k = 0; k < kSize_; k++) {
             printf(" %d", static_cast<int>(x1Global_.GetValue(m * 256 + k)));
         }
         printf("\n");
@@ -227,9 +227,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, 32] group0 first 32 cols\n",
            tilingData->kSize, tilingData->nSize, tilingData->groupSize);
     printf("V200:x2[0:256, 0:32] (group0 first 32 cols):\n");
-    for (uint32_t k = 0; k < 256; k++) {
+    for (uint32_t k = 0; k < kSize_; k++) {
         printf("  k=%3u:", k);
-        for (uint32_t n = 0; n < 32; n++) {
+        for (uint32_t n = 0; n < nSize_; n++) {
             printf(" %d", static_cast<int>(x2Global_.GetValue(k * tilingData->nSize + n)));
         }
         printf("\n");
@@ -488,24 +488,24 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 PipeBarrier<PIPE_ALL>();
                 printf("V200:blk=%d KG it=%u x1L1 shape: [%u, %u] int4b_t (L1), printing all\n",
                        GetBlockIdx(), loopK, curSingleM, groupSize_);
-                printf("V200:blk=%d KG it=%u x1L1[0:512] (2x256):\n", GetBlockIdx(), loopK);
-                for (uint32_t m = 0; m < 2; m++) {
-                    printf("  m=%u:", m);
-                    for (uint32_t k = 0; k < 256; k++) {
-                        printf(" %d", static_cast<int>(x1L1.GetValue(m * 256 + k)));
-                    }
-                    printf("\n");
-                }
+                // printf("V200:blk=%d KG it=%u x1L1[0:512] (2x256):\n", GetBlockIdx(), loopK);
+                // for (uint32_t m = 0; m < 2; m++) {
+                //     printf("  m=%u:", m);
+                //     for (uint32_t k = 0; k < 256; k++) {
+                //         printf(" %d", static_cast<int>(x1L1.GetValue(m * 256 + k)));
+                //     }
+                //     printf("\n");
+                // }
                 printf("V200:blk=%d KG it=%u x2L1 shape: [%u, %u] int4b_t (L1), printing [%u, 32] first 32 cols\n",
                        GetBlockIdx(), loopK, groupSize_, curSingleN, groupSize_);
-                printf("V200:blk=%d KG it=%u x2L1[0:256, 0:32]:\n", GetBlockIdx(), loopK);
-                for (uint32_t k = 0; k < 256; k++) {
-                    printf("  k=%3u:", k);
-                    for (uint32_t n = 0; n < 32; n++) {
-                        printf(" %d", static_cast<int>(x2L1.GetValue(k * curSingleN + n)));
-                    }
-                    printf("\n");
-                }
+                // printf("V200:blk=%d KG it=%u x2L1[0:256, 0:32]:\n", GetBlockIdx(), loopK);
+                // for (uint32_t k = 0; k < 256; k++) {
+                //     printf("  k=%3u:", k);
+                //     for (uint32_t n = 0; n < 32; n++) {
+                //         printf(" %d", static_cast<int>(x2L1.GetValue(k * curSingleN + n)));
+                //     }
+                //     printf("\n");
+                // }
             }
 
             if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
@@ -531,7 +531,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * desc=200+loopK so group 0 → desc=200, group 1 → desc=201.
              * DumpTensor internally does L0C→UB→GM, restoring UB afterwards. */
             if (loopK < 2) {
-                DumpTensor(l0c, 200 + loopK, 64);
+                DumpTensor(l0c, loopK, 64);
             }
 
             if (loopK < 2) printf("V200:blk=%d KG it=%u after Mmad\n", GetBlockIdx(), loopK);
