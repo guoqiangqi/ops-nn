@@ -26,6 +26,7 @@ constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_B1_READY = static_cast<event_t>(2);
 constexpr uint32_t SMALL_KERNEL_L0_AB_BUF_SIZE = 64 * 1024;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
@@ -44,6 +45,8 @@ public:
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
+        b1Valid_ = false;
+        loadedNIdx_ = 0;
         tiling_ = &tilingData->conv3DDxTiling;
         filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
@@ -79,6 +82,8 @@ private:
     GlobalTensor<scaleType> scaleGm_;
 
     bool hasBias_ = false;
+    bool b1Valid_ = false;
+    uint32_t loadedNIdx_ = 0;
     uint64_t hiWi_ = 0;
     uint64_t diHiWi_ = 0;
     uint64_t doHoWo_ = 0;
@@ -159,8 +164,11 @@ private:
         return (afterBias + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
-    __aicore__ inline void InitStaticL1(uint32_t nIdx)
+    __aicore__ inline bool EnsureB1L1(uint32_t nIdx)
     {
+        if (b1Valid_ && loadedNIdx_ == nIdx) {
+            return false;
+        }
         uint32_t nStart = nIdx * tiling_->singleCoreCin;
         uint32_t curN = tiling_->singleCoreCin;
         if (nStart + curN > tiling_->cin) {
@@ -170,6 +178,9 @@ private:
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LoadWeightL1(b1, nStart, curN, curNAlign);
         LoadBiasScaleL1(nStart, curN);
+        loadedNIdx_ = nIdx;
+        b1Valid_ = true;
+        return true;
     }
 
     __aicore__ inline void PreloadSmallBlockA1(uint32_t batchIdx, uint32_t mIdx, uint32_t a1Buf)
@@ -210,14 +221,13 @@ private:
         SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
+        if (EnsureB1L1(nIdx)) {
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_B1_READY);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_B1_READY);
+        }
 
-        // The small-kernel admission guarantees nCnt_ == 1, so B1/bias/scale
-        // are static for all M tasks handled by this core.
-        InitStaticL1(nIdx);
-
+        // A1 DB_OFF
         if (a1Pbuffer_ == 1) {
-            // No inter-task A1 overlap is possible or profitable for this
-            // tiling. Keep the original single-buffer execution order.
             for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
                 PreloadSmallBlockA1(batchIdx, mIdx, 0);
@@ -232,6 +242,7 @@ private:
             return;
         }
 
+        // A1 DB_ON
         WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         PreloadSmallBlockA1(batchIdx, mIdx, 0);
         SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
@@ -264,9 +275,8 @@ private:
         uint64_t mnCnt = mCnt_ * nCnt_;
         batchIdx = static_cast<uint32_t>(basicBlockIdx / mnCnt);
         basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
-        mIdx = basicBlockIdx / nCnt_;
-        basicBlockIdx -= static_cast<uint64_t>(mIdx) * nCnt_;
-        nIdx = basicBlockIdx;
+        nIdx = static_cast<uint32_t>(basicBlockIdx / mCnt_);
+        mIdx = static_cast<uint32_t>(basicBlockIdx - static_cast<uint64_t>(nIdx) * mCnt_);
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf)
@@ -304,7 +314,10 @@ private:
         uint32_t localMStart = 0;
         CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        // tiling准入时要求B1矩阵全载，故只需要在开始时加载一次即可
+        if (EnsureB1L1(nIdx)) {
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_B1_READY);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_B1_READY);
+        }
         if (hasBias_) {
             LoadBiasToBT(curN);
         }
