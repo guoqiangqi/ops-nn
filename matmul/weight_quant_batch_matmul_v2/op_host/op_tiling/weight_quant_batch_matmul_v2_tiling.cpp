@@ -27,6 +27,8 @@ namespace {
 constexpr uint32_t CORE_RATIO = 2U;
 } // namespace
 
+constexpr int64_t ENABLE_UNCACHE_INDEX = 6;
+
 namespace optiling {
 
 constexpr size_t BIAS_INDEX = 6UL;
@@ -294,6 +296,15 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     if (opName_ == nullptr || opName_[0] == '\0') {
         opName_ = DEFAULT_OP_NAME;
     }
+    auto attrs = context_->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() > ENABLE_UNCACHE_INDEX) {
+        auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
+        if (enableUncacheAttr != nullptr) {
+            enableUncache_ = (*enableUncacheAttr != 0);
+        }
+    } else if (attrs != nullptr) {
+        OP_LOGW(opName_, "enable_uncache attr not registered, use default.");
+    }
     ConfigureReuseScenarios();
     OP_LOGD(opName_,
             "input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], "
@@ -326,6 +337,7 @@ void WeightQuantBatchMatmulV2Tiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr_->l0bSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr_->l0cSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr_->l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr_->l2Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr_->ubSize);
     compileInfoPtr_->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr_->socVersion = ascendcPlatform.GetSocVersion();

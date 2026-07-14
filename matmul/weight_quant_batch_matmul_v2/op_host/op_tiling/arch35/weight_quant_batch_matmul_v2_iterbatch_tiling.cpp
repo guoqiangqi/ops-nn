@@ -40,6 +40,8 @@ ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::DoOpTiling()
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
 
     CalL1Tiling();
+    tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.baseK, basicTiling_.baseK,
+                                                    basicTiling_.baseN);
     SetBatchParams();
     return ge::GRAPH_SUCCESS;
 }
