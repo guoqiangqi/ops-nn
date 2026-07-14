@@ -115,11 +115,7 @@ public:
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
     constexpr static uint64_t BLOCK_BYTE_SIZE = 32UL;
-    // 尾块 baseN mod 16 落在 [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的 nSize/dstStride
-    // 从 c0 元素对齐（fp32 32B）提升为 HIGH_PRECISION_N_ALIGN_64B(=BLOCK_CUBE=16) 元素对齐（fp32 64B），
-    // 与 AIV 侧 AlignBlock<DataTypeOut>(N) 预期的 16 元素行步长一致，避免 GM 中转。
     constexpr static uint64_t N_TAIL_ALIGN_THRESHOLD = 8UL;
-    constexpr static uint64_t HIGH_PRECISION_N_ALIGN_64B = 16UL;
     uint64_t abL1LoopCnt_{0};
     uint64_t l0PingPong_{0};
     uint64_t l0cPingPong_{0};
@@ -573,24 +569,20 @@ public:
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
-        // 仅在升精度通路（INNER_PRECISE=0 且 Add/Mul 融合，与 MmOutTypeSelector::useFloat 一致，
-        // 表现为 DispatchPolicy::enableHighPrecision && (enableAdd || enableMul)）且尾块
-        // (baseN & 0xF) ∈ [1, N_TAIL_ALIGN_THRESHOLD] 时，把 UB fixpipe 的对齐基从 c0 元素（fp32 32B）
-        // 提升到 HIGH_PRECISION_N_ALIGN_64B=16 元素（fp32 64B），与 AIV epilogue AlignBlock<DataTypeOut>(N)
-        // 预期一致，绕过 GM 中转。其他组合（INNER_PRECISE=1 / Relu / Gelu / 无融合）保持 c0 对齐语义不变。
-        if constexpr (DispatchPolicy::enableHighPrecision && (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
-            if ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD) {
-                c0 = HIGH_PRECISION_N_ALIGN_64B;
-            }
-        }
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
+        bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
-            fixpipeParams.dstStride = Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>());
-        } else {
-            fixpipeParams.dstStride = fixpipeParams.nSize;
+            need16Align = true;
+        } else if constexpr (DispatchPolicy::enableHighPrecision &&
+                             (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
+            // High-precision Add/Mul (INNER_PRECISE=0) tail (baseN & 0xF) in [1, N_TAIL_ALIGN_THRESHOLD]
+            // pads row stride to fp16 C0 alignment.
+            need16Align = ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD);
         }
+        fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
+                                                fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
         fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
         fixpipeParams.unitFlag = 0;
