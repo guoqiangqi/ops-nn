@@ -69,15 +69,15 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     constexpr bool bTran = (PERM_X2 == 1);
 
     #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
-    using layoutB = AscendC::Std::conditional_t<
-        bTran,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn,
-                                    AscendC::Te::DNExtLayoutPtn>,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn,
-                                    AscendC::Te::NDExtLayoutPtn>>;
-    // C GM layout
-    using layoutC = AscendC::Te::NDExtLayoutPtn;
+        using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+        using layoutB = AscendC::Std::conditional_t<
+            bTran,
+            AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn,
+                                        AscendC::Te::DNExtLayoutPtn>,
+            AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn,
+                                        AscendC::Te::NDExtLayoutPtn>>;
+        // C GM layout
+        using layoutC = AscendC::Te::NDExtLayoutPtn;
     #endif
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
