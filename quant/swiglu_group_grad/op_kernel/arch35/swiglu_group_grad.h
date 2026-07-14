@@ -126,7 +126,7 @@ private:
     TQue<QuePosition::VECIN, 2> dyQ_, xQ_;
     TQue<QuePosition::VECIN, 1> weightQ_;
     TQue<QuePosition::VECOUT, 1> dxOutQ_, dwOutQ_;
-    TBuf<TPosition::VECCALC> dyDgBuf_, xDxOutBuf_, yOriginFBuf_;
+    TBuf<TPosition::VECCALC> dyDgBuf_, xDxOutBuf_;
 
     const SwigluGroupGradTilingData* td_ = nullptr;
     int64_t H_ = 0, dim2H_ = 0, HA_ = 0, dim2HA_ = 0, blkHA_ = 0;
@@ -204,9 +204,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
         if constexpr (!IsSameType<inType, float>::value) {
             pipe_.InitBuffer(dyDgBuf_, dyFBytes);
             pipe_.InitBuffer(xDxOutBuf_, xFBytes);
-            if constexpr (HTK && HYO) {
-                pipe_.InitBuffer(yOriginFBuf_, dyFBytes);
-            }
         }
         if constexpr (HTK) {
             pipe_.InitBuffer(weightQ_, 1, wtBytes);
@@ -276,8 +273,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     dyQ_.EnQue(dyD);
     xQ_.EnQue(xD);
 
-    if constexpr (HTK && HYO) {
-        LocalTensor<inType> yoD = dyQ_.AllocTensor<inType>();
+    if constexpr (HTK && HYO && IsSameType<inType, float>::value) {
+        LocalTensor<float> yoD = dyQ_.AllocTensor<float>();
         for (int64_t r = 0; r < rows; r++) {
             DataCopyPad(yoD[r * HA_], yOriginGm_[(gmOff + r) * H_], oneP, padP);
         }
@@ -876,16 +873,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             __ubuf__ float* xDxOutAddr = (__ubuf__ float*)xDxOutF.GetPhyAddr();
 
             if constexpr (HTK && HYO) {
-                LocalTensor<inType> yOD = dyQ_.DeQue<inType>();
-                LocalTensor<float> yOF = yOriginFBuf_.Get<float>();
                 for (int64_t r = 0; r < rows; r++) {
-                    Cast(yOF[r * HA_], yOD[r * HA_], RoundMode::CAST_NONE, H_);
-                }
-                PipeBarrier<PIPE_V>();
-                dyQ_.FreeTensor(yOD);
-                __ubuf__ float* yOFAddr = (__ubuf__ float*)yOF.GetPhyAddr();
-                for (int64_t r = 0; r < rows; r++) {
-                    *(dwOutAddr + r) = NumpyPairwiseSumFromUB(dyDgAddr + r * HA_, yOFAddr + r * HA_, H_);
+                    *(dwOutAddr + r) = NumpyPairwiseSum(gmOff + r);
                 }
             }
 
