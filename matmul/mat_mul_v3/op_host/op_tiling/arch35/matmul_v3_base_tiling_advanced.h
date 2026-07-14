@@ -80,6 +80,7 @@ protected:
         }
         if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
             supportMmadS8S4_ = true;
+            OP_LOGI(context_->GetNodeName(), "ZZZZZZZZZ5102");
         }
         return ge::GRAPH_SUCCESS;
     };
@@ -331,6 +332,7 @@ protected:
         } else {
             tilingData.mmadParam = args_.isHf32;
         }
+        OP_LOGI(context_->GetNodeName(), "[11111]tilingData.mmadParam: %ld", tilingData.mmadParam);
         tilingData.aswWindowLen = GetAswWindowLen();
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKa,
@@ -394,6 +396,7 @@ protected:
         } else {
             tilingData.mmadParam = static_cast<uint8_t>(args_.isHf32);
         }
+        OP_LOGI(context_->GetNodeName(), "[222222]tilingData.mmadParam: %ld", tilingData.mmadParam);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -429,7 +432,7 @@ protected:
         } else {
             tilingData.mmadParam = static_cast<uint8_t>(args_.isHf32);
         }
-        
+        OP_LOGI(context_->GetNodeName(), "[333333]tilingData.mmadParam: %ld", tilingData.mmadParam);
         tilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
         tilingData.l0cDB = static_cast<uint8_t>(runInfo_.dbL0C);
         tilingData.ubDB = static_cast<uint8_t>(runInfo_.mixInfo.ubDB);
@@ -473,6 +476,7 @@ protected:
         } else {
             iterbatchTilingBasicData.mmadParam = args_.isHf32;
         }
+        OP_LOGI(context_->GetNodeName(), "[4444]tilingData.mmadParam: %ld", iterbatchTilingBasicData.mmadParam);
         iterbatchTilingBasicData.baseM = runInfo_.baseM;
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
         iterbatchTilingBasicData.baseK = runInfo_.baseK;
@@ -501,6 +505,7 @@ protected:
         } else {
             mergebatchTilingBasicData.mmadParam = args_.isHf32;
         }
+        OP_LOGI(context_->GetNodeName(), "[4444]tilingData.mmadParam: %ld", mergebatchTilingBasicData.mmadParam);
         mergebatchTilingBasicData.batchX3 = args_.batchX3;
         mergebatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
