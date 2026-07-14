@@ -170,6 +170,56 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     }
 }
 
+static aclnnStatus CheckOptioanlAlg(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
+{
+    const std::string activationType(params.activationType);
+    if (activationType != "gelu_tanh" && activationType != "gelu_erf") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "activationType",
+            activationType,
+            "The activationType must be gelu_tanh or gelu_erf");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    const std::string quantMode(params.quantMode);
+    if (quantMode != "mx") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "quantMode",
+            quantMode,
+            "The quantMode must be mx");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    std::string roundMode(params.roundMode);
+    if (roundMode != "rint" && roundMode != "floor" && roundMode != "round") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "roundMode",
+            roundMode,
+            "roundMode optional values are rint/floor/round, it's enabled when dynamic mx quant, fp8 only support rint, fp4 support all");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.scaleAlg != 0 && params.scaleAlg != 1) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "scaleAlg",
+            std::to_string(params.scaleAlg),
+            "The scaleAlg optional values are 0/1");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (CheckType(params.y->GetDataType(), Y_DTYPE_SUPPORT_LIST) && roundMode != "rint") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "roundMode", roundMode,
+            FormatString("roundMode must be rint when the dtype of y in %s",
+                op::ToString(Y_DTYPE_SUPPORT_LIST).GetString()).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (!CheckType(params.y->GetDataType(), Y_DTYPE_SUPPORT_LIST) && params.scaleAlg == 1) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "scaleAlg", std::to_string(params.scaleAlg),
+            FormatString("scaleAlg can't be 1 when the dtype of y not in %s",
+                op::ToString(Y_DTYPE_SUPPORT_LIST).GetString()).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
@@ -445,6 +495,7 @@ static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQ
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckOptioanlAlg(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("QuantMatmulActivationQuant check params success.");
 
     return ACLNN_SUCCESS;
