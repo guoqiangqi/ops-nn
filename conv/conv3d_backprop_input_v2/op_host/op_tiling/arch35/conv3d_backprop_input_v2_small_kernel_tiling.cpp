@@ -127,11 +127,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t coreNum = static_cast<uint64_t>(coreNum_);
     uint64_t m0 = static_cast<uint64_t>(tilingRunInfo_.m0);
 
-    // The small kernel accumulates one whole core block in L0C and only then
-    // writes it back to GM.  L0C is therefore a tiling contract: the kernel
-    // must not be asked to process more M than can fit with this core's N.
-    // Keep this check in host tiling instead of duplicating capacity checks in
-    // the kernel.
     uint64_t l0cElementCount = platformInfo_.l0_c_size /
         l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t maxSingleCoreMByL0C =
@@ -169,9 +164,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t minMCnt = std::max(idealMCnt / 2, ONE_U64);
     maxMCnt = std::min(maxMCnt, idealMCnt * 2);
 
-    // IsCapable() rejects the case where even one M0 tile cannot fit.  Keep
-    // the guard here as well so this helper remains safe if called directly
-    // by another tiling path in the future.
     if (maxSingleCoreMByL0C < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
@@ -256,9 +248,6 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     uint64_t cinAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
 
-    // The small kernel keeps the complete MxN accumulator in L0C.  This is
-    // not a runtime check for the kernel; it is the host-side proof that the
-    // tiling emitted below is legal for the kernel's fixed execution shape.
     uint64_t l0cElementCount = platformInfo_.l0_c_size /
         ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t maxSingleCoreMByL0C =
