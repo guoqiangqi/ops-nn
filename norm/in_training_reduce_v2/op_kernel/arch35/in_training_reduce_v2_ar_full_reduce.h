@@ -40,8 +40,6 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t ALIGN_32_FACTOR = 32;
-constexpr uint32_t NUM_ONE = 1;
-constexpr uint32_t NUM_TWO = 2;
 
 template <typename T_X>
 class InTrainingReduceV2ARFullReduce {
@@ -349,12 +347,10 @@ private:
         } else if (reduceNum <= VL_FP32 + VL_FP32) {
             CalculateSumLessThanTwoVL(xInUb, sumUb, curRows, numColAlign, reduceNum);
             CalculateSquareSumLessThanTwoVL(xInUb, squareSumUb, curRows, numColAlign, reduceNum);
-        } else if (reduceNum <= VL_FP32 * VL_FP32 * NUM_TWO) {
-            CalculateSumCommon<NUM_ONE>(xInUb, sumUb, tmpUb, curRows, numColAlign, reduceNum);
-            CalculateSquareSumCommon<NUM_ONE>(xInUb, squareSumUb, sqTmpUb, curRows, numColAlign, reduceNum);
         } else {
-            CalculateSumCommon<NUM_TWO>(xInUb, sumUb, tmpUb, curRows, numColAlign, reduceNum);
-            CalculateSquareSumCommon<NUM_TWO>(xInUb, squareSumUb, sqTmpUb, curRows, numColAlign, reduceNum);
+            // 收尾归约已改为通用分段累加，覆盖任意 binaryAddQuotientLoop 槽数，无需按 reduceNum 分档
+            CalculateSumCommon(xInUb, sumUb, tmpUb, curRows, numColAlign, reduceNum);
+            CalculateSquareSumCommon(xInUb, squareSumUb, sqTmpUb, curRows, numColAlign, reduceNum);
         }
     }
 
@@ -453,7 +449,6 @@ private:
     }
 
     // ---------- reduceNum > 2VL：pairwise 二分折叠（Σx，折叠原始 x） ----------
-    template <int32_t LAST_LOOP_NUMS>
     __aicore__ inline void CalculateSumCommon(__local_mem__ T_X* xInUb, __local_mem__ T_SUM* sumUb,
                                               __local_mem__ float* tmpUb, uint16_t curRows, uint32_t numColAlign,
                                               uint32_t reduceNum)
@@ -461,7 +456,6 @@ private:
         uint32_t binaryAddQuotient = binaryAddQuotient_;
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_FP32 - 1) / VL_FP32;
 
-        uint32_t lastBinaryAddNum = binaryAddQuotient / VL_FP32;
         uint32_t lastBinaryAddNumAlign = (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32;
 
         uint32_t binaryAddRemainder = reduceNum - binaryAddQuotient;
@@ -516,39 +510,35 @@ private:
                 }
             }
         } // 关闭 store 阶段 __VEC_SCOPE__（与 Σx² 一致：分作用域强制 store→load 顺序，防跨语句冒险）。
+        // 收尾归约：对 binaryAddQuotientLoop 个 fp32 部分和分段累进（尾段掩码清零）后整寄存器
+        // ReduceSum。原 LAST_LOOP_NUMS∈{1,2} 阶梯仅覆盖 ≤2×VL(128) 槽；binaryAddQuotient≥16384
+        // (R>16384 全载主路径) 槽数达 256/512，会静默丢弃 128 之后的部分和 → 结果偏小、精度 0%。
+        // 改为通用分段累加，覆盖任意槽数，跨段固定顺序 ⇒ 运行间 bitwise 确定。
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
+            RegTensor<float> acc;
             RegTensor<float> vSum;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            if constexpr (LAST_LOOP_NUMS == 1) {
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < curRows; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    ReduceSum(vSum, x, pregLast);
-                    StoreOneElementForDtypeTOut<T_SUM>(sumUb, vSum, pregOne, i);
+            uint16_t slotSeg = (binaryAddQuotientLoop + VL_FP32 - 1) / VL_FP32;
+            for (uint16_t i = 0; i < curRows; ++i) {
+                uint32_t sregSlot = binaryAddQuotientLoop;
+                Duplicate(acc, static_cast<float>(0.0), pregFull);
+                for (uint16_t s = 0; s < slotSeg; ++s) {
+                    MaskReg pregSeg = UpdateMask<float>(sregSlot); // 尾段部分槽的有效掩码
+                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + s * VL_FP32));
+                    // 尾段无效 lane 清零（越读入相邻行/padding 的垃圾值）后再累加
+                    ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), pregSeg);
+                    Add(acc, acc, x, pregFull);
                 }
-            } else if constexpr (LAST_LOOP_NUMS == 2) {
-                lastBinaryAddNum -= VL_FP32;
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < curRows; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    DataCopy(xFold, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + VL_FP32));
-                    ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0),
-                               pregLast);
-                    Add(sumReg, x, xFold, pregFull);
-                    ReduceSum(vSum, sumReg, pregFull);
-                    StoreOneElementForDtypeTOut<T_SUM>(sumUb, vSum, pregOne, i);
-                }
+                ReduceSum(vSum, acc, pregFull);
+                StoreOneElementForDtypeTOut<T_SUM>(sumUb, vSum, pregOne, i);
             }
         }
     }
 
     // ---------- reduceNum > 2VL：pairwise 二分折叠（Σx²，先平方再折叠，HIGH-1） ----------
-    template <int32_t LAST_LOOP_NUMS>
     __aicore__ inline void CalculateSquareSumCommon(__local_mem__ T_X* xInUb, __local_mem__ T_SUM* squareSumUb,
                                                     __local_mem__ float* tmpUb, uint16_t curRows, uint32_t numColAlign,
                                                     uint32_t reduceNum)
@@ -556,7 +546,6 @@ private:
         uint32_t binaryAddQuotient = binaryAddQuotient_;
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_FP32 - 1) / VL_FP32;
 
-        uint32_t lastBinaryAddNum = binaryAddQuotient / VL_FP32;
         uint32_t lastBinaryAddNumAlign = (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32;
 
         uint32_t binaryAddRemainder = reduceNum - binaryAddQuotient;
@@ -620,33 +609,28 @@ private:
         // 收尾归约放在独立 __VEC_SCOPE__：同一 scope 内 LocalMemBar 不足以稳定序列化
         // DataCopy(DIST_FIRST_ELEMENT_B32) store 与后续整寄存器 DataCopy load（表现为 square_sum
         // 非确定性错误）；分作用域强制 store→load 顺序（对齐 probe sub-R 的双 scope 结构，已验证 bitwise 确定）。
+        // 收尾归约：对 binaryAddQuotientLoop 个 fp32 部分和分段累进（尾段掩码清零）后整寄存器
+        // ReduceSum。与 Σx 侧同因修复：原 LAST_LOOP_NUMS∈{1,2} 阶梯仅覆盖 ≤128 槽，
+        // binaryAddQuotient≥16384 时 256/512 槽会丢弃 128 之后的部分和；改为通用分段累加。
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
+            RegTensor<float> acc;
             RegTensor<float> vSq;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            if constexpr (LAST_LOOP_NUMS == 1) {
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < curRows; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    ReduceSum(vSq, x, pregLast);
-                    StoreOneElementForDtypeTOut<T_SUM>(squareSumUb, vSq, pregOne, i);
+            uint16_t slotSeg = (binaryAddQuotientLoop + VL_FP32 - 1) / VL_FP32;
+            for (uint16_t i = 0; i < curRows; ++i) {
+                uint32_t sregSlot = binaryAddQuotientLoop;
+                Duplicate(acc, static_cast<float>(0.0), pregFull);
+                for (uint16_t s = 0; s < slotSeg; ++s) {
+                    MaskReg pregSeg = UpdateMask<float>(sregSlot); // 尾段部分槽的有效掩码
+                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + s * VL_FP32));
+                    ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), pregSeg);
+                    Add(acc, acc, x, pregFull);
                 }
-            } else if constexpr (LAST_LOOP_NUMS == 2) {
-                lastBinaryAddNum -= VL_FP32;
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < curRows; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    DataCopy(xFold, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + VL_FP32));
-                    ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0),
-                               pregLast);
-                    Add(sumReg, x, xFold, pregFull);
-                    ReduceSum(vSq, sumReg, pregFull);
-                    StoreOneElementForDtypeTOut<T_SUM>(squareSumUb, vSq, pregOne, i);
-                }
+                ReduceSum(vSq, acc, pregFull);
+                StoreOneElementForDtypeTOut<T_SUM>(squareSumUb, vSq, pregOne, i);
             }
         }
     }
