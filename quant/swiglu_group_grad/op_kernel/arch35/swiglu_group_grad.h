@@ -229,9 +229,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
         if constexpr (!IsSameType<inType, float>::value) {
             pipe_.InitBuffer(dyDgBuf_, dyFBytes);
             pipe_.InitBuffer(xDxOutBuf_, xFBytes);
-            if constexpr (HTK && HYO) {
-                pipe_.InitBuffer(yOriginFBuf_, dyFBytes);
-            }
         }
         if constexpr (HTK) {
             pipe_.InitBuffer(weightQ_, 1, wtBytes);
@@ -428,13 +425,12 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::LoadGradWeightProduct(
     int64_t rowIdx, int64_t hiddenIdx)
 {
-    if constexpr (!IsSameType<inType, float>::value) {
-        return 0.0f;
-    } else {
-        float dyValue = static_cast<float>(gradYGm_.GetValue(rowIdx * H_ + hiddenIdx));
-        float yOriginValue = static_cast<float>(yOriginGm_.GetValue(rowIdx * H_ + hiddenIdx));
-        return dyValue * yOriginValue;
+    if constexpr (IsSameType<inType, float>::value) {
+    float dyValue = static_cast<float>(gradYGm_.GetValue(rowIdx * H_ + hiddenIdx));
+    float yOriginValue = static_cast<float>(yOriginGm_.GetValue(rowIdx * H_ + hiddenIdx));
+    return dyValue * yOriginValue;
     }
+    return 0.0f;
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -442,9 +438,7 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseBlockSum(
     int64_t rowIdx, int64_t start, int64_t count)
 {
-    if constexpr (!IsSameType<inType, float>::value) {
-        return 0.0f;
-    } else {
+    if constexpr (IsSameType<inType, float>::value) {
     if (count < 8) {
         float result = -0.0f;
         for (int64_t i = 0; i < count; i++) {
@@ -481,15 +475,14 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
     }
     return result;
     }
+    return 0.0f;
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 // Use an explicit stack to reproduce NumPy's recursive pairwise split without device recursion.
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseSum(int64_t rowIdx)
 {
-    if constexpr (!(HTK && HYO) || !IsSameType<inType, float>::value) {
-        return 0.0f;
-    } else {
+    if constexpr ((HTK && HYO) && IsSameType<inType, float>::value) {
 
     if (H_ <= 0) {
         return 0.0f;
@@ -554,6 +547,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
 
     return 0.0f;
     }
+    return 0.0f;
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -1010,13 +1004,15 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                     dyQ_.EnQue(yoD);
                     yoD = dyQ_.DeQue<inType>();
 
-                    LocalTensor<float> yoF = yOriginFBuf_.Get<float>();
+                    LocalTensor<float> yoF = xQ_.AllocTensor<float>();
                     AscendC::Cast(yoF, yoD, AscendC::RoundMode::CAST_NONE, chunkCount);
                     PipeBarrier<PIPE_V>();
                     dyQ_.FreeTensor(yoD);
 
                     __ubuf__ float* yoFAddr = (__ubuf__ float*)yoF.GetPhyAddr();
                     dwAccum += NumpyPairwiseBlockSumFromUB(dyFAddr, yoFAddr, 0, chunkCount);
+
+                    xQ_.FreeTensor(yoF);
                 }
 
                 PipeBarrier<PIPE_V>();
