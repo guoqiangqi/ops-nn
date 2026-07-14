@@ -200,8 +200,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             wtVal = weightAddr[r];
         }
 
+        // Keep the same special-value propagation as:
+        // np.sum(grad_output.astype(np.float32) * y_origin.astype(np.float32)).
+        //
+        // Do not use Kahan compensation here. Once dwAccum becomes +/-Inf,
+        // the Kahan compensation expression contains Inf - Inf and produces
+        // NaN, incorrectly changing cases such as [+Inf, finite] from +Inf
+        // to NaN. Plain FP32 accumulation preserves the expected IEEE rules:
+        //   NaN                    -> NaN
+        //   +Inf only              -> +Inf
+        //   -Inf only              -> -Inf
+        //   both +Inf and -Inf     -> NaN
         float dwAccum = 0.0f;
-        float dwComp = 0.0f;
 
         for (int64_t h = 0; h < H; h++) {
             float dyVal = PromoteToFloat<inType>(dyAddr[r * H + h]);
@@ -224,15 +234,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B5: SiluPrime
             float sp = SimtSiluPrime(gVal, s, f);
 
-            // DwAccum: dw += dy · y_origin (Kahan summation for numerical stability)
+            // DwAccum: ordinary FP32 sum, aligned with golden np.sum special-value semantics.
+            // gradWeight is not multiplied by clamp/group masks.
             if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
                 if (yOriginAddr != nullptr) {
                     float yoVal = PromoteToFloat<inType>(yOriginAddr[r * H + h]);
                     float product = SimtDwAccum(dyVal, yoVal);
-                    float y = product - dwComp;
-                    float t = dwAccum + y;
-                    dwComp = (t - dwAccum) - y;
-                    dwAccum = t;
+                    dwAccum += product;
                 }
             }
 
