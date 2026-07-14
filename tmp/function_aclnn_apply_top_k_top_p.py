@@ -7,6 +7,9 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.configs.results_config import TaskResult
 
+CUMSUM_EPSILON = 1e-5
+NEG_INF_SENTINEL = -65504.0
+
 
 @register("function_aclnn_apply_top_k_top_p")
 class AclnnApplyTopKTopP(BaseApi):
@@ -27,11 +30,12 @@ class AclnnApplyTopKTopP(BaseApi):
 
         softmax_res = logits_sort.to(torch.float32).softmax(dim=-1)
         cumsum_res = softmax_res.cumsum(dim=-1)
-        top_p_mask = cumsum_res <= 1 - p.unsqueeze(dim=1)
+        top_p_mask = cumsum_res <= (1 - p.unsqueeze(dim=1)) + CUMSUM_EPSILON
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -52,6 +56,7 @@ class AclnnApplyTopK(BaseApi):
         logits_sort.masked_fill_(top_k_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -68,11 +73,12 @@ class AclnnApplyTopP(BaseApi):
         logits_sort, logits_idx = logits.sort(dim=-1, descending=False, stable=True)
         softmax_res = logits_sort.to(torch.float32).softmax(dim=-1)
         cumsum_res = softmax_res.cumsum(dim=-1)
-        top_p_mask = cumsum_res <= 1 - p.unsqueeze(dim=1)
+        top_p_mask = cumsum_res <= (1 - p.unsqueeze(dim=1)) + CUMSUM_EPSILON
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -85,7 +91,9 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:
-            output.append(self.acl_tensor_to_torch(output_pack))
+            t = self.acl_tensor_to_torch(output_pack)
+            t.masked_fill_(t == -float('inf'), NEG_INF_SENTINEL)
+            output.append(t)
         return output
 
     def get_cpp_func_signature_type(self):
