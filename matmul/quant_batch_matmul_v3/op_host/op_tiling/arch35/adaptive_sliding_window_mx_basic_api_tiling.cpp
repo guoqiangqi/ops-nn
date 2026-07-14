@@ -459,6 +459,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
                           sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.matmulTiling.weightMustHitL2TilingFlag = CalcWeightMustHitL2TilingFlag();
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
@@ -499,6 +500,13 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
+    withoutBatchTilingData_.reserved1 =
+        static_cast<uint32_t>(tilingData_.matmulTiling.weightMustHitL2TilingFlag);
+}
+
+uint32_t AdaptiveSlidingWindowMXBasicAPITiling::CalcWeightMustHitL2TilingFlag() const
+{
+    return static_cast<uint32_t>(IsMxWeightMustHitL2(inputParams_, compileInfo_.l2Size));
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch,
