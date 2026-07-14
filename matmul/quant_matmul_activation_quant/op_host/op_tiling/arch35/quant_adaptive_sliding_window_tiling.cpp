@@ -17,7 +17,7 @@
 #include "error_util.h"
 #include "quant_adaptive_sliding_window_tiling.h"
 #include "quant_matmul_activation_quant_tiling_util.h"
-#include "../../../op_kernel/arch35/quant_matmul_activation_quant_apt_tiling_key.h"
+#include "../../../op_kernel/arch35/quant_matmul_activation_quant_base_tiling_key.h"
 #include <securec.h>
 
 using Ops::NN::MathUtil;

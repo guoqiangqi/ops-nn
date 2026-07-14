@@ -14,7 +14,7 @@
  */
 
 #include "quant_matmul_activation_quant_tiling_base.h"
-#include "quant_batch_matmul_info_factory.h"
+#include "quant_matmul_activation_quant_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
@@ -52,7 +52,7 @@ constexpr uint32_t OFFSET_INDEX = 3;
 constexpr uint32_t BIAS_INDEX = 4;
 constexpr uint32_t PERTOKEN_SCALE_INDEX = 5;
 
-static optiling::QuantBatchMatmulInfoFactory g_quantBatchMatmulInfoFactory;
+static optiling::QuantMatmulActivationQuantInfoFactory g_quantMatmulActivationQuantInfoFactory;
 
 const char *GetValidOpName(gert::TilingContext *context, const char *defaultOpName)
 {
@@ -125,13 +125,13 @@ uint32_t QuantMatmulActivationQuantTilingBase::GetPertokenIdx() const
 }
 
 QuantMatmulActivationQuantTilingBase::QuantMatmulActivationQuantTilingBase(gert::TilingContext *context, bool isTilingOut)
-    : TilingBaseClass(context), inputParams_(*(g_quantBatchMatmulInfoFactory.Get())), isTilingOut_(isTilingOut)
+    : TilingBaseClass(context), inputParams_(*(g_quantMatmulActivationQuantInfoFactory.Get())), isTilingOut_(isTilingOut)
 {
 }
 
 void ResetQuantMatmulActivationQuantInputParams()
 {
-    g_quantBatchMatmulInfoFactory.Get()->Reset();
+    g_quantMatmulActivationQuantInfoFactory.Get()->Reset();
 }
 
 ge::graphStatus QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo()

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file quant_matmul_activation_quant_apt_tiling_key.h
+ * \file quant_matmul_activation_quant_base_tiling_key.h
  * \brief
  */
 #pragma once

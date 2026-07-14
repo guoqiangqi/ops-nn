@@ -23,12 +23,12 @@ namespace {
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
+    auto *qmmaqChecker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
+        qmmaqChecker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmaqChecker."),
         return false);
-    bool res = qmmV3Checker->CheckDtype();
-    delete qmmV3Checker;
+    bool res = qmmaqChecker->CheckDtype();
+    delete qmmaqChecker;
     return res;
 }
 
@@ -38,12 +38,12 @@ bool CheckShapeWithChecker(
     const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
     const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
+    auto *qmmaqChecker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
+        qmmaqChecker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmaqChecker."),
         return false);
-    bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
-    delete qmmV3Checker;
+    bool res = qmmaqChecker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    delete qmmaqChecker;
     return res;
 }
 } // namespace
@@ -122,15 +122,9 @@ uint64_t QuantMatmulActivationQuantTilingUtil::GetBiasMode(const QuantMatmulActi
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
         biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-    } else if (inputParams.aDtype == ge::DT_INT8) {
-        biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
     } else {
         if (inputParams.biasDtype == ge::DT_FLOAT) {
             biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_BF16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_BF16_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_FLOAT16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_FP16_TEMPLATE);
         }
     }
     return biasMode;
