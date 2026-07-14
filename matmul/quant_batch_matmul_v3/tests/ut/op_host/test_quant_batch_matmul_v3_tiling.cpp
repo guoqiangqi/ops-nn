@@ -130,6 +130,33 @@ static gert::Shape TransNd2Nz(const gert::Shape& inShape)
     return outShape;
 }
 
+static QuantBatchMatmulInfo MakeDualPageTableBaseInfo()
+{
+    QuantBatchMatmulInfo info;
+    info.mSize = 64;
+    info.kSize = 256;
+    info.nSize = 256;
+    info.batchA = 1;
+    info.batchB = 1;
+    info.batchC = 1;
+    info.batchA1 = 1;
+    info.batchA2 = 1;
+    info.batchA3 = 1;
+    info.batchA4 = 1;
+    info.batchB1 = 1;
+    info.batchB2 = 1;
+    info.batchB3 = 1;
+    info.batchB4 = 1;
+    info.batchC1 = 1;
+    info.batchC2 = 1;
+    info.batchC3 = 1;
+    info.batchC4 = 1;
+    info.aDtype = ge::DT_INT8;
+    info.bDtype = ge::DT_INT8;
+    info.cDtype = ge::DT_FLOAT16;
+    return info;
+}
+
 class TestQuantBatchMatmulV3Tiling : public testing::TestWithParam<QuantBatchMatmulV3TilingTestParam> {
 protected:
     static void SetUpTestCase() {}
@@ -874,6 +901,59 @@ TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
         }
         EXPECT_FALSE(loadResult.params.empty()) << "socVersion is: " << socVersion;
     }
+}
+
+TEST(QuantBatchMatmulV3DualPageTable, ShouldAllowBypassForAlignedWeightWithoutBroadcast)
+{
+    QuantBatchMatmulInfo info = MakeDualPageTableBaseInfo();
+    EXPECT_FALSE(IsWeightMustHitL2(info, 128UL * 1024UL * 1024UL));
+}
+
+TEST(QuantBatchMatmulV3DualPageTable, ShouldKeepL2ForUnalignedWeightInnerAxis)
+{
+    QuantBatchMatmulInfo info = MakeDualPageTableBaseInfo();
+    info.nSize = 255;
+    EXPECT_TRUE(IsWeightMustHitL2(info, 128UL * 1024UL * 1024UL));
+}
+
+TEST(QuantBatchMatmulV3DualPageTable, ShouldKeepL2ForMiddleDimBroadcastWithinL2)
+{
+    QuantBatchMatmulInfo info = MakeDualPageTableBaseInfo();
+    info.batchB2 = 1;
+    info.batchC2 = 4;
+    info.batchA3 = 2;
+    info.batchB3 = 2;
+    info.batchC3 = 2;
+    EXPECT_TRUE(IsWeightMustHitL2(info, 128UL * 1024UL * 1024UL));
+}
+
+TEST(QuantBatchMatmulV3DualPageTable, ShouldUseMxfp4Weight256ByteAlignment)
+{
+    QuantBatchMatmulInfo info = MakeDualPageTableBaseInfo();
+    info.aDtype = ge::DT_FLOAT4_E2M1;
+    info.bDtype = ge::DT_FLOAT4_E2M1;
+    info.nSize = 256;
+    EXPECT_TRUE(IsWeightMustHitL2(info, 128UL * 1024UL * 1024UL));
+
+    info.nSize = 512;
+    EXPECT_FALSE(IsWeightMustHitL2(info, 128UL * 1024UL * 1024UL));
+}
+
+TEST(QuantBatchMatmulV3DualPageTable, ShouldIncludeMxScaleBytesInBroadcastWorkingSet)
+{
+    QuantBatchMatmulInfo info = MakeDualPageTableBaseInfo();
+    info.mSize = 64;
+    info.kSize = 512;
+    info.nSize = 512;
+    info.batchC1 = 2;
+    info.aDtype = ge::DT_FLOAT4_E2M1;
+    info.bDtype = ge::DT_FLOAT4_E2M1;
+    info.scaleDtype = ge::DT_FLOAT8_E8M0;
+    info.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+
+    constexpr uint64_t l2BetweenDataAndMxScaleWorkingSet = 212993UL;
+    EXPECT_TRUE(IsWeightMustHitL2(info, l2BetweenDataAndMxScaleWorkingSet));
+    EXPECT_FALSE(IsMxWeightMustHitL2(info, l2BetweenDataAndMxScaleWorkingSet));
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
