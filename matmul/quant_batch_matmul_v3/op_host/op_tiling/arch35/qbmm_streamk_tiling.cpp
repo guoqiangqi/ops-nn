@@ -1053,7 +1053,7 @@ ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
 
 uint32_t QBMMV3StreamKTiling::CalcWeightMustHitL2TilingFlag() const
 {
-    return static_cast<uint32_t>(IsMxWeightMustHitL2(inputParams_, compileInfo_.l2Size));
+    return static_cast<uint32_t>(IsWeightMustHitL2(inputParams_, compileInfo_.l2Size));
 }
 
 ge::graphStatus QBMMV3StreamKTiling::PostTiling()
