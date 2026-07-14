@@ -191,6 +191,15 @@ void ApplyTopKTopPWithSortedTiling::GetUsedCore()
     if (socVersion_ == NpuArch::DAV_3510 && tilingKey_ == ONLY_TOP_P_KEY) {
         coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
     }
+    // 310P (DAV_2002): the top-p-only kernel splits the vocab across cores via
+    // vCnt (= coreNum/batchSize when batchSize < coreNum). That v-split routes a
+    // batch's scatter tasks to cores that never ran the PRE phase and read stale
+    // softMaxGm -> entire output row masked to -inf. Cap used cores to batchSize
+    // so vCnt==1 and every scatter core also ran PRE (one batch end-to-end per
+    // core). Combined/top-k paths are untouched.
+    if (socVersion_ == NpuArch::DAV_2002 && onlyTopP_ > 0 && batchSize_ > 0 && batchSize_ < coreNum_) {
+        coreNum_ = batchSize_;
+    }
     if (coreNum_ > 0) {
         batchPerCore_ = coreNum_ == uint32_t(0) ? batchSize_ : batchSize_ / coreNum_;
         tailBatch_ = batchSize_ % coreNum_;
