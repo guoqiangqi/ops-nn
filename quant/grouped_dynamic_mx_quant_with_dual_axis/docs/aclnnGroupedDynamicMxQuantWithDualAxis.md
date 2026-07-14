@@ -15,8 +15,8 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，用于训练场景中分组动态MX双轴量化。根据x和groupIndex一次完成双轴MX量化，输出y1Out、mxscale1Out、y2Out、mxscale2Out。其中y1Out、mxscale1Out为最后一维方向量化结果，y2Out、mxscale2Out为倒数第二维方向量化结果。
-- 计算说明：量化以32个元素为一个MX block。scaleAlg=1时，每个block生成FLOAT8_E8M0类型scale，并使用该scale的倒数将block内元素转换为dstDtype指定的数据类型。
+- 接口功能：对二维输入 x 进行分组动态 MX 双轴量化。算子在单次调用中基于 groupIndex 完成 -1 轴和 -2 轴量化，输出 y1Out、mxscale1Out、y2Out 和 mxscale2Out。两个量化轴均依据 groupIndex 确定分组范围：在各分组内，-1 轴按列方向进行 MX 量化，-2 轴按行方向进行 MX 量化。
+- 计算说明：量化以 32 个元素为一个 MX block。scaleAlg = 1 时，每个 block 生成 FLOAT8_E8M0 类型 scale，并使用该 scale 将 block 内元素转换为 dstDtype 指定的数据类型。
 
 - 计算公式：
 
@@ -143,7 +143,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>groupIndex（aclTensor*）</td>
       <td>输入</td>
       <td>量化分组索引，采用cumsum形式描述各group边界。</td>
-      <td><ul><li>不支持空Tensor。</li><li>每个元素表示一个group的结束行索引。</li><li>索引值需要大于等于0且非递减。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[G]。</li><li>每个元素表示一个group的结束行索引。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>scaleAlg（int64_t）</td>
       <td>属性</td>
       <td>mxscale1Out和mxscale2Out的scale计算算法。</td>
-      <td><ul><li>可选参数。</li><li>取值为0代表场景1，取值为1代表场景2。</li><li>当y1Out/y2Out数据类型为FLOAT4_E2M1FN_X2、FLOAT4_E1M2FN_X2时仅支持取值为0。</li><li>仅支持取值为1。</li></ul></td>
+      <td><ul><li>可选参数。</li><li>取值为0代表场景1，取值为1代表场景2。</li><li>当y1Out/y2Out数据类型为FLOAT4_E2M1FN_X2、FLOAT4_E1M2FN_X2时仅支持取值为0。</li><li>当y1Out/y2Out数据类型为FLOAT8_E5M2、FLOAT8_E4M3FN2时仅支持取值为1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>dstDtype（int64_t）</td>
       <td>属性</td>
       <td>y1Out和y2Out的目标输出数据类型。</td>
-      <td><ul><li>类型范围为{35, 36, 40, 41}。</li><li>取值35表示FLOAT8_E5M2，36表示FLOAT8_E4M3FN，40表示FLOAT4_E2M1，41表示FLOAT4_E1M2。</li><li>仅支持FLOAT8_E4M3FN和FLOAT8_E5M2。</li></ul></td>
+      <td><ul><li>类型范围为{35, 36, 40, 41}。</li><li>取值35表示FLOAT8_E5M2，36表示FLOAT8_E4M3FN，40表示FLOAT4_E2M1，41表示FLOAT4_E1M2。</li><li>仅支持35和36。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -344,11 +344,12 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
 
 ## 约束说明
 
-- 确定性说明：aclnnGroupedDynamicMxQuantWithDualAxis默认确定性实现。
-- y1Out和y2Out的shape需要与x一致，均为[M,N]；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
+- 确定性说明：aclnnGroupedDynamicMxQuantWithDualAxis支持确定性计算。
+- N需要64对齐。
+- y1Out和y2Out的shape需要与x一致，均为[M,N]齐；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
 - mxscale1Out的shape由x决定，需要为[M,ceil(N/64),2]；mxscale2Out的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
 - groupIndex的最后一个元素需要等于x.shape[0]，采用 cumsum 模式，每个值表示对应 group 的行数累积值，groupIndex的每个元素值需要大于0且最后一个元素值等于M。
-- N需要64对齐。
+
 
 ## 调用示例
 
