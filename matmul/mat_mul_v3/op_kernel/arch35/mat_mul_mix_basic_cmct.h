@@ -50,8 +50,8 @@ struct MmOutTypeSelector {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0, int8_t INNER_PRECISE = 0>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR x3GM,
-                                                    GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
-                                                    int64_t batch = 0, int64_t batchX3 = 1)
+                                                    const MatMulV3BasicTilingData& tilingData, int64_t batch = 0,
+                                                    int64_t batchX3 = 1)
 {
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
     using L0TileShape = AscendC::Shape<_0, _0, _0>;
@@ -88,7 +88,6 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
 
     MatmulKernel mm;
     mm(params);
-    (void)workspaceGM;
 }
 
 } // namespace MatmulV3Advanced
