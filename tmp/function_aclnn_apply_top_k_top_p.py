@@ -108,19 +108,27 @@ class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
         local = local_output.float()
         remote = remote_output.float()
 
-        batch, vocab = 1, local.numel()
-        try:
-            shape = self.task_result.case_config.inputs[0].shape
-            batch, vocab = shape[0], shape[1]
-        except Exception:
-            try:
-                shape = self.task_result.case_config["inputs"][0]["shape"]
-                batch, vocab = shape[0], shape[1]
-            except Exception:
-                pass
-
-        local_2d = local.reshape(batch, vocab)
-        remote_2d = remote.reshape(batch, vocab)
+        if local.dim() >= 2:
+            local_2d = local.reshape(local.shape[0], -1)
+            remote_2d = remote.reshape(remote.shape[0], -1)
+        else:
+            batch, vocab = 1, local.numel()
+            for getter in [
+                lambda: self.task_result.case_config.inputs[0].shape,
+                lambda: self.task_result.case_config["inputs"][0]["shape"],
+                lambda: self.case_config.inputs[0].shape,
+                lambda: self.task_result.case_config.outputs[0].shape,
+                lambda: self.task_result.case_config["outputs"][0]["shape"],
+            ]:
+                try:
+                    s = getter()
+                    batch, vocab = int(s[0]), int(s[1])
+                    break
+                except Exception:
+                    continue
+            print(f"[symmetric_diff] shape fallback: batch={batch} vocab={vocab} numel={local.numel()}")
+            local_2d = local.reshape(batch, vocab)
+            remote_2d = remote.reshape(batch, vocab)
 
         local_filtered = torch.isinf(local_2d)
         remote_filtered = torch.isinf(remote_2d)
