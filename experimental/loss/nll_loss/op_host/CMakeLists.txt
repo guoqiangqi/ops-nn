@@ -1,90 +1,11 @@
-file(GLOB host_ops_def_srcs
-    ${CMAKE_CURRENT_SOURCE_DIR}/*def.cpp
-)
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
-file(GLOB host_ops_infershape_srcs
-    ${CMAKE_CURRENT_SOURCE_DIR}/*_infershape.cpp
-)
-
-set(host_ops_tiling_srcs)
-file(GLOB TILING_FILES ${CMAKE_CURRENT_SOURCE_DIR}/*tiling.cpp)
-list(APPEND host_ops_tiling_srcs ${TILING_FILES})
-
-set(host_ops_srcs
-    ${host_ops_def_srcs}
-    ${host_ops_infershape_srcs}
-    ${host_ops_tiling_srcs}
-)
-
-npu_op_code_gen(
-    SRC ${host_ops_srcs}
-    PACKAGE ${package_name}
-    OUT_DIR ${ASCEND_AUTOGEN_PATH}
-    COMPILE_OPTIONS
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/include
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include/tiling
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/base
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/exe_graph
-        -I$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/graph
-)
-
-npu_op_library(cust_optiling TILING
-    ${host_ops_srcs}
-)
-
-target_include_directories(cust_optiling PRIVATE
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include/tiling
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/base
-)
-
-set(op_api_dir ${CMAKE_CURRENT_SOURCE_DIR}/../op_api)
-if(EXISTS ${op_api_dir} AND IS_DIRECTORY ${op_api_dir})
-    file(GLOB op_api_srcs ${op_api_dir}/*.cpp)
-else()
-    file(GLOB op_api_srcs "${CMAKE_BINARY_DIR}/autogen/aclnn_*.cpp")
-endif()
-
-npu_op_library(cust_opapi ACLNN
-    ${op_api_srcs}
-)
-
-target_include_directories(cust_opapi PRIVATE
-    ${op_api_dir}
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include/aclnn
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/base
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/aicpu
-)
-
-target_compile_options(cust_opapi PRIVATE -UACLNN_WITH_BINARY)
-
-file(GLOB proto_src ${ASCEND_AUTOGEN_PATH}/op_proto.cc)
-set_source_files_properties(${proto_src} PROPERTIES GENERATED TRUE)
-
-npu_op_library(cust_op_proto GRAPH
-    ${host_ops_srcs}
-    ${proto_src}
-)
-
-target_include_directories(cust_op_proto PRIVATE
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include/tiling
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/base
-)
-
-npu_op_package_add(${package_name}
-    LIBRARY
-        cust_optiling
-        cust_op_proto
-        cust_opapi
-)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE nll_loss ACLNNTYPE aclnn)

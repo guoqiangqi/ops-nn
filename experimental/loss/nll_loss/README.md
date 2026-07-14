@@ -121,7 +121,13 @@
 
 ## 调用说明
 
-| 调用方式 | 说明                                                                                                     |
-|---------|---------------------------------------------------------------------------------------------------------|
-| aclnn调用 | 通过 aclnnNllLoss 两段式接口（先调用 aclnnNllLossGetWorkspaceSize 获取所需 workspace 大小，再调用 aclnnNllLoss 执行）方式调用 nll_loss 算子。 |
+| 调用方式 | 调用样例 | 说明 |
+|---------|---------|------|
+| aclnn调用 | [test_aclnn_nll_loss](./examples/test_aclnn_nll_loss.cpp) | 通过 aclnnNllLoss 两段式接口（先调用 aclnnNllLossGetWorkspaceSize 获取所需 workspace 大小，再调用 aclnnNllLoss 执行）方式调用 nll_loss 算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| weixin_45448057 | 个人开发者 | NllLoss | 2026/07/14 | NllLoss算子适配开源仓 |
 
