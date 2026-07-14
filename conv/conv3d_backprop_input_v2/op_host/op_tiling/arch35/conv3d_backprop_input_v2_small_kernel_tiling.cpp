@@ -28,6 +28,7 @@ namespace {
     constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
     constexpr uint8_t REVERSE_ONLY = 2;
     constexpr uint8_t NO_SPLIT_KERNEL = 0;
+    constexpr uint64_t SAMLL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 } // namespace
 
 namespace Ops {
@@ -215,8 +216,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     (void)l0Params;
-    // The small kernel ping-pongs consecutive M tiles in A1.  The per-bank A1
-    // capacity is accounted for when selecting singleCoreM.
     l1Params.al1Pbuffer = enableA1Db_ ? DB_ON : DB_OFF;
     l1Params.bl1Pbuffer = DB_OFF;
     l1Params.stepKa = ONE_U32;
@@ -320,6 +319,15 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         runInfo_.backprop_pad_r > PAD_DIM_UP || runInfo_.backprop_pad_u > PAD_DIM_UP ||
         runInfo_.backprop_pad_d > PAD_DIM_UP) {
         return false;
+    }
+    // small kernel 计算量约束
+    if (static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+        static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+        static_cast<int32_t>(dtypeByteL0c_) == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h * runInfo_.kernel_w * runInfo_.dedy_cout_g;
+        if (computation >= SAMLL_KERNEL_COMPUTE_THRESHOLD) {
+            return false;
+        }
     }
     // L1支持A矩阵和B矩阵全载
     uint64_t l0cElementCount = platformInfo_.l0_c_size /
