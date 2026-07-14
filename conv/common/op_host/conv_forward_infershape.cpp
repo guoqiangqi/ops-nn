@@ -1657,7 +1657,9 @@ static ge::graphStatus InferDataTypeExtendConv2D(gert::InferDataTypeContext* con
 }
 } // namespace Conv
 
-IMPL_OP_INFERSHAPE(Conv2DV2).InferShape(Ops::NN::Conv::InferShapeForConv2DV2);
+IMPL_OP_INFERSHAPE(Conv2DV2)
+    .InferShape(Ops::NN::Conv::InferShapeForConv2DV2)
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 
 IMPL_OP_INFERSHAPE(Conv3DV2).InferShape(Ops::NN::Conv::InferShapeForConv3DV2);
 
@@ -1666,8 +1668,7 @@ IMPL_OP_INFERSHAPE(QuantConv2D).InferShape(Ops::NN::Conv::InferShapeForQuantConv
 IMPL_OP_INFERSHAPE(QuantConv3D)
     .InferShape(Ops::NN::Conv::InferShapeForQuantConv3D)
     .InferShapeRange(Ops::NN::Conv::InferShapeRangeForQuantConv3D)
-    .InferShape(Ops::NN::Conv::InferShapeForConv2DV2)
-    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
+    .InferDataType(Ops::NN::Conv::InferDataTypeQuantConv3D);
 
 IMPL_OP_INFERSHAPE(ExtendConv2D)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConv2D)
