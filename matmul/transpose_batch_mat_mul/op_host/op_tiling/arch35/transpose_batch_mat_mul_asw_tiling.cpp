@@ -115,10 +115,8 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    if (batchSplitMode_ == TBMMBatchSplit::BATCH_SPLIT_FALSE)
-    {
-        CheckApiLevelAndModel();
-    }
+    // if (batchSplitMode_ == TBMMBatchSplit::BATCH_SPLIT_FALSE)
+    CheckApiLevelAndModel();
     return ge::GRAPH_SUCCESS;
 }
 
