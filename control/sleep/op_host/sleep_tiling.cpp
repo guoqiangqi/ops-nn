@@ -42,7 +42,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
 {
     auto cyclesTensor = context->GetRequiredInputTensor(0);
-    OP_CHECK_IF(cyclesTensor == nullptr, OP_LOGE(context, "GetRequiredInputTensor cycles failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(cyclesTensor == nullptr, OP_LOGE(context, "GetRequiredInputTensor cycles failed"),
+                return ge::GRAPH_FAILED);
 
     const int64_t* cyclesPtr = cyclesTensor->GetData<int64_t>();
     OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetData cycles failed"), return ge::GRAPH_FAILED);
@@ -64,8 +65,8 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
 
-    OP_CHECK_IF(socVersion != platform_ascendc::SocVersion::ASCEND950,
-                OP_LOGE(context, "unsupported soc version"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(socVersion != platform_ascendc::SocVersion::ASCEND950, OP_LOGE(context, "unsupported soc version"),
+                return ge::GRAPH_FAILED);
 
     tiling->cycles = cycles;
 
