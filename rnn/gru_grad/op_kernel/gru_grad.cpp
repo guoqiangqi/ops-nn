@@ -14,7 +14,7 @@
  *
  * matmul 接入要点:
  *   - GET_TILING_DATA 解包 tiling, 取 .dgateMMParam / .dwMMParam 两个 TCubeTiling
- *   - /*REGIST_MATMUL_OBJ 把 (对象, tiling) 两两成对绑定 (这里绑两个 matmul)
+ *   - REGIST_MATMUL_OBJ 把 (对象, tiling) 两两成对绑定 (这里绑两个 matmul)
  *   - FP16/FP32 的分派: 当前 gru_grad 的 tilingKey 未编码 dtype, 暂只实例化 float;
  *     若要支持 FP16, 需在 host tiling 增加 dtype tilingKey 分支, 再加 half 实例化。
  */
@@ -46,7 +46,7 @@ extern "C" __global__ __aicore__ void gru_grad(
     // 当前仅 FP32; FP16 需 host 增加 dtype tilingKey 后在此分支
     GruGradKernel<float> gruGradOp;
 
-    // ② 注册四个 matmul: 参数两两成对 (对象, tiling) 追加
+    // ② 注册三个 matmul: 参数两两成对 (对象, tiling) 追加
     REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(),
                       gruGradOp.dgateMM, dgateMMTiling,
                       gruGradOp.dwIhMM, dwIhMMTiling,

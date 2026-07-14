@@ -73,7 +73,6 @@ BEGIN_TILING_DATA_DEF(GruGradTilingData)
     TILING_DATA_FIELD_DEF(int64_t, baseM);
     TILING_DATA_FIELD_DEF(int64_t, mCnt);
     TILING_DATA_FIELD_DEF(int64_t, nCnt);
-    TILING_DATA_FIELD_DEF(int64_t, formerCoreNum);
 
     // reduce 分块参数
     TILING_DATA_FIELD_DEF(int64_t, singleCoreReduceN);
@@ -201,8 +200,6 @@ private:
     CutBatchTilingParam dxhHiddenParam_;
     CutBatchTilingParam xhInputParam_;
     CutBatchTilingParam xhHiddenParam_;
-
-    int64_t formerCoreNum{0};  // B % aivCoreNum: 前 formerCoreNum 个核多处理一个 B
 };
 
 }  // namespace optiling
