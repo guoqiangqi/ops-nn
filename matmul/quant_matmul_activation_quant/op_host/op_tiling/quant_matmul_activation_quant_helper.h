@@ -122,7 +122,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
         return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
     }
     return true;
-    return true;
 }
 
 template <typename BaseT>
