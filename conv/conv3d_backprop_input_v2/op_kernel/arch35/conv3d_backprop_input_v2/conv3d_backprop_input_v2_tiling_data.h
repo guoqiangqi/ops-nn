@@ -89,9 +89,6 @@ struct TConv3DInputV2Tiling {
     uint64_t hiWi = 0;
     uint64_t diHiWi = 0;
     uint64_t doHoWo = 0;
-    uint64_t hoExpand = 0;
-    uint64_t woExpand = 0;
-    uint64_t hkWk = 0;
     uint64_t mCnt = 0;
     uint64_t nCnt = 0;
     uint64_t usedCoreNum = 0;
