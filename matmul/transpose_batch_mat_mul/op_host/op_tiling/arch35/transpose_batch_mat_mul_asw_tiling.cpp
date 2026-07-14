@@ -95,8 +95,11 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
 {
     bool isTBMM = strcmp(context_->GetNodeType(), "TransposeBatchMatMul") == 0;
-
-    apiLevel_ = (isTBMM && !args_.isAvoidTensorApi) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_BASIC_LEVEL;
+    bool isNoScale = (context_->GetOptionalInputShape(SCALE_IDX) == nullptr);
+    auto cDtype = context_->GetOutputDesc(0)->GetDataType();
+    bool isInt8Output = (cDtype == ge::DT_INT8);
+    apiLevel_ = (!isInt8Output && isNoScale && isTBMM && !args_.isAvoidTensorApi) ? TBMMApiLevel::TBMM_TENSOR_LEVEL :
+                                                                                    TBMMApiLevel::TBMM_BASIC_LEVEL;
 
     // DAV_RESV当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
