@@ -285,6 +285,7 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
             MicroAPI::Add(res, zeroReg, t, pMask);
         }
     }
+    MicroAPI::Add(res, res, comp, pMask);
     if constexpr (!NO_DIV) {
         MicroAPI::Duplicate(divisorReg, divisor);
         MicroAPI::Div(res, res, divisorReg, pMask);
@@ -1275,13 +1276,18 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);
             }
         }
+        uint32_t tailSreg = tailRepeatNum;
+        MicroAPI::MaskReg pTailMask = MicroAPI::UpdateMask<float32_t>(tailSreg);
+        if constexpr (CHANNEL_BROADACAST) {
+            MicroAPI::DataCopyGather(div, divAddr, index, pTailMask);
+        }
         MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailRepeatNum);
         if constexpr (std::is_same<T, float32_t>::value) {
-            MicroAPI::Div(res, src, div, pMask);
+            MicroAPI::Div(res, src, div, pTailMask);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);
         } else {
-            MicroAPI::Div(tmp, src, div, pMask);
-            MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            MicroAPI::Div(tmp, src, div, pTailMask);
+            MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pTailMask);
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);
         }
