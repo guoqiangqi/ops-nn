@@ -125,6 +125,14 @@ ge::graphStatus DualMatmulAddTiling::GetShapeAttrsInfo()
     uint64_t wLowK = transW_ ? static_cast<uint64_t>(wLowShape.GetDim(1)) : static_cast<uint64_t>(wLowShape.GetDim(0));
     uint64_t wLowN = transW_ ? static_cast<uint64_t>(wLowShape.GetDim(0)) : static_cast<uint64_t>(wLowShape.GetDim(1));
 
+    OP_TILING_CHECK(m_ == 0 || m_ > static_cast<uint64_t>(INT32_MAX) ||
+                    n_ == 0 || n_ > static_cast<uint64_t>(INT32_MAX) ||
+                    k_ == 0 || k_ > static_cast<uint64_t>(INT32_MAX),
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                        "m, k, n of x, w must be within the range (0, INT32_MAX], "
+                        "got m=%lu, k=%lu, n=%lu", m_, k_, n_),
+                    return ge::GRAPH_FAILED);
+
     OP_TILING_CHECK(k_ != wHighK,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "x K(%lu) must match w_high K(%lu)", k_, wHighK),
                     return ge::GRAPH_FAILED);
