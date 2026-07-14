@@ -112,10 +112,10 @@ static inline bool ForeachCopyCheckShape(const aclTensorList *x, const aclTensor
 static inline aclnnStatus ForeachCopyCheckParams(const aclTensorList *x, const aclTensorList *out) {
     // 1. check null pointer
     CHECK_RET(ForeachCopyCheckNotNull(x, out), ACLNN_ERR_PARAM_NULLPTR);
-    // 2. check dtype
-    CHECK_RET(ForeachCopyCheckDtypeValid(x, out), ACLNN_ERR_PARAM_INVALID);
-    // 3. check shape
+    // 2. check tensor list size and shape before accessing tensor elements
     CHECK_RET(ForeachCopyCheckShape(x, out), ACLNN_ERR_PARAM_INVALID);
+    // 3. check dtype
+    CHECK_RET(ForeachCopyCheckDtypeValid(x, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -264,4 +264,3 @@ aclnnStatus aclnnForeachCopy(void *workspace, uint64_t workspaceSize, aclOpExecu
 #ifdef __cplusplus
 }
 #endif
-
