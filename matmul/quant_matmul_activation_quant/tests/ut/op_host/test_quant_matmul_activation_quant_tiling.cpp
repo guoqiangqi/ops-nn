@@ -47,7 +47,7 @@ protected:
         const string& opType,
         const string& compileInfoStr,
         fe::PlatFormInfos& platformInfo,
-        QuantMatmulActivationQuantBaseCompileInfo& compileInfo)
+        QuantMatmulActivationQuantCompileInfo& compileInfo)
     {
         map<string, string> socInfos;
         map<string, string> aicoreSpec;
@@ -113,7 +113,7 @@ TEST_F(QuantMatmulActivationQuantTilingTest, tiling_basic_ff_nobias_e4m3_gelutan
 
     // Setup compile info
     fe::PlatFormInfos platformInfo;
-    QuantMatmulActivationQuantBaseCompileInfo compileInfo;
+    QuantMatmulActivationQuantCompileInfo compileInfo;
     ASSERT_EQ(SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo), ge::GRAPH_SUCCESS);
 
     // Setup tiling context
@@ -191,7 +191,7 @@ TEST_F(QuantMatmulActivationQuantTilingTest, tiling_ft_bias_e4m3_geluerf_cublas)
     gert::StorageShape yScaleShape({M, 8, 2}, {M, 8, 2});
 
     fe::PlatFormInfos platformInfo;
-    QuantMatmulActivationQuantBaseCompileInfo compileInfo;
+    QuantMatmulActivationQuantCompileInfo compileInfo;
     ASSERT_EQ(SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo), ge::GRAPH_SUCCESS);
 
     auto tilingData = gert::TilingData::CreateCap(4096);
@@ -265,7 +265,7 @@ TEST_F(QuantMatmulActivationQuantTilingTest, tiling_failed_kmismatch)
     gert::StorageShape yScaleShape({M, 4, 2}, {M, 4, 2});
 
     fe::PlatFormInfos platformInfo;
-    QuantMatmulActivationQuantBaseCompileInfo compileInfo;
+    QuantMatmulActivationQuantCompileInfo compileInfo;
     ASSERT_EQ(SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo), ge::GRAPH_SUCCESS);
 
     auto tilingData = gert::TilingData::CreateCap(4096);
@@ -340,7 +340,7 @@ TEST_F(QuantMatmulActivationQuantTilingTest, tiling_failed_invalid_dtype)
     gert::StorageShape yScaleShape({M, 4, 2}, {M, 4, 2});
 
     fe::PlatFormInfos platformInfo;
-    QuantMatmulActivationQuantBaseCompileInfo compileInfo;
+    QuantMatmulActivationQuantCompileInfo compileInfo;
     ASSERT_EQ(SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo), ge::GRAPH_SUCCESS);
 
     auto tilingData = gert::TilingData::CreateCap(4096);
