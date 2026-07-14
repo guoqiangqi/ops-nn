@@ -64,9 +64,9 @@ private:
     __aicore__ inline float NumpyPairwiseBlockSum(int64_t rowIdx, int64_t start, int64_t count);
     __aicore__ inline float NumpyPairwiseSum(int64_t rowIdx);
     static __aicore__ inline float NumpyPairwiseBlockSumFromUB(
-        __ubuf__ float* dyRowAddr, __ubuf__ float* yoRowAddr, int64_t start, int64_t count);
+        __ubuf__ float* dyRowAddr, __ubuf__ inType* yoRowAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSumFromUB(
-        __ubuf__ float* dyRowAddr, __ubuf__ float* yoRowAddr, int64_t rowLen);
+        __ubuf__ float* dyRowAddr, __ubuf__ inType* yoRowAddr, int64_t rowLen);
 
     __aicore__ inline float GetMrVal(int64_t rowIdx, int64_t realBs);
     __aicore__ inline void ProcessNormal(int64_t effLen, int64_t realBs);
@@ -273,8 +273,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     dyQ_.EnQue(dyD);
     xQ_.EnQue(xD);
 
-    if constexpr (HTK && HYO && IsSameType<inType, float>::value) {
-        LocalTensor<float> yoD = dyQ_.AllocTensor<float>();
+    if constexpr (HTK && HYO) {
+        LocalTensor<inType> yoD = dyQ_.AllocTensor<inType>();
         for (int64_t r = 0; r < rows; r++) {
             DataCopyPad(yoD[r * HA_], yOriginGm_[(gmOff + r) * H_], oneP, padP);
         }
@@ -543,48 +543,48 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseBlockSumFromUB(
-    __ubuf__ float* dyRowAddr, __ubuf__ float* yoRowAddr, int64_t start, int64_t count)
+    __ubuf__ float* dyRowAddr, __ubuf__ inType* yoRowAddr, int64_t start, int64_t count)
 {
     if (count < 8) {
         float result = -0.0f;
         for (int64_t i = 0; i < count; i++) {
-            result += dyRowAddr[start + i] * yoRowAddr[start + i];
+            result += dyRowAddr[start + i] * static_cast<float>(yoRowAddr[start + i]);
         }
         return result;
     }
 
-    float r0 = dyRowAddr[start] * yoRowAddr[start];
-    float r1 = dyRowAddr[start + 1] * yoRowAddr[start + 1];
-    float r2 = dyRowAddr[start + 2] * yoRowAddr[start + 2];
-    float r3 = dyRowAddr[start + 3] * yoRowAddr[start + 3];
-    float r4 = dyRowAddr[start + 4] * yoRowAddr[start + 4];
-    float r5 = dyRowAddr[start + 5] * yoRowAddr[start + 5];
-    float r6 = dyRowAddr[start + 6] * yoRowAddr[start + 6];
-    float r7 = dyRowAddr[start + 7] * yoRowAddr[start + 7];
+    float r0 = dyRowAddr[start] * static_cast<float>(yoRowAddr[start]);
+    float r1 = dyRowAddr[start + 1] * static_cast<float>(yoRowAddr[start + 1]);
+    float r2 = dyRowAddr[start + 2] * static_cast<float>(yoRowAddr[start + 2]);
+    float r3 = dyRowAddr[start + 3] * static_cast<float>(yoRowAddr[start + 3]);
+    float r4 = dyRowAddr[start + 4] * static_cast<float>(yoRowAddr[start + 4]);
+    float r5 = dyRowAddr[start + 5] * static_cast<float>(yoRowAddr[start + 5]);
+    float r6 = dyRowAddr[start + 6] * static_cast<float>(yoRowAddr[start + 6]);
+    float r7 = dyRowAddr[start + 7] * static_cast<float>(yoRowAddr[start + 7]);
 
     int64_t i = 8;
     int64_t alignedCount = count - count % 8;
     for (; i < alignedCount; i += 8) {
-        r0 += dyRowAddr[start + i] * yoRowAddr[start + i];
-        r1 += dyRowAddr[start + i + 1] * yoRowAddr[start + i + 1];
-        r2 += dyRowAddr[start + i + 2] * yoRowAddr[start + i + 2];
-        r3 += dyRowAddr[start + i + 3] * yoRowAddr[start + i + 3];
-        r4 += dyRowAddr[start + i + 4] * yoRowAddr[start + i + 4];
-        r5 += dyRowAddr[start + i + 5] * yoRowAddr[start + i + 5];
-        r6 += dyRowAddr[start + i + 6] * yoRowAddr[start + i + 6];
-        r7 += dyRowAddr[start + i + 7] * yoRowAddr[start + i + 7];
+        r0 += dyRowAddr[start + i] * static_cast<float>(yoRowAddr[start + i]);
+        r1 += dyRowAddr[start + i + 1] * static_cast<float>(yoRowAddr[start + i + 1]);
+        r2 += dyRowAddr[start + i + 2] * static_cast<float>(yoRowAddr[start + i + 2]);
+        r3 += dyRowAddr[start + i + 3] * static_cast<float>(yoRowAddr[start + i + 3]);
+        r4 += dyRowAddr[start + i + 4] * static_cast<float>(yoRowAddr[start + i + 4]);
+        r5 += dyRowAddr[start + i + 5] * static_cast<float>(yoRowAddr[start + i + 5]);
+        r6 += dyRowAddr[start + i + 6] * static_cast<float>(yoRowAddr[start + i + 6]);
+        r7 += dyRowAddr[start + i + 7] * static_cast<float>(yoRowAddr[start + i + 7]);
     }
 
     float result = ((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7));
     for (; i < count; i++) {
-        result += dyRowAddr[start + i] * yoRowAddr[start + i];
+        result += dyRowAddr[start + i] * static_cast<float>(yoRowAddr[start + i]);
     }
     return result;
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseSumFromUB(
-    __ubuf__ float* dyRowAddr, __ubuf__ float* yoRowAddr, int64_t rowLen)
+    __ubuf__ float* dyRowAddr, __ubuf__ inType* yoRowAddr, int64_t rowLen)
 {
     if (rowLen <= 0) {
         return 0.0f;
@@ -873,9 +873,12 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             __ubuf__ float* xDxOutAddr = (__ubuf__ float*)xDxOutF.GetPhyAddr();
 
             if constexpr (HTK && HYO) {
+                LocalTensor<inType> yOD = dyQ_.DeQue<inType>();
+                __ubuf__ inType* yOAddr = (__ubuf__ inType*)yOD.GetPhyAddr();
                 for (int64_t r = 0; r < rows; r++) {
-                    *(dwOutAddr + r) = NumpyPairwiseSum(gmOff + r);
+                    *(dwOutAddr + r) = NumpyPairwiseSumFromUB(dyDgAddr + r * HA_, yOAddr + r * HA_, H_);
                 }
+                dyQ_.FreeTensor(yOD);
             }
 
             PipeBarrier<PIPE_V>();
