@@ -172,7 +172,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     OP_CHECK_IF(
         !(activationType == "gelu_tanh" || activationType == "gelu_erf"),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf."),
+            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf"),
         return false);
     if (activationType == "gelu_erf") {
         this->inputParams_.activationType = GeluAlg::ERF;
