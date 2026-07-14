@@ -12,6 +12,7 @@
  * \file sync_batch_norm_gather_stats_tiling.cpp
  * \brief
  */
+#include <algorithm>
 #include <cstdlib>
 #include "sync_batch_norm_gather_stats_tiling.h"
 #include "log/log.h"
@@ -74,10 +75,17 @@ static const uint64_t ALIGN_DIM_LEN_LINE = 32;
 static constexpr int16_t BLOCK_SIZE = 32;
 static constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
 static constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
+// 每个 C 元素在 UB 中占用的字节数，与 op_kernel 的 InitBuffers 逐项对应（见 TrySearchNTileNum 的注释）。
+// 改 InitBuffers 的 buffer 构成时，这四个常量必须同步更新，否则 UB 会溢出或被浪费。
+static constexpr int64_t UB_PER_C_NTILE_B32 = 8;   // sumQueue + squareSumQueue，各 nTileNum*4B
+static constexpr int64_t UB_PER_C_CONST_B32 = 48;  // 2*4(running in) + 4*4(outQueue) + 6*4(fp32 暂存)
+static constexpr int64_t UB_PER_C_NTILE_B16 = 12;  // 上面两个队列(各 2B) + 两个 fp32 cast buf(各 4B)
+static constexpr int64_t UB_PER_C_CONST_B16 = 36;  // 2*2(running in) + 4*2(outQueue) + 6*4(fp32 暂存)
+static constexpr int64_t BLOCK_BYTE_SIZE = 32;
 // 大 C 场景（每核 C 需多轮 UB 循环）的 N 切分粒度与启用门槛。均由 910B 真机扫参得出，
 // 扫参数据见 SearchNNotFullLoadTiling 的注释。fp32 与 fp16 的最优点不同，不可合并。
 static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 16;
-static constexpr int64_t BIG_C_N_TILE_NUM_B16 = 8;
+static constexpr int64_t BIG_C_N_TILE_NUM_B16 = 32;
 // fp32 只要 C 需要多轮 UB 循环就受益；fp16 只有在轮数很多（C 真正大）时才受益，
 // 否则原来的 nTileNum=64 更优（实测 fp16/C=16384 为 3 轮，取 64；C=131072 为 22 轮，取 8）。
 static constexpr int64_t BIG_C_MIN_CLOOP_B32 = 2;
@@ -621,12 +629,11 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::SearchNNotFullLoadTiling(uint32_
     if (dTypeSize == 0) {
         return ge::GRAPH_FAILED;
     }
-    int64_t cTileNumBase;
-    if (dTypeSize == CONST_FOUR) {
-        cTileNumBase = TILE_NUM_BASE_LEN_B32 / dTypeSize;
-    } else {
-        cTileNumBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
-    }
+    // cFactor 的对齐粒度。DataCopyPad 只要求 blockLen(=cFactor*dsize) 按 32B 对齐，即 cFactor 是
+    // (32/dsize) 的倍数即可。原先按 512B(fp32) / 128B(fp16) 对齐过于保守：C=131072/fp32/nTileNum=16
+    // 下 UB 算得的 cFactor 是 1116，对齐到 128 后掉到 1024 —— 92 个元素、约 8% 的 UB 被白白丢掉
+    // (实测 UB 利用率仅 91.8%)。按 32B 对齐后利用率回到 99% 以上。
+    int64_t cTileNumBase = BLOCK_BYTE_SIZE / dTypeSize;
     if (cTileNumBase > cBlockFactor) {
         cTileNumBase = cBlockFactor;
     }
@@ -678,6 +685,14 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::SearchNNotFullLoadTiling(uint32_
     //     C=16384  N=2048   365.6    218.0   *205.9*   206.7     233.5
     //     C=131072 N=8192 *4409.2*  4862.8   5893.5   9619.7   13459.5
     //
+    // ⚠️ 上表是在【UB 预算修正之前】扫的。修正 UB 高估（见 TrySearchNTileNum）后 cFactor 翻倍，
+    // 权衡点随之移动，必须重扫（拿旧最优套新预算是错的）：
+    //   修正后 nTileNum:      8       16       32       64
+    //     fp32 C=131072 N=1024   860    *856*     903      981
+    //     fp32 C=16384  N=1024   215     148    *122*     139
+    //     fp16 C=131072 N=1024   559     551    *526*     601
+    // => fp32 仍取 16；fp16 的最优点从 8 移到 32。
+    //
     // 结论：fp32 取 16（大小 C 通吃，且优于原来的 64）；fp16 只有在 C 真正大到需要很多轮 UB
     // 循环时才取 8，C 不够大时原来的 64 反而最优（cLoopMain_ 即每核 C 的 UB 循环轮数：
     // fp16/C=131072 为 22 轮，fp16/C=16384 只有 3 轮）。
@@ -720,24 +735,50 @@ bool SyncBatchNormGatherStatsTiling::TrySearchNTileNum(int64_t nTileNum, bool is
     }
 
     int64_t cTileNum = 0;
+    // UB 预算必须与 kernel 的 InitBuffers 逐项对应。此处原先沿用的是 arch35 那套实现的公式，
+    // 与本 kernel 对不上：它按每个 C 元素 16*nTileNum 字节估算（fp32），并为 cacheBufferCount
+    // 预留空间——而本 kernel 的 InitBuffers 里既没有任何 cache buffer，与 nTileNum 相关的也只有
+    // sumQueue + squareSumQueue 两个（各 nTileNum*cAlign*sizeof(T)）。结果是 UB 需求被高估约
+    // 1.8 倍（fp32），cFactor 被压小一半，blockLen 随之减半。
+    //
+    // 按 InitBuffers 逐项重算每个 C 元素占用的 UB 字节：
+    //   共有（两种 dtype 都有）：
+    //     runningMeanQueue + runningVarQueue        2 * sizeof(T)
+    //     outQueue                                  OUT_QUEUE_DEPTH(4) * sizeof(T)
+    //     sumAcc/squareAcc/runningMean/runningVar/tmp1/tmp2（均 fp32）  6 * 4 = 24
+    //   fp32：sumQueue + squareSumQueue             2 * nTileNum * 4 = 8 * nTileNum
+    //         => 8*nTileNum + 2*4 + 4*4 + 24 = 8*nTileNum + 48
+    //   fp16：sumQueue + squareSumQueue             2 * nTileNum * 2 = 4 * nTileNum
+    //         sumCastBuf + squareSumCastBuf（fp32） 2 * nTileNum * 4 = 8 * nTileNum
+    //         => 12*nTileNum + 2*2 + 4*2 + 24 = 12*nTileNum + 36
+    // 分子：ubSize 减去 UBSIZE_RSV 与 sampleCountQueue(4*nAlign)，再留一个 blockSize_ 的安全余量。
+    const int64_t nAlignCount = Ops::Base::CeilDiv(nTileNum, static_cast<int64_t>(BLOCK_BYTE_SIZE / CONST_FOUR)) *
+                                (BLOCK_BYTE_SIZE / CONST_FOUR);
+    const int64_t ubAvail = ubSize_ - UBSIZE_RSV - nAlignCount * CONST_FOUR - blockSize_;
     if (dTypeSize == CONST_FOUR) {
-        cTileNum = (ubSize_ - blockSize_ * CONST_THREE - CONST_TWO * nTileNum * CONST_FOUR -
-                    nTileNum * CONST_FOUR * CONST_TWO - (cacheBufferCount + 1) * blockSize_) /
-                   (dTypeSize * ((CONST_FOUR * nTileNum) + (cacheBufferCount + CONST_TWO) + CONST_FOUR * CONST_TWO));
+        cTileNum = ubAvail / (UB_PER_C_NTILE_B32 * nTileNum + UB_PER_C_CONST_B32);
     } else if (dTypeSize == CONST_TWO) {
-        cTileNum = (ubSize_ - blockSize_ * CONST_THREE - CONST_TWO * nTileNum * CONST_FOUR -
-                    nTileNum * CONST_FOUR * CONST_TWO - (cacheBufferCount + 1) * blockSize_) /
-                   (CONST_TWO * CONST_THREE * nTileNum * dTypeSize + nTileNum * CONST_FOUR +
-                    (cacheBufferCount + CONST_TWO) * CONST_FOUR + CONST_FOUR * CONST_TWO * dTypeSize);
+        cTileNum = ubAvail / (UB_PER_C_NTILE_B16 * nTileNum + UB_PER_C_CONST_B16);
     }
     cTileNum = cTileNum / cTileNumBase * cTileNumBase;
+
+    // cFactor 不得超过每核实际要处理的 C 长度：kernel 的 InitBuffers 按 cFactor 分配 UB，
+    // 若 cFactor 远大于 cBlockFactor（微小 C 的 case 上 cBlockFactor 可能只有 1），就会为一个
+    // 只有几个元素的 C 段分配上千元素的 buffer，白白付出分配与初始化开销。
+    // 修正 UB 预算高估之前 cTileNum 一直偏小，这个缺陷未被暴露；预算改准后必须显式 clamp，
+    // 否则 C=1..3 的 case 会慢 2-3 倍（实测 A02/A03/A16/A17 的 TBE/custom 从 1.3-1.8 掉到 0.49-0.70）。
+    cTileNum = std::min(cTileNum, cBlockFactor);
 
     if ((cTileNum <= cBlockFactor && !isFirst) || cTileNum <= 0) {
         return false;
     }
 
     cTileNum_ = cTileNum;
-    nTileNum_ = nTileNum;
+    // nFactor 同样不得超过实际的 N：InitBuffers 按 nFactor 分配 sumQueue/squareSumQueue
+    // （nFactor * cAlign 个元素），N=1 的 case 若拿到 nFactor=64 就会为一行数据分配 64 行的
+    // buffer。C 侧的 clamp 见上面；这里是 N 侧的同一个问题（实测 A02(fp16,N=1,C=1) 的
+    // TBE/custom 因此从 1.504 掉到 0.60）。
+    nTileNum_ = std::min(nTileNum, nLen);
     basicBlockLoop_ = basicBlockLoop;
     mainFoldCount_ = mainFoldCount;
     nTail_ = nTail;
