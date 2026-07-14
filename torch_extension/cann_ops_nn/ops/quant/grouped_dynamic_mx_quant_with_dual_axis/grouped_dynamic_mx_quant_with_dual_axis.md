@@ -214,8 +214,8 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
   - `y1`和`y2`的数据类型由`dst_type`指定，当前支持float8_e4m3fn（24）和float8_e5m2（23）。
   - `mxscale1`和`mxscale2`的数据类型为uint8（FLOAT8_E8M0）。
 - Shape约束：
-  - `x`必须为2维，且N需要能被64整除（N % 64 == 0）。
-  - `group_index`必须为1维，每个元素值需大于0且非递减，最后一个元素需等于M。
+  - `x`不支持空Tensor，必须为2维，且N需要能被64整除（N % 64 == 0）。
+  - `group_index`不支持空Tensor，必须为1维，每个元素值需大于0且非递减，最后一个元素需等于M。
   - `y1`、`y2`的shape需与`x`一致，均为(M, N)。
   - `mxscale1`的shape为(M, ceil(N/64), 2)。
   - `mxscale2`的shape为(floor(M/64)+G, N, 2)，其中G为group_index的元素个数。
