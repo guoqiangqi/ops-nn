@@ -29,8 +29,14 @@
 
     - 激活计算公式：
 
+      - gelu_tanh(高性能近似)：
       $$
       out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+      $$
+
+      - gelu_erf：
+      $$
+      out=GELU(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
       $$
 
     - 动态量化计算公式：

@@ -37,7 +37,7 @@
 
     <summary><strong>激活计算公式</strong></summary>
 
-      - gelu_tanh：
+      - gelu_tanh(高性能近似)：
 
         $$
         out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
@@ -344,8 +344,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>表示数据转换的模式，对应公式中的round_mode。</td>
         <td>
           <ul>
-            <li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}。</li>
-            <li>当dstType为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li>
+            <li>当yDtype为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}。</li>
+            <li>当yDtype为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li>
             <li>传入空指针时，采用"rint"模式。</li>
           </ul>
         </td>
@@ -360,8 +360,9 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
         <td>
           <ul>
-            <li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li>
-            <li>当dstType为FLOAT4_E1M2时仅支持取值为0；当dstType为FLOAT4_E2M1时仅支持取值为0和2；当dstType为FLOAT8时仅支持取值为0和1。</li>
+            <li>支持取值0、1，取值为0代表场景1，为1代表场景2。</li>
+            <li>当yDtype为FLOAT4_E1M2/FLOAT4_E2M1时仅支持取值为0。</li>
+            <li>当yDtype为FLOAT8_E4M3FN/FLOAT8_E5M2时支持取值为0和1。</li>
           </ul>
         </td>
         <td>INT64</td>
@@ -375,7 +376,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
         <td>
           <ul>
-            <li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FLOAT4_E2M1和blocksize取32时设置该值。</li>
+            <li>支持取值0.0和6.0-12.0，当前无需设置该值，默认取0.0。</li>
           </ul>
         </td>
         <td>DOUBLE</td>
