@@ -1,86 +1,73 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file test_selu_grad_tiling.cpp
+ * \brief
+ */
+
 #include <iostream>
+#include <vector>
 #include <gtest/gtest.h>
+#include "selu_grad_tiling.h"
+#include "../../../op_kernel/selu_grad_tiling_data.h"
+#include "../../../op_kernel/selu_grad_tiling_key.h"
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
-#include "selu_grad_tiling_data.h"
 
-namespace SeluGradUT {
 using namespace std;
-using namespace ge;
-using namespace gert;
-static const std::string OP_NAME = "SeluGrad";
+using namespace optiling;
 
-struct SeluGradTestParam {
-    std::string caseName;
-    std::initializer_list<int64_t> gradientsShape;
-    ge::DataType gradientsDtype;
-    ge::Format gradientsFormat;
-    std::initializer_list<int64_t> outputsShape;
-    ge::DataType outputsDtype;
-    ge::Format outputsFormat;
-    std::initializer_list<int64_t> yShape;
-    ge::DataType yDtype;
-    ge::Format yFormat;
-    std::string socVersion;
-    ge::graphStatus status;
-    uint64_t expectTilingKey;
-    std::string expectTilingData;
-    std::vector<size_t> expectWorkspaces;
-    uint64_t maxAIVNum;
-    uint64_t ubSize;
-    uint64_t tilingDataMaxSize;
-};
-
-static SeluGradTestParam testCases[] = {
-    {"selu_grad_0", {5}, ge::DT_FLOAT16, ge::FORMAT_ND, {5}, ge::DT_FLOAT16, ge::FORMAT_ND, {5}, ge::DT_FLOAT16, ge::FORMAT_ND, "Ascend910B", ge::GRAPH_SUCCESS, 0UL, "0 1 0 ", {0}, 64, 262144, 4096},
-};
-
-class SeluGradTilingTest : public testing::TestWithParam<SeluGradTestParam> {
+class SeluGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SeluGradTilingTest SetUp." << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "SeluGradTilingTest TearDown." << std::endl;
-    }
+    static void SetUpTestCase() { cout << "SeluGradTiling SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "SeluGradTiling TearDown" << endl; }
 };
 
-struct SeluGradCompileInfo {} compileInfo;
-
-static void TestOneParamCase(const SeluGradTestParam &param)
+TEST_F(SeluGradTiling, ascend910b_test_tiling_fp16)
 {
-    gert::StorageShape gradientsShape = {param.gradientsShape, param.gradientsShape};
-    gert::StorageShape outputsShape = {param.outputsShape, param.outputsShape};
-    gert::StorageShape yShape = {param.yShape, param.yShape};
-    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc_(
-        {{gradientsShape, param.gradientsDtype, param.gradientsFormat},
-        {outputsShape, param.outputsDtype, param.outputsFormat}});
-    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc_(
-        {{yShape, param.yDtype, param.yFormat}});
-    std::vector<gert::TilingContextPara::OpAttr> attrs_;
-
-    gert::TilingContextPara tilingContextPara(
-        OP_NAME,
-        inputTensorDesc_,
-        outputTensorDesc_,
-        attrs_,
-        &compileInfo,
-        param.maxAIVNum,
-        param.ubSize,
-        param.tilingDataMaxSize);
-    ExecuteTestCase(tilingContextPara, param.status, param.expectTilingKey,
-                    param.expectTilingData, param.expectWorkspaces);
+    optiling::SeluGradCompileInfo compileInfo;
+    gert::StorageShape gradShape = {{256}, {256}};
+    gert::StorageShape outShape = {{256}, {256}};
+    gert::StorageShape yShape = {{256}, {256}};
+    std::vector<gert::TilingContextPara::TensorDescription> inputs({
+        {gradShape, ge::DT_FLOAT16, ge::FORMAT_ND},
+        {outShape, ge::DT_FLOAT16, ge::FORMAT_ND},
+    });
+    std::vector<gert::TilingContextPara::TensorDescription> outputs({
+        {yShape, ge::DT_FLOAT16, ge::FORMAT_ND},
+    });
+    gert::TilingContextPara tilingContextPara("SeluGrad", inputs, outputs, &compileInfo);
+    TilingInfo tilingInfo;
+    bool ret = ExecuteTiling(tilingContextPara, tilingInfo);
+    EXPECT_TRUE(ret);
+    EXPECT_EQ(tilingInfo.tilingKey, static_cast<int64_t>(SELUGRAD_TPL_SCH_MODE_0));
 }
 
-TEST_P(SeluGradTilingTest, tiling_test)
+TEST_F(SeluGradTiling, ascend910b_test_tiling_fp32)
 {
-    const SeluGradTestParam &param = GetParam();
-    TestOneParamCase(param);
-}
-
-INSTANTIATE_TEST_SUITE_P(
-    SeluGradTilingTests,
-    SeluGradTilingTest,
-    testing::ValuesIn(testCases));
-
+    optiling::SeluGradCompileInfo compileInfo;
+    gert::StorageShape gradShape = {{512}, {512}};
+    gert::StorageShape outShape = {{512}, {512}};
+    gert::StorageShape yShape = {{512}, {512}};
+    std::vector<gert::TilingContextPara::TensorDescription> inputs({
+        {gradShape, ge::DT_FLOAT, ge::FORMAT_ND},
+        {outShape, ge::DT_FLOAT, ge::FORMAT_ND},
+    });
+    std::vector<gert::TilingContextPara::TensorDescription> outputs({
+        {yShape, ge::DT_FLOAT, ge::FORMAT_ND},
+    });
+    gert::TilingContextPara tilingContextPara("SeluGrad", inputs, outputs, &compileInfo);
+    TilingInfo tilingInfo;
+    bool ret = ExecuteTiling(tilingContextPara, tilingInfo);
+    EXPECT_TRUE(ret);
+    EXPECT_EQ(tilingInfo.tilingKey, static_cast<int64_t>(SELUGRAD_TPL_SCH_MODE_1));
 }

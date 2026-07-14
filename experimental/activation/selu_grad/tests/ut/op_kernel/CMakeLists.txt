@@ -1,97 +1,23 @@
-set(OP_NAME selu_grad)
-set(UT_EXE ${OP_NAME}_op_kernel_ut)
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
-message(STATUS "Building op_kernel UT for: ${OP_NAME}")
-
-if(DEFINED ENV{ASCEND_HOME_PATH} AND EXISTS "$ENV{ASCEND_HOME_PATH}")
-    set(CANN_HOME "$ENV{ASCEND_HOME_PATH}")
-elseif(EXISTS "/usr/local/Ascend/cann-8.5.0")
-    set(CANN_HOME "/usr/local/Ascend/cann-8.5.0")
-else()
-    message(FATAL_ERROR "Cannot find CANN installation")
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    # 算子自己的tiling文件路径
+    set(selu_grad_tiling_files
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/selu_grad_tiling.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/selu_grad_infershape.cpp
+        )
+    # 使用AddOpTestCase
+    # param1：算子名称，以kernel方式命名
+    # param2：soc版本，多个以分号分隔，例如："ascend910_95;ascend910b"
+    # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串
+    # param4：该算子依赖的所有tiling源码文件
+    AddOpTestCase(selu_grad "ascend910B1" "" "${selu_grad_tiling_files}")
 endif()
-
-message(STATUS "Using CANN_HOME: ${CANN_HOME}")
-
-set(SOC_VERSION "Ascend910B1")
-
-set(tikicpulib_DIR ${CANN_HOME}/tools/tikicpulib/lib/cmake)
-find_package(tikicpulib REQUIRED)
-
-set(OP_KERNEL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel)
-
-set(UT_TEST_SRCS
-    test_${OP_NAME}.cpp
-)
-
-set(UT_INCLUDE_DIRS
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${OP_KERNEL_DIR}
-    ${UT_COMMON_INCLUDE_DIRS}
-    ${CANN_HOME}/tools/tikicpulib/lib/include
-    ${CANN_HOME}/compiler/ascendc/include/highlevel_api
-    ${CANN_HOME}/compiler/ascendc/include/basic_api/impl
-    ${CANN_HOME}/compiler/ascendc/include/basic_api
-    ${CANN_HOME}/compiler/ascendc/include
-    ${CANN_HOME}/compiler/ascendc/include/ascendc/host_api/tiling
-    ${CANN_HOME}/compiler/ascendc/include/ascendc/host_api
-    ${CANN_HOME}/compiler/ascendc/include/ascendc
-    ${CANN_HOME}/aarch64-linux/include
-    ${CANN_HOME}/aarch64-linux/asc/include/basic_api
-    ${CANN_HOME}/aarch64-linux/asc/include
-    ${CANN_HOME}/aarch64-linux/asc/include/interface
-    ${CANN_HOME}/aarch64-linux/asc/impl/basic_api
-    ${CANN_HOME}/aarch64-linux/asc
-    ${CANN_HOME}/compiler/tikcpp/tikcfw
-    ${CANN_HOME}/compiler/tikcpp/tikcfw/impl
-    ${CANN_HOME}/compiler/tikcpp/tikcfw/interface
-    ${CANN_HOME}/aarch64-linux/include/graph
-    ${CANN_HOME}/aarch64-linux/ascendc/include/highlevel_api
-    ${CANN_HOME}/aarch64-linux/asc/impl/basic_api/utils
-)
-
-add_executable(${UT_EXE}
-    ${UT_TEST_SRCS}
-)
-
-target_include_directories(${UT_EXE} PRIVATE
-    ${UT_INCLUDE_DIRS}
-)
-
-target_compile_definitions(${UT_EXE} PRIVATE
-    _GLIBCXX_USE_CXX11_ABI=0
-    __aicore__=
-    __NPU_TILING__=1
-)
-
-target_compile_options(${UT_EXE} PRIVATE
-    -Wall
-    -Wno-deprecated-declarations
-    -Wno-unused-variable
-    -Wno-unknown-pragmas
-    -fno-access-control
-    -std=c++17
-)
-
-target_link_directories(${UT_EXE} PRIVATE
-    ${UT_COMMON_LIB_DIRS}
-    ${CANN_HOME}/lib64
-)
-
-target_link_libraries(${UT_EXE} PRIVATE
-    gtest_main
-    gtest
-    ${CANN_HOME}/lib64/libmmpa.so
-    tikicpulib::${SOC_VERSION}
-    dl
-    pthread
-)
-
-set_target_properties(${UT_EXE} PROPERTIES
-    INSTALL_RPATH "$ORIGIN;${CANN_HOME}/lib64;${CANN_HOME}/tools/tikicpulib/lib;${CANN_HOME}/tools/tikicpulib/lib/Ascend910B1;${CANN_HOME}/aarch64-linux/simulator/Ascend910B1/lib"
-    BUILD_WITH_INSTALL_RPATH TRUE
-)
-
-message(STATUS "  Kernel UT executable: ${UT_EXE}")
-message(STATUS "  CANN Home: ${CANN_HOME}")
-message(STATUS "  SOC Version: ${SOC_VERSION}")
