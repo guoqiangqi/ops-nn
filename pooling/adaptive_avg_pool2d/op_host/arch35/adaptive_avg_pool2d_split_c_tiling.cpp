@@ -51,11 +51,8 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isHOutValid = (input_.hOut > 1);
     // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
     // is high relative to useful work. SIMT's simpler per-element approach wins.
-    // Exception: when the kernel is large (kH*kW >= 128), the W-reduce compute per chunk
-    // far outweighs transpose overhead, so SplitC's vectorization is still beneficial.
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = isKernelLarge ||
-                            !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
     bool isCapable = (isWBigKernel || isKernelLarge) && isWKernelBounded && isWDownsampling && isNcEnough &&
                      isHOutValid && isShapeEfficient && IsMeetUbSize();
 
