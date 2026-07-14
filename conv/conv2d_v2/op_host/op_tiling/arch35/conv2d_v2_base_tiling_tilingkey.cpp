@@ -161,6 +161,13 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
     if (IsSmallKernelBlocked()) {
+        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: blocked by IsSmallKernelBlocked (disContinuous=%d, "
+                     "bUb=%d/%d, innerBatch=%lu, nL0=%lu nBL1=%lu, C04=%d)",
+                     flagInfo_.disContinuousFlag,
+                     tilingData_.get_bUbNStep(), tilingData_.get_bUbKStep(),
+                     tilingData_.get_singleCoreBatch(),
+                     tilingData_.get_nL0(), tilingData_.get_nBL1(),
+                     flagInfo_.enableC04Flag);
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -183,10 +190,16 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
     if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload)) {
+        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: L1 fullload check FAILED. "
+                     "mSplitMode=%d al1Fullload=%d (kAL1=%d mL1=%d) bl1Fullload=%d (kBL1=%d nL1=%d)",
+                     flagInfo_.mSplitModeFlag, al1Fullload,
+                     kAL1FullloadFlag, mL1FullloadFlag,
+                     bl1Fullload, kBL1FullloadFlag, nL1FullloadFlag);
         return CONV_NOT_SMALL_KERNEL;
     }
 
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
+        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: weight NZ format → small kernel");
         return CONV_SMALL_KERNEL;
     }
 
@@ -197,8 +210,14 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk) {
+        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: NCHW small kernel HIT. fmt=%d dtype=%d nodeType=%s groupType=%d",
+                     descInfo_.fMapFormat, descInfo_.fMapDtype,
+                     paramInfo_.nodeType.c_str(), flagInfo_.convGroupType);
         return CONV_SMALL_KERNEL;
     }
+    OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: NCHW check FAILED. fmt=%d nodeType=%s groupType=%d dtypeOk=%d",
+                 descInfo_.fMapFormat, paramInfo_.nodeType.c_str(),
+                 flagInfo_.convGroupType, dtypeOk);
     return CONV_NOT_SMALL_KERNEL;
 }
 
