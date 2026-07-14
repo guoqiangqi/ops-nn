@@ -11,7 +11,7 @@
 #pragma once
 
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/dual_matmul_add_tiling_data.h"
+#include "../../../op_kernel/dual_matmul_add_tiling_data.h"
 
 namespace optiling {
 namespace dual_matmul_add {
