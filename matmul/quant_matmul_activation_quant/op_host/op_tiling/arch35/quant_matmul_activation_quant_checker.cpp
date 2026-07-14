@@ -266,10 +266,8 @@ bool QuantMatmulActivationQuantChecker::MxScaleShapeCheck(const gert::Shape &sca
     return true;
 }
 
-bool QuantMatmulActivationQuantChecker::CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
-                                                                const gert::Shape& scaleShape,
-                                                                const gert::StorageShape *pertokenShape,
-                                                                const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantMatmulActivationQuantChecker::CheckInputValidInMxPerGroupMode(const gert::Shape& scaleShape,
+                                                                const gert::StorageShape *pertokenShape) const
 {
     if (!inputParams_.isMxPerGroup) {
         return true;
@@ -294,9 +292,7 @@ bool QuantMatmulActivationQuantChecker::CheckInputValidInMxPerGroupMode(const ge
     return true;
 }
 
-bool QuantMatmulActivationQuantChecker::CheckShapeInRangeForOptionalInputs(const gert::Shape & scaleShape,
-                                                                   const gert::StorageShape *biasShape,
-                                                                   const gert::StorageShape *pertokenShape,
+bool QuantMatmulActivationQuantChecker::CheckShapeInRangeForOptionalInputs(const gert::StorageShape *biasShape,
                                                                    size_t outDimNum) const
 {
     if (biasShape != nullptr) {
@@ -342,8 +338,7 @@ bool QuantMatmulActivationQuantChecker::CheckShapeInBoundary(const gert::Shape &
     return true;
 }
 
-bool QuantMatmulActivationQuantChecker::BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
-                                               const gert::StorageShape *pertokenShape) const
+bool QuantMatmulActivationQuantChecker::BiasShapeCheck(const gert::Shape &biasShape) const
 {
     auto biasDimNum = biasShape.GetDimNum();
     // Validate the [batch, 1, n] bias layout.
@@ -392,11 +387,9 @@ bool QuantMatmulActivationQuantChecker::ExtraInputCheck() const
     return true;
 }
 
-bool QuantMatmulActivationQuantChecker::CheckDimValue(const gert::Shape & scaleShape, const gert::StorageShape *biasShape,
-                                              const gert::StorageShape *pertokenShape,
+bool QuantMatmulActivationQuantChecker::CheckDimValue(const gert::StorageShape *biasShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto x1Inner = dimValueOfMKN[X1_INNER_IDX];
     auto x2Inner = dimValueOfMKN[X2_INNER_IDX];
     auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
@@ -405,7 +398,7 @@ bool QuantMatmulActivationQuantChecker::CheckDimValue(const gert::Shape & scaleS
                         inputParams_.opName, "x1 K, x2 K",
                         FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"), return false);
-    if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
+    if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape())) {
         return false;
     }
 
@@ -421,12 +414,12 @@ bool QuantMatmulActivationQuantChecker::CheckShape(const std::vector<gert::Shape
     auto& x2Shape = *mandatoryShape[1];
     auto& scaleShape = *mandatoryShape[2];
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
-    if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, outDimNum) ||
-        !CheckDimValue(scaleShape, biasShape, pertokenShape, dimValueOfMKN) ||
+    if (!CheckShapeInRangeForOptionalInputs(biasShape, outDimNum) ||
+        !CheckDimValue(biasShape, dimValueOfMKN) ||
         !CheckShapeInBoundary(x1Shape, GetX1Idx()) || !CheckShapeInBoundary(x2Shape, GetX2Idx())){
         return false;
     }
-    if (!CheckInputValidInMxPerGroupMode(x2Shape, scaleShape, pertokenShape, dimValueOfMKN)) {
+    if (!CheckInputValidInMxPerGroupMode(scaleShape, pertokenShape)) {
         return false;
     }
     if (!ExtraInputCheck()) {
