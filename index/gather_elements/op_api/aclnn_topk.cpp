@@ -328,9 +328,9 @@ static const aclTensor* GenIndicesNonLastDim(const aclScalar* start, const aclSc
     return l0op::BroadcastTo(reshaped, broadcastShape, executor);
 }
 
-static const aclTensor* GenIndicesLastDim(const aclScalar* start, const aclScalar* step, int64_t k,
-                                          int64_t inputSize, int64_t batchNum, const aclTensor* kTensor,
-                                          aclTensor* indices, aclOpExecutor* executor)
+static const aclTensor* GenIndicesLastDim(const aclScalar* start, const aclScalar* step, int64_t k, int64_t inputSize,
+                                          int64_t batchNum, const aclTensor* kTensor, aclTensor* indices,
+                                          aclOpExecutor* executor)
 {
     /**
      * 索引生成方案总体上有2个:
