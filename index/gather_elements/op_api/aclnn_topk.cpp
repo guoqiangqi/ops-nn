@@ -312,14 +312,14 @@ static const aclTensor* GenIndicesNonLastDim(const aclScalar* start, const aclSc
     auto end = executor->AllocScalar(k);
     op::Shape arangeShape = {k};
     auto arangeRefTensor = executor->AllocTensor(arangeShape, indices->GetDataType());
-    CHECK_RET(arangeRefTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(arangeRefTensor != nullptr, nullptr);
     auto arangeIndiceRet = l0op::Arange(start, end, step, arangeRefTensor, false, executor);
-    CHECK_RET(arangeIndiceRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(arangeIndiceRet != nullptr, nullptr);
     std::vector<int64_t> reshapeDims(tmpDim, 1);
     reshapeDims[positiveDim] = k;
     aclIntArray* reshapeShape = executor->AllocIntArray(reshapeDims.data(), reshapeDims.size());
     auto reshaped = l0op::Reshape(arangeIndiceRet, reshapeShape, executor);
-    CHECK_RET(reshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(reshaped != nullptr, nullptr);
     std::vector<int64_t> outputDims(tmpDim);
     for (int64_t i = 0; i < tmpDim; i++) {
         outputDims[i] = inputShape.GetDim(i);
