@@ -338,6 +338,11 @@ void AdaptiveSlidingWindowTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
 
+uint32_t AdaptiveSlidingWindowTiling::CalcWeightMustHitL2TilingFlag() const
+{
+    return static_cast<uint32_t>(IsWeightMustHitL2(inputParams_, compileInfo_.l2Size));
+}
+
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum()
 {
     if (adaptiveWin_.totalWinCnt > 1UL || adaptiveWin_.tailWinBlockCnt == 0UL) {

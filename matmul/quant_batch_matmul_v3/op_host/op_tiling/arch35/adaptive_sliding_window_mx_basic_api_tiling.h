@@ -54,6 +54,7 @@ protected:
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
     bool CalL1Tiling() override;
+    uint32_t CalcWeightMustHitL2TilingFlag() const override;
     void SetTilingData() override;
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
