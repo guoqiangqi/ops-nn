@@ -262,12 +262,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                                             cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, user1,     \
                                                                    &tilingData);                                     \
     } while (0)
-
-#define QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS()                                             \
-    do {                                                                                                       \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
-        return;                                                                                                \
-    } while (0)
 #endif
 
 // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
@@ -773,9 +767,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                                                  AscendC::Te::DNExtLayoutPtn,
                                                                  AscendC::Te::NDExtLayoutPtn, 0);
                 }
-            } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
-                                 TPL_APILEVEL == TPL_API_LEVEL_BLAZE && !QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
-                QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS();
             }
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 0;
@@ -863,9 +854,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                                                  AscendC::Te::ZNLayoutPtn,
                                                                  AscendC::Te::NDExtLayoutPtn, 0);
                 }
-            } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
-                                 TPL_APILEVEL == TPL_API_LEVEL_BLAZE && !QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
-                QUANT_BMMV3_PERTENSOR_STREAMK_UNSUPPORTED_BLAZE_IMPL_CLASS();
             }
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
