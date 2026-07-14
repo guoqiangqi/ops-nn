@@ -211,13 +211,10 @@ private:
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
 
-        // The small-kernel admission guarantees nCnt_ == 1, so B1/bias/scale
-        // are static for all M tasks handled by this core.
+        // Load B1, Bias, Scale
         InitStaticL1(nIdx);
-
+        // A1 DB_OFF
         if (a1Pbuffer_ == 1) {
-            // No inter-task A1 overlap is possible or profitable for this
-            // tiling. Keep the original single-buffer execution order.
             for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
                 PreloadSmallBlockA1(batchIdx, mIdx, 0);
@@ -231,7 +228,7 @@ private:
             WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
             return;
         }
-
+        // A1 DB_ON
         WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         PreloadSmallBlockA1(batchIdx, mIdx, 0);
         SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
