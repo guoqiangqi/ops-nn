@@ -12,6 +12,7 @@
  * \file sync_batch_norm_gather_stats_tiling.cpp
  * \brief
  */
+#include <cstdlib>
 #include "sync_batch_norm_gather_stats_tiling.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -73,6 +74,14 @@ static const uint64_t ALIGN_DIM_LEN_LINE = 32;
 static constexpr int16_t BLOCK_SIZE = 32;
 static constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
 static constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
+// 大 C 场景（每核 C 需多轮 UB 循环）的 N 切分粒度与启用门槛。均由 910B 真机扫参得出，
+// 扫参数据见 SearchNNotFullLoadTiling 的注释。fp32 与 fp16 的最优点不同，不可合并。
+static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 16;
+static constexpr int64_t BIG_C_N_TILE_NUM_B16 = 8;
+// fp32 只要 C 需要多轮 UB 循环就受益；fp16 只有在轮数很多（C 真正大）时才受益，
+// 否则原来的 nTileNum=64 更优（实测 fp16/C=16384 为 3 轮，取 64；C=131072 为 22 轮，取 8）。
+static constexpr int64_t BIG_C_MIN_CLOOP_B32 = 2;
+static constexpr int64_t BIG_C_MIN_CLOOP_B16 = 8;
 static constexpr int16_t CONST_ZERO = 0;
 static constexpr int16_t CONST_ONE = 1;
 static constexpr int16_t CONST_TWO = 2;
@@ -627,6 +636,63 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::SearchNNotFullLoadTiling(uint32_
         if (!TrySearchNTileNum(nTileNumList[idx], idx == 0, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor)) {
             break;
         }
+    }
+
+    OP_CHECK_IF((cTileNum_ <= 0), OP_LOGE(opName, "The axis of C can not be Tiled"), return ge::GRAPH_FAILED);
+
+    // 大 C 带宽优化。
+    //
+    // kernel 的主搬运是 DataCopyPad(blockCount=currentN, blockLen=cFactor*dsize,
+    // srcStride=(cLen-cFactor)*dsize)，每行只连续搬 blockLen 字节就要跳过一个 C 行距。
+    // 上面的搜索按 nTileNum 递增取值，nTileNum 越大 UB 里留给 C 的空间越小：C=131072/fp32
+    // 实测选到 nTileNum=64 / cFactor=128，即每行仅连续搬 512B 后跳过约 512KB。msprof 实测
+    // 该形态下单核 GM->UB 带宽约 22 GB/s，而内置 TBE 在同 shape 下可达 26 GB/s（总带宽
+    // 1255 GB/s vs 我方 694 GB/s），差距即源于连续段太短。
+    //
+    // ProcessOneCTile 的累加器常驻 UB，N 方向分多少批都不改变归约结果，因此可以反向用
+    // nTileNum 换 cFactor：nTileNum 减小 -> UB 里 C 的份额变大 -> blockLen 变长。
+    //
+    // 仅在 cLoopMain_ > 1（每核的 C 需要多轮 UB 循环，即真正的大 C 场景）时启用。
+    // cLoopMain_ == 1 时 C 一轮就装得下，blockLen 已等于整段 C，无可优化，tiling 保持不变——
+    // 这正好把小 C / 大 N（我方相对 TBE 有 1.5-6.9 倍优势的区间）完全隔离在改动之外。
+    // 大 C 带宽优化。
+    //
+    // 主搬运是 DataCopyPad(blockCount=currentN, blockLen=cFactor*dsize,
+    // srcStride=(cLen-cFactor)*dsize)：每行只连续搬 blockLen 字节，就要跳过一整个 C 行距。
+    // 上面的搜索按 nTileNum 递增取值并停在 64，此时 UB 留给 C 的份额很小（C=131072/fp32 实测
+    // cFactor=128，即每行仅连续搬 512B 后跳过约 512KB）。msprof 实测该形态单核 GM->UB 带宽
+    // 约 22 GB/s，而内置 TBE 同 shape 下可达 26 GB/s（总带宽 1255 vs 694 GB/s）。
+    //
+    // ProcessOneCTile 的累加器常驻 UB，N 分多少批都不改变归约结果，所以可以反向用 nTileNum
+    // 换 cFactor。但 nTileNum 不是越小越好——它同时决定每次 DataCopyPad 搬多少行，压得太小会
+    // 让单次搬运量塌陷、调用次数暴涨，固定开销反噬带宽收益（实测 fp16/C=16384 上 nTileNum=8
+    // 比 64 慢 2.4 倍）。最优点必须实测，且 fp32 与 fp16 的最优点并不相同。
+    //
+    // 910B 真机扫参（耗时 us，粗体为各行最优）：
+    //   fp32  nTileNum:        8       16       32    64(原)      128
+    //     C=131072 N=128    184.9   *170.9*   173.4    181.4     176.4
+    //     C=16384  N=1024   211.2   *145.9*   149.2    171.4     163.1
+    //     C=131072 N=4096  3791.6   3798.5   4338.7   5709.2    5622.7
+    //   fp16  nTileNum:        8       16       32    64(原)      128
+    //     C=16384  N=256     71.8     41.8     34.2    *29.7*     33.3
+    //     C=16384  N=2048   365.6    218.0   *205.9*   206.7     233.5
+    //     C=131072 N=8192 *4409.2*  4862.8   5893.5   9619.7   13459.5
+    //
+    // 结论：fp32 取 16（大小 C 通吃，且优于原来的 64）；fp16 只有在 C 真正大到需要很多轮 UB
+    // 循环时才取 8，C 不够大时原来的 64 反而最优（cLoopMain_ 即每核 C 的 UB 循环轮数：
+    // fp16/C=131072 为 22 轮，fp16/C=16384 只有 3 轮）。
+    const int64_t bigCNTileNum = (dTypeSize == CONST_FOUR) ? BIG_C_N_TILE_NUM_B32 : BIG_C_N_TILE_NUM_B16;
+    const int64_t minCLoopToApply =
+        (dTypeSize == CONST_FOUR) ? BIG_C_MIN_CLOOP_B32 : BIG_C_MIN_CLOOP_B16;
+    if (cLoopMain_ >= minCLoopToApply) {
+        const int64_t baselineCTile = cTileNum_;
+        const int64_t baselineNTile = nTileNum_;
+        if (!TrySearchNTileNum(bigCNTileNum, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor)) {
+            TrySearchNTileNum(baselineNTile, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor);
+        }
+        OP_LOGD(opName, "big-C bandwidth tiling: cFactor %ld -> %ld, nFactor %ld -> %ld, blockLen %ld -> %ld B",
+                baselineCTile, cTileNum_, baselineNTile, nTileNum_, baselineCTile * dTypeSize,
+                cTileNum_ * dTypeSize);
     }
 
     OP_CHECK_IF((cTileNum_ <= 0), OP_LOGE(opName, "The axis of C can not be Tiled"), return ge::GRAPH_FAILED);
