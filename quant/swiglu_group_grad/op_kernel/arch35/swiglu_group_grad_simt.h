@@ -104,13 +104,17 @@ __simt_callee__ inline float CastFromFloat<float>(float val)
 
 __simt_callee__ inline float SimtClampMin(float val, float limit)
 {
-    if (isnan(val)) { return val; }
+    if (isnan(val)) {
+        return val;
+    }
     return (val < limit) ? val : limit;
 }
 
 __simt_callee__ inline float SimtClip(float val, float lo, float hi)
 {
-    if (isnan(val)) { return val; }
+    if (isnan(val)) {
+        return val;
+    }
     float v = (val < hi) ? val : hi;
     return (v > lo) ? v : lo;
 }
@@ -146,14 +150,18 @@ __simt_callee__ inline float SimtSigmoid(float g)
 // ── B4: Silu — f = g̃ · s ──────────────────────────────────────────────
 __simt_callee__ inline float SimtSilu(float g, float s)
 {
-    if (isinf(g) && g < 0.0f) { return 0.0f; }
+    if (isinf(g) && g < 0.0f) {
+        return 0.0f;
+    }
     return g * s;
 }
 
 // ── B5: SiluPrime — silu'(g̃) = s + f − f·s (numerical rewrite) ──────────────
 __simt_callee__ inline float SimtSiluPrime(float g, float s, float f)
 {
-    if (isinf(g)) { return (g > 0.0f) ? 1.0f : 0.0f; }
+    if (isinf(g)) {
+        return (g > 0.0f) ? 1.0f : 0.0f;
+    }
     return s + f - f * s;
 }
 
@@ -193,6 +201,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
         }
 
         float dwAccum = 0.0f;
+        float dwComp = 0.0f;
 
         for (int64_t h = 0; h < H; h++) {
             float dyVal = PromoteToFloat<inType>(dyAddr[r * H + h]);
@@ -215,11 +224,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B5: SiluPrime
             float sp = SimtSiluPrime(gVal, s, f);
 
-            // DwAccum: dw += dy · y_origin (only when yOrigin provided, matches golden)
+            // DwAccum: dw += dy · y_origin (Kahan summation for numerical stability)
             if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
                 if (yOriginAddr != nullptr) {
                     float yoVal = PromoteToFloat<inType>(yOriginAddr[r * H + h]);
-                    dwAccum += SimtDwAccum(dyVal, yoVal);
+                    float product = SimtDwAccum(dyVal, yoVal);
+                    float y = product - dwComp;
+                    float t = dwAccum + y;
+                    dwComp = (t - dwAccum) - y;
+                    dwAccum = t;
                 }
             }
 
