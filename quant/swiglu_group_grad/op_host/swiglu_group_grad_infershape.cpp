@@ -70,28 +70,6 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     const bool has_y_origin = (y_origin_shape != nullptr);
     const bool has_group_index = (group_index_shape != nullptr);
 
-    // InferShape and InferDataType must agree on optional input presence.
-    // InferDataType uses dtype-based detection (DT_UNDEFINED check),
-    // and the GE framework may set a Shape but leave DType temporarily
-    // DT_UNDEFINED when the optional input is actually absent.
-    // If the two disagree the framework may allocate grad_weight with a
-    // wrong dtype/byte-count, causing NaN in the output.
-    {
-        const gert::Tensor* weight_ts = context->GetOptionalInputTensor(WEIGHT_INDEX);
-        const gert::Tensor* y_origin_ts = context->GetOptionalInputTensor(Y_ORIGIN_INDEX);
-        const bool has_weight_data = (weight_ts != nullptr) && (weight_ts->GetData() != nullptr);
-        const bool has_y_origin_data = (y_origin_ts != nullptr) && (y_origin_ts->GetData() != nullptr);
-        if (has_weight != has_weight_data || has_y_origin != has_y_origin_data) {
-            OP_LOGE(
-                context->GetNodeName(),
-                "Inconsistent optional input detection: shape(w=%d y=%d) vs actual(w=%d y=%d). "
-                "Use tensor data presence for optional input existence judgment.",
-                static_cast<int>(has_weight), static_cast<int>(has_y_origin), static_cast<int>(has_weight_data),
-                static_cast<int>(has_y_origin_data));
-            return ge::GRAPH_FAILED;
-        }
-    }
-
     if (has_weight != has_y_origin) {
         OP_LOGE(
             context->GetNodeName(),
@@ -242,11 +220,12 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
         }
 
         gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        OPS_CHECK_NULL_WITH_CONTEXT(context, grad_weight_shape);
-        if (weight_unknown_rank) {
-            Ops::Base::SetUnknownRank(*grad_weight_shape);
-        } else {
-            *grad_weight_shape = *weight_shape;
+        if (grad_weight_shape != nullptr) {
+            if (weight_unknown_rank) {
+                Ops::Base::SetUnknownRank(*grad_weight_shape);
+            } else {
+                *grad_weight_shape = *weight_shape;
+            }
         }
     }
 
