@@ -152,14 +152,15 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 {
     LocalTensor<A_T> al1Local = inQueueAL1_.AllocTensor<A_T>();
 
-    uint64_t baseM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseM);
-    uint64_t stepM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.stepM);
-    uint64_t mDim = baseM * stepM;
-    uint64_t kDim = block_.params_.currentKBlockSize;
+    // 必须用真实 shape M / currentKBlockSize，不可用 baseM*stepM（CeilAlign 后可能 > M），
+    // 否则 Nd2Nz/DataCopy 会越过 aGlobal_（size = M*Ka）读未初始化 GM。
+    const uint64_t mDim = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.M);
+    const uint64_t kDim = block_.params_.currentKBlockSize;
 
     if constexpr (A_TYPE::format == CubeFormat::NZ) {
-        uint64_t alignM = MMV3CeilAlign(mDim, static_cast<uint64_t>(ALIGNED_H));
+        const uint64_t alignM = MMV3CeilAlign(mDim, static_cast<uint64_t>(ALIGNED_H));
         DataCopyParams aNzParams;
+        aNzParams.dstStride = 0;
         if constexpr (A_TYPE::isTrans) {
             aNzParams.blockCount = MMV3DivCeil(mDim, ALIGNED_H);
             aNzParams.blockLen = kDim;
@@ -177,24 +178,23 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
         }
         DataCopy(al1Local, aGlobal_[gmOffset], aNzParams);
     } else {
+        // 对齐 MatmulBaseKernelAL1FullLoad::CopyInA1：按真实 M/Ka 条带搬入
         Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
-        uint64_t nDim = A_TYPE::isTrans ? kDim : mDim;
-        uint64_t dDim = A_TYPE::isTrans ? mDim : kDim;
+        const uint64_t nDim = A_TYPE::isTrans ? kDim : mDim;
+        const uint64_t dDim = A_TYPE::isTrans ? mDim : kDim;
         nd2nzParams.nValue = nDim;
         nd2nzParams.dValue = dDim;
         nd2nzParams.srcNdMatrixStride = 0;
-        nd2nzParams.srcDValue = static_cast<uint64_t>(A_TYPE::isTrans ?
-            block_.matmulTilingData_->matmulTiling.M :
-            block_.matmulTilingData_->matmulTiling.Ka);
+        nd2nzParams.srcDValue = A_TYPE::isTrans ? mDim :
+            static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.Ka);
         nd2nzParams.dstNzC0Stride = MMV3CeilAlign(nDim, static_cast<uint64_t>(BLOCK_SIZE));
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 0;
 
         uint64_t gmOffset = block_.params_.currentKBlockStart;
         if constexpr (A_TYPE::isTrans) {
-            gmOffset = block_.params_.currentKBlockStart *
-                static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.M);
+            gmOffset = block_.params_.currentKBlockStart * mDim;
         }
         DataCopy(al1Local, aGlobal_[gmOffset], nd2nzParams);
     }
