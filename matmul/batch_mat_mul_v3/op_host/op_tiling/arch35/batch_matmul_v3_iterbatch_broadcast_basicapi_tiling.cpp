@@ -152,6 +152,9 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
     if (args_.hasBias) {
         alignBiasSize = alignNValue_ * GetSizeByDataType(args_.biasType);
     }
+    if ((sizeAOneBatch_ + sizeBOneBatch_ + alignBiasSize) * DB_SIZE > compileInfo_.l1Size) {
+        return false;
+    }
 
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
     if (broadcastAxisA_ == FOURTH_BATCH_IDX) {
