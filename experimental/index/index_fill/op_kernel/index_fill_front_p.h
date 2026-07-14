@@ -99,7 +99,8 @@ public:
         repeatMarkerLocalStart = (repeatMarkerLocalStart == 0 ? COMPARE_ALIGNED : repeatMarkerLocalStart);
 
         uint64_t markerLocalStart =
-            repeatMarkerLocalStart + this->AlignedToTarget(this->ubPBlockLength * this->N * qCount * sizeof(half), INT8_ALIGNED_NUM);
+            repeatMarkerLocalStart +
+            this->AlignedToTarget(this->ubPBlockLength * this->N * qCount * sizeof(half), INT8_ALIGNED_NUM);
         uint64_t tempLocalStart = markerLocalStart + this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
 
         this->compareMaskLocal = this->allUbLocal[0].template ReinterpretCast<uint8_t>();
@@ -151,10 +152,12 @@ public:
         // 预分配辅助空间
         if constexpr (sizeof(T) == 1) {
             this->xLocalHalfStart =
-                this->xLocalStart + this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
+                this->xLocalStart +
+                this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
         } else if constexpr (sizeof(T) == 8) {
             this->valueTensorStart =
-                this->xLocalStart + this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
+                this->xLocalStart +
+                this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
             uint32_t alignedTotalElements =
                 this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q, COMPARE_ALIGNED);
             this->BroadcastValueTensor8B(this->valueTensorStart, alignedTotalElements);
