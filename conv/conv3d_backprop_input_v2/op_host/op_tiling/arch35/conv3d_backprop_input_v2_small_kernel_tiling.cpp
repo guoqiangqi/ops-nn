@@ -173,6 +173,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
+    // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数
     auto selectSingleCoreM = [&](uint64_t maxMByBuffer) -> uint64_t {
         uint64_t bestSingleCoreM = calcSingleCoreM(idealMCnt, maxMByBuffer);
         uint64_t bestScore = evalScore(bestSingleCoreM);
@@ -190,8 +191,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return bestSingleCoreM;
     };
 
-    // First select the single-A1 tiling.  A1 DB can only hide MTE2 if this
-    // baseline already assigns more than one M task to at least one core.
+    // A1 DB 决策: A1 DB_OFF 优先，存在单核多轮次计算则 A1 DB_ON，若超出buffer约束则回退 A1 DB_OFF
     uint64_t bestSingleCoreM = selectSingleCoreM(maxSingleCoreM);
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
@@ -314,7 +314,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     if (!(runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC && runInfo_.yFormat == ge::FORMAT_NCDHW)) {
         return false;
     }
-    // 显式拦截backprop_pad非法场景
+    
     if (runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_r < 0 || runInfo_.backprop_pad_u < 0 ||
         runInfo_.backprop_pad_d < 0 || runInfo_.backprop_pad_l > PAD_DIM_UP ||
         runInfo_.backprop_pad_r > PAD_DIM_UP || runInfo_.backprop_pad_u > PAD_DIM_UP ||
