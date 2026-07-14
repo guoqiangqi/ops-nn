@@ -66,8 +66,12 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isSimtWorse = (input_.wIn > SPLIT_C_LARGE_WIN_THRESHOLD);
     bool isShapeEfficient = isSimtWorse ||
                             !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+
+    bool isHUpsample = (input_.hOut > input_.hIn);
+    uint64_t ncOuterEst = Ops::Base::CeilDiv(nc, computeInfo_.vfLen);
+    bool isHUpLowParallel = isHUpsample && (ncOuterEst * input_.hOut < input_.coreNum);
     bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid &&
-                     isShapeEfficient && IsMeetUbSize();
+                     isShapeEfficient && !isHUpLowParallel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
