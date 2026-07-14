@@ -111,16 +111,15 @@
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
   const aclTensor *x1,
   const aclTensor *x2,
-  const aclTensor *x1Scale,
+  const aclTensor *x1ScaleOptional,
   const aclTensor *x2Scale,
-  const aclTensor *bias,
+  const aclTensor *biasOptional,
   aclTensor       *y,
   aclTensor       *yScale,
   bool             transposeX1,
   bool             transposeX2,
   int64_t          groupSize,
   const char      *activationType,
-  int64_t          yDtype,
   const char      *quantMode,
   const char      *roundMode,
   int64_t          scaleAlg,
@@ -200,7 +199,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>✓</td>
       </tr>
       <tr>
-        <td>x1Scale</td>
+        <td>x1ScaleOptional</td>
         <td>可选输入</td>
         <td>公式中的输入x1Scale。</td>
         <td>
@@ -231,7 +230,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>✓</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>biasOptional</td>
         <td>可选输入</td>
         <td>公式中的输入bias。</td>
         <td>
@@ -248,7 +247,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>×</td>
       </tr>
       <tr>
-        <td>y</td>
+        <td>yOut</td>
         <td>输出</td>
         <td>公式中的输出y，动态量化后的矩阵乘及激活计算结果。</td>
         <td>
@@ -263,7 +262,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>yScale</td>
+        <td>yScaleOut</td>
         <td>输出</td>
         <td>动态量化后每个分组对应的量化尺度。</td>
         <td>
@@ -314,16 +313,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>激活的类型。</td>
         <td>支持{"gelu_tanh", "gelu_erf"}。</td>
         <td>STRING</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>yDtype</td>
-        <td>输入</td>
-        <td>表示输出y的数据类型。</td>
-        <td>支持取值292（FLOAT8_E4M3FN）、293（FLOAT8_E5M2）。</td>
-        <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -706,7 +695,6 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       bool transposeX2 = true;
       int64_t groupSize = 4295032864; // [1, 1, 32]
       const char* activationType = "gelu_tanh";
-      int64_t yDtype = 292; // FLOAT8_E4M3FN
       const char* quantMode = "mx";
       const char* roundMode = "rint";
       int64_t scaleAlg = 0; // 场景1
@@ -718,7 +706,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       // 调用aclnnQuantMatmulActivationQuantWeightNz第一段接口
       ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
           x1, x2, x1Scale, x2Scale, bias, y, yScale,
-          transposeX1, transposeX2, groupSize, activationType, yDtype,
+          transposeX1, transposeX2, groupSize, activationType,
           quantMode, roundMode, scaleAlg, dstTypeMax,
           &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
