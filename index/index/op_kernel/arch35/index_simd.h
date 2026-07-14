@@ -22,6 +22,7 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "platform/platform_ascendc.h"
 #include "index_tiling_data.h"
 
 namespace Index {
@@ -55,6 +56,7 @@ private:
     TPipe pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM_SIMD> inQueue_;
     TBuf<QuePosition::VECCALC> indexBuf_;
+    TBuf<QuePosition::VECCALC> offsetBuf_;
     const IndexSimdTilingData* tilingData_;
 
     int32_t needCoreNum_;
@@ -68,6 +70,7 @@ private:
     uint64_t indicesGmOffset_ = 0;
     uint64_t indicesBufOffset_ = 0;
     ListTensorDesc inputList_;
+    bool isDv121_ = false;
 };
 
 template <typename INDICES_T>
@@ -94,8 +97,11 @@ __aicore__ inline void IndexSimd<INDICES_T>::Init(GM_ADDR output, GM_ADDR inputX
     yGm_.SetGlobalBuffer((__gm__ int8_t*)output);
     pipe_.InitBuffer(inQueue_, BUFFER_NUM_SIMD, tilingData_->maxElement * tilingData_->inputDtypeSize);
     pipe_.InitBuffer(indexBuf_, tilingData_->indiceUbSize);
+    pipe_.InitBuffer(offsetBuf_, tilingData_->maxElement * sizeof(int64_t));
     maxIndex_ = tilingData_->indiceUbSize / tilingData_->indexedDimNum / sizeof(INDICES_T);
     indicesBufOffset_ = maxIndex_;
+    isDv121_ = platform_ascendc::PlatformAscendCManager::GetInstance() != nullptr &&
+               platform_ascendc::PlatformAscendCManager::GetInstance()->GetCurNpuArch() == NpuArch::DAV_9201;
 }
 
 template <typename INDICES_T>
@@ -231,58 +237,84 @@ __aicore__ inline void IndexSimd<INDICES_T>::NoSplitColProcess(int64_t colsAlign
     uint64_t shapeI[8]{};
     SetShapeI(shapeI, yEnd);
     uint64_t indiceEndIdx = GetIndicesEndIdx(shapeI);
+    int64_t copyLen = tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] * tilingData_->inputDtypeSize;
     for (int64_t i = 0; i < loopNum; i++) {
         int64_t rows = (i == loopNum - 1) ? (currentCoreElements_ - i * onceMaxRows) : onceMaxRows;
         uint64_t cols = tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1];
         LocalTensor<int8_t> xLocal = inQueue_.AllocTensor<int8_t>();
-        int64_t preIdx0 = -1;
-        int64_t preIdx1 = -1;
-        int64_t preIdx2 = -1;
-        int32_t backOffset0 = 0;
-        int32_t backOffset1 = 0;
-        int32_t backOffset2 = 0;
-        for (int64_t j = 0; j < rows; j++) {
-            int64_t yIdx = yStart + i * onceMaxRows + j;
-            for (int32_t id = 0; id < 8; id++) {
-                shapeI[id] = 0;
-            }
-            SetShapeI(shapeI, yIdx);
 
-            int64_t xIndex = GetSelfIndex(shapeI, indiceEndIdx);
-            int64_t offset = xIndex * tilingData_->inputDtypeSize;
-            if (likely(isIndicesValid_)) {
-                if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 || xIndex == preIdx2)) {
-                    event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                    SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                    WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                    int32_t backStep = (xIndex == preIdx0) ? backOffset0 :
-                                       (xIndex == preIdx1) ? backOffset1 :
-                                                             backOffset2;
-                    Copy(xLocal[j * colsAlign], xLocal[backStep],
-                         tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] *
-                             tilingData_->inputDtypeSize);
-                } else {
-                    CopyIn(xLocal[j * colsAlign], xGm_, offset, 1,
-                           tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] *
-                               tilingData_->inputDtypeSize);
-                    preIdx2 = preIdx1;
-                    preIdx1 = preIdx0;
-                    preIdx0 = xIndex;
-                    backOffset2 = backOffset1;
-                    backOffset1 = backOffset0;
-                    backOffset0 = j * colsAlign;
+        if (isDv121_) {
+            // V121: GatherDataCopy 批量搬入
+            LocalTensor<int64_t> offsetLocal = offsetBuf_.Get<int64_t>();
+            bool allValid = true;
+            for (int64_t j = 0; j < rows; j++) {
+                int64_t yIdx = yStart + i * onceMaxRows + j;
+                for (int32_t id = 0; id < 8; id++) {
+                    shapeI[id] = 0;
                 }
+                SetShapeI(shapeI, yIdx);
+                int64_t xIndex = GetSelfIndex(shapeI, indiceEndIdx);
+                if (!isIndicesValid_) {
+                    allValid = false;
+                }
+                offsetLocal.SetValue(j, xIndex * tilingData_->inputDtypeSize);
+            }
+
+            if (likely(allValid)) {
+                GatherParams gatherParams;
+                gatherParams.offsetNum = static_cast<uint16_t>(rows);
+                gatherParams.burstLen = static_cast<uint32_t>(copyLen);
+                gatherParams.dstStride = static_cast<uint32_t>(colsAlign);
+                GatherPadParams<int8_t> gatherPadParams{GatherPaddingMode::CONSTANT_PADDING_MODE,
+                                                        static_cast<int8_t>(0)};
+                GatherDataCopy(xLocal, xGm_, offsetLocal, gatherParams, gatherPadParams);
             } else {
-                Duplicate<int8_t>(
-                    xLocal[j * colsAlign], 0,
-                    tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] * tilingData_->inputDtypeSize);
+                Duplicate<int8_t>(xLocal, 0, rows * colsAlign);
+            }
+        } else {
+            // 老芯片: 逐行 CopyIn + 去重优化
+            int64_t preIdx0 = -1;
+            int64_t preIdx1 = -1;
+            int64_t preIdx2 = -1;
+            int32_t backOffset0 = 0;
+            int32_t backOffset1 = 0;
+            int32_t backOffset2 = 0;
+            for (int64_t j = 0; j < rows; j++) {
+                int64_t yIdx = yStart + i * onceMaxRows + j;
+                for (int32_t id = 0; id < 8; id++) {
+                    shapeI[id] = 0;
+                }
+                SetShapeI(shapeI, yIdx);
+
+                int64_t xIndex = GetSelfIndex(shapeI, indiceEndIdx);
+                int64_t offset = xIndex * tilingData_->inputDtypeSize;
+                if (likely(isIndicesValid_)) {
+                    if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 || xIndex == preIdx2)) {
+                        event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+                        SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+                        WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+                        int32_t backStep = (xIndex == preIdx0) ? backOffset0 :
+                                           (xIndex == preIdx1) ? backOffset1 :
+                                                                 backOffset2;
+                        Copy(xLocal[j * colsAlign], xLocal[backStep], copyLen);
+                    } else {
+                        CopyIn(xLocal[j * colsAlign], xGm_, offset, 1, copyLen);
+                        preIdx2 = preIdx1;
+                        preIdx1 = preIdx0;
+                        preIdx0 = xIndex;
+                        backOffset2 = backOffset1;
+                        backOffset1 = backOffset0;
+                        backOffset0 = j * colsAlign;
+                    }
+                } else {
+                    Duplicate<int8_t>(xLocal[j * colsAlign], 0, copyLen);
+                }
             }
         }
+
         inQueue_.EnQue<int8_t>(xLocal);
-        int64_t yOffset = (yStart + i * onceMaxRows) *
-                          tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] *
-                          tilingData_->inputDtypeSize;
-        CopyOut(yOffset, rows, cols * tilingData_->inputDtypeSize);
+        int64_t yOffset = (yStart + i * onceMaxRows) * copyLen;
+        CopyOut(yOffset, rows, colsAlign);
     }
 }
 
