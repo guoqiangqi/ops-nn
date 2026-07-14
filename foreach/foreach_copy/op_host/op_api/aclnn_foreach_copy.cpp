@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -97,16 +97,6 @@ static inline bool ForeachCopyCheckShape(const aclTensorList *x, const aclTensor
             x->Size(), out->Size());
         return false;
     }
-
-    // x and out shape check: out shape size must be >= x shape size
-    for (uint64_t i = 0; i < x->Size(); i++) {
-        if ((*x)[i]->GetShapeSize() > (*out)[i]->GetShapeSize()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape size of %luth tensor in tensor list out should be greater "
-                "than or equal to that of the tensor in the same position of the tensor list x", i);
-            return false;
-        }
-    }
-    return true;
 }
 
 static inline aclnnStatus ForeachCopyCheckParams(const aclTensorList *x, const aclTensorList *out) {
