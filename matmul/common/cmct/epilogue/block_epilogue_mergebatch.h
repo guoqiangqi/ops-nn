@@ -94,6 +94,12 @@ public:
     __aicore__ inline int64_t GetStageRows(int64_t& nAlign) const
     {
         int64_t alignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<DataTypeIn>());
+        int64_t x3AlignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<X3Type>());
+        int64_t outAlignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<DataTypeOut>());
+        // y, x3, castX3 and output share nAlign as their logical row stride in UB. In high-precision mode,
+        // DataTypeIn is float while X3Type/DataTypeOut are fp16 or bf16, so use the strictest C0 alignment.
+        alignUnit = alignUnit > x3AlignUnit ? alignUnit : x3AlignUnit;
+        alignUnit = alignUnit > outAlignUnit ? alignUnit : outAlignUnit;
         if (alignUnit <= 0) {
             return 0;
         }
@@ -156,7 +162,7 @@ public:
 
     __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
         AscendC::LocalTensor<X3Type> x3Local, AscendC::LocalTensor<DataTypeIn> castX3Local,
-        int64_t curCount, int64_t curRows, int64_t curOffset, uint32_t dstStride)
+        int64_t curCount, int64_t curRows, int64_t curOffset, int64_t nAlign)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
@@ -177,11 +183,8 @@ public:
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
-        uint32_t outputSrcStride = dstStride;
-        if constexpr (highPrecision) {
-            outputSrcStride = static_cast<uint32_t>((Align(n_, AscendC::AuxGetC0Size<DataTypeOut>()) - n_) *
-                                                    sizeof(DataTypeOut) / UB_ALIGN_SIZE);
-        }
+        uint32_t outputSrcStride =
+            static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
         AscendC::DataCopyExtParams outParams{
             static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeOut)), outputSrcStride, 0, 0};
         AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], outputLocal, outParams);
@@ -221,7 +224,7 @@ public:
                 CopyInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
                            padParams);
             }
-            ApplyAndCopyOut(yLocal, x3Local, castX3Local, curRows * nAlign, curRows, curOffset, dstStride);
+            ApplyAndCopyOut(yLocal, x3Local, castX3Local, curRows * nAlign, curRows, curOffset, nAlign);
         }
     }
 };
