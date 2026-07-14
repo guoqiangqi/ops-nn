@@ -48,8 +48,9 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(tilingData);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
 
-    typename MatmulKernel::QBMMStreamKParams qbmmParams{matmulTiling.scaleKL1,
-                                                        static_cast<uint32_t>(matmulTiling.dbL0C)};
+    typename MatmulKernel::QBMMStreamKParams qbmmParams{
+        matmulTiling.scaleKL1, static_cast<uint32_t>(matmulTiling.dbL0C),
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
     GM_ADDR biasGm = matmulTiling.isBias == 0U ? nullptr : bias;
 
     Params params{{matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
