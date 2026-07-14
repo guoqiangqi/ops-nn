@@ -6,6 +6,10 @@ name: test_apply_top_k_top_p
 aclnn_name: aclnnMyApplyTopKTopP
 generate: gen_apply_top_k_top_p
 dtype_numbers: 10
+standard:
+  acc: symmetric_diff_benchmark
+  perf: not_key
+  mem: 1.1
 inputs:
   - name: logits
     type: tensor
