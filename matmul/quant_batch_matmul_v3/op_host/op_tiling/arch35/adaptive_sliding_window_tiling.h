@@ -80,6 +80,7 @@ protected:
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
     bool AnalyseSlidingWinInfo();
     void SetBf16Compat();
+    virtual uint32_t CalcWeightMustHitL2TilingFlag() const;
     virtual void SetTilingData();
     uint32_t CalUsedCoreNum();
     virtual bool CalcBasicBlock();
