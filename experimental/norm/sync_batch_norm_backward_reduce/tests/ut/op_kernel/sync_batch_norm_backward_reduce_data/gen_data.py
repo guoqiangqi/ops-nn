@@ -1,61 +1,61 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
+import sys
 import os
-import glob
 import numpy as np
-from ml_dtypes import bfloat16
 
 
+def parse_str_to_shape_list(shape_str):
+    shape_str = shape_str.strip('(').strip(')').rstrip(',')
+    shape_list = [int(x) for x in shape_str.split(",") if x.strip() != ""]
+    return np.array(shape_list)
 
-if __name__ == "__main__":
-    # 清理bin文件
-    for f in glob.glob("*.bin"):
-        os.remove(f)
-    
-    # 从 JSON 第一个 case 获取参数
-    d_type = "float16"
+
+def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
-        "bfloat16": bfloat16,
-        "float64": np.float64,
-        "int8": np.int8,
-        "int16": np.int16,
-        "int32": np.int32,
-        "int64": np.int64,
-        "uint8": np.uint8,
-        "uint16": np.uint16,
-        "uint32": np.uint32,
-        "uint64": np.uint64,
-        "bool": np.bool_,
-        "fp8_e4m3fn": np.uint8,
-        "fp8_e5m2": np.uint8,
     }
     np_type = d_type_dict[d_type]
-    
-    # 生成输入数据
-    input_sum_dy = np.ones((5)).astype(d_type_dict["float16"])
-    input_sum_dy_dx_pad = np.ones((5)).astype(d_type_dict["float16"])
-    input_mean = np.ones((5)).astype(d_type_dict["float16"])
-    input_invert_std = np.ones((5)).astype(d_type_dict["float16"])
+    shape = parse_str_to_shape_list(shape_str)
+    size = int(np.prod(shape))
 
-    
-    # 计算 golden 数据
-    golden = impl(input_sum_dy, input_sum_dy_dx_pad, input_mean, input_invert_std)
-    
-    # 保存数据到文件
-    input_sum_dy.astype(d_type_dict["float16"]).tofile(f"{d_type}_input_sync_batch_norm_backward_reduce_sum_dy.bin")
-    input_sum_dy_dx_pad.astype(d_type_dict["float16"]).tofile(f"{d_type}_input_sync_batch_norm_backward_reduce_sum_dy_dx_pad.bin")
-    input_mean.astype(d_type_dict["float16"]).tofile(f"{d_type}_input_sync_batch_norm_backward_reduce_mean.bin")
-    input_invert_std.astype(d_type_dict["float16"]).tofile(f"{d_type}_input_sync_batch_norm_backward_reduce_invert_std.bin")
-    if golden is not None:
-        if isinstance(golden, (list, tuple)):
-            _out_dtypes = ["float16", "float16"]
-            for _gi, _g in enumerate(golden):
-                _dt = _out_dtypes[_gi] if _gi < len(_out_dtypes) else _out_dtypes[-1]
-                _g.astype(d_type_dict[_dt]).tofile(f"{_dt}_golden_sync_batch_norm_backward_reduce_{_gi}.bin")
-        else:
-            golden.astype(d_type_dict["float16"]).tofile("float16_golden_sync_batch_norm_backward_reduce_0.bin")
-    
-    print(f"生成完成: dtype={d_type}")
+    sum_dy = np.random.uniform(-1.0, 1.0, size).astype(np_type)
+    sum_dy_dx_pad = np.random.uniform(-1.0, 1.0, size).astype(np_type)
+    mean = np.random.uniform(-1.0, 1.0, size).astype(np_type)
+    invert_std = np.random.uniform(0.5, 1.5, size).astype(np_type)
+
+    # SyncBatchNormBackwardReduce golden（与算子内核保持一致的计算路径）：
+    #   sum_dy_xmu = sum_dy_dx_pad - mean * sum_dy
+    #   y (grad_weight) = sum_dy_xmu * invert_std
+    sum_dy_f = sum_dy.astype(np.float32)
+    sum_dy_dx_pad_f = sum_dy_dx_pad.astype(np.float32)
+    mean_f = mean.astype(np.float32)
+    invert_std_f = invert_std.astype(np.float32)
+    sum_dy_xmu = sum_dy_dx_pad_f - mean_f * sum_dy_f
+    y = sum_dy_xmu * invert_std_f
+
+    sum_dy.astype(np_type).tofile(f"{d_type}_input_sum_dy.bin")
+    sum_dy_dx_pad.astype(np_type).tofile(f"{d_type}_input_sum_dy_dx_pad.bin")
+    mean.astype(np_type).tofile(f"{d_type}_input_mean.bin")
+    invert_std.astype(np_type).tofile(f"{d_type}_input_invert_std.bin")
+    sum_dy_xmu.astype(np_type).tofile(f"{d_type}_golden_sum_dy_xmu.bin")
+    y.astype(np_type).tofile(f"{d_type}_golden_y.bin")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        print("Param num must be 3.")
+        exit(1)
+    os.system("rm -rf *.bin")
+    gen_data_and_golden(sys.argv[1], sys.argv[2])

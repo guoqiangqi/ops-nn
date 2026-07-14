@@ -1,72 +1,21 @@
-cmake_minimum_required(VERSION 3.16.0)
-project(sync_batch_norm_backward_reduce_ut CXX C)
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-if(NOT DEFINED ENV{ASCEND_HOME_PATH})
-    message(FATAL_ERROR "ASCEND_HOME_PATH environment variable is not set!")
+if(UT_TEST_ALL OR OP_HOST_UT)
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-message(STATUS "ASCEND_HOME_PATH: $ENV{ASCEND_HOME_PATH}")
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildGoogleTest.cmake)
-
-# DTYPE 宏定义（根据算子原型和测试用例生成）
-add_definitions(
-    -DDTYPE_SUM_DY=float
-    -DDTYPE_SUM_DY_DX_PAD=float
-    -DDTYPE_MEAN=float
-    -DDTYPE_INVERT_STD=float
-    -DDTYPE_SUM_DY_XMU=float
-    -DDTYPE_Y=float
-)
-
-set(UT_COMMON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/common)
-set(UT_COMMON_SRCS
-    ${UT_COMMON_DIR}/infershape_case_executor.cpp
-    ${UT_COMMON_DIR}/infershape_context_faker.cpp
-    ${UT_COMMON_DIR}/tiling_case_executor.cpp
-    ${UT_COMMON_DIR}/tiling_context_faker.cpp
-)
-
-set(UT_COMMON_INCLUDE_DIRS
-    ${UT_COMMON_DIR}
-    $ENV{ASCEND_HOME_PATH}/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include/base
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/include/base/context_builder
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/asc/include/tiling
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/base
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/exe_graph
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/graph
-)
-
-set(UT_COMMON_LIB_DIRS
-    $ENV{ASCEND_HOME_PATH}/lib64
-    $ENV{ASCEND_HOME_PATH}/aarch64-linux/lib64
-)
-
-add_compile_options(
-    -Wall
-    -Wno-deprecated-declarations
-    -Wno-unused-variable
-    -fno-access-control
-)
-
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Debug)
-endif()
-
-message(STATUS "Build Type: ${CMAKE_BUILD_TYPE}")
-
-add_subdirectory(op_host)
-
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../op_api)
-    add_subdirectory(op_api)
-endif()
-add_subdirectory(op_kernel)
+file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+foreach(SUB_DIR ${CURRENT_DIRS})
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+        add_subdirectory(${SUB_DIR})
+    endif()
+endforeach()

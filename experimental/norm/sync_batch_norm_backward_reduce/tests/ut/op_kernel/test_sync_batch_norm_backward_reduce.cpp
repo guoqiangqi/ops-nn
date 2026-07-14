@@ -1,114 +1,119 @@
-/*!
- * \file test_sync_batch_norm_backward_reduce.cpp
- * \brief SyncBatchNormBackwardReduce 算子 kernel UT 测试
- * 
- * 独立运行，直接构造 tilingData，不依赖 op_host UT
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "sync_batch_norm_backward_reduce_tiling.h"
-#include "../../../op_kernel/sync_batch_norm_backward_reduce.cpp"
+/*!
+ * \file test_sync_batch_norm_backward_reduce.cpp
+ * \brief
+ */
 
 #include <array>
 #include <vector>
 #include <iostream>
+#include <string>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
 #include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
+#include "data_utils.h"
+#endif
+
+#include "../../../op_kernel/sync_batch_norm_backward_reduce.cpp"
 
 using namespace std;
 
-static uint16_t FloatToHalf(float f) {
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof(float));
-    uint32_t sign = (bits >> 16) & 0x8000;
-    int32_t exp = ((bits >> 23) & 0xff) - 127 + 15;
-    uint32_t mant = (bits >> 13) & 0x3ff;
-    if (exp <= 0) return sign;
-    if (exp >= 31) return sign | 0x7c00;
-    return sign | (exp << 10) | mant;
-}
+extern "C" __global__ __aicore__ void sync_batch_norm_backward_reduce(
+    GM_ADDR sum_dy, GM_ADDR sum_dy_dx_pad, GM_ADDR mean, GM_ADDR invert_std, GM_ADDR sum_dy_xmu, GM_ADDR y,
+    GM_ADDR workspace, GM_ADDR tiling);
 
-static uint16_t FloatToBFloat16(float f) {
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof(float));
-    return (uint16_t)(bits >> 16);
-}
-
-class SyncBatchNormBackwardReduceKernelTest : public testing::Test {
+class SyncBatchNormBackwardReduceTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        cout << "SyncBatchNormBackwardReduceKernelTest SetUp" << endl;
+        std::cout << "sync_batch_norm_backward_reduce_test SetUp" << std::endl;
+        const string cmd = "cp -rf " + dataPath + " ./";
+        system(cmd.c_str());
+        system("chmod -R 755 ./sync_batch_norm_backward_reduce_data/");
     }
-    static void TearDownTestCase()
-    {
-        cout << "SyncBatchNormBackwardReduceKernelTest TearDown" << endl;
-    }
+    static void TearDownTestCase() { std::cout << "sync_batch_norm_backward_reduce_test TearDown" << std::endl; }
+
+private:
+    const static std::string rootPath;
+    const static std::string dataPath;
 };
 
-TEST_F(SyncBatchNormBackwardReduceKernelTest, test_kernel_run)
-{
-    constexpr size_t size = 5;
-    constexpr size_t tilingDataSize = sizeof(SyncBatchNormBackwardReduceTilingData);
-    constexpr uint32_t numBlocks = 1;
+const std::string SyncBatchNormBackwardReduceTest::rootPath = "../../../../";
+const std::string SyncBatchNormBackwardReduceTest::dataPath =
+    rootPath + "experimental/norm/sync_batch_norm_backward_reduce/tests/ut/op_kernel/sync_batch_norm_backward_reduce_data";
 
-    constexpr size_t sum_dyByteSize = 5 * 2;
-    constexpr size_t sum_dy_dx_padByteSize = 5 * 2;
-    constexpr size_t meanByteSize = 5 * 2;
-    constexpr size_t invert_stdByteSize = 5 * 2;
-    constexpr size_t sum_dy_xmuByteSize = 5 * 2;
-    constexpr size_t yByteSize = 5 * 2;
-    std::vector<float> sum_dyHost(5, 1);
-    std::vector<float> sum_dy_dx_padHost(5, 1);
-    std::vector<float> meanHost(5, 1);
-    std::vector<float> invert_stdHost(5, 1);
-    std::vector<float> sum_dy_xmuHost(5, 0);
-    std::vector<float> yHost(5, 0);
-    
-    
-    uint8_t* sum_dy = (uint8_t*)AscendC::GmAlloc(sum_dyByteSize);
-    uint8_t* sum_dy_dx_pad = (uint8_t*)AscendC::GmAlloc(sum_dy_dx_padByteSize);
-    uint8_t* mean = (uint8_t*)AscendC::GmAlloc(meanByteSize);
-    uint8_t* invert_std = (uint8_t*)AscendC::GmAlloc(invert_stdByteSize);
-    uint8_t* sum_dy_xmu = (uint8_t*)AscendC::GmAlloc(sum_dy_xmuByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    
-    for (size_t _i = 0; _i < 5; _i++) { uint16_t _h = FloatToHalf(sum_dyHost[_i]); memcpy(sum_dy + _i * 2, &_h, 2); }
-    for (size_t _i = 0; _i < 5; _i++) { uint16_t _h = FloatToHalf(sum_dy_dx_padHost[_i]); memcpy(sum_dy_dx_pad + _i * 2, &_h, 2); }
-    for (size_t _i = 0; _i < 5; _i++) { uint16_t _h = FloatToHalf(meanHost[_i]); memcpy(mean + _i * 2, &_h, 2); }
-    for (size_t _i = 0; _i < 5; _i++) { uint16_t _h = FloatToHalf(invert_stdHost[_i]); memcpy(invert_std + _i * 2, &_h, 2); }
-    
-    // 直接构造 tilingData（固定值，生成时确定）
-    SyncBatchNormBackwardReduceTilingData* tilingData = reinterpret_cast<SyncBatchNormBackwardReduceTilingData*>(tiling);
-    tilingData->totalNum = size;
-    tilingData->blockFactor = size;
-    tilingData->ubFactor = size;
-    
-    ICPU_SET_TILING_KEY(0);
+template <typename T1, typename T2>
+inline T1 CeilAlign(T1 a, T2 b)
+{
+    return (a + b - 1) / b * b;
+}
+
+TEST_F(SyncBatchNormBackwardReduceTest, test_case_float32)
+{
+    uint32_t blockDim = 1;
+    uint32_t dataCount = 256;
+    system("cd ./sync_batch_norm_backward_reduce_data/ && python3 gen_data.py '(256,)' 'float32'");
+
+    size_t byteSize = dataCount * sizeof(float);
+    std::string sumDyFile = "./sync_batch_norm_backward_reduce_data/float32_input_sum_dy.bin";
+    std::string sumDyDxPadFile = "./sync_batch_norm_backward_reduce_data/float32_input_sum_dy_dx_pad.bin";
+    std::string meanFile = "./sync_batch_norm_backward_reduce_data/float32_input_mean.bin";
+    std::string invStdFile = "./sync_batch_norm_backward_reduce_data/float32_input_invert_std.bin";
+
+    uint8_t* sumDy = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    uint8_t* sumDyDxPad = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    uint8_t* mean = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    uint8_t* invStd = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ReadFile(sumDyFile, byteSize, sumDy, byteSize);
+    ReadFile(sumDyDxPadFile, byteSize, sumDyDxPad, byteSize);
+    ReadFile(meanFile, byteSize, mean, byteSize);
+    ReadFile(invStdFile, byteSize, invStd, byteSize);
+
+    uint8_t* sumDyXmu = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+
+    size_t workspaceSize = 32 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(SyncBatchNormBackwardReduceTilingData));
+
+    SyncBatchNormBackwardReduceTilingData* tilingData =
+        reinterpret_cast<SyncBatchNormBackwardReduceTilingData*>(tiling);
+    tilingData->coreNum = 1;
+    tilingData->bufferNum = 1;
+    tilingData->tailElems = 0;
+    tilingData->epochs = 1;
+    tilingData->epochsForLastCore = 1;
+    tilingData->coreLength = dataCount;
+    tilingData->tileLength = dataCount;
+    tilingData->tailTileLength = 0;
+    tilingData->tailTileLengthForLastCore = 0;
+
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    
-    ICPU_RUN_KF((sync_batch_norm_backward_reduce<0>), numBlocks, sum_dy, sum_dy_dx_pad, mean, invert_std, sum_dy_xmu, y, workspace, tiling);
-    
-    // 将动态输出的 packed buffer 拆回 individual buffers
-    
-    
-    // 将 output 数据保存到 bin 文件供 compare_data.py 比对
-    memcpy(sum_dy_xmuHost.data(), sum_dy_xmu, sum_dy_xmuByteSize);
-    { std::ofstream _ofs("float16_output_sync_batch_norm_backward_reduce_0.bin", std::ios::binary); _ofs.write(reinterpret_cast<const char*>(sum_dy_xmuHost.data()), sum_dy_xmuByteSize); }
-    memcpy(yHost.data(), y, yByteSize);
-    { std::ofstream _ofs("float16_output_sync_batch_norm_backward_reduce_1.bin", std::ios::binary); _ofs.write(reinterpret_cast<const char*>(yHost.data()), yByteSize); }
-    
-    AscendC::GmFree(sum_dy);
-    AscendC::GmFree(sum_dy_dx_pad);
-    AscendC::GmFree(mean);
-    AscendC::GmFree(invert_std);
-    AscendC::GmFree(sum_dy_xmu);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    auto func = sync_batch_norm_backward_reduce<SYNCBNBR_TPL_SCH_MODE_1>;
+    ICPU_RUN_KF(func, blockDim, sumDy, sumDyDxPad, mean, invStd, sumDyXmu, y, workspace, (uint8_t*)(tilingData));
+
+    WriteFile("./sync_batch_norm_backward_reduce_data/float32_output_sum_dy_xmu.bin", sumDyXmu, byteSize);
+    WriteFile("./sync_batch_norm_backward_reduce_data/float32_output_y.bin", y, byteSize);
+
+    AscendC::GmFree((void*)(sumDy));
+    AscendC::GmFree((void*)(sumDyDxPad));
+    AscendC::GmFree((void*)(mean));
+    AscendC::GmFree((void*)(invStd));
+    AscendC::GmFree((void*)(sumDyXmu));
+    AscendC::GmFree((void*)(y));
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    system("cd ./sync_batch_norm_backward_reduce_data/ && python3 compare_data.py 'float32'");
 }

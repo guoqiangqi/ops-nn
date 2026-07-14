@@ -95,6 +95,12 @@
 
 ## 调用说明
 
-| 调用方式 | 说明                                                                                                     |
-|---------|---------------------------------------------------------------------------------------------------------|
-| aclnn调用 | 通过 aclnnSyncBatchNormBackwardReduce 两段式接口（先调用 aclnnSyncBatchNormBackwardReduceGetWorkspaceSize 获取所需 workspace 大小，再调用 aclnnSyncBatchNormBackwardReduce 执行）方式调用 sync_batch_norm_backward_reduce 算子。 |
+| 调用方式 | 调用样例 | 说明 |
+|---------|---------|------|
+| aclnn调用 | [test_aclnn_sync_batch_norm_backward_reduce](./examples/test_aclnn_sync_batch_norm_backward_reduce.cpp) | 通过 aclnnSyncBatchNormBackwardReduce 两段式接口（先调用 aclnnSyncBatchNormBackwardReduceGetWorkspaceSize 获取所需 workspace 大小，再调用 aclnnSyncBatchNormBackwardReduce 执行）方式调用 sync_batch_norm_backward_reduce 算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| weixin_45448057 | 个人开发者 | SyncBatchNormBackwardReduce | 2026/07/14 | SyncBatchNormBackwardReduce算子适配开源仓 |
