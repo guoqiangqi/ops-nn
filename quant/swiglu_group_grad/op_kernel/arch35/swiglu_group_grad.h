@@ -428,9 +428,13 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::LoadGradWeightProduct(
     int64_t rowIdx, int64_t hiddenIdx)
 {
-    float dyValue = static_cast<float>(gradYGm_.GetValue(rowIdx * H_ + hiddenIdx));
-    float yOriginValue = static_cast<float>(yOriginGm_.GetValue(rowIdx * H_ + hiddenIdx));
-    return dyValue * yOriginValue;
+    if constexpr (!IsSameType<inType, float>::value) {
+        return 0.0f;
+    } else {
+        float dyValue = static_cast<float>(gradYGm_.GetValue(rowIdx * H_ + hiddenIdx));
+        float yOriginValue = static_cast<float>(yOriginGm_.GetValue(rowIdx * H_ + hiddenIdx));
+        return dyValue * yOriginValue;
+    }
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -438,6 +442,9 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseBlockSum(
     int64_t rowIdx, int64_t start, int64_t count)
 {
+    if constexpr (!IsSameType<inType, float>::value) {
+        return 0.0f;
+    } else {
     if (count < 8) {
         float result = -0.0f;
         for (int64_t i = 0; i < count; i++) {
@@ -473,15 +480,16 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
         result += LoadGradWeightProduct(rowIdx, start + i);
     }
     return result;
+    }
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 // Use an explicit stack to reproduce NumPy's recursive pairwise split without device recursion.
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseSum(int64_t rowIdx)
 {
-    if constexpr (!(HTK && HYO)) {
+    if constexpr (!(HTK && HYO) || !IsSameType<inType, float>::value) {
         return 0.0f;
-    }
+    } else {
 
     if (H_ <= 0) {
         return 0.0f;
@@ -545,6 +553,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
     }
 
     return 0.0f;
+    }
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
