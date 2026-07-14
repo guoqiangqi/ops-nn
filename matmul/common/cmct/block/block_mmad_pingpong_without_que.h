@@ -116,7 +116,6 @@ public:
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
     constexpr static uint64_t BLOCK_BYTE_SIZE = 32UL;
     constexpr static uint64_t N_TAIL_ALIGN_THRESHOLD = 8UL;
-    constexpr static uint64_t HIGH_PRECISION_N_ALIGN_64B = 16UL;
     uint64_t abL1LoopCnt_{0};
     uint64_t l0PingPong_{0};
     uint64_t l0cPingPong_{0};
@@ -570,20 +569,17 @@ public:
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
-        // 升精度 Add/Mul 融合的尾块 (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD 时，按16元素对齐
-        if constexpr (DispatchPolicy::enableHighPrecision && (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
-            if ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD) {
-                c0 = HIGH_PRECISION_N_ALIGN_64B;
-            }
-        }
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
+        bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {
-            // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
-            fixpipeParams.dstStride = Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>());
-        } else {
-            fixpipeParams.dstStride = fixpipeParams.nSize;
+            need16Align = true;
+        } else if constexpr (DispatchPolicy::enableHighPrecision &&
+                             (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
+            need16Align = ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD);
         }
+        fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
+                                                fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
         fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
         fixpipeParams.unitFlag = 0;
