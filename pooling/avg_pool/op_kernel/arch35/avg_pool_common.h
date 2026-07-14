@@ -290,7 +290,7 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
     MicroAPI::Add(res, res, comp, pMask);
     if constexpr (!NO_DIV) {
         MicroAPI::Duplicate(divisorReg, divisor);
-        MicroAPI::Div<T, &divHighPrecisionMode>(res, res, divisorReg, pMask);
+        MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, res, divisorReg, pMask);
     }
 }
 
@@ -331,8 +331,8 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
         MicroAPI::Copy((MicroAPI::RegTensor<float32_t>&)res.reg[1], tmpRes2);
     } else {
         MicroAPI::Duplicate(divisorReg, divisor);
-        MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmpRes1, tmpRes1, divisorReg, maskAll);
-        MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmpRes2, tmpRes2, divisorReg, maskAll);
+        MicroAPI::Div(tmpRes1, tmpRes1, divisorReg, maskAll);
+        MicroAPI::Div(tmpRes2, tmpRes2, divisorReg, maskAll);
         MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(tmpLeft, tmpRes1, maskAll);
         MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(tmpRight, tmpRes2, maskAll);
         MicroAPI::DeInterleave(res, zero, tmpLeft, tmpRight);
@@ -407,8 +407,8 @@ __aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __
     }
 
     MicroAPI::Duplicate(divisorReg, divisor);
-    MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmpRes1, tmpRes1, divisorReg, defaultMask);
-    MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmpRes2, tmpRes2, divisorReg, defaultMask);
+    MicroAPI::Div(tmpRes1, tmpRes1, divisorReg, defaultMask);
+    MicroAPI::Div(tmpRes2, tmpRes2, divisorReg, defaultMask);
     MicroAPI::Cast<M, float32_t, castTraitB32ToB16>(tmpLeft, tmpRes1, defaultMask);
     MicroAPI::Cast<M, float32_t, castTraitB32ToB16>(tmpRight, tmpRes2, defaultMask);
     MicroAPI::DeInterleave(res, zero, tmpLeft, tmpRight);
@@ -1095,7 +1095,7 @@ __aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_m
                 MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);
             } else {
-                MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+                MicroAPI::Div(tmp, src, div, pMask);
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);
@@ -1107,7 +1107,7 @@ __aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_m
             MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);
         } else {
-            MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+            MicroAPI::Div(tmp, src, div, pMask);
             MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);
@@ -1147,7 +1147,7 @@ __aicore__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ fl
                 MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
                 MicroAPI::DataCopy(dstAddr, res, dstOffset, pMask);
             } else {
-                MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+                MicroAPI::Div(tmp, src, div, pMask);
                 MicroAPI::MaskReg newMask;
                 MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(newMask, pMask);
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
@@ -1205,7 +1205,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__
                     MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
                     MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);
                 } else {
-                    MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+                    MicroAPI::Div(tmp, src, div, pMask);
                     MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                     MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
                     MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, oneRegNum);
@@ -1221,7 +1221,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__
                 MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);
             } else {
-                MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+                MicroAPI::Div(tmp, src, div, pMask);
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);
@@ -1272,7 +1272,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
                 MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pMask);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);
             } else {
-                MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pMask);
+                MicroAPI::Div(tmp, src, div, pMask);
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);
@@ -1288,7 +1288,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
             MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pTailMask);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);
         } else {
-            MicroAPI::Div<float32_t, &divHighPrecisionMode>(tmp, src, div, pTailMask);
+            MicroAPI::Div(tmp, src, div, pTailMask);
             MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pTailMask);
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailRepeatNum);
@@ -1586,7 +1586,7 @@ __aicore__ inline void DivCompute(MicroAPI::RegTensor<T>& res, MicroAPI::RegTens
         MicroAPI::RegTensor<Z> divRes;
         MicroAPI::Duplicate(divisorReg, divisor);
         MicroAPI::MaskReg divMask = MicroAPI::UpdateMask<Z>(scalar);
-        MicroAPI::Div<Z, &divHighPrecisionMode>(divRes, sum, divisorReg, divMask);
+        MicroAPI::Div(divRes, sum, divisorReg, divMask);
 
         // 将RegTensor<Z>(即RegTensor<float32_t>类型)转为RegTensor<B16>类型。
         scalar = 1;
