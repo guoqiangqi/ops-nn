@@ -62,7 +62,7 @@ bool QuantBaseBlockCalculator::Compute(BaseBlockMode mode)
             ComputeBaseBlockDefault();
             break;
     }
-    if (!AdjustBaseBlock(mode)) {
+    if (!AdjustBaseBlock()) {
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
         return false;
     }
@@ -133,7 +133,7 @@ uint64_t QuantBaseBlockCalculator::GetBaseKAlignSize() const
     return inputParams_.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
-bool QuantBaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
+bool QuantBaseBlockCalculator::AdjustBaseBlock()
 {
     uint64_t oriBlock = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) *
                         ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN);

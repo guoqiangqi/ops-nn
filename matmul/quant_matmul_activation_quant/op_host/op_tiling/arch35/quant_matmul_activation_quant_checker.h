@@ -39,18 +39,13 @@ protected:
     bool CheckDtype4WeightNz() const;
     bool MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const;
     bool MxScaleShapeCheck(const gert::Shape &scaleShape) const;
-    bool CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
-                                         const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
-                                         const std::vector<int64_t> &dimValueOfMKN) const;
-    bool CheckShapeInRangeForOptionalInputs(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
-                                            const gert::StorageShape *pertokenShape,
+    bool CheckInputValidInMxPerGroupMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape) const;
+    bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape *biasShape,
                                             size_t outDimNum) const;
-    bool CheckDimValue(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
-                       const gert::StorageShape *pertokenShape,
+    bool CheckDimValue(const gert::StorageShape *biasShape,
                        const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;
-    bool BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
-                        const gert::StorageShape *pertokenShape) const;
+    bool BiasShapeCheck(const gert::Shape &biasShape) const;
     bool ExtraInputCheck() const;
     bool LogicXOR(bool cond1, bool cond2) const;
     bool CheckABDtypesSame() const;
