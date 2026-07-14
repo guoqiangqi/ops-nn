@@ -97,6 +97,16 @@ static inline bool ForeachCopyCheckShape(const aclTensorList *x, const aclTensor
             x->Size(), out->Size());
         return false;
     }
+
+    // x and out shape check: out shape size must be >= x shape size
+    for (uint64_t i = 0; i < x->Size(); i++) {
+        if ((*x)[i]->GetViewShape().GetShapeSize() > (*out)[i]->GetViewShape().GetShapeSize()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape size of %luth tensor in tensor list out should be greater "
+                "than or equal to that of the tensor in the same position of the tensor list x", i);
+            return false;
+        }
+    }
+    return true;
 }
 
 static inline aclnnStatus ForeachCopyCheckParams(const aclTensorList *x, const aclTensorList *out) {
