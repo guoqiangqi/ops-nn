@@ -503,11 +503,6 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.reserved1 = static_cast<uint32_t>(tilingData_.matmulTiling.weightMustHitL2TilingFlag);
 }
 
-uint32_t AdaptiveSlidingWindowMXBasicAPITiling::CalcWeightMustHitL2TilingFlag() const
-{
-    return static_cast<uint32_t>(IsMxWeightMustHitL2(inputParams_, compileInfo_.l2Size));
-}
-
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch,
                                    TILING_PRIORITY);
 } // namespace optiling

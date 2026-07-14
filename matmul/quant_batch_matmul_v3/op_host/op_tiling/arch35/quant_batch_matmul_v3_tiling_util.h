@@ -158,22 +158,6 @@ inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t 
            IsWeightMustHitL2ByMatrixBytes(inputParams, l2Size, aMatrixBytes, bMatrixBytes, cMatrixBytes);
 }
 
-inline bool IsMxWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size)
-{
-    const uint64_t aElementCnt = inputParams.mSize * inputParams.kSize;
-    const uint64_t bElementCnt = inputParams.kSize * inputParams.nSize;
-    const uint64_t cElementCnt = inputParams.mSize * inputParams.nSize;
-    const uint64_t aMatrixBytes = GetSizeWithDataType(aElementCnt, inputParams.aDtype) +
-                                  GetSizeWithDataType(ops::CeilDiv(aElementCnt, qmmv3_tiling_const::MX_GROUP_SIZE),
-                                                      inputParams.perTokenScaleDtype);
-    const uint64_t bMatrixBytes = GetSizeWithDataType(bElementCnt, inputParams.bDtype) +
-                                  GetSizeWithDataType(ops::CeilDiv(bElementCnt, qmmv3_tiling_const::MX_GROUP_SIZE),
-                                                      inputParams.scaleDtype);
-    const uint64_t cMatrixBytes = GetSizeWithDataType(cElementCnt, inputParams.cDtype);
-    return !IsBInnerAxisAligned(inputParams) ||
-           IsWeightMustHitL2ByMatrixBytes(inputParams, l2Size, aMatrixBytes, bMatrixBytes, cMatrixBytes);
-}
-
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ? ge::DT_INT8 :
