@@ -265,27 +265,39 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
     MicroAPI::RegTensor<U> v0;
     MicroAPI::RegTensor<U> v1;
     MicroAPI::RegTensor<float32_t> divisorReg;
-    MicroAPI::RegTensor<T> comp;
-    MicroAPI::RegTensor<T> y;
-    MicroAPI::RegTensor<T> t;
-    MicroAPI::RegTensor<T> zeroReg;
+    MicroAPI::RegTensor<T> acc0;
+    MicroAPI::RegTensor<T> acc1;
+    MicroAPI::RegTensor<T> acc2;
+    MicroAPI::RegTensor<T> acc3;
 
-    MicroAPI::Duplicate(res, (T)0);
-    MicroAPI::Duplicate(comp, (T)0);
-    MicroAPI::Duplicate(zeroReg, (T)0);
+    MicroAPI::Duplicate(acc0, (T)0);
+    MicroAPI::Duplicate(acc1, (T)0);
+    MicroAPI::Duplicate(acc2, (T)0);
+    MicroAPI::Duplicate(acc3, (T)0);
+
+    uint16_t idx = 0;
     for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
         MicroAPI::Adds(v0, index, hIdx * rowStrideInub, pMask);
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
             MicroAPI::Adds(v1, v0, wIdx * channels, pMask);
             MicroAPI::DataCopyGather(vd1, srcAddr, v1, pMask);
-            MicroAPI::Sub(y, vd1, comp, pMask);
-            MicroAPI::Add(t, res, y, pMask);
-            MicroAPI::Sub(comp, t, res, pMask);
-            MicroAPI::Sub(comp, comp, y, pMask);
-            MicroAPI::Add(res, zeroReg, t, pMask);
+            if (idx % 4 == 0) {
+                MicroAPI::Add(acc0, acc0, vd1, pMask);
+            } else if (idx % 4 == 1) {
+                MicroAPI::Add(acc1, acc1, vd1, pMask);
+            } else if (idx % 4 == 2) {
+                MicroAPI::Add(acc2, acc2, vd1, pMask);
+            } else {
+                MicroAPI::Add(acc3, acc3, vd1, pMask);
+            }
+            idx++;
         }
     }
-    MicroAPI::Add(res, res, comp, pMask);
+
+    MicroAPI::Add(acc0, acc0, acc1, pMask);
+    MicroAPI::Add(acc2, acc2, acc3, pMask);
+    MicroAPI::Add(res, acc0, acc2, pMask);
+
     if constexpr (!NO_DIV) {
         MicroAPI::Duplicate(divisorReg, divisor);
         MicroAPI::Div(res, res, divisorReg, pMask);
