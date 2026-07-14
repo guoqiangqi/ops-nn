@@ -198,18 +198,18 @@ public:
                 SetFixpipeIntriParams(intriParams);
             }
 
-            if constexpr (Intf::isExtendConv2d) {
-                ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
-            } else if constexpr (Intf::isQuantScene) {
-                if (self_->ctx.convTilingData->hasScale == 0) {
-                    Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
-                } else {
-                    Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
-                                                                  self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
-                }
-            } else {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
-            }
+            // if constexpr (Intf::isExtendConv2d) {
+            //     ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
+            // } else if constexpr (Intf::isQuantScene) {
+            //     if (self_->ctx.convTilingData->hasScale == 0) {
+            //         Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
+            //     } else {
+            //         Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
+            //                                                       self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
+            //     }
+            // } else {
+            //     Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
+            // }
         }
     }
 
@@ -231,18 +231,18 @@ private:
         }
         SetBaseParams<format>(intriParams);
 
-        if constexpr (Intf::isExtendConv2d) {
-            ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
-        } else if constexpr (Intf::isQuantScene) {
-            if (self_->ctx.convTilingData->hasScale != 0) {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
-                                                              self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
-            } else {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
-            }
-        } else {
-            Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
-        }
+        // if constexpr (Intf::isExtendConv2d) {
+        //     ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
+        // } else if constexpr (Intf::isQuantScene) {
+        //     if (self_->ctx.convTilingData->hasScale != 0) {
+        //         Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
+        //                                                       self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
+        //     } else {
+        //         Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
+        //     }
+        // } else {
+        //     Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
+        // }
     }
 
     __aicore__ inline void InnerBatchParamsCHW(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& intriParams)
@@ -492,18 +492,18 @@ private:
     __aicore__ inline void ExtendConv2DFixpipe(const TensorTypeT<OutputT>& output,
                                                FixpipeParamsC310<config.format>& intriParams, uint64_t offset)
     {
-        if (!self_->ctx.enableVectorQuant) {
-            Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
-        } else {
-            if constexpr (FixpipeIdx == 0) {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(
-                    output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetExtendConv2dScaleL1Addr()], intriParams);
-            } else {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(
-                    output[offset], self_->ctx.cl0,
-                    self_->ctx.scaleL1[GetExtendConv2dScaleL1Addr() + self_->ctx.scale1L1offset], intriParams);
-            }
-        }
+        // if (!self_->ctx.enableVectorQuant) {
+        //     Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
+        // } else {
+        //     if constexpr (FixpipeIdx == 0) {
+        //         Fixpipe<OutputT, typename Intf::L0cT, config>(
+        //             output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetExtendConv2dScaleL1Addr()], intriParams);
+        //     } else {
+        //         Fixpipe<OutputT, typename Intf::L0cT, config>(
+        //             output[offset], self_->ctx.cl0,
+        //             self_->ctx.scaleL1[GetExtendConv2dScaleL1Addr() + self_->ctx.scale1L1offset], intriParams);
+        //     }
+        // }
     }
 
     __aicore__ inline uint64_t GetScaleL1Addr()
