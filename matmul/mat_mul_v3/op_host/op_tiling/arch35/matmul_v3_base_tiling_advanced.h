@@ -72,6 +72,15 @@ protected:
             OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is 0");
             return ge::GRAPH_FAILED;
         }
+        auto attrs = context_->GetAttrs();
+        if (attrs != nullptr && attrs->GetAttrNum() > ENABLE_UNCACHE_INDEX) {
+            auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
+            if (enableUncacheAttr != nullptr) {
+                enableUncache_ = (*enableUncacheAttr != 0);
+            }
+        } else if (attrs != nullptr) {
+            OP_LOGW(context_->GetNodeName(), "enable_uncache attr not registered, use default.");
+        }
         return ge::GRAPH_SUCCESS;
     };
 
@@ -105,9 +114,8 @@ protected:
 
     bool CheckMatMulStreamK(uint64_t tilingkey) const
     {
-        return (
-            MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K ||
-            MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K);
+        return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K ||
+                MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K);
     }
 
     // 针对非全载右矩阵是否进入L2条件
@@ -132,7 +140,21 @@ protected:
         }
 
         OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
-        if (totalSize < compileInfo_.l2Size) {
+        if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+            if (!enableUncache_) {
+                OP_LOGD("MatMulV3", "enable_uncache is not set to 1, L2 uncache disabled.");
+                return L2CacheMode::L2_CACHE_DEFAULT;
+            }
+            if (totalSize < compileInfo_.l2Size) {
+                bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
+                                       innerB * args_.bDtypeSize % ALIGN_128 == 0 && flagB;
+                L2CacheMode result = rightNotL2Cache ? L2CacheMode::B_L2_CACHE_DISABLE : L2CacheMode::L2_CACHE_DEFAULT;
+                OP_LOGD("MatMulV3", "DAV_RESV L2 cache: flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
+                        static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache),
+                        static_cast<int32_t>(result));
+                return result;
+            }
+        } else if (totalSize < compileInfo_.l2Size) {
             return cacheMode;
         }
         // 左矩阵UNCACHE
@@ -472,8 +494,8 @@ protected:
         mergebatchTilingBasicData.kL1 = runInfo_.stepKa * runInfo_.baseK;
         mergebatchTilingBasicData.isHf32 = args_.isHf32;
         mergebatchTilingBasicData.batchX3 = args_.batchX3;
-        mergebatchTilingBasicData.l2CacheDisable =
-            SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
+        mergebatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1,
+                                                                     mergebatchTilingBasicData.kL1, args_.nValue);
         return ge::GRAPH_SUCCESS;
     };
 
@@ -535,6 +557,8 @@ protected:
     MatMulV3TilingKey* tilingKeyObj;
 
 private:
+    static constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
+    bool enableUncache_ = false;
     const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = {
         {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
         {ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT},
