@@ -23,8 +23,8 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 1;
 // Defensive bounds aligned with host-side MAX_TENSOR_CONT / MAX_CORE_CONT
-constexpr uint16_t KERNEL_MAX_TENSOR_CONT = 50;
-constexpr uint16_t KERNEL_MAX_CORE_CONT = 50;
+constexpr uint16_t KERNEL_MAX_TENSOR_CONT_COPY = 50;
+constexpr uint16_t KERNEL_MAX_CORE_CONT_COPY = 50;
 
 template <typename T>
 
@@ -84,11 +84,11 @@ __aicore__ inline void ForeachCopyND<T>::Init(
     outTensorsPtr = y;
     ParseTilingData(tilingData);
     // Defensive check: blockIdx must be within the tiling array bounds.
-    if (blockIdx >= KERNEL_MAX_CORE_CONT) {
+    if (blockIdx >= KERNEL_MAX_CORE_CONT_COPY) {
         return;
     }
     // Defensive check: tensorStart/tensorEnd must be within tensor list bounds.
-    if (tensorStart >= KERNEL_MAX_TENSOR_CONT || tensorEnd >= KERNEL_MAX_TENSOR_CONT ||
+    if (tensorStart >= KERNEL_MAX_TENSOR_CONT_COPY || tensorEnd >= KERNEL_MAX_TENSOR_CONT_COPY ||
         tensorStart > tensorEnd) {
         return;
     }
@@ -103,14 +103,14 @@ __aicore__ inline void ForeachCopyND<T>::Process()
     LocalTensor<float> float32Tensor;
 
     // Defensive check: skip if Init detected out-of-range blockIdx or tensor indices.
-    if (blockIdx >= KERNEL_MAX_CORE_CONT || tensorStart >= KERNEL_MAX_TENSOR_CONT ||
-        tensorEnd >= KERNEL_MAX_TENSOR_CONT || tensorStart > tensorEnd) {
+    if (blockIdx >= KERNEL_MAX_CORE_CONT_COPY || tensorStart >= KERNEL_MAX_TENSOR_CONT_COPY ||
+        tensorEnd >= KERNEL_MAX_TENSOR_CONT_COPY || tensorStart > tensorEnd) {
         return;
     }
 
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
         // Defensive check: tensor index must be within tensor list bounds.
-        if (i >= KERNEL_MAX_TENSOR_CONT) {
+        if (i >= KERNEL_MAX_TENSOR_CONT_COPY) {
             break;
         }
         int64_t cursorStart_2 = 0;

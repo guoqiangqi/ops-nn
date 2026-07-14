@@ -138,17 +138,17 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::SingleTensorProcess(int64_t d
     if (dataCount <= 0 || maxDataCount == 0) {
         return;
     }
-    uint32_t copyTimes = dataCount / maxDataCount;
+    uint32_t castTimes = dataCount / maxDataCount;
     uint32_t copyTimesRemainder = dataCount % maxDataCount;
     uint32_t tempDataCount = maxDataCount;
 
     if (copyTimesRemainder > 0) {
-        copyTimes++;
+        castTimes++;
     }
 
-    for (uint32_t i = 0; i < copyTimes; i++) {
+    for (uint32_t i = 0; i < castTimes; i++) {
         bool isRemainder = false;
-        if (i == copyTimes - 1 && copyTimesRemainder > 0) {
+        if (i == castTimes - 1 && copyTimesRemainder > 0) {
             tempDataCount = copyTimesRemainder;
             isRemainder = true;
         }
