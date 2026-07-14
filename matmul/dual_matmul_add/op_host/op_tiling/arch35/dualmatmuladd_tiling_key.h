@@ -10,13 +10,12 @@
 
 #pragma once
 
-#include "op_host/tiling_key.h"
-#include "../../op_kernel/arch35/dual_matmul_add_tiling_key.h"
+#include "../../../op_kernel/arch35/dual_matmul_add_tiling_key.h"
 
 namespace optiling {
 namespace dual_matmul_add {
 
-class DualMatmulAddTilingKey : public Ops::NN::Optiling::TilingKeyClass {
+class DualMatmulAddTilingKey {
 public:
     DualMatmulAddTilingKey& SetTrans(bool aTrans, bool bTrans)
     {
@@ -29,7 +28,7 @@ public:
         return *this;
     }
 
-    uint64_t GetTilingKey() const override;
+    uint64_t GetTilingKey() const;
 
 private:
     uint64_t aTrans_{DUAL_MATMUL_ADD_NO_TRANS};
