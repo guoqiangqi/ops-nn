@@ -322,8 +322,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     }
     // small kernel 计算量约束
     if (static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-        static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-        static_cast<int32_t>(dtypeByteL0c_) == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
         uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h * runInfo_.kernel_w * runInfo_.dedy_cout_g;
         if (computation >= SAMLL_KERNEL_COMPUTE_THRESHOLD) {
             return false;
