@@ -223,7 +223,7 @@ protected:
         ci.ncFactor = ci.vfLen;
         ShrinkHiFactor(ci, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
-        if (ci.xDtypeSize == TILING_DOUBLE && ci.kernelHMax * ci.kernelWMax > 32) {
+        if (ci.xDtypeSize == TILING_DOUBLE && (ci.kernelHMax * ci.kernelWMax > 32 || ci.hoFactor < input_.hOut)) {
             TryHalfNcFactor(ci, input_.hOut, meetUb);
         }
         OptimizeHoFactorForCores(ci);
