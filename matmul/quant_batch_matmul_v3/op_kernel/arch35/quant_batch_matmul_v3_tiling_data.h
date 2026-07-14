@@ -139,6 +139,8 @@ struct QuantBatchMatmulV3BasicAPITilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
+    uint32_t weightMustHitL2TilingFlag = 1;
+    uint32_t reserved0 = 0;
 };
 static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
               "QuantBatchMatmulV3BasicAPITilingData must be 8-byte aligned.");
@@ -160,6 +162,8 @@ struct QuantBatchMatmulV3StreamKBasicAPITilingData {
     StreamKBasicAPIParams streamKTiling;
     // Reserved for BasicAPI tiling layout compatibility. StreamK kernel does not consume ASW tail/window fields.
     SlidingWindowParams adaptiveSlidingWin;
+    uint32_t weightMustHitL2TilingFlag = 1;
+    uint32_t reserved2 = 0;
 };
 static_assert(sizeof(QuantBatchMatmulV3StreamKBasicAPITilingData) % 8U == 0U,
               "QuantBatchMatmulV3StreamKBasicAPITilingData must be 8-byte aligned.");
@@ -191,6 +195,7 @@ struct QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint8_t biasDtype = 0;
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
+    uint8_t weightMustHitL2TilingFlag = 1;
     uint32_t reserved0 = 0;
     uint32_t reserved1 = 0;
 };

@@ -136,6 +136,7 @@ void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulIn
                                                         const BasicRunInfoTiling& basicTiling,
                                                         DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
+    SetCommonTilingData(inputParams, tilingData);
     tilingData.matmulTiling.M = inputParams.mSize;
     tilingData.matmulTiling.N = inputParams.nSize;
     tilingData.matmulTiling.Ka = inputParams.kSize;

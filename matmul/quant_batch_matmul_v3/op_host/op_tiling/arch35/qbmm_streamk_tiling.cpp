@@ -990,6 +990,7 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
 void QBMMV3StreamKTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.weightMustHitL2TilingFlag = CalcWeightMustHitL2TilingFlag();
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
     tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
@@ -1048,6 +1049,11 @@ ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
                      aicoreParams_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_L0C +
                      STREAMK_RPC_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
+}
+
+uint32_t QBMMV3StreamKTiling::CalcWeightMustHitL2TilingFlag() const
+{
+    return static_cast<uint32_t>(IsMxWeightMustHitL2(inputParams_, compileInfo_.l2Size));
 }
 
 ge::graphStatus QBMMV3StreamKTiling::PostTiling()
