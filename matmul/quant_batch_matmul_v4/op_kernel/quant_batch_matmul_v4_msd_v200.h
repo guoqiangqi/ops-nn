@@ -204,35 +204,43 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
-     * M=1→MSD M=2, K=8192, N=1024, groupSize=256, groupNum=32
-     * Per group: x1[2×256]=512, x2[256×32]=8192 (first 32 cols), L0C[2×32]=64
+     * Bounds-checked: print counts are min(requested, tensor_actual_size).
+     * x1: up to 2×groupSize (full group0), x2: up to 32×32 (reduced, avoid timeout).
+     * Uses tilingData-> directly (member vars not set yet at this point in Init).
      * x1/x2 are int4b_t — use GetValue for correct sign extension.
-     * scale/y_offset/y use DumpTensor (supported types).
-     * Disable DumpTensor with -DASCENDC_DUMP=0; GetValue+printf always runs. */
+     * scale/y_offset/y use DumpTensor (supported types). */
     printf("V200:blk=%d Init dump begin (min-verify scheme)\n", GetBlockIdx());
 
-    /* x1: shape [M*2, K] int4b_t (GM), printing group0 slice [2, groupSize] */
-    printf("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [2, %u] group0\n",
-           tilingData->mSize, tilingData->kSize, tilingData->groupSize);
-    printf("V200:x1[0:512] (2x256 group0):\n");
-    for (uint32_t m = 0; m < mSize_; m++) {
-        printf("  m=%u:", m);
-        for (uint32_t k = 0; k < kSize_; k++) {
-            printf(" %d", static_cast<int>(x1Global_.GetValue(m * 256 + k)));
+    /* x1: [M*2, K] int4b_t (GM), printing group0 slice [min(2,M*2), min(256,groupSize)] */
+    {
+        uint32_t x1Rows = (2U < tilingData->mSize * 2U) ? 2U : tilingData->mSize * 2U;
+        uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
+        uint32_t x1Stride = tilingData->kSize;
+        printf("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [%u, %u] group0\n",
+               tilingData->mSize, tilingData->kSize, x1Rows, x1Cols);
+        for (uint32_t m = 0; m < x1Rows; m++) {
+            printf("  m=%u:", m);
+            for (uint32_t k = 0; k < x1Cols; k++) {
+                printf(" %d", static_cast<int>(x1Global_.GetValue(m * x1Stride + k)));
+            }
+            printf("\n");
         }
-        printf("\n");
     }
 
-    /* x2: shape [K, N] int4b_t (GM), printing group0 first 32 cols [groupSize, 32] */
-    printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, 32] group0 first 32 cols\n",
-           tilingData->kSize, tilingData->nSize, tilingData->groupSize);
-    printf("V200:x2[0:256, 0:32] (group0 first 32 cols):\n");
-    for (uint32_t k = 0; k < kSize_; k++) {
-        printf("  k=%3u:", k);
-        for (uint32_t n = 0; n < nSize_; n++) {
-            printf(" %d", static_cast<int>(x2Global_.GetValue(k * tilingData->nSize + n)));
+    /* x2: [K, N] int4b_t (GM), printing group0 first cols [min(32,groupSize), min(32,N)] */
+    {
+        uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
+        uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
+        uint32_t x2Stride = tilingData->nSize;
+        printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
+               tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
+        for (uint32_t k = 0; k < x2Rows; k++) {
+            printf("  k=%3u:", k);
+            for (uint32_t n = 0; n < x2Cols; n++) {
+                printf(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
+            }
+            printf("\n");
         }
-        printf("\n");
     }
 
     /* scale/y_offset/y: DumpTensor for structured output */
@@ -483,29 +491,38 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* Debug: print x1/x2 in L1 after GM→L1 DataCopy (int4b_t, use GetValue)
-             * x1: 512 = 2×256 (full group), x2: 8192 = 256×32 (first 32 cols) */
+             * Bounds-checked: print counts are min(requested, tensor_actual_size).
+             * x1: up to 2×groupSize (full group), x2: up to 32×32 (reduced, avoid timeout). */
             if (loopK < 2) {
                 PipeBarrier<PIPE_ALL>();
-                printf("V200:blk=%d KG it=%u x1L1 shape: [%u, %u] int4b_t (L1), printing all\n",
-                       GetBlockIdx(), loopK, curSingleM, groupSize_);
-                // printf("V200:blk=%d KG it=%u x1L1[0:512] (2x256):\n", GetBlockIdx(), loopK);
-                // for (uint32_t m = 0; m < 2; m++) {
-                //     printf("  m=%u:", m);
-                //     for (uint32_t k = 0; k < 256; k++) {
-                //         printf(" %d", static_cast<int>(x1L1.GetValue(m * 256 + k)));
-                //     }
-                //     printf("\n");
-                // }
-                printf("V200:blk=%d KG it=%u x2L1 shape: [%u, %u] int4b_t (L1), printing [%u, 32] first 32 cols\n",
-                       GetBlockIdx(), loopK, groupSize_, curSingleN, groupSize_);
-                // printf("V200:blk=%d KG it=%u x2L1[0:256, 0:32]:\n", GetBlockIdx(), loopK);
-                // for (uint32_t k = 0; k < 256; k++) {
-                //     printf("  k=%3u:", k);
-                //     for (uint32_t n = 0; n < 32; n++) {
-                //         printf(" %d", static_cast<int>(x2L1.GetValue(k * curSingleN + n)));
-                //     }
-                //     printf("\n");
-                // }
+                /* x1L1: [curSingleM, groupSize_] int4b_t (L1) */
+                {
+                    uint32_t x1Rows = (2U < curSingleM) ? 2U : curSingleM;
+                    uint32_t x1Cols = (256U < groupSize_) ? 256U : groupSize_;
+                    printf("V200:blk=%d KG it=%u x1L1 shape: [%u, %u] int4b_t (L1), printing [%u, %u]\n",
+                           GetBlockIdx(), loopK, curSingleM, groupSize_, x1Rows, x1Cols);
+                    for (uint32_t m = 0; m < x1Rows; m++) {
+                        printf("  m=%u:", m);
+                        for (uint32_t k = 0; k < x1Cols; k++) {
+                            printf(" %d", static_cast<int>(x1L1.GetValue(m * groupSize_ + k)));
+                        }
+                        printf("\n");
+                    }
+                }
+                /* x2L1: [groupSize_, curSingleN] int4b_t (L1), printing first 32 cols */
+                {
+                    uint32_t x2Rows = (32U < groupSize_) ? 32U : groupSize_;
+                    uint32_t x2Cols = (32U < curSingleN) ? 32U : curSingleN;
+                    printf("V200:blk=%d KG it=%u x2L1 shape: [%u, %u] int4b_t (L1), printing [%u, %u] first cols\n",
+                           GetBlockIdx(), loopK, groupSize_, curSingleN, x2Rows, x2Cols);
+                    for (uint32_t k = 0; k < x2Rows; k++) {
+                        printf("  k=%3u:", k);
+                        for (uint32_t n = 0; n < x2Cols; n++) {
+                            printf(" %d", static_cast<int>(x2L1.GetValue(k * curSingleN + n)));
+                        }
+                        printf("\n");
+                    }
+                }
             }
 
             if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
