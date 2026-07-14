@@ -50,7 +50,7 @@ struct BlockParam {
     int64_t hoNum;
 };
 
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH = 1>
 class AdaptiveAvgPool2dPoolingBase {
 protected:
     __aicore__ inline AdaptiveAvgPool2dPoolingBase(const TilingT* tilingData, TPipe* pipe)
@@ -82,20 +82,25 @@ protected:
     }
 
     // wBufSize alignment varies by strategy; wInAlignForTrans is wInFactorAlign_ for SplitC.
-    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans)
+    // allocSumBuf: SplitC accumulates directly into outBuf_ and never touches sumBuf_.
+    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans, bool allocSumBuf = true)
     {
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hiFactor) * wInAlignForTrans,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t transBufSize = transRowAlign * vlNum_ * sizeof(T);
-        uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
         uint64_t outRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hoFactor) * wOutAlign_,
                                               static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
-        pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
+        pipe_->InitBuffer(inputQue_, INPUT_QUE_DEPTH, tilingData_->inputQueSize);
         pipe_->InitBuffer(resQue1_, 1, tilingData_->resQue1Size);
-        pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        if (tilingData_->resQue2Size > 0) {
+            pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        }
         pipe_->InitBuffer(transBuf_, transBufSize);
-        pipe_->InitBuffer(sumBuf_, sumBufSize);
+        if (allocSumBuf) {
+            uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
+            pipe_->InitBuffer(sumBuf_, sumBufSize);
+        }
         pipe_->InitBuffer(outBuf_, outBufSize);
         pipe_->InitBuffer(wStartBuf_, wBufSize);
         pipe_->InitBuffer(wKerSizeBuf_, wBufSize);
@@ -118,7 +123,7 @@ protected:
     __aicore__ inline void TransInputBatch(int64_t hiBatch);
 
     TPipe* pipe_ = nullptr;
-    TQue<QuePosition::VECIN, 1> inputQue_;
+    TQue<QuePosition::VECIN, INPUT_QUE_DEPTH> inputQue_;
     TQue<QuePosition::VECOUT, 1> resQue1_;
     TQue<QuePosition::VECOUT, 1> resQue2_;
     TBuf<QuePosition::VECCALC> transBuf_;
@@ -147,8 +152,8 @@ protected:
         typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalBlockPara(int64_t curBlockIdx,
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::CalBlockPara(int64_t curBlockIdx,
                                                                                                BlockParam& blockPara)
 {
     blockPara.ncIdx = curBlockIdx / tilingData_->hoOuter;
@@ -159,9 +164,9 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // TransposeB32: [rowNum, colNum] → [colNum, rowNum]
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
 template <typename U>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransposeB32(LocalTensor<U> dst,
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::TransposeB32(LocalTensor<U> dst,
                                                                                                LocalTensor<U> src,
                                                                                                uint32_t rowNum,
                                                                                                uint32_t colNum)
@@ -209,8 +214,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // TransposeB16: [rowNum, colNum] → [colNum, rowNum]
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransposeB16(LocalTensor<T> dst,
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::TransposeB16(LocalTensor<T> dst,
                                                                                                LocalTensor<T> src,
                                                                                                uint32_t rowNum,
                                                                                                uint32_t colNum)
@@ -250,8 +255,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::ClearOutBuf()
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::ClearOutBuf()
 {
     LocalTensor<float> outLocal = outBuf_.Get<float>();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
@@ -273,8 +278,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalWKernelInfo()
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::CalWKernelInfo()
 {
     LocalTensor<int32_t> wStartLocal = wStartBuf_.Get<int32_t>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
@@ -329,8 +334,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     }
 }
 
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CalAvgOneHo(int64_t kernelH,
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::CalAvgOneHo(int64_t kernelH,
                                                                                               int64_t hoLocal,
                                                                                               uint32_t wStride)
 {
@@ -373,8 +378,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // SplitH shadows with compact wOut stride + early Cast.
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransOut(int64_t hoNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::TransOut(int64_t hoNum)
 {
     int64_t rowNum = hoNum * wOutAlign_;
     uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(rowNum), AAP_TRANS_ADDR_LEN);
@@ -386,8 +391,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // SplitH shadows with single-block compact CopyOut.
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CopyOut(int64_t ncIdx, int64_t ncNum,
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::CopyOut(int64_t ncIdx, int64_t ncNum,
                                                                                           int64_t hoGlobal,
                                                                                           int64_t hoNum)
 {
@@ -441,13 +446,13 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // SplitC shadows with wi-chunk version (wiBase/wiLen/wChunkAlign parameters).
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CopyInputBatch(int64_t ncIdx,
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::CopyInputBatch(int64_t ncIdx,
                                                                                                  int64_t ncNum,
                                                                                                  int64_t hiStart,
                                                                                                  int64_t hiBatch)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+    LocalTensor<T> xLocal = inputQue_.template AllocTensor<T>();
 
     int64_t gmOffset = ncIdx * tilingData_->ncFactor * inHW_ + hiStart * tilingData_->wIn;
 
@@ -470,10 +475,10 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 }
 
 // TransInputBatch: [VL, hiBatch*wInAlign] → [hiBatch*wInAlign, VL]. SplitC shadows with wChunkAlign version.
-template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
-__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransInputBatch(int64_t hiBatch)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT, uint32_t INPUT_QUE_DEPTH>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT, INPUT_QUE_DEPTH>::TransInputBatch(int64_t hiBatch)
 {
-    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
+    LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
     LocalTensor<T> transLocal = transBuf_.Get<T>();
     uint32_t colNum = static_cast<uint32_t>(hiBatch) * wInAlign_;
     if constexpr (IsSameType<T, float>::value) {

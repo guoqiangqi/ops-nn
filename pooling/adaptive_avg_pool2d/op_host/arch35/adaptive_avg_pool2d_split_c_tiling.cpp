@@ -18,7 +18,7 @@
 
 constexpr uint64_t SPLIT_C_KERNEL_W_LINE = 32;
 constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
-constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
+constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 32;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 // P1: when wIn is large, the SIMT fallback degrades to a very long per-output scalar
@@ -43,9 +43,9 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // the wo-loop idle-spinning that makes the original AccumulateW slow when
     // each wi-chunk overlaps only a few wo positions.
     // P0: SplitC is the vectorized catch-all for W-downsampling. Besides the original
-    // "large W kernel" path (kW>=32), it also picks up the medium-kernel both-downsampling
-    // cases that SmallKernel rejects (kH*kW>=128) but whose kW<32 makes SplitW bail — these
-    // otherwise sink to the scalar SIMT fallback (NCL fp32 000409/414/425/429, fp16 000376).
+    // "large W kernel" path (kW>=32), it also picks up medium-kernel cases (kH*kW>=32)
+    // that SmallKernel yields (when wIn<=256, SplitC's input-row reuse across ho beats
+    // SmallKernel's per-output-point loading) and the cases SmallKernel rejects (kH*kW>=128).
     // The SplitC kernel reduces an arbitrarily sized window via its inner accumulate loop,
     // so it has no intrinsic kW>=32 requirement.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE) ||
@@ -53,10 +53,9 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
-    // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    // Degenerate single-row output: SplitC's transpose/accumulate overhead dominates,
-    // SIMT handles this more efficiently with direct scalar computation.
+    // SmallKernel yields medium-kernel small-wIn cases (kH*kW>=32 && wIn<=256) to
+    // SplitC. Degenerate single-row output: SplitC's transpose/accumulate overhead
+    // dominates, SIMT handles this more efficiently.
     bool isHOutValid = (input_.hOut > 1);
     // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
     // is high relative to useful work. SIMT's simpler per-element approach wins —
@@ -66,8 +65,12 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isSimtWorse = (input_.wIn > SPLIT_C_LARGE_WIN_THRESHOLD);
     bool isShapeEfficient = isSimtWorse ||
                             !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+
+    bool isHUpsample = (input_.hOut > input_.hIn);
+    uint64_t ncOuterEst = Ops::Base::CeilDiv(nc, computeInfo_.vfLen);
+    bool isHUpLowParallel = isHUpsample && (ncOuterEst * input_.hOut < input_.coreNum);
     bool isCapable = isWBigKernel && isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid &&
-                     isShapeEfficient && IsMeetUbSize();
+                     isShapeEfficient && !isHUpLowParallel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
@@ -78,12 +81,24 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
+void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize()
+{
+    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
+    if (computeInfo_.xDtypeSize == sizeof(float)) {
+        computeInfo_.resQue2Size = 0;
+    }
+}
 
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    // SplitC double-buffers inputQue (INPUT_QUE_DEPTH=2) to hide the MTE2->Vector pipeline gap.
+    // Account for the extra inputQue slot so tiling picks a hiFactor that still fits.
+    // occupy += computeInfo_.inputQueSize;
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
+    return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
@@ -98,12 +113,31 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
+    SearchSplitCHiFactorStrategy(computeInfo_, meetUb);
+    SearchSplitCHoWInTradeoff(computeInfo_, meetUb);
+    RefineSplitCHiFactor(computeInfo_, meetUb);
+
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
     }
 
     OptimizeHoFactorForCores(computeInfo_);
+    const uint64_t srchHi = computeInfo_.hiFactor;
+    const uint64_t srchWIn = computeInfo_.wInFactor;
+    const uint64_t srchScore = EstimateSplitCDmaScore(computeInfo_);
+    computeInfo_.wInFactor = input_.wIn;
+    computeInfo_.hiFactor = computeInfo_.kernelHMax;
+    while (computeInfo_.hiFactor > 1 && !meetUb()) {
+        computeInfo_.hiFactor--;
+    }
+    if (!meetUb()) {
+        BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+    }
+    if (EstimateSplitCDmaScore(computeInfo_) >= srchScore) {
+        computeInfo_.hiFactor = srchHi;
+        computeInfo_.wInFactor = srchWIn;
+    }
 
     CalUbSplitSize();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
