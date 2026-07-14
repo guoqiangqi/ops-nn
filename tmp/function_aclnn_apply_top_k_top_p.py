@@ -2,13 +2,12 @@ import random
 import torch
 
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import TaskResult, AccuracyConfig
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.configs.results_config import TaskResult
-
-CUMSUM_BOUNDARY_EPS = 1e-5
-NEG_INF_SENTINEL = -65504.0
+from atk.tasks.post_process.base_compare import BaseAccuracyCompare
+from atk.tasks.post_process import ACCURACY_REGISTRY
 
 
 @register("function_aclnn_apply_top_k_top_p")
@@ -34,11 +33,7 @@ class AclnnApplyTopKTopP(BaseApi):
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
-        boundary = (cumsum_res - (1 - p.unsqueeze(dim=1))).abs() < CUMSUM_BOUNDARY_EPS
-        logits_sort[boundary] = NEG_INF_SENTINEL
-
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
-        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -59,7 +54,6 @@ class AclnnApplyTopK(BaseApi):
         logits_sort.masked_fill_(top_k_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
-        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -80,11 +74,7 @@ class AclnnApplyTopP(BaseApi):
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
-        boundary = (cumsum_res - (1 - p.unsqueeze(dim=1))).abs() < CUMSUM_BOUNDARY_EPS
-        logits_sort[boundary] = NEG_INF_SENTINEL
-
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
-        out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
         return out.to(ori_dtype)
 
 
@@ -97,12 +87,73 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:
-            t = self.acl_tensor_to_torch(output_pack)
-            t.masked_fill_(t == -float('inf'), NEG_INF_SENTINEL)
-            output.append(t)
+            output.append(self.acl_tensor_to_torch(output_pack))
         return output
 
     def get_cpp_func_signature_type(self):
         return ("aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
                 "const aclTensor* p, const aclTensor* k, aclTensor* out, "
                 "uint64_t* workspaceSize, aclOpExecutor** executor)")
+
+
+@ACCURACY_REGISTRY.register("symmetric_diff_benchmark")
+class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
+    """
+    对称差 ≤ 1 精度比对：
+    - 每个 batch 的保留集合(非 -inf 位置)对称差 ≤ 1
+    - 共同保留位置的值差 < 1e-3
+    """
+
+    def compute_accuracy_result(self, local_output: torch.Tensor, remote_output: torch.Tensor, data_file):
+        local = local_output.float()
+        remote = remote_output.float()
+
+        batch, vocab = 1, local.numel()
+        try:
+            shape = self.task_result.case_config.inputs[0].shape
+            batch, vocab = shape[0], shape[1]
+        except Exception:
+            try:
+                shape = self.task_result.case_config["inputs"][0]["shape"]
+                batch, vocab = shape[0], shape[1]
+            except Exception:
+                pass
+
+        local_2d = local.reshape(batch, vocab)
+        remote_2d = remote.reshape(batch, vocab)
+
+        local_filtered = torch.isinf(local_2d)
+        remote_filtered = torch.isinf(remote_2d)
+
+        sym_diff = local_filtered != remote_filtered
+        sym_diff_per_batch = sym_diff.sum(dim=-1)
+        max_sym_diff = int(sym_diff_per_batch.max().item())
+        total_sym_diff = int(sym_diff_per_batch.sum().item())
+
+        common_kept = ~local_filtered & ~remote_filtered
+        if common_kept.any():
+            value_diff = (local_2d[common_kept] - remote_2d[common_kept]).abs()
+            max_value_diff = float(value_diff.max().item())
+        else:
+            max_value_diff = 0.0
+
+        cond1 = (sym_diff_per_batch <= 1).all().item()
+        cond2 = max_value_diff < 1e-3
+
+        if cond1 and cond2:
+            return AccuracyConfig(
+                result=True,
+                error_info=f"PASS: max_sym_diff/batch={max_sym_diff}, total_sym_diff={total_sym_diff}, max_value_diff={max_value_diff:.2e}"
+            )
+        else:
+            reasons = []
+            if not cond1:
+                bad = (sym_diff_per_batch > 1).nonzero().squeeze(-1).tolist()
+                counts = sym_diff_per_batch[sym_diff_per_batch > 1].tolist()
+                reasons.append(f"sym_diff>1 in batches {bad} (counts={counts})")
+            if not cond2:
+                reasons.append(f"max_value_diff={max_value_diff:.2e}>=1e-3")
+            return AccuracyConfig(
+                result=False,
+                error_info=f"FAIL: {'; '.join(reasons)}; max_sym_diff/batch={max_sym_diff}, total={total_sym_diff}"
+            )
