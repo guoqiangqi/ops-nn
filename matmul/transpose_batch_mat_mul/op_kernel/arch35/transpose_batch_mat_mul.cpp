@@ -67,17 +67,18 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
 
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
+    constexpr bool IS_INT_8_OUTPUT = std::is_same_v<DTYPE_Y, signed char>;
 
     #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
-    using layoutB = AscendC::Std::conditional_t<
-        bTran,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn,
-                                    AscendC::Te::DNExtLayoutPtn>,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn,
-                                    AscendC::Te::NDExtLayoutPtn>>;
-    // C GM layout
-    using layoutC = AscendC::Te::NDExtLayoutPtn;
+        using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+        using layoutB = AscendC::Std::conditional_t<
+            bTran,
+            AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn,
+                                        AscendC::Te::DNExtLayoutPtn>,
+            AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn,
+                                        AscendC::Te::NDExtLayoutPtn>>;
+        // C GM layout
+        using layoutC = AscendC::Te::NDExtLayoutPtn;
     #endif
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
@@ -92,13 +93,16 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-        TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
+        if constexpr (!IS_INT_8_OUTPUT) {
+            TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#else
-        TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS,
+        } else
+#endif
+        {
+            TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-#endif
+        }
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS,
@@ -107,13 +111,16 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-        TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
+        if constexpr (!IS_INT_8_OUTPUT) {
+            TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#else
-        TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS,
+        } else
+#endif
+        { 
+            TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-#endif
+        }
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS_TRANS,
@@ -122,13 +129,16 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-        TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
+        if constexpr (!IS_INT_8_OUTPUT) {
+            TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#else
-        TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS_TRANS,
+        } else
+#endif
+        {   
+            TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-#endif
+        }
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS_TRANS,
@@ -137,12 +147,15 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-        TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
+        if constexpr (!IS_INT_8_OUTPUT) {
+            TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, PERM_X1>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#else
-        TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS_TRANS,
+        } else
+#endif
+        {   
+            TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-#endif
+        }
     }
 }
