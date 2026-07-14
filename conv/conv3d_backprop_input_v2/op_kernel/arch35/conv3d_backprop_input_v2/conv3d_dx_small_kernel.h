@@ -335,7 +335,6 @@ private:
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
             if (kIter + 1 == kIter_) {
-                // The final A1->L0 transfer has completed; MTE2 may reuse this bank.
                 SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
             }
             mmadParams.k = curK;
