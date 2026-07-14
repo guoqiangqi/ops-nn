@@ -114,6 +114,7 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
 
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
 {
+    enableA1Db_ = false;
     coreParams.singleCoreDin = ONE_U32;
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
 
@@ -131,19 +132,21 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t maxSingleCoreMByL0C =
         (l0cElementCount / cinAlign / m0) * m0;
+    uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
+    uint64_t maxSingleCoreM = std::min(maxSingleCoreMByL0C, CalcMaxSingleCoreMByL1(maxM, DB_OFF));
 
-    auto calcSingleCoreM = [&](uint64_t mCnt) -> uint64_t {
+    auto calcSingleCoreM = [&](uint64_t mCnt, uint64_t maxMByBuffer) -> uint64_t {
         uint64_t s = Ops::Base::CeilDiv(hwI, mCnt);
         s = Ops::Base::CeilAlign(s, m0);
         s = std::min(s, hwI);
         s = std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
-        s = std::min(s, maxSingleCoreMByL0C);
+        s = std::min(s, maxMByBuffer);
         uint64_t alignedWi = std::max(s / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
         if (Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, s)) {
             s = alignedWi;
         }
-        s = std::min(s, maxSingleCoreMByL0C);
-        return std::min(s, static_cast<uint64_t>(MAX_BASE_MN));
+        s = std::min(s, maxMByBuffer);
+        return Ops::Base::FloorAlign(std::min(s, static_cast<uint64_t>(MAX_BASE_MN)), m0);
     };
 
     auto evalScore = [&](uint64_t singleCoreM) -> uint64_t {
@@ -164,23 +167,44 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t minMCnt = std::max(idealMCnt / 2, ONE_U64);
     maxMCnt = std::min(maxMCnt, idealMCnt * 2);
 
-    if (maxSingleCoreMByL0C < m0) {
+    if (maxSingleCoreM < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
         return;
     }
 
-    uint64_t bestSingleCoreM = calcSingleCoreM(idealMCnt);
-    uint64_t bestScore = evalScore(bestSingleCoreM);
-    for (uint64_t mCnt = minMCnt; mCnt <= maxMCnt; ++mCnt) {
-        uint64_t singleCoreM = calcSingleCoreM(mCnt);
-        if (singleCoreM < BASIC_BLOCK_SIZE_64) {
-            break;
+    auto selectSingleCoreM = [&](uint64_t maxMByBuffer) -> uint64_t {
+        uint64_t bestSingleCoreM = calcSingleCoreM(idealMCnt, maxMByBuffer);
+        uint64_t bestScore = evalScore(bestSingleCoreM);
+        for (uint64_t mCnt = minMCnt; mCnt <= maxMCnt; ++mCnt) {
+            uint64_t singleCoreM = calcSingleCoreM(mCnt, maxMByBuffer);
+            if (singleCoreM < BASIC_BLOCK_SIZE_64) {
+                break;
+            }
+            uint64_t score = evalScore(singleCoreM);
+            if (score < bestScore) {
+                bestScore = score;
+                bestSingleCoreM = singleCoreM;
+            }
         }
-        uint64_t score = evalScore(singleCoreM);
-        if (score < bestScore) {
-            bestScore = score;
-            bestSingleCoreM = singleCoreM;
+        return bestSingleCoreM;
+    };
+
+    // First select the single-A1 tiling.  A1 DB can only hide MTE2 if this
+    // baseline already assigns more than one M task to at least one core.
+    uint64_t bestSingleCoreM = selectSingleCoreM(maxSingleCoreM);
+    uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
+    uint64_t baseTotalCnt = batchDepth * baseMCnt;
+    uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
+    uint64_t baseCalRound = baseUsedCoreNum == 0 ? 0 : baseTotalCnt / baseUsedCoreNum;
+    uint64_t baseTailCnt = baseUsedCoreNum == 0 ? 0 : baseTotalCnt - baseCalRound * baseUsedCoreNum;
+    enableA1Db_ = baseCalRound > ONE_U64 || baseTailCnt > 0;
+    if (enableA1Db_) {
+        uint64_t maxSingleCoreMByDb = std::min(maxSingleCoreMByL0C, CalcMaxSingleCoreMByL1(maxM, DB_ON));
+        if (maxSingleCoreMByDb >= m0) {
+            bestSingleCoreM = selectSingleCoreM(maxSingleCoreMByDb);
+        } else {
+            enableA1Db_ = false;
         }
     }
 
@@ -190,11 +214,13 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
 void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    l1Params.al1Pbuffer = DB_OFF;
+    (void)l0Params;
+    // The small kernel ping-pongs consecutive M tiles in A1.  The per-bank A1
+    // capacity is accounted for when selecting singleCoreM.
+    l1Params.al1Pbuffer = enableA1Db_ ? DB_ON : DB_OFF;
     l1Params.bl1Pbuffer = DB_OFF;
     l1Params.stepKa = ONE_U32;
     l1Params.stepKb = ONE_U32;
-    Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
 }
 
 void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& coreParams,
@@ -213,6 +239,61 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalSmallKernelLocalHo(uint64_t maxM, uint6
     uint64_t hiCount = Ops::Base::CeilDiv(maxM + wi - 1, wi);
     uint64_t receptiveHo = hiCount + (hk - 1) * dilationH;
     return std::min(receptiveHo, hoExpand);
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) const
+{
+    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
+    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
+    uint64_t coutAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t localHo = Ops::Base::CeilDiv(baseM + runInfo_.dedx_w - 1, static_cast<uint64_t>(runInfo_.dedx_w)) +
+        (runInfo_.kernel_h - 1) * runInfo_.dilation_h;
+    localHo = std::min(localHo, hoExpand);
+    return localHo * woExpand * coutAlign * dtypeByteL0a_;
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
+{
+    uint64_t coutAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t cinAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign * dtypeByteL0b_;
+    uint64_t biasSize = 0;
+    if (hasBiasFlag_) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
+    }
+    uint64_t scaleSize = 0;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
+    }
+    return b1Size + biasSize + scaleSize;
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const
+{
+    const uint64_t m0 = tilingRunInfo_.m0;
+    if (maxM < m0 || platformInfo_.l1_size <= CalcSmallKernelL1FixedSize()) {
+        return 0;
+    }
+    const uint64_t a1BankBudget = (platformInfo_.l1_size - CalcSmallKernelL1FixedSize()) / a1Pbuffer;
+    uint64_t low = 1;
+    uint64_t high = maxM / m0;
+    uint64_t best = 0;
+    while (low <= high) {
+        uint64_t mid = low + (high - low) / 2;
+        uint64_t candidateM = mid * m0;
+        if (CalcSmallKernelA1Size(candidateM) <= a1BankBudget) {
+            best = candidateM;
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return best;
 }
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
@@ -241,15 +322,10 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         return false;
     }
     // L1支持A矩阵和B矩阵全载
-    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
-    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
-    uint64_t coutAlign = Ops::Base::CeilAlign(
-        static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
-    uint64_t cinAlign = Ops::Base::CeilAlign(
-        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
-
     uint64_t l0cElementCount = platformInfo_.l0_c_size /
         ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t cinAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t maxSingleCoreMByL0C =
         (l0cElementCount / cinAlign / tilingRunInfo_.m0) * tilingRunInfo_.m0;
     if (maxSingleCoreMByL0C < tilingRunInfo_.m0) {
@@ -257,27 +333,13 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     }
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t maxSingleCoreM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
-    uint64_t maxSingleCoreCin = std::min(cinAlign, static_cast<uint64_t>(MAX_BASE_MN));
-    uint64_t localHoExpand = CalSmallKernelLocalHo(maxSingleCoreM, runInfo_.dedx_w, runInfo_.kernel_h,
-        runInfo_.dilation_h, hoExpand);
-    uint64_t a1Size = localHoExpand * woExpand * coutAlign * dtypeByteL0a_;
-    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign *
-        maxSingleCoreCin * dtypeByteL0b_;
-    uint64_t biasSize = 0;
-    if (hasBiasFlag_) {
-        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        biasSize = Ops::Base::CeilAlign(maxSingleCoreCin * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
-    }
-    uint64_t scaleSize = 0;
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = maxSingleCoreCin * ge::GetSizeByDataType(ge::DT_INT64);
-    }
-    uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
-    OP_LOGD(context_->GetNodeName(), "Enable small kernel:%d, small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
-        l1UsedSize < platformInfo_.l1_size, a1Size, b1Size, biasSize, scaleSize, platformInfo_.l1_size);
-    return l1UsedSize < platformInfo_.l1_size;
+    uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(
+        std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
+    uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
+    OP_LOGD(context_->GetNodeName(), "Enable small kernel:%d, small kernel L1 single-buffer estimate: a1=%lu, fixed=%lu, l1=%lu",
+        maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size,
+        CalcSmallKernelA1Size(maxSingleCoreM), CalcSmallKernelL1FixedSize(), platformInfo_.l1_size);
+    return maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);

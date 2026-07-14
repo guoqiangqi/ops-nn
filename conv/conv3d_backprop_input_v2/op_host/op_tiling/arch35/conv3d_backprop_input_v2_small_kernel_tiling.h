@@ -46,7 +46,12 @@ private:
     bool IsSmallKernelL1Valid(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
+    uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
+    uint64_t CalcSmallKernelL1FixedSize() const;
+    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
     bool CheckSmallKernelEnable();
+
+    bool enableA1Db_ = false;
 };
 
 } // namespace Conv
