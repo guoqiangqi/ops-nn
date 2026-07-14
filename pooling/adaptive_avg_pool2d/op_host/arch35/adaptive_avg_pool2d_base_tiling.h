@@ -276,34 +276,42 @@ protected:
         uint64_t totalOuter = ncOuter * hoOuter;
         uint64_t blockFactor = Ops::Base::CeilDiv(totalOuter, input_.coreNum);
         uint64_t numChunks = Ops::Base::CeilDiv(input_.wIn, wInFactor);
-        uint64_t perBlock = ci.kernelWMax * input_.wOut + hoFactor * input_.wOut * numChunks;
-        return blockFactor * perBlock;
+        uint64_t perChunk = ci.ncFactor * wInFactor + hoFactor * input_.wOut;
+        return blockFactor * numChunks * perChunk;
     }
 
     template <typename ComputeT, typename MeetUbFunc>
     void OptimizeHoForHUpsample(ComputeT& ci, MeetUbFunc meetUb)
     {
+        uint64_t origNcFactor = ci.ncFactor;
         uint64_t origHoFactor = ci.hoFactor;
         uint64_t origWInFactor = ci.wInFactor;
+        uint64_t bestNcFactor = origNcFactor;
         uint64_t bestHoFactor = origHoFactor;
         uint64_t bestWInFactor = origWInFactor;
         uint64_t bestCost = EstimateHUpsamplePerCoreCost(ci, origHoFactor, origWInFactor);
 
         uint64_t maxTry = std::min(input_.hOut, static_cast<uint64_t>(8));
-        for (uint64_t tryHo = 2; tryHo <= maxTry; tryHo++) {
-            ci.hoFactor = tryHo;
-            ci.wInFactor = 1;
-            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
-            if (ci.wInFactor < ci.alignNum) {
-                break;
-            }
-            uint64_t cost = EstimateHUpsamplePerCoreCost(ci, tryHo, ci.wInFactor);
-            if (cost < bestCost) {
-                bestCost = cost;
-                bestHoFactor = tryHo;
-                bestWInFactor = ci.wInFactor;
+        uint64_t ncTrials = (ci.xDtypeSize == TILING_DOUBLE) ? TILING_DOUBLE : 1;
+        for (uint64_t ncIdx = 0; ncIdx < ncTrials; ncIdx++) {
+            ci.ncFactor = (ncIdx == 0) ? ci.vfLen : ci.vfLen / TILING_DOUBLE;
+            for (uint64_t tryHo = 2; tryHo <= maxTry; tryHo++) {
+                ci.hoFactor = tryHo;
+                ci.wInFactor = 1;
+                BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+                if (ci.wInFactor < ci.alignNum) {
+                    break;
+                }
+                uint64_t cost = EstimateHUpsamplePerCoreCost(ci, tryHo, ci.wInFactor);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    bestNcFactor = ci.ncFactor;
+                    bestHoFactor = tryHo;
+                    bestWInFactor = ci.wInFactor;
+                }
             }
         }
+        ci.ncFactor = bestNcFactor;
         ci.hoFactor = bestHoFactor;
         ci.wInFactor = bestWInFactor;
         CalUbBlockFactor(ci);
