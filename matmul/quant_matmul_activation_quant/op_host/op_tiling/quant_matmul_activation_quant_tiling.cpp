@@ -21,11 +21,9 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
-
-#include "quant_matmul_activation_quant_platform_util.h"
-#include "arch35/quant_adaptive_sliding_window_tiling.h"
-#include "quant_matmul_activation_quant_compile_info.h"
-#include "quant_matmul_activation_quant_tiling_base.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 using Ops::NN::Optiling::TilingRegistryArch;
 
@@ -56,7 +54,7 @@ static ge::graphStatus QuantMatmulActivationQuantTilingFunc(gert::TilingContext*
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantMatmulActivationQuant", "TilingContext is null!");
     const char *opName = GetValidOpName(context);
 
-    auto compileInfoPtr = context->GetCompileInfo<QuantMatmulActivationQuantCompileInfo>();
+    auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
     OP_LOGE_IF(
         compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
     if (!compileInfoPtr->supportL12BtBf16) {
@@ -67,8 +65,7 @@ static ge::graphStatus QuantMatmulActivationQuantTilingFunc(gert::TilingContext*
     }
 
     OP_LOGD("QuantMatmulActivationQuantTilingFunc", "Using the basic api tiling strategy.");
-    ResetQuantMatmulActivationQuantInputParams();
-    ResetQuantAdaptiveSlidingWindowPlatformInfoCache();
+    ResetQuantBatchMatmulV3InputParams();
     return TilingRegistryArch::GetInstance().DoTilingImpl(
         context, ACTIVATION_QUANT_TILING_PRIORITIES, static_cast<int32_t>(compileInfoPtr->npuArch));
 }
@@ -80,10 +77,10 @@ static ge::graphStatus TilingPrepareForQuantMatmulActivationQuant(gert::TilingPa
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The platformInfoPtr is null!");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    auto compileInfoPtr = context->GetCompiledInfo<QuantMatmulActivationQuantCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<QuantBatchMatmulV3CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
 
-    QuantMatmulActivationQuantPlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, opName, *platformInfoPtr);
+    PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, opName, *platformInfoPtr);
 
     // 获取AscendC API需要的workspace空间大小
     compileInfoPtr->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -108,5 +105,5 @@ static ge::graphStatus TilingPrepareForQuantMatmulActivationQuant(gert::TilingPa
 
 IMPL_OP_OPTILING(QuantMatmulActivationQuant)
     .Tiling(QuantMatmulActivationQuantTilingFunc)
-    .TilingParse<QuantMatmulActivationQuantCompileInfo>(TilingPrepareForQuantMatmulActivationQuant);
+    .TilingParse<QuantBatchMatmulV3CompileInfo>(TilingPrepareForQuantMatmulActivationQuant);
 } // namespace optiling

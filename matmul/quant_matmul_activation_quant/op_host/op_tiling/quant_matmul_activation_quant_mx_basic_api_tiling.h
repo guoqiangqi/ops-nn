@@ -16,12 +16,12 @@
 #define QUANT_MATMUL_ACTIVATION_QUANT_MX_BASIC_API_TILING_H
 
 #include "quant_matmul_activation_quant_helper.h"
-#include "arch35/quant_adaptive_sliding_window_mx_basic_api_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
 
 class QuantMatmulActivationQuantMXBasicAPITiling
-    : public QuantMatmulActivationQuantHelper<QuantAdaptiveSlidingWindowMXBasicAPITiling> {
+    : public QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling> {
 public:
     explicit QuantMatmulActivationQuantMXBasicAPITiling(gert::TilingContext* context);
     ~QuantMatmulActivationQuantMXBasicAPITiling() override = default;
@@ -30,6 +30,7 @@ protected:
     bool IsCapable() override;
     const void* GetTilingData() const override;
     ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus UpdateTilingData();
     uint64_t GetTilingKey() const override;
     uint64_t GetKernelType() const override;
     void SetTilingData() override;
@@ -37,8 +38,7 @@ protected:
 private:
     void Reset();
 
-    QMMAQ::QuantMatmulActivationQuantTilingData tilingDataSelf_;
-    QMMAQ::QuantMatmulActivationQuantTilingData& tilingData_;
+    QMMAQ::QuantMatmulActivationQuantTilingData tilingData_;
 };
 
 } // namespace optiling

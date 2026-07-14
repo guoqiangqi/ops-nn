@@ -21,6 +21,7 @@ using namespace QuantMatmulActivationQuantArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
+constexpr uint32_t MX_ALIGN = 32UL;
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 } // namespace
 
@@ -28,7 +29,7 @@ namespace optiling {
 
 QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPITiling(
     gert::TilingContext* context)
-    : QuantMatmulActivationQuantHelper<QuantAdaptiveSlidingWindowMXBasicAPITiling>(context), tilingData_(tilingDataSelf_)
+    : QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>(context)
 {
     Reset();
 }
@@ -36,41 +37,72 @@ QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPI
 void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 {
     ResetActivationQuantTilingData(tilingData_);
+    useWithoutBatchTilingData_ = false;
+    tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
 }
 
-// 判断当前输入是否符合MX量化模式
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable()
 {
-    return IsMxQuant() && QuantAdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
+    return IsMxQuant() && AdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
 }
 
 const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
 {
-    return &tilingData_;
+    return static_cast<const void*>(&tilingData_);
 }
 
 void QuantMatmulActivationQuantMXBasicAPITiling::SetTilingData()
 {
-    QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData();
-    CopyV3BasicApiTilingData(QuantAdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
+    AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData();
+    
+    UpdateTilingData();
 }
 
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
 {
     // 调用QBMM的Tiling
-    auto ret = QuantAdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling();
+    auto ret = AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
-    // 复制Tiling结果到本算子的tilingData
-    CopyV3BasicApiTilingData(QuantAdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
+    ret = UpdateTilingData();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
+{
+    // 复制QBMM TilingData
+    CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_.mmTilingData);
+
+    tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
+
+    // 限制baseN 32对齐
+    tilingData_.mmTilingData.matmulTiling.baseN = ops::CeilAlign(tilingData_.mmTilingData.matmulTiling.baseN, MX_ALIGN);
+
+    // 尾块重切分时子块的baseN 32对齐
+    uint32_t baseN = tilingData_.mmTilingData.matmulTiling.baseN;
+    if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
+        uint32_t alignedDiv = ops::CeilAlign(baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile, MX_ALIGN);
+        if (alignedDiv == 0) {
+            return ge::GRAPH_FAILED;
+        }
+        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile = ops::CeilDiv(baseN, alignedDiv);
+    }
+
+    // 设置Quant部分的TilingData
+    SetQuantParams(tilingData_);
+
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
 {
-    return QuantAdaptiveSlidingWindowTiling::GetKernelType();
+    return isAFullLoad_ ? TPL_FULLLOAD : TPL_NO_FULLLOAD;
 }
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const

@@ -57,30 +57,30 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using Params = typename MatmulKernel::Params;
     const QMMAQ::QuantMatmulActivationQuantTilingData* qmmaqTilingData_;
     qmmaqTilingData_ = static_cast<const QMMAQ::QuantMatmulActivationQuantTilingData*>(tilingData);
-    QMMAQ::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->matmulTiling;
-    QMMAQ::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->adaptiveSlidingWin;
+    QMMAQ::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->mmTilingData.matmulTiling;
+    QMMAQ::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->mmTilingData.adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{
-        qmmaqTilingData_->params.batchA1,
-        qmmaqTilingData_->params.batchA2,
-        qmmaqTilingData_->params.batchA3,
-        qmmaqTilingData_->params.batchA4,
-        qmmaqTilingData_->params.batchB1,
-        qmmaqTilingData_->params.batchB2,
-        qmmaqTilingData_->params.batchB3,
-        qmmaqTilingData_->params.batchB4,
-        qmmaqTilingData_->params.batchC1,
-        qmmaqTilingData_->params.batchC2,
-        qmmaqTilingData_->params.batchC3,
-        qmmaqTilingData_->params.batchC4,
-        qmmaqTilingData_->params.biasThreeDim,
+        qmmaqTilingData_->mmTilingData.params.batchA1,
+        qmmaqTilingData_->mmTilingData.params.batchA2,
+        qmmaqTilingData_->mmTilingData.params.batchA3,
+        qmmaqTilingData_->mmTilingData.params.batchA4,
+        qmmaqTilingData_->mmTilingData.params.batchB1,
+        qmmaqTilingData_->mmTilingData.params.batchB2,
+        qmmaqTilingData_->mmTilingData.params.batchB3,
+        qmmaqTilingData_->mmTilingData.params.batchB4,
+        qmmaqTilingData_->mmTilingData.params.batchC1,
+        qmmaqTilingData_->mmTilingData.params.batchC2,
+        qmmaqTilingData_->mmTilingData.params.batchC3,
+        qmmaqTilingData_->mmTilingData.params.batchC4,
+        qmmaqTilingData_->mmTilingData.params.biasThreeDim,
         matmulTiling.baseM,
         matmulTiling.baseN,
         matmulTiling.baseK,
         static_cast<uint32_t>(matmulTiling.isBias),
         static_cast<uint32_t>(matmulTiling.dbL0C)};
     Params params = {
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->params.batchC},
+        {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->mmTilingData.params.batchC},
         {x1, x2, y, bias, x1_scale, x2_scale}, // gm addr
         {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, static_cast<Blaze::Gemm::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
         static_cast<Blaze::Gemm::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),static_cast<Blaze::Gemm::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
