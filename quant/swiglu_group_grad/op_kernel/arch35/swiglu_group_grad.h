@@ -928,6 +928,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             tkAddr = (__ubuf__ float*)tkF.GetPhyAddr();
         }
 
+        float dwAccum = 0.0f;
         for (int64_t c = 0; c < numChunksPerRow_; c++) {
             int64_t chunkOffset = c * ubChunkH_;
             if (chunkOffset >= H_) {
@@ -977,6 +978,24 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 __ubuf__ float* gAddr = (__ubuf__ float*)xF.GetPhyAddr();
                 __ubuf__ float* uAddr = (__ubuf__ float*)xF.GetPhyAddr() + ubChunkH_;
 
+                if constexpr (HTK && HYO) {
+                    uint32_t cBytes = static_cast<uint32_t>(chunkCount * sizeof(inType));
+                    uint32_t cPad = AlignUp(cBytes, 32) - cBytes;
+                    uint8_t cRpad = static_cast<uint8_t>(cPad / sizeof(inType));
+                    DataCopyExtParams yoP = {1, cBytes, 0, 0, 0};
+                    DataCopyPadExtParams<inType> yoPadP = {true, 0, cRpad, static_cast<inType>(0)};
+
+                    LocalTensor<inType> yoD = dyQ_.AllocTensor<inType>();
+                    DataCopyPad(yoD, yOriginGm_[r * H_ + chunkOffset], yoP, yoPadP);
+                    dyQ_.EnQue(yoD);
+                    yoD = dyQ_.DeQue<inType>();
+
+                    __ubuf__ inType* yoAddr = (__ubuf__ inType*)yoD.GetPhyAddr();
+                    dwAccum += NumpyPairwiseBlockSumFromUB(dyFAddr, yoAddr, 0, chunkCount);
+
+                    dyQ_.FreeTensor(yoD);
+                }
+
                 PipeBarrier<PIPE_V>();
                 ProcessRowVf(dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr, c_, mrVal, chunkCountU32);
                 PipeBarrier<PIPE_V>();
@@ -996,7 +1015,11 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
             LocalTensor<float> dwOutLocal = dwOutQ_.AllocTensor<float>();
             __ubuf__ float* dwOutAddr = (__ubuf__ float*)dwOutLocal.GetPhyAddr();
-            *dwOutAddr = NumpyPairwiseSum(r);
+            if constexpr (IsSameType<inType, float>::value) {
+                *dwOutAddr = NumpyPairwiseSum(r);
+            } else {
+                *dwOutAddr = dwAccum;
+            }
 
             dwOutQ_.EnQue(dwOutLocal);
             LocalTensor<float> dwOutFinal = dwOutQ_.DeQue<float>();
