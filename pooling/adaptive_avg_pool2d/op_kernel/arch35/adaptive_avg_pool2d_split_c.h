@@ -413,7 +413,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
                         AccumulateW(hiOff * wChunkAlign, hoScatterStart, wiBase, wiLen);
                     }
                 }
-            } else {
+            }
+            if (!isHUpsample) {
                 for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
                     int64_t hoGlobal = hoGlobalStart + hoLocal;
                     int64_t hStart = (hoGlobal * hIn) / hOut;

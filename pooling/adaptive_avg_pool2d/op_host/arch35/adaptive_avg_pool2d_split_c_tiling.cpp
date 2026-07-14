@@ -93,6 +93,23 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
         OptimizeHoForHUpsample(computeInfo_, meetUb);
     }
 
+    if (input_.hOut <= input_.hIn && computeInfo_.kernelHMax > 1) {
+        uint64_t left = 1;
+        uint64_t right = computeInfo_.kernelHMax;
+        uint64_t best = 1;
+        while (left <= right) {
+            uint64_t mid = left + (right - left) / TILING_DOUBLE;
+            computeInfo_.hiFactor = mid;
+            if (meetUb()) {
+                best = mid;
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+        computeInfo_.hiFactor = best;
+    }
+
     CalUbSplitSize();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling SetTilingData failed"),
