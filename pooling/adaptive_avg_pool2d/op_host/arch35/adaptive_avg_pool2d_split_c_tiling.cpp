@@ -83,6 +83,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     computeInfo_.hoFactor = 1;
 
     BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+
+    if (input_.hOut <= input_.hIn && computeInfo_.kernelHMax > 1) {
+        ShrinkHiFactor(computeInfo_, meetUb);
+    }
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
@@ -92,25 +96,8 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 
     OptimizeHoFactorForCores(computeInfo_);
 
-    if (input_.hOut > input_.hIn && computeInfo_.hoFactor <= 1) {
+    if (input_.hOut > input_.hIn) {
         OptimizeHoForHUpsample(computeInfo_, meetUb);
-    }
-
-    if (input_.hOut <= input_.hIn && computeInfo_.kernelHMax > 1) {
-        uint64_t left = 1;
-        uint64_t right = computeInfo_.kernelHMax;
-        uint64_t best = 1;
-        while (left <= right) {
-            uint64_t mid = left + (right - left) / TILING_DOUBLE;
-            computeInfo_.hiFactor = mid;
-            if (meetUb()) {
-                best = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-        computeInfo_.hiFactor = best;
     }
 
     CalUbSplitSize();
