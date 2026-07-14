@@ -26,13 +26,8 @@ namespace ge {
           when the data type is float8_e5m2, float8_e4m3fn, the format only supports ND format. \n
           - In ND format, the shape ranges from 2D to 6D. When transpose_x1 is false, the shape is (batch,m,k), where
           batch is optional. \n
-          - In NZ (Ascend affinity) format, the shape ranges from 4D to 8D. When tranpose_x1 is true, the shape is
-          (batch,x1_m1,x1_k1,x1_k0,x1_m0), where batch is optional, x1_m0 = 32, and x1_k0 = 16. When transpose_x1 is false, the shape is
-          (batch,x1_k1,x1_m1,x1_m0,x1_k0), where batch is optional, x1_m0 = 16, and x1_k0 = 32. \n
-          When the data type is int4, float4_e2m1, the last dim must be even. \n
-* @li x2: A matrix tensor. Must be one of the following types: float8_e5m2, float8_e4m3fn. \n
+* @li x2: A matrix tensor. Must be float8_e4m3fn. \n
           when the data type is float8_e4m3fn, the format only supports NZ formats. \n
-          when the data type is float8_e5m2, the format only supports ND. \n
           - In ND format, the shape ranges from 2D to 6D. When transpose_x2 is false, the shape is (batch,k,n), where
           batch is optional. \n
           - In NZ (Ascend affinity) format, the shape ranges from 4D to 8D. \n
@@ -40,10 +35,6 @@ namespace ge {
               - When transpose_x2 is false, the shape is (batch,x2_n1,x2_k1,x2_k0,x2_n0), where batch is optional, x2_k0 = 16, and x2_n0 = 32. \n
               - When x1 is ND format, k in the shape of x1 and the shape of x2 must meet the following requirement: \n
                     ceil(k / x2_k0) == x2_k1. \n
-              - When x1 is NZ format, the shape of x1 and x2 must meet the following requirement: \n
-                  - when x1_k0 == x2_k0, x1_k1 == x2_k1, \n
-                  - when x1_k0 > x2_k0, ceil((x2_k0 * x2_k1) / x1_k0) == x1_k1, \n
-                  - when x1_k0 < x2_k0, ceil((x1_k0 * x1_k1) / x2_k0) == x2_k1. \n
 * @li bias: An optional matrix tensor. Must be float32, supports ND format.
             The shape is 1D (t,) or 3D (batch, 1, n),
             with t equal to n, where n is the same as that of x2.
@@ -106,7 +97,7 @@ namespace ge {
 *\n
 | x1                        | x2                        | bias            | x1_scale               | x2_scale    | out                          | y_scale     |
 | :-----------------------: | :-----------------------: | :------------ : | :------------------:   | :---------: | :------------------------ -: | :---------: |
-| float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | null/float32    | float8_e8m0            | float8_e8m0 | float8_e4m3fn/float8_e5m2    | float8_e8m0 |
+| float8_e4m3fn/float8_e5m2 | float8_e4m3fn             | null/float32    | float8_e8m0            | float8_e8m0 | float8_e4m3fn/float8_e5m2    | float8_e8m0 |
 *\n
 
 * - Ascend 950 AI Processor with group_sizes scenarios, supported data type and shapes combinations:
@@ -132,7 +123,7 @@ REG_OP(QuantMatmulActivationQuant)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(group_size, Int, 0)
     .ATTR(activation_type, String, "gelu_tanh")
-    .REQUIRED_ATTR(y_dtype, Int)
+    .ATTR(y_dtype, Int, DT_FLOAT8_E4M3FN)
     .ATTR(quant_mode, String, "mx")
     .ATTR(round_mode, String, "rint")
     .ATTR(scale_alg, Int, 0)
