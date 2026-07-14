@@ -7,7 +7,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.configs.results_config import TaskResult
 
-CUMSUM_EPSILON = 1e-5
+CUMSUM_BOUNDARY_EPS = 1e-5
 NEG_INF_SENTINEL = -65504.0
 
 
@@ -30,9 +30,12 @@ class AclnnApplyTopKTopP(BaseApi):
 
         softmax_res = logits_sort.to(torch.float32).softmax(dim=-1)
         cumsum_res = softmax_res.cumsum(dim=-1)
-        top_p_mask = cumsum_res <= (1 - p.unsqueeze(dim=1)) + CUMSUM_EPSILON
+        top_p_mask = cumsum_res <= 1 - p.unsqueeze(dim=1)
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
+
+        boundary = (cumsum_res - (1 - p.unsqueeze(dim=1))).abs() < CUMSUM_BOUNDARY_EPS
+        logits_sort[boundary] = NEG_INF_SENTINEL
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
         out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
@@ -73,9 +76,12 @@ class AclnnApplyTopP(BaseApi):
         logits_sort, logits_idx = logits.sort(dim=-1, descending=False, stable=True)
         softmax_res = logits_sort.to(torch.float32).softmax(dim=-1)
         cumsum_res = softmax_res.cumsum(dim=-1)
-        top_p_mask = cumsum_res <= (1 - p.unsqueeze(dim=1)) + CUMSUM_EPSILON
+        top_p_mask = cumsum_res <= 1 - p.unsqueeze(dim=1)
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
+
+        boundary = (cumsum_res - (1 - p.unsqueeze(dim=1))).abs() < CUMSUM_BOUNDARY_EPS
+        logits_sort[boundary] = NEG_INF_SENTINEL
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
         out.masked_fill_(out == -float('inf'), NEG_INF_SENTINEL)
