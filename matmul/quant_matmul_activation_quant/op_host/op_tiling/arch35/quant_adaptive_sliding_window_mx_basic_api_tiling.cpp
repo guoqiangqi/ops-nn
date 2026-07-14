@@ -246,7 +246,4 @@ void QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
-
-REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantMatmulActivationQuantBase, QuantAdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
 } // namespace optiling

@@ -9,20 +9,20 @@
  */
 
 /*!
- * \file quant_batch_matmul_info_factory.h
+ * \file quant_matmul_activation_quant_info_factory.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_INFO_FACTORY_H
-#define QUANT_BATCH_MATMUL_INFO_FACTORY_H
+#ifndef QUANT_MATMUL_ACTIVATION_QUANT_INFO_FACTORY_H
+#define QUANT_MATMUL_ACTIVATION_QUANT_INFO_FACTORY_H
 
 #include <pthread.h>
 #include <shared_mutex>
 
 namespace optiling {
-class QuantBatchMatmulInfoFactory {
+class QuantMatmulActivationQuantInfoFactory {
 public:
-    QuantBatchMatmulInfoFactory() = default;
-    ~QuantBatchMatmulInfoFactory() = default;
+    QuantMatmulActivationQuantInfoFactory() = default;
+    ~QuantMatmulActivationQuantInfoFactory() = default;
 
     QuantMatmulActivationQuantInfo* Get()
     {
@@ -52,4 +52,4 @@ private:
 };
 
 }  // namespace optiling
-#endif  // QUANT_BATCH_MATMUL_INFO_FACTORY_H
+#endif  // QUANT_MATMUL_ACTIVATION_QUANT_INFO_FACTORY_H
