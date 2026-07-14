@@ -27,6 +27,7 @@
 template <typename T>
 class KernelSoftmaxCrossEntropyWithLogits {
     static constexpr bool IS_FP32 = std::is_same<T, float>::value;
+    static constexpr bool IS_BF16 = std::is_same<T, bfloat16_t>::value;
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr float NEG_INF = -3.4028235e38f;
     // Floor for the softmax denominator (sum of exp). Mathematically the sum is >= 1, so
@@ -139,7 +140,7 @@ public:
                 // the R==1 path. For R>=2 (the narrow-gated [8192,4096] fp16 stabilization path)
                 // bp is computed in the fp16 domain instead (route1 idiom), so logsmBlk is NOT
                 // allocated — freeing R*ac*4 (16KB/row) so R=2 fits UB (178KB vs 210KB w/ logsm).
-                if (R == 1) {
+                if (R == 1 || IS_BF16) {
                     pipe.InitBuffer(logsmBlkBuf, R * alignedCol * sizeof(float));
                 }
                 pipe.InitBuffer(castFeatBuf, R * alignedCol * sizeof(float));
@@ -271,23 +272,25 @@ private:
             if constexpr (IS_FP32) {
                 AscendC::Sub(bpRaw, featBlk, labelBlk, rows * ac);
                 AscendC::PipeBarrier<PIPE_V>();
-            } else if (R == 1) {
-                // R==1 fp16 path (unchanged, byte-identical to v3.2): fp32 Sub via logsmBlk, then Cast.
+            } else if constexpr (IS_BF16) {
                 AscendC::LocalTensor<float> smBlk = logsmBlkBuf.template Get<float>();
                 AscendC::Sub(smBlk, featBlk, labelBlk, rows * ac);
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Cast(bpRaw, smBlk, AscendC::RoundMode::CAST_RINT, rows * ac);
                 AscendC::PipeBarrier<PIPE_V>();
             } else {
-                // R>=2 fp16 path (narrow-gated [8192,4096] stabilization): bp = softmax - label
-                // computed in the fp16 domain (route1 idiom) so no fp32 logsmBlk scratch is needed
-                // and R=2 fits UB. Cast softmax(featBlk)->fp16 into bpRaw, subtract the live fp16
-                // labelRaw. backprop is fp16 output anyway; the single extra rounding is within the
-                // fp16 AscendOpTest threshold (proven by the fp16 medMode route1 merge).
-                AscendC::Cast(bpRaw, featBlk, AscendC::RoundMode::CAST_RINT, rows * ac);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Sub(bpRaw, bpRaw, labelRaw, rows * ac);
-                AscendC::PipeBarrier<PIPE_V>();
+                if (R == 1) {
+                    AscendC::LocalTensor<float> smBlk = logsmBlkBuf.template Get<float>();
+                    AscendC::Sub(smBlk, featBlk, labelBlk, rows * ac);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Cast(bpRaw, smBlk, AscendC::RoundMode::CAST_RINT, rows * ac);
+                    AscendC::PipeBarrier<PIPE_V>();
+                } else {
+                    AscendC::Cast(bpRaw, featBlk, AscendC::RoundMode::CAST_RINT, rows * ac);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Sub(bpRaw, bpRaw, labelRaw, rows * ac);
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
             }
 
             // loss = -rowsum(label * ln(softmax)) ; ln in place on featBlk (softmax no longer needed)
@@ -509,11 +512,16 @@ private:
                 AscendC::Sub(bpF, featBlk, labelBlk, rows * ac);
                 AscendC::PipeBarrier<PIPE_V>();
                 bpStore = bpF;
+            } else if constexpr (IS_BF16) {
+                bpStore = bpRawBuf.template Get<T>();
+                AscendC::Cast(bpF, labelRaw, AscendC::RoundMode::CAST_NONE, rows * ac);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Sub(bpF, featBlk, bpF, rows * ac);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Cast(bpStore, bpF, AscendC::RoundMode::CAST_RINT, rows * ac);
+                AscendC::PipeBarrier<PIPE_V>();
             } else {
                 // fp16: bp = softmax - label done in the fp16 domain (no fp32 label buffer).
-                // Cast softmax(featBlk)->fp16 into bpRaw, then subtract the fp16 labelRaw.
-                // backprop is fp16-output anyway, so this rounding is the only numeric change
-                // vs the old cast-label path (verified within the AscendOpTest fp16 threshold).
                 bpStore = bpRawBuf.template Get<T>();
                 AscendC::Cast(bpStore, featBlk, AscendC::RoundMode::CAST_RINT, rows * ac);
                 AscendC::PipeBarrier<PIPE_V>();

@@ -66,6 +66,7 @@ softmax_cross_entropy_with_logits/
 ├── examples/AclNNInvocation_float32_64x8192/
 ├── examples/AclNNInvocation_float16_64x8192/
 ├── examples/AclNNInvocation_float32_1x1024/
+├── examples/AclNNInvocation_bfloat16_1x1024/
 ├── docs/aclnnSoftmaxCrossEntropyWithLogits.md         # aclnn 接口文档
 ├── tests/{st,ut}/                                     # 系统/单元测试
 └── CMakeLists.txt                                     # 构建接入
@@ -84,7 +85,7 @@ bash run.sh
 
 `run.sh` 会生成随机 features/labels 与 CPU golden，编译并运行 `aclnnSoftmaxCrossEntropyWithLogits`，再用 `verify_result.py` 按 AscendOpTest 默认阈值（fp32 atol/rtol≈9.77e-4）比对 loss 与 backprop。
 
-除 `AclNNInvocationNaive` 模板外，`examples/` 下已按任务书补齐 14 组独立 aclnn 调用测试目录：
+`examples/` 下共有 16 组完整、独立的 aclnn 调用测试目录（包含 `AclNNInvocationNaive`），每个目录均可脱离其他 case 单独构建和运行：
 
 | 目录 | shape | dtype |
 |---|---:|---|
@@ -102,6 +103,7 @@ bash run.sh
 | `AclNNInvocation_float32_64x8192` | `[64,8192]` | float32 |
 | `AclNNInvocation_float16_64x8192` | `[64,8192]` | float16 |
 | `AclNNInvocation_float32_1x1024` | `[1,1024]` | float32 |
+| `AclNNInvocation_bfloat16_1x1024` | `[1,1024]` | bfloat16 |
 
 每个目录均包含独立的 `gen_data.py`、`main.cpp`、`run.sh`、`verify_result.py` 和 `CMakeLists.txt`，其中 `gen_data.py` 与 `main.cpp` 已硬编码对应 dtype/shape。进入任一目录执行：
 

@@ -1,54 +1,81 @@
-#!/usr/bin/python3
-# -*- coding:utf-8 -*-
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ======================================================================================================================
+#!/usr/bin/env python3
+import json
+from pathlib import Path
 
-import os
-import torch
 import numpy as np
 
-
-def softmax_cross_entropy_with_logits_forward(features, labels):
-    """TF SoftmaxCrossEntropyWithLogits semantics, fp32 reference.
-    loss     = -sum(labels * log_softmax(features), axis=-1)   # [N]
-    backprop = softmax(features) - labels                       # [N, C]
-    """
-    f = features.to(torch.float32)
-    l = labels.to(torch.float32)
-    m = torch.max(f, dim=-1, keepdim=True)[0]
-    sub = f - m
-    exp = torch.exp(sub)
-    s = torch.sum(exp, dim=-1, keepdim=True)
-    log_softmax = sub - torch.log(s)
-    softmax = exp / s
-    loss = -torch.sum(l * log_softmax, dim=-1)
-    backprop = softmax - l
-    return loss.to(features.dtype), backprop.to(features.dtype)
+SEED = 20250714
 
 
-def gen_golden_data_simple():
-    dtype = torch.float32
-    N, C = 1024, 256
+def float32_to_bfloat16(values):
+    bits = np.asarray(values, dtype=np.float32).view(np.uint32)
+    rounding_bias = np.uint32(0x7FFF) + ((bits >> np.uint32(16)) & np.uint32(1))
+    return ((bits + rounding_bias) >> np.uint32(16)).astype(np.uint16)
 
-    features = torch.randn([N, C]).to(dtype)
-    # labels as a valid probability distribution over the class axis.
-    labels = torch.softmax(torch.randn([N, C]), dim=-1).to(dtype)
 
-    loss, backprop = softmax_cross_entropy_with_logits_forward(features, labels)
+def bfloat16_to_float32(values):
+    return (np.asarray(values, dtype=np.uint16).astype(np.uint32) << np.uint32(16)).view(np.float32)
 
-    os.system("mkdir -p input")
-    os.system("mkdir -p output")
-    features.numpy().tofile("./input/features.bin")
-    labels.numpy().tofile("./input/labels.bin")
-    loss.numpy().tofile("./output/golden_loss.bin")
-    backprop.numpy().tofile("./output/golden_backprop.bin")
+
+def cast(values, dtype):
+    if dtype == "float32":
+        return np.asarray(values, dtype=np.float32)
+    if dtype == "float16":
+        return np.asarray(values, dtype=np.float16)
+    if dtype == "bfloat16":
+        return bfloat16_to_float32(float32_to_bfloat16(values))
+    raise ValueError(f"unsupported dtype: {dtype}")
+
+
+def write_tensor(path, values, dtype):
+    if dtype == "bfloat16":
+        float32_to_bfloat16(values).tofile(path)
+    else:
+        np.asarray(values, dtype=np.dtype(dtype)).tofile(path)
+
+
+def generate(dtype, rows, classes, case_dir):
+    rng = np.random.default_rng(SEED)
+    input_dir = case_dir / "input"
+    output_dir = case_dir / "output"
+    input_dir.mkdir(exist_ok=True)
+    output_dir.mkdir(exist_ok=True)
+
+    features = cast(rng.normal(0.0, 1.0, size=(rows, classes)).astype(np.float32), dtype)
+    label_logits = rng.normal(0.0, 1.0, size=(rows, classes)).astype(np.float32)
+    label_logits -= np.max(label_logits, axis=-1, keepdims=True)
+    labels = np.exp(label_logits)
+    labels /= np.sum(labels, axis=-1, keepdims=True)
+    labels = cast(labels, dtype)
+
+    compute_features = np.asarray(features, dtype=np.float32)
+    compute_labels = np.asarray(labels, dtype=np.float32)
+    row_max = np.max(compute_features, axis=-1, keepdims=True)
+    shifted = compute_features - row_max
+    log_sum_exp = np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))
+    log_softmax = shifted - log_sum_exp
+    softmax = np.exp(log_softmax)
+    loss = cast(-np.sum(compute_labels * log_softmax, axis=-1), dtype)
+    backprop = cast(softmax - compute_labels, dtype)
+
+    write_tensor(input_dir / "features.bin", features, dtype)
+    write_tensor(input_dir / "labels.bin", labels, dtype)
+    write_tensor(output_dir / "golden_loss.bin", loss, dtype)
+    write_tensor(output_dir / "golden_backprop.bin", backprop, dtype)
+    metadata = {"dtype": dtype, "shape": [rows, classes], "seed": SEED, "labels_axis_sum_max_error":
+                float(np.max(np.abs(np.sum(compute_labels, axis=-1) - 1.0)))}
+    (output_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    print(json.dumps(metadata, sort_keys=True))
+
+
+CASE_DTYPE = "float32"
+CASE_ROWS = 1024
+CASE_CLASSES = 256
+
+
+def main():
+    generate(CASE_DTYPE, CASE_ROWS, CASE_CLASSES, Path(__file__).resolve().parent)
 
 
 if __name__ == "__main__":
-    gen_golden_data_simple()
+    main()

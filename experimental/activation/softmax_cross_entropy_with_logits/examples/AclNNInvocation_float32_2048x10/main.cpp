@@ -1,213 +1,265 @@
-/**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+#define CASE_N 2048
+#define CASE_C 10
+#define CASE_ACL_DTYPE ACL_FLOAT
+#define CASE_ELEMENT_BYTES 4
 
-/**
- * @file main.cpp
- * @brief aclnn invocation of SoftmaxCrossEntropyWithLogits (features, labels) -> (loss, backprop).
- *        Reads ./input/{features,labels}.bin, writes ./output/npu_{loss,backprop}.bin.
- *        This example uses float32 shape [2048, 10].
- */
-#include <algorithm>
+#include <cerrno>
 #include <cstdint>
-#include <iostream>
-#include <vector>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
-#include <fcntl.h>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_softmax_cross_entropy_with_logits.h"
 
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
+#ifndef CASE_N
+#error CASE_N must be defined by the example main.cpp
+#endif
+#ifndef CASE_C
+#error CASE_C must be defined by the example main.cpp
+#endif
+#ifndef CASE_ACL_DTYPE
+#error CASE_ACL_DTYPE must be defined by the example main.cpp
+#endif
+#ifndef CASE_ELEMENT_BYTES
+#error CASE_ELEMENT_BYTES must be defined by the example main.cpp
+#endif
 
-#define LOG_PRINT(message, ...)     \
-    do {                            \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
+namespace {
 
-bool ReadFile(const std::string &filePath, size_t fileSize, void *buffer, size_t bufferSize)
+class AclResources {
+public:
+    int32_t deviceId = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    std::vector<aclTensor *> tensors;
+    std::vector<void *> deviceBuffers;
+
+    ~AclResources()
+    {
+        for (auto *tensor : tensors) {
+            if (tensor != nullptr) {
+                aclDestroyTensor(tensor);
+            }
+        }
+        for (void *buffer : deviceBuffers) {
+            if (buffer != nullptr) {
+                aclrtFree(buffer);
+            }
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        if (deviceSet) {
+            aclrtResetDevice(deviceId);
+        }
+        if (initialized) {
+            aclFinalize();
+        }
+    }
+};
+
+bool CheckedMultiply(size_t lhs, size_t rhs, size_t &result)
 {
-    std::ifstream file(filePath, std::ios::binary);
-    if (!file.is_open()) {
-        printf("[ERROR] open file failed: %s\n", filePath.c_str());
+    if (lhs != 0 && rhs > std::numeric_limits<size_t>::max() / lhs) {
         return false;
     }
-    std::filebuf *buf = file.rdbuf();
-    size_t size = buf->pubseekoff(0, std::ios::end, std::ios::in);
-    if (size == 0 || size > bufferSize) {
-        printf("[ERROR] bad file size for %s\n", filePath.c_str());
-        file.close();
-        return false;
-    }
-    buf->pubseekpos(0, std::ios::in);
-    buf->sgetn(static_cast<char *>(buffer), size);
-    file.close();
+    result = lhs * rhs;
     return true;
 }
 
-bool WriteFile(const std::string &filePath, const void *buffer, size_t size)
+bool ReadFileExact(const std::filesystem::path &path, size_t expectedSize, std::vector<uint8_t> &data)
 {
-    int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
-    if (fd < 0) {
-        printf("[ERROR] open file for write failed: %s\n", filePath.c_str());
+    std::error_code error;
+    const auto actualSize = std::filesystem::file_size(path, error);
+    if (error || actualSize != expectedSize) {
+        std::cerr << "[ERROR] input size mismatch: " << path << ", expected=" << expectedSize
+                  << ", actual=" << (error ? -1 : static_cast<int64_t>(actualSize)) << '\n';
         return false;
     }
-    auto writeSize = write(fd, buffer, size);
-    (void)close(fd);
-    return writeSize == static_cast<ssize_t>(size);
-}
-
-int64_t GetShapeSize(const std::vector<int64_t> &shape)
-{
-    int64_t s = 1;
-    for (auto i : shape) {
-        s *= i;
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        std::cerr << "[ERROR] cannot open input: " << path << '\n';
+        return false;
     }
-    return s;
+    data.resize(expectedSize);
+    stream.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(expectedSize));
+    if (!stream || stream.gcount() != static_cast<std::streamsize>(expectedSize)) {
+        std::cerr << "[ERROR] short read: " << path << '\n';
+        return false;
+    }
+    return true;
 }
 
-int Init(int32_t deviceId, aclrtStream *stream)
+bool WriteFileExact(const std::filesystem::path &path, const std::vector<uint8_t> &data)
 {
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return 0;
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        std::cerr << "[ERROR] cannot open output: " << path << '\n';
+        return false;
+    }
+    stream.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+    if (!stream) {
+        std::cerr << "[ERROR] write failed: " << path << '\n';
+        return false;
+    }
+    return true;
 }
 
-template <typename T>
-int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
-                    aclDataType dataType, aclTensor **tensor)
+int ParseDeviceId()
 {
-    auto size = GetShapeSize(shape) * sizeof(T);
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    const char *value = std::getenv("DEVICE_ID");
+    if (value == nullptr || *value == '\0') {
+        return 0;
+    }
+    char *end = nullptr;
+    errno = 0;
+    const long parsed = std::strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' || parsed < 0 || parsed > std::numeric_limits<int32_t>::max()) {
+        std::cerr << "[ERROR] invalid DEVICE_ID: " << value << '\n';
+        return -1;
+    }
+    return static_cast<int>(parsed);
+}
 
+bool CheckAcl(aclError status, const char *operation)
+{
+    if (status == ACL_SUCCESS) {
+        return true;
+    }
+    const char *recent = aclGetRecentErrMsg();
+    std::cerr << "[ERROR] " << operation << " failed, status=" << status;
+    if (recent != nullptr) {
+        std::cerr << ", detail=" << recent;
+    }
+    std::cerr << '\n';
+    return false;
+}
+
+aclTensor *CreateTensor(AclResources &resources, const std::vector<int64_t> &shape, aclDataType dataType,
+                        const std::vector<uint8_t> *hostData, size_t byteSize)
+{
+    void *deviceAddress = nullptr;
+    if (!CheckAcl(aclrtMalloc(&deviceAddress, byteSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc")) {
+        return nullptr;
+    }
+    resources.deviceBuffers.push_back(deviceAddress);
+    if (hostData != nullptr &&
+        !CheckAcl(aclrtMemcpy(deviceAddress, byteSize, hostData->data(), byteSize, ACL_MEMCPY_HOST_TO_DEVICE),
+                  "aclrtMemcpy H2D")) {
+        return nullptr;
+    }
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
+    for (size_t index = shape.size(); index > 1; --index) {
+        strides[index - 2] = strides[index - 1] * shape[index - 1];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *deviceAddr);
-    return 0;
+    aclTensor *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0,
+                                        ACL_FORMAT_ND, shape.data(), shape.size(), deviceAddress);
+    if (tensor == nullptr) {
+        std::cerr << "[ERROR] aclCreateTensor returned nullptr\n";
+        return nullptr;
+    }
+    resources.tensors.push_back(tensor);
+    return tensor;
 }
+
+}  // namespace
 
 int main()
 {
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    constexpr int64_t rowCount = CASE_N;
+    constexpr int64_t classCount = CASE_C;
+    constexpr size_t elementBytes = CASE_ELEMENT_BYTES;
+    static_assert(rowCount > 0 && classCount > 0, "shape must be positive");
 
-    // [N, C] inputs; loss is [N], backprop is [N, C]. float32 shape [2048, 10] in this example.
-    const int64_t N = 2048;
-    const int64_t C = 10;
-    std::vector<int64_t> featuresShape = {N, C};
-    std::vector<int64_t> labelsShape = {N, C};
-    std::vector<int64_t> lossShape = {N};
-    std::vector<int64_t> backpropShape = {N, C};
+    size_t inputElements = 0;
+    size_t inputBytes = 0;
+    size_t lossBytes = 0;
+    if (!CheckedMultiply(static_cast<size_t>(rowCount), static_cast<size_t>(classCount), inputElements) ||
+        !CheckedMultiply(inputElements, elementBytes, inputBytes) ||
+        !CheckedMultiply(static_cast<size_t>(rowCount), elementBytes, lossBytes)) {
+        std::cerr << "[ERROR] tensor size overflow\n";
+        return 1;
+    }
 
-    void *featuresDeviceAddr = nullptr;
-    void *labelsDeviceAddr = nullptr;
-    void *lossDeviceAddr = nullptr;
-    void *backpropDeviceAddr = nullptr;
-    aclTensor *features = nullptr;
-    aclTensor *labels = nullptr;
-    aclTensor *loss = nullptr;
-    aclTensor *backprop = nullptr;
+    std::vector<uint8_t> featuresHost;
+    std::vector<uint8_t> labelsHost;
+    if (!ReadFileExact("../input/features.bin", inputBytes, featuresHost) ||
+        !ReadFileExact("../input/labels.bin", inputBytes, labelsHost)) {
+        return 1;
+    }
 
-    size_t featuresSize = static_cast<size_t>(N * C);
-    size_t lossSize = static_cast<size_t>(N);
+    AclResources resources;
+    const int deviceId = ParseDeviceId();
+    if (deviceId < 0) {
+        return 1;
+    }
+    resources.deviceId = deviceId;
+    if (!CheckAcl(aclInit(nullptr), "aclInit")) {
+        return 1;
+    }
+    resources.initialized = true;
+    if (!CheckAcl(aclrtSetDevice(deviceId), "aclrtSetDevice")) {
+        return 1;
+    }
+    resources.deviceSet = true;
+    if (!CheckAcl(aclrtCreateStream(&resources.stream), "aclrtCreateStream")) {
+        return 1;
+    }
 
-    std::vector<float> featuresHost(featuresSize);
-    std::vector<float> labelsHost(featuresSize);
-    std::vector<float> lossHost(lossSize, 0);
-    std::vector<float> backpropHost(featuresSize, 0);
-
-    size_t fileSize = 0;
-    ReadFile("../input/features.bin", fileSize, featuresHost.data(), featuresSize * sizeof(float));
-    ReadFile("../input/labels.bin", fileSize, labelsHost.data(), featuresSize * sizeof(float));
-
-    ret = CreateAclTensor(featuresHost, featuresShape, &featuresDeviceAddr, aclDataType::ACL_FLOAT, &features);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(labelsHost, labelsShape, &labelsDeviceAddr, aclDataType::ACL_FLOAT, &labels);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(lossHost, lossShape, &lossDeviceAddr, aclDataType::ACL_FLOAT, &loss);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(backpropHost, backpropShape, &backpropDeviceAddr, aclDataType::ACL_FLOAT, &backprop);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    const std::vector<int64_t> inputShape{rowCount, classCount};
+    const std::vector<int64_t> lossShape{rowCount};
+    auto *features = CreateTensor(resources, inputShape, CASE_ACL_DTYPE, &featuresHost, inputBytes);
+    auto *labels = CreateTensor(resources, inputShape, CASE_ACL_DTYPE, &labelsHost, inputBytes);
+    auto *loss = CreateTensor(resources, lossShape, CASE_ACL_DTYPE, nullptr, lossBytes);
+    auto *backprop = CreateTensor(resources, inputShape, CASE_ACL_DTYPE, nullptr, inputBytes);
+    if (features == nullptr || labels == nullptr || loss == nullptr || backprop == nullptr) {
+        return 1;
+    }
 
     uint64_t workspaceSize = 0;
-    aclOpExecutor *executor;
-
-    // First phase: query workspace size.
-    ret = aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize(features, labels, loss, backprop,
-                                                             &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
-
-    void *workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    aclOpExecutor *executor = nullptr;
+    if (!CheckAcl(aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize(
+                      features, labels, loss, backprop, &workspaceSize, &executor),
+                  "aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize") || executor == nullptr) {
+        if (executor == nullptr) {
+            std::cerr << "[ERROR] ACLNN executor is nullptr\n";
+        }
+        return 1;
     }
 
-    // Second phase: execute.
-    ret = aclnnSoftmaxCrossEntropyWithLogits(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftmaxCrossEntropyWithLogits failed. ERROR: %d\n", ret);
-              return ret);
-
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
-    // Copy results back and dump for verify_result.py.
-    auto lossElems = GetShapeSize(lossShape);
-    auto bpElems = GetShapeSize(backpropShape);
-    std::vector<float> lossResult(lossElems, 0);
-    std::vector<float> bpResult(bpElems, 0);
-    ret = aclrtMemcpy(lossResult.data(), lossResult.size() * sizeof(float), lossDeviceAddr,
-                      lossElems * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy loss failed. ERROR: %d\n", ret); return ret);
-    WriteFile("../output/npu_loss.bin", lossResult.data(), lossElems * sizeof(float));
-
-    ret = aclrtMemcpy(bpResult.data(), bpResult.size() * sizeof(float), backpropDeviceAddr,
-                      bpElems * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy backprop failed. ERROR: %d\n", ret); return ret);
-    WriteFile("../output/npu_backprop.bin", bpResult.data(), bpElems * sizeof(float));
-
-    // Cleanup.
-    aclDestroyTensor(features);
-    aclDestroyTensor(labels);
-    aclDestroyTensor(loss);
-    aclDestroyTensor(backprop);
-    aclrtFree(featuresDeviceAddr);
-    aclrtFree(labelsDeviceAddr);
-    aclrtFree(lossDeviceAddr);
-    aclrtFree(backpropDeviceAddr);
+    void *workspace = nullptr;
     if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
+        if (!CheckAcl(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "workspace aclrtMalloc")) {
+            return 1;
+        }
+        resources.deviceBuffers.push_back(workspace);
     }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+    if (!CheckAcl(aclnnSoftmaxCrossEntropyWithLogits(workspace, workspaceSize, executor, resources.stream),
+                  "aclnnSoftmaxCrossEntropyWithLogits") ||
+        !CheckAcl(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream")) {
+        return 1;
+    }
+
+    std::vector<uint8_t> lossResult(lossBytes);
+    std::vector<uint8_t> backpropResult(inputBytes);
+    if (!CheckAcl(aclrtMemcpy(lossResult.data(), lossBytes, resources.deviceBuffers[2], lossBytes,
+                              ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy loss D2H") ||
+        !CheckAcl(aclrtMemcpy(backpropResult.data(), inputBytes, resources.deviceBuffers[3], inputBytes,
+                              ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy backprop D2H")) {
+        return 1;
+    }
+    std::filesystem::create_directories("../output");
+    if (!WriteFileExact("../output/npu_loss.bin", lossResult) ||
+        !WriteFileExact("../output/npu_backprop.bin", backpropResult)) {
+        return 1;
+    }
+    std::cout << "[PASS] ACLNN execution completed: shape=[" << rowCount << ',' << classCount << "]\n";
     return 0;
 }

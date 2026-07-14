@@ -1,61 +1,41 @@
-# CMake lowest version requirement
-cmake_minimum_required(VERSION 3.5.1)
+cmake_minimum_required(VERSION 3.16)
+project(softmax_cross_entropy_with_logits_case LANGUAGES CXX)
 
-# project information
-project(acl_execute_softmax_cross_entropy_with_logits)
-
-# Compile options
-add_compile_options(-std=c++11)
-
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "./")
-
-set(INC_PATH $ENV{DDK_PATH})
-
-if (NOT DEFINED ENV{DDK_PATH})
-    set(INC_PATH "/usr/local/Ascend/ascend-toolkit/latest")
-    message(STATUS "set default INC_PATH: ${INC_PATH}")
-else ()
-    message(STATUS "env INC_PATH: ${INC_PATH}")
+if(NOT DEFINED ASCEND_HOME_PATH OR ASCEND_HOME_PATH STREQUAL "")
+    if(DEFINED ENV{ASCEND_HOME_PATH} AND NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
+        set(ASCEND_HOME_PATH "$ENV{ASCEND_HOME_PATH}")
+    elseif(DEFINED ENV{ASCEND_INSTALL_PATH} AND NOT "$ENV{ASCEND_INSTALL_PATH}" STREQUAL "")
+        set(ASCEND_HOME_PATH "$ENV{ASCEND_INSTALL_PATH}")
+    else()
+        message(FATAL_ERROR "Set ASCEND_HOME_PATH or ASCEND_INSTALL_PATH to the CANN Toolkit root")
+    endif()
 endif()
 
-set(CUST_PKG_PATH "${INC_PATH}/opp/vendors/customize/op_api")
-
-set(LIB_PATH $ENV{NPU_HOST_LIB})
-
-# Dynamic libraries in the stub directory can only be used for compilation
-if (NOT DEFINED ENV{NPU_HOST_LIB})
-    set(LIB_PATH "/usr/local/Ascend/ascend-toolkit/latest/acllib/lib64/stub/")
-    set(LIB_PATH1 "/usr/local/Ascend/ascend-toolkit/latest/atc/lib64/stub/")
-    message(STATUS "set default LIB_PATH: ${LIB_PATH}")
-else ()
-    message(STATUS "env LIB_PATH: ${LIB_PATH}")
+if(ASCEND_HOME_PATH MATCHES "cann-9\.0\.0-beta\.2")
+    message(FATAL_ERROR "CANN beta.2 is not supported: ${ASCEND_HOME_PATH}")
 endif()
 
-# Header path
-include_directories(
-    ${INC_PATH}/runtime/include
-    ${INC_PATH}/atc/include
-    ${CUST_PKG_PATH}/include
-)
+set(ASCEND_ARCH_PATH "${ASCEND_HOME_PATH}/aarch64-linux")
+set(ACLNN_HEADER "${ASCEND_ARCH_PATH}/include/aclnnop/aclnn_softmax_cross_entropy_with_logits.h")
+if(NOT EXISTS "${ACLNN_HEADER}")
+    message(FATAL_ERROR "ACLNN header not found: ${ACLNN_HEADER}")
+endif()
 
-# add host lib path
-link_directories(
-    ${LIB_PATH}
-    ${LIB_PATH1}
-    ${CUST_PKG_PATH}/lib
-)
+foreach(lib_name ascendcl opapi acl_op_compiler nnopbase)
+    find_library(${lib_name}_LIBRARY NAMES ${lib_name} PATHS "${ASCEND_ARCH_PATH}/lib64" NO_DEFAULT_PATH REQUIRED)
+endforeach()
 
-add_executable(execute_test_op
-    main.cpp
-)
-
-target_link_libraries(execute_test_op
-    ascendcl
-    opapi
-    cust_opapi
-    acl_op_compiler
-    nnopbase
-    stdc++
-)
-
-install(TARGETS execute_test_op DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
+add_executable(execute_test_op main.cpp)
+target_compile_features(execute_test_op PRIVATE cxx_std_17)
+target_compile_options(execute_test_op PRIVATE -Wall -Wextra -Werror)
+target_link_options(execute_test_op PRIVATE -Wl,--no-as-needed)
+target_include_directories(execute_test_op PRIVATE "${ASCEND_ARCH_PATH}/include")
+target_link_libraries(execute_test_op PRIVATE
+    "${ascendcl_LIBRARY}"
+    "${opapi_LIBRARY}"
+    "${acl_op_compiler_LIBRARY}"
+    "${nnopbase_LIBRARY}"
+    dl pthread rt)
+set_target_properties(execute_test_op PROPERTIES
+    BUILD_RPATH "${ASCEND_ARCH_PATH}/lib64"
+    INSTALL_RPATH "${ASCEND_ARCH_PATH}/lib64")
