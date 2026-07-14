@@ -10,7 +10,8 @@
 
 #include "arch35/dualmatmuladd_tiling.h"
 
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
+#include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
 
 using optiling::dual_matmul_add::DualMatmulAddTiling;
@@ -38,13 +39,6 @@ static ge::graphStatus DualMatmulAddTilingFunc(gert::TilingContext* context)
     return DualMatmulAddTiling(context).DoTiling();
 }
 
-static ge::graphStatus TilingPrepareForDualMatmulAdd(gert::TilingParseContext* context)
-{
-    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(DualMatmulAdd)
-    .Tiling(DualMatmulAddTilingFunc)
-    .TilingParse<void>(TilingPrepareForDualMatmulAdd);
+    .Tiling(DualMatmulAddTilingFunc);
 } // namespace optiling
