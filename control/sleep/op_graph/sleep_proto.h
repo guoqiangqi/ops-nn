@@ -20,8 +20,8 @@ namespace ge {
 * on the AI Core clock for the specified number of cycles.
 
 * @par Inputs:
-* cycles: A required int64 scalar tensor. Number of AI Core clock cycles
-* to busy-spin. Must be a positive integer (0 < cycles <= 2.5e12).
+ * cycles: A required int64 scalar tensor. Number of AI Core clock cycles
+ * to busy-spin. Must be a positive integer (cycles > 0).
 
 * @par Outputs:
 * None.

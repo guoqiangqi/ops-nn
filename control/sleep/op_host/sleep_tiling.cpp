@@ -14,6 +14,7 @@
  *
  * cycles 从 input tensor（INT64）读取，def.cpp 中通过 .ValueDepend(REQUIRED)
  * 声明值依赖，确保 tiling 阶段 GetData 可用。
+ * cycles 上限由 AICore 看门狗超时决定，不在代码中校验，详见 aclnnSleep.md。
  */
 
 #include "log/log.h"
@@ -27,7 +28,6 @@
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t CYCLES_UPPER_LIMIT = 2500000000000LL; // 2.5e12 cycles, ~1560s @ 1.6GHz (AICore watchdog 1800s)
 
 struct SleepCompileInfo {};
 
@@ -49,10 +49,6 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
     int64_t cycles = *cyclesPtr;
 
     OP_CHECK_IF(cycles <= 0, OP_LOGE(context, "cycles must be positive, got: %ld", cycles), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(cycles > CYCLES_UPPER_LIMIT,
-                OP_LOGE(context, "cycles exceeds upper limit %ld, got: %ld", CYCLES_UPPER_LIMIT, cycles),
-                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);

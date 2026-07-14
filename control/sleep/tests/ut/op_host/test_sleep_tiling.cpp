@@ -140,18 +140,6 @@ TEST_F(SleepTilingTest, cycles_negative_failed)
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
 }
 
-TEST_F(SleepTilingTest, cycles_exceed_upper_limit_failed)
-{
-    int64_t cycles = 2500000000000LL + 1; // 2.5e12 + 1
-    auto holder = RunTiling(cycles, "Ascend950");
-
-    std::string opType("Sleep");
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
-}
-
 TEST_F(SleepTilingTest, unsupported_soc_failed)
 {
     int64_t cycles = 1000000;
