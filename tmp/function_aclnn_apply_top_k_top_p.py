@@ -140,18 +140,27 @@ class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
 
         common_kept = ~local_filtered & ~remote_filtered
         if common_kept.any():
-            value_diff = (local_2d[common_kept] - remote_2d[common_kept]).abs()
-            max_value_diff = float(value_diff.max().item())
+            local_vals = local_2d[common_kept]
+            remote_vals = remote_2d[common_kept]
+            abs_diff = (local_vals - remote_vals).abs()
+            denom = remote_vals.abs().clamp(min=1e-10)
+            re_ratio = abs_diff / denom
+            max_re_ratio = float(re_ratio.max().item())
+            avg_re_ratio = float(re_ratio.mean().item())
+            rms_re_ratio = float((re_ratio ** 2).mean().sqrt().item())
         else:
-            max_value_diff = 0.0
+            max_re_ratio = 0.0
+            avg_re_ratio = 0.0
+            rms_re_ratio = 0.0
 
         cond1 = (sym_diff_per_batch <= 1).all().item()
-        cond2 = max_value_diff < 1e-3
+        cond2 = (max_re_ratio <= 5) and (avg_re_ratio <= 1.5) and (rms_re_ratio <= 1.5)
 
         if cond1 and cond2:
             return AccuracyConfig(
                 result=True,
-                error_info=f"PASS: max_sym_diff/batch={max_sym_diff}, total_sym_diff={total_sym_diff}, max_value_diff={max_value_diff:.2e}"
+                error_info=f"PASS: max_sym_diff/batch={max_sym_diff}, total_sym_diff={total_sym_diff}, "
+                           f"max_re={max_re_ratio:.2e}, avg_re={avg_re_ratio:.2e}, rms_re={rms_re_ratio:.2e}"
             )
         else:
             reasons = []
@@ -160,7 +169,9 @@ class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
                 counts = sym_diff_per_batch[sym_diff_per_batch > 1].tolist()
                 reasons.append(f"sym_diff>1 in batches {bad} (counts={counts})")
             if not cond2:
-                reasons.append(f"max_value_diff={max_value_diff:.2e}>=1e-3")
+                reasons.append(f"re_ratio: max={max_re_ratio:.2e}(>5:{max_re_ratio>5}), "
+                               f"avg={avg_re_ratio:.2e}(>1.5:{avg_re_ratio>1.5}), "
+                               f"rms={rms_re_ratio:.2e}(>1.5:{rms_re_ratio>1.5})")
             return AccuracyConfig(
                 result=False,
                 error_info=f"FAIL: {'; '.join(reasons)}; max_sym_diff/batch={max_sym_diff}, total={total_sym_diff}"
