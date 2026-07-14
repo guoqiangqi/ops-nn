@@ -1,0 +1,16 @@
+# Bounded functional cases: CPU golden -> decomposed NPU -> fused NPU.
+nodes:
+  - backend: cpu
+    devices: [0]
+    task: ["accuracy"]
+    name: cpu_golden
+
+  - backend: npu
+    devices: [0]
+    task: ["accuracy"]
+    name: npu_golden
+
+  - backend: npu
+    devices: [0]
+    task: ["accuracy"]
+    name: kernel
