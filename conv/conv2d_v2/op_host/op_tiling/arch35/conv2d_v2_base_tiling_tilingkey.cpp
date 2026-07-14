@@ -172,8 +172,8 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     }
 
     // For group conv, ci/co are per optimized-group; NORMAL_CONV leaves groupOpt=0.
-    uint64_t groupOpt = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ?
-                            1UL : optGroupInfo_.groupOpt;
+    uint64_t groupOpt = optGroupInfo_.groupOpt == 0 ?
+                            static_cast<uint64_t>(attrInfo_.groups) : optGroupInfo_.groupOpt;
     uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci / groupOpt, convOpsConstParams_.k0);
     uint64_t fmpKSize = flagInfo_.enableC04Flag ?
                             ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
