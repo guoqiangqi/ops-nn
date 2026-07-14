@@ -283,7 +283,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsMxQuant() const
            this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
 
-// 暂不做校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 {
