@@ -22,6 +22,13 @@ using namespace TransposeBatchMatMulAdvanced;
 
 using namespace AscendC;
 using namespace matmul;
+
+#if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)
+#define IS_BLAZE false
+#else
+#define IS_BLAZE true
+#endif
+
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS half
 #endif
