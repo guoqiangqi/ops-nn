@@ -15,6 +15,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "acl/acl_rt.h"
@@ -106,6 +107,91 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
         return (shape + 1UL) >> 1UL;
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
+inline uint64_t SaturatingMul(uint64_t lhs, uint64_t rhs)
+{
+    if (lhs == 0UL || rhs == 0UL) {
+        return 0UL;
+    }
+    constexpr uint64_t maxValue = std::numeric_limits<uint64_t>::max();
+    return lhs > maxValue / rhs ? maxValue : lhs * rhs;
+}
+
+inline uint64_t SaturatingAdd(uint64_t lhs, uint64_t rhs)
+{
+    constexpr uint64_t maxValue = std::numeric_limits<uint64_t>::max();
+    return lhs > maxValue - rhs ? maxValue : lhs + rhs;
+}
+
+inline bool IsWeightMustHitL2ByMatrixBytes(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size,
+                                           uint64_t aMatrixBytes, uint64_t bMatrixBytes, uint64_t cMatrixBytes)
+{
+    if (l2Size == 0UL) {
+        return true;
+    }
+
+    const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
+    const uint64_t bInnerAxisBytes = GetSizeWithDataType(bInnerAxis, inputParams.bDtype);
+    const uint64_t alignSize = inputParams.bDtype == ge::DT_FLOAT4_E2M1 ? qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 :
+                                                                           qmmv3_tiling_const::L2_ALIGN_SIZE;
+    if (bInnerAxisBytes == 0UL || bInnerAxisBytes % alignSize != 0UL) {
+        return true;
+    }
+
+    const uint64_t batchA[] = {inputParams.batchA1, inputParams.batchA2, inputParams.batchA3, inputParams.batchA4};
+    const uint64_t batchB[] = {inputParams.batchB1, inputParams.batchB2, inputParams.batchB3, inputParams.batchB4};
+    const uint64_t batchC[] = {inputParams.batchC1, inputParams.batchC2, inputParams.batchC3, inputParams.batchC4};
+
+    for (uint32_t i = 0U; i < qmmv3_tiling_const::WINDOW_LEN; ++i) {
+        if (batchB[i] != 1UL || batchC[i] <= 1UL) {
+            continue;
+        }
+        uint64_t aInnerBatchCnt = 1UL;
+        uint64_t bInnerBatchCnt = 1UL;
+        uint64_t cInnerBatchCnt = 1UL;
+        for (uint32_t j = i + 1U; j < qmmv3_tiling_const::WINDOW_LEN; ++j) {
+            aInnerBatchCnt = SaturatingMul(aInnerBatchCnt, batchA[j]);
+            bInnerBatchCnt = SaturatingMul(bInnerBatchCnt, batchB[j]);
+            cInnerBatchCnt = SaturatingMul(cInnerBatchCnt, batchC[j]);
+        }
+        const uint64_t aBytes = SaturatingMul(aInnerBatchCnt, aMatrixBytes);
+        const uint64_t bBytes = SaturatingMul(bInnerBatchCnt, bMatrixBytes);
+        const uint64_t cBytes = SaturatingMul(cInnerBatchCnt, cMatrixBytes);
+        const uint64_t broadcastAxisBytes = SaturatingAdd(SaturatingAdd(aBytes, bBytes), cBytes);
+        if (broadcastAxisBytes < l2Size) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size)
+{
+    const uint64_t aMatrixBytes = GetSizeWithDataType(SaturatingMul(inputParams.mSize, inputParams.kSize),
+                                                      inputParams.aDtype);
+    const uint64_t bMatrixBytes = GetSizeWithDataType(SaturatingMul(inputParams.kSize, inputParams.nSize),
+                                                      inputParams.bDtype);
+    const uint64_t cMatrixBytes = GetSizeWithDataType(SaturatingMul(inputParams.mSize, inputParams.nSize),
+                                                      inputParams.cDtype);
+    return IsWeightMustHitL2ByMatrixBytes(inputParams, l2Size, aMatrixBytes, bMatrixBytes, cMatrixBytes);
+}
+
+inline bool IsMxWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size)
+{
+    const uint64_t aElementCnt = SaturatingMul(inputParams.mSize, inputParams.kSize);
+    const uint64_t bElementCnt = SaturatingMul(inputParams.kSize, inputParams.nSize);
+    const uint64_t cElementCnt = SaturatingMul(inputParams.mSize, inputParams.nSize);
+    const uint64_t aMatrixBytes = SaturatingAdd(
+        GetSizeWithDataType(aElementCnt, inputParams.aDtype),
+        GetSizeWithDataType(ops::CeilDiv(aElementCnt, qmmv3_tiling_const::MX_GROUP_SIZE),
+                            inputParams.perTokenScaleDtype));
+    const uint64_t bMatrixBytes = SaturatingAdd(
+        GetSizeWithDataType(bElementCnt, inputParams.bDtype),
+        GetSizeWithDataType(ops::CeilDiv(bElementCnt, qmmv3_tiling_const::MX_GROUP_SIZE),
+                            inputParams.scaleDtype));
+    const uint64_t cMatrixBytes = GetSizeWithDataType(cElementCnt, inputParams.cDtype);
+    return IsWeightMustHitL2ByMatrixBytes(inputParams, l2Size, aMatrixBytes, bMatrixBytes, cMatrixBytes);
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
