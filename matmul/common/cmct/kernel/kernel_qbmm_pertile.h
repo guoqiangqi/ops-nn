@@ -93,13 +93,14 @@ public:
         uint8_t nBufferNum;
         uint32_t biasThreeDim;
         int32_t isBias;
+        uint32_t weightMustHitL2TilingFlag{1U};
 
         __aicore__ QBMMTiling() {}
         __aicore__ QBMMTiling(uint32_t batchA1_, uint32_t batchA2_, uint32_t batchA3_, uint32_t batchA4_,
                               uint32_t batchB1_, uint32_t batchB2_, uint32_t batchB3_, uint32_t batchB4_,
                               uint32_t batchC1_, uint32_t batchC2_, uint32_t batchC3_, uint32_t batchC4_,
                               uint32_t kaL1_, uint32_t kbL1_, uint8_t nBufferNum_, uint32_t biasThreeDim_,
-                              int32_t isBias_)
+                              int32_t isBias_, uint32_t weightMustHitL2TilingFlag_ = 1U)
             : batchA1(batchA1_),
               batchA2(batchA2_),
               batchA3(batchA3_),
@@ -116,7 +117,8 @@ public:
               kbL1(kbL1_),
               nBufferNum(nBufferNum_),
               biasThreeDim(biasThreeDim_),
-              isBias(isBias_)
+              isBias(isBias_),
+              weightMustHitL2TilingFlag(weightMustHitL2TilingFlag_)
         {}
     };
 
@@ -143,6 +145,7 @@ private:
     __aicore__ inline void UpdateMMGlobalAddr();
     __aicore__ inline void Iterate(int64_t singleCoreM, int64_t singleCoreN);
     __aicore__ inline void End();
+    __aicore__ inline void SetWeightL2Cache(int64_t currentBasicBlockM, uint32_t weightMustHitL2TilingFlag);
 
 private:
     BlockMmad mmadOp_;
@@ -326,6 +329,18 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::SetWeightL2Cache(
+    int64_t currentBasicBlockM, uint32_t weightMustHitL2TilingFlag)
+{
+    if ASCEND_IS_AIC {
+        const bool disableWeightL2 = weightMustHitL2TilingFlag == 0U &&
+                                     currentBasicBlockM >= Get<MNK_M>(problemShape_);
+        bGlobal_.SetL2CacheHint(disableWeightL2 ? AscendC::CacheMode::CACHE_MODE_DISABLE :
+                                                  AscendC::CacheMode::CACHE_MODE_NORMAL);
+    }
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::ProcessWithoutBatch(
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
@@ -353,6 +368,7 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
+        SetWeightL2Cache(Get<MNK_M>(singleShape), params.qbmmParams.weightMustHitL2TilingFlag);
         if (isPertile_) {
             if constexpr (!transA) {
                 AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
