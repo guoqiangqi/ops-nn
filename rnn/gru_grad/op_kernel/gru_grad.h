@@ -395,7 +395,7 @@ __aicore__ inline void CalcGMOffsetForTransB(TCubeTiling& param, GRnnOffsets& of
         PRINT_VAR(this->dgateMMTiling.usedCoreNum);
 
         
-        if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) {
+        if (GetBlockIdx() >= GetBlockNum()) {
             return;
         }
 
@@ -422,7 +422,7 @@ __aicore__ inline void CalcGMOffsetForTransB(TCubeTiling& param, GRnnOffsets& of
     // MM2a: dw_ih = d_gi^T @  x [3H,TB]×[TB, I]=[3H, I]
     __aicore__ inline void ProcessDwIhMM() {
         PRINT_VAR(this->dwIhMMTiling.usedCoreNum);
-        if (GetBlockIdx() >= this->dwIhMMTiling.usedCoreNum) { return; }
+        if (GetBlockIdx() >= GetBlockNum()) { return; }
         this->dwIhMM.SetTensorA(this->workGm.dGiGm[this->dwIhOffsets.AOffset], true);
         this->dwIhMM.SetTensorB(this->workGm.xRevWsGm[this->dwIhOffsets.BOffset], false);
         this->ApplyTailTrans(this->dwIhMM, this->dwIhMMTiling, this->dwIhTail);
@@ -557,7 +557,7 @@ __aicore__ inline void CalcGMOffsetForTransB(TCubeTiling& param, GRnnOffsets& of
     }
     template <typename GM_T>
     __aicore__ inline void CopyOutRow(GlobalTensor<GM_T>& gm, LocalTensor<float>& ub,
-/                                       int64_t gmOffset, int64_t ubOffset,
+                                       int64_t gmOffset, int64_t ubOffset,
                                        int64_t rows, int64_t length,
                                        int64_t gmStride, int64_t ubRowStride) {
         // srcStride: gap between UB rows in bytes. UB rows at 0, ubRowStride, 2*ubRowStride (elements).
