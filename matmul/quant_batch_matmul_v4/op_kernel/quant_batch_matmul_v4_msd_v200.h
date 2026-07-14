@@ -203,6 +203,45 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
 
+    /* ── Debug: minimum verifiable scheme for K_G Mmad ──
+     * M=1→MSD M=2, K=8192, N=1024, groupSize=256, groupNum=32
+     * Per group: x1[2×256]=512, x2[256×32]=8192 (first 32 cols), L0C[2×32]=64
+     * x1/x2 are int4b_t — use GetValue for correct sign extension.
+     * scale/y_offset/y use DumpTensor (supported types).
+     * Disable DumpTensor with -DASCENDC_DUMP=0; GetValue+printf always runs. */
+    printf("V200:blk=%d Init dump begin (min-verify scheme)\n", GetBlockIdx());
+
+    /* x1: shape [M*2, K] int4b_t (GM), printing group0 slice [2, groupSize] */
+    printf("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [2, %u] group0\n",
+           tilingData->mSize, tilingData->kSize, tilingData->groupSize);
+    printf("V200:x1[0:512] (2x256 group0):\n");
+    for (uint32_t m = 0; m < 2; m++) {
+        printf("  m=%u:", m);
+        for (uint32_t k = 0; k < 256; k++) {
+            printf(" %d", static_cast<int>(x1Global_.GetValue(m * 256 + k)));
+        }
+        printf("\n");
+    }
+
+    /* x2: shape [K, N] int4b_t (GM), printing group0 first 32 cols [groupSize, 32] */
+    printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, 32] group0 first 32 cols\n",
+           tilingData->kSize, tilingData->nSize, tilingData->groupSize);
+    printf("V200:x2[0:256, 0:32] (group0 first 32 cols):\n");
+    for (uint32_t k = 0; k < 256; k++) {
+        printf("  k=%3u:", k);
+        for (uint32_t n = 0; n < 32; n++) {
+            printf(" %d", static_cast<int>(x2Global_.GetValue(k * tilingData->nSize + n)));
+        }
+        printf("\n");
+    }
+
+    /* scale/y_offset/y: DumpTensor for structured output */
+    DumpTensor(x1ScaleGlobal_, 3, 32);
+    DumpTensor(x2ScaleGlobal_, 4, 32);
+    DumpTensor(yOffsetGlobal_, 5, 32);
+    DumpTensor(yGlobal_, 6, 32);
+    printf("V200:blk=%d Init dump end\n", GetBlockIdx());
+
     tilingData_   = tilingData;
     matmulTiling_ = &(tilingData->matmulTiling);
     baseM_        = matmulTiling_->baseM;
@@ -425,7 +464,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
     } else {
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
-        printf("V200:blk=%d K_G enter groupNum=%u groupSize=%u\n", GetBlockIdx(), groupNum_, groupSize_);
+        printf("K_G: V200:blk=%d K_G enter groupNum=%u groupSize=%u\n", GetBlockIdx(), groupNum_, groupSize_);
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
             uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
 
@@ -442,6 +481,33 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                      DataCopyParams{1, static_cast<uint16_t>((curSingleN * groupSize_ * sizeof(int4b_t) + 31U) / 32U), 0, 0});
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+
+            /* Debug: print x1/x2 in L1 after GM→L1 DataCopy (int4b_t, use GetValue)
+             * x1: 512 = 2×256 (full group), x2: 8192 = 256×32 (first 32 cols) */
+            if (loopK < 2) {
+                PipeBarrier<PIPE_ALL>();
+                printf("V200:blk=%d KG it=%u x1L1 shape: [%u, %u] int4b_t (L1), printing all\n",
+                       GetBlockIdx(), loopK, curSingleM, groupSize_);
+                printf("V200:blk=%d KG it=%u x1L1[0:512] (2x256):\n", GetBlockIdx(), loopK);
+                for (uint32_t m = 0; m < 2; m++) {
+                    printf("  m=%u:", m);
+                    for (uint32_t k = 0; k < 256; k++) {
+                        printf(" %d", static_cast<int>(x1L1.GetValue(m * 256 + k)));
+                    }
+                    printf("\n");
+                }
+                printf("V200:blk=%d KG it=%u x2L1 shape: [%u, %u] int4b_t (L1), printing [%u, 32] first 32 cols\n",
+                       GetBlockIdx(), loopK, groupSize_, curSingleN, groupSize_);
+                printf("V200:blk=%d KG it=%u x2L1[0:256, 0:32]:\n", GetBlockIdx(), loopK);
+                for (uint32_t k = 0; k < 256; k++) {
+                    printf("  k=%3u:", k);
+                    for (uint32_t n = 0; n < 32; n++) {
+                        printf(" %d", static_cast<int>(x2L1.GetValue(k * curSingleN + n)));
+                    }
+                    printf("\n");
+                }
+            }
+
             if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
 
             LoadData2DParams ldp{};
@@ -459,6 +525,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
+
+            /* Debug: dump L0C after Mmad (int32_t, DumpTensor supports L0C position).
+             * 64 values = 2 rows × 32 cols (first 32 columns of L0C).
+             * desc=200+loopK so group 0 → desc=200, group 1 → desc=201.
+             * DumpTensor internally does L0C→UB→GM, restoring UB afterwards. */
+            if (loopK < 2) {
+                DumpTensor(l0c, 200 + loopK, 64);
+            }
+
             if (loopK < 2) printf("V200:blk=%d KG it=%u after Mmad\n", GetBlockIdx(), loopK);
 
             /* per-group VDEQ16 with per-group scale */
