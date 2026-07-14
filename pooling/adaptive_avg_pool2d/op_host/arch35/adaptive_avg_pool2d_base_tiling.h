@@ -276,8 +276,7 @@ protected:
         uint64_t totalOuter = ncOuter * hoOuter;
         uint64_t blockFactor = Ops::Base::CeilDiv(totalOuter, input_.coreNum);
         uint64_t numChunks = Ops::Base::CeilDiv(input_.wIn, wInFactor);
-        uint64_t perChunk = ci.ncFactor * wInFactor + hoFactor * input_.wOut;
-        return blockFactor * numChunks * perChunk;
+        return blockFactor * (ci.kernelWMax * input_.wOut + hoFactor * input_.wOut * numChunks);
     }
 
     template <typename ComputeT, typename MeetUbFunc>
