@@ -49,18 +49,19 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |--------|--------------|------|---------|---------|
-| cycles | 输入 | 休眠的时钟周期数，必须为正整数（0 < cycles <= 2.5e12）。 | INT64 | ND |
+| cycles | 输入 | 休眠的时钟周期数，必须为正整数（cycles > 0）。受 AICore 看门狗超时限制，A5 @1.65GHz 下最大约 1.782e12（~18 分钟）。 | INT64 | ND |
 
 ## 约束说明
 
-- cycles 参数必须为正整数（0 < cycles <= 2.5e12），上限约对应 1560 秒（@ 1.6GHz，AICore 看门狗超时 1800s）
+- cycles 参数必须为正整数（cycles > 0）
 - cycles 以单元素张量输入（aclTensor*，INT64，shape=(1,)）传入
 - 该算子无输出张量
 - 该算子使用忙等待机制，在休眠期间会占用 NPU 计算资源
 - 仅支持 Ascend 950PR/Ascend 950DT (A5)
+- AICore 默认执行超时时间为 18 分钟。A5 芯片主频 1.65GHz 下，cycles 最大值约 1.782e12。如需更长时间，用户可修改 AICore 超时配置。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_sleep](./examples/test_aclnn_sleep.cpp) | 通过[aclnnSleep](./docs/aclnnSleep.md)接口方式调用Sleep算子。 |
+| aclnn调用 | [test_aclnn_sleep](./examples/arch35/test_aclnn_sleep.cpp) | 通过[aclnnSleep](./docs/aclnnSleep.md)接口方式调用Sleep算子。 |

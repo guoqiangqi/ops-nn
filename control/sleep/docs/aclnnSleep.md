@@ -86,7 +86,7 @@ aclnnStatus aclnnSleep(
       <td>cycles（aclTensor*）</td>
       <td>输入</td>
       <td>休眠的时钟周期数。</td>
-      <td>必须为正整数（cycles > 0），且不超过上限 2.5e12（约 1560 秒 @ 1.6GHz，AICore 看门狗超时 1800s）。</td>
+      <td>必须为正整数（cycles > 0）。受 AICore 看门狗超时限制，cycles 最大值约为 1.782e12（A5 @1.65GHz，约 18 分钟），详见约束说明。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>(1,)</td>
@@ -137,7 +137,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>cycles参数非正数（cycles <= 0）或超过上限（cycles > 2.5e12）。</td>
+      <td>cycles参数非正数（cycles <= 0）。</td>
     </tr>
   </tbody></table>
 
@@ -187,11 +187,12 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 ## 约束说明
 
 - 确定性计算：aclnnSleep默认确定性实现。
-- 输入限制：cycles必须为正整数（0 < cycles <= 2.5e12），否则返回ACLNN_ERR_PARAM_INVALID。
+- 输入限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_PARAM_INVALID。
 - cycles以aclTensor*（INT64，shape=(1,)）传入，单元素张量包含休眠周期数。
 - 该算子无输出张量。
 - 该算子使用忙等待机制，在休眠期间会占用NPU计算资源。
 - 实际休眠精度受clock频率影响。
+- **AICore 看门狗超时**：AICore 默认执行超时时间为 18 分钟。在 A5 芯片（主频 1.65GHz）下，cycles 的最大值约为 **1.782e12**（= 1080s × 1.65GHz）。超出此值可能触发看门狗导致算子被强制终止，请根据实际场景合理设置 cycles。如需更长的休眠时间，用户可通过修改 AICore 超时配置来调整此限制。
 
 ## 调用示例
 
