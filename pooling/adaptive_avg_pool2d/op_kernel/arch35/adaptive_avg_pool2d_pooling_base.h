@@ -93,7 +93,9 @@ protected:
         uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
         pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
         pipe_->InitBuffer(resQue1_, 1, tilingData_->resQue1Size);
-        pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        if (tilingData_->resQue2Size > 0) {
+            pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
+        }
         pipe_->InitBuffer(transBuf_, transBufSize);
         pipe_->InitBuffer(sumBuf_, sumBufSize);
         pipe_->InitBuffer(outBuf_, outBufSize);

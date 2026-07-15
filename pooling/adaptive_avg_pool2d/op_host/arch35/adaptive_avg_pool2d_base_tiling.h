@@ -184,7 +184,7 @@ protected:
         ci.inputQueSize = vlNum * hiNum * wInAlign * ci.xDtypeSize;
         uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
         ci.resQue1Size = outTransAlign * vlNum * sizeof(float);
-        ci.resQue2Size = outTransAlign * vlNum * sizeof(float);
+        ci.resQue2Size = (ci.xDtypeSize < sizeof(float)) ? outTransAlign * vlNum * sizeof(float) : 0;
     }
 
     // Returns total excluding strategy-specific extras (e.g. SplitH's wiBuf).
