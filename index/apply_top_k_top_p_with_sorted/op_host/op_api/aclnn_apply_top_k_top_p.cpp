@@ -12,7 +12,6 @@
  * \file aclnn_apply_top_k_top_p.cpp
  * \brief
  */
-#include <cstdio>
 #include "aclnn_apply_top_k_top_p.h"
 #include "apply_top_k_top_p_with_sorted.h"
 #include "level0/sort.h"
@@ -167,9 +166,7 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
     return ACLNN_SUCCESS;
   }
   // 固定写法，将输入selfRef转换成连续的tensor
-  do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] before Contiguous(logits)\n"); fclose(_tf); } } while(0);
   auto logitsContiguous = l0op::Contiguous(logits, uniqueExecutor.get());
-  do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] after Contiguous(logits)\n"); fclose(_tf); } } while(0);
   CHECK_RET(logitsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* pContiguous = nullptr;
   const aclTensor* kContiguous = nullptr;
@@ -186,21 +183,15 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
   if (isLastDimSizeOne) {
     viewCopyResult = l0op::ViewCopy(logitsContiguous, out, uniqueExecutor.get());
   } else {
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] before Sort\n"); fclose(_tf); } } while(0);
     auto sortResult = l0op::Sort(logitsContiguous, -1, false, true, op::DataType::DT_INT32, uniqueExecutor.get());
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] after Sort\n"); fclose(_tf); } } while(0);
     const aclTensor* sortedValue = std::get<0>(sortResult);
     CHECK_RET(sortedValue != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* sortedIndices = std::get<1>(sortResult);
     CHECK_RET(sortedIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] before ApplyTopKTopPWithSorted\n"); fclose(_tf); } } while(0);
     auto res = l0op::ApplyTopKTopPWithSorted(sortedValue, sortedIndices, pContiguous, kContiguous, uniqueExecutor.get());
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] after ApplyTopKTopPWithSorted\n"); fclose(_tf); } } while(0);
     CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] before ViewCopy\n"); fclose(_tf); } } while(0);
     viewCopyResult = l0op::ViewCopy(res, out, uniqueExecutor.get());
-    do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] after ViewCopy\n"); fclose(_tf); } } while(0);
   }
   CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
   // 固定写法，获取计算过程中需要使用的workspace大小
@@ -212,11 +203,8 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
 aclnnStatus aclnnMyApplyTopKTopP(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
    L2_DFX_PHASE_2(aclnnMyApplyTopKTopP);
-  do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] before CommonOpExecutorRun (execution phase)\n"); fclose(_tf); } } while(0);
   // 固定写法，调用框架能力，完成计算
-  auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
-  do { FILE* _tf = fopen("/tmp/trace_aclnn.log", "a"); if (_tf) { fprintf(_tf, "[TRACE] after CommonOpExecutorRun (ret=%d)\n", (int)ret); fclose(_tf); } } while(0);
-  return ret;
+  return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
 #ifdef __cplusplus
