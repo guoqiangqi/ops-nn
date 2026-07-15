@@ -27,6 +27,10 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/shape_utils.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
 using namespace op;
 
 #ifdef __cplusplus
@@ -143,34 +147,225 @@ static inline const aclTensorList* ForeachMakeContiguousTensorList(const aclTens
  *        空 tensor 或已连续的 out 跳过（空无数据可拷；连续时 kernel 已直接写入 out 内存）。
  *        要求 contOut 与 out 索引一一对应。失败返回 false。
  */
+/**
+ * @brief Log tensor metadata for diagnostics.
+ *        Prints view shape, storage shape, dtype, addr, strides, and contiguous flag.
+ */
+struct TensorRangeDiag {
+    bool empty = false;
+    bool rangeInStorage = true;
+    bool hasZeroStride = false;
+    bool hasNegativeStride = false;
+    bool strideDimMismatch = false;
+    bool byteOverflow = false;
+    int64_t minElemOffset = 0;
+    int64_t maxElemOffset = 0;
+    int64_t viewOffset = 0;
+    int64_t storageOffset = 0;
+    int64_t viewElems = 0;
+    int64_t storageElems = 0;
+    size_t dtypeSize = 0;
+    uintptr_t storageBegin = 0;
+    uintptr_t storageEnd = 0;
+    uintptr_t dataBegin = 0;
+    uintptr_t accessBegin = 0;
+    uintptr_t accessEnd = 0;
+};
+
+static inline bool MulOverflow(int64_t value, size_t factor, int64_t &result)
+{
+    if (factor == 0) {
+        result = 0;
+        return false;
+    }
+    const auto signedFactor = static_cast<int64_t>(factor);
+    if (value > 0 && value > std::numeric_limits<int64_t>::max() / signedFactor) {
+        return true;
+    }
+    if (value < 0 && value < std::numeric_limits<int64_t>::min() / signedFactor) {
+        return true;
+    }
+    result = value * signedFactor;
+    return false;
+}
+
+static inline uintptr_t AddSignedBytes(uintptr_t base, int64_t bytes)
+{
+    if (bytes >= 0) {
+        return base + static_cast<uintptr_t>(bytes);
+    }
+    return base - static_cast<uintptr_t>(-bytes);
+}
+
+static inline TensorRangeDiag BuildTensorRangeDiag(const aclTensor* tensor)
+{
+    TensorRangeDiag diag;
+    diag.empty = tensor->IsEmpty();
+    diag.viewOffset = tensor->GetViewOffset();
+    diag.storageOffset = tensor->GetStorageOffset();
+    diag.viewElems = tensor->GetViewShape().GetShapeSize();
+    diag.storageElems = tensor->GetStorageShape().GetShapeSize();
+    diag.dtypeSize = op::TypeSize(tensor->GetDataType());
+    diag.storageBegin = reinterpret_cast<uintptr_t>(tensor->GetStorageAddr());
+    diag.dataBegin = reinterpret_cast<uintptr_t>(tensor->GetData());
+
+    int64_t storageBytes = 0;
+    if (MulOverflow(diag.storageElems, diag.dtypeSize, storageBytes)) {
+        diag.byteOverflow = true;
+        diag.rangeInStorage = false;
+        return diag;
+    }
+    diag.storageEnd = diag.storageBegin + static_cast<uintptr_t>(std::max<int64_t>(storageBytes, 0));
+
+    if (diag.empty || diag.viewElems == 0) {
+        diag.accessBegin = diag.dataBegin;
+        diag.accessEnd = diag.dataBegin;
+        return diag;
+    }
+
+    const auto &shape = tensor->GetViewShape();
+    const auto &strides = tensor->GetViewStrides();
+    if (strides.size() < shape.GetDimNum()) {
+        diag.strideDimMismatch = true;
+        diag.rangeInStorage = false;
+    }
+
+    int64_t minElemOffset = 0;
+    int64_t maxElemOffset = 0;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim <= 0) {
+            continue;
+        }
+        const int64_t stride = (i < strides.size()) ? strides[i] : 0;
+        diag.hasZeroStride = diag.hasZeroStride || (stride == 0 && dim > 1);
+        diag.hasNegativeStride = diag.hasNegativeStride || (stride < 0);
+        const int64_t span = (dim - 1) * stride;
+        if (stride < 0) {
+            minElemOffset += span;
+        } else {
+            maxElemOffset += span;
+        }
+    }
+    diag.minElemOffset = minElemOffset;
+    diag.maxElemOffset = maxElemOffset;
+
+    int64_t minByteOffset = 0;
+    int64_t maxByteOffset = 0;
+    if (MulOverflow(minElemOffset, diag.dtypeSize, minByteOffset) ||
+        MulOverflow(maxElemOffset + 1, diag.dtypeSize, maxByteOffset)) {
+        diag.byteOverflow = true;
+        diag.rangeInStorage = false;
+        return diag;
+    }
+
+    diag.accessBegin = AddSignedBytes(diag.dataBegin, minByteOffset);
+    diag.accessEnd = AddSignedBytes(diag.dataBegin, maxByteOffset);
+    diag.rangeInStorage = diag.rangeInStorage &&
+        (diag.storageBegin != 0) &&
+        (diag.dataBegin != 0) &&
+        (diag.accessBegin >= diag.storageBegin) &&
+        (diag.accessEnd <= diag.storageEnd) &&
+        (diag.accessBegin <= diag.accessEnd);
+    return diag;
+}
+
+static inline bool CheckTensorViewRange(const char* tag, const aclTensor* tensor, int64_t index = -1)
+{
+    const auto diag = BuildTensorRangeDiag(tensor);
+    if (!diag.rangeInStorage) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "[ForeachCopy DIAG][RANGE_ERROR] %s idx=%ld storage=[0x%lx,0x%lx) data=0x%lx "
+                "access=[0x%lx,0x%lx) dtypeSize=%zu viewElems=%ld storageElems=%ld "
+                "minElemOffset=%ld maxElemOffset=%ld viewOffset=%ld storageOffset=%ld "
+                "strideDimMismatch=%d byteOverflow=%d empty=%d",
+                tag, index, diag.storageBegin, diag.storageEnd, diag.dataBegin,
+                diag.accessBegin, diag.accessEnd, diag.dtypeSize, diag.viewElems, diag.storageElems,
+                diag.minElemOffset, diag.maxElemOffset, diag.viewOffset, diag.storageOffset,
+                static_cast<int32_t>(diag.strideDimMismatch), static_cast<int32_t>(diag.byteOverflow),
+                static_cast<int32_t>(diag.empty));
+    }
+    return diag.rangeInStorage;
+}
+
+static inline void LogTensorMetadata(const char* tag, const aclTensor* tensor, int64_t index = -1) {
+    const auto diag = BuildTensorRangeDiag(tensor);
+    OP_LOGW("[ForeachCopy DIAG] %s idx=%ld: viewShape=%s, storageShape=%s, originalShape=%s, "
+             "viewStrides=%s, dtype=%d, dtypeSize=%zu, data=%p, storageAddr=%p, storage=%p, "
+             "viewOffset=%ld, storageOffset=%ld, workspaceOffset=%lu, viewFormat=%d, storageFormat=%d, "
+             "viewShapeSize=%ld, storageShapeSize=%ld, access=[0x%lx,0x%lx), storageRange=[0x%lx,0x%lx), "
+             "minElemOffset=%ld, maxElemOffset=%ld, rangeInStorage=%d, zeroStride=%d, negativeStride=%d, "
+             "strideDimMismatch=%d, byteOverflow=%d, dataAlign32=%lu, storageAlign32=%lu, isContiguous=%d, isEmpty=%d",
+             tag,
+             index,
+             op::ToString(tensor->GetViewShape()).GetString(),
+             op::ToString(tensor->GetStorageShape()).GetString(),
+             op::ToString(tensor->GetOriginalShape()).GetString(),
+             op::ToString(tensor->GetViewStrides()).GetString(),
+             static_cast<int32_t>(tensor->GetDataType()),
+             diag.dtypeSize,
+             tensor->GetData(),
+             tensor->GetStorageAddr(),
+             tensor->GetStorage(),
+             tensor->GetViewOffset(),
+             tensor->GetStorageOffset(),
+             tensor->GetWorkspaceOffset(),
+             static_cast<int32_t>(tensor->GetViewFormat()),
+             static_cast<int32_t>(tensor->GetStorageFormat()),
+             tensor->GetViewShape().GetShapeSize(),
+             tensor->GetStorageShape().GetShapeSize(),
+             diag.accessBegin,
+             diag.accessEnd,
+             diag.storageBegin,
+             diag.storageEnd,
+             diag.minElemOffset,
+             diag.maxElemOffset,
+             static_cast<int32_t>(diag.rangeInStorage),
+             static_cast<int32_t>(diag.hasZeroStride),
+             static_cast<int32_t>(diag.hasNegativeStride),
+             static_cast<int32_t>(diag.strideDimMismatch),
+             static_cast<int32_t>(diag.byteOverflow),
+             diag.dataBegin % 32UL,
+             diag.storageBegin % 32UL,
+             static_cast<int32_t>(op::IsContiguous(tensor)),
+             static_cast<int32_t>(tensor->IsEmpty()));
+    (void)CheckTensorViewRange(tag, tensor, index);
+}
+
+static inline void LogTensorPairDiagnostics(const char* stage, const aclTensor* src, const aclTensor* dst,
+                                            int64_t index = -1)
+{
+    const auto srcRange = BuildTensorRangeDiag(src);
+    const auto dstRange = BuildTensorRangeDiag(dst);
+    const bool rangeOverlap = !srcRange.empty && !dstRange.empty &&
+        srcRange.accessBegin < dstRange.accessEnd && dstRange.accessBegin < srcRange.accessEnd;
+    OP_LOGW("[ForeachCopy DIAG] Pair %s idx=%ld: sameStorage=%d sameData=%d rangeOverlap=%d "
+            "srcAccess=[0x%lx,0x%lx) dstAccess=[0x%lx,0x%lx) srcStorage=%p dstStorage=%p "
+            "srcData=%p dstData=%p srcRangeInStorage=%d dstRangeInStorage=%d",
+            stage, index,
+            static_cast<int32_t>(src->GetStorage() == dst->GetStorage()),
+            static_cast<int32_t>(src->GetData() == dst->GetData()),
+            static_cast<int32_t>(rangeOverlap),
+            srcRange.accessBegin, srcRange.accessEnd, dstRange.accessBegin, dstRange.accessEnd,
+            src->GetStorage(), dst->GetStorage(), src->GetData(), dst->GetData(),
+            static_cast<int32_t>(srcRange.rangeInStorage), static_cast<int32_t>(dstRange.rangeInStorage));
+    (void)CheckTensorViewRange("Pair src", src, index);
+    (void)CheckTensorViewRange("Pair dst", dst, index);
+}
+
 static inline bool ForeachViewCopyToOutputTensorList(const aclTensorList* contOut, const aclTensorList* out,
                                                      aclOpExecutor* executor) {
     for (uint64_t i = 0; i < out->Size(); i++) {
         if (!(*out)[i]->IsEmpty() && !op::IsContiguous((*out)[i])) {
+            LogTensorMetadata("MultiTensor ViewCopy src contiguousOut", (*contOut)[i], static_cast<int64_t>(i));
+            LogTensorMetadata("MultiTensor ViewCopy dst out", (*out)[i], static_cast<int64_t>(i));
+            LogTensorPairDiagnostics("MultiTensor before ViewCopy", (*contOut)[i], (*out)[i], static_cast<int64_t>(i));
             if (l0op::ViewCopy((*contOut)[i], (*out)[i], executor) == nullptr) {
                 return false;
             }
         }
     }
     return true;
-}
-
-/**
- * @brief Log tensor metadata for diagnostics.
- *        Prints view shape, storage shape, dtype, addr, strides, and contiguous flag.
- */
-static inline void LogTensorMetadata(const char* tag, const aclTensor* tensor) {
-    OP_LOGW(0, "[ForeachCopy DIAG] %s: viewShape=%s, storageShape=%s, dtype=%d, addr=0x%lx, "
-             "viewShapeSize=%ld, storageShapeSize=%ld, isContiguous=%d, isEmpty=%d",
-             tag,
-             op::ToString(tensor->GetViewShape()).GetString(),
-             op::ToString(tensor->GetStorageShape()).GetString(),
-             static_cast<int32_t>(tensor->GetDataType()),
-             reinterpret_cast<uint64_t>(tensor->GetTensorAddr()),
-             tensor->GetViewShape().GetShapeSize(),
-             tensor->GetStorageShape().GetShapeSize(),
-             static_cast<int32_t>(op::IsContiguous(tensor)),
-             static_cast<int32_t>(tensor->IsEmpty()));
 }
 
 /**
@@ -181,8 +376,9 @@ static inline void LogTensorMetadata(const char* tag, const aclTensor* tensor) {
 static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTensor *outTensor,
                                            aclOpExecutor *executor) {
     // Diagnostic logging: print tensor metadata before processing
-    LogTensorMetadata("SingleTensor input x", xTensor);
-    LogTensorMetadata("SingleTensor output out", outTensor);
+    LogTensorMetadata("SingleTensor input x", xTensor, 0);
+    LogTensorMetadata("SingleTensor output out", outTensor, 0);
+    LogTensorPairDiagnostics("SingleTensor original pair", xTensor, outTensor, 0);
 
     // Skip empty tensors
     if (xTensor->IsEmpty() || outTensor->IsEmpty()) {
@@ -195,6 +391,7 @@ static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTe
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Contiguous failed for input tensor.");
         return false;
     }
+    LogTensorMetadata("SingleTensor srcContiguous", srcContiguous, 0);
 
     // If dtype differs, cast first
     auto srcCasted = srcContiguous;
@@ -206,6 +403,7 @@ static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTe
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Cast failed for input tensor.");
             return false;
         }
+        LogTensorMetadata("SingleTensor srcCasted", srcCasted, 0);
     }
 
     // If shape differs, broadcast to output shape
@@ -221,10 +419,14 @@ static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTe
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "BroadcastTo failed for input tensor.");
             return false;
         }
+        LogTensorMetadata("SingleTensor srcBroadcast", srcBroadcast, 0);
     }
 
     // ViewCopy from contiguous src to possibly non-contiguous out
-    OP_LOGW(0, "[ForeachCopy DIAG] SingleTensor: calling ViewCopy, xDtype=%d, outDtype=%d",
+    LogTensorMetadata("SingleTensor ViewCopy src", srcBroadcast, 0);
+    LogTensorMetadata("SingleTensor ViewCopy dst", outTensor, 0);
+    LogTensorPairDiagnostics("SingleTensor before ViewCopy", srcBroadcast, outTensor, 0);
+    OP_LOGW("[ForeachCopy DIAG] SingleTensor: calling ViewCopy, xDtype=%d, outDtype=%d",
             static_cast<int32_t>(xDtype), static_cast<int32_t>(outDtype));
     auto viewcopyResult = l0op::ViewCopy(srcBroadcast, outTensor, executor);
     if (viewcopyResult == nullptr) {
@@ -263,8 +465,9 @@ static aclnnStatus ExecForeachCopyGetWorkspaceSize(const aclTensorList *x, aclTe
 
     // Diagnostic logging: print all tensor metadata
     for (uint64_t i = 0; i < x->Size(); i++) {
-        LogTensorMetadata("MultiTensor input x", (*x)[i]);
-        LogTensorMetadata("MultiTensor output out", (*out)[i]);
+        LogTensorMetadata("MultiTensor input x", (*x)[i], static_cast<int64_t>(i));
+        LogTensorMetadata("MultiTensor output out", (*out)[i], static_cast<int64_t>(i));
+        LogTensorPairDiagnostics("MultiTensor original pair", (*x)[i], (*out)[i], static_cast<int64_t>(i));
     }
 
     // Input: make contiguous tensor list
@@ -278,6 +481,12 @@ static aclnnStatus ExecForeachCopyGetWorkspaceSize(const aclTensorList *x, aclTe
     // Call l0 op ForeachCopy, output to contiguous buffer
     auto result = l0op::ForeachCopy(contiguousX, contiguousOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    for (uint64_t i = 0; i < contiguousOut->Size(); i++) {
+        LogTensorMetadata("MultiTensor contiguousX after prepare", (*contiguousX)[i], static_cast<int64_t>(i));
+        LogTensorMetadata("MultiTensor contiguousOut after ForeachCopy", (*contiguousOut)[i], static_cast<int64_t>(i));
+        LogTensorPairDiagnostics("MultiTensor contiguous pair after ForeachCopy",
+                                 (*contiguousX)[i], (*contiguousOut)[i], static_cast<int64_t>(i));
+    }
 
     // ViewCopy from contiguous buffer to possibly non-contiguous output
     CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
