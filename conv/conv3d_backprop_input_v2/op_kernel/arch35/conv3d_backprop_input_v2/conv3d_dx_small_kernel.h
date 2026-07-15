@@ -301,7 +301,6 @@ private:
         uint32_t localMStart = 0;
         CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        // tiling准入时要求B1矩阵全载，故只需要在开始时加载一次即可
         if (hasBias_) {
             LoadBiasToBT(curN);
         }
@@ -443,7 +442,6 @@ private:
         params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
         uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
             static_cast<uint64_t>(srcHoStart) * tiling_->wo;
-        // Preserve the expanded-dedy stride phase after rebasing the current M block to local A1.
         uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
         uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
         DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
