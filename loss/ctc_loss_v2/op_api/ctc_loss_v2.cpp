@@ -76,14 +76,6 @@ static int64_t GetDtypeSize(const op::DataType dtype)
     return 0;
 }
 
-static bool IsregBaseAiCoreSupport(const aclTensor* logProbs)
-{
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return CheckType(logProbs->GetDataType(), V3_AICORE_DTYPE_SUPPORT_LIST);
-    }
-    return false;
-}
-
 // 根据size判断算子是否支持走aicore CTCLossV2
 static bool IsV2AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets,
                               const aclTensor* inputLengthsTensor)
@@ -133,10 +125,6 @@ static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlp
     }
     auto targetsDtype = targets->GetDataType();
     if ((targetsDtype != op::DataType::DT_INT32) && (targetsDtype != op::DataType::DT_INT64)) {
-        return false;
-    }
-    auto SocVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if ((SocVersion != SocVersion::ASCEND910B) && (SocVersion != SocVersion::ASCEND910_93)) {
         return false;
     }
     return CheckType(logProbs->GetDataType(), V3_AICORE_DTYPE_SUPPORT_LIST);
@@ -242,10 +230,7 @@ const std::tuple<aclTensor*, aclTensor*> CtcLossV2(const aclTensor* logProbs, co
     auto negLogLikelihood = executor->AllocTensor(negLogLikelihoodShape, logProbs->GetDataType(),
                                                   op::Format::FORMAT_ND);
     auto logAlpha = executor->AllocTensor(logAlphaShape, logProbs->GetDataType(), op::Format::FORMAT_ND);
-    if (IsregBaseAiCoreSupport(logProbs) && !targets->IsEmpty()) {
-        return CtcLossAiCore(logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha,
-                             blank, zeroInfinity, executor);
-    } else if (IsV3AiCoreSupport(logProbs, logAlpha, targets) && !targets->IsEmpty()) {
+    if (IsV3AiCoreSupport(logProbs, logAlpha, targets) && !targets->IsEmpty()) {
         return CtcLossV3AiCore(logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha,
                                blank, zeroInfinity, executor);
     } else if (IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) && !targets->IsEmpty()) {

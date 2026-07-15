@@ -1,4 +1,5 @@
 [
+    {"name":"CosineEmbeddingLoss", "compute_units": ["ascend950"], "auto_sync" : false},
     {"name":"AdaptiveAvgPool3d", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : {"ascend310p": true, "ascend910b": true, "ascend910_93": true, "ascend950": false}},
     {"name":"AdaptiveAvgPool3dGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
     {"name":"AdaptiveMaxPool3d", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : true},
@@ -487,7 +488,7 @@
     {"name":"RopeQuantKvcache", "compute_units": ["ascend910b"], "auto_sync" : false},
     {"name":"RopeWithSinCosCache", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"SubMulConcat", "compute_units": ["ascend910b"], "auto_sync" : false},
-    {"name":"DynamicQuantUpdateScatter", "compute_units": ["ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : true},
+    {"name":"DynamicQuantUpdateScatter", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : {"ascend910b": true, "ascend910_93": true, "kirinx90": true, "kirin9030": true, "ascend950": false}},
     {"name":"DynamicQuantUpdateScatterV2", "compute_units": ["ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : true},
     {"name":"DynamicQuant", "compute_units": ["ascend310p", "ascend910b", "ascend910", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync": {"ascend310p": true, "ascend910b": false,"ascend910": true, "ascend910_93": false, "ascend950": true, "kirinx90": true}, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"DynamicQuantV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync": true, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
@@ -692,7 +693,7 @@
     {"name":"SigmoidCrossEntropyWithLogitsV2", "compute_units": ["ascend950"], "auto_sync" : true},
     {"name":"FusedCrossEntropyLossWithMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"SparseSoftmaxCrossEntropyWithLogits", "compute_units": ["ascend950"], "auto_sync" : true},
-    {"name":"ApplyAdamWQuant", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
+    {"name":"ApplyAdamWQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false},
     {"name":"ForeachEXp", "compute_units": ["ascend910_93"], "auto_sync" : true},
     {"name":"IFMR", "compute_units": ["ascend950"], "auto_sync" : true},
     {"name":"ThresholdV2", "compute_units": ["ascend950"], "auto_sync" : false},

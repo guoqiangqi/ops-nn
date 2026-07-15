@@ -1,0 +1,539 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file apply_adam_w_quant_fp32.h
+ * \brief
+ */
+#ifndef APPLY_ADAM_W_QUANT_FP32_H_
+#define APPLY_ADAM_W_QUANT_FP32_H_
+
+#include "apply_adam_w_quant_base.h"
+
+namespace ApplyAdamWQuantNS {
+using namespace AscendC;
+
+using namespace ApplyAdamWQuantNS;
+
+template <typename T, typename U>
+class ApplyAdamWQuant {
+public:
+    __aicore__ inline ApplyAdamWQuant(){};
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR grad, GM_ADDR m, GM_ADDR v, GM_ADDR qmap_m, GM_ADDR qmap_v,
+                                GM_ADDR absmax_m, GM_ADDR absmax_v, GM_ADDR step, GM_ADDR var_ref, GM_ADDR m_ref,
+                                GM_ADDR v_ref, GM_ADDR absmax_m_ref, GM_ADDR absmax_v_ref,
+                                const ApplyAdamWQuantRegbaseTilingData* tilingData)
+    {
+        this->blockIdx = AscendC::GetBlockIdx();
+        ParseTilingDataFp32(tilingData);
+
+        if (this->blockIdx < notLastCoreNum) {
+            gmOffset = this->blockIdx * notLastPreCoreRowWork * blockSize * oneCoreDoBlockNumPerRow;
+            absmaxOffset = this->blockIdx * notLastPreCoreRowWork * oneCoreDoBlockNumPerRow;
+        } else {
+            gmOffset = (notLastCoreNum * notLastPreCoreRowWork +
+                        (this->blockIdx - notLastCoreNum) * lastPreCoreRowWork) *
+                       blockSize * oneCoreDoBlockNumPerRow;
+            absmaxOffset = (notLastCoreNum * notLastPreCoreRowWork +
+                            (this->blockIdx - notLastCoreNum) * lastPreCoreRowWork) *
+                           oneCoreDoBlockNumPerRow;
+        }
+        this->singleBlockNum = oneCoreDoBlockNumPerRow;
+        this->singleSize = blockSize * oneCoreDoBlockNumPerRow;
+        varGm.SetGlobalBuffer((__gm__ T*)var + gmOffset);
+        gradGm.SetGlobalBuffer((__gm__ T*)grad + gmOffset);
+        stateMGm.SetGlobalBuffer((__gm__ uint8_t*)m + gmOffset);
+        stateVGm.SetGlobalBuffer((__gm__ uint8_t*)v + gmOffset);
+        qMapMGm.SetGlobalBuffer((__gm__ T*)qmap_m);
+        qMapVGm.SetGlobalBuffer((__gm__ T*)qmap_v);
+        absMaxMGm.SetGlobalBuffer((__gm__ T*)absmax_m + absmaxOffset);
+        absMaxVGm.SetGlobalBuffer((__gm__ T*)absmax_v + absmaxOffset);
+        stepGm.SetGlobalBuffer((__gm__ U*)step, 1);
+        varRefGm.SetGlobalBuffer((__gm__ T*)var_ref + gmOffset);
+        stateMRefGm.SetGlobalBuffer((__gm__ uint8_t*)m_ref + gmOffset);
+        stateVRefGm.SetGlobalBuffer((__gm__ uint8_t*)v_ref + gmOffset);
+        absMaxMRefGm.SetGlobalBuffer((__gm__ T*)absmax_m_ref + absmaxOffset);
+        absMaxVRefGm.SetGlobalBuffer((__gm__ T*)absmax_v_ref + absmaxOffset);
+        step_ = static_cast<float>(stepGm.GetValue(0));
+
+        pipe.InitBuffer(varBuf, singleSize * sizeof(T));
+        pipe.InitBuffer(gradBuf, singleSize * sizeof(T));
+        pipe.InitBuffer(stateMBuf, singleSize * sizeof(T));
+        pipe.InitBuffer(stateVBuf, singleSize * sizeof(T));
+        pipe.InitBuffer(qMapMBuf, Q_MAP_SIZE * sizeof(T));
+        pipe.InitBuffer(qMapVBuf, Q_MAP_SIZE * sizeof(T));
+        pipe.InitBuffer(absMaxMBuf, oneCoreDoBlockNumPerRow * sizeof(T));
+        pipe.InitBuffer(absMaxVBuf, oneCoreDoBlockNumPerRow * sizeof(T));
+        pipe.InitBuffer(calcBuf, CALC_BUF_NUM * singleSize * sizeof(float));
+
+        this->qMapM = qMapMBuf.Get<T>();
+        this->qMapV = qMapVBuf.Get<T>();
+        this->stateM = stateMBuf.Get<uint8_t>();
+        this->stateV = stateVBuf.Get<uint8_t>();
+        this->absMaxM = absMaxMBuf.Get<T>();
+        this->absMaxV = absMaxVBuf.Get<T>();
+        this->var = varBuf.Get<T>();
+        this->grad = gradBuf.Get<T>();
+
+        step_ += 1;
+        uint32_t count = AscendC::ONE_BLK_SIZE / sizeof(float);
+        AscendC::LocalTensor<float> stepTensor = calcBuf.GetWithOffset<float>(count, 0);
+        AscendC::LocalTensor<float> resTensor = calcBuf.GetWithOffset<float>(count, AscendC::ONE_BLK_SIZE);
+        AscendC::Duplicate<float>(stepTensor, step_, AscendC::ONE_BLK_SIZE / sizeof(float));
+        AscendC::PipeBarrier<PIPE_V>();
+
+        float correction1 = 1 - PowS(resTensor, beta1, stepTensor);
+        this->correction2 = sqrt(1 - PowS(resTensor, beta2, stepTensor));
+        this->stepSize = -lr * this->correction2 / correction1;
+    }
+    __aicore__ inline void Process()
+    {
+        DataCopyIn<T>(qMapM, qMapMGm, Q_MAP_SIZE);
+        DataCopyIn<T>(qMapV, qMapVGm, Q_MAP_SIZE);
+
+        int64_t perCoreRowWork = lastPreCoreRowWork;
+        if (this->blockIdx < notLastCoreNum) {
+            perCoreRowWork += 1;
+        }
+        uint64_t blockOffset = 0;
+        uint64_t absMaxBlockOffset = 0;
+        for (int64_t n = 0; n < perCoreRowWork; n++) {
+            DataCopyIn<uint8_t>(stateM, stateMGm[blockOffset], singleSize);
+            DataCopyIn<uint8_t>(stateV, stateVGm[blockOffset], singleSize);
+
+            DataCopyIn<T>(absMaxM, absMaxMGm[absMaxBlockOffset], oneCoreDoBlockNumPerRow);
+            DataCopyIn<T>(absMaxV, absMaxVGm[absMaxBlockOffset], oneCoreDoBlockNumPerRow);
+
+            PipeSync<AscendC::HardEvent::MTE2_V>();
+
+            DeQuantFp32(stateM, qMapM, absMaxM, calcBuf, singleBlockNum);
+            DeQuantFp32(stateV, qMapV, absMaxV, calcBuf, singleBlockNum);
+
+            DataCopyIn<T>(var, varGm[blockOffset], singleSize);
+            DataCopyIn<T>(grad, gradGm[blockOffset], singleSize);
+
+            PipeSync<AscendC::HardEvent::MTE2_V>();
+
+            UpdateStateAndParamFp32(stateM.template ReinterpretCast<T>(), stateV.template ReinterpretCast<T>(), grad,
+                                    var, calcBuf, singleBlockNum);
+            PipeSync<AscendC::HardEvent::V_MTE3>();
+
+            DataCopyOut<T>(varRefGm[blockOffset], var, singleSize);
+
+            QuantMFp32(stateM.template ReinterpretCast<T>(), qMapM, stateM, absMaxM, calcBuf, singleBlockNum);
+            QuantVFp32(stateV.template ReinterpretCast<T>(), qMapV, stateV, absMaxV, calcBuf, singleBlockNum);
+            PipeSync<AscendC::HardEvent::V_MTE3>();
+
+            DataCopyOut<T>(absMaxMRefGm[absMaxBlockOffset], absMaxM, singleBlockNum);
+            DataCopyOut<T>(absMaxVRefGm[absMaxBlockOffset], absMaxV, singleBlockNum);
+            DataCopyOut<uint8_t>(stateMRefGm[blockOffset], stateM, singleSize);
+            DataCopyOut<uint8_t>(stateVRefGm[blockOffset], stateV, singleSize);
+            PipeSync<AscendC::HardEvent::MTE3_MTE2>();
+
+            blockOffset += singleSize;
+            absMaxBlockOffset += singleBlockNum;
+        }
+    }
+
+private:
+    __aicore__ inline void ParseTilingDataFp32(const ApplyAdamWQuantRegbaseTilingData* tilingData)
+    {
+        lastPreCoreRowWork = tilingData->last_pre_core_row_work;
+        notLastCoreNum = tilingData->not_last_core_num;
+        notLastPreCoreRowWork = tilingData->not_last_pre_core_row_work;
+        oneCoreDoBlockNumPerRow = tilingData->one_core_do_block_num_per_row;
+
+        lr = tilingData->lr;
+        beta1 = tilingData->beta1;
+        beta2 = tilingData->beta2;
+        weightDecay = tilingData->weight_decay;
+        eps = tilingData->eps;
+        gnormScale = tilingData->gnorm_scale;
+        blockSize = tilingData->block_size;
+    }
+
+    __aicore__ inline void BinarySearchFp32(const AscendC::LocalTensor<T>& normState,
+                                            const AscendC::LocalTensor<T>& qMap, AscendC::LocalTensor<uint8_t>& qState,
+                                            AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+    {
+        uint32_t offset = 0;
+        AscendC::LocalTensor<int32_t> lowerPivot = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<int32_t> upperPivot = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<int32_t> pivot = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<int32_t> gatherOffset = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<T> stateTmp = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<uint8_t> higgerMask = calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset);
+
+        AscendC::Duplicate<int32_t>(lowerPivot, 0, singleSize);
+        AscendC::Duplicate<int32_t>(upperPivot, Q_MAP_SIZE - 1, singleSize);
+        AscendC::Duplicate<int32_t>(pivot, (Q_MAP_SIZE - 1) >> 1, singleSize);
+
+        T midValue = qMap.GetValue((Q_MAP_SIZE - 1) >> 1);
+
+        PipeSync<AscendC::HardEvent::S_V>();
+
+        AscendC::Duplicate<T>(stateTmp, midValue, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Compare<T, uint8_t>(higgerMask, normState, stateTmp, AscendC::CMPMODE::GT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Select<float, uint8_t>(
+            lowerPivot.template ReinterpretCast<float>(), higgerMask, pivot.template ReinterpretCast<float>(),
+            lowerPivot.template ReinterpretCast<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+            singleSize / REPEAT_NUM, {1, 1, 1, 8, 8, 8});
+        AscendC::Select<float, uint8_t>(
+            upperPivot.template ReinterpretCast<float>(), higgerMask, upperPivot.template ReinterpretCast<float>(),
+            pivot.template ReinterpretCast<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+            singleSize / REPEAT_NUM, {1, 1, 1, 8, 8, 8});
+        AscendC::PipeBarrier<PIPE_V>();
+
+        for (int32_t i = 0; i < REPEAT_7_TIMES; ++i) {
+            AscendC::Add<int32_t>(pivot, lowerPivot, upperPivot, singleSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::ShiftRight<int32_t>(pivot, pivot, 1, singleSize);
+            AscendC::PipeBarrier<PIPE_V>();
+
+            AscendC::Muls<int32_t>(gatherOffset, pivot, sizeof(T), singleSize);
+            AscendC::PipeBarrier<PIPE_V>();
+
+#ifdef ASCENDC_CPU_DEBUG
+            for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
+                AscendC::Gather<T>(stateTmp[i * Q_MAP_SIZE], qMap,
+                                   gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
+            }
+#else
+            AscendC::Gather<T>(stateTmp, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
+#endif
+            AscendC::PipeBarrier<PIPE_V>();
+
+            AscendC::Compare<T, uint8_t>(higgerMask, normState, stateTmp, AscendC::CMPMODE::GT, singleSize);
+            AscendC::PipeBarrier<PIPE_V>();
+
+            AscendC::Select<float, uint8_t>(
+                lowerPivot.template ReinterpretCast<float>(), higgerMask, pivot.template ReinterpretCast<float>(),
+                lowerPivot.template ReinterpretCast<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                singleSize / REPEAT_NUM, {1, 1, 1, 8, 8, 8});
+
+            AscendC::Select<float, uint8_t>(
+                upperPivot.template ReinterpretCast<float>(), higgerMask, upperPivot.template ReinterpretCast<float>(),
+                pivot.template ReinterpretCast<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                singleSize / REPEAT_NUM, {1, 1, 1, 8, 8, 8});
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+
+        AscendC::LocalTensor<T> lowerState = stateTmp;
+        AscendC::LocalTensor<T> upperState = pivot.template ReinterpretCast<T>();
+
+        AscendC::Muls<int32_t>(gatherOffset, lowerPivot, sizeof(T), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+        for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
+            AscendC::Gather<T>(lowerState[i * Q_MAP_SIZE], qMap,
+                               gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
+        }
+#else
+        AscendC::Gather<T>(lowerState, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
+#endif
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub<T>(lowerState, normState, lowerState, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Abs<T>(lowerState, lowerState, singleSize);
+
+        AscendC::Muls<int32_t>(gatherOffset, upperPivot, sizeof(T), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+#ifdef ASCENDC_CPU_DEBUG
+        for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
+            AscendC::Gather<T>(upperState[i * Q_MAP_SIZE], qMap,
+                               gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
+        }
+#else
+        AscendC::Gather<T>(upperState, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
+#endif
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub<T>(upperState, normState, upperState, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Abs<T>(upperState, upperState, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Compare<T, uint8_t>(higgerMask, lowerState, upperState, AscendC::CMPMODE::LE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Select<float, uint8_t>(
+            pivot.template ReinterpretCast<float>(), higgerMask, lowerPivot.template ReinterpretCast<float>(),
+            upperPivot.template ReinterpretCast<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+            singleSize / REPEAT_NUM, {1, 1, 1, 8, 8, 8});
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<int16_t, int32_t>(stateTmp.template ReinterpretCast<int16_t>(), pivot,
+                                        AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<half, int16_t>(pivot.template ReinterpretCast<half>(),
+                                     stateTmp.template ReinterpretCast<int16_t>(), AscendC::RoundMode::CAST_NONE,
+                                     singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<uint8_t, half>(qState, pivot.template ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE,
+                                     singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void CheckSignFp32(const AscendC::LocalTensor<T>& normState, const AscendC::LocalTensor<T>& qMap,
+                                         AscendC::LocalTensor<uint8_t>& qState, AscendC::TBuf<>& calcBuf,
+                                         int32_t singleBlockNum)
+    {
+        // arch35(DAV_3510)重写:原 A2 版用 int16 Cast 链 + Select<half>(REPEAT_NUM_128,{1,1,1,8,8,8})
+        // 做符号校正,这些依赖 A2 向量布局的显式 repeat/掩码指令在 DAV_3510 上语义不同 → 索引被大面积改坏
+        // (A2/A3 正常,arch35 上 m 精度崩)。此处仅用 arch35 已在 v 路径(BinarySearch/Normlize)验证过的
+        // 算子:Mul / Compare(tensor-tensor)/ Select<float>(REPEAT_NUM=64,{1,1,1,8,8,8})/ Duplicate /
+        // Maxs / Mins / Cast / Gather —— 不用 Sign / And / CompareScalar / Select<half>。
+        // 符号翻转判据用乘积 normState*qMap[idx]<0;方向对齐 golden:翻转时朝 normState 的符号 ±1。
+        uint32_t offset = 0;
+        AscendC::LocalTensor<int32_t> gatherOffset = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<T> dq = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> idxF = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> bufA = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> bufB = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<uint8_t> posMask = calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset);
+        AscendC::LocalTensor<uint8_t> flipMask =
+            calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset + singleSize / PER_UINT8_8BITS);
+        AscendC::LocalTensor<half> halfBuf = gatherOffset.template ReinterpretCast<half>();
+
+        const int32_t selRepeat = singleSize / REPEAT_NUM;
+
+        // idxF = float(qState)
+        AscendC::Cast<half, uint8_t>(halfBuf, qState, AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<T, half>(idxF, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // dq = qMap[idx]:gatherOffset = round(idxF) * sizeof(T)
+        AscendC::Cast<int32_t, T>(gatherOffset, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls<int32_t>(gatherOffset, gatherOffset, sizeof(T), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+        for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
+            AscendC::Gather<T>(dq[i * Q_MAP_SIZE], qMap,
+                               gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
+        }
+#else
+        AscendC::Gather<T>(dq, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
+#endif
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // zeroF -> bufA;prod = normState * dq -> bufB
+        AscendC::Duplicate<T>(bufA, static_cast<T>(0.0f), singleSize);
+        AscendC::Mul<T>(bufB, normState, dq, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        // posMask = (normState > 0);flipMask = (prod < 0)  —— 符号翻转 iff 两符号相反
+        AscendC::Compare<T, uint8_t>(posMask, normState, bufA, AscendC::CMPMODE::GT, singleSize);
+        AscendC::Compare<T, uint8_t>(flipMask, bufB, bufA, AscendC::CMPMODE::LT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // signF = posMask ? +1 : -1  -> bufA(复用);使用 +1 tensor(dq 复用)与 -1 tensor(bufB 复用)
+        AscendC::Duplicate<T>(dq, static_cast<T>(1.0f), singleSize);
+        AscendC::Duplicate<T>(bufB, static_cast<T>(-1.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Select<T, uint8_t>(bufA, posMask, dq, bufB, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                                    selRepeat, {1, 1, 1, 8, 8, 8});
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // delta = flipMask ? signF : 0  -> bufB(复用);0 tensor 用 dq 复用
+        AscendC::Duplicate<T>(dq, static_cast<T>(0.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Select<T, uint8_t>(bufB, flipMask, bufA, dq, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                                    selRepeat, {1, 1, 1, 8, 8, 8});
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // idxF += delta;clamp [0, 255]
+        AscendC::Add<T>(idxF, idxF, bufB, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Maxs<T>(idxF, idxF, static_cast<T>(0.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Mins<T>(idxF, idxF, static_cast<T>(255.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // qState = uint8(idxF) via half
+        AscendC::Cast<half, T>(halfBuf, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<uint8_t, half>(qState, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void NormlizeFp32(const AscendC::LocalTensor<T>& state, const AscendC::LocalTensor<T>& absMax,
+                                        AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+    {
+        AscendC::LocalTensor<T> absState = calcBuf.GetWithOffset<T>(singleSize, 0);
+        AscendC::LocalTensor<T> absMaxTmp = calcBuf.GetWithOffset<T>(singleSize, singleSize * sizeof(T));
+        AscendC::LocalTensor<T> absMaxBrcb = calcBuf.GetWithOffset<T>(singleSize, 2 * singleSize * sizeof(T));
+
+        AscendC::Abs<T>(absState, state, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        uint32_t mask = AscendC::ONE_REPEAT_BYTE_SIZE / sizeof(T);
+        uint32_t repeat = singleSize / mask;
+        AscendC::BlockReduceMax<T>(absMaxTmp, absState, repeat, mask, 1, 1, STRIDE_8);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::WholeReduceMax<T>(absMax, absMaxTmp, blockSize / (AscendC::ONE_BLK_SIZE / sizeof(T)), singleBlockNum,
+                                   1, 1, PER_4NUM_ONEMAX, AscendC::ReduceOrder::ORDER_ONLY_VALUE);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        uint32_t srcShape[2] = {static_cast<uint32_t>(singleBlockNum), 1};
+        uint32_t dstShape[2] = {static_cast<uint32_t>(singleBlockNum), blockSize};
+        AscendC::Broadcast<T, BROADCAST_DIM2, BROADCAST_AXIS1>(absMaxBrcb, absMax, dstShape, srcShape);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Div<T>(state, state, absMaxBrcb, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void QuantMFp32(const AscendC::LocalTensor<T>& state, const AscendC::LocalTensor<T>& qMap,
+                                      AscendC::LocalTensor<uint8_t>& qState, const AscendC::LocalTensor<T>& absMax,
+                                      AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+    {
+        NormlizeFp32(state, absMax, calcBuf, singleBlockNum);
+
+        BinarySearchFp32(state, qMap, qState, calcBuf, singleBlockNum);
+
+        CheckSignFp32(state, qMap, qState, calcBuf, singleBlockNum);
+    }
+
+    __aicore__ inline void QuantVFp32(const AscendC::LocalTensor<T>& state, const AscendC::LocalTensor<T>& qMap,
+                                      AscendC::LocalTensor<uint8_t>& qState, const AscendC::LocalTensor<T>& absMax,
+                                      AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+    {
+        NormlizeFp32(state, absMax, calcBuf, singleBlockNum);
+
+        BinarySearchFp32(state, qMap, qState, calcBuf, singleBlockNum);
+    }
+
+    __aicore__ inline void DeQuantFp32(const AscendC::LocalTensor<uint8_t>& state, const AscendC::LocalTensor<T>& qMap,
+                                       AscendC::LocalTensor<T>& absMax, AscendC::TBuf<>& calcBuf,
+                                       int32_t singleBlockNum)
+    {
+        uint32_t offset = 0;
+        AscendC::LocalTensor<T> dqState = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<int32_t> gatherOffset = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
+        offset += singleSize * sizeof(int32_t);
+        AscendC::LocalTensor<T> absMaxBrcb = calcBuf.GetWithOffset<T>(singleSize, offset);
+
+        AscendC::Cast<half, uint8_t>(gatherOffset[singleSize >> 1].template ReinterpretCast<half>(), state,
+                                     AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<int32_t, half>(gatherOffset, gatherOffset[singleSize >> 1].template ReinterpretCast<half>(),
+                                     AscendC::RoundMode::CAST_RINT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls<int32_t>(gatherOffset, gatherOffset, sizeof(T), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+        for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
+            AscendC::Gather<T>(dqState[i * Q_MAP_SIZE], qMap,
+                               gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
+        }
+#else
+        AscendC::Gather<T>(dqState, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
+#endif
+
+        uint32_t srcShape[2] = {static_cast<uint32_t>(singleBlockNum), 1};
+        uint32_t dstShape[2] = {static_cast<uint32_t>(singleBlockNum), blockSize};
+        AscendC::Broadcast<T, BROADCAST_DIM2, BROADCAST_AXIS1>(absMaxBrcb, absMax, dstShape, srcShape);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Mul<T>(state.template ReinterpretCast<T>(), dqState, absMaxBrcb, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void UpdateStateAndParamFp32(const AscendC::LocalTensor<T>& dqStateM,
+                                                   const AscendC::LocalTensor<T>& dqStateV,
+                                                   AscendC::LocalTensor<T>& grad, AscendC::LocalTensor<T>& var,
+                                                   AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+    {
+        (void)calcBuf;        // RegBase：中间量全在寄存器，无需 UB scratch
+        (void)singleBlockNum; // 逐元素处理，不需要 block 划分
+        uint32_t count = static_cast<uint32_t>(singleSize);
+        uint32_t vl = AscendC::GetVecLen() / sizeof(T);
+        uint16_t repeatTimes = static_cast<uint16_t>((count + vl - 1) / vl);
+        float epsCorr = eps * correction2;
+        float wdFactor = (weightDecay > 0) ? (1.0f - lr * weightDecay) : 1.0f;
+        asc_vf_call<AdamWQuantUpdateVF<T>>(
+            (__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(), (__ubuf__ T*)var.GetPhyAddr(),
+            (__ubuf__ T*)grad.GetPhyAddr(), gnormScale, beta1, 1.0f - beta1, beta2, 1.0f - beta2, epsCorr, stepSize,
+            wdFactor, count, vl, repeatTimes);
+    }
+
+private:
+    TPipe pipe;
+
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> varBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> gradBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> stateMBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> stateVBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> qMapMBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> qMapVBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> absMaxMBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> absMaxVBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf;
+
+    AscendC::GlobalTensor<T> varGm;
+    AscendC::GlobalTensor<T> varRefGm;
+    AscendC::GlobalTensor<T> gradGm;
+    AscendC::GlobalTensor<uint8_t> stateMGm;
+    AscendC::GlobalTensor<uint8_t> stateMRefGm;
+    AscendC::GlobalTensor<uint8_t> stateVGm;
+    AscendC::GlobalTensor<uint8_t> stateVRefGm;
+    AscendC::GlobalTensor<T> qMapMGm;
+    AscendC::GlobalTensor<T> qMapVGm;
+    AscendC::GlobalTensor<T> absMaxMGm;
+    AscendC::GlobalTensor<T> absMaxMRefGm;
+    AscendC::GlobalTensor<T> absMaxVGm;
+    AscendC::GlobalTensor<T> absMaxVRefGm;
+    AscendC::GlobalTensor<U> stepGm;
+
+    AscendC::LocalTensor<T> qMapM;
+    AscendC::LocalTensor<T> qMapV;
+    AscendC::LocalTensor<uint8_t> stateM;
+    AscendC::LocalTensor<uint8_t> stateV;
+    AscendC::LocalTensor<T> absMaxM;
+    AscendC::LocalTensor<T> absMaxV;
+    AscendC::LocalTensor<T> var;
+    AscendC::LocalTensor<T> grad;
+
+    int32_t blockIdx;
+    float step_ = 0;
+
+    int32_t singleBlockNum;
+    int32_t singleSize;
+    uint64_t lastPreCoreRowWork = 0;
+    uint64_t notLastCoreNum = 0;
+    uint64_t notLastPreCoreRowWork = 0;
+    int64_t oneCoreDoBlockNumPerRow = 0;
+
+    float stepSize;
+    float correction2;
+    float lr;
+    float beta1;
+    float beta2;
+    float weightDecay;
+    float eps;
+    float gnormScale;
+    uint32_t blockSize;
+
+    uint64_t gmOffset = 0;
+    uint64_t absmaxOffset = 0;
+};
+} // namespace ApplyAdamWQuantNS
+#endif // APPLY_ADAM_W_QUANT_FP32_H_

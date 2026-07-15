@@ -1,0 +1,171 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file cosine_embedding_loss_tiling.cpp
+ * \brief CosineEmbeddingLoss RegBase (arch35 / ascend950) tiling.
+ *
+ * Flattens x1/x2 to [N, D] (N = product of leading dims, D = last dim), splits the N
+ * rows across AIV cores, and sizes a UB tile of ubTileRows rows.  The per-row reduce +
+ * vectorized branch/combine live in op_kernel/arch35/cosine_embedding_loss.h.
+ */
+#include "cosine_embedding_loss_tiling.h"
+
+#include <algorithm>
+#include <cstring>
+#include <securec.h>
+
+#include "error_util.h"
+#include "log/log.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "util/math_util.h"
+#include "register/op_impl_registry.h"
+#include "../../op_kernel/arch35/cosine_embedding_loss_tiling_data.h"
+
+using namespace ge;
+
+namespace optiling {
+namespace {
+constexpr size_t INPUT_X1 = 0;
+constexpr size_t ATTR_MARGIN = 0;
+constexpr size_t ATTR_REDUCTION = 1;
+constexpr int64_t BYTES_PER_BLOCK = 32;
+constexpr int64_t D_ALIGN = 16;              // covers both fp16/bf16 (16/blk) and fp32 (8/blk) load strides
+constexpr int64_t UB_RESERVED_BYTES = 16 * 1024;
+constexpr int64_t WORKSPACE_BYTES = 1 * 1024 * 1024;
+
+// dtype set aligned to the A2/A3 legacy CosineEmbeddingLoss: int32 / fp16 / fp32
+int64_t DtypeKey(ge::DataType dt)
+{
+    if (dt == ge::DT_FLOAT) return 0;
+    if (dt == ge::DT_FLOAT16) return 1;
+    return 2; // int32
+}
+
+int64_t DtypeSize(ge::DataType dt)
+{
+    return dt == ge::DT_FLOAT16 ? 2 : 4; // fp32 / int32 = 4B, fp16 = 2B
+}
+
+ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
+    uint64_t ub = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
+    ubSize = static_cast<int64_t>(ub);
+    OP_CHECK_IF(coreNum <= 0 || ubSize <= UB_RESERVED_BYTES,
+                OP_LOGE(context->GetNodeName(), "invalid platform coreNum %ld ubSize %ld", coreNum, ubSize),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
+static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    OP_CHECK_IF(GetPlatform(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "get platform failed"), return ge::GRAPH_FAILED);
+
+    auto x1Desc = context->GetInputDesc(INPUT_X1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
+    auto x1Shape = context->GetInputShape(INPUT_X1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    const gert::Shape& shp = x1Shape->GetStorageShape();
+    const size_t rank = shp.GetDimNum();
+
+    int64_t n = 1;
+    int64_t d = 1;
+    if (rank <= 1) {
+        d = rank == 0 ? 1 : shp.GetDim(0);
+        n = 1;
+    } else {
+        for (size_t i = 0; i + 1 < rank; ++i) {
+            n *= shp.GetDim(i);
+        }
+        d = shp.GetDim(rank - 1);
+    }
+    OP_CHECK_IF(d <= 0 || n <= 0, OP_LOGE(context->GetNodeName(), "invalid N=%ld D=%ld", n, d),
+                return ge::GRAPH_FAILED);
+
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const float* marginPtr = attrs->GetAttrPointer<float>(ATTR_MARGIN);
+    const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
+    const float margin = marginPtr != nullptr ? *marginPtr : 0.0f;
+    uint32_t reduction = 2; // mean
+    if (strcmp(reductionStr, "none") == 0) reduction = 0;
+    else if (strcmp(reductionStr, "sum") == 0) reduction = 1;
+
+    const ge::DataType dt = x1Desc->GetDataType();
+    const int64_t dtSize = DtypeSize(dt);
+    const int64_t dAlign = Ops::Base::CeilAlign(d, D_ALIGN);
+
+    // per-row UB budget: 2 T-load buffers (double-buffered) + 4 fp32 scratch buffers of dAlign
+    const int64_t perRowBytes = dAlign * (2 * dtSize * 2 + 4 * static_cast<int64_t>(sizeof(float))) + 128;
+    int64_t ubTileRows = (ubSize - UB_RESERVED_BYTES) / perRowBytes;
+    ubTileRows = std::max<int64_t>(ubTileRows, 1);
+    ubTileRows = std::min<int64_t>(ubTileRows, n);
+
+    // "none": split rows across cores (each core writes its own y rows).
+    // "sum"/"mean": reduce on a single core (all rows on core 0) -> the scalar y[0] is
+    // produced with no cross-core barrier/atomic, which keeps the reduction path simple
+    // and robust (perf TODO: tree cross-core reduce).
+    int64_t rowsPerCore = Ops::Base::CeilDiv(n, coreNum);
+    int64_t usedCoreNum = Ops::Base::CeilDiv(n, rowsPerCore);
+    if (reduction != 0) {
+        rowsPerCore = n;
+        usedCoreNum = 1;
+    }
+    const int64_t tailRows = n - rowsPerCore * (usedCoreNum - 1);
+
+    auto tiling = context->GetTilingData<CosineEmbeddingLossTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+                OP_LOGE(context->GetNodeName(), "memset tiling failed"), return ge::GRAPH_FAILED);
+    tiling->n = n;
+    tiling->d = d;
+    tiling->dAlign = dAlign;
+    tiling->rowsPerCore = rowsPerCore;
+    tiling->tailRows = tailRows;
+    tiling->usedCoreNum = usedCoreNum;
+    tiling->ubTileRows = ubTileRows;
+    tiling->reduction = reduction;
+    tiling->dtypeKey = static_cast<uint32_t>(DtypeKey(dt));
+    tiling->margin = margin;
+    tiling->meanCoef = (reduction == 2 && n > 0) ? (1.0f / static_cast<float>(n)) : 1.0f;
+    tiling->eps = 1e-12f;  // A2/A3 legacy: added inside sqrt(sum(x^2)+eps)
+
+    auto workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = WORKSPACE_BYTES;
+    context->SetBlockDim(usedCoreNum);
+    context->SetTilingKey(0);
+    OP_LOGD(context->GetNodeName(), "CEL tiling: N=%ld D=%ld dAlign=%ld cores=%ld rows/core=%ld tail=%ld tile=%ld red=%u",
+            n, d, dAlign, usedCoreNum, rowsPerCore, tailRows, ubTileRows, reduction);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingPrepareForCosineEmbeddingLoss(gert::TilingParseContext* context)
+{
+    (void)context;
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(CosineEmbeddingLoss)
+    .Tiling(TilingForCosineEmbeddingLoss)
+    .TilingParse<CosineEmbeddingLossCompileInfo>(TilingPrepareForCosineEmbeddingLoss);
+
+} // namespace optiling

@@ -12,7 +12,7 @@
  * \file ctc_loss_v3_grad.cpp
  * \brief
  */
-#include "ctc_loss_v3_grad_tiling.h"
+#include "../ctc_loss_v3_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
