@@ -19,6 +19,7 @@
 #include "foreach_copy.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
+#include "level0/broadcast_to.h"
 #include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_dfx.h"
@@ -155,12 +156,34 @@ static inline bool ForeachViewCopyToOutputTensorList(const aclTensorList* contOu
 }
 
 /**
+ * @brief Log tensor metadata for diagnostics.
+ *        Prints view shape, storage shape, dtype, addr, strides, and contiguous flag.
+ */
+static inline void LogTensorMetadata(const char* tag, const aclTensor* tensor) {
+    OP_LOGW(0, "[ForeachCopy DIAG] %s: viewShape=%s, storageShape=%s, dtype=%d, addr=0x%lx, "
+             "viewShapeSize=%ld, storageShapeSize=%ld, isContiguous=%d, isEmpty=%d",
+             tag,
+             op::ToString(tensor->GetViewShape()).GetString(),
+             op::ToString(tensor->GetStorageShape()).GetString(),
+             static_cast<int32_t>(tensor->GetDataType()),
+             reinterpret_cast<uint64_t>(tensor->GetTensorAddr()),
+             tensor->GetViewShape().GetShapeSize(),
+             tensor->GetStorageShape().GetShapeSize(),
+             static_cast<int32_t>(op::IsContiguous(tensor)),
+             static_cast<int32_t>(tensor->IsEmpty()));
+}
+
+/**
  * @brief Process a single tensor copy: contiguous input -> ViewCopy to output.
  *        If dtype differs, Cast is applied first.
  *        ViewCopy supports both contiguous and non-contiguous output tensors.
  */
 static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTensor *outTensor,
                                            aclOpExecutor *executor) {
+    // Diagnostic logging: print tensor metadata before processing
+    LogTensorMetadata("SingleTensor input x", xTensor);
+    LogTensorMetadata("SingleTensor output out", outTensor);
+
     // Skip empty tensors
     if (xTensor->IsEmpty() || outTensor->IsEmpty()) {
         return true;
@@ -185,8 +208,25 @@ static inline bool ForeachCopySingleTensor(const aclTensor *xTensor, const aclTe
         }
     }
 
+    // If shape differs, broadcast to output shape
+    auto srcBroadcast = srcCasted;
+    if (outTensor->GetViewShape() != srcCasted->GetViewShape()) {
+        auto dstTensor = executor->AllocTensor(outTensor->GetViewShape(), srcCasted->GetDataType());
+        op::FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = op::ToShapeVector(outTensor->GetViewShape());
+        auto shapeTensor = executor->ConvertToTensor(broadcastDims.data(),
+                                                      broadcastDims.size(),
+                                                      static_cast<op::DataType>(ACL_INT64));
+        srcBroadcast = l0op::BroadcastTo(srcCasted, dstTensor, shapeTensor, executor);
+        if (srcBroadcast == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "BroadcastTo failed for input tensor.");
+            return false;
+        }
+    }
+
     // ViewCopy from contiguous src to possibly non-contiguous out
-    auto viewcopyResult = l0op::ViewCopy(srcCasted, outTensor, executor);
+    OP_LOGW(0, "[ForeachCopy DIAG] SingleTensor: calling ViewCopy, xDtype=%d, outDtype=%d",
+            static_cast<int32_t>(xDtype), static_cast<int32_t>(outDtype));
+    auto viewcopyResult = l0op::ViewCopy(srcBroadcast, outTensor, executor);
     if (viewcopyResult == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ViewCopy failed for output tensor.");
         return false;
@@ -220,6 +260,12 @@ static aclnnStatus ExecForeachCopyGetWorkspaceSize(const aclTensorList *x, aclTe
     }
 
     // Multiple tensors: use l0op::ForeachCopy with contiguous buffers, then ViewCopy to output
+
+    // Diagnostic logging: print all tensor metadata
+    for (uint64_t i = 0; i < x->Size(); i++) {
+        LogTensorMetadata("MultiTensor input x", (*x)[i]);
+        LogTensorMetadata("MultiTensor output out", (*out)[i]);
+    }
 
     // Input: make contiguous tensor list
     auto contiguousX = ForeachMakeContiguousTensorList(x, uniqueExecutor.get());
