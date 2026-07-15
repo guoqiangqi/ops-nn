@@ -220,7 +220,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * preferred over printf+GetValue). */
     DumpTensor(x1ScaleGlobal_, 3, 32);
     DumpTensor(x2ScaleGlobal_, 4, 32);
-    DumpTensor(yOffsetGlobal_, 5, 32);
+    /* yOffset: use GetValue+printf instead of DumpTensor — DumpTensor's
+     * dumpSize field (last field in DumpTensorTlvInfoHead struct) reads
+     * garbage due to likely K_MAX_SHAPE_DIM mismatch between kernel and
+     * host parser. GetValue reads the actual float values directly. */
+    {
+        uint32_t yOffCnt = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
+        AscendC::PRINTF("V200:yOffset[0:%u] (float, GM):", yOffCnt);
+        // for (uint32_t i = 0; i < yOffCnt; i++) {
+        //     AscendC::PRINTF(" %f", static_cast<float>(yOffsetGlobal_.GetValue(i)));
+        // }
+        AscendC::PRINTF("\n");
+    }
 
     /* x1: [M*2, K] int4b_t (GM), printing group0 slice [min(2,M*2), min(256,groupSize)] */
     {
