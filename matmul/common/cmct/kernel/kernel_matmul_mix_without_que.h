@@ -130,8 +130,8 @@ public:
 
     __aicore__ inline void RunMmad(BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp,
                                    const TupleL1L0Shape& blockShape, int64_t offsetA, int64_t offsetB, int64_t offsetC,
-                                   int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, uint64_t blkK = 0, bool isFirstSplitK = false,
-                                   bool isEndSplitK = false)
+                                   int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, uint64_t blkK = 0,
+                                   bool isFirstSplitK = false, bool isEndSplitK = false)
     {
         auto cLocal = epilogueOp.GetTensor();
         blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
@@ -179,9 +179,8 @@ public:
                                           int64_t& countId)
     {
         ProcessAicSync(enableCVSync, count, countId);
-        RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset, nOffset,
-                Get<0>(tileL0), Get<1>(tileL0), bs.blkK_, bs.splitSingleKIdx_ == 0,
-                bs.splitSingleKIdx_ == (bs.splitSingleKRound_ - 1));
+        RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset, nOffset, bs.blkK_,
+                bs.splitSingleKIdx_ == 0, bs.splitSingleKIdx_ == (bs.splitSingleKRound_ - 1));
         count++;
         countId = count / COUNT_ID_MAX % COUNT_FLAG;
         // Finish Fixpipe then Notify AIV0
