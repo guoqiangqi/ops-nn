@@ -741,10 +741,36 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         GM_ADDR bias_og   = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ BiasT*>(bias)    + ogBsOff);
         GM_ADDR y_og      = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ Output0T*>(y)    + ogOutOff);
 
+        // Advance scale/reluWeight pointers per opt-group, since they live
+        // inside the fixed ExtendParams struct and are not advanced by the
+        // outer loop like x/filter/bias/y.
+        ExtendParams ep_og;
+        const ExtendParams* epPtr = extendParams;
+        if (extendParams != nullptr) {
+            ep_og = *extendParams;
+            if (extendParams->scale0 != nullptr) {
+                ep_og.scale0 = reinterpret_cast<GM_ADDR>(
+                    reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + ogBsOff);
+            }
+            if (extendParams->reluWeight0 != nullptr) {
+                ep_og.reluWeight0 = reinterpret_cast<GM_ADDR>(
+                    reinterpret_cast<__gm__ float*>(extendParams->reluWeight0) + ogBsOff);
+            }
+            if (extendParams->scale1 != nullptr) {
+                ep_og.scale1 = reinterpret_cast<GM_ADDR>(
+                    reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1) + ogBsOff);
+            }
+            if (extendParams->reluWeight1 != nullptr) {
+                ep_og.reluWeight1 = reinterpret_cast<GM_ADDR>(
+                    reinterpret_cast<__gm__ float*>(extendParams->reluWeight1) + ogBsOff);
+            }
+            epPtr = &ep_og;
+        }
+
         // Stage 1: Load everything to L1 (fullload).
         LoadFmapL1(x_og);
         LoadWeightL1(filter_og);
-        LoadBiasScaleL1(bias_og, extendParams);
+        LoadBiasScaleL1(bias_og, epPtr);
 
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
