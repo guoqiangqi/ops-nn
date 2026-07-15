@@ -47,6 +47,11 @@ public:
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline void InitGmBuffers(GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom, GM_ADDR grad,
+                                         const ApplyCenteredRMSPropTilingData* tilingData);
+    __aicore__ inline void LoadScalars(GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
+                                       const ApplyCenteredRMSPropTilingData* tilingData);
+    __aicore__ inline void InitUbBuffers();
     __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
     __aicore__ inline void ComputeFp32(int64_t currentNum);
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
@@ -118,6 +123,17 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(GM_ADDR var, GM_ADDR mg, GM
                                                      GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon, GM_ADDR grad,
                                                      const ApplyCenteredRMSPropTilingData* tilingData)
 {
+    InitGmBuffers(var, mg, ms, mom, grad, tilingData);
+    LoadScalars(lr, rho, momentum, epsilon, tilingData);
+    InitUbBuffers();
+}
+
+// Compute multi-core offset and bind ND state/grad GM buffers for this core.
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::InitGmBuffers(GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
+                                                              GM_ADDR grad,
+                                                              const ApplyCenteredRMSPropTilingData* tilingData)
+{
     // Multi-core offset calculation
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
     blockLength = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -130,7 +146,13 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(GM_ADDR var, GM_ADDR mg, GM
     msGM.SetGlobalBuffer((__gm__ T*)ms + offset, blockLength);
     momGM.SetGlobalBuffer((__gm__ T*)mom + offset, blockLength);
     gradGM.SetGlobalBuffer((__gm__ T*)grad + offset, blockLength);
+}
 
+// Load lr/rho/momentum/epsilon into fp32 members.
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::LoadScalars(GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
+                                                            const ApplyCenteredRMSPropTilingData* tilingData)
+{
     // Load scalar values: prefer TilingData (float32, set by host tiling function).
     // Fallback to GlobalTensor::GetValue() only when tiling couldn't read them
     // (scalarsValid == 0). TilingData values are always float32, which avoids
@@ -181,7 +203,12 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(GM_ADDR var, GM_ADDR mg, GM
             epsVal = bf16ToF32(epsScalar.GetValue(0));
         }
     }
+}
 
+// Allocate UB queues: input/output (dtype T) + fp32 compute/scratch queues.
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::InitUbBuffers()
+{
     // Initialize input queues (dtype T)
     pipe.InitBuffer(varInQ, 1, ubLength * sizeof(T));
     pipe.InitBuffer(mgInQ, 1, ubLength * sizeof(T));
