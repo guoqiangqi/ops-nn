@@ -22,6 +22,9 @@ namespace ForeachCast {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 1;
+// Defensive bounds aligned with host-side MAX_TENSOR_CONT / MAX_CORE_CONT
+constexpr uint16_t KERNEL_MAX_TENSOR_CONT = 50;
+constexpr uint16_t KERNEL_MAX_CORE_CONT = 50;
 
 template <typename T_in, typename T_out>
 
@@ -78,6 +81,15 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Init(
     inTensorsPtr = x;
     outTensorsPtr = y;
     ParseTilingData(tilingData);
+    // Defensive check: blockIdx must be within the tiling array bounds.
+    if (blockIdx >= KERNEL_MAX_CORE_CONT) {
+        return;
+    }
+    // Defensive check: tensorStart/tensorEnd must be within tensor list bounds.
+    if (tensorStart >= KERNEL_MAX_TENSOR_CONT || tensorEnd >= KERNEL_MAX_TENSOR_CONT ||
+        tensorStart > tensorEnd) {
+        return;
+    }
     pipe.InitBuffer(dataQueue, BUFFER_NUM, inputsTensorUbSize);
     pipe.InitBuffer(outQueue, BUFFER_NUM, outputsTensorUbSize);
     maxDataCount = inputsTensorUbSize / sizeof(float);
@@ -86,7 +98,17 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Init(
 template <typename T_in, typename T_out>
 __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
 {
+    // Defensive check: skip if Init detected out-of-range blockIdx or tensor indices.
+    if (blockIdx >= KERNEL_MAX_CORE_CONT || tensorStart >= KERNEL_MAX_TENSOR_CONT ||
+        tensorEnd >= KERNEL_MAX_TENSOR_CONT || tensorStart > tensorEnd) {
+        return;
+    }
+
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
+        // Defensive check: tensor index must be within tensor list bounds.
+        if (i >= KERNEL_MAX_TENSOR_CONT) {
+            break;
+        }
         int64_t cursorStart_3 = 0;
         int64_t cursorEnd = tensorDataCountList[i] - 1;
         int64_t dataCount = 0;
@@ -97,6 +119,11 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
             cursorEnd = tensorEndOffset;
         }
 
+        // Defensive check: dataCount must be positive and cursorEnd must not exceed tensor size.
+        if (cursorEnd < cursorStart_3 || cursorEnd >= tensorDataCountList[i] ||
+            tensorStartOffset < 0 || tensorEndOffset < 0) {
+            continue;
+        }
         dataCount = cursorEnd - cursorStart_3 + 1;
         inTensorsGM.SetGlobalBuffer(GetInputTensorAddr(i, inTensorsPtr) + cursorStart_3);
         outTensorsGM.SetGlobalBuffer(GetOutputTensorAddr(i, outTensorsPtr) + cursorStart_3);
@@ -107,17 +134,21 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
 template <typename T_in, typename T_out>
 __aicore__ inline void ForeachCastND<T_in, T_out>::SingleTensorProcess(int64_t dataCount)
 {
-    uint32_t copyTimes = dataCount / maxDataCount;
+    // Defensive check: dataCount must be positive and maxDataCount must be non-zero.
+    if (dataCount <= 0 || maxDataCount == 0) {
+        return;
+    }
+    uint32_t castTimes = dataCount / maxDataCount;
     uint32_t copyTimesRemainder = dataCount % maxDataCount;
     uint32_t tempDataCount = maxDataCount;
 
     if (copyTimesRemainder > 0) {
-        copyTimes++;
+        castTimes++;
     }
 
-    for (uint32_t i = 0; i < copyTimes; i++) {
+    for (uint32_t i = 0; i < castTimes; i++) {
         bool isRemainder = false;
-        if (i == copyTimes - 1 && copyTimesRemainder > 0) {
+        if (i == castTimes - 1 && copyTimesRemainder > 0) {
             tempDataCount = copyTimesRemainder;
             isRemainder = true;
         }
