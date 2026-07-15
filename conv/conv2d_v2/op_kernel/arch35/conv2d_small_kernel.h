@@ -736,29 +736,29 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint64_t ogIdxBs    = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo);
         uint64_t ogIdxOut   = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo) * hwOut;
 
-        GM_ADDR x_og      = GM_ADDR(uint64_t(x)      + ogIdxFmap * sizeof(FmapT));
-        GM_ADDR filter_og = GM_ADDR(uint64_t(filter) + ogIdxWt   * sizeof(WeightT));
-        GM_ADDR bias_og   = GM_ADDR(uint64_t(bias)   + ogIdxBs   * sizeof(BiasT));
-        GM_ADDR y_og      = GM_ADDR(uint64_t(y)      + ogIdxOut  * sizeof(Output0T));
+        GM_ADDR x_og      = (GM_ADDR)(uint64_t(x)      + ogIdxFmap * sizeof(FmapT));
+        GM_ADDR filter_og = (GM_ADDR)(uint64_t(filter) + ogIdxWt   * sizeof(WeightT));
+        GM_ADDR bias_og   = (GM_ADDR)(uint64_t(bias)   + ogIdxBs   * sizeof(BiasT));
+        GM_ADDR y_og      = (GM_ADDR)(uint64_t(y)      + ogIdxOut  * sizeof(Output0T));
 
         ExtendParams ep_og;
         const ExtendParams* epPtr = extendParams;
         if (extendParams != nullptr) {
             ep_og = *extendParams;
             if (extendParams->scale0 != nullptr) {
-                ep_og.scale0 = GM_ADDR(uint64_t(extendParams->scale0) + ogIdxBs * sizeof(uint64_t));
+                ep_og.scale0 = (GM_ADDR)(uint64_t(extendParams->scale0) + ogIdxBs * sizeof(uint64_t));
             }
             if (extendParams->reluWeight0 != nullptr) {
-                ep_og.reluWeight0 = GM_ADDR(uint64_t(extendParams->reluWeight0) + ogIdxBs * sizeof(float));
+                ep_og.reluWeight0 = (GM_ADDR)(uint64_t(extendParams->reluWeight0) + ogIdxBs * sizeof(float));
             }
             if (extendParams->scale1 != nullptr) {
-                ep_og.scale1 = GM_ADDR(uint64_t(extendParams->scale1) + ogIdxBs * sizeof(uint64_t));
+                ep_og.scale1 = (GM_ADDR)(uint64_t(extendParams->scale1) + ogIdxBs * sizeof(uint64_t));
             }
             if (extendParams->reluWeight1 != nullptr) {
-                ep_og.reluWeight1 = GM_ADDR(uint64_t(extendParams->reluWeight1) + ogIdxBs * sizeof(float));
+                ep_og.reluWeight1 = (GM_ADDR)(uint64_t(extendParams->reluWeight1) + ogIdxBs * sizeof(float));
             }
             if (extendParams->y1 != nullptr) {
-                ep_og.y1 = GM_ADDR(uint64_t(extendParams->y1) + ogIdxOut * sizeof(Output1T));
+                ep_og.y1 = (GM_ADDR)(uint64_t(extendParams->y1) + ogIdxOut * sizeof(Output1T));
             }
             epPtr = &ep_og;
         }
