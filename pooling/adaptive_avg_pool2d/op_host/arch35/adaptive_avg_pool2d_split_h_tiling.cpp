@@ -84,7 +84,33 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     auto meetUb = [this]() { return IsMeetUbSize(); };
     StandardUbOptimization(computeInfo_, meetUb);
 
-    CalUbSplitSize();
+    if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
+        uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+        uint64_t outTransAlign = Ops::Base::CeilAlign(input_.hOut * input_.wOut, TILING_TRANS_ADDR_LEN);
+        uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInAlign, TILING_TRANS_ADDR_LEN);
+        uint64_t transBufSize = transRowAlign * computeInfo_.ncFactor * computeInfo_.xDtypeSize;
+        uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
+        uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+
+        uint64_t slimInputQue = computeInfo_.ncFactor * computeInfo_.hiFactor * wInAlign * computeInfo_.xDtypeSize;
+        uint64_t slimResQue = outTransAlign * computeInfo_.ncFactor * computeInfo_.xDtypeSize;
+        uint64_t slimTotal = slimInputQue + transBufSize + slimResQue * TILING_DOUBLE + wiBufSize;
+
+        if (slimTotal <= computeInfo_.availableUbSize) {
+            computeInfo_.hoFactor = input_.hOut;
+            computeInfo_.inputQueSize = slimInputQue;
+            computeInfo_.resQue1Size = slimResQue;
+            computeInfo_.resQue2Size = slimResQue;
+            CalUbBlockFactor(computeInfo_);
+            OP_LOGI(context_->GetNodeName(), "SplitH slim: hIn=1 kW=1 hoFactor=%lu slimTotal=%lu avail=%lu",
+                    computeInfo_.hoFactor, slimTotal, computeInfo_.availableUbSize);
+        } else {
+            CalUbSplitSize();
+        }
+    } else {
+        CalUbSplitSize();
+    }
+
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling SetTilingData failed"),
                 return ge::GRAPH_FAILED);

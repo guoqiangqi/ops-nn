@@ -54,7 +54,7 @@ private:
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
     __aicore__ inline void ProcessBlocksHIn1KW1();
-    __aicore__ inline void CopyOutRepeatRow(int64_t ncIdx, int64_t ncNum, int64_t hoGlobalStart, int64_t hoNum);
+    __aicore__ inline void ScatterTransposeSlim(int64_t hoNum);
 
     // wi→wo reverse mapping buffers for W-upsampling
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
@@ -68,10 +68,26 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         return;
     }
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
-    uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    this->InitBuffers(wBufSize, this->wInAlign_);
+    int64_t wIn = this->tilingData_->wIn;
+    int64_t wOut = this->tilingData_->wOut;
+    int64_t hOut = this->tilingData_->hOut;
+    bool isSlim = (this->tilingData_->hIn == 1) && (wOut > wIn) && (wOut % wIn == 0) &&
+                  (this->tilingData_->hoFactor >= hOut);
 
-    uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wIn) * sizeof(int32_t), dataBlock);
+    if (isSlim) {
+        this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
+        this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
+        this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
+        uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
+                                                static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+        uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
+        this->pipe_->InitBuffer(this->transBuf_, transBufSize);
+    } else {
+        uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
+        this->InitBuffers(wBufSize, this->wInAlign_);
+    }
+
+    uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(wIn) * sizeof(int32_t), dataBlock);
     this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
     this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
 }
@@ -537,36 +553,48 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOutRepeatRow(int64_t ncIdx, int64_t ncNum,
-                                                                                     int64_t hoGlobalStart,
-                                                                                     int64_t hoNum)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTransposeSlim(int64_t hoNum)
 {
-    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut),
+    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
+    LocalTensor<int32_t> wiWoStartLocal = wiWoStartBuf_.template Get<int32_t>();
+    LocalTensor<int32_t> wiWoCountLocal = wiWoCountBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wiWoStartAddr = (__ubuf__ int32_t*)wiWoStartLocal.GetPhyAddr();
+    __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
+
+    int64_t wOut = this->tilingData_->wOut;
+    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(hoNum) * static_cast<uint64_t>(wOut),
                                           static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
+    uint16_t wiNum = static_cast<uint16_t>(this->tilingData_->wIn);
 
-    LocalTensor<T> resOutLocal = this->resQue1_.template DeQue<T>();
+    LocalTensor<T> scatterLocal = this->resQue2_.template AllocTensor<T>();
 
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = 1;
-    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = 0;
+    for (uint16_t wi = 0; wi < wiNum; wi++) {
+        uint32_t srcOff = static_cast<uint32_t>(wi) * this->vlNum_;
+        uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
+        uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
+        for (uint16_t j = 0; j < woCount; j++) {
+            uint32_t wo = woStart + static_cast<uint32_t>(j);
+            uint32_t dstOff = wo * this->vlNum_;
+            Adds(scatterLocal[dstOff], transLocal[srcOff], static_cast<T>(0), this->vlNum_);
+        }
+    }
 
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = ncNum;
-    loopModeParams.loop2Size = hoNum;
-    loopModeParams.loop1SrcStride = rowNumAlign * sizeof(T);
-    loopModeParams.loop2SrcStride = 0;
-    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
-    loopModeParams.loop2DstStride = this->tilingData_->wOut * sizeof(T);
+    uint32_t rowElems = static_cast<uint32_t>(wOut) * this->vlNum_;
+    for (int64_t ho = 1; ho < hoNum; ho++) {
+        uint32_t dstOff = static_cast<uint32_t>(ho) * rowElems;
+        Adds(scatterLocal[dstOff], scatterLocal[0], static_cast<T>(0), rowElems);
+    }
 
-    int64_t yOff = ncBase * this->outHW_ + hoGlobalStart * this->tilingData_->wOut;
-    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-    DataCopyPad(this->yGm_[yOff], resOutLocal, valueParams);
-    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-
-    this->resQue1_.FreeTensor(resOutLocal);
+    LocalTensor<T> resLocal = this->resQue1_.template AllocTensor<T>();
+    if constexpr (IsSameType<T, float>::value) {
+        this->template TransposeB32<float>(resLocal.template ReinterpretCast<float>(),
+                                           scatterLocal.template ReinterpretCast<float>(),
+                                           static_cast<uint32_t>(rowNumAlign), this->vlNum_);
+    } else {
+        this->TransposeB16(resLocal, scatterLocal, static_cast<uint32_t>(rowNumAlign), this->vlNum_);
+    }
+    this->resQue1_.EnQue(resLocal);
+    this->resQue2_.FreeTensor(scatterLocal);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -581,14 +609,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessBlock
         if (blockPara.ncIdx != lastNcIdx) {
             this->CopyInputBatch(blockPara.ncIdx, blockPara.ncNum, 0, 1);
             this->TransInputBatch(1);
-            AccumulateRowsToHoWUpsampleKW1(0, 0, 1, true);
             lastNcIdx = blockPara.ncIdx;
         }
 
-        TransOut(1);
-
         int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
-        CopyOutRepeatRow(blockPara.ncIdx, blockPara.ncNum, hoGlobalStart, blockPara.hoNum);
+        ScatterTransposeSlim(blockPara.hoNum);
+        CopyOut(blockPara.ncIdx, blockPara.ncNum, hoGlobalStart, blockPara.hoNum);
     }
 }
 
@@ -599,17 +625,21 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Process()
         return;
     }
 
-    this->CalWKernelInfo();
+    int64_t wIn = this->tilingData_->wIn;
+    int64_t wOut = this->tilingData_->wOut;
+    int64_t hOut = this->tilingData_->hOut;
+    bool isSlim = (this->tilingData_->hIn == 1) && (wOut > wIn) && (wOut % wIn == 0) &&
+                  (this->tilingData_->hoFactor >= hOut);
+
+    if (!isSlim) {
+        this->CalWKernelInfo();
+    }
     CalWiToWoInfo();
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
 
-    int64_t wIn = this->tilingData_->wIn;
-    int64_t wOut = this->tilingData_->wOut;
-    bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
-
-    if (this->tilingData_->hIn == 1 && isKW1) {
+    if (isSlim) {
         ProcessBlocksHIn1KW1();
         return;
     }
