@@ -59,6 +59,8 @@ private:
     void CoalesceIndex();
     void SetTilingData();
     void PrintTilingData();
+    uint32_t ComputeMergeFactor();
+    void ApplyDtypeImprove();
 
 private:
     bool isCoalesced_ = false;
@@ -85,6 +87,7 @@ private:
     gert::Stride valueStride_;
     gert::Stride yStride_;
     ge::DataType xDtype_ = ge::DT_FLOAT;
+    uint64_t mergeFactor_ = 1;
     std::vector<gert::Stride> indexstrideList = {};
     IndexNonContinuousTilingData* m_tilingData_;
 };

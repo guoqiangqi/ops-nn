@@ -468,10 +468,150 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+uint32_t IndexNonContinuousTiling::ComputeMergeFactor()
+{
+    // DV121 SIMT带宽提升: 将低数据类型合并到高数据类型访问(b128性能最优)
+    // 参考SIMT连续模板的ParamsDtypeImprove逻辑
+
+    // 步骤1: 读取mask(indexedSizes), 判断最后一维是否被索引
+    // 如果最后一维被索引, 则不能提升(合并会破坏索引语义)
+
+    // indexFlag: 从输入indexedSizes读出的mask数组, 标记哪些维度被索引
+    // 例: x=(10,20,16) 索引dim0 → indexFlag=[1,0,0], 表示dim0被索引, dim1/dim2没被索引
+    gert::Shape indexFlag;
+    // GetConstIntToShape: 从tiling context的第paramIndexedSizesIdx_个输入读取常量到indexFlag
+    // paramIndexedSizesIdx_: indexedSizes输入的索引号(Index=1, IndexPutV2=2)
+    if (!Ops::Base::GetConstIntToShape(context_, paramIndexedSizesIdx_, indexFlag)) {
+        return 0; // 读取失败, 不提升
+    }
+    // nonTailIndex: true表示最后一维不是索引维, 可以安全提升
+    // inputDimNum_: 输入x的维度数, 例: x=(10,20,16) → inputDimNum_=3
+
+    // 情况1: mask的维度数 < 输入维度数
+    // 说明mask没有覆盖最后一维, 最后一维自然不是索引维
+    // 例: indexFlag=[1] (只mask了dim0), inputDimNum_=3 → 1<3 → nonTailIndex=true
+    bool nonTailIndex = indexFlag.GetDimNum() < static_cast<size_t>(inputDimNum_);
+    // 情况2: mask的维度数 == 输入维度数, 检查最后一维的mask值
+    // indexFlag[inputDimNum_-1]: 最后一维的mask值, 0=非索引维, 1=索引维
+    // !indexFlag[...]: 取反, mask=0时为true(非索引维)
+    if (!nonTailIndex) {
+        nonTailIndex = nonTailIndex || (!indexFlag[inputDimNum_ - 1]);
+    }
+    if (!nonTailIndex) {
+        return 0; // 最后一维是索引维, 不提升
+    }
+
+    // 检查尾维stride是否连续(stride==1)
+    // xStride_: 输入x的stride数组, 每个元素表示该维度相邻元素的内存间隔(以元素为单位)
+    // 例: x=(10,20,16), stride=[320,16,1] → xStride_[2]=1 表示尾维元素紧挨着
+    // 只有尾维元素在内存中紧挨着, 合并才不会跨不连续的边界
+    int64_t lastDimIdx = static_cast<int64_t>(xShape_.GetDimNum()) - 1;
+    if (xStride_[lastDimIdx] != 1) {
+        return 0; // 尾维不连续, 不提升
+    }
+
+    // 步骤2: 获取数据类型的字节大小
+    // GenXDtype(): 基类方法, 根据输入dtype返回字节大小
+    // 返回值: int8/uint8/bool=1(B8), fp16/bf16=2(B16), int32/fp32=4(B32), int64=8(B64)
+    uint64_t dataTypeBytes = GenXDtype();
+    if (dataTypeBytes == 0UL) {
+        return 0; // 不支持的数据类型, 不提升
+    }
+
+    // 步骤3: 计算尾维的字节总数
+    // xShape_: 输入x的shape数组
+    // lastDimSize: 尾维的元素个数, 例: x=(10,20,16) → lastDimSize=16
+    // lastAxisByte: 尾维的总字节数, 例: int8, 尾维16 → 16*1=16字节
+    // lastDimIdx已在步骤1的stride检查中赋值
+    uint32_t lastDimSize = static_cast<uint32_t>(xShape_[lastDimIdx]);
+    uint32_t lastAxisByte = lastDimSize * dataTypeBytes;
+
+    // 步骤4: 按从大到小的优先级检查对齐, 返回合并因子
+    // DTYPE_SIZE_B128=16, DTYPE_SIZE_B64=8, DTYPE_SIZE_B32=4, DTYPE_SIZE_B16=2 (基类定义)
+    // 优先提升到b128(16字节), 其次b64(8字节), 依次递减
+    // 例: int8(dataTypeBytes=1), lastAxisByte=16
+    //   1<16? yes, 16%16==0? yes → return 16/1=16 (16个int8合并为1个b128)
+    if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0)) {
+        OP_LOGD(context_->GetNodeName(), "DtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B128", lastAxisByte);
+        return DTYPE_SIZE_B128 / dataTypeBytes;
+    }
+    if ((dataTypeBytes < DTYPE_SIZE_B64) && ((lastAxisByte % DTYPE_SIZE_B64) == 0)) {
+        OP_LOGD(context_->GetNodeName(), "DtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B64", lastAxisByte);
+        return DTYPE_SIZE_B64 / dataTypeBytes;
+    }
+    if ((dataTypeBytes < DTYPE_SIZE_B32) && ((lastAxisByte % DTYPE_SIZE_B32) == 0)) {
+        OP_LOGD(context_->GetNodeName(), "DtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B32", lastAxisByte);
+        return DTYPE_SIZE_B32 / dataTypeBytes;
+    }
+    if ((dataTypeBytes < DTYPE_SIZE_B16) && ((lastAxisByte % DTYPE_SIZE_B16) == 0)) {
+        OP_LOGD(context_->GetNodeName(), "DtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B16", lastAxisByte);
+        return DTYPE_SIZE_B16 / dataTypeBytes;
+    }
+    return 0; // 不满足任何对齐条件, 不提升
+}
+
+void IndexNonContinuousTiling::ApplyDtypeImprove()
+{
+    // DV121 SIMT带宽提升: 根据ComputeMergeFactor算出的factor, 缩小shape/stride/length
+    // accumulate模式不支持int4原子操作, 跳过提升 (与SIMT连续模板一致)
+    if (isAccumulate) {
+        return;
+    }
+
+    // 计算合并因子
+    mergeFactor_ = ComputeMergeFactor();
+    if (mergeFactor_ > 1) {
+        int64_t lastDimIdx = static_cast<int64_t>(xShape_.GetDimNum()) - 1;
+        int64_t lastDim = xShape_[lastDimIdx];
+
+        // 安全检查: 尾维必须能被factor整除
+        if (lastDim % static_cast<int64_t>(mergeFactor_) != 0) {
+            mergeFactor_ = 1;
+            return;
+        }
+
+        // 缩小尾维: 16个int8 → 1个b128
+        // 例: xShape尾维 16 → 16/16 = 1
+        xShape_[lastDimIdx] = lastDim / static_cast<int64_t>(mergeFactor_);
+
+        // 缩小输入总元素数: 3200 → 200
+        inputLength_ /= mergeFactor_;
+
+        // 缩小输出总元素数
+        // Index场景: outputLength来自output shape, 尾维与x一致, 要缩
+        // IndexPutV2场景: outputLength来自value shape, 尾维与x一致, 也要缩
+        // (SIMT连续模板对IndexPutV2也缩了outputLength)
+        outputLength_ /= mergeFactor_;
+
+        // 缩小stride: stride以元素为单位, 提升后元素类型变大(如int8→b128), 所有stride要除以factor
+        // 例: xStride=[320,16,1] → [20,1,1]
+        // 最后一维stride=1, 提升后1个b128元素间隔仍是1, 不用改
+        // xStride_, yStride_, valueStride_ 都要同步缩小
+        for (int64_t i = 0; i < lastDimIdx; i++) {
+            xStride_[i] = xStride_[i] / static_cast<int64_t>(mergeFactor_);
+            yStride_[i] = yStride_[i] / static_cast<int64_t>(mergeFactor_);
+        }
+        // IndexPutV2还需要缩小valueStride_
+        if (isIndexPut_) {
+            int64_t valueLastDimIdx = static_cast<int64_t>(valueShape_.GetDimNum()) - 1;
+            for (int64_t i = 0; i < valueLastDimIdx; i++) {
+                valueStride_[i] = valueStride_[i] / static_cast<int64_t>(mergeFactor_);
+            }
+        }
+        OP_LOGI(context_->GetNodeName(), "DtypeImprove: mergeFactor=%lu, lastDim %ld -> %ld", mergeFactor_, lastDim,
+                lastDim / static_cast<int64_t>(mergeFactor_));
+    }
+}
+
 ge::graphStatus IndexNonContinuousTiling::DoOpTiling()
 {
+    // 步骤1: DV121 dtype提升(在CoalesceIndex之前, 因为提升改变了shape/stride)
+    ApplyDtypeImprove();
+    // 步骤2: 合并连续的索引维度(减少循环层数)
     CoalesceIndex();
+    // 步骤3: 保存tiling data到共享内存供kernel读取
     SetTilingData();
+    // 步骤4: 打印调试日志
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -480,15 +620,17 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
 {
     uint32_t isOverlength = 0;
     uint32_t isPerf = 0;
-    uint32_t xDtype = 0;
-    if (isIndexPut_) { // IndexPutV2
+    if (isIndexPut_) {
         isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX;
-    } else { // Index
+    } else {
         auto idxDtype = context_->GetInputDesc(paramIndicesIdx_)->GetDataType();
         isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX || idxDtype == ge::DT_INT64;
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
-        xDtype = GenXDtype();
     }
+    // 用mergeFactor_作为参数传给GenXDtype, 生成提升后的dtype枚举值
+    // 例: int8的GenXDtype()=1, 传factor=16 → 1*16=16=INDEX_TPL_B128
+    // 框架根据这个值选择b128类型的预编译kernel
+    uint64_t xDtype = GenXDtype(mergeFactor_);
     return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength);
 }
 

@@ -20,6 +20,7 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "platform/platform_ascendc.h"
 #include "index_tiling_data.h"
 
 namespace Index {
@@ -54,6 +55,7 @@ public:
 
 private:
     __aicore__ inline void CopyInX();
+    __aicore__ inline void GatherDmaCompute(uint32_t indicesCount);
     __aicore__ inline void CopyInIndices(int64_t loopIdx, int64_t length);
     __aicore__ inline __gm__ SrcU* GetTensorAddr(int64_t index, int64_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& inputLocal, uint32_t indicesCount);
@@ -86,12 +88,14 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> indicesQueue_;
     TBuf<QuePosition::VECCALC> castBuff_;
+    TBuf<QuePosition::VECCALC> offsetBuf_;
     int64_t currentCoreLoop_ = 0;
     int64_t currentCoreTail_ = 0;
     uint32_t blockIdx_ = 0;
     uint32_t blockSize_ = 0;
     uint32_t indicesQueOffset_ = 0;
     ListTensorDesc inputList_;
+    bool isDv121_ = false;
 };
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init(GM_ADDR inputX, GM_ADDR indexedSizes,
@@ -114,10 +118,13 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
     pipe_.InitBuffer(inQueue_, 1, tilingData_.inputQueSize);
     pipe_.InitBuffer(outQueue_, BUFFER_NUM, tilingData_.outputQueSize);
     pipe_.InitBuffer(indicesQueue_, BUFFER_NUM, tilingData_.indicesQueSize);
+    pipe_.InitBuffer(offsetBuf_, tilingData_.ubIndices * sizeof(int64_t));
     if constexpr (std::is_same<SrcU, int64_t>::value) {
         pipe_.InitBuffer(castBuff_,
                          Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU), static_cast<uint64_t>(blockSize_)));
     }
+    isDv121_ = platform_ascendc::PlatformAscendCManager::GetInstance() != nullptr &&
+               platform_ascendc::PlatformAscendCManager::GetInstance()->GetCurNpuArch() == NpuArch::DAV_9201;
     return;
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
@@ -126,6 +133,21 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Proc
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }
+
+    // V121 + 单维索引: 跳过 CopyInX, 直接 GatherDataCopy 从 GM 离散读
+    if (isDv121_ && DIM_NUM == DIM1) {
+        for (int64_t i = 0; i < currentCoreLoop_ - 1; i++) {
+            CopyInIndices(i, tilingData_.ubIndices);
+            GatherDmaCompute(static_cast<uint32_t>(tilingData_.ubIndices));
+            CopyOut(i, tilingData_.ubIndices);
+        }
+        CopyInIndices(currentCoreLoop_ - 1, currentCoreTail_);
+        GatherDmaCompute(static_cast<uint32_t>(currentCoreTail_));
+        CopyOut(currentCoreLoop_ - 1, currentCoreTail_);
+        return;
+    }
+
+    // 老芯片或多维索引: 原有逻辑
     CopyInX();
     LocalTensor<T> inputLocal = inQueue_.DeQue<T>();
     for (int64_t i = 0; i < currentCoreLoop_ - 1; i++) {
@@ -139,6 +161,38 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Proc
     inQueue_.FreeTensor(inputLocal);
     return;
 }
+template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::GatherDmaCompute(uint32_t indicesCount)
+{
+    LocalTensor<U> indicesLocal = indicesQueue_.DeQue<U>();
+    LocalTensor<T> outputLocal = outQueue_.AllocTensor<T>();
+
+    // 算 offset 表: offset[i] = indices[i] * lastDimSize * sizeof(T)
+    LocalTensor<int64_t> offsetLocal = offsetBuf_.Get<int64_t>();
+    int64_t lastDimBytes = static_cast<int64_t>(tilingData_.lastDimSize) * sizeof(T);
+    int32_t dim0Shape = tilingData_.inputShape[INPUT_AXIS_7];
+    for (uint32_t i = 0; i < indicesCount; i++) {
+        int64_t idx = static_cast<int64_t>(indicesLocal.GetValue(i));
+        if (idx < 0) {
+            idx += dim0Shape;
+        }
+        offsetLocal.SetValue(i, idx * lastDimBytes);
+    }
+
+    // GatherDataCopy: GM 离散 → UB outputLocal
+    GatherParams gatherParams;
+    gatherParams.offsetNum = static_cast<uint16_t>(indicesCount);
+    gatherParams.burstLen = static_cast<uint32_t>(lastDimBytes);
+    gatherParams.dstStride = static_cast<uint32_t>(lastDimBytes);
+    GatherPadParams<int8_t> gatherPadParams{GatherPaddingMode::CONSTANT_PADDING_MODE, static_cast<int8_t>(0)};
+    GatherDataCopy(reinterpret_cast<LocalTensor<int8_t>&>(outputLocal),
+                   reinterpret_cast<GlobalTensor<int8_t>&>(inputXGm_), offsetLocal, gatherParams, gatherPadParams);
+
+    indicesQueue_.FreeTensor(indicesLocal);
+    outQueue_.EnQue(outputLocal);
+    return;
+}
+
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::CopyInX()
 {
