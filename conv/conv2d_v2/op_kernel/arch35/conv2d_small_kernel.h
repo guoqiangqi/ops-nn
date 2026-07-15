@@ -581,7 +581,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         quantMode = tiling_->quantMode0;
         scaleL1OffBytes = scale0L1OffBytes_;
         reluWeightL1OffBytes = reluWeight0L1OffBytes_;
-        unitFlag = tiling_->dualOutput == 1 ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
+        // Use ENABLE_ONLY even for single-fixpipe fullload.
+        // The small kernel manages cl0 as a fixed TPosition::CO1 local tensor
+        // that the CL0 DB hardware follows via flip.  After Fixpipe returns
+        // the CO_CUR may differ from CO1, and the next Process call (next
+        // opt-group) would read a stale accumulator bank, producing ~50 %
+        // zeros.  Let the accumulator be re-initialized on the next call
+        // (cmatrixInitVal + bias load) so the state stays consistent.
+        unitFlag = UNIT_FLAG_ENABLE_ONLY;
     } else {
         reluMode = tiling_->reluMode1;
         quantMode = tiling_->quantMode1;
