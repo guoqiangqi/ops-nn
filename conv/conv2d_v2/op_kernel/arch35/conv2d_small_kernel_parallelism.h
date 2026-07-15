@@ -68,8 +68,10 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         return;
 
     // Per-group cout: each core handles groupsPerCore groups.
+    uint32_t effectiveGroupsPar = (this->tiling_->singleCoreGroupOpt != 0) ?
+                                      this->tiling_->singleCoreGroupOpt : this->tiling_->groups;
     uint32_t groupCoutPar = this->tiling_->cout / this->tiling_->groups;
-    uint32_t groupsPerCorePar = this->tiling_->groups / this->tiling_->groupDim;
+    uint32_t groupsPerCorePar = effectiveGroupsPar / this->tiling_->groupDim;
     coutAligned_ = AlignB(groupsPerCorePar * groupCoutPar, GN0);
 
     n1Total_ = coutAligned_ / GN0;
@@ -108,8 +110,10 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                     isNHWCout>::SetupFmapWeightBuffers(GM_ADDR x, GM_ADDR filter)
 { // Global buffers with group-axis offsets.
-    if (this->tiling_->groups > 1) {
-        uint32_t gpc = this->tiling_->groups / this->tiling_->groupDim;
+    uint32_t effectiveGroupsPb = (this->tiling_->singleCoreGroupOpt != 0) ?
+                                     this->tiling_->singleCoreGroupOpt : this->tiling_->groups;
+    if (effectiveGroupsPb > 1) {
+        uint32_t gpc = effectiveGroupsPb / this->tiling_->groupDim;
         uint32_t gCin = this->tiling_->cin / this->tiling_->groups;
         uint32_t caBlk = AlignB(gpc * gCin, this->GK0);
         uint32_t paddedCin = (this->tiling_->groupDim - 1) * gpc * gCin + caBlk;
