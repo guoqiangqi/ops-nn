@@ -731,42 +731,34 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     for (uint32_t og = 0; og < ogPerCore; og++) {
         uint64_t ogBaseOff = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
-        uint64_t ogFmapOff = ogBaseOff * static_cast<uint64_t>(cinAligned_) * hwIn;
-        uint64_t ogWtOff   = ogBaseOff * static_cast<uint64_t>(k1Total_) * n1PerCore_ * GN0 * GK0;
-        uint64_t ogBsOff   = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo);
-        uint64_t ogOutOff  = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo) * hwOut;
+        uint64_t ogIdxFmap  = ogBaseOff * static_cast<uint64_t>(cinAligned_) * hwIn;
+        uint64_t ogIdxWt    = ogBaseOff * static_cast<uint64_t>(k1Total_) * n1PerCore_ * GN0 * GK0;
+        uint64_t ogIdxBs    = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo);
+        uint64_t ogIdxOut   = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo) * hwOut;
 
-        GM_ADDR x_og      = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ FmapT*>(x)      + ogFmapOff);
-        GM_ADDR filter_og = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ WeightT*>(filter) + ogWtOff);
-        GM_ADDR bias_og   = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ BiasT*>(bias)    + ogBsOff);
-        GM_ADDR y_og      = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ Output0T*>(y)    + ogOutOff);
+        GM_ADDR x_og      = GM_ADDR(uint64_t(x)      + ogIdxFmap * sizeof(FmapT));
+        GM_ADDR filter_og = GM_ADDR(uint64_t(filter) + ogIdxWt   * sizeof(WeightT));
+        GM_ADDR bias_og   = GM_ADDR(uint64_t(bias)   + ogIdxBs   * sizeof(BiasT));
+        GM_ADDR y_og      = GM_ADDR(uint64_t(y)      + ogIdxOut  * sizeof(Output0T));
 
-        // Advance scale/reluWeight pointers per opt-group, since they live
-        // inside the fixed ExtendParams struct and are not advanced by the
-        // outer loop like x/filter/bias/y.
         ExtendParams ep_og;
         const ExtendParams* epPtr = extendParams;
         if (extendParams != nullptr) {
             ep_og = *extendParams;
             if (extendParams->scale0 != nullptr) {
-                ep_og.scale0 = reinterpret_cast<GM_ADDR>(
-                    reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + ogBsOff);
+                ep_og.scale0 = GM_ADDR(uint64_t(extendParams->scale0) + ogIdxBs * sizeof(uint64_t));
             }
             if (extendParams->reluWeight0 != nullptr) {
-                ep_og.reluWeight0 = reinterpret_cast<GM_ADDR>(
-                    reinterpret_cast<__gm__ float*>(extendParams->reluWeight0) + ogBsOff);
+                ep_og.reluWeight0 = GM_ADDR(uint64_t(extendParams->reluWeight0) + ogIdxBs * sizeof(float));
             }
             if (extendParams->scale1 != nullptr) {
-                ep_og.scale1 = reinterpret_cast<GM_ADDR>(
-                    reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1) + ogBsOff);
+                ep_og.scale1 = GM_ADDR(uint64_t(extendParams->scale1) + ogIdxBs * sizeof(uint64_t));
             }
             if (extendParams->reluWeight1 != nullptr) {
-                ep_og.reluWeight1 = reinterpret_cast<GM_ADDR>(
-                    reinterpret_cast<__gm__ float*>(extendParams->reluWeight1) + ogBsOff);
+                ep_og.reluWeight1 = GM_ADDR(uint64_t(extendParams->reluWeight1) + ogIdxBs * sizeof(float));
             }
             if (extendParams->y1 != nullptr) {
-                ep_og.y1 = reinterpret_cast<GM_ADDR>(
-                    reinterpret_cast<__gm__ Output1T*>(extendParams->y1) + ogOutOff);
+                ep_og.y1 = GM_ADDR(uint64_t(extendParams->y1) + ogIdxOut * sizeof(Output1T));
             }
             epPtr = &ep_og;
         }
