@@ -1,0 +1,8 @@
+[
+  {"id": 133, "dtype": "fp16", "shape": [19, 25502], "mode": "B", "vocab%16": 14, "vocab%8": 6, "result": "FAIL", "err": "nan/inf不一致(设备-golden)"},
+  {"id": 314, "dtype": "fp32", "shape": [17, 79565], "mode": "B", "vocab%16": 13, "vocab%8": 5, "result": "FAIL", "err": "nan/inf不一致"},
+  {"id": 312, "dtype": "fp32", "shape": [17, 78878], "mode": "B", "vocab%16": 14, "result": "PASS (对照,同%16=14)"},
+  {"id": 317, "dtype": "fp16", "shape": [17, 80270], "mode": "B", "vocab%16": 14, "result": "PASS (对照,同%16=14)"},
+  {"id": 320, "dtype": "fp16", "shape": [7, 197630], "mode": "B", "vocab%16": 14, "result": "PASS (对照,同%16=14)"},
+  {"id": 136, "dtype": "fp16", "shape": [19, 26812], "mode": "B", "result": "PASS (对照,同batch=19)"}
+]

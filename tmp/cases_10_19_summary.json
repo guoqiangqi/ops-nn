@@ -1,0 +1,12 @@
+[
+  {"id": 10, "dtype": "fp32", "shape": [16, 2447], "mode": "A(1024<v<=8192)"},
+  {"id": 11, "dtype": "fp32", "shape": [1, 40215], "mode": "B(v>8192)"},
+  {"id": 12, "dtype": "fp16", "shape": [9, 4493], "mode": "A"},
+  {"id": 13, "dtype": "fp16", "shape": [1, 49452], "mode": "B"},
+  {"id": 14, "dtype": "fp32", "shape": [1, 50613], "mode": "B"},
+  {"id": 15, "dtype": "fp16", "shape": [1, 52645], "mode": "B"},
+  {"id": 16, "dtype": "fp16", "shape": [8, 7065], "mode": "A"},
+  {"id": 17, "dtype": "fp16", "shape": [7, 8122], "mode": "A(边界)"},
+  {"id": 18, "dtype": "fp16", "shape": [1, 57560], "mode": "B", "result": "执行成功但精度没过"},
+  {"id": 19, "dtype": "fp16", "shape": [17, 3404], "mode": "A"}
+]
