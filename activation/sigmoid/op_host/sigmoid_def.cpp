@@ -34,13 +34,6 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
-        OpAICoreConfig config950 = Get950CoreConfig();
-        this->AICore().AddConfig("ascend950", config950);
-    }
-
-private:
-    OpAICoreConfig Get950CoreConfig() const
-    {
         OpAICoreConfig config950;
         config950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -60,7 +53,7 @@ private:
             .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        return config950;
+        this->AICore().AddConfig("ascend950", config950);
     }
 };
 
