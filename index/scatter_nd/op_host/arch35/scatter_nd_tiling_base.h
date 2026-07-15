@@ -87,6 +87,14 @@ TILING_DATA_FIELD_DEF(uint64_t, tailCoreDequantLoopSize);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreDequantTailUbFactor);
 TILING_DATA_FIELD_DEF(uint64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(uint64_t, isDeterminTemplate);
+TILING_DATA_FIELD_DEF(uint64_t, isScatterDataCopy);
+TILING_DATA_FIELD_DEF(uint64_t, blockSliceNum);
+TILING_DATA_FIELD_DEF(uint64_t, tailBlockSliceNum);
+TILING_DATA_FIELD_DEF(uint64_t, ubSliceFactor);
+TILING_DATA_FIELD_DEF(uint64_t, sliceLoopSize);
+TILING_DATA_FIELD_DEF(uint64_t, sliceTailUbFactor);
+TILING_DATA_FIELD_DEF(uint64_t, tailCoreSliceLoopSize);
+TILING_DATA_FIELD_DEF(uint64_t, tailCoreSliceTailUbFactor);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterNd, ScatterNdTilingData)
@@ -107,6 +115,7 @@ protected:
     // 3、计算数据切分TilingData or 运行确定性模板
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus ScatterNdDeterministicTiling();
+    ge::graphStatus ScatterDataCopyTiling();
     ge::graphStatus getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize,
                                          uint64_t postAxisSize_, ge::DataType idType);
     uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
@@ -185,6 +194,15 @@ private:
     uint64_t isIdxSplit = 0;
     uint64_t isDeterministic_ = 0;
     uint64_t isDeterminTemplate_ = 0;
+    uint64_t isScatterDataCopy_ = 0;
+    uint64_t blockSliceNum_ = 0;
+    uint64_t tailBlockSliceNum_ = 0;
+    uint64_t ubSliceFactor_ = 0;
+    uint64_t sliceLoopSize_ = 0;
+    uint64_t sliceTailUbFactor_ = 0;
+    uint64_t tailCoreSliceLoopSize_ = 0;
+    uint64_t tailCoreSliceTailUbFactor_ = 0;
+    bool isAscend96_ = true;
     const char* opName = "ScatterNd";
     ScatterNdTilingData tilingData;
 };
