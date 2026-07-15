@@ -462,11 +462,10 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
         RegTensor<uint32_t> expRegTensor;
         RegTensor<uint32_t> mantissaRegTensor;
         RegTensor<uint8_t> outRegTensor;
-        MaskReg infMask;
-        MaskReg zeroMask;
+        MaskReg isFiniteMask;
+        MaskReg isNonZeroMask;
+        MaskReg p0;
         MaskReg p1;
-        MaskReg p2;
-        MaskReg p3;
         uint32_t dataMaskLen = REG_VF_LEN_FP32;
         uint32_t outMaskLen = REG_VF_LEN_FP32;
         uint32_t reciprocalMaskLen = REG_VF_LEN_FP32;
@@ -486,25 +485,21 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
                                                                             REG_VF_LEN_FP32);
             AscendC::Reg::Cast<float, XType, CAST_ABS_TO_FP32>((RegTensor<float>&)scaleRegTensor,
                                                                (RegTensor<XType>&)maxAbsRegTensor, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(infMask, scaleRegTensor, MAX_EXP_FOR_FP32, dataMask);
-            AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, scaleRegTensor, zeroRegTensor32, dataMask);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(isFiniteMask, scaleRegTensor, MAX_EXP_FOR_FP32,
+                                                               dataMask);
+            AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(isNonZeroMask, scaleRegTensor, zeroRegTensor32, dataMask);
             AscendC::Reg::Muls((RegTensor<float>&)scaleRegTensor, (RegTensor<float>&)scaleRegTensor, invDtypeMax_,
                                dataMask);
             AscendC::Reg::ShiftRights(expRegTensor, scaleRegTensor, SHR_NUM_FOR_FP32, dataMask);
             AscendC::Reg::And(mantissaRegTensor, scaleRegTensor, fp32MantissaMaskRegTensor, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, expRegTensor, NUMBER_ZERO, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(p2, expRegTensor, NUMBER_TWO_FIVE_FOUR, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p3, mantissaRegTensor, NUMBER_ZERO, dataMask);
-            AscendC::Reg::MaskAnd(p1, p1, p2, dataMask);
-            AscendC::Reg::MaskAnd(p1, p1, p3, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p2, expRegTensor, NUMBER_ZERO, dataMask);
-            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p3, mantissaRegTensor, NUMBER_HALF, dataMask);
-            AscendC::Reg::MaskAnd(p2, p2, p3, dataMask);
-            AscendC::Reg::MaskOr(p1, p1, p2, dataMask);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expRegTensor, NUMBER_ZERO, dataMask);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expRegTensor, NUMBER_TWO_FIVE_FOUR, p0);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, mantissaRegTensor, NUMBER_ZERO, p0);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expRegTensor, NUMBER_ZERO, dataMask);
+            AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, mantissaRegTensor, NUMBER_HALF, p1);
+            AscendC::Reg::MaskOr(p0, p0, p1, dataMask);
             AscendC::Reg::Adds(scaleRegTensor, expRegTensor, 1, dataMask);
-            AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p1);
-            AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, fp8NanRegTensor32, infMask);
-            AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, zeroRegTensor32, zeroMask);
+            AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p0);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(scalePackedU16RegTensor,
                                                                                       scaleRegTensor);
             AscendC::Reg::Pack<uint8_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(outRegTensor,
@@ -514,8 +509,8 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
 
             AscendC::Reg::ShiftLefts(scaleRegTensor, scaleRegTensor, SHR_NUM_FOR_BF16, dataMask);
             AscendC::Reg::Sub(expRegTensor, biasRegTensor32, scaleRegTensor, dataMask);
-            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, infMask);
-            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, zeroMask);
+            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, isFiniteMask);
+            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isNonZeroMask);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(maxAbsRegTensor, expRegTensor);
             AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::StoreDist::DIST_NORM>(reciprocalAddr + i * REG_VF_LEN_FP32,
                                                                                  maxAbsRegTensor, reciprocalMask);
@@ -616,44 +611,38 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     RegTensor<uint32_t> scaleRegTensor;
     RegTensor<uint32_t> expRegTensor;
     RegTensor<uint32_t> mantissaRegTensor;
-    MaskReg infMask;
-    MaskReg zeroMask;
+    MaskReg isFiniteMask;
+    MaskReg isNonZeroMask;
+    MaskReg p0;
     MaskReg p1;
-    MaskReg p2;
-    MaskReg p3;
     // Read max exponent for one scale2 row slot.
     AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                            AscendC::Reg::LoadDist::DIST_UNPACK_B16>(maxAbsRegTensor, maxReadAddr, REG_VF_LEN_FP32);
     AscendC::Reg::Cast<float, XType, CAST_ABS_TO_FP32>((RegTensor<float>&)scaleRegTensor,
                                                        (RegTensor<XType>&)maxAbsRegTensor, dataMask);
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(infMask, scaleRegTensor, MAX_EXP_FOR_FP32, scaleMask);
-    AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, scaleRegTensor, zeroRegTensor32, scaleMask);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(isFiniteMask, scaleRegTensor, MAX_EXP_FOR_FP32, scaleMask);
+    AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(isNonZeroMask, scaleRegTensor, zeroRegTensor32, scaleMask);
     AscendC::Reg::Muls((RegTensor<float>&)scaleRegTensor, (RegTensor<float>&)scaleRegTensor, invDtypeMax_, scaleMask);
     // Round FP32 scale up to the target E8M0 power-of-two scale.
     AscendC::Reg::ShiftRights(expRegTensor, scaleRegTensor, SHR_NUM_FOR_FP32, scaleMask);
     AscendC::Reg::And(mantissaRegTensor, scaleRegTensor, fp32MantissaMaskRegTensor, scaleMask);
     // Decide whether exponent needs to be incremented.
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, expRegTensor, NUMBER_ZERO, scaleMask);
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(p2, expRegTensor, NUMBER_TWO_FIVE_FOUR, scaleMask);
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p3, mantissaRegTensor, NUMBER_ZERO, scaleMask);
-    AscendC::Reg::MaskAnd(p1, p1, p2, scaleMask);
-    AscendC::Reg::MaskAnd(p1, p1, p3, scaleMask);
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p2, expRegTensor, NUMBER_ZERO, scaleMask);
-    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p3, mantissaRegTensor, NUMBER_HALF, scaleMask);
-    AscendC::Reg::MaskAnd(p2, p2, p3, scaleMask);
-    AscendC::Reg::MaskOr(p1, p1, p2, scaleMask);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expRegTensor, NUMBER_ZERO, scaleMask);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expRegTensor, NUMBER_TWO_FIVE_FOUR, p0);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, mantissaRegTensor, NUMBER_ZERO, p0);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expRegTensor, NUMBER_ZERO, scaleMask);
+    AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p1, mantissaRegTensor, NUMBER_HALF, p1);
+    AscendC::Reg::MaskOr(p0, p0, p1, scaleMask);
     AscendC::Reg::Adds(scaleRegTensor, expRegTensor, 1, scaleMask);
-    AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p1);
-    AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, fp8NanRegTensor32, infMask);
-    AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, zeroRegTensor32, zeroMask);
+    AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p0);
     // Pack u32 to u16, then u16 to u8.
     AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(scalePackedU16RegTensor, scaleRegTensor);
     AscendC::Reg::Pack<uint8_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(outRegTensor, scalePackedU16RegTensor);
-    // Generate reciprocal and write it back.
+    // Generate reciprocal from the packed E8M0 scale and write it back.
     AscendC::Reg::ShiftLefts(scaleRegTensor, scaleRegTensor, SHR_NUM_FOR_BF16, scaleMask);
     AscendC::Reg::Sub(expRegTensor, biasRegTensor32, scaleRegTensor, scaleMask);
-    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, infMask);
-    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, zeroMask);
+    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, isFiniteMask);
+    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isNonZeroMask);
     AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(maxAbsRegTensor, expRegTensor);
     AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(reciprocalWriteAddr, maxAbsRegTensor,
                                                                                   REG_VF_LEN_FP32, reciprocalMask);
