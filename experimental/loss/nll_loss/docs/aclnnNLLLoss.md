@@ -1,6 +1,6 @@
 # aclnnNLLLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/loss/nll_loss)
+[📄 查看源码](../)
 
 ## 产品支持情况
 
