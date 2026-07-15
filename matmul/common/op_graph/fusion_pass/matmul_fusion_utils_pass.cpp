@@ -16,6 +16,12 @@
 
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
+<<<<<<< HEAD
+=======
+#include "ge/compliant_node_builder.h"
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
+>>>>>>> 68bda0515 (初版mmbias)
 
 using namespace ge;
 using namespace ge::es;
@@ -99,6 +105,7 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
 }
 
+<<<<<<< HEAD
 static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* attrName, const std::string& passName)
 {
     int64_t attrValue = 0;
@@ -112,6 +119,27 @@ static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* a
         OPS_LOG_D(passName.c_str(), "%s not found, skip.", attrName);
     }
     return true;
+=======
+constexpr int32_t kGeCompilerVersion900 = 90000000;
+
+int32_t GetGeCompilerVersionNum()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    return version;
+}
+
+ge::CustomPassStage GetCompatPassStage()
+{
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
+    if (GetGeCompilerVersionNum() >= kGeCompilerVersion900) {
+        return ge::CustomPassStage::kCompatibleInherited;
+    }
+    return ge::CustomPassStage::kBeforeInferShape;
+#else
+    return ge::CustomPassStage::kBeforeInferShape;
+#endif
+>>>>>>> 68bda0515 (初版mmbias)
 }
 
 bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& passName)
