@@ -1,0 +1,178 @@
+[
+  {
+    "id": 0, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp16", "shape": [7, 346], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp16", "shape": [7], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [7], "range_values": [1, 345], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 1, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [15, 308], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [15], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [15], "range_values": [1, 307], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 2, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [1, 7256], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [1], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [1], "range_values": [1, 7255], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 3, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [19, 654], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [19], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [19], "range_values": [1, 653], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 4, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [7, 3908], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [7], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [7], "range_values": [1, 3907], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 5, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp16", "shape": [8, 3791], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp16", "shape": [8], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [8], "range_values": [1, 3790], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 6, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp16", "shape": [16, 2092], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp16", "shape": [16], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [16], "range_values": [1, 2091], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 7, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [1, 34154], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [1], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [1], "range_values": [1, 34153], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 8, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [8, 4492], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [8], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [8], "range_values": [1, 4491], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 9, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [9, 4285], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [9], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [9], "range_values": [1, 4284], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  },
+  {
+    "id": 10, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
+    "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
+    "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
+    "dist_api_type": "dist_function", "kernel_api_type": "kernel_function", "backward": false,
+    "standard": { "acc": { "cv_fused_double_benchmark": { "max_re_ratio": 5, "avg_re_ratio": 1.5, "root_mean_squared_ratio": 1.5 } }, "perf": "not_key", "mem": 1.1 },
+    "outputs": null,
+    "inputs": [
+      { "name": "logits", "type": "tensor", "required": true, "dtype": "fp32", "shape": [16, 2447], "range_values": [-5, 5], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "p", "type": "tensor", "required": true, "dtype": "fp32", "shape": [16], "range_values": [0, 1], "backward": true, "align_32B": null, "outlier_values": null },
+      { "name": "k", "type": "tensor", "required": true, "dtype": "int32", "shape": [16], "range_values": [1, 2446], "backward": true, "align_32B": null, "outlier_values": null }
+    ],
+    "acl_json": "", "method_inputs": null, "tensor_input": null, "compute_times": null, "save_name": null,
+    "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
+  }
+]

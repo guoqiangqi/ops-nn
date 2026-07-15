@@ -166,7 +166,9 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
     return ACLNN_SUCCESS;
   }
   // 固定写法，将输入selfRef转换成连续的tensor
+  OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] before Contiguous(logits)");
   auto logitsContiguous = l0op::Contiguous(logits, uniqueExecutor.get());
+  OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] after Contiguous(logits)");
   CHECK_RET(logitsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* pContiguous = nullptr;
   const aclTensor* kContiguous = nullptr;
@@ -183,15 +185,21 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
   if (isLastDimSizeOne) {
     viewCopyResult = l0op::ViewCopy(logitsContiguous, out, uniqueExecutor.get());
   } else {
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] before Sort");
     auto sortResult = l0op::Sort(logitsContiguous, -1, false, true, op::DataType::DT_INT32, uniqueExecutor.get());
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] after Sort");
     const aclTensor* sortedValue = std::get<0>(sortResult);
     CHECK_RET(sortedValue != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* sortedIndices = std::get<1>(sortResult);
     CHECK_RET(sortedIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] before ApplyTopKTopPWithSorted");
     auto res = l0op::ApplyTopKTopPWithSorted(sortedValue, sortedIndices, pContiguous, kContiguous, uniqueExecutor.get());
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] after ApplyTopKTopPWithSorted");
     CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] before ViewCopy");
     viewCopyResult = l0op::ViewCopy(res, out, uniqueExecutor.get());
+    OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] after ViewCopy");
   }
   CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
   // 固定写法，获取计算过程中需要使用的workspace大小
@@ -203,8 +211,11 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
 aclnnStatus aclnnMyApplyTopKTopP(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
    L2_DFX_PHASE_2(aclnnMyApplyTopKTopP);
+  OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] before CommonOpExecutorRun (execution phase)");
   // 固定写法，调用框架能力，完成计算
-  return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+  auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+  OP_LOGI("aclnnMyApplyTopKTopP", "[TRACE] after CommonOpExecutorRun (ret=%d)", ret);
+  return ret;
 }
 
 #ifdef __cplusplus
