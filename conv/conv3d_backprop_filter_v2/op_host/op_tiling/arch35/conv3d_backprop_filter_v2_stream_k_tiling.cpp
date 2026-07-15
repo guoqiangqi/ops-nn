@@ -284,6 +284,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByBatchDout()
 void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
 {
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
+    
     // 当前切HWout只对H方向切块
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(blockTiling_.singleCoreK, singleShapeK);
@@ -304,20 +305,26 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
         blockTiling_.stepKb = std::min(blockTiling_.stepKb,
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+        // streamk切分后, stepK变化可能导致L1Bound变化使L1越界，需要校验并递减stepK
         if (IsCurBlockL1Invalid()) {
             AdjustStepKForL1(originSingleCoreK, originBlockBaseK, originStepKa, originStepKb);
-        }  
+        }
     }
 }
 
 void Conv3DBackpropFilterV2StreamKTiling::AdjustStepKForL1(uint64_t originSingleCoreK, uint32_t originBlockBaseK,
                                                            uint32_t originStepKa, uint32_t originStepKb)
 {
-    while (IsCurBlockL1Invalid() && blockTiling_.stepKa > 1 && blockTiling_.stepKb > 1) {
+    bool l1Valid = false;
+    while (blockTiling_.stepKa > 1 && blockTiling_.stepKb > 1) {
         blockTiling_.stepKa--;
         blockTiling_.stepKb--;
+        if (!IsCurBlockL1Invalid()) {
+            l1Valid = true;
+            break;
+        }
     }
-    if (IsCurBlockL1Invalid()) {
+    if (!l1Valid) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
         blockTiling_.coreStreamK = 0;
         blockTiling_.coreBindDirection = MN_STREAM_K;
