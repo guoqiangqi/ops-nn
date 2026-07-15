@@ -56,11 +56,21 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
     if (TILING_KEY_IS(INT_INT_INT32_TILING_KEY)) {
-        ScatterNd<int32_t, int32_t, uint32_t> op;
-        op.Init(indices, x, shape, y, &tilingData, &pipe);
-        op.Process(&tilingData);
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, int32_t, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else {
+            ScatterNd<int32_t, int32_t, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        }
     } else if (TILING_KEY_IS(INT_HALF_INT32_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, half, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<half, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -70,7 +80,11 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_FLOAT_INT32_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, float, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<float, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -80,11 +94,21 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_INT_INT32_TILING_KEY)) {
-        ScatterNd<int64_t, int32_t, uint32_t> op;
-        op.Init(indices, x, shape, y, &tilingData, &pipe);
-        op.Process(&tilingData);
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, int32_t, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else {
+            ScatterNd<int64_t, int32_t, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        }
     } else if (TILING_KEY_IS(INT64_HALF_INT32_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, half, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<half, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -94,7 +118,11 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_FLOAT_INT32_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, float, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<float, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -104,11 +132,21 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_INT_INT64_TILING_KEY)) {
-        ScatterNd<int32_t, int32_t, uint64_t> op;
-        op.Init(indices, x, shape, y, &tilingData, &pipe);
-        op.Process(&tilingData);
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, int32_t, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else {
+            ScatterNd<int32_t, int32_t, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        }
     } else if (TILING_KEY_IS(INT_HALF_INT64_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, half, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<half, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -118,7 +156,11 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_FLOAT_INT64_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int32_t, float, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<float, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -128,11 +170,21 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_INT_INT64_TILING_KEY)) {
-        ScatterNd<int64_t, int32_t, uint64_t> op;
-        op.Init(indices, x, shape, y, &tilingData, &pipe);
-        op.Process(&tilingData);
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, int32_t, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else {
+            ScatterNd<int64_t, int32_t, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        }
     } else if (TILING_KEY_IS(INT64_HALF_INT64_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, half, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<half, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -142,7 +194,11 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_FLOAT_INT64_TILING_KEY)) {
-        if (tilingData.isDeterminTemplate) {
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, float, uint64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<float, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
