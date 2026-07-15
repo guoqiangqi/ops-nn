@@ -127,6 +127,10 @@ protected:
     GlobalTensor<uint64_t> scale1Gm_;
     GlobalTensor<float> reluWeight0Gm_;
     GlobalTensor<float> reluWeight1Gm_;
+
+    // Counter for per-iteration offset when multiple groups/opt-groups
+    // are processed on a single core (e.g. groupOpt with groupDim=1).
+    uint32_t processCallCount_ = 0;
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -135,6 +139,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                          WeightFmt>::InitCommon(const Conv2DTilingData& tiling)
 {
     tiling_ = &tiling;
+
+    processCallCount_ = 0;
 
     uint32_t blockIdx = GetBlockIdx();
     uint32_t totalBlocks = tiling_->batchDim * tiling_->groupDim * tiling_->nDim * tiling_->hoDim;
@@ -393,6 +399,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t groupCout = tiling_->cout / tiling_->groups;
     uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
     uint64_t groupCoutOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCout;
+
+    // Per-iteration cout offset for scale/reweight GM pointers.
+    // When multiple groups/opt-groups iterate on the same core (groupDim=1),
+    // each Process call handles a different cout subset.  The fmap/weight/bias
+    // GM pointers are already updated by the framework (SetFmap/SetWeight/
+    // SetBias) before each call.  But ExtendParams->scale0/scale1/reluWeight0/1
+    // are FIXED host-supplied pointers that don't receive per-iteration offsets.
+    // Apply the same per-iteration offset here for scale and relu-weight only.
+    uint64_t iterCoutOff = static_cast<uint64_t>(processCallCount_) * tiling_->singleCoreCo;
+
     uint32_t bsOff = groupCoutOff + nIdx_ * tiling_->singleCoreCo;
     GlobalTensor<BiasT> biasGm;
     biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + bsOff, actualCo_);
@@ -402,7 +418,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
     if (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
         scale0Gm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + groupCoutOff + nIdx_ * tiling_->singleCoreCo,
+            reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + groupCoutOff + nIdx_ * tiling_->singleCoreCo +
+                iterCoutOff,
             tiling_->singleCoreCo);
         LocalTensor<uint64_t> scale0L1(TPosition::A1, scale0L1OffBytes_, tiling_->singleCoreCo);
         LoadChannelWiseL1FullLoad<uint64_t>(scale0L1, scale0Gm_[0], actualCo_);
@@ -411,7 +428,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
     if (tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
         reluWeight0Gm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ float*>(extendParams->reluWeight0) + groupCoutOff + nIdx_ * tiling_->singleCoreCo,
+            reinterpret_cast<__gm__ float*>(extendParams->reluWeight0) + groupCoutOff + nIdx_ * tiling_->singleCoreCo +
+                iterCoutOff,
             tiling_->singleCoreCo);
         LocalTensor<float> reluWeight0L1(TPosition::A1, reluWeight0L1OffBytes_, tiling_->singleCoreCo);
         LoadChannelWiseL1FullLoad<float>(reluWeight0L1, reluWeight0Gm_[0], actualCo_);
@@ -422,7 +440,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     if (tiling_->dualOutput) {
         if (tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             scale1Gm_.SetGlobalBuffer(
-                reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1) + groupCoutOff + nIdx_ * tiling_->singleCoreCo,
+                reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1) + groupCoutOff + nIdx_ * tiling_->singleCoreCo +
+                    iterCoutOff,
                 tiling_->singleCoreCo);
             LocalTensor<uint64_t> scale1L1(TPosition::A1, scale1L1OffBytes_, tiling_->singleCoreCo);
             LoadChannelWiseL1FullLoad<uint64_t>(scale1L1, scale1Gm_[0], actualCo_);
@@ -431,7 +450,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         }
         if (tiling_->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
             reluWeight1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(extendParams->reluWeight1) + groupCoutOff +
-                                               nIdx_ * tiling_->singleCoreCo,
+                                               nIdx_ * tiling_->singleCoreCo + iterCoutOff,
                                            tiling_->singleCoreCo);
             LocalTensor<float> reluWeight1L1(TPosition::A1, reluWeight1L1OffBytes_, tiling_->singleCoreCo);
             LoadChannelWiseL1FullLoad<float>(reluWeight1L1, reluWeight1Gm_[0], actualCo_);
@@ -581,14 +600,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         quantMode = tiling_->quantMode0;
         scaleL1OffBytes = scale0L1OffBytes_;
         reluWeightL1OffBytes = reluWeight0L1OffBytes_;
-        // Use ENABLE_ONLY even for single-fixpipe fullload.
-        // The small kernel manages cl0 as a fixed TPosition::CO1 local tensor
-        // that the CL0 DB hardware follows via flip.  After Fixpipe returns
-        // the CO_CUR may differ from CO1, and the next Process call (next
-        // opt-group) would read a stale accumulator bank, producing ~50 %
-        // zeros.  Let the accumulator be re-initialized on the next call
-        // (cmatrixInitVal + bias load) so the state stays consistent.
-        unitFlag = UNIT_FLAG_ENABLE_ONLY;
+        unitFlag = tiling_->dualOutput == 1 ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
     } else {
         reluMode = tiling_->reluMode1;
         quantMode = tiling_->quantMode1;
@@ -784,5 +796,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
+    processCallCount_++;
 }
 #endif
