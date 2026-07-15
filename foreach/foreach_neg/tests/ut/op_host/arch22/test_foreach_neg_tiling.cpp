@@ -78,19 +78,19 @@ static void DoForeachNegTilingCase(ge::DataType dtype, uint64_t expectTilingKey)
     struct ForeachCompileInfo {
     } compile_info;
 
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -295,17 +295,8 @@ TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_float32_2)
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int16)
-{
-    DoForeachNegTilingCase(ge::DT_INT16, 5);
-}
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int16) { DoForeachNegTilingCase(ge::DT_INT16, 5); }
 
-TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int8)
-{
-    DoForeachNegTilingCase(ge::DT_INT8, 7);
-}
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int8) { DoForeachNegTilingCase(ge::DT_INT8, 7); }
 
-TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_uint8)
-{
-    DoForeachNegTilingCase(ge::DT_UINT8, 8);
-}
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_uint8) { DoForeachNegTilingCase(ge::DT_UINT8, 8); }

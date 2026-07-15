@@ -27,7 +27,7 @@ inline T1 CeilA2B(T1 a, T2 b)
 }
 
 template <typename T>
-uint8_t* CreateTensorListForeachNeg(const std::vector<std::vector<uint64_t>>& shapeInfos, char* d_type)
+uint8_t* CreateTensorListForeachNeg(const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type)
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
     for (auto s : shapeInfos) {
@@ -62,7 +62,7 @@ uint8_t* CreateTensorListForeachNeg(const std::vector<std::vector<uint64_t>>& sh
 }
 
 template <typename T>
-void FreeTensorListForeachNeg(uint8_t* addr, const std::vector<std::vector<uint64_t>>& shapeInfos, char* d_type)
+void FreeTensorListForeachNeg(uint8_t* addr, const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type)
 {
     uint64_t dataPtrOffset = *((uint64_t*)addr);
     uint8_t* dataAddr = addr + dataPtrOffset;

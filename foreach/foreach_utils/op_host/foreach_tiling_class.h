@@ -131,8 +131,7 @@ constexpr uint32_t BUFFER_ATTENUATION = 2;
 
 inline bool NeedCastCompute(ge::DataType dataType)
 {
-    return dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 ||
-           dataType == ge::DT_UINT8;
+    return dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 || dataType == ge::DT_UINT8;
 }
 
 enum class ForeachInputType : uint8_t {
@@ -745,9 +744,8 @@ private:
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = NeedCastCompute(dataType) ?
-                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            inputsTensorUbSize = NeedCastCompute(dataType) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POINTWISE_OP_CODE) {
             // foreach_addcdiv_scalar/addcdiv_scalar_list/addcmul_scalar/addcmul_scalar_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
@@ -796,9 +794,8 @@ private:
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2U - static_cast<uint32_t>(BYTE_PER_BLOCK);
-            inputsTensorUbSize = NeedCastCompute(dataType) ?
-                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            inputsTensorUbSize = NeedCastCompute(dataType) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POW_TENSOR_OP_CODE) { // foreach_pow_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
             uint32_t canUseUbSize;

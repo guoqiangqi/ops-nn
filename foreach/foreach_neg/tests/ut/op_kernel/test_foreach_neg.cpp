@@ -31,6 +31,16 @@ protected:
     static void TearDownTestCase() { std::cout << "foreach_neg_test TearDown\n" << std::endl; }
 };
 
+static void RunCastTiling(optiling::ForeachCommonTiling& tilingFuncObj, uint32_t blockDim)
+{
+    constexpr uint64_t ubSize = 196608;
+    tilingFuncObj.RunBigKernelTiling(blockDim, ubSize);
+    uint32_t totalSize = static_cast<uint32_t>(ubSize - sizeof(ForeachCommonTilingData));
+    totalSize /= optiling::UB_DIVIDER_FOR_TEMP_CASTING;
+    uint32_t canUseUbSize = totalSize / 2U - optiling::BYTE_PER_BLOCK;
+    tilingFuncObj.inputsTensorUbSize = canUseUbSize / optiling::BYTE_BLOCK_FOR_BF16 * optiling::BYTE_BLOCK_FOR_BF16;
+}
+
 TEST_F(foreach_neg_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
@@ -61,7 +71,7 @@ TEST_F(foreach_neg_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'float32'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_float16_2)
@@ -94,7 +104,7 @@ TEST_F(foreach_neg_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'float16'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_int32_3)
@@ -126,7 +136,7 @@ TEST_F(foreach_neg_test, test_case_int32_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'int32'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'int32'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_bfloat16_4)
@@ -158,15 +168,14 @@ TEST_F(foreach_neg_test, test_case_bfloat16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'bfloat16_t'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_int16_5)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{125, 58}, {12}, {3, 2, 2, 2}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{125, 58}, {12}, {3, 2, 2, 2}}' 'int16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -178,7 +187,7 @@ TEST_F(foreach_neg_test, test_case_int16_5)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 5, 7);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    RunCastTiling(tilingFuncObj, blockDim);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<int16_t>(shapeInfos, "int16");
@@ -192,15 +201,14 @@ TEST_F(foreach_neg_test, test_case_int16_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'int16'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'int16'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_int8_6)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{125, 58}, {12}, {3, 2, 2, 2}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{125, 58}, {12}, {3, 2, 2, 2}}' 'int8'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -212,7 +220,7 @@ TEST_F(foreach_neg_test, test_case_int8_6)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 7, 7);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    RunCastTiling(tilingFuncObj, blockDim);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<int8_t>(shapeInfos, "int8");
@@ -226,15 +234,14 @@ TEST_F(foreach_neg_test, test_case_int8_6)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'int8'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'int8'"), 0);
 }
 
 TEST_F(foreach_neg_test, test_case_uint8_7)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{125, 58}, {12}, {3, 2, 2, 2}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_neg/tests/ut/op_kernel/neg_data ./");
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{125, 58}, {12}, {3, 2, 2, 2}}' 'uint8'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -246,7 +253,7 @@ TEST_F(foreach_neg_test, test_case_uint8_7)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 8, 7);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    RunCastTiling(tilingFuncObj, blockDim);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<uint8_t>(shapeInfos, "uint8");
@@ -260,5 +267,5 @@ TEST_F(foreach_neg_test, test_case_uint8_7)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./neg_data/ && python3 compare_data.py 'uint8'");
+    EXPECT_EQ(system("cd ./neg_data/ && python3 compare_data.py 'uint8'"), 0);
 }

@@ -28,17 +28,15 @@ constexpr int8_t BYTES_PER_BLOCK = 32;
 constexpr int8_t STRIDES_PER_REPEAT = 8;
 
 template <typename T>
-using ImplictOutputLevelZeroApiOp = void(
-    const LocalTensor<T>&, const LocalTensor<T>&, const LocalTensor<T>&, uint64_t, const uint8_t,
-    const BinaryRepeatParams&);
+using ImplictOutputLevelZeroApiOp = void(const LocalTensor<T>&, const LocalTensor<T>&, const LocalTensor<T>&, uint64_t,
+                                         const uint8_t, const BinaryRepeatParams&);
 
 template <typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, uint8_t paramsCount>
-class InnerComputer
-{
+class InnerComputer {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<T>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount, int64_t dataCount,
-        LocalTensor<P>& oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void Compute(LocalTensor<T>& dataLocal, LocalTensor<float>& float32Tensor,
+                                   uint32_t maxCastDataCount, int64_t dataCount, LocalTensor<P>& oneBlockData,
+                                   uint64_t elementsPerRepeat)
     {
         uint32_t totalRepeats = 0;
         uint32_t divisible = 0;
@@ -77,32 +75,30 @@ public:
 
 #if __CCE_AICORE__ >= 220
 template <ImplictOutputLevelZeroApiOp<float>* op, uint8_t paramsCount>
-class InnerComputer<bfloat16_t, float, op, paramsCount>
-{
+class InnerComputer<bfloat16_t, float, op, paramsCount> {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<bfloat16_t>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
-        int64_t dataCount, LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void Compute(LocalTensor<bfloat16_t>& dataLocal, LocalTensor<float>& float32Tensor,
+                                   uint32_t maxCastDataCount, int64_t dataCount, LocalTensor<float> oneBlockData,
+                                   uint64_t elementsPerRepeat)
     {
         uint32_t castTimes = dataCount / maxCastDataCount;
         uint32_t castTimesRemainder = dataCount % maxCastDataCount;
 
         for (uint32_t i = 0; i < castTimes; i++) {
-            ComputePerCast(
-                dataLocal, float32Tensor, maxCastDataCount, i, maxCastDataCount, oneBlockData, elementsPerRepeat);
+            ComputePerCast(dataLocal, float32Tensor, maxCastDataCount, i, maxCastDataCount, oneBlockData,
+                           elementsPerRepeat);
         }
 
         if (castTimesRemainder > 0) {
-            ComputePerCast(
-                dataLocal, float32Tensor, maxCastDataCount, castTimes, castTimesRemainder, oneBlockData,
-                elementsPerRepeat);
+            ComputePerCast(dataLocal, float32Tensor, maxCastDataCount, castTimes, castTimesRemainder, oneBlockData,
+                           elementsPerRepeat);
         }
     }
 
 private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<bfloat16_t>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
-        uint32_t index, int64_t dataCount, LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void ComputePerCast(LocalTensor<bfloat16_t>& dataLocal, LocalTensor<float>& float32Tensor,
+                                          uint32_t maxCastDataCount, uint32_t index, int64_t dataCount,
+                                          LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
     {
         PipeBarrier<PIPE_V>();
         Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -146,32 +142,30 @@ private:
 
 #if __CCE_AICORE__ >= 220
 template <ImplictOutputLevelZeroApiOp<float>* op, uint8_t paramsCount>
-class InnerComputer<int16_t, float, op, paramsCount>
-{
+class InnerComputer<int16_t, float, op, paramsCount> {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<int16_t>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
-        int64_t dataCount, LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void Compute(LocalTensor<int16_t>& dataLocal, LocalTensor<float>& float32Tensor,
+                                   uint32_t maxCastDataCount, int64_t dataCount, LocalTensor<float> oneBlockData,
+                                   uint64_t elementsPerRepeat)
     {
         uint32_t castTimes = dataCount / maxCastDataCount;
         uint32_t castTimesRemainder = dataCount % maxCastDataCount;
 
         for (uint32_t i = 0; i < castTimes; i++) {
-            ComputePerCast(
-                dataLocal, float32Tensor, maxCastDataCount, i, maxCastDataCount, oneBlockData, elementsPerRepeat);
+            ComputePerCast(dataLocal, float32Tensor, maxCastDataCount, i, maxCastDataCount, oneBlockData,
+                           elementsPerRepeat);
         }
 
         if (castTimesRemainder > 0) {
-            ComputePerCast(
-                dataLocal, float32Tensor, maxCastDataCount, castTimes, castTimesRemainder, oneBlockData,
-                elementsPerRepeat);
+            ComputePerCast(dataLocal, float32Tensor, maxCastDataCount, castTimes, castTimesRemainder, oneBlockData,
+                           elementsPerRepeat);
         }
     }
 
 private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<int16_t>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
-        uint32_t index, int64_t dataCount, LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void ComputePerCast(LocalTensor<int16_t>& dataLocal, LocalTensor<float>& float32Tensor,
+                                          uint32_t maxCastDataCount, uint32_t index, int64_t dataCount,
+                                          LocalTensor<float> oneBlockData, uint64_t elementsPerRepeat)
     {
         PipeBarrier<PIPE_V>();
         Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -213,12 +207,11 @@ private:
 };
 
 template <typename T, ImplictOutputLevelZeroApiOp<half>* op, uint8_t paramsCount>
-class InnerComputer8BitToHalf
-{
+class InnerComputer8BitToHalf {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<T>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount, int64_t dataCount,
-        LocalTensor<half> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void Compute(LocalTensor<T>& dataLocal, LocalTensor<float>& float32Tensor,
+                                   uint32_t maxCastDataCount, int64_t dataCount, LocalTensor<half> oneBlockData,
+                                   uint64_t elementsPerRepeat)
     {
         LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
         uint32_t castTimes = dataCount / maxCastDataCount;
@@ -226,19 +219,19 @@ public:
 
         for (uint32_t i = 0; i < castTimes; i++) {
             ComputePerCast(dataLocal, halfTensor, maxCastDataCount, i, maxCastDataCount, oneBlockData,
-                elementsPerRepeat);
+                           elementsPerRepeat);
         }
 
         if (castTimesRemainder > 0) {
             ComputePerCast(dataLocal, halfTensor, maxCastDataCount, castTimes, castTimesRemainder, oneBlockData,
-                elementsPerRepeat);
+                           elementsPerRepeat);
         }
     }
 
 private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<T>& dataLocal, LocalTensor<half>& halfTensor, uint32_t maxCastDataCount, uint32_t index,
-        int64_t dataCount, LocalTensor<half> oneBlockData, uint64_t elementsPerRepeat)
+    __aicore__ inline void ComputePerCast(LocalTensor<T>& dataLocal, LocalTensor<half>& halfTensor,
+                                          uint32_t maxCastDataCount, uint32_t index, int64_t dataCount,
+                                          LocalTensor<half> oneBlockData, uint64_t elementsPerRepeat)
     {
         PipeBarrier<PIPE_V>();
         Cast(halfTensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -286,20 +279,18 @@ template <ImplictOutputLevelZeroApiOp<half>* op, uint8_t paramsCount>
 class InnerComputer<uint8_t, half, op, paramsCount> : public InnerComputer8BitToHalf<uint8_t, op, paramsCount> {};
 #endif
 
-template <
-    typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, int32_t bufferNum = BUFFER_NUM,
-    uint8_t paramsCount = INPUT_PARAMETER_COUNT>
+template <typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, int32_t bufferNum = BUFFER_NUM,
+          uint8_t paramsCount = INPUT_PARAMETER_COUNT>
 class ForeachNegIntWrapLevelZeroApi
-    : public KernelForeachUnary<
-          T, ForeachNegIntWrapLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>
-{
+    : public KernelForeachUnary<T, ForeachNegIntWrapLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum,
+                                paramsCount, false> {
 public:
-    using Base = KernelForeachUnary<
-        T, ForeachNegIntWrapLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>;
+    using Base = KernelForeachUnary<T, ForeachNegIntWrapLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum,
+                                    paramsCount, false>;
 
-    __aicore__ inline ForeachNegIntWrapLevelZeroApi() : Base(*this) {};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData, P duplicatedNum);
+    __aicore__ inline ForeachNegIntWrapLevelZeroApi() : Base(*this){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData,
+                                P duplicatedNum);
     using Base::Process;
 
 protected:
@@ -364,9 +355,9 @@ private:
         }
     }
 
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<T>& dataLocal, LocalTensor<P>& computeTensor, LocalTensor<uint8_t>& maskTensor,
-        uint32_t maxCastDataCount, uint32_t index, int64_t dataCount)
+    __aicore__ inline void ComputePerCast(LocalTensor<T>& dataLocal, LocalTensor<P>& computeTensor,
+                                          LocalTensor<uint8_t>& maskTensor, uint32_t maxCastDataCount, uint32_t index,
+                                          int64_t dataCount)
     {
         PipeBarrier<PIPE_V>();
         Cast(computeTensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -383,10 +374,10 @@ private:
         PipeBarrier<PIPE_V>();
         if constexpr (std::is_same_v<T, uint8_t>) {
             Select(computeTensor, maskTensor, computeTensor, static_cast<P>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                dataCount);
+                   dataCount);
         } else {
             Select(computeTensor, maskTensor, computeTensor, GetSelectValue(), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                dataCount);
+                   dataCount);
         }
         PipeBarrier<PIPE_V>();
 
@@ -394,8 +385,8 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void Compute(
-        uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
     {
         LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
         LocalTensor<P> computeTensor = float32Tensor.template ReinterpretCast<P>();
@@ -408,8 +399,7 @@ private:
         }
 
         if (castTimesRemainder > 0) {
-            ComputePerCast(dataLocal, computeTensor, maskTensor, Base::maxCastDataCount, castTimes,
-                castTimesRemainder);
+            ComputePerCast(dataLocal, computeTensor, maskTensor, Base::maxCastDataCount, castTimes, castTimesRemainder);
         }
 
         event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -428,26 +418,15 @@ private:
         Base::dataQueue.FreeTensor(dataLocal);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {
-        scalarOneBlockQueue.DeQue<P>();
-    }
+    __aicore__ inline void BeforeProcess() { scalarOneBlockQueue.DeQue<P>(); }
 
-    __aicore__ inline void AfterProcess()
-    {
-        scalarOneBlockQueue.FreeTensor(scalarOneBlockUB);
-    }
+    __aicore__ inline void AfterProcess() { scalarOneBlockQueue.FreeTensor(scalarOneBlockUB); }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
     friend Base;
 };
@@ -469,21 +448,19 @@ __aicore__ inline void ForeachNegIntWrapLevelZeroApi<T, P, op, bufferNum, params
     Base::pipe.InitBuffer(maskBuf, maskBufSize);
 }
 
-template <
-    typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, int32_t bufferNum = BUFFER_NUM,
-    uint8_t paramsCount = INPUT_PARAMETER_COUNT>
+template <typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, int32_t bufferNum = BUFFER_NUM,
+          uint8_t paramsCount = INPUT_PARAMETER_COUNT>
 class ForeachImplictOutputLevelZeroApi
-    : public KernelForeachUnary<
-          T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>
-{
+    : public KernelForeachUnary<T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum,
+                                paramsCount, false> {
 public:
-    using Base = KernelForeachUnary<
-        T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>;
+    using Base = KernelForeachUnary<T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum,
+                                    paramsCount, false>;
     using Operator = ImplictOutputLevelZeroApiOp<P>;
 
     __aicore__ inline ForeachImplictOutputLevelZeroApi() : Base(*this){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData, P duplicatedNum);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData,
+                                P duplicatedNum);
     using Base::Process;
 
 protected:
@@ -493,14 +470,14 @@ protected:
     uint64_t elementsPerRepeat = BYTES_PER_REPEAT / sizeof(P);
 
 private:
-    __aicore__ inline void Compute(
-        uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
     {
         LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
 
         InnerComputer<T, P, op, paramsCount> computer;
-        computer.Compute(
-            dataLocal, float32Tensor, Base::maxCastDataCount, dataCount, scalarOneBlockUB, elementsPerRepeat);
+        computer.Compute(dataLocal, float32Tensor, Base::maxCastDataCount, dataCount, scalarOneBlockUB,
+                         elementsPerRepeat);
 
         // Transport can be performed only after the Muls is complete.
         event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -519,26 +496,15 @@ private:
         Base::dataQueue.FreeTensor(dataLocal);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {
-        scalarOneBlockQueue.DeQue<P>();
-    }
+    __aicore__ inline void BeforeProcess() { scalarOneBlockQueue.DeQue<P>(); }
 
-    __aicore__ inline void AfterProcess()
-    {
-        scalarOneBlockQueue.FreeTensor(scalarOneBlockUB);
-    }
+    __aicore__ inline void AfterProcess() { scalarOneBlockQueue.FreeTensor(scalarOneBlockUB); }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
     friend Base;
 };

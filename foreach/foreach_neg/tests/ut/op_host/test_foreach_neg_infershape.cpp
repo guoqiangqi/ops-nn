@@ -101,22 +101,10 @@ TEST_F(ForeachNegTest, infer_shape_known_success)
     EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
 }
 
-TEST_F(ForeachNegTest, infer_dtype_test_1)
-{
-    DoInferDtypeCase(ge::DT_FLOAT16);
-}
+TEST_F(ForeachNegTest, infer_dtype_test_1) { DoInferDtypeCase(ge::DT_FLOAT16); }
 
-TEST_F(ForeachNegTest, infer_dtype_int16_success)
-{
-    DoInferDtypeCase(ge::DT_INT16);
-}
+TEST_F(ForeachNegTest, infer_dtype_int16_success) { DoInferDtypeCase(ge::DT_INT16); }
 
-TEST_F(ForeachNegTest, infer_dtype_int8_success)
-{
-    DoInferDtypeCase(ge::DT_INT8);
-}
+TEST_F(ForeachNegTest, infer_dtype_int8_success) { DoInferDtypeCase(ge::DT_INT8); }
 
-TEST_F(ForeachNegTest, infer_dtype_uint8_success)
-{
-    DoInferDtypeCase(ge::DT_UINT8);
-}
+TEST_F(ForeachNegTest, infer_dtype_uint8_success) { DoInferDtypeCase(ge::DT_UINT8); }
