@@ -87,6 +87,25 @@ TILING_DATA_FIELD_DEF(uint64_t, tailCoreDequantLoopSize);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreDequantTailUbFactor);
 TILING_DATA_FIELD_DEF(uint64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(uint64_t, isDeterminTemplate);
+TILING_DATA_FIELD_DEF(uint64_t, isScatterDataCopy);
+TILING_DATA_FIELD_DEF(uint64_t, ubSliceFactor);
+TILING_DATA_FIELD_DEF(uint32_t, ubUpdateSize);
+TILING_DATA_FIELD_DEF(uint32_t, ubIndicesSize);
+TILING_DATA_FIELD_DEF(uint64_t, dmaBlockFactor);
+TILING_DATA_FIELD_DEF(uint32_t, tailDmaBlockFactor);
+TILING_DATA_FIELD_DEF(uint64_t, normBlockIndicesLoop);
+TILING_DATA_FIELD_DEF(uint64_t, tailBlockIndicesLoop);
+TILING_DATA_FIELD_DEF(uint32_t, ubIndicesFactor);
+TILING_DATA_FIELD_DEF(uint32_t, normBlockIndicesTailNum);
+TILING_DATA_FIELD_DEF(uint32_t, tailBlockIndicesTailNum);
+TILING_DATA_FIELD_DEF(uint32_t, normBlockTailLoop);
+TILING_DATA_FIELD_DEF(uint32_t, normBlockTailTailNum);
+TILING_DATA_FIELD_DEF(uint32_t, tailBlockTailLoop);
+TILING_DATA_FIELD_DEF(uint32_t, tailBlockTailTailNum);
+TILING_DATA_FIELD_DEF(uint32_t, ubOutOffsetFactor);
+TILING_DATA_FIELD_DEF(uint64_t, normBlockUbLoop);
+TILING_DATA_FIELD_DEF(uint64_t, normBlockUbTailNum);
+TILING_DATA_FIELD_DEF(uint64_t, oneSliceBytesAlign);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterNd, ScatterNdTilingData)
@@ -107,6 +126,7 @@ protected:
     // 3、计算数据切分TilingData or 运行确定性模板
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus ScatterNdDeterministicTiling();
+    ge::graphStatus ScatterDataCopyTiling();
     ge::graphStatus getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize,
                                          uint64_t postAxisSize_, ge::DataType idType);
     uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
@@ -127,6 +147,10 @@ private:
     void SetStride();
     void SetStrideForDeterministic();
     void SetTilingData();
+    void IsSimdDmaTiling();
+    void SimdDmaBlockTiling();
+    void OutputBlockTiling();
+    ge::graphStatus DoSimdDmaTiling();
 
 private:
     uint64_t coreNum_ = 0;
@@ -185,6 +209,26 @@ private:
     uint64_t isIdxSplit = 0;
     uint64_t isDeterministic_ = 0;
     uint64_t isDeterminTemplate_ = 0;
+    uint64_t isScatterDataCopy_ = 0;
+    uint32_t ubSliceFactor_ = 0;
+    bool isAscend96_ = true;
+    bool isNotSimdDmaBlock_ = false;
+    uint64_t dmaBlockFactor_ = 0;
+    uint32_t tailDmaBlockFactor_ = 0;
+    uint32_t halfUbSize_ = 0;
+    uint64_t oneSliceBytesAlign_ = 0;
+    uint32_t ubIndicesFactor_ = 0;
+    uint64_t normBlockIndicesLoop_ = 0;
+    uint32_t normBlockIndicesTailNum_ = 0;
+    uint64_t tailBlockIndicesLoop_ = 0;
+    uint32_t tailBlockIndicesTailNum_ = 0;
+    uint64_t normBlockUbLoop_ = 0;
+    uint32_t normBlockUbTailNum_ = 0;
+    uint32_t normBlockTailLoop_ = 0;
+    uint32_t normBlockTailTailNum_ = 0;
+    uint32_t tailBlockTailLoop_ = 0;
+    uint32_t tailBlockTailTailNum_ = 0;
+    uint32_t ubOutOffsetFactor_ = 0;
     const char* opName = "ScatterNd";
     ScatterNdTilingData tilingData;
 };
