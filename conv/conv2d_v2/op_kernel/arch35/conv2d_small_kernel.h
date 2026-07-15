@@ -829,14 +829,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, mOff, curM, curMAlign, actualCo_, ogOutElOff);
             if (tiling_->dualOutput) {
                 DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff, curM,
-                                                                                 curMAlign, actualCo_);
+                                                                                 curMAlign, actualCo_, ogOutElOff);
             }
         } else {
             DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(y, cl0, mOff, curM, curMAlign,
                                                                                    actualCo_, ogOutElOff);
             if (tiling_->dualOutput) {
                 DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff,
-                                                                                       curM, curMAlign, actualCo_);
+                                                                                       curM, curMAlign, actualCo_,
+                                                                                       ogOutElOff);
             }
         }
     }
