@@ -11,3 +11,7 @@
 add_kernel_sources(
     COMPUTE_UNITS ascend910 ascend910b ascend910_93 ascend310p
 )
+add_kernel_sources(
+    KERNEL_SRC multi_scale_deformable_attn_function_apt.cpp
+    COMPUTE_UNITS ascend950
+)
