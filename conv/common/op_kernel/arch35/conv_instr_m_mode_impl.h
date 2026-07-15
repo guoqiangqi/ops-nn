@@ -388,11 +388,7 @@ private:
                     if (self_->ctx.convTilingData->dualOutput) {
                         intriParams.unitFlag = UNIT_FLAG_ENABLE_ONLY;
                     } else {
-                        // Fullload single-fixpipe: no flip needed.
-                        // ENABLE_WITH_FLIP swaps CO_CUR/CO_NEXT and corrupts
-                        // the accumulator for a subsequent IterateAll (e.g. next
-                        // opt-group in group conv).  Use ENABLE_ONLY instead.
-                        intriParams.unitFlag = UNIT_FLAG_ENABLE_ONLY;
+                        intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
                     }
                 } else {
                     intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
