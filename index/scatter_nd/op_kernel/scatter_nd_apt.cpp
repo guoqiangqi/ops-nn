@@ -16,10 +16,12 @@
 #include "arch35/scatter_nd.h"
 #include "arch35/scatter_nd_deterministic.h"
 #include "arch35/scatter_nd_empty.h"
+#include "arch35/scatter_nd_dma.h"
 
 using namespace ScatterNdSimt;
 using namespace ScatterNdDeterministic;
 using namespace ScatterNdEmpty;
+using namespace ScatterNdDmaSimd;
 
 namespace {
 #define INT_INT_INT32_TILING_KEY 101
@@ -35,6 +37,16 @@ namespace {
 #define INT64_INT_INT64_TILING_KEY 221
 #define INT64_HALF_INT64_TILING_KEY 222
 #define INT64_FLOAT_INT64_TILING_KEY 223
+
+#define INT_INT_INT32_SIMDDMA_TILING_KEY 1101
+#define INT_HALF_INT32_SIMDDMA_TILING_KEY 1102
+#define INT_FLOAT_INT32_SIMDDMA_TILING_KEY 1103
+#define INT_INT_INT64_SIMDDMA_TILING_KEY 1121
+#define INT_HALF_INT64_SIMDDMA_TILING_KEY 1122
+#define INT_FLOAT_INT64_SIMDDMA_TILING_KEY 1123
+#define INT64_INT_INT64_SIMDDMA_TILING_KEY 1221
+#define INT64_HALF_INT64_SIMDDMA_TILING_KEY 1222
+#define INT64_FLOAT_INT64_SIMDDMA_TILING_KEY 1223
 
 #define EMPTY_TENSOR_TILING_KEY 999
 } // namespace
@@ -80,9 +92,15 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_INT_INT32_TILING_KEY)) {
-        ScatterNd<int64_t, int32_t, uint32_t> op;
-        op.Init(indices, x, shape, y, &tilingData, &pipe);
-        op.Process(&tilingData);
+        if (tilingData.isScatterDataCopy) {
+            ScatterNdDma<int64_t, int32_t, int64_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        } else {
+            ScatterNd<int64_t, int32_t, uint32_t> op;
+            op.Init(indices, x, shape, y, &tilingData, &pipe);
+            op.Process(&tilingData);
+        }
     } else if (TILING_KEY_IS(INT64_HALF_INT32_TILING_KEY)) {
         if (tilingData.isDeterminTemplate) {
             ScatterNdDeterministicImpl<half, int64_t> op(tilingData, pipe);
@@ -151,6 +169,42 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         }
+    } else if (TILING_KEY_IS(INT_INT_INT32_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, int32_t, int32_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT_HALF_INT32_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, half, int32_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT_FLOAT_INT32_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, float, int32_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT_INT_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, int32_t, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT_HALF_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, half, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT_FLOAT_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int32_t, float, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT64_INT_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int64_t, int32_t, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT64_HALF_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int64_t, half, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
+    } else if (TILING_KEY_IS(INT64_FLOAT_INT64_SIMDDMA_TILING_KEY)) {
+        ScatterNdDma<int64_t, float, int64_t> op;
+        op.Init(indices, x, shape, y, &tilingData, &pipe);
+        op.Process(&tilingData);
     } else if (TILING_KEY_IS(EMPTY_TENSOR_TILING_KEY)) {
         ScatterNdEmptyImpl<DTYPE_X> op(tilingData);
         op.Init(y);
