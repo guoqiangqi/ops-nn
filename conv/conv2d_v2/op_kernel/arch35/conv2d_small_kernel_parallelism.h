@@ -328,7 +328,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         return;
     }
 
-    this->LoadBiasScaleL1(bias, extendParams);
+    this->LoadBiasScaleL1(bias, extendParams, /*ogIdxBs=*/0);
     SetFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
     WaitFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
 
@@ -454,17 +454,17 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
         if constexpr (isNHWCout) {
             this->template DoCopyOut<out0Type, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, mOff, curM,
-                                                                                            curMAlign, this->actualCo_);
+                                                                                            curMAlign, this->actualCo_, 0);
             if (this->tiling_->dualOutput) {
                 this->template DoCopyOut<out1Type, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                    extendParams->y1, cl0, mOff, curM, curMAlign, this->actualCo_);
+                    extendParams->y1, cl0, mOff, curM, curMAlign, this->actualCo_, 0);
             }
         } else {
             this->template DoCopyOut<out0Type, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                y, cl0, mOff, curM, curMAlign, this->actualCo_);
+                y, cl0, mOff, curM, curMAlign, this->actualCo_, 0);
             if (this->tiling_->dualOutput) {
                 this->template DoCopyOut<out1Type, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                    extendParams->y1, cl0, mOff, curM, curMAlign, this->actualCo_);
+                    extendParams->y1, cl0, mOff, curM, curMAlign, this->actualCo_, 0);
             }
         }
     }
