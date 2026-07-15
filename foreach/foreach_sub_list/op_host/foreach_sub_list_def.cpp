@@ -20,14 +20,14 @@ class ForeachSubList : public OpDef {
 public:
     explicit ForeachSubList(const char* name) : OpDef(name)
     {
-        std::vector<ge::DataType> tensor_dtype_list = {
-            ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16, ge::DT_INT16, ge::DT_INT8, ge::DT_UINT8};
+        std::vector<ge::DataType> tensor_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16,
+                                                       ge::DT_INT16,   ge::DT_INT8,  ge::DT_UINT8};
         std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> scalar_tensor_dtype_list;
-        std::for_each(
-            tensor_dtype_list.cbegin(), tensor_dtype_list.cend(), [&scalar_tensor_dtype_list](ge::DataType dtype) {
-                scalar_tensor_dtype_list.push_back(DtypeScalarToTensor2(dtype));
-            });
+        std::for_each(tensor_dtype_list.cbegin(), tensor_dtype_list.cend(),
+                      [&scalar_tensor_dtype_list](ge::DataType dtype) {
+                          scalar_tensor_dtype_list.push_back(DtypeScalarToTensor2(dtype));
+                      });
         this->Input("x1")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list)
@@ -68,11 +68,10 @@ private:
         std::vector<ge::DataType> tensor_dtype_list_950 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16};
         std::vector<ge::Format> format_list_950(tensor_dtype_list_950.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> scalar_tensor_dtype_list_950;
-        std::for_each(
-            tensor_dtype_list_950.cbegin(), tensor_dtype_list_950.cend(),
-            [&scalar_tensor_dtype_list_950](ge::DataType dtype) {
-                scalar_tensor_dtype_list_950.push_back(DtypeScalarToTensor2(dtype));
-            });
+        std::for_each(tensor_dtype_list_950.cbegin(), tensor_dtype_list_950.cend(),
+                      [&scalar_tensor_dtype_list_950](ge::DataType dtype) {
+                          scalar_tensor_dtype_list_950.push_back(DtypeScalarToTensor2(dtype));
+                      });
         config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
@@ -118,11 +117,10 @@ private:
         std::vector<ge::DataType> tensor_dtype_list_kirin = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32};
         std::vector<ge::Format> format_list_kirin(tensor_dtype_list_kirin.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> scalar_tensor_dtype_list_kirin;
-        std::for_each(
-            tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
-            [&scalar_tensor_dtype_list_kirin](ge::DataType dtype) {
-                scalar_tensor_dtype_list_kirin.push_back(DtypeScalarToTensor2(dtype));
-            });
+        std::for_each(tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
+                      [&scalar_tensor_dtype_list_kirin](ge::DataType dtype) {
+                          scalar_tensor_dtype_list_kirin.push_back(DtypeScalarToTensor2(dtype));
+                      });
         config_kirin.Input("x1")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list_kirin)
