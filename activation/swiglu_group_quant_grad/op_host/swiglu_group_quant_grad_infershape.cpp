@@ -72,26 +72,24 @@ static ge::graphStatus CheckGradYAndXShape(const gert::Shape* gradYShape, const 
 }
 
 static ge::graphStatus CheckWeightShape(const gert::Shape* weightShape, const gert::Shape* gradYShape,
-                                        int64_t gradYDimNum)
+                                        const gert::Shape* xShape)
 {
     int64_t weightDimNum = weightShape->GetDimNum();
-    if (weightDimNum != gradYDimNum) {
-        D_OP_LOGE("SwigluGroupQuantGrad", "weight and gradY shape dimension must be same.");
+    int64_t gradYDimNum = gradYShape->GetDimNum();
+
+    if (weightDimNum > gradYDimNum) {
+        D_OP_LOGE("SwigluGroupQuantGrad", "weight dimensions must not exceed gradY dimensions.");
         return GRAPH_FAILED;
     }
 
-    for (int64_t i = 0; i < gradYDimNum; i++) {
-        if (i < gradYDimNum - 1) {
-            if (weightShape->GetDim(i) != gradYShape->GetDim(i)) {
-                D_OP_LOGE("SwigluGroupQuantGrad", "weight and gradY shape must be same except last dim.");
-                return GRAPH_FAILED;
-            }
-        } else {
-            int64_t weightDimLast = weightShape->GetDim(i);
-            if (weightDimLast != 1) {
-                D_OP_LOGE("SwigluGroupQuantGrad", "weight last dim must be 1.");
-                return GRAPH_FAILED;
-            }
+    for (int64_t i = 0; i < weightDimNum; i++) {
+        if (weightShape->GetDim(i) != gradYShape->GetDim(i)) {
+            D_OP_LOGE("SwigluGroupQuantGrad", "weight shape must match gradY and x in the first n-1 dimensions.");
+            return GRAPH_FAILED;
+        }
+        if (weightShape->GetDim(i) != xShape->GetDim(i)) {
+            D_OP_LOGE("SwigluGroupQuantGrad", "weight shape must match gradY and x in the first n-1 dimensions.");
+            return GRAPH_FAILED;
         }
     }
 
@@ -154,7 +152,7 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
 
     auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT);
     if (weightShape != nullptr) {
-        if (CheckWeightShape(weightShape, gradYShape, gradYDimNum) != GRAPH_SUCCESS) {
+        if (CheckWeightShape(weightShape, gradYShape, xShape) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
         *gradWeightShape = *weightShape;
