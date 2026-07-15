@@ -99,7 +99,15 @@ public:
         eventIdVToMte3_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
         eventIdMte3ToV_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
     }
-
+    __aicore__ inline void ClearDirtyData(){
+        GatherMaskParams params;
+        params.src0BlockStride = 1;
+        params.src0RepeatStride = CeilAlign(shape_.N,16) * sizeof(DataTypeIn) /32;
+        params.src1RepeatStride = 0;
+        params.repeatTimes = shape_.M;
+        uint64_t rvdCnt = 0UL;
+        AscendC::GatherMask(xTensor_,xTensor_,7,true,shape_.N,params,rvdCnt);
+    }
     __aicore__ inline void Quant(uint64_t batchIdx, uint64_t iterIdx)
     {
         int64_t mnSize = shape_.M * shape_.N;
@@ -107,6 +115,9 @@ public:
         uint64_t scaleOffset = batchIdx * FlatQuantCeilDiv(mnSize, MXFP_DIVISOR_SIZE) * 2;
         uint32_t totalDataInUB = static_cast<uint32_t>(mnSize);
         uint64_t inputOffset = iterIdx * totalDataInUB;
+        if(shape_.N % 16!=0){
+            ClearDirtyData();
+        }
 
         ComputeMxQuant(xTensor_, yTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_, totalDataInUB, inputOffset);
         ComputeTransLayout(scaleTensor_, scaleBlockTensor_, static_cast<uint16_t>(alignM_),

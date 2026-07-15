@@ -237,7 +237,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
         if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
             return MM_HIGH_MODE_ALIGN;
         }
-        return MM_HIGH_MODE;
+        return MM_HIGH_MODE_ALIGN;
     }
 
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
