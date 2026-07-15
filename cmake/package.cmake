@@ -133,7 +133,7 @@ function(pack_built_in)
 
   if(WHL_FILES)
       install(FILES ${WHL_FILES}
-          DESTINATION python/site-packages
+          DESTINATION ${WHL_INSTALL_DIR}/es_packages/whl
       )
       message(STATUS "Including whl package: ${WHL_FILES}")
   else()

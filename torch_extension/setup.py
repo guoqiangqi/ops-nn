@@ -11,6 +11,7 @@
 import os
 import shutil
 import glob
+import logging
 from setuptools import setup, find_packages
 from setuptools import Command
 from setuptools.command.build_py import build_py as _build_py
@@ -19,6 +20,9 @@ try:
     from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
 except ImportError:
     _bdist_wheel = None
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 DESCRIPTION = "AscendOpsNn"
 VERSION = "1.0.0"
@@ -94,10 +98,10 @@ class Clean(Command):
 
     def run(self):
         for pattern in ('build', 'dist', '*.egg-info'):
-            for path in __import__('glob').glob(os.path.join(HERE, pattern)):
+            for path in glob.glob(os.path.join(HERE, pattern)):
                 if os.path.isdir(path):
                     shutil.rmtree(path)
-                    print('removing %s' % path)
+                    logger.info('removing %s', path)
 
 
 class BuildPyWithOps(_build_py):
@@ -105,10 +109,10 @@ class BuildPyWithOps(_build_py):
         _clean_build_artifacts()
         super().run()
         build_pkg = os.path.join(self.build_lib, PACKAGE_NAME)
-        for cat, src in _op_category_inits.items():
-            dst = os.path.join(build_pkg, 'ops', cat, '__init__.py')
+        for category, init_src in _op_category_inits.items():
+            dst = os.path.join(build_pkg, 'ops', category, '__init__.py')
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+            shutil.copy2(init_src, dst)
         for rel_path, src_abs in _op_py_files:
             dst = os.path.join(build_pkg, rel_path)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -130,7 +134,7 @@ def _clean_build_artifacts():
         for path in glob.glob(os.path.join(HERE, pattern)):
             if os.path.isdir(path):
                 shutil.rmtree(path)
-                print('removing %s' % path)
+                logger.info('removing %s', path)
 
 
 if _bdist_wheel is not None:
@@ -142,6 +146,15 @@ else:
     BdistWheelWithClean = None
 
 
+_cmdclass = {
+    'build_py': BuildPyWithOps,
+    'sdist': SdistWithClean,
+    'clean': Clean,
+}
+if BdistWheelWithClean is not None:
+    _cmdclass['bdist_wheel'] = BdistWheelWithClean
+
+
 setup(
     name=PACKAGE_NAME,
     version=VERSION,
@@ -150,11 +163,6 @@ setup(
     packages=find_packages() + _extra_packages,
     include_package_data=True,
     package_data={'': package_files(_src_path)},
-    cmdclass={k: v for k, v in {
-        'build_py': BuildPyWithOps,
-        'sdist': SdistWithClean,
-        'clean': Clean,
-        'bdist_wheel': BdistWheelWithClean,
-    }.items() if v is not None},
+    cmdclass=_cmdclass,
     zip_safe=False
 )
