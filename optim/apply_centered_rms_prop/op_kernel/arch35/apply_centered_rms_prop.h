@@ -41,9 +41,9 @@ class ApplyCenteredRMSProp {
 public:
     __aicore__ inline ApplyCenteredRMSProp() {}
 
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
-                                 GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
-                                 GM_ADDR grad, const ApplyCenteredRMSPropTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom, GM_ADDR lr, GM_ADDR rho,
+                                GM_ADDR momentum, GM_ADDR epsilon, GM_ADDR grad,
+                                const ApplyCenteredRMSPropTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -107,19 +107,16 @@ private:
     // Alignment: NPU vector unit requires 32-byte aligned operations
     static constexpr int64_t ALIGN_BYTES = 32;
     static constexpr int64_t AlignElems() { return ALIGN_BYTES / sizeof(T); }
-    static constexpr int64_t CeilAlignElem(int64_t n) {
-        return (n + AlignElems() - 1) / AlignElems() * AlignElems();
-    }
+    static constexpr int64_t CeilAlignElem(int64_t n) { return (n + AlignElems() - 1) / AlignElems() * AlignElems(); }
 };
 
 // ============================================================================
 // Init
 // ============================================================================
 template <typename T>
-__aicore__ inline void ApplyCenteredRMSProp<T>::Init(
-    GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
-    GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
-    GM_ADDR grad, const ApplyCenteredRMSPropTilingData* tilingData)
+__aicore__ inline void ApplyCenteredRMSProp<T>::Init(GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom, GM_ADDR lr,
+                                                     GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon, GM_ADDR grad,
+                                                     const ApplyCenteredRMSPropTilingData* tilingData)
 {
     // Multi-core offset calculation
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
@@ -139,7 +136,7 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(
     // (scalarsValid == 0). TilingData values are always float32, which avoids
     // fp16 precision loss (e.g. epsilon=1e-7 → 0 in fp16).
     if (tilingData->scalarsValid != 0) {
-        lrVal  = tilingData->lr;
+        lrVal = tilingData->lr;
         rhoVal = tilingData->rho;
         momVal = tilingData->momentum;
         epsVal = tilingData->epsilon;
@@ -152,12 +149,12 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(
         epsScalar.SetGlobalBuffer((__gm__ T*)epsilon, 1);
 
         if constexpr (std::is_same_v<T, float>) {
-            lrVal  = lrScalar.GetValue(0);
+            lrVal = lrScalar.GetValue(0);
             rhoVal = rhoScalar.GetValue(0);
             momVal = momScalar.GetValue(0);
             epsVal = epsScalar.GetValue(0);
         } else if constexpr (std::is_same_v<T, half>) {
-            lrVal  = static_cast<float>(lrScalar.GetValue(0));
+            lrVal = static_cast<float>(lrScalar.GetValue(0));
             rhoVal = static_cast<float>(rhoScalar.GetValue(0));
             momVal = static_cast<float>(momScalar.GetValue(0));
             epsVal = static_cast<float>(epsScalar.GetValue(0));
@@ -166,13 +163,19 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::Init(
             // bf16→fp32 scalar cast ("not support bf16 type cast").
             // bfloat16_t is the upper 16 bits of the equivalent float32.
             auto bf16ToF32 = [](bfloat16_t v) -> float {
-                union { uint16_t u; bfloat16_t b; } src;
+                union {
+                    uint16_t u;
+                    bfloat16_t b;
+                } src;
                 src.b = v;
-                union { uint32_t u; float f; } dst;
+                union {
+                    uint32_t u;
+                    float f;
+                } dst;
                 dst.u = static_cast<uint32_t>(src.u) << 16;
                 return dst.f;
             };
-            lrVal  = bf16ToF32(lrScalar.GetValue(0));
+            lrVal = bf16ToF32(lrScalar.GetValue(0));
             rhoVal = bf16ToF32(rhoScalar.GetValue(0));
             momVal = bf16ToF32(momScalar.GetValue(0));
             epsVal = bf16ToF32(epsScalar.GetValue(0));
@@ -325,7 +328,7 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
     // Clamp variance to non-negative to handle fp32 truncation (ms < mg^2 edge case)
     AscendC::Mul(tmp1, mgF32, mgF32, n);
     AscendC::Sub(tmp2, msF32, tmp1, n);
-    AscendC::Maxs(tmp2, tmp2, 0.0f, n);  // TBE: prevent sqrt(negative)
+    AscendC::Maxs(tmp2, tmp2, 0.0f, n); // TBE: prevent sqrt(negative)
     AscendC::Adds(tmp2, tmp2, epsVal, n);
     AscendC::Sqrt(tmp1, tmp2, n);
 
@@ -410,7 +413,7 @@ template <typename T>
 __aicore__ inline void ApplyCenteredRMSProp<T>::Process()
 {
     if (blockLength == 0) {
-        return;  // Empty tensor, nothing to do
+        return; // Empty tensor, nothing to do
     }
 
     int64_t loopCount = (blockLength + ubLength - 1) / ubLength;
