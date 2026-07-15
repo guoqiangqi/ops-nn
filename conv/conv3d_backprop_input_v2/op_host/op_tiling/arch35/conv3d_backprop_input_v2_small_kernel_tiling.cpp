@@ -28,7 +28,7 @@ namespace {
     constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
     constexpr uint8_t REVERSE_ONLY = 2;
     constexpr uint8_t NO_SPLIT_KERNEL = 0;
-    constexpr uint64_t SAMLL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
+    constexpr uint64_t SMALL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 } // namespace
 
 namespace Ops {
@@ -324,7 +324,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     if (static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
         uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h * runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
-        if (computation >= SAMLL_KERNEL_COMPUTE_THRESHOLD) {
+        if (computation >= SMALL_KERNEL_COMPUTE_THRESHOLD) {
             return false;
         }
     }
