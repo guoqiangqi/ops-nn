@@ -30,10 +30,9 @@ namespace Conv {
 
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
-    // if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
-    //     !IsSocVersionFuse(context_)) {
-    //     return false;
-    // }
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510) {
+        return false;
+    }
 
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
         isGetTilingFromRepo = true;
