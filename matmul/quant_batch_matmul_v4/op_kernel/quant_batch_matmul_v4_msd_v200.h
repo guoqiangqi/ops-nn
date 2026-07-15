@@ -214,6 +214,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     if (GetBlockIdx() == 0) {
     printf("V200:blk=0 Init dump begin (min-verify scheme)\n");
 
+    /* DumpTensor FIRST — before any GetValue+printf, to avoid ring buffer
+     * corruption from 512 scalar GM reads trampling the dump metadata.
+     * See bug-fix-techniques.md RULE 42 (GetValue perf) + RULE 24 (DumpTensor
+     * preferred over printf+GetValue). */
+    DumpTensor(x1ScaleGlobal_, 3, 32);
+    DumpTensor(x2ScaleGlobal_, 4, 32);
+    DumpTensor(yOffsetGlobal_, 5, 32);
+
     /* x1: [M*2, K] int4b_t (GM), printing group0 slice [min(2,M*2), min(256,groupSize)] */
     {
         uint32_t x1Rows = (2U < tilingData->mSize * 2U) ? 2U : tilingData->mSize * 2U;
@@ -248,11 +256,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     //     }
     // }
 
-    /* scale/y_offset: DumpTensor for structured output.
-     * y is NOT dumped here — it's uninitialized at Init time (no computation yet). */
-        DumpTensor(x1ScaleGlobal_, 3, 32);
-        DumpTensor(x2ScaleGlobal_, 4, 32);
-        DumpTensor(yOffsetGlobal_, 5, 32);
+    /* y is NOT dumped here — it's uninitialized at Init time (no computation yet). */
         AscendC::PRINTF("V200:blk=0 Init dump end\n");
     } /* end core 0 only */
 
