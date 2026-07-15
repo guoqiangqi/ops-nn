@@ -118,7 +118,6 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
-
     __aicore__ inline void CrossCoreWaitVecTrans()
     {
         if (this->enableVecTrans_) {

@@ -33,6 +33,7 @@
 #endif
 
 namespace AscendC {
+
 using Conv3dConfig = typename Convolution3DBackprop::Conv3dConfig;
 
 __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int format)
@@ -255,7 +256,7 @@ protected:
 
     __aicore__ inline void CalcBiasFullLoadFlag()
     {
-        if (unlikely(hasBias_ && (offsetBias_ != preOffsetBias_))) {
+        if (hasBias_ && (offsetBias_ != preOffsetBias_)) {
             // bias按照group全载
             fullLoadBiasFlag_ = true;
         }
