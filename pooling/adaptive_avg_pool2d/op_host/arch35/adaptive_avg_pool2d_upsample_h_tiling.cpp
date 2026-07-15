@@ -27,6 +27,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     if (!InitComputeBase(computeInfo_)) {
         return false;
     }
+    computeInfo_.wInFactor = input_.wIn;
 
     // UpsampleH targets H-upsampling + W-downsampling cases where SmallKernel's hoFactor
     // is compressed to 1, causing totalOuter explosion and poor performance.
@@ -61,12 +62,12 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
+void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
 
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
     // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t wBufBase = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
@@ -81,6 +82,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;
+    computeInfo_.wInFactor = input_.wIn;
 
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
@@ -105,6 +107,8 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         }
     }
 
+    OptimizeHoForHUpsample(computeInfo_, meetUb);
+
     CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1 &&
            computeInfo_.totalOuter <= input_.coreNum * 4) {
@@ -122,8 +126,9 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     if (!IsMeetUbSize()) {
         OP_LOGE(context_->GetNodeName(),
                 "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "
-                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, ubSize=%lu",
-                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.availableUbSize);
+                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, wInFactor=%lu, ubSize=%lu",
+                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.wInFactor,
+                computeInfo_.availableUbSize);
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
@@ -135,12 +140,19 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::SetTilingData()
 {
-    return FillCommonTilingData<AdaptivePool2dUpsampleHTilingData>(context_, input_, computeInfo_);
+    auto ret = FillCommonTilingData<AdaptivePool2dUpsampleHTilingData>(context_, input_, computeInfo_);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    auto* tilingData = context_->GetTilingData<AdaptivePool2dUpsampleHTilingData>();
+    tilingData->wInFactor = static_cast<int64_t>(computeInfo_.wInFactor);
+    return ge::GRAPH_SUCCESS;
 }
 
 void AdaptiveAvgPool2dUpsampleHTiling::PrintTilingData() const
 {
     PrintCommonTilingData(context_, input_, computeInfo_);
+    OP_LOGI(context_->GetNodeName(), "wInFactor: %lu", computeInfo_.wInFactor);
 }
 
 uint64_t AdaptiveAvgPool2dUpsampleHTiling::GetTilingKey() const
