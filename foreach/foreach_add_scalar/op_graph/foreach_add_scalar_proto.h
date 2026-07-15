@@ -22,7 +22,7 @@ namespace ge {
  * @par Inputs:
  * Two inputs:
  * @li x: A tensor list containing multiple tensors, the length cannot exceed 50,
- *        the dtype can be BFloat16, Float16, Int32 or Float32, and the format support ND.
+ *        the dtype can be BFloat16, Float16, Int32, Float32, Int16, Int8 or Uint8, and the format support ND.
  * @li scalar: A scalar in form of tensor with only one element,
  *        the dtype can be Float16, Int32 or Float32, and the format supports ND.
  * @par Outputs:
@@ -31,7 +31,7 @@ namespace ge {
  */
 REG_OP(ForeachAddScalar)
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
-    .INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
+    .INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_FLOAT, DT_INT32, DT_INT32, DT_INT32}))
     .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
     .OP_END_FACTORY_REG(ForeachAddScalar)
 } // namespace ge
