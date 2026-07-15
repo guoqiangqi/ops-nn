@@ -128,4 +128,3 @@ python3 -m ttk kernel -i <op>/tests/verify/ttk_func.csv \
 ## 8. 结论
 
 arch35（Ascend950）移植完成，编译 / op_host UT / 出包安装 / NPU 执行 / 功能泛化（var/v/absmax）全部通过，**无 arch35 回归**。两个发现均为 A2 层面既有特性，已按裁定保持与 A2 逐字一致。
-
