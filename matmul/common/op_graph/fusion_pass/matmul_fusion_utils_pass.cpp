@@ -160,6 +160,12 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
 {
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
+    bool isBatch = IsBatchOp(opType);
+    bool hasBias = bias.GetCTensorHolder() != nullptr;
+    bool hasOffsetW = offsetW.GetCTensorHolder() != nullptr;
+    OPS_LOG_I("CreateMatMulLikeNode", "opType=%s, isBatch=%d, hasBias=%d, hasOffsetW=%d.", opType, isBatch, hasBias,
+              hasOffsetW);
+
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
@@ -168,6 +174,7 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     if (HasOffsetW(opType)) {
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
+    OPS_LOG_I("CreateMatMulLikeNode", "opType=%s, IrDefInputs count=%zu.", opType, inputs.size());
 
     const char* transAttr1 = IsBatchOp(opType) ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = IsBatchOp(opType) ? "adj_x2" : "transpose_x2";
