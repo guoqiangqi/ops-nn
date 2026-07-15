@@ -15,7 +15,7 @@
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
-#include "blaze/gemm/block/block_mmad_qbmm_mx_dualdst.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_activation_quant.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
@@ -37,9 +37,9 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using BiasType = float;
     using OutType = C_TYPE;
     using MatmulOutType = float;
+    const bool IsDualDst = false;
     // 定义BlockEpilogue类型
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
-
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
@@ -48,7 +48,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelMmadWithScaleMx, IsDualDst>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
 
