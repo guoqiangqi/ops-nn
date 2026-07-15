@@ -215,20 +215,20 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     printf("V200:blk=0 Init dump begin (min-verify scheme)\n");
 
     /* x1: [M*2, K] int4b_t (GM), printing group0 slice [min(2,M*2), min(256,groupSize)] */
-    // {
-    //     uint32_t x1Rows = (2U < tilingData->mSize * 2U) ? 2U : tilingData->mSize * 2U;
-    //     uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
-    //     uint32_t x1Stride = tilingData->kSize;
-    //     printf("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [%u, %u] group0\n",
-    //            tilingData->mSize, tilingData->kSize, x1Rows, x1Cols);
-    //     for (uint32_t m = 0; m < x1Rows; m++) {
-    //         printf("  m=%u:", m);
-    //         for (uint32_t k = 0; k < x1Cols; k++) {
-    //             printf(" %d", static_cast<int>(x1Global_.GetValue(m * x1Stride + k)));
-    //         }
-    //         printf("\n");
-    //     }
-    // }
+    {
+        uint32_t x1Rows = (2U < tilingData->mSize * 2U) ? 2U : tilingData->mSize * 2U;
+        uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
+        uint32_t x1Stride = tilingData->kSize;
+        AscendC::PRINTF("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [%u, %u] group0\n",
+               tilingData->mSize, tilingData->kSize, x1Rows, x1Cols);
+        for (uint32_t m = 0; m < x1Rows; m++) {
+            AscendC::PRINTF("  m=%u:", m);
+            for (uint32_t k = 0; k < x1Cols; k++) {
+                AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(m * x1Stride + k)));
+            }
+            AscendC::PRINTF("\n");
+        }
+    }
 
     /* x2: [K, N] int4b_t (GM), printing group0 first cols [min(32,groupSize), min(32,N)]
      * NOTE: index assumes non-transposed [K,N] layout. For bTrans=true, x2 is [N,K]
@@ -250,10 +250,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
     /* scale/y_offset: DumpTensor for structured output.
      * y is NOT dumped here — it's uninitialized at Init time (no computation yet). */
-    DumpTensor(x1ScaleGlobal_, 3, 32);
-    DumpTensor(x2ScaleGlobal_, 4, 32);
-    DumpTensor(yOffsetGlobal_, 5, 32);
-    printf("V200:blk=0 Init dump end\n");
+        DumpTensor(x1ScaleGlobal_, 3, 32);
+        DumpTensor(x2ScaleGlobal_, 4, 32);
+        DumpTensor(yOffsetGlobal_, 5, 32);
+        AscendC::PRINTF("V200:blk=0 Init dump end\n");
     } /* end core 0 only */
 
     tilingData_   = tilingData;
