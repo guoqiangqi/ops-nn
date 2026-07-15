@@ -114,6 +114,19 @@ private:
     coreIdx_ = GetBlockIdx();
     blockDim_ = GetBlockNum() * GetTaskRation();
     mSize_ = tilingData->mSize;
+
+    /* Debug: print first 32 int8 values of x (GM input) on core 0.
+     * x is the original int8 input before MSD nibble splitting.
+     * If these are 0, the problem is upstream (host data or address).
+     * If non-zero but Msd's x1 is 0, the problem is in Pre's conversion. */
+    if (GetBlockIdx() == 0) {
+        PRINTF("Pre:blk=0 kSize=%u mSize=%u\n", kSize_, mSize_);
+        PRINTF("Pre:blk=0 x[0:32] (int8, GM):");
+        for (uint32_t i = 0; i < 32; i++) {
+            PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
+        }
+        PRINTF("\n");
+    }
 }
 
  __aicore__ inline void QuantBatchMatmulV4MsdPre::Process() {

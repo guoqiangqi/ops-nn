@@ -218,8 +218,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * corruption from 512 scalar GM reads trampling the dump metadata.
      * See bug-fix-techniques.md RULE 42 (GetValue perf) + RULE 24 (DumpTensor
      * preferred over printf+GetValue). */
-    DumpTensor(x1ScaleGlobal_, 3, 32);
-    DumpTensor(x2ScaleGlobal_, 4, 32);
+    // DumpTensor(x1ScaleGlobal_, 3, 32);
+    // DumpTensor(x2ScaleGlobal_, 4, 32);
     /* yOffset: use GetValue+printf instead of DumpTensor — DumpTensor's
      * dumpSize field (last field in DumpTensorTlvInfoHead struct) reads
      * garbage due to likely K_MAX_SHAPE_DIM mismatch between kernel and
@@ -252,20 +252,20 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     /* x2: [K, N] int4b_t (GM), printing group0 first cols [min(32,groupSize), min(32,N)]
      * NOTE: index assumes non-transposed [K,N] layout. For bTrans=true, x2 is [N,K]
      * and the correct index would be n*kSize+k. Adjust if debugging transposed mode. */
-    // {
-    //     uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
-    //     uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
-    //     uint32_t x2Stride = tilingData->nSize;
-    //     printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
-    //            tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
-    //     for (uint32_t k = 0; k < x2Rows; k++) {
-    //         printf("  k=%3u:", k);
-    //         for (uint32_t n = 0; n < x2Cols; n++) {
-    //             printf(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
-    //         }
-    //         printf("\n");
-    //     }
-    // }
+    {
+        uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
+        uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
+        uint32_t x2Stride = tilingData->nSize;
+        printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
+               tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
+        for (uint32_t k = 0; k < x2Rows; k++) {
+            printf("  k=%3u:", k);
+            for (uint32_t n = 0; n < x2Cols; n++) {
+                printf(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
+            }
+            printf("\n");
+        }
+    }
 
     /* y is NOT dumped here — it's uninitialized at Init time (no computation yet). */
         AscendC::PRINTF("V200:blk=0 Init dump end\n");
@@ -536,14 +536,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
 
-            /* Debug: dump L0C after Mmad (int32_t, DumpTensor supports L0C position).
-             * ONLY on core 0 to avoid 8-core DumpTensor contention.
-             * 64 values = 2 rows × 32 cols (first 32 columns of L0C).
-             * DumpTensor internally does L0C→UB→GM, restoring UB afterwards. */
-            if (loopK < 2 && coreIdx_ == 0) {
-                DumpTensor(l0c, loopK, 64);
-            }
-
             if (loopK < 2) printf("V200:blk=%d KG it=%u after Mmad\n", GetBlockIdx(), loopK);
 
             /* per-group VDEQ16 with per-group scale */
@@ -576,6 +568,25 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
+
+            /* Debug: print VDEQ16 result in UB (half = L0C × scale).
+             * DumpTensor on L0C has struct layout mismatch (dump_size/addr garbage),
+             * so use GetValue on the VDEQ16 result instead.
+             * To get raw L0C int32: L0C[i] = half_value / scale.
+             * Scale is printed for convenience (lower 32 bits of VDEQ16 uint64). */
+            if (loopK < 2 && coreIdx_ == 0) {
+                uint32_t dumpCnt = (64U < curSingleM * curSingleN) ? 64U : curSingleM * curSingleN;
+                uint64_t scaleEnc = grpScale.GetValue(0);
+                uint32_t scaleBits = static_cast<uint32_t>(scaleEnc);
+                float scaleVal = *reinterpret_cast<float*>(&scaleBits);
+                AscendC::PRINTF("V200:blk=0 KG it=%u scale=%f VDEQ16[0:%u] (half=L0C*scale):",
+                               loopK, scaleVal, dumpCnt);
+                for (uint32_t i = 0; i < dumpCnt; i++) {
+                    AscendC::PRINTF(" %f", static_cast<float>(mmOutUb.GetValue(i)));
+                }
+                AscendC::PRINTF("\n");
+            }
+
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
             } else {
