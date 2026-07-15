@@ -6,787 +6,375 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- *
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
  */
 
 /*!
  * \file dynamic_quant_update_scatter_tiling_arch35.cpp
- * \brief DynamicQuantUpdateScatter regbase (arch35 / Ascend950) tiling implementation.
- *
- * 与 A2 tiling 完全同算法(动态量化 + scatter 更新的策略选择 + 分核),仅出包路径不同:
- * regbase 走 GetTilingData<POD>() 直写裸 buffer;核数/UB 由 PlatformAscendC 运行时取
- * (arch35 = 64 AIV,自适应)。计算 helper 从 A2 tiling.cpp 逐字搬入本文件 anonymous
- * namespace(内部链接,避免与 A2 外链接同名 helper 冲突)。TilingKey/字段与 A2 一致。
+ * \brief DynamicQuantUpdateScatter RegBase tiling for Ascend 950.
  */
+
 #include "dynamic_quant_update_scatter_tiling_arch35.h"
 
 #include <algorithm>
-#include <securec.h>
-#include "tiling/tiling_api.h"
-#include "op_host/tiling_base.h"
-#include "op_host/tiling_util.h"
-#include "register/op_def_registry.h"
-#include "util/math_util.h"
-#include "error_util.h"
-#include "tiling/platform/platform_ascendc.h"
+#include <limits>
+#include <string>
 
-using namespace ge;
-using namespace AscendC;
+#include <securec.h>
+#include "error_util.h"
+#include "log/log.h"
+#include "op_host/tiling_util.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "util/math_util.h"
 
 namespace optiling {
 namespace {
-constexpr size_t VAR_DIM = 4;
-constexpr size_t ONE_INDICES = 1;
-constexpr size_t TWO_INDICES = 2;
+using Ops::NN::OpTiling::EnsureNotScalar;
+
 constexpr size_t INDEX_VAR = 0;
 constexpr size_t INDEX_VAR_SCALE = 1;
 constexpr size_t INDEX_INDICES = 2;
 constexpr size_t INDEX_UPDATES = 3;
 constexpr size_t INDEX_SMOOTH_SCALES = 4;
-constexpr int64_t TILING_MODE_AXIS_NEG_2 = 100;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_BATCH = 101;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_QUANT = 102;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_ELE_LARGE_QUANT = 103;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LITTLE_QUANT = 104;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LARGE_QUANT = 105;
-constexpr int64_t TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_MOD_64 = 106;
-constexpr size_t BYTES_ONE_BLOCK = 32;
-constexpr size_t DIM_2 = 2;
-constexpr size_t DIM_3 = 3;
-constexpr size_t MULTICORE_THRESHOLD = 1024;
-constexpr size_t DOUBLE = 2;
-constexpr size_t UB_SIZE_ALL = 262144;
-constexpr size_t RESERVED_BYTES = 65536; // 910 fp32 need more ub to transpose
-constexpr int64_t DIM_NEG_2 = -2L;
-constexpr int64_t DIM_NEG_1 = -1L;
-constexpr size_t FLOAT_NUM_ONE_RPT = 128;
-constexpr size_t UB_SIZE_REV = 4096;
-constexpr size_t WORK_SPACE_SIZE = 32UL * 1024UL * 1024UL;
-constexpr size_t MASK = 64;
-constexpr size_t STRIDE_MAX_MASK = 32;
-constexpr int64_t MAX_RPT_FLOAT_NUM = 255L * 64L;
-static const gert::Shape g_vec_1_shape = {1};
+constexpr size_t ATTR_REDUCE = 0;
+constexpr size_t ATTR_AXIS = 1;
 
-static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.IsScalar()) {
-        return g_vec_1_shape;
-    }
-    return inShape;
-}
+constexpr int64_t INDICES_RANK_ONE = 1;
+constexpr int64_t INDICES_RANK_TWO = 2;
+constexpr int64_t BYTES_PER_BLOCK = 32;
+constexpr int64_t VECTOR_LENGTH_FP32 = 64;
+constexpr int64_t UB_RESERVED_BYTES = 16 * 1024;
+constexpr int64_t WORKSPACE_BYTES = 32 * 1024 * 1024;
+constexpr uint64_t TILING_KEY_REGBASE = 0;
 
-struct DynamicQuantUpdateScatterComputeParams {
-    gert::Shape varOriginShape;
-    gert::Shape varScalesOriginShape;
-    gert::Shape indicesOriginShape;
-    gert::Shape updateOriginShape;
+struct Shape4D {
+    int64_t batch = 0;
+    int64_t head = 0;
+    int64_t axis = 0;
+    int64_t tail = 0;
+};
+
+struct TilingInputs {
+    gert::Shape varShape;
+    gert::Shape varScaleShape;
+    gert::Shape indicesShape;
+    gert::Shape updatesShape;
     gert::Shape smoothScalesShape;
-    int64_t varDtypeSize;
-    int64_t varScalesDtypeSize;
-    int64_t indexDtypeSize;
-    int64_t actualCoreNum;
-    int64_t indicesShapeRank;
-    int64_t ubSize;
-    int64_t indexUbSize;
-    int64_t updateDtypeSize;
-    int64_t caleUbSize;
-    int64_t maxUbFreeSize;
-    int64_t varElements;
-    int64_t varScalesElements;
-    int64_t indexElements;
-    int64_t oldDims;
-    int64_t smoothScalesElements;
-    int64_t smoothScalesDtypeSize;
-    int64_t smoothScaleOrgUbsize;
-    int64_t smoothScaleF32Ubsize;
-    int64_t updateF32UbSize;
-    int64_t updateOriUbSize;
-    int64_t varQuantUbSize;
-    int64_t varMergedLastDimSize;
-    int64_t varOrigLastDimSize;
-    int64_t varScalesMergedLastDimSize;
-    int64_t updatesElements;
+    Shape4D var4d;
+    Shape4D updates4d;
+    int64_t varElements = 0;
+    int64_t varScaleElements = 0;
+    int64_t indicesElements = 0;
+    int64_t updatesElements = 0;
+    int64_t smoothScalesElements = 0;
+    int64_t originalLastDim = 0;
+    int64_t indicesRank = 0;
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    int64_t updateDtypeSize = 0;
+    bool hasSmoothScales = false;
 };
 
-struct TilingParams {
-    int64_t tilingMode;
-    int64_t coreNum;           // ceil_div(updates_shape[0] * updates_shape[1], eachCoreBsNum)
-    int64_t eachCoreBsNum;     // ceil_div(updates_shape[0] * updates_shape[1], ori_core_num)
-    int64_t lastCoreBsNum;     // updates_shape[0] * updates_shape[1] - eachCoreBsNum * (core_num - 1)
-    int64_t updateAxisShape;   // updates_shape[axis]
-    int64_t srcBsStride;       // updates_shape[2] * updates_shape[3]
-    int64_t dstBsStride;       // data_shape[2] *  data_shape[3]
-    int64_t indexElements;     // index_shape[0]
-    int64_t numHead;           // data_shape[1]
-    int64_t sizePerHead;       // not axis shape, data_shape[2] or data_shape[3]
-    int64_t sizeSrcPerHead;    // not axis shape, data_shape[2] or data_shape[3]
-    int64_t dataAxisShape;     // data_shape of axis
-    int64_t numOneBlock;       // 32 / dtype_size
-    int64_t innerLoopEle;      // nums of ele per inner loop
-    int64_t innerLoopTimes;    // inner loop time
-    int64_t innerLoopTail;     // nums of ele tail inner loop
-    int64_t indicesShapeRank;  // rank of indices shape
-    int64_t srcFirBsStride;    // updates_shape[1] * updates_shape[2] * updates_shape[3]
-    int64_t dstFirSecBsStride; // data_shape[1] * data_shape[2] *  data_shape[3]
-    int64_t updateDim0;        // updates_shape[0]
-    int64_t updateDim1;        // updates_shape[1]
-    int64_t varElements;
-    int64_t varScalesElements;
-    int64_t updatesElements;
-    int64_t quantReptNum;
-    int64_t varOrigLastDimSize;
-    int64_t innerLoopFullRpt;
-    int64_t innerLoopTimesLastCore;
-    int64_t innerLoopTailLastCore;
-};
-
-static int64_t NewAxis(const int64_t axis, const DynamicQuantUpdateScatterComputeParams& computeParams)
+bool SafeMul(int64_t lhs, int64_t rhs, int64_t& result)
 {
-    int64_t newAxis = axis < 0 ? (computeParams.oldDims + axis) : axis;
-    if (0 < newAxis && newAxis < computeParams.oldDims - 1) {
-        newAxis = static_cast<int64_t>(DIM_2);
+    if (lhs < 0 || rhs < 0) {
+        return false;
     }
-    return newAxis;
+    if (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs) {
+        return false;
+    }
+    result = lhs * rhs;
+    return true;
 }
 
-float GetUpdateUbRatio(const DynamicQuantUpdateScatterComputeParams& computeParams, bool hasSmoothScales,
-                       bool isLittleQuant)
+bool ShapeSize(const gert::Shape& shape, int64_t& size)
 {
-    int64_t floatSize = ge::GetSizeByDataType(ge::DT_FLOAT);
-    int64_t intSize = ge::GetSizeByDataType(ge::DT_INT32);
-    int64_t totalPart = computeParams.varDtypeSize + computeParams.updateDtypeSize +
-                        computeParams.smoothScalesDtypeSize + computeParams.varScalesDtypeSize;
-    if (!isLittleQuant) {
-        totalPart = totalPart + intSize;
-        if (computeParams.updateDtypeSize != floatSize) {
-            totalPart += floatSize;
-            totalPart += floatSize;
-        }
-
-        if (hasSmoothScales && (computeParams.smoothScalesDtypeSize != floatSize) &&
-            (computeParams.smoothScalesDtypeSize != 0)) {
-            totalPart += floatSize;
+    size = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim <= 0 || !SafeMul(size, dim, size)) {
+            return false;
         }
     }
-
-    float ratio = computeParams.updateDtypeSize * 1.0f / totalPart;
-
-    return ratio;
+    return true;
 }
 
-void CalcTilingDataForLargeEleLargeQuant(TilingParams& param,
-                                         const DynamicQuantUpdateScatterComputeParams& computeParams)
+bool MergeTo4D(const gert::Shape& shape, int64_t axis, Shape4D& merged)
 {
-    // calc update can use ub
-    float ratio = GetUpdateUbRatio(computeParams, true, false);
-
-    int64_t maxInnerLoopEle = static_cast<int64_t>(computeParams.caleUbSize * ratio);
-
-    param.innerLoopEle = maxInnerLoopEle / computeParams.updateDtypeSize / static_cast<int64_t>(FLOAT_NUM_ONE_RPT) *
-                         static_cast<int64_t>(FLOAT_NUM_ONE_RPT);
-    param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
-                             MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT :
-                             param.innerLoopEle;
-    param.innerLoopTimes = param.varOrigLastDimSize / param.innerLoopEle;
-    param.innerLoopTail = param.varOrigLastDimSize % param.innerLoopEle;
-
-    param.srcFirBsStride = computeParams.updateOriginShape.GetDim(1) * computeParams.updateOriginShape.GetDim(DIM_2) *
-                           computeParams.updateOriginShape.GetDim(DIM_3);
-    param.dstFirSecBsStride = computeParams.varOriginShape.GetDim(1) * computeParams.varOriginShape.GetDim(DIM_2) *
-                              computeParams.varOriginShape.GetDim(DIM_3);
-    param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
-    param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
-
-    return;
-}
-
-void CalcTilingDataForLargeBatchLargeQuant(TilingParams& param,
-                                           const DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    // calc update can use ub
-    float ratio = GetUpdateUbRatio(computeParams, true, false);
-    int64_t maxInnerLoopEle = static_cast<int64_t>(computeParams.caleUbSize * ratio);
-
-    param.innerLoopEle = maxInnerLoopEle / computeParams.updateDtypeSize / static_cast<int64_t>(FLOAT_NUM_ONE_RPT) *
-                         static_cast<int64_t>(FLOAT_NUM_ONE_RPT);
-    param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
-                             MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT :
-                             param.innerLoopEle;
-    param.innerLoopTimes = param.varOrigLastDimSize / param.innerLoopEle;
-    param.innerLoopTail = param.varOrigLastDimSize % param.innerLoopEle;
-    param.updateAxisShape = computeParams.updateOriginShape.GetDim(DIM_2);
-
-    param.srcFirBsStride = computeParams.updateOriginShape.GetDim(1) * computeParams.updateOriginShape.GetDim(DIM_2) *
-                           computeParams.updateOriginShape.GetDim(DIM_3);
-    param.dstFirSecBsStride = computeParams.varOriginShape.GetDim(1) * computeParams.varOriginShape.GetDim(DIM_2) *
-                              computeParams.varOriginShape.GetDim(DIM_3);
-    param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
-    param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
-
-    return;
-}
-
-void CalcTilingDataForLargeEleLittleQuant(TilingParams& param,
-                                          const DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    // calc update can use ub
-    int64_t maxInnerLoopEle = computeParams.caleUbSize - computeParams.smoothScaleOrgUbsize -
-                              computeParams.smoothScaleF32Ubsize;
-
-    float ratio = GetUpdateUbRatio(computeParams, false, false);
-
-    maxInnerLoopEle = static_cast<int64_t>(maxInnerLoopEle * ratio);
-
-    param.innerLoopEle = static_cast<int64_t>(maxInnerLoopEle / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT /
-                                              computeParams.updateDtypeSize / computeParams.varOrigLastDimSize *
-                                              computeParams.varOrigLastDimSize);
-    param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
-                             MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT /
-                                 computeParams.varOrigLastDimSize * computeParams.varOrigLastDimSize :
-                             param.innerLoopEle;
-
-    param.innerLoopFullRpt = param.innerLoopEle / computeParams.updateOriginShape.GetDim(DIM_3);
-    param.innerLoopTimes = param.eachCoreBsNum / param.innerLoopFullRpt;
-    param.innerLoopTail = param.eachCoreBsNum % param.innerLoopFullRpt;
-    param.innerLoopTimesLastCore = param.lastCoreBsNum / param.innerLoopFullRpt;
-    param.innerLoopTailLastCore = param.lastCoreBsNum % param.innerLoopFullRpt;
-
-    param.srcFirBsStride = computeParams.updateOriginShape.GetDim(1) * computeParams.updateOriginShape.GetDim(DIM_2) *
-                           computeParams.updateOriginShape.GetDim(DIM_3);
-    param.dstFirSecBsStride = computeParams.varOriginShape.GetDim(1) * computeParams.varOriginShape.GetDim(DIM_2) *
-                              computeParams.varOriginShape.GetDim(DIM_3);
-    param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
-    param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
-
-    return;
-}
-
-void CalcTilingDataForLargeBatchLittleQuant(TilingParams& param,
-                                            const DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    // calc update can use ub
-    int64_t floatSize = ge::GetSizeByDataType(ge::DT_FLOAT);
-    int64_t intSize = ge::GetSizeByDataType(ge::DT_INT32);
-    int64_t maxInnerLoopEle = computeParams.caleUbSize - computeParams.smoothScaleOrgUbsize -
-                              computeParams.smoothScaleF32Ubsize -
-                              computeParams.smoothScalesElements * (floatSize + intSize);
-
-    float ratio = GetUpdateUbRatio(computeParams, false, true);
-
-    maxInnerLoopEle = static_cast<int64_t>(maxInnerLoopEle * ratio);
-
-    param.innerLoopEle = static_cast<int64_t>(maxInnerLoopEle / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT /
-                                              computeParams.updateDtypeSize / computeParams.varOrigLastDimSize *
-                                              computeParams.varOrigLastDimSize);
-    param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
-                             MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT /
-                                 computeParams.varOrigLastDimSize * computeParams.varOrigLastDimSize :
-                             param.innerLoopEle;
-
-    param.srcFirBsStride = computeParams.updateOriginShape.GetDim(1) * computeParams.updateOriginShape.GetDim(DIM_2) *
-                           computeParams.updateOriginShape.GetDim(DIM_3);
-    param.dstFirSecBsStride = computeParams.varOriginShape.GetDim(1) * computeParams.varOriginShape.GetDim(DIM_2) *
-                              computeParams.varOriginShape.GetDim(DIM_3);
-    param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
-    param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
-
-    return;
-}
-
-int64_t CalcQuantUbSize(const DynamicQuantUpdateScatterComputeParams& computeParams, const TilingParams& param,
-                        const int64_t batchNum)
-{
-    int64_t floatSize = ge::GetSizeByDataType(ge::DT_FLOAT);
-
-    // calc smoothScale need ubsize
-    int64_t smoothScaleOrgUbsize = computeParams.smoothScalesElements * computeParams.smoothScalesDtypeSize;
-    int64_t smoothScaleF32Ubsize = (computeParams.smoothScalesDtypeSize == floatSize) ?
-                                       0 :
-                                       computeParams.smoothScalesElements * floatSize;
-    // calc updates need ubsize
-    int64_t updateOriUbSize = param.srcBsStride * batchNum * computeParams.updateDtypeSize;
-    int64_t updateF32UbSize = (computeParams.updateDtypeSize == floatSize) ? 0 :
-                                                                             param.srcBsStride * batchNum * floatSize;
-    // for reduce max or float16 temp calc ub
-    int64_t tempF32 = param.srcBsStride * batchNum * floatSize;
-    int64_t tempI32 = param.srcBsStride * batchNum * floatSize;
-
-    // calc varout need ubsize
-    int64_t varUbSize = param.srcBsStride * batchNum * computeParams.varDtypeSize;
-
-    // calc varscales need ubsize
-    int64_t varscalesUbSize = param.srcBsStride * batchNum * floatSize / computeParams.varOrigLastDimSize;
-
-    return (smoothScaleOrgUbsize + smoothScaleF32Ubsize + updateOriUbSize + updateF32UbSize + tempF32 + tempI32 +
-            varUbSize + varscalesUbSize);
-}
-
-void SetLargeEleLitteQuantTilingMode(TilingParams& param, const DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    int64_t maxStide = static_cast<int64_t>(MASK * STRIDE_MAX_MASK);
-    if ((computeParams.varOrigLastDimSize % MASK == 0) && (computeParams.varOrigLastDimSize < maxStide)) {
-        param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_MOD_64;
-    } else {
-        param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_QUANT;
+    const int64_t rank = static_cast<int64_t>(shape.GetDimNum());
+    if (rank < 3 || axis <= 0 || axis >= rank - 1) {
+        return false;
     }
-    return;
-}
 
-ge::graphStatus GetTilingNeg2(const gert::TilingContext* context, TilingParams& param,
-                              const DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    param.sizePerHead = computeParams.varOriginShape.GetDim(DIM_3);
-    param.dataAxisShape = computeParams.varOriginShape.GetDim(DIM_2);
-    param.sizeSrcPerHead = computeParams.updateOriginShape.GetDim(DIM_3);
-    param.updateAxisShape = computeParams.updateOriginShape.GetDim(DIM_2);
+    merged.batch = shape.GetDim(0);
+    merged.head = 1;
+    merged.axis = shape.GetDim(static_cast<size_t>(axis));
+    merged.tail = 1;
+    if (merged.batch <= 0 || merged.axis <= 0) {
+        return false;
+    }
 
-    if (CalcQuantUbSize(computeParams, param, 1) > static_cast<int64_t>(computeParams.maxUbFreeSize)) {
-        // need to check updateOriginShape[0] * updateOriginShape[1] and updateOriginShape[2],  for choose different
-        // tiling current use updateOriginShape[2] to cut core
-        int64_t maxInnerLoopEle = static_cast<int64_t>(computeParams.caleUbSize *
-                                                       GetUpdateUbRatio(computeParams, true, false) / BYTES_ONE_BLOCK *
-                                                       BYTES_ONE_BLOCK / computeParams.updateDtypeSize);
-
-        if (computeParams.updateOriginShape.GetDim(0) * computeParams.updateOriginShape.GetDim(1) <
-            computeParams.updateOriginShape.GetDim(DIM_2)) {
-            int64_t updateOriginShapeDim2 = computeParams.updateOriginShape.GetDim(DIM_2);
-            param.eachCoreBsNum = Ops::Base::CeilDiv(updateOriginShapeDim2, computeParams.actualCoreNum);
-            param.coreNum = Ops::Base::CeilDiv(updateOriginShapeDim2, param.eachCoreBsNum);
-            param.lastCoreBsNum = updateOriginShapeDim2 - param.eachCoreBsNum * (param.coreNum - 1);
-
-            if (maxInnerLoopEle > computeParams.updateOriginShape.GetDim(DIM_3)) {
-                SetLargeEleLitteQuantTilingMode(param, computeParams);
-                CalcTilingDataForLargeEleLittleQuant(param, computeParams);
-            } else {
-                param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_ELE_LARGE_QUANT;
-                CalcTilingDataForLargeEleLargeQuant(param, computeParams);
-            }
-        } else {
-            if (maxInnerLoopEle > computeParams.varOrigLastDimSize) {
-                param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LITTLE_QUANT;
-                CalcTilingDataForLargeBatchLittleQuant(param, computeParams);
-            } else {
-                param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LARGE_QUANT;
-                CalcTilingDataForLargeBatchLargeQuant(param, computeParams);
-            }
+    for (int64_t i = 1; i < axis; ++i) {
+        if (!SafeMul(merged.head, shape.GetDim(static_cast<size_t>(i)), merged.head)) {
+            return false;
         }
-    } else if (CalcQuantUbSize(computeParams, param, param.eachCoreBsNum) >
-               static_cast<int64_t>(computeParams.maxUbFreeSize)) {
-        param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH;
-    } else {
-        param.tilingMode = TILING_MODE_AXIS_NEG_2;
     }
+    for (int64_t i = axis + 1; i < rank; ++i) {
+        if (!SafeMul(merged.tail, shape.GetDim(static_cast<size_t>(i)), merged.tail)) {
+            return false;
+        }
+    }
+    return merged.head > 0 && merged.tail > 0;
+}
 
-    OP_LOGD(context->GetNodeName(), "tiling mode %ld", param.tilingMode);
-
+ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, TilingInputs& inputs)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+    inputs.coreNum = platform.GetCoreNumAiv();
+    uint64_t ubSize = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    inputs.ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF(inputs.coreNum <= 0 || inputs.ubSize <= UB_RESERVED_BYTES,
+                OP_LOGE(context->GetNodeName(), "invalid platform coreNum %ld or ubSize %ld", inputs.coreNum,
+                        inputs.ubSize),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-static void UpdateTilingParam(DynamicQuantUpdateScatterComputeParams& computeParams, TilingParams& param)
+ge::graphStatus GetAndCheckAttributes(const gert::TilingContext* context, int64_t rank, int64_t& axis)
 {
-    param.eachCoreBsNum = Ops::Base::CeilDiv(
-        computeParams.updateOriginShape.GetDim(0) * computeParams.updateOriginShape.GetDim(1),
-        computeParams.actualCoreNum);
-    param.coreNum = Ops::Base::CeilDiv(
-        computeParams.updateOriginShape.GetDim(0) * computeParams.updateOriginShape.GetDim(1), param.eachCoreBsNum);
-    param.lastCoreBsNum = computeParams.updateOriginShape.GetDim(0) * computeParams.updateOriginShape.GetDim(1) -
-                          param.eachCoreBsNum * (param.coreNum - 1);
-    param.srcBsStride = computeParams.updateOriginShape.GetDim(DIM_2) * computeParams.updateOriginShape.GetDim(DIM_3);
-    param.indexElements = computeParams.indexElements;
-    param.varElements = computeParams.varElements;
-    param.varScalesElements = computeParams.varScalesElements;
-    param.updatesElements = computeParams.updatesElements;
-    computeParams.indexUbSize = param.indexElements * computeParams.indexDtypeSize;
-    computeParams.smoothScaleOrgUbsize = computeParams.smoothScalesElements * computeParams.smoothScalesDtypeSize;
-    computeParams.smoothScaleF32Ubsize = (computeParams.smoothScalesDtypeSize == ge::GetSizeByDataType(ge::DT_FLOAT)) ?
-                                             0 :
-                                             computeParams.smoothScalesElements * ge::GetSizeByDataType(ge::DT_FLOAT);
-
-    param.quantReptNum = computeParams.updateOriginShape.GetDim(DIM_3) / computeParams.varOrigLastDimSize;
-    param.varOrigLastDimSize = computeParams.varOrigLastDimSize;
-
-    return;
-}
-
-ge::graphStatus GetTilingParam(gert::TilingContext* context, DynamicQuantUpdateScatterComputeParams& computeParams,
-                               TilingParams& param)
-{
-    // # tiling policy
-    auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
-    int64_t tmpAxis = *axis;
-    tmpAxis = NewAxis(*axis, computeParams);
-    param.indicesShapeRank = computeParams.indicesShapeRank;
-    // Use single core to prevent multicore trampling
-    if (tmpAxis == static_cast<int64_t>(DIM_3) &&
-        computeParams.updateOriginShape.GetDim(DIM_3) * static_cast<int64_t>(DOUBLE) <
-            computeParams.varOriginShape.GetDim(DIM_3) &&
-        param.indicesShapeRank == TWO_INDICES) {
-        computeParams.actualCoreNum = 1;
-    }
-
-    OP_CHECK_IF(computeParams.actualCoreNum == 0, OP_LOGE(context->GetNodeName(), "coreNum is zero."),
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* reduce = attrs->GetAttrPointer<char>(ATTR_REDUCE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reduce);
+    const std::string reduceValue(reduce);
+    OP_CHECK_IF(reduceValue != "update" && reduceValue != "none" && !reduceValue.empty(),
+                OP_LOGE(context->GetNodeName(), "reduce %s is not supported", reduceValue.c_str()),
                 return ge::GRAPH_FAILED);
 
-    computeParams.varMergedLastDimSize = computeParams.updateOriginShape[DIM_3];
-    computeParams.varScalesMergedLastDimSize = computeParams.varMergedLastDimSize / computeParams.varOrigLastDimSize;
-
-    UpdateTilingParam(computeParams, param);
-    computeParams.caleUbSize = computeParams.ubSize - computeParams.indexUbSize - static_cast<int64_t>(UB_SIZE_REV);
-    computeParams.maxUbFreeSize = computeParams.caleUbSize;
-
-    OP_CHECK_IF(computeParams.ubSize < static_cast<int64_t>(computeParams.indexUbSize + UB_SIZE_REV),
-                OP_LOGE(context->GetNodeName(), "index_size is larger to ub."), return ge::GRAPH_FAILED);
-
-    param.dstBsStride = computeParams.varOriginShape.GetDim(DIM_2) * computeParams.varOriginShape.GetDim(DIM_3);
-    param.numHead = computeParams.varOriginShape.GetDim(1);
-    if (tmpAxis == static_cast<int64_t>(DIM_2) || tmpAxis == static_cast<int64_t>(DIM_NEG_2)) {
-        OP_CHECK_IF(ge::GRAPH_SUCCESS != GetTilingNeg2(context, param, computeParams),
-                    OP_LOGE(context->GetNodeName(), "some case not support."), return ge::GRAPH_FAILED);
-    } else {
-        OP_LOGE(context->GetNodeName(), "DynamicQuantUpdateScatter not support, axis is -1");
-        return ge::GRAPH_FAILED;
-    }
-    param.numOneBlock = static_cast<int64_t>(BYTES_ONE_BLOCK / computeParams.varDtypeSize);
+    const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(ATTR_AXIS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, axisPtr);
+    axis = *axisPtr < 0 ? rank + *axisPtr : *axisPtr;
+    OP_CHECK_IF(axis <= 0 || axis >= rank - 1,
+                OP_LOGE(context->GetNodeName(), "axis %ld must be an inner dimension of rank %ld", *axisPtr, rank),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus PrepareTilingParamsRegbase(const gert::TilingContext* context,
-                                    DynamicQuantUpdateScatterComputeParams& computeParams)
+ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInputs& inputs, int64_t& axis)
 {
-    // regbase: 核数/UB 运行时从 PlatformAscendC 取(arch35 = 64 AIV,自适应),
-    // 不走 A2 的 compileInfo(regbase 路径 skip A2 platform parse)。
-    auto platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    computeParams.actualCoreNum = ascendcPlatform.GetCoreNumAiv();
-    uint64_t ubSizePlatform = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-    computeParams.ubSize = static_cast<int64_t>(ubSizePlatform);
-
-    // get input_shape
-    auto dataShape = context->GetInputShape(INDEX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dataShape);
-    auto varScalesShape = context->GetInputShape(INDEX_VAR_SCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varScalesShape);
+    auto varShape = context->GetInputShape(INDEX_VAR);
+    auto varScaleShape = context->GetInputShape(INDEX_VAR_SCALE);
     auto indicesShape = context->GetInputShape(INDEX_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     auto updatesShape = context->GetInputShape(INDEX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varScaleShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesShape);
 
-    computeParams.varOriginShape = EnsureNotScalar(dataShape->GetOriginShape());
-    computeParams.varScalesOriginShape = EnsureNotScalar(varScalesShape->GetOriginShape());
-    computeParams.indicesOriginShape = EnsureNotScalar(indicesShape->GetOriginShape());
-    computeParams.updateOriginShape = EnsureNotScalar(updatesShape->GetOriginShape());
-    computeParams.varElements = computeParams.varOriginShape.GetShapeSize();
-    computeParams.varScalesElements = computeParams.varScalesOriginShape.GetShapeSize();
-    computeParams.indexElements = computeParams.indicesOriginShape.GetShapeSize();
-    computeParams.updatesElements = computeParams.updateOriginShape.GetShapeSize();
+    inputs.varShape = EnsureNotScalar(varShape->GetOriginShape());
+    inputs.varScaleShape = EnsureNotScalar(varScaleShape->GetOriginShape());
+    inputs.indicesShape = EnsureNotScalar(indicesShape->GetOriginShape());
+    inputs.updatesShape = EnsureNotScalar(updatesShape->GetOriginShape());
+    const int64_t rank = static_cast<int64_t>(inputs.varShape.GetDimNum());
+    OP_CHECK_IF(rank != static_cast<int64_t>(inputs.updatesShape.GetDimNum()),
+                OP_LOGE(context->GetNodeName(), "var and updates must have the same rank"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAndCheckAttributes(context, rank, axis) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "attribute validation failed"), return ge::GRAPH_FAILED);
 
-    computeParams.varOrigLastDimSize = computeParams.updateOriginShape[computeParams.updateOriginShape.GetDimNum() - 1];
-    auto smoothScalesShape = context->GetOptionalInputShape(INDEX_SMOOTH_SCALES);
-    if (smoothScalesShape == nullptr) {
-        computeParams.smoothScalesElements = 0;
-    } else {
-        computeParams.smoothScalesShape = EnsureNotScalar(smoothScalesShape->GetOriginShape());
-        computeParams.smoothScalesElements = computeParams.smoothScalesShape.GetShapeSize();
+    inputs.indicesRank = static_cast<int64_t>(inputs.indicesShape.GetDimNum());
+    OP_CHECK_IF(inputs.indicesRank != INDICES_RANK_ONE && inputs.indicesRank != INDICES_RANK_TWO,
+                OP_LOGE(context->GetNodeName(), "indices rank must be 1 or 2"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.indicesRank == INDICES_RANK_TWO && inputs.indicesShape.GetDim(1) != INDICES_RANK_TWO,
+                OP_LOGE(context->GetNodeName(), "the last dimension of rank-2 indices must be 2"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(!ShapeSize(inputs.varShape, inputs.varElements) ||
+                    !ShapeSize(inputs.varScaleShape, inputs.varScaleElements) ||
+                    !ShapeSize(inputs.indicesShape, inputs.indicesElements) ||
+                    !ShapeSize(inputs.updatesShape, inputs.updatesElements),
+                OP_LOGE(context->GetNodeName(), "input shapes must be positive and must not overflow int64"),
+                return ge::GRAPH_FAILED);
+
+    inputs.originalLastDim = inputs.updatesShape.GetDim(inputs.updatesShape.GetDimNum() - 1);
+    auto smoothShape = context->GetOptionalInputShape(INDEX_SMOOTH_SCALES);
+    if (smoothShape != nullptr) {
+        inputs.smoothScalesShape = EnsureNotScalar(smoothShape->GetOriginShape());
+        OP_CHECK_IF(!ShapeSize(inputs.smoothScalesShape, inputs.smoothScalesElements),
+                    OP_LOGE(context->GetNodeName(), "smooth_scales shape is invalid"), return ge::GRAPH_FAILED);
+        inputs.hasSmoothScales = true;
     }
 
-    // get varDtypeSize and indexDtypeSize
-    auto dataDesc = context->GetInputDesc(INDEX_VAR);
-    computeParams.varDtypeSize = ge::GetSizeByDataType(dataDesc->GetDataType());
-
-    auto varScalesDesc = context->GetInputDesc(INDEX_VAR_SCALE);
-    computeParams.varScalesDtypeSize = ge::GetSizeByDataType(varScalesDesc->GetDataType());
-
+    auto varDesc = context->GetInputDesc(INDEX_VAR);
+    auto varScaleDesc = context->GetInputDesc(INDEX_VAR_SCALE);
     auto indicesDesc = context->GetInputDesc(INDEX_INDICES);
-    computeParams.indexDtypeSize = ge::GetSizeByDataType(indicesDesc->GetDataType());
-
-    auto updateDesc = context->GetInputDesc(INDEX_UPDATES);
-    computeParams.updateDtypeSize = ge::GetSizeByDataType(updateDesc->GetDataType());
-
-    OP_CHECK_IF((computeParams.varDtypeSize == 0) || (computeParams.indexDtypeSize == 0) ||
-                    (computeParams.varScalesDtypeSize == 0) || (computeParams.updateDtypeSize == 0),
-                OP_LOGE(context->GetNodeName(), "some dtpye size is Zero "), return ge::GRAPH_FAILED);
-
-    auto smoothScalesDesc = context->GetOptionalInputDesc(INDEX_SMOOTH_SCALES);
-    if (smoothScalesDesc != nullptr) {
-        const ge::DataType smoothScalesDtype = smoothScalesDesc->GetDataType();
-        computeParams.smoothScalesDtypeSize = ge::GetSizeByDataType(smoothScalesDtype);
-    } else {
-        computeParams.smoothScalesDtypeSize = 0;
-    }
-
-    computeParams.indicesShapeRank = computeParams.indicesOriginShape.GetDimNum();
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus VerifyQuantParam(const gert::TilingContext* context,
-                                 DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    if (computeParams.smoothScalesElements == 0) {
-        return ge::GRAPH_SUCCESS;
-    }
-
-    int64_t dimNum = computeParams.updateOriginShape.GetDimNum();
-    if (computeParams.smoothScalesElements != computeParams.updateOriginShape[dimNum - 1]) {
-        return ge::GRAPH_FAILED;
-    }
-
-    OP_CHECK_IF(computeParams.smoothScalesElements != computeParams.updateOriginShape[dimNum - 1],
-                OP_LOGE(context->GetNodeName(), "smoothScalesElements is %ld, updateOriginShape[-1] is %ld",
-                        computeParams.smoothScalesElements, computeParams.updateOriginShape[dimNum - 1]),
-                return ge::GRAPH_FAILED);
-
     auto updatesDesc = context->GetInputDesc(INDEX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varScaleDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
+    const ge::DataType indicesDtype = indicesDesc->GetDataType();
     const ge::DataType updatesDtype = updatesDesc->GetDataType();
-    auto smoothScalesDesc = context->GetOptionalInputDesc(INDEX_SMOOTH_SCALES);
-    if (smoothScalesDesc != nullptr) {
-        const ge::DataType smoothScalesDtype = smoothScalesDesc->GetDataType();
-        OP_CHECK_IF(smoothScalesDtype != updatesDtype,
-                    OP_LOGE(context->GetNodeName(), "updatesDtype is not the same as smoothScalesDtype"),
-                    return ge::GRAPH_FAILED);
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus VerifyNullTenosr(const gert::TilingContext* context,
-                                 DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    OP_CHECK_IF(computeParams.varOriginShape.GetDimNum() != computeParams.updateOriginShape.GetDimNum(),
-                OP_LOGE(context->GetNodeName(), "date should be same dims with update."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(computeParams.varOriginShape.GetDimNum() * computeParams.indicesShapeRank == 0,
-                OP_LOGE(context->GetNodeName(), "date or indice shouldn't be null."), return ge::GRAPH_FAILED);
-
-    const char* reduceAxisPtr = context->GetAttrs()->GetAttrPointer<char>(0);
-    std::string reduceAxis(reduceAxisPtr);
-
-    OP_CHECK_IF(reduceAxis != "update" && reduceAxis != "none" && reduceAxis != "",
-                OP_LOGE(context->GetNodeName(), "reduce is %s not supported.", reduceAxis.c_str()),
+    OP_CHECK_IF(varDesc->GetDataType() != ge::DT_INT8 || varScaleDesc->GetDataType() != ge::DT_FLOAT ||
+                    (indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64) ||
+                    (updatesDtype != ge::DT_FLOAT16 && updatesDtype != ge::DT_BF16),
+                OP_LOGE(context->GetNodeName(), "input dtype combination is not supported"),
                 return ge::GRAPH_FAILED);
+    inputs.updateDtypeSize = ge::GetSizeByDataType(updatesDtype);
 
-    int64_t dataNum = computeParams.varOriginShape.GetShapeSize();
-    int64_t indicesNum = computeParams.indicesOriginShape.GetShapeSize();
-    int64_t updateNum = computeParams.updateOriginShape.GetShapeSize();
-    OP_CHECK_IF(dataNum == 0 || indicesNum == 0 || updateNum == 0,
-                OP_LOGE(context->GetNodeName(), "date %ld or indice %ld or updata %ld shape shouldn't be zero.",
-                        dataNum, indicesNum, updateNum),
-                return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    const auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
-
-    int64_t tmpAbsAxis = int64_t(*axis);
-    tmpAbsAxis = tmpAbsAxis < 0 ? (computeParams.varOriginShape.GetDimNum() + tmpAbsAxis) : tmpAbsAxis;
-
-    int64_t oldDims = computeParams.varOriginShape.GetDimNum();
-    computeParams.oldDims = oldDims;
-
-    OP_CHECK_IF(tmpAbsAxis < 0 || tmpAbsAxis >= oldDims,
-                OP_LOGE(context->GetNodeName(), "axis should be less than data dims."), return ge::GRAPH_FAILED);
-
-    size_t absAxis = size_t(tmpAbsAxis);
-    OP_CHECK_IF(absAxis == computeParams.varOriginShape.GetDimNum() - 1 || absAxis == 0,
-                OP_LOGD(context->GetNodeName(), "axis be first or last dims,connot merge dims."),
-                return ge::GRAPH_SUCCESS);
-    gert::Shape dataNewShape;
-    gert::Shape updataNewShape;
-
-    dataNewShape.SetDimNum(0);
-    updataNewShape.SetDimNum(0);
-
-    dataNewShape.AppendDim(computeParams.varOriginShape[0]);
-    updataNewShape.AppendDim(computeParams.updateOriginShape[0]);
-
-    size_t dataSecondDims = 1;
-    size_t updataSecondDims = 1;
-    for (size_t i = 1; i < absAxis; i++) {
-        dataSecondDims *= computeParams.varOriginShape[i];
-        updataSecondDims *= computeParams.updateOriginShape[i];
-    }
-    dataNewShape.AppendDim(dataSecondDims);
-    updataNewShape.AppendDim(updataSecondDims);
-
-    dataNewShape.AppendDim(computeParams.varOriginShape[absAxis]);
-    updataNewShape.AppendDim(computeParams.updateOriginShape[absAxis]);
-
-    size_t dataFourthDims = 1UL;
-    size_t updataFourthDims = 1UL;
-    for (size_t i = absAxis + 1UL; i < computeParams.varOriginShape.GetDimNum(); i++) {
-        dataFourthDims *= computeParams.varOriginShape[i];
-        updataFourthDims *= computeParams.updateOriginShape[i];
-    }
-
-    dataNewShape.AppendDim(dataFourthDims);
-    updataNewShape.AppendDim(updataFourthDims);
-
-    computeParams.varOriginShape = dataNewShape;
-    computeParams.updateOriginShape = updataNewShape;
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus VerifyTilingParams(const gert::TilingContext* context,
-                                   DynamicQuantUpdateScatterComputeParams& computeParams)
-{
-    OP_CHECK_IF(computeParams.updateOriginShape[0] != computeParams.indicesOriginShape[0],
-                OP_LOGE(context->GetNodeName(), "updateOriginShape[0] should be same with indicesOriginShape[0]."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(computeParams.updateOriginShape[0] > computeParams.varOriginShape[0],
-                OP_LOGE(context->GetNodeName(), "updateOriginShape[0] should be less than varOriginShape[0]."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(computeParams.updateOriginShape[1] != computeParams.varOriginShape[1],
-                OP_LOGE(context->GetNodeName(), "updateOriginShape[1] should be same with varOriginShape[1]."),
-                return ge::GRAPH_FAILED);
-    if (computeParams.indicesShapeRank == TWO_INDICES) {
-        OP_CHECK_IF(computeParams.indicesOriginShape[1] != 2,
-                    OP_LOGE(context->GetNodeName(), "when discrete, indicesOriginShape[1] should be 2."),
+    if (inputs.hasSmoothScales) {
+        auto smoothDesc = context->GetOptionalInputDesc(INDEX_SMOOTH_SCALES);
+        OP_CHECK_NULL_WITH_CONTEXT(context, smoothDesc);
+        OP_CHECK_IF(smoothDesc->GetDataType() != updatesDtype,
+                    OP_LOGE(context->GetNodeName(), "smooth_scales dtype must match updates dtype"),
                     return ge::GRAPH_FAILED);
-    }
-
-    int64_t eleOneBlock = static_cast<int64_t>(BYTES_ONE_BLOCK / computeParams.varDtypeSize);
-
-    const auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
-    int64_t tmpAxis = *axis;
-    tmpAxis = NewAxis(*axis, computeParams);
-    if (tmpAxis == static_cast<int64_t>(DIM_2) || tmpAxis == static_cast<int64_t>(DIM_NEG_2)) {
-        OP_CHECK_IF(computeParams.varOriginShape[DIM_3] % eleOneBlock != 0,
-                    OP_LOGE(context->GetNodeName(), "varOriginShape[3] should be 32B align."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(computeParams.updateOriginShape[DIM_3] != computeParams.varOriginShape[DIM_3],
-                    OP_LOGE(context->GetNodeName(), "updateOriginShape[3] should be same with varOriginShape[3]."),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(computeParams.updateOriginShape[DIM_3] % eleOneBlock != 0,
-                    OP_LOGE(context->GetNodeName(), "updateOriginShape[3] should be 32B align."),
-                    return ge::GRAPH_FAILED);
-    } else if (tmpAxis == static_cast<int64_t>(DIM_3) || tmpAxis == static_cast<int64_t>(DIM_NEG_1)) {
-        OP_CHECK_IF(computeParams.varOriginShape[DIM_3] % eleOneBlock != 0,
-                    OP_LOGE(context->GetNodeName(), "varOriginShape[3] should be 32B align."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(computeParams.varOriginShape[DIM_2] % eleOneBlock != 0,
-                    OP_LOGE(context->GetNodeName(), "varOriginShape[2] should be 32B align when axis is -1."),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(computeParams.updateOriginShape[DIM_2] != computeParams.varOriginShape[DIM_2],
-                    OP_LOGE(context->GetNodeName(), "updateOriginShape[2] should be same with varOriginShape[2]."),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(computeParams.updateOriginShape[DIM_2] % eleOneBlock != 0,
-                    OP_LOGE(context->GetNodeName(), "updateOriginShape[2] should be 32B align."),
-                    return ge::GRAPH_FAILED);
-    } else {
-        OP_LOGE(context->GetNodeName(), "axis only support -1 or -2!");
-        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-static void PrintDebugInfo(const gert::TilingContext* context, const TilingParams& param)
+ge::graphStatus CheckShapeRelations(const gert::TilingContext* context, TilingInputs& inputs, int64_t axis)
 {
-    OP_LOGD(context->GetNodeName(),
-            "[DynamicQuantUpdateScatter]tilingMode:%ld, coreNum:%ld, eachCoreBsNum:%ld, lastCoreBsNum:%ld, "
-            "updateAxisShape:%ld, srcBsStride:%ld, dstBsStride:%ld, "
-            "indexElements:%ld, numHead:%ld, sizePerHead:%ld, dataAxisShape:%ld, numOneBlock:%ld, "
-            "innerLoopEle:%ld, innerLoopTimes:%ld, innerLoopTail:%ld, indices_shape_rank:%ld, varOrigLastDimSize:%ld,",
-            param.tilingMode, param.coreNum, param.eachCoreBsNum, param.lastCoreBsNum, param.updateAxisShape,
-            param.srcBsStride, param.dstBsStride, param.indexElements, param.numHead, param.sizePerHead,
-            param.dataAxisShape, param.numOneBlock, param.innerLoopEle, param.innerLoopTimes, param.innerLoopTail,
-            param.indicesShapeRank, param.varOrigLastDimSize);
-    OP_LOGD(context->GetNodeName(),
-            "[DynamicQuantUpdateScatter]srcFirBsStride:%ld, dstFirSecBsStride:%ld, updateDimFirst:%ld, "
-            "varScalesElements:%ld, varElements:%ld, innerLoopFullRpt:%ld, innerLoopTimesLastCore:%ld, "
-            "innerLoopTailLastCore:%ld quantRNum:%ld",
-            param.srcFirBsStride, param.dstFirSecBsStride, param.updateDim0, param.varScalesElements, param.varElements,
-            param.innerLoopFullRpt, param.innerLoopTimesLastCore, param.innerLoopTailLastCore, param.quantReptNum);
+    const size_t rank = inputs.varShape.GetDimNum();
+    OP_CHECK_IF(inputs.varScaleShape.GetDimNum() != rank,
+                OP_LOGE(context->GetNodeName(), "var_scale must have the same rank as var"),
+                return ge::GRAPH_FAILED);
+    for (size_t dim = 0; dim + 1 < rank; ++dim) {
+        OP_CHECK_IF(inputs.varScaleShape.GetDim(dim) != inputs.varShape.GetDim(dim),
+                    OP_LOGE(context->GetNodeName(), "var_scale must match var before the last dimension"),
+                    return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF(inputs.varScaleShape.GetDim(rank - 1) != 1,
+                OP_LOGE(context->GetNodeName(), "the last dimension of var_scale must be 1"),
+                return ge::GRAPH_FAILED);
+
+    for (size_t dim = 1; dim < rank; ++dim) {
+        if (static_cast<int64_t>(dim) == axis) {
+            continue;
+        }
+        OP_CHECK_IF(inputs.updatesShape.GetDim(dim) != inputs.varShape.GetDim(dim),
+                    OP_LOGE(context->GetNodeName(), "updates must match var on every non-scatter dimension"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    OP_CHECK_IF(!MergeTo4D(inputs.varShape, axis, inputs.var4d) ||
+                    !MergeTo4D(inputs.updatesShape, axis, inputs.updates4d),
+                OP_LOGE(context->GetNodeName(), "failed to merge input shapes around axis %ld", axis),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.updates4d.batch != inputs.indicesShape.GetDim(0) ||
+                    inputs.updates4d.batch > inputs.var4d.batch,
+                OP_LOGE(context->GetNodeName(), "updates batch must match indices and must not exceed var batch"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.updates4d.head != inputs.var4d.head || inputs.updates4d.tail != inputs.var4d.tail,
+                OP_LOGE(context->GetNodeName(), "updates non-scatter dimensions must match var"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.updates4d.axis > inputs.var4d.axis,
+                OP_LOGE(context->GetNodeName(), "updates scatter-axis size must not exceed var scatter-axis size"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.originalLastDim <= 0 || inputs.updates4d.tail % inputs.originalLastDim != 0,
+                OP_LOGE(context->GetNodeName(), "merged tail must be divisible by the original last dimension"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.var4d.tail % BYTES_PER_BLOCK != 0,
+                OP_LOGE(context->GetNodeName(), "the merged int8 tail must be 32-byte aligned"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.varElements % inputs.originalLastDim != 0 ||
+                    inputs.varScaleElements != inputs.varElements / inputs.originalLastDim,
+                OP_LOGE(context->GetNodeName(), "var_scale shape must contain one scale per quantized row"),
+                return ge::GRAPH_FAILED);
+    if (inputs.hasSmoothScales) {
+        OP_CHECK_IF(inputs.smoothScalesShape.GetDimNum() != 1 ||
+                        inputs.smoothScalesElements != inputs.originalLastDim,
+                    OP_LOGE(context->GetNodeName(),
+                            "smooth_scales must be rank 1 with one value per original last dimension"),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
-
-constexpr size_t WORK_SPACE_SIZE_REGBASE = 32UL * 1024UL * 1024UL;
-
-// regbase 出包:直写 plain-POD 裸 buffer(字段名/顺序与 A2 tiling.h 的
-// BEGIN_TILING_DATA_DEF 一一对应),再 SetTilingKey/SetBlockDim/workspace。
-static ge::graphStatus SaveTilingDataRegbase(gert::TilingContext* context, const TilingParams& param)
+ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs& inputs)
 {
-    auto* tiling = context->GetTilingData<DynamicQuantUpdateScatterRegbaseTilingData>();
+    const int64_t quantReptNum = inputs.updates4d.tail / inputs.originalLastDim;
+    const int64_t totalSegments = inputs.updatesElements / inputs.originalLastDim;
+    OP_CHECK_IF(quantReptNum <= 0 || totalSegments <= 0 || totalSegments % quantReptNum != 0,
+                OP_LOGE(context->GetNodeName(), "invalid quantized segment layout"),
+                return ge::GRAPH_FAILED);
+    const int64_t totalGroups = totalSegments / quantReptNum;
+
+    const int64_t eachCoreGroups = Ops::Base::CeilDiv(totalGroups, inputs.coreNum);
+    const int64_t usedCoreNum = Ops::Base::CeilDiv(totalGroups, eachCoreGroups);
+    const int64_t lastCoreGroups = totalGroups - eachCoreGroups * (usedCoreNum - 1);
+
+    const int64_t ubBytesPerElement = inputs.updateDtypeSize + static_cast<int64_t>(sizeof(int8_t)) +
+                                      (inputs.hasSmoothScales ? inputs.updateDtypeSize : 0);
+    int64_t tileElements = (inputs.ubSize - UB_RESERVED_BYTES) / ubBytesPerElement;
+    tileElements = tileElements / VECTOR_LENGTH_FP32 * VECTOR_LENGTH_FP32;
+    if (tileElements == 0) {
+        tileElements = std::min(inputs.originalLastDim, VECTOR_LENGTH_FP32);
+    }
+    tileElements = std::min(tileElements, inputs.originalLastDim);
+    tileElements = Ops::Base::CeilAlign(tileElements, static_cast<int64_t>(VECTOR_LENGTH_FP32));
+    OP_CHECK_IF(tileElements <= 0, OP_LOGE(context->GetNodeName(), "UB cannot hold one vector tile"),
+                return ge::GRAPH_FAILED);
+
+    auto tiling = context->GetTilingData<DynamicQuantUpdateScatterRegbaseTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(DynamicQuantUpdateScatterRegbaseTilingData), 0,
-                         sizeof(DynamicQuantUpdateScatterRegbaseTilingData)) != EOK,
-                OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+                OP_LOGE(context->GetNodeName(), "failed to initialize tiling data"), return ge::GRAPH_FAILED);
+    tiling->coreNum = usedCoreNum;
+    tiling->eachCoreBsNum = eachCoreGroups;
+    tiling->lastCoreBsNum = lastCoreGroups;
+    tiling->updateAxisShape = inputs.updates4d.axis;
+    tiling->srcBsStride = inputs.updates4d.axis * inputs.updates4d.tail;
+    tiling->dstBsStride = inputs.var4d.axis * inputs.var4d.tail;
+    tiling->indexElements = inputs.indicesElements;
+    tiling->numHead = inputs.var4d.head;
+    tiling->sizePerHead = inputs.var4d.tail;
+    tiling->dataAxisShape = inputs.var4d.axis;
+    tiling->numOneBlock = BYTES_PER_BLOCK;
+    tiling->innerLoopEle = tileElements;
+    tiling->indicesShapeRank = inputs.indicesRank;
+    tiling->srcFirBsStride = inputs.updates4d.head * inputs.updates4d.axis * inputs.updates4d.tail;
+    tiling->dstFirSecBsStride = inputs.var4d.head * inputs.var4d.axis * inputs.var4d.tail;
+    tiling->updateDim0 = inputs.updates4d.batch;
+    tiling->updateDim1 = inputs.updates4d.head;
+    tiling->varElements = inputs.varElements;
+    tiling->varScalesElements = inputs.varScaleElements;
+    tiling->updatesElements = inputs.updatesElements;
+    tiling->quantReptNum = quantReptNum;
+    tiling->varOrigLastDimSize = inputs.originalLastDim;
+    tiling->sizeSrcPerHead = inputs.updates4d.tail;
+    tiling->innerLoopTimes = Ops::Base::CeilDiv(inputs.originalLastDim, tileElements);
+    tiling->innerLoopTail = inputs.originalLastDim % tileElements;
 
-    tiling->coreNum = param.coreNum;
-    tiling->eachCoreBsNum = param.eachCoreBsNum;
-    tiling->lastCoreBsNum = param.lastCoreBsNum;
-    tiling->updateAxisShape = param.updateAxisShape;
-    tiling->srcBsStride = param.srcBsStride;
-    tiling->dstBsStride = param.dstBsStride;
-    tiling->indexElements = param.indexElements;
-    tiling->numHead = param.numHead;
-    tiling->sizePerHead = param.sizePerHead;
-    tiling->dataAxisShape = param.dataAxisShape;
-    tiling->numOneBlock = param.numOneBlock;
-    tiling->innerLoopEle = param.innerLoopEle;
-    tiling->indicesShapeRank = param.indicesShapeRank;
-    tiling->srcFirBsStride = param.srcFirBsStride;
-    tiling->dstFirSecBsStride = param.dstFirSecBsStride;
-    tiling->updateDim0 = param.updateDim0;
-    tiling->updateDim1 = param.updateDim1;
-    tiling->varElements = param.varElements;
-    tiling->varScalesElements = param.varScalesElements;
-    tiling->updatesElements = param.updatesElements;
-    tiling->quantReptNum = param.quantReptNum;
-    tiling->varOrigLastDimSize = param.varOrigLastDimSize;
-    tiling->sizeSrcPerHead = param.sizeSrcPerHead;
-    tiling->innerLoopFullRpt = param.innerLoopFullRpt;
-    tiling->innerLoopTimes = param.innerLoopTimes;
-    tiling->innerLoopTail = param.innerLoopTail;
-    tiling->innerLoopTimesLastCore = param.innerLoopTimesLastCore;
-    tiling->innerLoopTailLastCore = param.innerLoopTailLastCore;
-
-    size_t* workSpaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workSpaces);
-    workSpaces[0] = WORK_SPACE_SIZE_REGBASE;
-    context->SetBlockDim(param.coreNum);
-    context->SetTilingKey(param.tilingMode);
+    auto workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = WORKSPACE_BYTES;
+    context->SetBlockDim(usedCoreNum);
+    context->SetTilingKey(TILING_KEY_REGBASE);
+    OP_LOGD(context->GetNodeName(),
+            "RegBase tiling: cores=%ld groups/core=%ld last=%ld groups=%ld segments=%ld row=%ld tile=%ld "
+            "B/H/U/Q=%ld/%ld/%ld/%ld",
+            usedCoreNum, eachCoreGroups, lastCoreGroups, totalGroups, totalSegments, inputs.originalLastDim,
+            tileElements, inputs.updates4d.batch, inputs.updates4d.head, inputs.updates4d.axis, quantReptNum);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
 
 ge::graphStatus Tiling4DynamicQuantUpdateScatterRegbase(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Tiling4DynamicQuantUpdateScatterRegbase in");
-
-    auto indicesShape = context->GetInputShape(INDEX_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    const auto& indicesOriginShape = EnsureNotScalar(indicesShape->GetOriginShape());
-    OP_CHECK_IF(indicesOriginShape.GetDimNum() != ONE_INDICES && indicesOriginShape.GetDimNum() != TWO_INDICES,
-                OP_LOGE(context->GetNodeName(),
-                        "DynamicQuantUpdateScatter only support dim of indices_shape is 1 or 2"),
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    TilingInputs inputs;
+    int64_t axis = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, inputs) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "failed to get AscendC platform information"),
                 return ge::GRAPH_FAILED);
-
-    DynamicQuantUpdateScatterComputeParams computeParams;
-    TilingParams param;
-    (void)memset_s(&param, sizeof(param), 0, sizeof(param));
-    (void)memset_s(&computeParams, sizeof(computeParams), 0, sizeof(computeParams));
-
-    OP_CHECK_IF(PrepareTilingParamsRegbase(context, computeParams) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "PrepareTilingParamsRegbase failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(VerifyNullTenosr(context, computeParams) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "VerifyNullTenosr failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(VerifyQuantParam(context, computeParams) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "VerifyQuantParam failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(MergeDims(context, computeParams) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "MergeDims failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(VerifyTilingParams(context, computeParams) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "VerifyTilingParams failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetTilingParam(context, computeParams, param) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetTilingParam failed!"), return ge::GRAPH_FAILED);
-
-    PrintDebugInfo(context, param);
-    OP_CHECK_IF(SaveTilingDataRegbase(context, param) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SaveTilingDataRegbase failed!"), return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
+    OP_CHECK_IF(GetShapesAndDtypes(context, inputs, axis) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "input validation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShapeRelations(context, inputs, axis) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "shape relation validation failed"), return ge::GRAPH_FAILED);
+    return FillTilingData(context, inputs);
 }
 } // namespace optiling

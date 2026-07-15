@@ -15,12 +15,9 @@
  * \file dynamic_quant_update_scatter_tiling_data.h
  * \brief DynamicQuantUpdateScatter arch35 (Ascend950) plain tiling-data struct.
  *
- * arch35 走 regbase 出包路径(host GetTilingData<T> 直写裸 buffer + kernel
- * GET_TILING_DATA_WITH_STRUCT 直读),故用 plain POD。字段名/顺序/类型与 A2 的
- * framework 版 DynamicQuantUpdateScatterTilingData(见 op_host tiling.h 的
- * BEGIN_TILING_DATA_DEF)逐字段一一对应(全部 int64_t),使 arch35 计算头(A2 verbatim)
- * 通过 tilingPtr->field 访问成员无需改动即可复用。参考 apply_adam_w_quant 的
- * arch35 tiling_data 布局。
+ * The field order remains compatible with the operator's existing tiling schema.
+ * Arch35 uses eachCoreBsNum/lastCoreBsNum for complete scatter row groups and
+ * innerLoopEle for the UB tile length used by the two-pass RegBase kernel.
  */
 
 #ifndef DYNAMIC_QUANT_UPDATE_SCATTER_ARCH35_TILING_DATA_H

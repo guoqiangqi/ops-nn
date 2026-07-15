@@ -291,84 +291,87 @@ private:
                                          AscendC::LocalTensor<uint8_t>& qState, AscendC::TBuf<>& calcBuf,
                                          int32_t singleBlockNum)
     {
+        // arch35(DAV_3510)重写:原 A2 版用 int16 Cast 链 + Select<half>(REPEAT_NUM_128,{1,1,1,8,8,8})
+        // 做符号校正,这些依赖 A2 向量布局的显式 repeat/掩码指令在 DAV_3510 上语义不同 → 索引被大面积改坏
+        // (A2/A3 正常,arch35 上 m 精度崩)。此处仅用 arch35 已在 v 路径(BinarySearch/Normlize)验证过的
+        // 算子:Mul / Compare(tensor-tensor)/ Select<float>(REPEAT_NUM=64,{1,1,1,8,8,8})/ Duplicate /
+        // Maxs / Mins / Cast / Gather —— 不用 Sign / And / CompareScalar / Select<half>。
+        // 符号翻转判据用乘积 normState*qMap[idx]<0;方向对齐 golden:翻转时朝 normState 的符号 ±1。
         uint32_t offset = 0;
-        AscendC::LocalTensor<T> dqState = calcBuf.GetWithOffset<T>(singleSize, offset);
-        offset += singleSize * sizeof(T);
         AscendC::LocalTensor<int32_t> gatherOffset = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
         offset += singleSize * sizeof(int32_t);
-        AscendC::LocalTensor<int16_t> oriQState = calcBuf.GetWithOffset<int16_t>(singleSize, offset);
-        offset += singleSize * sizeof(int16_t);
-        AscendC::LocalTensor<int16_t> negState = calcBuf.GetWithOffset<int16_t>(singleSize, offset);
-        offset += singleSize * sizeof(int16_t);
-        AscendC::LocalTensor<int16_t> posState = calcBuf.GetWithOffset<int16_t>(singleSize, offset);
-        offset += singleSize * sizeof(int16_t);
-        AscendC::LocalTensor<uint8_t> signChangeMask = calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS,
-                                                                                      offset);
-        offset += singleSize / PER_UINT8_8BITS;
-        AscendC::LocalTensor<uint8_t> negMask = calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset);
-        offset += singleSize / PER_UINT8_8BITS;
+        AscendC::LocalTensor<T> dq = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> idxF = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> bufA = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<T> bufB = calcBuf.GetWithOffset<T>(singleSize, offset);
+        offset += singleSize * sizeof(T);
         AscendC::LocalTensor<uint8_t> posMask = calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset);
+        AscendC::LocalTensor<uint8_t> flipMask =
+            calcBuf.GetWithOffset<uint8_t>(singleSize / PER_UINT8_8BITS, offset + singleSize / PER_UINT8_8BITS);
+        AscendC::LocalTensor<half> halfBuf = gatherOffset.template ReinterpretCast<half>();
 
-        AscendC::Cast<half, uint8_t>(oriQState.template ReinterpretCast<half>(), qState, AscendC::RoundMode::CAST_NONE,
-                                     singleSize);
+        const int32_t selRepeat = singleSize / REPEAT_NUM;
+
+        // idxF = float(qState)
+        AscendC::Cast<half, uint8_t>(halfBuf, qState, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<int16_t, half>(oriQState, oriQState.template ReinterpretCast<half>(),
-                                     AscendC::RoundMode::CAST_RINT, singleSize);
+        AscendC::Cast<T, half>(idxF, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Adds<int16_t>(negState, oriQState, -1, singleSize);
-        AscendC::Adds<int16_t>(posState, oriQState, 1, singleSize);
-
-        AscendC::Cast<half, uint8_t>(gatherOffset[singleSize >> 1].template ReinterpretCast<half>(), qState,
-                                     AscendC::RoundMode::CAST_NONE, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<int32_t, half>(gatherOffset, gatherOffset[singleSize >> 1].template ReinterpretCast<half>(),
-                                     AscendC::RoundMode::CAST_RINT, singleSize);
+        // dq = qMap[idx]:gatherOffset = round(idxF) * sizeof(T)
+        AscendC::Cast<int32_t, T>(gatherOffset, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Muls<int32_t>(gatherOffset, gatherOffset, sizeof(T), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 #ifdef ASCENDC_CPU_DEBUG
         for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
-            AscendC::Gather<T>(dqState[i * Q_MAP_SIZE], qMap,
+            AscendC::Gather<T>(dq[i * Q_MAP_SIZE], qMap,
                                gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
         }
 #else
-        AscendC::Gather<T>(dqState, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Sign<T>(dqState, dqState, singleSize);
+        AscendC::Gather<T>(dq, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
 #endif
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::CompareScalar<T, uint8_t>(negMask, dqState, 0.0f, AscendC::CMPMODE::LT, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::CompareScalar<T, uint8_t>(posMask, dqState, 0.0f, AscendC::CMPMODE::GT, singleSize);
 
-        AscendC::LocalTensor<T> signNormState = gatherOffset.template ReinterpretCast<T>();
-        AscendC::Sign<T>(signNormState, normState, singleSize);
+        // zeroF -> bufA;prod = normState * dq -> bufB
+        AscendC::Duplicate<T>(bufA, static_cast<T>(0.0f), singleSize);
+        AscendC::Mul<T>(bufB, normState, dq, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Compare<T, uint8_t>(signChangeMask, signNormState, dqState, AscendC::CMPMODE::NE, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::And<uint16_t>(
-            negMask.template ReinterpretCast<uint16_t>(), signChangeMask.template ReinterpretCast<uint16_t>(),
-            negMask.template ReinterpretCast<uint16_t>(), singleSize / PER_UINT8_8BITS / sizeof(uint16_t));
-        AscendC::And<uint16_t>(
-            posMask.template ReinterpretCast<uint16_t>(), signChangeMask.template ReinterpretCast<uint16_t>(),
-            posMask.template ReinterpretCast<uint16_t>(), singleSize / PER_UINT8_8BITS / sizeof(uint16_t));
+        // posMask = (normState > 0);flipMask = (prod < 0)  —— 符号翻转 iff 两符号相反
+        AscendC::Compare<T, uint8_t>(posMask, normState, bufA, AscendC::CMPMODE::GT, singleSize);
+        AscendC::Compare<T, uint8_t>(flipMask, bufB, bufA, AscendC::CMPMODE::LT, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Select<half, uint8_t>(
-            oriQState.template ReinterpretCast<half>(), negMask, negState.template ReinterpretCast<half>(),
-            oriQState.template ReinterpretCast<half>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM_128,
-            singleSize / REPEAT_NUM_128, {1, 1, 1, 8, 8, 8});
-        AscendC::Select<half, uint8_t>(
-            oriQState.template ReinterpretCast<half>(), posMask, posState.template ReinterpretCast<half>(),
-            oriQState.template ReinterpretCast<half>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM_128,
-            singleSize / REPEAT_NUM_128, {1, 1, 1, 8, 8, 8});
+        // signF = posMask ? +1 : -1  -> bufA(复用);使用 +1 tensor(dq 复用)与 -1 tensor(bufB 复用)
+        AscendC::Duplicate<T>(dq, static_cast<T>(1.0f), singleSize);
+        AscendC::Duplicate<T>(bufB, static_cast<T>(-1.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Select<T, uint8_t>(bufA, posMask, dq, bufB, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                                    selRepeat, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Cast<uint8_t, half>(qState, oriQState.template ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE,
-                                     singleSize);
+        // delta = flipMask ? signF : 0  -> bufB(复用);0 tensor 用 dq 复用
+        AscendC::Duplicate<T>(dq, static_cast<T>(0.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Select<T, uint8_t>(bufB, flipMask, bufA, dq, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, REPEAT_NUM,
+                                    selRepeat, {1, 1, 1, 8, 8, 8});
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // idxF += delta;clamp [0, 255]
+        AscendC::Add<T>(idxF, idxF, bufB, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Maxs<T>(idxF, idxF, static_cast<T>(0.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Mins<T>(idxF, idxF, static_cast<T>(255.0f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // qState = uint8(idxF) via half
+        AscendC::Cast<half, T>(halfBuf, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Cast<uint8_t, half>(qState, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -459,41 +462,17 @@ private:
                                                    AscendC::LocalTensor<T>& grad, AscendC::LocalTensor<T>& var,
                                                    AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
     {
-        uint32_t offset = 0;
-        AscendC::LocalTensor<T> tmpVar = calcBuf.GetWithOffset<T>(singleSize, offset);
-
-        AscendC::Muls<T>(grad, grad, static_cast<T>(gnormScale), singleSize);
-        AscendC::Muls<T>(dqStateM, dqStateM, static_cast<T>(beta1), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta1), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(dqStateM, dqStateM, tmpVar, singleSize);
-
-        AscendC::Muls<T>(dqStateV, dqStateV, static_cast<T>(beta2), singleSize);
-        AscendC::Mul<T>(grad, grad, grad, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta2), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(dqStateV, dqStateV, tmpVar, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Sqrt<T>(tmpVar, dqStateV, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Adds<T>(tmpVar, tmpVar, static_cast<T>(eps * correction2), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::LocalTensor<T> tmpVar1 = grad;
-        AscendC::Muls<T>(tmpVar1, dqStateM, static_cast<T>(stepSize), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Div<T>(tmpVar, tmpVar1, tmpVar, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(var, var, tmpVar, singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        if (weightDecay > 0) {
-            AscendC::Muls<T>(var, var, static_cast<T>(1 - lr * weightDecay), singleSize);
-        }
+        (void)calcBuf;        // RegBase：中间量全在寄存器，无需 UB scratch
+        (void)singleBlockNum; // 逐元素处理，不需要 block 划分
+        uint32_t count = static_cast<uint32_t>(singleSize);
+        uint32_t vl = AscendC::GetVecLen() / sizeof(T);
+        uint16_t repeatTimes = static_cast<uint16_t>((count + vl - 1) / vl);
+        float epsCorr = eps * correction2;
+        float wdFactor = (weightDecay > 0) ? (1.0f - lr * weightDecay) : 1.0f;
+        asc_vf_call<AdamWQuantUpdateVF<T>>(
+            (__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(), (__ubuf__ T*)var.GetPhyAddr(),
+            (__ubuf__ T*)grad.GetPhyAddr(), gnormScale, beta1, 1.0f - beta1, beta2, 1.0f - beta2, epsCorr, stepSize,
+            wdFactor, count, vl, repeatTimes);
     }
 
 private:

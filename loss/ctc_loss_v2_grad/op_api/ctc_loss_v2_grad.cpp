@@ -131,9 +131,7 @@ static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlp
     if (targets->IsEmpty()) {
         return false;
     }
-    if (!is910bSocVersion) {
-        return false;
-    }
+
     auto logAlphaShape = logAlpha->GetViewShape();
     int64_t maxLabel = (logAlphaShape.GetDim(LABEL_INDEX) - 1) / COEF;
     if (maxLabel > MAX_LABEL_LEN) {
