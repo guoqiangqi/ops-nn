@@ -341,12 +341,12 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     for (int64_t r = 0; r < rows; r++) {
         Cast(dyF[r * HA_], dyD[r * HA_], RoundMode::CAST_NONE, H_);
     }
-    PipeBarrier<PIPE_V>();
+    PipeBarrier<PIPE_ALL>();
     for (int64_t r = 0; r < rows; r++) {
         Cast(xF[r * dim2HA_], xD[r * dim2HA_], RoundMode::CAST_NONE, H_);
         Cast(xF[r * dim2HA_ + HA_], xD[r * dim2HA_ + HA_], RoundMode::CAST_NONE, H_);
     }
-    PipeBarrier<PIPE_V>();
+    PipeBarrier<PIPE_ALL>();
     dyQ_.FreeTensor(dyD);
     xQ_.FreeTensor(xD);
 
@@ -356,7 +356,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
         for (int64_t r = 0; r < rows; r++) {
             Cast(yoF[r * HA_], yoD[r * HA_], RoundMode::CAST_NONE, H_);
         }
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         yOriginQ_.FreeTensor(yoD);
     }
 }
@@ -762,7 +762,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             __ubuf__ float* xAddr = (__ubuf__ float*)xD.GetPhyAddr();
             __ubuf__ float* dxOutAddr = (__ubuf__ float*)dxOutLocal.GetPhyAddr();
 
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             for (int64_t r = 0; r < rows; r++) {
                 int64_t globalRow = gmOff + r;
                 ProcessRowVf(
@@ -770,7 +770,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
                     dxOutAddr + r * dim2HA_, dxOutAddr + r * dim2HA_ + HA_, dwOutAddr ? dwOutAddr + r : nullptr,
                     yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
             }
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             dyQ_.FreeTensor(dyD);
             xQ_.FreeTensor(xD);
             if constexpr (HTK && HYO) {
@@ -789,7 +789,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             __ubuf__ float* dyDgAddr = (__ubuf__ float*)dyDgF.GetPhyAddr();
             __ubuf__ float* xDxOutAddr = (__ubuf__ float*)xDxOutF.GetPhyAddr();
 
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
             for (int64_t r = 0; r < rows; r++) {
                 int64_t globalRow = gmOff + r;
                 ProcessRowVf(
@@ -798,7 +798,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
                     dwOutAddr ? dwOutAddr + r : nullptr, yoAddr ? yoAddr + r * HA_ : nullptr, c_,
                     GetMrVal(globalRow, realBs), rowLenU32);
             }
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
 
             __ubuf__ inType* dxOutAddr = (__ubuf__ inType*)dxOutLocal.GetPhyAddr();
             for (int64_t r = 0; r < rows; r++) {
@@ -806,7 +806,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
                     dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_ + HA_, dxOutAddr + r * dim2HA_,
                     dxOutAddr + r * dim2HA_ + HA_, rowLenU32);
             }
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
         }
 
         dxOutQ_.EnQue(dxOutLocal);
@@ -876,11 +876,11 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 LocalTensor<float> dxOutLocal = dxOutQ_.AllocTensor<float>();
                 __ubuf__ float* dxOutAddr = (__ubuf__ float*)dxOutLocal.GetPhyAddr();
 
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 ProcessRowVf(
                     dyAddr, xAddr, xAddr + ubChunkH_, tkAddr, dxOutAddr, dxOutAddr + ubChunkH_,
                     dwAccumAddr ? dwAccumAddr + validChunkCount : nullptr, yoAddr, c_, mrVal, chunkCountU32);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
 
                 dyQ_.FreeTensor(dyD);
                 xQ_.FreeTensor(xD);
@@ -895,11 +895,11 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 LocalTensor<float> xF = xDxOutBuf_.Get<float>();
 
                 Cast(dyF, dyD, RoundMode::CAST_NONE, chunkCount);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 Cast(xF, xD, RoundMode::CAST_NONE, chunkCount);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 Cast(xF[ubChunkH_], xD[ubChunkH_], RoundMode::CAST_NONE, chunkCount);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 dyQ_.FreeTensor(dyD);
                 xQ_.FreeTensor(xD);
 
@@ -909,7 +909,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                     LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
                     yoF = yoBuf_.Get<float>();
                     Cast(yoF, yoD, RoundMode::CAST_NONE, chunkCount);
-                    PipeBarrier<PIPE_V>();
+                    PipeBarrier<PIPE_ALL>();
                     yOriginQ_.FreeTensor(yoD);
                     yoAddr = (__ubuf__ float*)yoF.GetPhyAddr();
                 }
@@ -918,16 +918,16 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 __ubuf__ float* gAddr = (__ubuf__ float*)xF.GetPhyAddr();
                 __ubuf__ float* uAddr = (__ubuf__ float*)xF.GetPhyAddr() + ubChunkH_;
 
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 ProcessRowVf(
                     dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr,
                     dwAccumAddr ? dwAccumAddr + validChunkCount : nullptr, yoAddr, c_, mrVal, chunkCountU32);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
 
                 LocalTensor<inType> dxOutLocal = dxOutQ_.AllocTensor<inType>();
                 __ubuf__ inType* dxOutAddr = (__ubuf__ inType*)dxOutLocal.GetPhyAddr();
                 CastOutRowVf(dyFAddr, uAddr, dxOutAddr, dxOutAddr + ubChunkH_, chunkCountU32);
-                PipeBarrier<PIPE_V>();
+                PipeBarrier<PIPE_ALL>();
                 dxOutQ_.EnQue(dxOutLocal);
             }
 
@@ -938,7 +938,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
         // Row end: ReduceSum all chunk partial sums → gradWeight
         if constexpr (HTK) {
             weightQ_.FreeTensor(tkF);
-            PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_ALL>();
 
             LocalTensor<float> dwOutLocal = dwOutQ_.AllocTensor<float>();
             __ubuf__ float* dwOutAddr = (__ubuf__ float*)dwOutLocal.GetPhyAddr();
