@@ -736,110 +736,110 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint64_t ogBsOff   = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo);
         uint64_t ogOutOff  = ogBaseOff * static_cast<uint64_t>(tiling_->singleCoreCo) * hwOut;
 
-        GM_ADDR x_og      = static_cast<GM_ADDR>(static_cast<char*>(x)      + ogFmapOff);
-        GM_ADDR filter_og = static_cast<GM_ADDR>(static_cast<char*>(filter) + ogWtOff);
-        GM_ADDR bias_og   = static_cast<GM_ADDR>(static_cast<char*>(bias)   + ogBsOff);
-        GM_ADDR y_og      = static_cast<GM_ADDR>(static_cast<char*>(y)      + ogOutOff);
+        GM_ADDR x_og      = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ FmapT*>(x)      + ogFmapOff);
+        GM_ADDR filter_og = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ WeightT*>(filter) + ogWtOff);
+        GM_ADDR bias_og   = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ BiasT*>(bias)    + ogBsOff);
+        GM_ADDR y_og      = reinterpret_cast<GM_ADDR>(reinterpret_cast<__gm__ Output0T*>(y)    + ogOutOff);
 
-    // Stage 1: Load everything to L1 (fullload).
-    LoadFmapL1(x_og);
-    LoadWeightL1(filter_og);
-    LoadBiasScaleL1(bias_og, extendParams);
+        // Stage 1: Load everything to L1 (fullload).
+        LoadFmapL1(x_og);
+        LoadWeightL1(filter_og);
+        LoadBiasScaleL1(bias_og, extendParams);
 
-    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
-    SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-    WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
 
-    // Stage 2: Setup Load3D invariant + bias->BT once per core.
-    if (tiling_->hasBias) {
-        LoadBiasToBT();
-    }
-    SetupLoad3DBase();
+        // Stage 2: Setup Load3D invariant + bias->BT once per core.
+        if (tiling_->hasBias) {
+            LoadBiasToBT();
+        }
+        SetupLoad3DBase();
 
-    uint32_t kL0 = tiling_->kL0;
-    uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
-    LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
-    LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
+        uint32_t kL0 = tiling_->kL0;
+        uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
+        LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
+        LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
 
-    // Stage 3: M-loop -> K-loop -> Fixpipe.
-    for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
-        uint32_t curM = hoL0_;
-        if (mOff + curM > actualM_)
-            curM = actualM_ - mOff;
-        uint32_t curMAlign = AlignB(curM, GM0);
-        uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+        // Stage 3: M-loop -> K-loop -> Fixpipe.
+        for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
+            uint32_t curM = hoL0_;
+            if (mOff + curM > actualM_)
+                curM = actualM_ - mOff;
+            uint32_t curMAlign = AlignB(curM, GM0);
+            uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
-        load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                       ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+            load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                           ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-        SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #else
-        SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+            SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
 
-        LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
 
-        MmadParams mp;
-        mp.m = curMAlign;
-        mp.n = AlignB(actualCo_, GN0);
-        bool firstMmad = true;
+            MmadParams mp;
+            mp.m = curMAlign;
+            mp.n = AlignB(actualCo_, GN0);
+            bool firstMmad = true;
 
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-        for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-            uint32_t kOff = kl0Iter * kL0;
-            uint32_t curK = kL0;
-            if (kOff + curK > kTotal_)
-                curK = kTotal_ - kOff;
-            uint32_t buf = kl0Iter & 1;
-            event_t ev = static_cast<event_t>(buf);
+            for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
+                uint32_t kOff = kl0Iter * kL0;
+                uint32_t curK = kL0;
+                if (kOff + curK > kTotal_)
+                    curK = kTotal_ - kOff;
+                uint32_t buf = kl0Iter & 1;
+                event_t ev = static_cast<event_t>(buf);
 
-            LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-            LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+                LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+                LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
 
-            WaitFlag<HardEvent::M_MTE1>(ev);
+                WaitFlag<HardEvent::M_MTE1>(ev);
 
-            DoLoadAL0(al1, al0, kOff, curK);
-            DoLoadBL0(bl0, bl1, kOff, curK);
-            SetFlag<HardEvent::MTE1_M>(ev);
-            WaitFlag<HardEvent::MTE1_M>(ev);
+                DoLoadAL0(al1, al0, kOff, curK);
+                DoLoadBL0(bl0, bl1, kOff, curK);
+                SetFlag<HardEvent::MTE1_M>(ev);
+                WaitFlag<HardEvent::MTE1_M>(ev);
 
-            mp.k = curK;
-            mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-            if (firstMmad) {
-                mp.cmatrixInitVal = !(tiling_->hasBias);
-                mp.cmatrixSource = (tiling_->hasBias != 0);
-                firstMmad = false;
+                mp.k = curK;
+                mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                if (firstMmad) {
+                    mp.cmatrixInitVal = !(tiling_->hasBias);
+                    mp.cmatrixSource = (tiling_->hasBias != 0);
+                    firstMmad = false;
+                } else {
+                    mp.cmatrixInitVal = false;
+                    mp.cmatrixSource = false;
+                }
+
+                Mmad(cl0, al0, bl0, mp);
+                SetFlag<HardEvent::M_MTE1>(ev);
+            }
+
+            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
+            if constexpr (isNHWCout) {
+                DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y_og, cl0, mOff, curM, curMAlign, actualCo_);
+                if (tiling_->dualOutput) {
+                    DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff, curM,
+                                                                                     curMAlign, actualCo_);
+                }
             } else {
-                mp.cmatrixInitVal = false;
-                mp.cmatrixSource = false;
-            }
-
-            Mmad(cl0, al0, bl0, mp);
-            SetFlag<HardEvent::M_MTE1>(ev);
-        }
-
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-        if constexpr (isNHWCout) {
-            DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y_og, cl0, mOff, curM, curMAlign, actualCo_);
-            if (tiling_->dualOutput) {
-                DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff, curM,
-                                                                                 curMAlign, actualCo_);
-            }
-        } else {
-            DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(y_og, cl0, mOff, curM, curMAlign,
-                                                                                   actualCo_);
-            if (tiling_->dualOutput) {
-                DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff,
-                                                                                       curM, curMAlign, actualCo_);
+                DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(y_og, cl0, mOff, curM, curMAlign,
+                                                                                       actualCo_);
+                if (tiling_->dualOutput) {
+                    DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(extendParams->y1, cl0, mOff,
+                                                                                           curM, curMAlign, actualCo_);
+                }
             }
         }
-    }
     } // for og
 }
 #endif
