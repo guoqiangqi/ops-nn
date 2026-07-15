@@ -291,15 +291,7 @@ public:
 
         SetMMLayoutTransform(false);
 #if __NPU_ARCH__ != 5102
-<<<<<<< HEAD
-<<<<<<< HEAD
         UnsetHf32(isHf32);
-=======
-        UnsetHf32(ifHf32);
->>>>>>> e3ca1fba0...  support shift_value
-=======
-        UnsetHf32(isHf32);
->>>>>>> c4ba66dcb... update
 #endif
     }
 };

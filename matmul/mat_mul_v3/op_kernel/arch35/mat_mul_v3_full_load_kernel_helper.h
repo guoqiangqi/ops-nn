@@ -108,7 +108,9 @@ __aicore__ inline void AswAL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
             }
         }
     }
+#if __NPU_ARCH__ != 5102
     mm.SetHF32(false, 0);
+#endif
     InQueueAL1.FreeTensor(al1Local);
 }
 
