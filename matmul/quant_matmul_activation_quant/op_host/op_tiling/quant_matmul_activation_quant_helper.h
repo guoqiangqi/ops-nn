@@ -122,7 +122,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
         return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
     }
     return true;
-    return true;
 }
 
 template <typename BaseT>
@@ -173,7 +172,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     OP_CHECK_IF(
         !(activationType == "gelu_tanh" || activationType == "gelu_erf"),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf."),
+            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf"),
         return false);
     if (activationType == "gelu_erf") {
         this->inputParams_.activationType = GeluAlg::ERF;
@@ -283,7 +282,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsMxQuant() const
            this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
 
-// 暂不做校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 {

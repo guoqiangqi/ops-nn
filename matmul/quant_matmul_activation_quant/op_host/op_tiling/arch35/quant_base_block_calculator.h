@@ -49,7 +49,7 @@ private:
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
-    bool AdjustBaseBlock(BaseBlockMode mode);
+    bool AdjustBaseBlock();
     bool AdjustBaseBlockDefault();
     bool IsMxBackwardTrans() const;
 
