@@ -1,6 +1,6 @@
 # aclnnBatchNormReduceBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/norm/sync_batch_norm_backward_reduce)
+[📄 查看源码](../)
 
 ## 产品支持情况
 
