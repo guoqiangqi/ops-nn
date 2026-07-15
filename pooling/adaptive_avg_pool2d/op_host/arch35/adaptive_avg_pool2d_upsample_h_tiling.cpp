@@ -61,18 +61,33 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
+void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
+{
+    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    computeInfo_.inputQueSize = computeInfo_.ncFactor * computeInfo_.hiFactor * wInAlign * computeInfo_.xDtypeSize;
+    // Per-ho CopyOut: resQue only needs 1 row (not hoFactor rows)
+    uint64_t resTransAlign = Ops::Base::CeilAlign(wOutAlign, TILING_TRANS_ADDR_LEN);
+    computeInfo_.resQue1Size = resTransAlign * computeInfo_.ncFactor * sizeof(float);
+    computeInfo_.resQue2Size = computeInfo_.resQue1Size;
+}
 
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
-    // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned
-    uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t wBufBase = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t vlNum = computeInfo_.ncFactor;
+    uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInAlign, TILING_TRANS_ADDR_LEN);
+    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
+    uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
+    uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
+    // No sumBuf (dead code in UpsampleH kernel)
     uint64_t vfLenI32 = Ops::Base::GetVRegSize(context_) / sizeof(int32_t);
-    uint64_t wBufUpsample = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
-    return (baseOccupy - wBufBase + wBufUpsample) <= computeInfo_.availableUbSize;
+    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
+    uint64_t total = computeInfo_.inputQueSize + transBufSize + outBufSize + computeInfo_.resQue1Size +
+                     computeInfo_.resQue2Size + wBufSize;
+    return total <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
