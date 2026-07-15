@@ -47,6 +47,17 @@ private:
     ge::graphStatus CalcTilingStrategy();
     ge::graphStatus SetTilingData() const;
 
+    ge::graphStatus ComputeDataTypeParams(int64_t& HA, int64_t& dim2HA, int64_t& dt, int64_t& ubUsable);
+    int64_t CalcNormalUbBytes(int64_t rows, int64_t HA, int64_t dim2HA, int64_t dt);
+    int64_t CalcSplitUbBytes(int64_t chunkH, int64_t HA, int64_t dt);
+    ge::graphStatus TryCalcNormalTiling(
+        int64_t HA, int64_t dim2HA, int64_t dt, int64_t ubUsable, int64_t& splitHidden, int64_t& blkH);
+    ge::graphStatus TryCalcSplitTiling(
+        int64_t HA, int64_t dt, int64_t ubUsable, int64_t& ubChunkH, int64_t& numChunksPerRow, int64_t& blkH);
+    void ComputeBlockDist(int64_t blkH, int64_t& rFB);
+    void FillTilingFields(
+        int64_t HA, int64_t blkH, int64_t splitHidden, int64_t ubChunkH, int64_t numChunksPerRow, int64_t rFB);
+
     SwigluGroupGradTilingData* tiling = nullptr;
     uint64_t schMode_ = TPL_REGBASE_KERNEL;
 };

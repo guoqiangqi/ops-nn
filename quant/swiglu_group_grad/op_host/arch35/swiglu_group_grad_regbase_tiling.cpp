@@ -37,11 +37,11 @@ inline int64_t CeilDivHost(int64_t a, int64_t b) { return b <= 0 ? 0 : (a + b - 
 
 } // namespace
 
-ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
+ge::graphStatus SwigluGroupGradArch35Tiling::ComputeDataTypeParams(
+    int64_t& HA, int64_t& dim2HA, int64_t& dt, int64_t& ubUsable)
 {
-    int64_t HA = AlignUpHost(inputData_.H, VEC_ALIGN_HOST);
-    int64_t dim2HA = HA * 2;
-    int64_t dt = 0;
+    HA = AlignUpHost(inputData_.H, VEC_ALIGN_HOST);
+    dim2HA = HA * 2;
     if (inputData_.gradYDtype == ge::DT_FLOAT) {
         dt = 4;
     } else if (inputData_.gradYDtype == ge::DT_FLOAT16 || inputData_.gradYDtype == ge::DT_BF16) {
@@ -51,35 +51,65 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
-    int64_t ubUsable = ubAvailable - UB_MARGIN_BYTES;
+    ubUsable = ubAvailable - UB_MARGIN_BYTES;
     OP_CHECK_IF(
         ubUsable <= 0,
         OP_LOGE(context_->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, UB_MARGIN_BYTES),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto calcNormalBytes = [&](int64_t rows) -> int64_t {
-        int64_t dyQBytes = 2 * rows * HA * dt;
-        int64_t xQBytes = 2 * rows * dim2HA * dt;
-        int64_t dxOutQBytes = rows * dim2HA * dt;
-        int64_t veccalcBytes = 0;
+int64_t SwigluGroupGradArch35Tiling::CalcNormalUbBytes(int64_t rows, int64_t HA, int64_t dim2HA, int64_t dt)
+{
+    int64_t dyQBytes = 2 * rows * HA * dt;
+    int64_t xQBytes = 2 * rows * dim2HA * dt;
+    int64_t dxOutQBytes = rows * dim2HA * dt;
+    int64_t veccalcBytes = 0;
+    if (dt < FP32_BYTES_HOST) {
+        veccalcBytes += rows * HA * FP32_BYTES_HOST;
+        veccalcBytes += rows * dim2HA * FP32_BYTES_HOST;
+    }
+    int64_t yOriginBytes = 0;
+    if (inputData_.isWeight && inputData_.isYOrigin) {
+        yOriginBytes += rows * HA * dt;
         if (dt < FP32_BYTES_HOST) {
-            veccalcBytes += rows * HA * FP32_BYTES_HOST;
-            veccalcBytes += rows * dim2HA * FP32_BYTES_HOST;
+            yOriginBytes += rows * HA * FP32_BYTES_HOST;
         }
-        int64_t yOriginBytes = 0;
-        if (inputData_.isWeight && inputData_.isYOrigin) {
-            yOriginBytes += rows * HA * dt;
-            if (dt < FP32_BYTES_HOST) {
-                yOriginBytes += rows * HA * FP32_BYTES_HOST;
-            }
-        }
-        int64_t weightBytes =
-            inputData_.isWeight ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-        int64_t dwOutBytes =
-            inputData_.isWeight ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-        return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
-    };
+    }
+    int64_t weightBytes =
+        inputData_.isWeight ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+    int64_t dwOutBytes =
+        inputData_.isWeight ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+    return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
+}
 
+int64_t SwigluGroupGradArch35Tiling::CalcSplitUbBytes(int64_t chunkH, int64_t HA, int64_t dt)
+{
+    int64_t chunks = CeilDivHost(HA, chunkH);
+    int64_t dyQBytes = chunkH * dt;
+    int64_t xQBytes = 2 * chunkH * dt;
+    int64_t dxOutQBytes = 2 * chunkH * dt;
+    int64_t veccalcBytes = 0;
+    if (dt < FP32_BYTES_HOST) {
+        veccalcBytes += chunkH * FP32_BYTES_HOST;
+        veccalcBytes += 2 * chunkH * FP32_BYTES_HOST;
+    }
+    int64_t yOriginBytes = 0;
+    if (inputData_.isWeight && inputData_.isYOrigin) {
+        yOriginBytes += chunkH * dt;
+        if (dt < FP32_BYTES_HOST) {
+            yOriginBytes += chunkH * FP32_BYTES_HOST;
+        }
+    }
+    int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
+    int64_t weightBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+    int64_t dwOutBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+    return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes + dwOutBytes;
+}
+
+ge::graphStatus SwigluGroupGradArch35Tiling::TryCalcNormalTiling(
+    int64_t HA, int64_t dim2HA, int64_t dt, int64_t ubUsable, int64_t& splitHidden, int64_t& blkH)
+{
     int64_t dyQPerRow = 2 * HA * dt;
     int64_t xQPerRow = 2 * dim2HA * dt;
     int64_t dxOutQPerRow = dim2HA * dt;
@@ -102,113 +132,89 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         OP_LOGE(context_->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormalLowerBound),
         return ge::GRAPH_FAILED);
 
-    int64_t splitHidden = 0;
-    int64_t ubChunkH = HA;
-    int64_t numChunksPerRow = 1;
-    int64_t blkH = 0;
-
     int64_t rawBlkH = ubUsable / totalPerRowNormalLowerBound;
     if (rawBlkH <= 0) {
         splitHidden = 1;
-    } else {
-        blkH = std::min(rawBlkH, inputData_.totalRows);
-        if (blkH >= FP32_ALIGN_HOST) {
-            blkH = FloorAlignHost(blkH, FP32_ALIGN_HOST);
-        }
-        if (blkH <= 0) {
-            blkH = 1;
-        }
-        while (blkH > 0 && calcNormalBytes(blkH) > ubUsable) {
-            if (blkH > FP32_ALIGN_HOST) {
-                blkH = FloorAlignHost(blkH - 1, FP32_ALIGN_HOST);
-            } else {
-                blkH--;
-            }
-        }
-        if (blkH <= 0) {
-            splitHidden = 1;
-        }
+        return ge::GRAPH_SUCCESS;
     }
-
-    if (splitHidden == 1) {
-        auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
-            int64_t chunks = CeilDivHost(HA, chunkH);
-            int64_t dyQBytes = chunkH * dt;
-            int64_t xQBytes = 2 * chunkH * dt;
-            int64_t dxOutQBytes = 2 * chunkH * dt;
-            int64_t veccalcBytes = 0;
-            if (dt < FP32_BYTES_HOST) {
-                veccalcBytes += chunkH * FP32_BYTES_HOST;
-                veccalcBytes += 2 * chunkH * FP32_BYTES_HOST;
-            }
-            int64_t yOriginBytes = 0;
-            if (inputData_.isWeight && inputData_.isYOrigin) {
-                yOriginBytes += chunkH * dt;
-                if (dt < FP32_BYTES_HOST) {
-                    yOriginBytes += chunkH * FP32_BYTES_HOST;
-                }
-            }
-            int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
-            int64_t weightBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-            int64_t dwOutBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-            return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
-                   dwOutBytes;
-        };
-
-        int64_t perElementBytes = 5 * dt;
-        if (dt < FP32_BYTES_HOST) {
-            perElementBytes += 3 * FP32_BYTES_HOST;
-        }
-        if (inputData_.isWeight && inputData_.isYOrigin) {
-            perElementBytes += dt;
-            if (dt < FP32_BYTES_HOST) {
-                perElementBytes += FP32_BYTES_HOST;
-            }
-        }
-        int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
-                                (inputData_.isWeight ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
-        OP_CHECK_IF(
-            perElementBytes <= 0 || ubUsable <= minFixedBytes,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "invalid chunk ub params, ubUsable=%ld, minFixedBytes=%ld, perElementBytes=%ld", ubUsable,
-                minFixedBytes, perElementBytes),
-            return ge::GRAPH_FAILED);
-
-        int64_t rawUbChunkH = (ubUsable - minFixedBytes) / perElementBytes;
-        ubChunkH = FloorAlignHost(rawUbChunkH, VEC_ALIGN_HOST);
-        if (ubChunkH > HA) {
-            ubChunkH = HA;
-        }
-        if (ubChunkH < VEC_ALIGN_HOST) {
-            ubChunkH = VEC_ALIGN_HOST;
-        }
-        while (ubChunkH >= VEC_ALIGN_HOST && calcSplitBytes(ubChunkH) > ubUsable) {
-            ubChunkH -= VEC_ALIGN_HOST;
-        }
-        OP_CHECK_IF(
-            ubChunkH < VEC_ALIGN_HOST,
-            OP_LOGE(
-                context_->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, inputData_.H,
-                HA),
-            return ge::GRAPH_FAILED);
-
-        numChunksPerRow = CeilDivHost(HA, ubChunkH);
+    blkH = std::min(rawBlkH, inputData_.totalRows);
+    if (blkH >= FP32_ALIGN_HOST) {
+        blkH = FloorAlignHost(blkH, FP32_ALIGN_HOST);
+    }
+    if (blkH <= 0) {
         blkH = 1;
-    } else {
-        ubChunkH = HA;
-        numChunksPerRow = 1;
     }
+    while (blkH > 0 && CalcNormalUbBytes(blkH, HA, dim2HA, dt) > ubUsable) {
+        if (blkH > FP32_ALIGN_HOST) {
+            blkH = FloorAlignHost(blkH - 1, FP32_ALIGN_HOST);
+        } else {
+            blkH--;
+        }
+    }
+    if (blkH <= 0) {
+        splitHidden = 1;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus SwigluGroupGradArch35Tiling::TryCalcSplitTiling(
+    int64_t HA, int64_t dt, int64_t ubUsable, int64_t& ubChunkH, int64_t& numChunksPerRow, int64_t& blkH)
+{
+    int64_t perElementBytes = 5 * dt;
+    if (dt < FP32_BYTES_HOST) {
+        perElementBytes += 3 * FP32_BYTES_HOST;
+    }
+    if (inputData_.isWeight && inputData_.isYOrigin) {
+        perElementBytes += dt;
+        if (dt < FP32_BYTES_HOST) {
+            perElementBytes += FP32_BYTES_HOST;
+        }
+    }
+    int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
+                            (inputData_.isWeight ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
+    OP_CHECK_IF(
+        perElementBytes <= 0 || ubUsable <= minFixedBytes,
+        OP_LOGE(
+            context_->GetNodeName(), "invalid chunk ub params, ubUsable=%ld, minFixedBytes=%ld, perElementBytes=%ld",
+            ubUsable, minFixedBytes, perElementBytes),
+        return ge::GRAPH_FAILED);
+
+    int64_t rawUbChunkH = (ubUsable - minFixedBytes) / perElementBytes;
+    ubChunkH = FloorAlignHost(rawUbChunkH, VEC_ALIGN_HOST);
+    if (ubChunkH > HA) {
+        ubChunkH = HA;
+    }
+    if (ubChunkH < VEC_ALIGN_HOST) {
+        ubChunkH = VEC_ALIGN_HOST;
+    }
+    while (ubChunkH >= VEC_ALIGN_HOST && CalcSplitUbBytes(ubChunkH, HA, dt) > ubUsable) {
+        ubChunkH -= VEC_ALIGN_HOST;
+    }
+    OP_CHECK_IF(
+        ubChunkH < VEC_ALIGN_HOST,
+        OP_LOGE(
+            context_->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, inputData_.H, HA),
+        return ge::GRAPH_FAILED);
+
+    numChunksPerRow = CeilDivHost(HA, ubChunkH);
+    blkH = 1;
+    return ge::GRAPH_SUCCESS;
+}
+
+void SwigluGroupGradArch35Tiling::ComputeBlockDist(int64_t blkH, int64_t& rFB)
+{
     int64_t coreNum = coreNumAll_;
-    int64_t rFB = CeilDivHost(inputData_.totalRows, coreNum);
+    rFB = CeilDivHost(inputData_.totalRows, coreNum);
     rFB = CeilDivHost(rFB, blkH) * blkH;
     if (rFB <= 0) {
         rFB = 1;
     }
-    int64_t usedCoreNum = CeilDivHost(inputData_.totalRows, rFB);
+}
 
-    tiling->coreNumAll = coreNum;
+void SwigluGroupGradArch35Tiling::FillTilingFields(
+    int64_t HA, int64_t blkH, int64_t splitHidden, int64_t ubChunkH, int64_t numChunksPerRow, int64_t rFB)
+{
+    tiling->coreNumAll = coreNumAll_;
     tiling->totalRows = inputData_.totalRows;
     tiling->H = inputData_.H;
     tiling->blkH = blkH;
@@ -229,9 +235,39 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, rFB=%ld, usedCores=%ld, splitHidden=%ld, "
         "ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, hasClamp=%ld, "
         "clampLimit=%.2f, schMode=%ld",
-        coreNum, inputData_.totalRows, inputData_.H, HA, blkH, rFB, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow,
-        inputData_.isWeight, inputData_.isYOrigin, inputData_.isGroupIndex, inputData_.hasClamp, inputData_.clampLimit,
-        schMode_);
+        coreNumAll_, inputData_.totalRows, inputData_.H, HA, blkH, rFB, CeilDivHost(inputData_.totalRows, rFB),
+        splitHidden, ubChunkH, numChunksPerRow, inputData_.isWeight, inputData_.isYOrigin, inputData_.isGroupIndex,
+        inputData_.hasClamp, inputData_.clampLimit, schMode_);
+}
+
+ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
+{
+    int64_t HA = 0;
+    int64_t dim2HA = 0;
+    int64_t dt = 0;
+    int64_t ubUsable = 0;
+    OP_CHECK_IF(
+        ComputeDataTypeParams(HA, dim2HA, dt, ubUsable) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "ComputeDataTypeParams failed"), return ge::GRAPH_FAILED);
+
+    int64_t splitHidden = 0;
+    int64_t blkH = 0;
+    OP_CHECK_IF(
+        TryCalcNormalTiling(HA, dim2HA, dt, ubUsable, splitHidden, blkH) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "TryCalcNormalTiling failed"), return ge::GRAPH_FAILED);
+
+    int64_t ubChunkH = HA;
+    int64_t numChunksPerRow = 1;
+    if (splitHidden == 1) {
+        OP_CHECK_IF(
+            TryCalcSplitTiling(HA, dt, ubUsable, ubChunkH, numChunksPerRow, blkH) != ge::GRAPH_SUCCESS,
+            OP_LOGE(context_->GetNodeName(), "TryCalcSplitTiling failed"), return ge::GRAPH_FAILED);
+    }
+
+    int64_t rFB = 0;
+    ComputeBlockDist(blkH, rFB);
+    FillTilingFields(HA, blkH, splitHidden, ubChunkH, numChunksPerRow, rFB);
+
     return ge::GRAPH_SUCCESS;
 }
 
