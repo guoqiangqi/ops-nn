@@ -296,6 +296,7 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
         return nullptr;
     }
 
+    OPS_LOG_I(kPassName, "Do GemmToMatmulFusionPass success.");
     return result;
 }
 
