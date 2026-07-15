@@ -4,7 +4,8 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A3 训练系列 / Atlas A3 推理系列</term>   |     √    |
+|  <term>Atlas A2 训练系列 / Atlas A2 推理系列</term>     |     √    |
 
 ## 功能说明
 
@@ -123,7 +124,8 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |---------|---------|------|
-| aclnn调用 | [test_aclnn_nll_loss](./examples/test_aclnn_nll_loss.cpp) | 通过 aclnnNllLoss 两段式接口（先调用 aclnnNllLossGetWorkspaceSize 获取所需 workspace 大小，再调用 aclnnNllLoss 执行）方式调用 nll_loss 算子。 |
+| aclnn调用 | [test_aclnn_nll_loss](./examples/test_aclnn_nll_loss.cpp) | 通过[aclnnNLLLoss](./docs/aclnnNLLLoss.md)接口方式调用NllLoss算子。 |
+| aclnn调用 | - | 通过[aclnnNLLLoss2d](./docs/aclnnNLLLoss2d.md)接口方式调用NllLoss算子。 |
 
 ## 贡献说明
 
