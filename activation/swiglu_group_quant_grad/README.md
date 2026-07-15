@@ -183,7 +183,7 @@
 
 - 可选参数约束：
   - weight提供时，必须同时提供yOrigin才能计算gradWeight
-  - weight的shape需与gradY的前n-1维一致
+  - weight的shape需与gradY、x的前n-1维一致
   - yOrigin的shape需与gradY一致
 
 - 数据类型约束：

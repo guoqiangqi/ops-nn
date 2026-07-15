@@ -212,26 +212,23 @@ inline ge::graphStatus CheckWeightShapeDim(const gert::TilingContext* context,
 
     compileInfo.hasWeight = 1;
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
+    auto xShape = context->GetInputShape(INPUT_OP_X_INDEX);
     size_t gradYDimNum = gradYShape->GetStorageShape().GetDimNum();
     size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
 
-    if (weightDimNum != gradYDimNum) {
-        OP_LOGE(context->GetNodeName(), "weight and grad_y shape dimension must be same.");
+    if (weightDimNum > gradYDimNum) {
+        OP_LOGE(context->GetNodeName(), "weight dimensions must not exceed grad_y dimensions.");
         return ge::GRAPH_FAILED;
     }
 
-    for (size_t i = 0; i < gradYDimNum; i++) {
-        if (i < gradYDimNum - 1) {
-            if (weightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
-                OP_LOGE(context->GetNodeName(), "weight and grad_y shape must be same except last dim.");
-                return ge::GRAPH_FAILED;
-            }
-        } else {
-            int64_t weightDimLast = weightShape->GetStorageShape().GetDim(i);
-            if (weightDimLast != ONE) {
-                OP_LOGE(context->GetNodeName(), "weight last dim must be 1.");
-                return ge::GRAPH_FAILED;
-            }
+    for (size_t i = 0; i < weightDimNum; i++) {
+        if (weightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
+            OP_LOGE(context->GetNodeName(), "weight shape must match grad_y and x in the first n-1 dimensions.");
+            return ge::GRAPH_FAILED;
+        }
+        if (weightShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+            OP_LOGE(context->GetNodeName(), "weight shape must match grad_y and x in the first n-1 dimensions.");
+            return ge::GRAPH_FAILED;
         }
     }
 
