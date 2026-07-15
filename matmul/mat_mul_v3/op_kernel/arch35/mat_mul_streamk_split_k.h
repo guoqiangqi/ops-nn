@@ -29,7 +29,7 @@ __aicore__ inline void MatMulStreamKSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
-    using OutType = C_TYPE;
+    using OutType = C_TYPE; 
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
