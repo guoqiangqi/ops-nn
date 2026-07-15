@@ -55,7 +55,6 @@ private:
     __aicore__ inline void WReduceOneRow(int64_t rowOffset);
     __aicore__ inline void ScatterSumToHo(int64_t hoLocal);
     __aicore__ inline void WReduceAndScatter(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
-    __aicore__ inline void CopyOutPerHo(int64_t ncIdx, int64_t ncNum, int64_t hoGlobalStart, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 };
 
@@ -75,7 +74,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_A
     uint64_t outBufSize = outRowAlign * this->vlNum_ * sizeof(float);
     this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
     this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
-    this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
+    if (this->tilingData_->resQue2Size > 0) {
+        this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
+    }
     this->pipe_->InitBuffer(this->transBuf_, transBufSize);
     this->pipe_->InitBuffer(this->outBuf_, outBufSize);
     this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
@@ -346,74 +347,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
-    CopyOutPerHo(ncIdx, ncNum, hoGlobalStart, hoNum);
-}
-
-// Per-ho TransOut + CopyOut: transpose and copy one ho row at a time,
-// allowing resQue1/resQue2 to be just 1 row instead of hoFactor rows.
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CopyOutPerHo(int64_t ncIdx, int64_t ncNum,
-                                                                                    int64_t hoGlobalStart,
-                                                                                    int64_t hoNum)
-{
-    uint64_t resRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->wOutAlign_),
-                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
-
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = 1;
-    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = 0;
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = ncNum;
-    loopModeParams.loop2Size = 1;
-    loopModeParams.loop1SrcStride = resRowAlign * sizeof(T);
-    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
-    loopModeParams.loop2SrcStride = 0;
-    loopModeParams.loop2DstStride = 0;
-
-    if constexpr (IsSameType<T, float>::value) {
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-            uint32_t srcOff = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
-            LocalTensor<float> srcLocal = this->outBuf_.template Get<float>();
-            LocalTensor<float> dstLocal = this->resQue1_.template AllocTensor<float>();
-            this->template TransposeB32<float>(dstLocal, srcLocal[srcOff], resRowAlign, this->vlNum_);
-            this->resQue1_.EnQue(dstLocal);
-
-            LocalTensor<float> resOut = this->resQue1_.template DeQue<float>();
-            int64_t yOff = ncBase * this->outHW_ + (hoGlobalStart + hoLocal) * this->tilingData_->wOut;
-            DataCopyPad(this->yGm_[yOff], resOut, valueParams);
-            this->resQue1_.FreeTensor(resOut);
-        }
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    } else {
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-            uint32_t srcOff = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
-            LocalTensor<float> srcLocal = this->outBuf_.template Get<float>();
-            LocalTensor<float> dstLocal = this->resQue1_.template AllocTensor<float>();
-            this->template TransposeB32<float>(dstLocal, srcLocal[srcOff], resRowAlign, this->vlNum_);
-            this->resQue1_.EnQue(dstLocal);
-
-            LocalTensor<float> resOut = this->resQue1_.template DeQue<float>();
-            LocalTensor<T> castOut = this->resQue2_.template AllocTensor<T>();
-            if constexpr (IsSameType<T, half>::value) {
-                Cast(castOut, resOut, RoundMode::CAST_NONE, ncNum * resRowAlign);
-            } else {
-                Cast(castOut, resOut, RoundMode::CAST_RINT, ncNum * resRowAlign);
-            }
-            this->resQue2_.EnQue(castOut);
-            castOut = this->resQue2_.template DeQue<T>();
-            int64_t yOff = ncBase * this->outHW_ + (hoGlobalStart + hoLocal) * this->tilingData_->wOut;
-            DataCopyPad(this->yGm_[yOff], castOut, valueParams);
-            this->resQue2_.FreeTensor(castOut);
-            this->resQue1_.FreeTensor(resOut);
-        }
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    }
+    this->TransOut(hoNum);
+    this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
