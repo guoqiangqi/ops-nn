@@ -59,6 +59,32 @@ const std::vector<ge::DataType> DtypeSupportF32 = {
     // x1,              x2,             bias,              x3,           y
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
+const std::vector<ge::DataType> DtypeSupportF16 = {
+    // x1,              x2,             bias,              x3,           y
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}};
+
+std::string JoinArrayValues(const std::array<std::vector<std::string>, 2>& arr)
+{
+    std::ostringstream oss;
+    oss << "[";
+    bool first_element = true;
+    for (const auto& vec : arr) {
+        for (const auto& str : vec) {
+            if (!first_element) {
+                oss << ",";
+            }
+            if (str.empty()) {
+                oss << "\" \"";
+            } else {
+                oss << str;
+            }
+            first_element = false;
+        }
+    }
+    oss << "]";
+    return oss.str();
+}
+
 FusedMatmulTrans GetTrans(bool aTrans, bool bTrans)
 {
     FusedMatmulTrans trans = FusedMatmulTrans::NO_TRANS;
@@ -110,14 +136,23 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
     std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     bool isSupportF32 = std::find(FusedOpTypeSupportF32.begin(), FusedOpTypeSupportF32.end(), fusedOpType) !=
                         FusedOpTypeSupportF32.end();
+    NpuArch npuArch;
+    OP_TILING_CHECK(GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
+                    CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
 
-    for (auto& supported : DavidDtypeSupportListB16) {
-        if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+    if (npuArch == NpuArch::DAV_RESV) {
+        if (std::equal(dtype.begin(), dtype.end(), DtypeSupportF16.begin())) {
             return true;
         }
-    }
-    if (isSupportF32 && std::equal(dtype.begin(), dtype.end(), DtypeSupportF32.begin())) {
-        return true;
+    } else {
+        for (auto& supported : DavidDtypeSupportListB16) {
+            if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+                return true;
+            }
+        }
+        if (isSupportF32 && std::equal(dtype.begin(), dtype.end(), DtypeSupportF32.begin())) {
+            return true;
+        }
     }
 
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -287,7 +322,15 @@ bool CheckFusedOpType(const gert::TilingContext& context)
 
     // check op type support
     const auto& builtInSupportedOps = (it->second)[1];
-    return std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType) != builtInSupportedOps.end();
+    auto errorMessage = JoinArrayValues(it->second);
+    auto iter = std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType);
+    if (iter == builtInSupportedOps.end()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context.GetNodeName(), "op_type", Ops::NN::FormatString("%s", fusedOpType.c_str()),
+            Ops::NN::FormatString("FusedOpType must be in range %s", errorMessage.c_str()).c_str());
+        return false;
+    }
+    return true;
 }
 
 /*
@@ -406,10 +449,12 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
 
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
+    int64_t innerPrecise = *(context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
 
-    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
+    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type, inner_precise
     uint64_t tilingKey = GET_TPL_TILING_KEY(0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0, 0,
-                                            static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
+                                            static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)),
+                                            static_cast<uint64_t>(innerPrecise));
 
     int64_t m = 0L;
     int64_t n = 0L;

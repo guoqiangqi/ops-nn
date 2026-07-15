@@ -138,6 +138,13 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
+    // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
+    if (context_->GetDeterministicLevel() > 1) {
+        OP_LOGI(args_.opName, "Skip MatmulV3 StreamK strategy due to deterministic_level=%d(>1) for batch consistency",
+                context_->GetDeterministicLevel());
+        return false;
+    }
+
     if (args_.aFormat != ge::FORMAT_ND) {
         OP_LOGD(args_.opName, "ND is the only supported format for tensor_a in basic api");
         return false;
@@ -218,12 +225,12 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    // fusedMatMul and fp32 splitK do not checkout to tensor api
-    bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" ||
-                    (runInfo_.singleCoreK > SK_SPLITK_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32) ||
-                    args_.isAvoidTensorApi;
+    bool isSplitSinglecoreK = std::string_view(context_->GetNodeType()) == "MatMulV3" &&
+                              (runInfo_.singleCoreK >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32);
+    // fusedMatMul do not checkout to tensor api
+    bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(MatMulV3Model::STREAM_K)
+        .SetModel((isSplitSinglecoreK && !basicApi) ? MatMulV3Model::SK_SPLIT_K : MatMulV3Model::STREAM_K)
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(basicApi ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL)
         .GetTilingKey();
