@@ -21,25 +21,9 @@ namespace optiling {
 
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
-ge::graphStatus SwigluGroupGradSimtTiling::GetPlatformInfo()
-{
-    return GetSwigluGroupGradPlatformInfo(context_, ubSize_, coreNumAll_);
-}
+bool SwigluGroupGradSimtTiling::IsCapable() { return true; }
 
-ge::graphStatus SwigluGroupGradSimtTiling::GetShapeAttrsInfo()
-{
-    return GetSwigluGroupGradShapeAttrsInfo(context_, inputData);
-}
-
-bool SwigluGroupGradSimtTiling::IsCapable()
-{
-    return true;
-}
-
-ge::graphStatus SwigluGroupGradSimtTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SwigluGroupGradSimtTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus SwigluGroupGradSimtTiling::GetWorkspaceSize()
 {
@@ -57,7 +41,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
         memset_s(simtTiling, sizeof(SwigluGroupGradSimtTilingData), 0, sizeof(SwigluGroupGradSimtTilingData)) != EOK,
         OP_LOGE(context_->GetNodeName(), "memset simt tiling data error"), return ge::GRAPH_FAILED);
 
-    if (inputData.totalRows == 0 || inputData.H == 0) {
+    if (inputData_.totalRows == 0 || inputData_.H == 0) {
         simtTiling->totalRows = 0;
         simtTiling->H = 0;
         simtTiling->groupIndexG = 0;
@@ -65,20 +49,22 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
         simtTiling->clampLimitRecp = 0.0f;
         schMode_ = TPL_SIMT_KERNEL;
         context_->SetBlockDim(1);
-        OP_LOGI(context_->GetNodeName(),
+        OP_LOGI(
+            context_->GetNodeName(),
             "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, clampLimitRecp=%f, groupIndexG=%ld, schMode_=%ld",
             simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->clampLimitRecp,
             simtTiling->groupIndexG, schMode_);
         return ge::GRAPH_SUCCESS;
     }
 
-    simtTiling->totalRows = inputData.totalRows;
-    simtTiling->H = inputData.H;
-    simtTiling->groupIndexG = inputData.groupIndexG;
-    simtTiling->clampLimit = inputData.clampLimit;
-    simtTiling->clampLimitRecp = (inputData.clampLimit > 0.0f) ? (1.0f / inputData.clampLimit) : 0.0f;
+    simtTiling->totalRows = inputData_.totalRows;
+    simtTiling->H = inputData_.H;
+    simtTiling->groupIndexG = inputData_.groupIndexG;
+    simtTiling->clampLimit = inputData_.clampLimit;
+    simtTiling->clampLimitRecp = (inputData_.clampLimit > 0.0f) ? (1.0f / inputData_.clampLimit) : 0.0f;
     schMode_ = TPL_SIMT_KERNEL;
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGI(
+        context_->GetNodeName(),
         "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, clampLimitRecp=%f, groupIndexG=%ld, schMode_=%ld",
         simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->clampLimitRecp,
         simtTiling->groupIndexG, schMode_);
@@ -89,13 +75,14 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
 uint64_t SwigluGroupGradSimtTiling::GetTilingKey() const
 {
     uint64_t key = GET_TPL_TILING_KEY(
-        static_cast<uint32_t>(schMode_), static_cast<uint32_t>(inputData.hasClamp),
-        static_cast<uint32_t>(inputData.isWeight), static_cast<uint32_t>(inputData.isYOrigin),
-        static_cast<uint32_t>(inputData.isGroupIndex));
+        static_cast<uint32_t>(schMode_), static_cast<uint32_t>(inputData_.hasClamp),
+        static_cast<uint32_t>(inputData_.isWeight), static_cast<uint32_t>(inputData_.isYOrigin),
+        static_cast<uint32_t>(inputData_.isGroupIndex));
 
-    OP_LOGI(context_->GetNodeName(),
-        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld",
-        key, schMode_, inputData.hasClamp, inputData.isWeight, inputData.isYOrigin, inputData.isGroupIndex);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld", key,
+        schMode_, inputData_.hasClamp, inputData_.isWeight, inputData_.isYOrigin, inputData_.isGroupIndex);
     return key;
 }
 
@@ -104,11 +91,13 @@ ge::graphStatus SwigluGroupGradSimtTiling::PostTiling()
     uint64_t tilingKey = GetTilingKey();
     context_->SetTilingKey(tilingKey);
 
-    if (inputData.totalRows == 0 || inputData.H == 0) {
+    if (inputData_.totalRows == 0 || inputData_.H == 0) {
         context_->SetBlockDim(1);
     } else {
-        int64_t simtUsedCoreNum = std::min(inputData.totalRows, coreNumAll_);
-        if (simtUsedCoreNum <= 0) { simtUsedCoreNum = 1; }
+        int64_t simtUsedCoreNum = std::min(inputData_.totalRows, coreNumAll_);
+        if (simtUsedCoreNum <= 0) {
+            simtUsedCoreNum = 1;
+        }
         context_->SetBlockDim(simtUsedCoreNum);
     }
 

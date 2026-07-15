@@ -22,26 +22,21 @@ namespace optiling {
 
 using Ops::NN::Optiling::TilingBaseClass;
 
-class SwigluGroupGradSimtTiling : public TilingBaseClass {
+class SwigluGroupGradSimtTiling : public SwigluGroupGradTilingBase {
 public:
-    explicit SwigluGroupGradSimtTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    explicit SwigluGroupGradSimtTiling(gert::TilingContext* context) : SwigluGroupGradTilingBase(context) {}
     ~SwigluGroupGradSimtTiling() override {}
 
 protected:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
 private:
-    SwigluGroupGradInputInfo inputData;
     SwigluGroupGradSimtTilingData* simtTiling = nullptr;
-    int64_t coreNumAll_ = 0;
-    uint64_t ubSize_ = 0;
     uint64_t schMode_ = TPL_SIMT_KERNEL;
 };
 
