@@ -168,7 +168,6 @@ static const aclTensor* HandleTransposeIfNeeded(const aclTensor* tensor, bool ne
         return tensor;
     }
     auto transposed = SwapDim(tensor, executor);
-    CHECK_RET(transposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (dim != nullptr) {
         *dim = 0;
     }
