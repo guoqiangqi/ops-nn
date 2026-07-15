@@ -26,7 +26,7 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
-    using BiasType = float;
+    using BiasType = float; 
     using OutType = C_TYPE;
 
     // 定义BlockEpilogue类型
