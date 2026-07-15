@@ -204,7 +204,12 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         Muls(xHighHalfTensor2_, xHighHalfTensor_, OneEight, kSize_);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        // 310P: CAST_FLOOR not supported for int4b_t, use CAST_NONE
+        Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_NONE, kSize_);
+#else
         Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_FLOOR, kSize_);
+#endif
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyUbToGm(yGlobal_[offset], xHighI4Tensor_.ReinterpretCast<int8_t>());

@@ -256,14 +256,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
         uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
         uint32_t x2Stride = tilingData->nSize;
-        printf("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
+        PRINTF("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
                tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
         for (uint32_t k = 0; k < x2Rows; k++) {
-            printf("  k=%3u:", k);
+            PRINTF("  k=%u:", k);
             for (uint32_t n = 0; n < x2Cols; n++) {
-                printf(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
+                PRINTF(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
             }
-            printf("\n");
+            PRINTF("\n");
         }
     }
 
