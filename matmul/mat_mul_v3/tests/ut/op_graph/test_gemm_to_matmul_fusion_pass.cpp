@@ -341,3 +341,141 @@ TEST_F(GemmToMatmulFusionPassTest, gemmDifferentShapeFp16FusionSuccess)
     ASSERT_EQ(addNode.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
     EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
 }
+
+TEST_F(GemmToMatmulFusionPassTest, gemmTransposeAFp16FusionSuccess)
+{
+    auto graph = BuildGemmGraph("gemmTransposeAFp16", {32, 16}, {32, 16}, {16, 16}, {16, 16}, DT_FLOAT16, DT_FLOAT16,
+                                DT_FLOAT16, DT_FLOAT16, true, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+
+    CheckMatMulV2Attrs(graph, true, false);
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemmTransposeBFp16FusionSuccess)
+{
+    auto graph = BuildGemmGraph("gemmTransposeBFp16", {16, 32}, {16, 32}, {16, 16}, {16, 16}, DT_FLOAT16, DT_FLOAT16,
+                                DT_FLOAT16, DT_FLOAT16, false, true);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+
+    CheckMatMulV2Attrs(graph, false, true);
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemmInt8Fp16NoCastFusionSuccess)
+{
+    auto graph = BuildGemmGraph("gemmInt8Fp16NoCast", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_INT8, DT_INT8,
+                                DT_FLOAT16, DT_FLOAT16);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemm910BFp32FusionSuccess)
+{
+    SetPlatformInfo910B1();
+
+    auto graph = BuildGemmGraph("gemm910BFp32", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_FLOAT, DT_FLOAT, DT_FLOAT,
+                                DT_FLOAT);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+
+    CheckMatMulV2Attrs(graph, false, false);
+
+    SetPlatformInfo950();
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemm910BInt8CastFp16FusionSuccess)
+{
+    SetPlatformInfo910B1();
+
+    auto graph = BuildGemmGraph("gemm910BInt8CastFp16", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_INT8, DT_INT8,
+                                DT_FLOAT, DT_FLOAT);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 2);
+
+    GNode matmulNode;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV2", matmulNode));
+    TensorDesc x1Desc;
+    ASSERT_EQ(matmulNode.GetInputDesc(0, x1Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT16);
+    TensorDesc x2Desc;
+    ASSERT_EQ(matmulNode.GetInputDesc(1, x2Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT16);
+
+    SetPlatformInfo950();
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemmSmallShapeFp16FusionSuccess)
+{
+    auto graph = BuildGemmGraph("gemmSmallShapeFp16", {4, 4}, {4, 4}, {4, 4}, {4, 4}, DT_FLOAT16, DT_FLOAT16,
+                                DT_FLOAT16, DT_FLOAT16);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+}
+
+TEST_F(GemmToMatmulFusionPassTest, gemmInt32FusionSuccess)
+{
+    auto graph = BuildGemmGraph("gemmInt32", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_INT32, DT_INT32, DT_INT32,
+                                DT_INT32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    GemmToMatmulFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "GEMM"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 2);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
+}
