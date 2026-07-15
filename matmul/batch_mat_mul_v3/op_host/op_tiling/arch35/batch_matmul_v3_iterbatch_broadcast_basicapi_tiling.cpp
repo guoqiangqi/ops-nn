@@ -20,7 +20,6 @@ constexpr uint64_t MAX_BATCH_DIM = 4UL;
 constexpr uint64_t FIRST_BATCH_IDX = 0UL;
 constexpr uint64_t SECOND_BATCH_IDX = 1UL;
 constexpr uint64_t THIRD_BATCH_IDX = 2UL;
-constexpr uint64_t FOURTH_BATCH_IDX = 3UL;
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBroadcastBasicApiTiling, DAV_3510,
     ITER_BATCH_BROADCAST_BASICAPI);
@@ -156,10 +155,18 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
         return false;
     }
 
+    bool isBroadcastA = broadcastAxisA_ < MAX_BATCH_DIM;
+    uint32_t bcAxis = isBroadcastA ? broadcastAxisA_ : broadcastAxisB_;
+    uint64_t innerDimsProduct = 1;
+    for (uint64_t i = bcAxis + 1; i < MAX_BATCH_DIM; ++i) {
+        innerDimsProduct *= isBroadcastA ? GetABatchDim(i) : GetBBatchDim(i);
+    }
+    bool broadcastSingleBatch = (innerDimsProduct == 1);
+
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
-    if (broadcastAxisA_ == FOURTH_BATCH_IDX) {
+    if (isBroadcastA && broadcastSingleBatch) {
         iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch_ - alignBiasSize, sizeBOneBatch_);
-    } else if (broadcastAxisB_ == FOURTH_BATCH_IDX) {
+    } else if (!isBroadcastA && broadcastSingleBatch) {
         iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch_ - alignBiasSize, sizeAOneBatch_);
     } else {
         iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize, sizeAOneBatch_ + sizeBOneBatch_);
@@ -173,21 +180,13 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
     uint64_t preCoreBatch = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
     iterBatchL1_ = std::min(iterBatchL1_, preCoreBatch);
 
-    uint64_t innerDimsProduct = 1;
-    bool isBroadcastA = broadcastAxisA_ < MAX_BATCH_DIM;
-    uint32_t bcAxis = isBroadcastA ? broadcastAxisA_ : broadcastAxisB_;
-    if (bcAxis < FOURTH_BATCH_IDX) {
-        for (uint64_t i = bcAxis + 1; i < MAX_BATCH_DIM; ++i) {
-            innerDimsProduct *= isBroadcastA ? GetABatchDim(i) : GetBBatchDim(i);
-        }
-    } else {
-        innerDimsProduct = std::max(GetABatchDim(FOURTH_BATCH_IDX), GetBBatchDim(FOURTH_BATCH_IDX));
-    }
-    if (innerDimsProduct > 1) {
-        uint64_t candidate = std::min(iterBatchL1_, innerDimsProduct);
+    uint64_t iterBatchCandidate =
+        broadcastSingleBatch ? (isBroadcastA ? GetBBatchDim(bcAxis) : GetABatchDim(bcAxis)) : innerDimsProduct;
+    if (iterBatchCandidate > 1) {
+        uint64_t candidate = std::min(iterBatchL1_, iterBatchCandidate);
         // iterBatchL1 expected to be no less than 2
         while (candidate >= 2UL) {
-            if (innerDimsProduct % candidate == 0) {
+            if (iterBatchCandidate % candidate == 0) {
                 break;
             }
             --candidate;
