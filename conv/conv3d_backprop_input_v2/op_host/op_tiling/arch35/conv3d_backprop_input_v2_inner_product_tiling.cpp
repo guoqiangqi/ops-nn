@@ -63,7 +63,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
-                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return );
+                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     opName_ = nullptr;
 }
 
@@ -568,7 +568,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
                                                        const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     if ((unlikely(runInfo_.groups) > 1) || (runInfo_.filterFormat != ge::FORMAT_NCDHW) ||
-        (runInfo_.dedx_cin > 65535)) { // cin太大会导致超datacopy指令限制
+        (runInfo_.dedx_cin > MAX_UINT16)) { // cin太大会导致超datacopy指令限制
         return false;
     }
     if (tilingRunInfo_.enableC04Flag || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
@@ -787,13 +787,15 @@ std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::Get
                     return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
     const std::string& socVersionFuse = "FUSE";
-    
+
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = -1;
     if (IsSocVersionFuse(context_)) {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_, tuningTiling);
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_,
+                                 tuningTiling);
     } else {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_,
+                                 tuningTiling);
     }
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(),
@@ -941,7 +943,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     tilingData_.conv3DDxTiling.kValueSegment = tunerTiling->kValueSegment;
     tilingData_.conv3DDxTiling.enableSplitK = tunerTiling->enableSplitK;
     tilingData_.conv3DDxTiling.useUbAccumForSplitK = tunerTiling->useUbAccumForSplitK;
-    tilingData_.conv3DDxTiling.enRelu = tunerTiling->enRelu;
     tilingData_.conv3DDxTiling.coreNum = tunerTiling->coreNum;
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunerTiling->kSCoutFullLoad;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;
@@ -1804,6 +1805,12 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
+    dxt.khDilation = (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
+    dxt.kwDilation = (runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
+    dxt.hoExpand = (runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
+    dxt.woExpand = (runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
+    dxt.dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
+    dxt.hkWk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)

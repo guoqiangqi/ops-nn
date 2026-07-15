@@ -39,6 +39,8 @@ constexpr uint32_t TBUFFER_NUM = 3;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t FP16_BF16_DTYPE_SIZE = 2;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
+constexpr uint32_t NUM_TWO = 2;
+constexpr uint32_t NUM_THREE = 3;
 
 std::string FusedSgdTiling::TilingDataToString() const
 {
@@ -161,7 +163,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t us
 
     bool isDiffDtype = (paramsDtype != gradsDtype);
     ge::DataType momentumDtype;
-    if (useMomentum_) {
+    if (useMomentum_ != 0) {
         dtypeInput = context->GetDynamicInputDesc(INPUT_MOMENTUM_BUFFER_IDX, 0);
         OP_CHECK_NULL_WITH_CONTEXT(context, dtypeInput);
         momentumDtype = dtypeInput->GetDataType();
@@ -170,7 +172,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t us
 
     if (isDiffDtype) {
         std::string dtypeMsg = Ops::Base::ToString(paramsDtype) + ", " + Ops::Base::ToString(gradsDtype);
-        if (!useMomentum_) {
+        if (useMomentum_ == 0) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "params, grads", dtypeMsg.c_str(),
                                                    "params, grads should have the same dtype");
         } else {
@@ -220,7 +222,7 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
         bool isDiffSize = paramsShape != gradsShape;
 
         gert::Shape momentumShape;
-        if (useMomentum_) {
+        if (useMomentum_ != 0) {
             auto momentumShapePtr = context_->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_IDX, i);
             OP_CHECK_NULL_WITH_CONTEXT(context_, momentumShapePtr);
             momentumShape = momentumShapePtr->GetStorageShape();
@@ -228,7 +230,7 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
         }
         if (isDiffSize) {
             std::string shapesMsg = Ops::Base::ToString(paramsShape) + ", " + Ops::Base::ToString(gradsShape);
-            if (!useMomentum_) {
+            if (useMomentum_ == 0) {
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "params, grads", shapesMsg.c_str(),
                                                        "params, grads should have the same shape");
             } else {
@@ -257,9 +259,9 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     // 计算处理一个元素所需的ub大小
     uint64_t coreOnesize;
     if (dtypeSize_ == FP32_DTYPE_SIZE) {
-        coreOnesize = FP32_DTYPE_SIZE * 3 * 2 * BUFFER_NUM;
+        coreOnesize = FP32_DTYPE_SIZE * NUM_THREE * NUM_TWO * BUFFER_NUM;
     } else {
-        coreOnesize = ((dtypeSize_ + FP32_DTYPE_SIZE) * 3 + FP32_DTYPE_SIZE * 3) * BUFFER_NUM;
+        coreOnesize = ((dtypeSize_ + FP32_DTYPE_SIZE) * NUM_THREE + FP32_DTYPE_SIZE * NUM_THREE) * BUFFER_NUM;
     }
     uint64_t alignSize = dtypeSize_ == FP32_DTYPE_SIZE ? ONE_BLK_NUM_FP32 : ONE_BLK_NUM;
     OP_LOGI(context_, "bufferSize = %lu", bufferSize);
