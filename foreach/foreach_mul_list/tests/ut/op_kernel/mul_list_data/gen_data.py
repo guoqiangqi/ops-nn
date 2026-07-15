@@ -14,7 +14,7 @@ import sys
 import os
 import numpy as np
 import re
-import tensorflow as tf
+import ml_dtypes
 
 
 def parse_str_to_shape_list(shape_str):
@@ -31,7 +31,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
+        "bfloat16_t": ml_dtypes.bfloat16,
         "int16": np.int16,
         "int8": np.int8,
         "uint8": np.uint8,
@@ -39,17 +39,23 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input_1 = np.ones(shape) * 10
-        tmp_input_2 = np.ones(shape) * 10
+        rng = np.random.default_rng(20260715 + index)
         if d_type == "int16":
-            tmp_input_1 = np.full(shape, 301)
-            tmp_input_2 = np.full(shape, 100)
+            tmp_input_1 = rng.integers(-32768, 32768, size=shape, dtype=np.int16)
+            tmp_input_2 = rng.integers(-32768, 32768, size=shape, dtype=np.int16)
         elif d_type == "int8":
-            tmp_input_1 = np.full(shape, 7)
-            tmp_input_2 = np.full(shape, -3)
+            tmp_input_1 = rng.integers(-128, 128, size=shape, dtype=np.int8)
+            tmp_input_2 = rng.integers(-128, 128, size=shape, dtype=np.int8)
         elif d_type == "uint8":
-            tmp_input_1 = np.full(shape, 7)
-            tmp_input_2 = np.full(shape, 3)
+            tmp_input_1 = rng.integers(0, 256, size=shape, dtype=np.uint8)
+            tmp_input_2 = rng.integers(0, 256, size=shape, dtype=np.uint8)
+        elif d_type == "int32":
+            tmp_input_1 = rng.integers(-1000, 1001, size=shape, dtype=np.int32)
+            tmp_input_2 = rng.integers(-1000, 1001, size=shape, dtype=np.int32)
+        else:
+            tmp_input_1 = rng.uniform(-10.0, 10.0, size=shape).astype(np_type)
+            tmp_input_2 = rng.uniform(-10.0, 10.0, size=shape).astype(np_type)
+
         tmp_golden = tmp_input_1.astype(np_type) * tmp_input_2.astype(np_type)
 
         tmp_input_1.astype(np_type).tofile(f"{d_type}_input_t_foreach_mul{index}_1.bin")

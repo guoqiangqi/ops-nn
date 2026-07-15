@@ -38,7 +38,8 @@ TEST_F(foreach_mul_list_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -73,7 +74,8 @@ TEST_F(foreach_mul_list_test, test_case_float16_2)
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -108,7 +110,7 @@ TEST_F(foreach_mul_list_test, test_case_int32_3)
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -143,7 +145,8 @@ TEST_F(foreach_mul_list_test, test_case_bfloat_4)
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -174,11 +177,11 @@ TEST_F(foreach_mul_list_test, test_case_bfloat_4)
 
 TEST_F(foreach_mul_list_test, test_case_int16_5)
 {
-    std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {33}};
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {33}}' 'int16'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'int16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -209,11 +212,11 @@ TEST_F(foreach_mul_list_test, test_case_int16_5)
 
 TEST_F(foreach_mul_list_test, test_case_int8_6)
 {
-    std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {33}};
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {33}}' 'int8'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'int8'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -244,11 +247,11 @@ TEST_F(foreach_mul_list_test, test_case_int8_6)
 
 TEST_F(foreach_mul_list_test, test_case_uint8_7)
 {
-    std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {33}};
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
     system("cp -rf "
            "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {33}}' 'uint8'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'uint8'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;

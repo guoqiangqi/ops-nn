@@ -43,15 +43,19 @@ extern "C" __global__ __aicore__ void foreach_mul_list(GM_ADDR inputs_1, GM_ADDR
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(5)) {
-        ForeachMulList::ForeachMulListSmallInt<int16_t, float> op;
+        ForeachMulList::ForeachMulListSmallInt<int16_t> op;
+        op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(17)) {
+        ForeachMulList::ForeachMulListTinyScalar<int8_t> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(7)) {
-        ForeachMulList::ForeachMulListSmallInt<int8_t, half> op;
+        ForeachMulList::ForeachMulListSmallInt<int8_t> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(8)) {
-        ForeachMulList::ForeachMulListSmallInt<uint8_t, half> op;
+        ForeachMulList::ForeachMulListSmallInt<uint8_t> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
     }
