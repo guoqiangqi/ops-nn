@@ -357,7 +357,7 @@ __aicore__ inline void LoadGmDataToB1ForDn2Nz(Intf* self, uint32_t curCinSize, u
         } else {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Dn2NzTransposeForKernelSplitH(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-            } else if (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW && !ksCoutFullLoad) {
+            } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW && !ksCoutFullLoad) {
                 LoadToB1Dn2NzTransposeForKernelSplitHW(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
             } else {
                 LoadToB1Dn2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
