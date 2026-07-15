@@ -610,8 +610,8 @@ static __aicore__ inline void LoadUbToGmForKernelSplit(Intf* self, const GlobalT
 
 template <class ReDstT>
 __simd_vf__ inline void InterleaveKernelSplitNormal(__ubuf__ ReDstT* src0Ptr, __ubuf__ ReDstT* src1Ptr,
-                                                    __ubuf__ ReDstT* dst0Ptr, __ubuf__ ReDstT* dst1Ptr,
-                                                    uint32_t vfLen, uint32_t doubleVfLen, uint16_t repeatTimes)
+                                                    __ubuf__ ReDstT* dst0Ptr, __ubuf__ ReDstT* dst1Ptr, uint32_t vfLen,
+                                                    uint32_t doubleVfLen, uint16_t repeatTimes)
 {
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<ReDstT, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<ReDstT> src0;
@@ -630,8 +630,8 @@ __simd_vf__ inline void InterleaveKernelSplitNormal(__ubuf__ ReDstT* src0Ptr, __
 
 template <class ReDstT>
 __simd_vf__ inline void InterleaveKernelSplit1x1(__ubuf__ ReDstT* src0Ptr, __ubuf__ ReDstT* dst0Ptr,
-                                                  __ubuf__ ReDstT* dst1Ptr, uint32_t vfLen, uint32_t doubleVfLen,
-                                                  uint16_t repeatTimes)
+                                                 __ubuf__ ReDstT* dst1Ptr, uint32_t vfLen, uint32_t doubleVfLen,
+                                                 uint16_t repeatTimes)
 {
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<ReDstT, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<ReDstT> src0;
@@ -664,16 +664,15 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf* self, int64_t dataLen
     // 取两个kernel拆分的切块(CHW)使用interleave进行交叉排布
     if (likely(!kernelFlag1)) {
         InterleaveKernelSplitNormal<ReDstT>(src0Ptr, src1Ptr, dst0Ptr, dst1Ptr, vfLen, doubleVfLen, repeatTimes);
-    } else { 
+    } else {
         // kernel = 1*1场景下需要对第二个Reg清零
         InterleaveKernelSplit1x1<ReDstT>(src0Ptr, dst0Ptr, dst1Ptr, vfLen, doubleVfLen, repeatTimes);
     }
 }
 
 template <class IndexT>
-__simd_vf__ inline void ExpandGatherIdxByStride(__ubuf__ IndexT* idxAddr, uint16_t repeatTimes,
-                                                 uint16_t numPerRepeat, uint16_t initialDstOffset, uint32_t mask,
-                                                 IndexT cinStride)
+__simd_vf__ inline void ExpandGatherIdxByStride(__ubuf__ IndexT* idxAddr, uint16_t repeatTimes, uint16_t numPerRepeat,
+                                                uint16_t initialDstOffset, uint32_t mask, IndexT cinStride)
 {
     AscendC::Reg::RegTensor<IndexT> idxReg;
     AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
@@ -690,9 +689,9 @@ __simd_vf__ inline void ExpandGatherIdxByStride(__ubuf__ IndexT* idxAddr, uint16
 
 template <class SrcBT, class IndexT>
 __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ SrcBT* srcAddr, __ubuf__ SrcBT* dstAddr,
-                                           uint16_t cout1G, uint16_t hkWk, uint16_t cin1GIterMax,
-                                           uint32_t srcCout1GStride, uint32_t srcCin1GStride,
-                                           uint32_t dstCout1GStride, uint32_t dstKStride, uint32_t dstCin1GStride)
+                                          uint16_t cout1G, uint16_t hkWk, uint16_t cin1GIterMax,
+                                          uint32_t srcCout1GStride, uint32_t srcCin1GStride, uint32_t dstCout1GStride,
+                                          uint32_t dstKStride, uint32_t dstCin1GStride)
 {
     AscendC::Reg::RegTensor<SrcBT> gatherReg;
     AscendC::Reg::RegTensor<IndexT> idxReg;
@@ -718,9 +717,9 @@ __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ Src
 
 template <class SrcBT, class IndexT>
 __simd_vf__ inline void GatherDn2Nz4C04(__ubuf__ IndexT* idxAddr, __ubuf__ SrcBT* srcAddr, __ubuf__ SrcBT* dstAddr,
-                                         __ubuf__ uint32_t* maskAddr, uint16_t k1, uint16_t n1IterMax,
-                                         uint32_t srcN1Stride, uint32_t srcK1Stride, uint32_t dstN1Stride,
-                                         uint32_t dstK1Stride)
+                                        __ubuf__ uint32_t* maskAddr, uint16_t k1, uint16_t n1IterMax,
+                                        uint32_t srcN1Stride, uint32_t srcK1Stride, uint32_t dstN1Stride,
+                                        uint32_t dstK1Stride)
 {
     AscendC::Reg::RegTensor<SrcBT> gatherReg;
     AscendC::Reg::RegTensor<IndexT> idxReg;
@@ -1498,9 +1497,8 @@ static __aicore__ inline void Dn2Nz4C04(Intf* self, uint32_t cinBlockSize, uint3
     auto dstAddr = (__ubuf__ typename Intf::SrcBT*)self->ctx.nzVecTensor_.GetPhyAddr();
     auto maskAddr = (__ubuf__ uint32_t*)self->ctx.maskVecTensor_.GetPhyAddr();
 
-    GatherDn2Nz4C04<typename Intf::SrcBT, typename Intf::IndexT>(idxAddr, srcAddr, dstAddr, maskAddr,
-                                                                  k1, n1IterMax, srcN1Stride, srcK1Stride,
-                                                                  dstN1Stride, dstK1Stride);
+    GatherDn2Nz4C04<typename Intf::SrcBT, typename Intf::IndexT>(idxAddr, srcAddr, dstAddr, maskAddr, k1, n1IterMax,
+                                                                 srcN1Stride, srcK1Stride, dstN1Stride, dstK1Stride);
 }
 
 template <class Intf>
