@@ -154,40 +154,40 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
       <td>梯度输出张量，来自下游层的梯度。</td>
-      <td><ul><li>shape=[T, H]或[B, S, H]。</li><li>T为token数量，B为batch size，S为sequence length，H为hidden size。</li></ul></td>
+      <td><ul><li>shape=[..., H]，常用shape为[T, H]或[B, S, H]。</li><li>T为token数量，B为batch size，S为sequence length，H为hidden size。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>2~8</td>
       <td>×</td>
     </tr>
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>前向传播的输入张量。</td>
-      <td><ul><li>shape=[T, 2H]或[B, S, 2H]，最后一维必须为偶数。</li><li>最后一维的H与gradY的H对应。</li></ul></td>
+      <td><ul><li>shape=[..., 2H]，常用shape为[T, 2H]或[B, S, 2H]，最后一维必须为偶数。</li><li>最后一维的H与gradY的H对应。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>2~8</td>
       <td>×</td>
     </tr>
     <tr>
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>MoE权重张量。</td>
-      <td><ul><li>shape=[T, 1]或[B, S, 1]，需与gradY的第一维或前两维一致。</li><li>当提供weight时，必须同时提供yOrigin才能计算gradWeight。</li></ul></td>
+      <td><ul><li>shape与gradY、x的前n-1维一致。</li><li>当提供weight时，必须同时提供yOrigin才能计算gradWeight。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>1~7</td>
       <td>×</td>
     </tr>
     <tr>
       <td>yOriginOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>SwiGLU前向传播的原始激活值输出。</td>
-      <td><ul><li>shape=[T, H]或[B, S, H]，需与gradY的shape一致。</li><li>当提供weight时，必须同时提供yOrigin才能计算gradWeight。</li></ul></td>
+      <td><ul><li>shape=[..., H]，常用shape为[T, H]或[B, S, H]，需与gradY的shape一致。</li><li>当提供weight时，必须同时提供yOrigin才能计算gradWeight。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>2~8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -214,20 +214,20 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>gradXOut（aclTensor*）</td>
       <td>输出</td>
       <td>输入梯度张量。</td>
-      <td><ul><li>shape=[T, 2H]或[B, S, 2H]，与x一致。</li><li>数据类型与gradY/x保持一致。</li></ul></td>
+      <td><ul><li>shape=[..., 2H]，常用shape为[T, 2H]或[B, S, 2H]，与x一致。</li><li>数据类型与gradY/x保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>2~8</td>
       <td>×</td>
     </tr>
     <tr>
       <td>gradWeightOutOptional（aclTensor*）</td>
       <td>输出（可选）</td>
       <td>权重梯度张量。</td>
-      <td><ul><li>当提供weight时输出，shape=[T, 1]或[B, S, 1]。</li><li>数据类型为FLOAT。</li></ul></td>
+      <td><ul><li>当提供weight时输出，shape与输入weight一致。</li><li>数据类型为FLOAT。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2-3</td>
+      <td>1~7</td>
       <td>×</td>
     </tr>
     <tr>
@@ -343,7 +343,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
 
 - 可选参数约束：
   - weight提供时，必须同时提供yOrigin才能计算gradWeight
-  - weight的shape需与gradY的前n-1维一致
+  - weight的shape需与gradY、x的前n-1维一致
   - yOrigin的shape需与gradY一致
 
 - 数据类型约束：
@@ -453,11 +453,11 @@ int main()
 
     std::vector<int64_t> gradYShape = {512, 512};
     std::vector<int64_t> xShape = {512, 1024};
-    std::vector<int64_t> weightShape = {512, 1};
+    std::vector<int64_t> weightShape = {512};
     std::vector<int64_t> yOriginShape = {512, 512};
     std::vector<int64_t> groupIndexShape = {256};
     std::vector<int64_t> gradXShape = {512, 1024};
-    std::vector<int64_t> gradWeightShape = {512, 1};
+    std::vector<int64_t> gradWeightShape = {512};
 
     void* gradYDeviceAddr = nullptr;
     void* xDeviceAddr = nullptr;

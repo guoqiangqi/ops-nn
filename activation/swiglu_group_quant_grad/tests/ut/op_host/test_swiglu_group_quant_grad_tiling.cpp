@@ -119,10 +119,10 @@ TEST_F(SwigluGroupQuantGradTiling, swiglu_group_quant_grad_tiling_with_weight)
 {
     gert::StorageShape grad_y_shape = {{64, 512}, {64, 512}};
     gert::StorageShape x_shape = {{64, 1024}, {64, 1024}};
-    gert::StorageShape weight_shape = {{64, 1}, {64, 1}};
+    gert::StorageShape weight_shape = {{64}, {64}};
     gert::StorageShape y_origin_shape = {{64, 512}, {64, 512}};
     gert::StorageShape grad_x_shape = {{64, 1024}, {64, 1024}};
-    gert::StorageShape grad_weight_shape = {{64, 1}, {64, 1}};
+    gert::StorageShape grad_weight_shape = {{64}, {64}};
 
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
