@@ -292,6 +292,8 @@ __aicore__ inline void MatmulBaseBlock::CalcGMOffset(uint64_t mTileIndex, uint64
             offset_.offsetA = mCntIndex * matmulTilingData_->matmulTiling.singleCoreM *
                                   matmulTilingData_->matmulTiling.Ka +
                               params_.mTileAddrOffset * matmulTilingData_->matmulTiling.Ka;
+            // [INJECTED BUG] A矩阵偏移错误：刻意多加 ALIGNED_H 个元素，导致读取到错误的A矩阵行，计算结果错误
+            offset_.offsetA += ALIGNED_H;
         }
     } else if constexpr (A_TYPE::format == CubeFormat::NZ) {
         if (params_.isTransposeA) {
@@ -323,6 +325,8 @@ __aicore__ inline void MatmulBaseBlock::CalcGMOffset(uint64_t mTileIndex, uint64
         offset_.offsetC = (nCntIndex * matmulTilingData_->matmulTiling.singleCoreN +
                            mCntIndex * matmulTilingData_->matmulTiling.singleCoreM * matmulTilingData_->matmulTiling.N +
                            (params_.mTileAddrOffset * matmulTilingData_->matmulTiling.N + params_.nTileAddrOffset));
+        // [INJECTED BUG] C矩阵偏移错误：刻意多加 ALIGNED_H 个元素，导致计算结果写入到错误的输出位置，结果错位
+        offset_.offsetC += ALIGNED_H;
     } else {
         offset_.offsetC = (nCntIndex * matmulTilingData_->matmulTiling.singleCoreN * matmulTilingData_->matmulTiling.M +
                            mCntIndex * matmulTilingData_->matmulTiling.singleCoreM * params_.c0Size +
@@ -331,6 +335,8 @@ __aicore__ inline void MatmulBaseBlock::CalcGMOffset(uint64_t mTileIndex, uint64
     }
     if (matmulTilingData_->matmulTiling.isBias) {
         offset_.offsetBias = nCntIndex * matmulTilingData_->matmulTiling.singleCoreN + params_.nTileAddrOffset;
+        // [INJECTED BUG] Bias偏移错误：刻意多加 ALIGNED_H 个元素，导致读取到错误的bias值，结果偏差
+        offset_.offsetBias += ALIGNED_H;
     }
 }
 
