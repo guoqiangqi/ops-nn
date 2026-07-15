@@ -85,7 +85,10 @@ public:
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {0, 0, kL1_, batchAL1_}; }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() { return {0, 0, baseK_, batchL0_}; }
-    __aicore__ inline int64_t GetMmadParam() { return mmadParam_; }
+    
+    __aicore__ inline int64_t GetShiftValue() { return mmadParam_; }
+
+    __aicore__ inline bool GetHf32Flag() { return mmadParam_ > 0; }
 
     __aicore__ inline int64_t GetBlockNum(ProblemShape shape, int64_t blockNum)
     {

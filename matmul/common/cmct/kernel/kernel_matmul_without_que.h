@@ -226,7 +226,7 @@ public:
 
         // come from the block_mmad_pingpong_without_que.h
 #if __NPU_ARCH__ != 5102
-        bool isHf32 = bs.Gethf32Flag();
+        bool isHf32 = bs.GetHf32Flag();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);

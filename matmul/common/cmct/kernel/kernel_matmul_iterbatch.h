@@ -287,9 +287,9 @@ public:
             cLocal = epilogueOp.GetTensor();
         }
         blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_,
-                         static_cast<uint8_t>(bs.GetShifValue()));
+                         static_cast<uint8_t>(bs.GetShiftValue()));
 #if __NPU_ARCH__ != 5102
-        if (bs.Gethf32Flag()) {
+        if (bs.GetHf32Flag()) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
@@ -334,7 +334,7 @@ public:
             }
         }
 #if __NPU_ARCH__ != 5102
-        if (bs.GetMmadParam()) {
+        if (bs.GetHf32Flag()) {
             AscendC::SetHF32Mode(0);
         }
 #endif
