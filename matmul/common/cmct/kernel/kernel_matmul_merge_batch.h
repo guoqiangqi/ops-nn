@@ -288,7 +288,7 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        blockMmadOp.Init(problemShape_, iterBatchTuple, tileL1, tileL0, static_cast<uint8_t>(bs.GetShifValue()));
+        blockMmadOp.Init(problemShape_, iterBatchTuple, tileL1, tileL0, static_cast<uint8_t>(bs.GetMmadParam()));
         if constexpr (enableFusion) {
             if ASCEND_IS_AIV {
                 epilogueOp.Init(params.epilogueParams, problemShape_);

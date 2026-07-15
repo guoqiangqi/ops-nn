@@ -287,7 +287,7 @@ public:
             cLocal = epilogueOp.GetTensor();
         }
         blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_,
-                         static_cast<uint8_t>(bs.GetShifValue()));
+                         static_cast<uint8_t>(bs.GetMmadParam()));
 #if __NPU_ARCH__ != 5102
         if (bs.Gethf32Flag()) {
             AscendC::SetHF32Mode(1);
