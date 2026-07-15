@@ -39,7 +39,7 @@ INT8_CASE_PARAMS=(
 
 # Group conv cases (13-31). Cases 13-19: groups=2; 20-23: depthwise; 24-31: depthwise +/-bias.
 # All use generate_golden_group.py.
-GROUP_CASE_IDX=(13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41)
+GROUP_CASE_IDX=(13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47)
 
 # FP16 cases (all fit fullload). Cases 2, 4, 5 excluded: L1 > 512KB.
 FP16_CASE_IDX=(0 1 3)

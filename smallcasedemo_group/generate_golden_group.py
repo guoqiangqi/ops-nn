@@ -70,12 +70,51 @@ def write_raw(path, arr):
 
 
 def build_weight_fz_kernel_layout(weight_pt, groups, group_dim, kh, kw, k0=K0_INT8):
-    """Build FractalZ weight matching kernel's per-group-block GM layout."""
+    """Build FractalZ weight matching kernel's per-group-block GM layout.
+
+    When groupOpt is active (enlarge>1), opt-groups are formed by packing
+    'enlarge' original groups into a block-diagonal FZ.  group_dim then
+    splits the opt-groups across cores, and each core handles ogPerCore
+    opt-groups.  All opt-group FZ blocks for a core are concatenated, and
+    all core blocks are concatenated.
+    """
     cout_total, cin_per_group = weight_pt.shape[0], weight_pt.shape[1]
-    groups_per_core = groups // group_dim
     group_cin = cin_per_group
     group_cout = cout_total // groups
 
+    # Determine if groupOpt is active (enlarge>1).
+    enlarge_v = lcm(lcm(group_cin, k0) // group_cin,
+                    lcm(group_cout, N0) // group_cout)
+    if enlarge_v > groups:
+        enlarge_v = groups
+    if enlarge_v > 1:
+        # GroupOpt: opt-groups of enlarge_v original groups each.
+        group_opt = ceil_div(groups, enlarge_v)
+        og_per_core = group_opt // group_dim
+        cin_opt = enlarge_v * group_cin
+        cout_opt = enlarge_v * group_cout
+
+        blocks = []
+        for c in range(group_dim):
+            for og in range(og_per_core):
+                dense = np.zeros((cout_opt, cin_opt, kh, kw), dtype=weight_pt.dtype)
+                for lg in range(enlarge_v):
+                    global_g = c * og_per_core * enlarge_v + og * enlarge_v + lg
+                    if global_g >= groups:
+                        break
+                    cout_start = lg * group_cout
+                    cout_end = (lg + 1) * group_cout
+                    cin_start = lg * group_cin
+                    cin_end = (lg + 1) * group_cin
+                    global_cout_start = global_g * group_cout
+                    global_cout_end = (global_g + 1) * group_cout
+                    dense[cout_start:cout_end, cin_start:cin_end, :, :] = \
+                        weight_pt[global_cout_start:global_cout_end, :, :, :]
+                fz_block = nchw_to_fz(dense, groups=1)
+                blocks.append(fz_block)
+        return np.concatenate(blocks, axis=0)
+
+    groups_per_core = groups // group_dim
     cin_aligned = align_up(groups_per_core * group_cin, k0)
     cout_aligned = align_up(groups_per_core * group_cout, N0)
 
@@ -215,6 +254,30 @@ CASES = {
          "kh": 1, "kw": 1, "stride_h": 2, "stride_w": 2,
          "pad_top": 0, "pad_bottom": 0, "pad_left": 0, "pad_right": 0,
          "dilation_h": 1, "dilation_w": 1, "groups": 1, "group_dim": 1, "bias_flag": 1},
+    42: {"batch": 1, "cin": 288, "cout": 288, "hin": 44, "win": 80,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 18, "group_dim": 2, "bias_flag": 1},
+    43: {"batch": 1, "cin": 672, "cout": 672, "hin": 22, "win": 40,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 42, "group_dim": 7, "bias_flag": 1},
+    44: {"batch": 1, "cin": 288, "cout": 288, "hin": 44, "win": 80,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 18, "group_dim": 1, "bias_flag": 1},
+    45: {"batch": 1, "cin": 672, "cout": 672, "hin": 22, "win": 40,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 42, "group_dim": 1, "bias_flag": 1},
+    46: {"batch": 1, "cin": 288, "cout": 288, "hin": 44, "win": 80,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 18, "group_dim": 3, "bias_flag": 1},
+    47: {"batch": 1, "cin": 672, "cout": 672, "hin": 22, "win": 40,
+         "kh": 3, "kw": 3, "stride_h": 1, "stride_w": 1,
+         "pad_top": 1, "pad_bottom": 1, "pad_left": 1, "pad_right": 1,
+         "dilation_h": 1, "dilation_w": 1, "groups": 42, "group_dim": 7, "bias_flag": 1},
 }
 
 # FP16 case definitions mapping kCaseParamsFp16 indices 6-24
@@ -406,11 +469,26 @@ def main():
     g_per_core = groups // group_dim
     g_cin_per_group = cin // groups
     g_cout_per_group = cout // groups
-    cin_aligned = align_up(g_per_core * g_cin_per_group, K0_INT8)
-    cout_aligned = align_up(g_per_core * g_cout_per_group, N0)
-    k1_per_block = ceil_div(cin_aligned * kh * kw, K0_INT8)
-    n1_per_block = cout_aligned // N0
-    expected_elems = group_dim * k1_per_block * n1_per_block * N0 * K0_INT8
+    enlarge_v = lcm(lcm(g_cin_per_group, K0_INT8) // g_cin_per_group,
+                    lcm(g_cout_per_group, N0) // g_cout_per_group)
+    if enlarge_v > groups:
+        enlarge_v = groups
+    group_opt_cnt = ceil_div(groups, enlarge_v)
+    if group_opt_cnt > 1:
+        # GroupOpt: per-opt-group concatenated FZ blocks
+        cin_aligned = enlarge_v * g_cin_per_group
+        cout_aligned = enlarge_v * g_cout_per_group
+        group_cnt = ceil_div(groups, enlarge_v)
+        og_per_core_v = group_cnt // group_dim
+        k1_per_block = ceil_div(cin_aligned * kh * kw, K0_INT8)
+        n1_per_block = cout_aligned // N0
+        expected_elems = group_dim * og_per_core_v * k1_per_block * n1_per_block * N0 * K0_INT8
+    else:
+        cin_aligned = align_up(g_per_core * g_cin_per_group, K0_INT8)
+        cout_aligned = align_up(g_per_core * g_cout_per_group, N0)
+        k1_per_block = ceil_div(cin_aligned * kh * kw, K0_INT8)
+        n1_per_block = cout_aligned // N0
+        expected_elems = group_dim * k1_per_block * n1_per_block * N0 * K0_INT8
     assert weight_fz.size == expected_elems, \
         f"FZ size {weight_fz.size} != expected {expected_elems}"
 

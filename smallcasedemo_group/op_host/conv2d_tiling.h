@@ -292,9 +292,135 @@ constexpr Conv2DTilingData MakeConstexprFlatTiling(const Conv2DParams& p)
     return td;
 }
 
+// constexpr LCM/GCD helpers for GroupOpt tiling computation.
+constexpr uint32_t ConstGcd(uint32_t a, uint32_t b) {
+    while (b != 0) { uint32_t t = b; b = a % b; a = t; }
+    return a;
+}
+constexpr uint32_t ConstLcm(uint32_t a, uint32_t b) {
+    return (b == 0 || a == 0) ? 0 : (a / ConstGcd(a, b)) * b;
+}
+
+// GroupOpt tiling generator: per-opt-group dimensions for single-core iteration.
+// Used when groupDim==1 and the kernel iterates through opt-groups internally.
+template <uint32_t K0>
+constexpr Conv2DTilingData MakeConstexprFlatTilingGroupOpt(const Conv2DParams& p)
+{
+    Conv2DTilingData td{};
+
+    uint32_t hout = (p.hin + p.padTop + p.padBottom -
+                     p.dilationH * (p.kh - 1) - 1) / p.strideH + 1;
+    uint32_t wout = (p.win + p.padLeft + p.padRight -
+                     p.dilationW * (p.kw - 1) - 1) / p.strideW + 1;
+
+    uint32_t groupCin  = p.cin / p.groups;
+    uint32_t groupCout = p.cout / p.groups;
+
+    // enlarge: number of groups packed into one opt-group block-diagonal.
+    uint32_t enlarge = ConstLcm(ConstLcm(groupCin, K0) / groupCin,
+                                ConstLcm(groupCout, CUBE_N0) / groupCout);
+    if (enlarge > p.groups) enlarge = p.groups;
+
+    uint32_t cinOpt  = AlignUp(enlarge * groupCin,  K0);
+    uint32_t coutOpt = AlignUp(enlarge * groupCout, CUBE_N0);
+    uint32_t groupOpt = CeilDiv(p.groups, enlarge);
+
+    uint32_t totalM = hout * wout;
+    uint32_t kernelHxW = p.kh * p.kw;
+    uint32_t kTotal = cinOpt * kernelHxW;
+
+    uint32_t batchDim = p.batch;
+    uint32_t groupDim = p.groupDim;
+    uint32_t nDim = p.nDim;
+    uint32_t hoDim = p.hoDim;
+
+    uint32_t singleCoreM = AlignUp(CeilDiv(totalM, hoDim), CUBE_M0);
+    uint32_t maxM = AlignUp(totalM, CUBE_M0);
+    if (singleCoreM > maxM) singleCoreM = maxM;
+
+    uint32_t hoL1 = ConstMaxHoSpan(singleCoreM, wout);
+    if (hoL1 == 0) hoL1 = 1;
+    if (hoL1 > hout) hoL1 = hout;
+    uint32_t hiAL1 = ConstInferHiL1(hoL1, p.hin, p.kh, p.strideH, p.dilationH);
+
+    uint32_t hoL0 = ComputeHoL0(singleCoreM, coutOpt);
+    uint32_t kL0Clamped = ConstMin(p.kL0, cinOpt);
+
+    td.orgHi = p.hin; td.orgWi = p.win;
+    td.orgHo = hout; td.orgWo = wout;
+    td.orgHixWi = (uint64_t)p.hin * p.win;
+    td.singleCoreBatch = 1;
+    td.singleCoreHo = singleCoreM;
+    td.singleCoreWo = wout;
+    td.unionDataXt = 0;
+    td.hin = p.hin; td.win = p.win;
+    td.hout = hout; td.wout = wout;
+
+    td.orgCi = p.cin; td.orgCo = p.cout;
+    td.singleCoreCi = cinOpt;
+    td.singleCoreCo = coutOpt;
+    td.hoL1 = hoL1; td.woL1 = wout;
+    td.kAL1 = kTotal; td.kBL1 = kTotal;
+    td.khL1 = 0; td.kwL1 = 0;
+    td.nBL1 = coutOpt;
+    td.hoL0 = hoL0; td.woL0 = wout;
+    td.kL0 = kL0Clamped; td.nL0 = coutOpt;
+    td.pBufferFlag = 0;
+    td.groups = p.groups;
+    td.enlarge = enlarge;
+    td.singleCoreGroups = enlarge;
+    td.singleCoreGroupOpt = groupOpt;
+    td.bUbNStep = 0; td.bUbKStep = 0;
+    td.khUb = 0; td.kwUb = 0;
+    td.kernelHxkernelW = kernelHxW;
+    td.kernelHxkernelWxkernelD = kernelHxW;
+    td.aL1SpaceSize = hiAL1 * p.win * cinOpt;
+    td.multiNBL1 = 1;
+    td.cinAInCore = cinOpt;
+    td.cinATailInCore = cinOpt;
+    td.cinBInCore = cinOpt;
+    td.cinBTailInCore = cinOpt;
+    td.mStep = CeilDiv(singleCoreM, CUBE_M0);
+    td.kStep = CeilDiv(kL0Clamped, K0);
+    td.nStep = CeilDiv(coutOpt, CUBE_N0);
+    td.fmapKStride = 0; td.weightKStride = 0;
+    td.cinOffsetBlockInGM = 0; td.coutOffsetBlock = 0;
+    td.nL1DivBlockSize = 0;
+    td.kernelH = p.kh; td.kernelW = p.kw;
+    td.strideH = p.strideH; td.strideW = p.strideW;
+    td.dilationH = p.dilationH; td.dilationW = p.dilationW;
+    td.padTop = p.padTop; td.padBottom = p.padBottom;
+    td.padLeft = p.padLeft; td.padRight = p.padRight;
+    td.innerBatch = 1;
+    td.batch = p.batch;
+    td.cin = p.cin; td.cout = p.cout;
+    td.kh = p.kh; td.kw = p.kw;
+    td.batchDim = batchDim;
+    td.groupDim = groupDim;
+    td.nDim = nDim;
+    td.hoDim = hoDim;
+    td.woDim = 0;
+    td.cinOpt = cinOpt;
+    td.coutOpt = coutOpt;
+    td.groupOpt = groupOpt;
+
+    td.iterateMNOrder = 0;
+    td.biasFullLoadFlag = 0;
+    td.fixpParamsFullLoadFlag = 0;
+    td.hf32Enable = 0; td.hf32TransMode = 0;
+    td.hasBias = p.hasBias;
+    td.hasScale = 0;
+    td.dualOutput = 0;
+    td.quantMode0 = 0; td.reluMode0 = 0; td.clipMode0 = 0;
+    td.quantMode1 = 0; td.reluMode1 = 0; td.clipMode1 = 0;
+    td.offsetx = 0; td.roundMode = 0;
+
+    return td;
+}
+
 // ---- INT8 cases ----
 //                               B  Cin Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp gDim nDim hoDim kL0 bias
-static constexpr Conv2DParams kCaseParams[42] = {
+static constexpr Conv2DParams kCaseParams[48] = {
     {1, 128,  88, 160, 128, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1,  1,  1, 8,  64, 1},  // 0
     {1, 256,  44,  80, 256, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,  1,  4, 2,  64, 1},  // 1 (L1 OVERFLOW)
     {1, 256,  22,  40, 512, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  8, 1,  32, 1},  // 2
@@ -337,9 +463,15 @@ static constexpr Conv2DParams kCaseParams[42] = {
     {1,  32, 192, 300,  32, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 8,  32, 1},  // 39 3×3 conv H300
     {1,  32,  32,  32,  24, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  32, 1},  // 40 1×1 cout=24
     {1,  32,  32,  32,  56, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1,  1, 1,  32, 1},  // 41 1×1 cout=56 stride=2
+    {1, 288,  44,  80, 288, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 18, 2,  1, 4,  64, 1},  // 42 group groups=18 cinPerGroup=16 (fullload, blockDim=8)
+    {1, 672,  22,  40, 672, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 42, 7,  1, 1,  64, 1},  // 43 group groups=42 cinPerGroup=16 (fullload, blockDim=7)
+    {1, 288,  44,  80, 288, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 18, 1,  1, 1,  64, 1},  // 44 groupOpt groups=18 gDim=1 (single-core opt-group iteration)
+    {1, 672,  22,  40, 672, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 42, 1,  1, 1,  64, 1},  // 45 groupOpt groups=42 gDim=1 (single-core opt-group iteration)
+    {1, 288,  44,  80, 288, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 18, 3,  1, 1,  64, 1},  // 46 groupOpt groups=18 gDim=3 (multi-core opt-group)
+    {1, 672,  22,  40, 672, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 42, 7,  1, 1,  64, 1},  // 47 groupOpt groups=42 gDim=7 (multi-core opt-group)
 };
 
-static constexpr Conv2DOpsTiling kTilings[42] = {
+static constexpr Conv2DOpsTiling kTilings[48] = {
     MakeConstexprOpsTiling(kCaseParams[0]),
     MakeConstexprOpsTiling(kCaseParams[1]),
     MakeConstexprOpsTiling(kCaseParams[2]),
@@ -382,9 +514,15 @@ static constexpr Conv2DOpsTiling kTilings[42] = {
     MakeConstexprOpsTiling(kCaseParams[39]),
     MakeConstexprOpsTiling(kCaseParams[40]),
     MakeConstexprOpsTiling(kCaseParams[41]),
+    MakeConstexprOpsTiling(kCaseParams[42]),
+    MakeConstexprOpsTiling(kCaseParams[43]),
+    MakeConstexprOpsTiling(kCaseParams[44]),
+    MakeConstexprOpsTiling(kCaseParams[45]),
+    MakeConstexprOpsTiling(kCaseParams[46]),
+    MakeConstexprOpsTiling(kCaseParams[47]),
 };
 
-static constexpr uint32_t kNumCases = 42;
+static constexpr uint32_t kNumCases = 48;
 
 // ---- FP16 cases (fullload fits 512KB L1; hoL0 auto-computed for Fixpipe limit) ----
 //                                  B  Cin Hin  Win Cout kh kw sH sW dH dW pT pB pL pR grp gDim nDim hoDim kL0 bias
@@ -477,7 +615,7 @@ static constexpr uint32_t kNumCasesFp16 = 39;
 
 // ---- Flat ops-nn Conv2DTilingData arrays (for migration to ops-nn) ----
 
-static constexpr Conv2DTilingData kFlatTilings[42] = {
+static constexpr Conv2DTilingData kFlatTilings[48] = {
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[0]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[1]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[2]),
@@ -520,6 +658,12 @@ static constexpr Conv2DTilingData kFlatTilings[42] = {
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[39]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[40]),
     MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[41]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[42]),
+    MakeConstexprFlatTiling<CUBE_K0_INT8>(kCaseParams[43]),
+    MakeConstexprFlatTilingGroupOpt<CUBE_K0_INT8>(kCaseParams[44]),
+    MakeConstexprFlatTilingGroupOpt<CUBE_K0_INT8>(kCaseParams[45]),
+    MakeConstexprFlatTilingGroupOpt<CUBE_K0_INT8>(kCaseParams[46]),
+    MakeConstexprFlatTilingGroupOpt<CUBE_K0_INT8>(kCaseParams[47]),
 };
 
 static constexpr Conv2DTilingData kFlatTilingsFp16[39] = {

@@ -118,9 +118,9 @@ protected:
     static constexpr uint32_t BL0_BUF_ELEMS = BL0_BUF_BYTES / sizeof(WeightT);
     static constexpr uint32_t L0C_ELEMS = (256 * 1024) / sizeof(AccumT);
 
-    __aicore__ inline void LoadFmapL1();
-    __aicore__ inline void LoadWeightL1();
-    __aicore__ inline void LoadBiasScaleL1();
+    __aicore__ inline void LoadFmapL1(uint64_t ogFmapOff = 0);
+    __aicore__ inline void LoadWeightL1(uint64_t ogWtOff = 0);
+    __aicore__ inline void LoadBiasScaleL1(uint32_t ogCoutOff = 0);
     __aicore__ inline void LoadBiasToBT();
     __aicore__ inline void SetupLoad3DBase();
     __aicore__ inline void DoLoadAL0(LocalTensor<InputT>& al1, LocalTensor<InputT>& al0,
@@ -130,7 +130,8 @@ protected:
     __aicore__ inline void DoCopyOut0(LocalTensor<AccumT>& cl0,
                                        uint32_t mOff, uint32_t curM, uint32_t curMAlign,
                                        uint32_t actualCo,
-                                       uint8_t unitFlag = UNIT_FLAG_DISABLE);
+                                       uint8_t unitFlag = UNIT_FLAG_DISABLE,
+                                       uint64_t ogOutOff = 0);
 
     const Conv2DTilingData* tiling_;
     bool coreActive_;
@@ -206,24 +207,42 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     // Per-group effective channels.
     uint32_t groupCin  = tiling_->cin / tiling_->groups;
     uint32_t groupCout = tiling_->cout / tiling_->groups;
-    uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
 
     cinAligned_ = tiling_->singleCoreCi;
-    coutAligned_ = GAlignUp(groupsPerCore * groupCout, GN0);
     singleCoreCo_ = tiling_->singleCoreCo;
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
-    // N-tail within a group-block.
-    {
+    // Opt-group count.  When >1: groupDim splits opt-groups across cores,
+    // so each core handles ogPerCore = singleCoreGroupOpt / groupDim iterations.
+    uint32_t ogTotal  = tiling_->singleCoreGroupOpt;
+    uint32_t ogPerCore = (ogTotal > 0) ? ogTotal / tiling_->groupDim : 1;
+    bool isGroupOpt = (ogTotal > 1);
+
+    if (isGroupOpt) {
+        // Per-opt-group dimensions: each iteration covers singleCoreCo_ channels.
+        uint32_t coutStart = nIdx_ * singleCoreCo_;
+        uint32_t coutEnd   = singleCoreCo_;
+        if (coutStart >= coutEnd) actualCo_ = 0;
+        else if (coutStart + singleCoreCo_ > coutEnd) actualCo_ = coutEnd - coutStart;
+        else actualCo_ = singleCoreCo_;
+
+        // Per-opt-group aligned cout; full-cout N1 for FZ weight layout.
+        coutAligned_ = singleCoreCo_;
+        n1PerCore_   = singleCoreCo_ / GN0;
+        // n1Total_ covers all opt-groups on this core for weight GM layout.
+        n1Total_     = ogPerCore * n1PerCore_;
+    } else {
+        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
+        coutAligned_ = GAlignUp(groupsPerCore * groupCout, GN0);
+        n1PerCore_   = singleCoreCo_ / GN0;
+        n1Total_     = coutAligned_ / GN0;
+
+        // N-tail within a group-block.
         uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * singleCoreCo_;
         uint32_t coutEndTotal = (groupIdx_ + 1) * groupsPerCore * groupCout;
-        if (coutStart >= tiling_->cout) {
-            actualCo_ = 0;
-        } else if (coutStart + singleCoreCo_ > coutEndTotal) {
-            actualCo_ = coutEndTotal - coutStart;
-        } else {
-            actualCo_ = singleCoreCo_;
-        }
+        if (coutStart >= tiling_->cout) actualCo_ = 0;
+        else if (coutStart + singleCoreCo_ > coutEndTotal) actualCo_ = coutEndTotal - coutStart;
+        else actualCo_ = singleCoreCo_;
     }
 
     totalM_ = static_cast<uint32_t>(tiling_->hout * tiling_->wout);
@@ -238,9 +257,8 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
 
     // K/N dimensions
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
-    n1PerCore_ = singleCoreCo_ / GN0;
-    n1Total_ = coutAligned_ / GN0;
     k1Total_ = GCeilDiv(kTotal_, GK0);
+    // n1PerCore_ and n1Total_ already set above (N-tail section).
 
     // Fmap H range for this core's M range
     uint32_t orgWo = static_cast<uint32_t>(tiling_->wout);
@@ -282,41 +300,84 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     }
 
     // GM pointers with group-axis offsets.
-    uint64_t groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCin;
     uint64_t hwIn = static_cast<uint64_t>(tiling_->hin) * tiling_->win;
-    // Padded cin in GM: groups at natural NCHW offsets, then zero-padding at end.
-    uint32_t cinAlignedPerBlock = GAlignUp(groupsPerCore * groupCin, GK0);
-    uint32_t paddedCin = (tiling_->groupDim - 1) * groupsPerCore * groupCin + cinAlignedPerBlock;
-    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
-    fmapGm_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ InputT*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
-        cinAligned_ * hwIn);
-
-    uint64_t groupWtOff = static_cast<uint64_t>(groupIdx_) * k1Total_ * n1Total_ * GN0 * GK0;
-    filterGm_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ WeightT*>(filter) + groupWtOff,
-        k1Total_ * n1Total_ * GN0 * GK0);
-
     uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
-    uint64_t groupCoutOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCout;
-    uint64_t batchOutOff = static_cast<uint64_t>(batchIdx_) * tiling_->cout * hwOut;
-    uint64_t nOutOff = static_cast<uint64_t>(nIdx_) * singleCoreCo_ * hwOut;
 
-    uint32_t bsOff = nIdx_ * singleCoreCo_;
-    biasGm_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ BiasT*>(bias) + groupCoutOff + bsOff, actualCo_);
-    if constexpr (Traits::hasScale) {
-        scaleGm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ ScaleT*>(scale) + groupCoutOff + bsOff, actualCo_);
+    uint64_t groupFmapCinOff;
+    uint64_t groupWtOff;
+    uint64_t groupCoutOff;
+    uint32_t paddedCin;
+    uint64_t batchFmapOff;
+    uint64_t batchOutOff;
+    uint64_t nOutOff;
+    uint32_t bsOff;
+
+    if (isGroupOpt) {
+        // groupDim splits opt-groups: each core handles ogPerCore iterations.
+        // groupIdx_ indexes a block of ogPerCore opt-groups.
+        groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * ogPerCore * cinAligned_;
+        paddedCin = tiling_->groupDim * ogPerCore * cinAligned_;
+        batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
+        fmapGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ InputT*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
+            ogPerCore * cinAligned_ * hwIn);
+
+        groupWtOff = static_cast<uint64_t>(groupIdx_) * ogPerCore *
+                     static_cast<uint64_t>(k1Total_) * n1PerCore_ * GN0 * GK0;
+        filterGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ WeightT*>(filter) + groupWtOff,
+            ogPerCore * static_cast<uint64_t>(k1Total_) * n1PerCore_ * GN0 * GK0);
+
+        groupCoutOff = static_cast<uint64_t>(groupIdx_) * ogPerCore * singleCoreCo_;
+        batchOutOff  = static_cast<uint64_t>(batchIdx_) * tiling_->cout * hwOut;
+        nOutOff      = static_cast<uint64_t>(nIdx_) * singleCoreCo_ * hwOut;
+
+        bsOff = nIdx_ * singleCoreCo_;
+        uint32_t bufSz = ogPerCore * actualCo_;
+        biasGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ BiasT*>(bias) + groupCoutOff + bsOff, bufSz);
+        if constexpr (Traits::hasScale) {
+            scaleGm_.SetGlobalBuffer(
+                reinterpret_cast<__gm__ ScaleT*>(scale) + groupCoutOff + bsOff, bufSz);
+        }
+        outputGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + groupCoutOff * hwOut + nOutOff,
+            ogPerCore * actualCo_ * hwOut);
+    } else {
+        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
+        groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCin;
+        uint32_t cinAlignedPerBlock = GAlignUp(groupsPerCore * groupCin, GK0);
+        paddedCin = (tiling_->groupDim - 1) * groupsPerCore * groupCin + cinAlignedPerBlock;
+        batchFmapOff = static_cast<uint64_t>(batchIdx_) * paddedCin * hwIn;
+        fmapGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ InputT*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
+            cinAligned_ * hwIn);
+
+        groupWtOff = static_cast<uint64_t>(groupIdx_) * k1Total_ * n1Total_ * GN0 * GK0;
+        filterGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ WeightT*>(filter) + groupWtOff,
+            k1Total_ * n1Total_ * GN0 * GK0);
+
+        groupCoutOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCout;
+        batchOutOff  = static_cast<uint64_t>(batchIdx_) * tiling_->cout * hwOut;
+        nOutOff      = static_cast<uint64_t>(nIdx_) * singleCoreCo_ * hwOut;
+
+        bsOff = nIdx_ * singleCoreCo_;
+        biasGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ BiasT*>(bias) + groupCoutOff + bsOff, actualCo_);
+        if constexpr (Traits::hasScale) {
+            scaleGm_.SetGlobalBuffer(
+                reinterpret_cast<__gm__ ScaleT*>(scale) + groupCoutOff + bsOff, actualCo_);
+        }
+        outputGm_.SetGlobalBuffer(
+            reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + groupCoutOff * hwOut + nOutOff,
+            actualCo_ * hwOut);
     }
-    outputGm_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + groupCoutOff * hwOut + nOutOff,
-        actualCo_ * hwOut);
 }
 
 // ======== Fullload: load entire fmap to L1 ========
 template <Conv2dMode Mode>
-__aicore__ inline void Conv2dSmallKernel<Mode>::LoadFmapL1()
+__aicore__ inline void Conv2dSmallKernel<Mode>::LoadFmapL1(uint64_t ogFmapOff)
 {
     LocalTensor<InputT> al1(TPosition::A1, 0, al1ElemCount_);
     Dn2NzParams p;
@@ -329,21 +390,21 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadFmapL1()
     p.dstNzNStride = 1;
     p.dstNzMatrixStride = 0;
 
-    uint64_t gmOff = static_cast<uint64_t>(hiLoadStart_) * orgWin_;
+    uint64_t gmOff = ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_;
     DataCopy(al1, fmapGm_[gmOff], p);
 }
 
 // ======== Fullload: load entire weight to L1 ========
 template <Conv2dMode Mode>
-__aicore__ inline void Conv2dSmallKernel<Mode>::LoadWeightL1()
+__aicore__ inline void Conv2dSmallKernel<Mode>::LoadWeightL1(uint64_t ogWtOff)
 {
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
     if (tiling_->nDim == 1) {
-        DataCopy(bl1, filterGm_[0], bl1ElemCount_);
+        DataCopy(bl1, filterGm_[ogWtOff], bl1ElemCount_);
     } else {
         uint32_t n1Start = nIdx_ * n1PerCore_;
         uint32_t tileBytes = GN0 * GK0 * sizeof(WeightT);
-        uint32_t srcGmOff = n1Start * GN0 * GK0;
+        uint32_t srcGmOff = ogWtOff + n1Start * GN0 * GK0;
         uint16_t blkLen = static_cast<uint16_t>((n1PerCore_ * tileBytes) / 32);
         uint16_t srcGap = static_cast<uint16_t>(((n1Total_ - n1PerCore_) * tileBytes) / 32);
         DataCopyParams cp(static_cast<uint16_t>(k1Total_), blkLen, srcGap, 0);
@@ -353,7 +414,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadWeightL1()
 
 // ======== Load bias + scale to L1 (DataCopyPad) ========
 template <Conv2dMode Mode>
-__aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
+__aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1(uint32_t ogCoutOff)
 {
     constexpr uint32_t PAD_ALIGN = 32;
     constexpr uint32_t BIAS_EL_BYTES = sizeof(BiasT);
@@ -365,7 +426,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
                                             / BIAS_EL_BYTES - actualCo_);
         DataCopyParams bcp(1, burstLen, 0, 0);
         DataCopyPadParams bpp(true, 0, rPad, 0);
-        DataCopyPad<BiasT>(biasL1, biasGm_[0], bcp, bpp);
+        DataCopyPad<BiasT>(biasL1, biasGm_[ogCoutOff], bcp, bpp);
     }
 
     if constexpr (Traits::hasScale) {
@@ -377,7 +438,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
                                                 / SC_EL_BYTES - actualCo_);
             DataCopyParams scp(1, burstLen, 0, 0);
             DataCopyPadParams spp(true, 0, rPad, 0);
-            DataCopyPad<ScaleT>(scaleL1, scaleGm_[0], scp, spp);
+            DataCopyPad<ScaleT>(scaleL1, scaleGm_[ogCoutOff], scp, spp);
         }
     }
 }
@@ -454,7 +515,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoLoadBL0(
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::DoCopyOut0(
     LocalTensor<AccumT>& cl0, uint32_t mOff, uint32_t curM, uint32_t curMAlign,
-    uint32_t actualCo, uint8_t unitFlag)
+    uint32_t actualCo, uint8_t unitFlag, uint64_t ogOutOff)
 {
     uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
 
@@ -473,11 +534,11 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoCopyOut0(
     if constexpr (Traits::hasScale) {
         fp.quantPre = QuantMode_t::VDEQF16;
         LocalTensor<ScaleT> scaleL1(TPosition::A1, scaleL1OffBytes_, singleCoreCo_);
-        Fixpipe<OutputT, AccumT, CFG_COLUMN_MAJOR>(outputGm_[mIdxStart_ + mOff], cl0, scaleL1, fp);
+        Fixpipe<OutputT, AccumT, CFG_COLUMN_MAJOR>(outputGm_[ogOutOff + mIdxStart_ + mOff], cl0, scaleL1, fp);
     } else {
         fp.quantPre = QuantMode_t::F322F16;
         fp.deqScalar = 1065353216UL;  // 1.0f as IEEE-754 uint32
-        Fixpipe<OutputT, AccumT, CFG_COLUMN_MAJOR>(outputGm_[mIdxStart_ + mOff], cl0, fp);
+        Fixpipe<OutputT, AccumT, CFG_COLUMN_MAJOR>(outputGm_[ogOutOff + mIdxStart_ + mOff], cl0, fp);
     }
 }
 
@@ -487,10 +548,28 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
 {
     if (!coreActive_ || actualCo_ == 0) return;
 
-    // Stage 1: Load everything to L1.
-    LoadFmapL1();
-    LoadWeightL1();
-    LoadBiasScaleL1();
+    // Opt-group iteration: when singleCoreGroupOpt > 1, each core iterates
+    // ogPerCore = singleCoreGroupOpt / groupDim opt-groups within Process
+    // (same pattern as ConvKernelImplOptGroup in conv2d_v2_group.h).
+    uint32_t ogTotal = tiling_->singleCoreGroupOpt;
+    uint32_t ogPerCore = (ogTotal > 0) ? ogTotal / tiling_->groupDim : 1;
+
+    uint64_t hwIn  = static_cast<uint64_t>(tiling_->hin) * tiling_->win;
+    uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
+
+    uint32_t kL0 = tiling_->kL0;
+    uint32_t kL0Iters = GCeilDiv(kTotal_, kL0);
+
+    for (uint32_t og = 0; og < ogPerCore; og++) {
+        uint64_t ogFmapOff  = og * static_cast<uint64_t>(cinAligned_) * hwIn;
+        uint64_t ogWtOff    = og * static_cast<uint64_t>(bl1ElemCount_);
+        uint32_t ogCoutOff  = og * singleCoreCo_;
+        uint64_t ogOutOff   = og * static_cast<uint64_t>(singleCoreCo_) * hwOut;
+
+    // Stage 1: Load everything to L1 for this opt-group.
+    LoadFmapL1(ogFmapOff);
+    LoadWeightL1(ogWtOff);
+    LoadBiasScaleL1(ogCoutOff);
 
     SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
@@ -498,8 +577,6 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
     // Stage 2: Setup Load3D.
     SetupLoad3DBase();
 
-    uint32_t kL0 = tiling_->kL0;
-    uint32_t kL0Iters = GCeilDiv(kTotal_, kL0);
     LocalTensor<InputT> al1(TPosition::A1, 0, al1ElemCount_);
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
 
@@ -572,7 +649,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
         SetFlag<HardEvent::M_FIX>(EVT_CUBE_FIX);
         WaitFlag<HardEvent::M_FIX>(EVT_CUBE_FIX);
 
-        DoCopyOut0(cl0, mOff, curM, curMAlign, actualCo_);
+        DoCopyOut0(cl0, mOff, curM, curMAlign, actualCo_, UNIT_FLAG_DISABLE, ogOutOff);
 
         SetFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
     }
@@ -580,6 +657,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
     if (actualM_ > 0) {
         WaitFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
     }
+    } // for og
 }
 
 // Backward-compatible aliases
