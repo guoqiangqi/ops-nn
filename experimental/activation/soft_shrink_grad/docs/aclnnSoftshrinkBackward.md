@@ -1,6 +1,6 @@
 # aclnnSoftshrinkBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/activation/soft_shrink_grad)
+[📄 查看源码](../)
 
 ## 产品支持情况
 
@@ -11,7 +11,7 @@
 
 ## 功能说明
 
-- 接口功能：完成[Softshrink](../../softshrink/docs/aclnnSoftshrink.md)函数的反向接口。
+- 接口功能：完成Softshrink函数的反向接口。
 - 计算公式：
   - Softshrink正向计算公式：
 
