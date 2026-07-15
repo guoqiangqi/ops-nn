@@ -90,8 +90,8 @@ public:
             coreQStart = (GetBlockIdx() - this->corePtr) * frontCoreQNums;
             coreQNums = frontCoreQNums;
         } else if (tailCoreNums > 0) {
-            coreQStart =
-                frontCoreNums * frontCoreQNums + (GetBlockIdx() - this->corePtr - frontCoreNums) * tailCoreQNums;
+            coreQStart = frontCoreNums * frontCoreQNums +
+                         (GetBlockIdx() - this->corePtr - frontCoreNums) * tailCoreQNums;
             coreQNums = tailCoreQNums;
         }
 
@@ -104,8 +104,8 @@ public:
                     break;
                 }
                 uint64_t QNums = (i == copyTimes ? leftQ : (X_UB_LENGTH / 2));
-                uint64_t gmStartInt8 =
-                    (p * (this->N * this->Q) + n * this->Q + coreQStart + i * (X_UB_LENGTH / 2)) * sizeof(T);
+                uint64_t gmStartInt8 = (p * (this->N * this->Q) + n * this->Q + coreQStart + i * (X_UB_LENGTH / 2)) *
+                                       sizeof(T);
                 uint64_t mteNumsInt8 = QNums * sizeof(T);
                 if (update) {
                     uint64_t ubStartInt8 = WS_UB_LENGTH * sizeof(half);
@@ -153,9 +153,8 @@ public:
 };
 
 template <typename T, typename U>
-__aicore__ void index_fill_front_q(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-    const IndexFillTilingData* tilingData, TPipe* tPipe)
+__aicore__ void index_fill_front_q(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace,
+                                   GM_ADDR tiling, const IndexFillTilingData* tilingData, TPipe* tPipe)
 {
     if (sizeof(T) == sizeof(half)) {
         IndexFillFrontQ<half, U> op;

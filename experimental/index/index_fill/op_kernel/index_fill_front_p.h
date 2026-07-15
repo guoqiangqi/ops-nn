@@ -68,47 +68,42 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessPBlock(
-        uint64_t i, uint64_t pBlocks, uint64_t leftP, uint64_t corePStart, uint32_t qCount)
+    __aicore__ inline void ProcessPBlock(uint64_t i, uint64_t pBlocks, uint64_t leftP, uint64_t corePStart,
+                                         uint32_t qCount)
     {
         uint64_t pNums = (i == pBlocks ? leftP : this->ubPBlockLength);
         uint32_t alignedQCount = this->AlignedToTarget(pNums * this->N * qCount, COMPARE_ALIGNED);
         uint32_t alignedOrigCount = this->AlignedToTarget(pNums * this->N * this->Q, COMPARE_ALIGNED);
 
-        uint64_t gmStartInt8 =
-            (corePStart * this->N * this->Q + i * this->ubPBlockLength * this->N * this->Q) * sizeof(T);
+        uint64_t gmStartInt8 = (corePStart * this->N * this->Q + i * this->ubPBlockLength * this->N * this->Q) *
+                               sizeof(T);
         uint64_t mteNumsInt8 = pNums * this->N * this->Q * sizeof(T);
 
         this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE2_S();
 
-        // Use centralized select!
-        this->ExecuteDataSelect(
-            this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart, this->compareMaskLocal, alignedOrigCount,
-            alignedQCount);
+        this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
+                                this->compareMaskLocal, alignedOrigCount, alignedQCount);
 
         this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE3_S();
     }
 
-    __aicore__ inline void InitSelect(uint32_t qCount)
+    __aicore__ inline void CalculateUBLayout(uint32_t qCount, uint64_t& repeatMarkerLocalStart,
+                                             uint64_t& markerLocalStart, uint64_t& tempLocalStart)
     {
-        // UB布局：compareMaskLocal，repeatMarkerLocal(将被复用)，markerLocal，tempLocal
-        uint64_t repeatMarkerLocalStart =
-            this->AlignedToTarget(this->ubPBlockLength * this->N * qCount, COMPARE_ALIGNED);
+        repeatMarkerLocalStart = this->AlignedToTarget(this->ubPBlockLength * this->N * qCount, COMPARE_ALIGNED);
         repeatMarkerLocalStart = (repeatMarkerLocalStart == 0 ? COMPARE_ALIGNED : repeatMarkerLocalStart);
 
-        uint64_t markerLocalStart =
-            repeatMarkerLocalStart +
-            this->AlignedToTarget(this->ubPBlockLength * this->N * qCount * sizeof(half), INT8_ALIGNED_NUM);
-        uint64_t tempLocalStart = markerLocalStart + this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
+        markerLocalStart = repeatMarkerLocalStart +
+                           this->AlignedToTarget(this->ubPBlockLength * this->N * qCount * sizeof(half),
+                                                 INT8_ALIGNED_NUM);
+        tempLocalStart = markerLocalStart + this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
+    }
 
-        this->compareMaskLocal = this->allUbLocal[0].template ReinterpretCast<uint8_t>();
-        auto repeatMarkerLocal = this->allUbLocal[repeatMarkerLocalStart].template ReinterpretCast<half>();
-        auto markerLocal = this->allUbLocal[markerLocalStart].template ReinterpretCast<half>();
-        auto tempLocal = this->allUbLocal[tempLocalStart].template ReinterpretCast<half>();
-
-        // 搬入标记Tensor
+    __aicore__ inline void InitMarkerTensor(uint32_t qCount, LocalTensor<half>& markerLocal,
+                                            LocalTensor<half>& tempLocal)
+    {
         this->CopyInWsGm(0, markerLocal, this->N);
         this->PIPE_MTE2_S();
 
@@ -122,8 +117,10 @@ public:
             DataCopyPad(this->repeatGm[i * qCount], tempLocal, copyParams);
             this->PIPE_MTE3_S();
         }
+    }
 
-        // 搬入复制后的标记Tensor
+    __aicore__ inline void ExpandMarkerToUB(uint32_t qCount, LocalTensor<half>& repeatMarkerLocal)
+    {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * qCount * sizeof(half)), 0, 0, 0};
         DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
         DataCopyPad(repeatMarkerLocal, this->repeatGm, copyParams, padParams);
@@ -134,10 +131,13 @@ public:
             DataCopyPad(this->repeatGm[i * this->N * qCount], repeatMarkerLocal, copyParams);
         }
         this->PIPE_MTE3_S();
+    }
 
-        // 搬入完全复制完成的标记Tensor
+    __aicore__ inline void GenerateCompareMask(uint32_t qCount, LocalTensor<half>& repeatMarkerLocal)
+    {
         DataCopyExtParams copyParamsPNQ{
             1, static_cast<uint32_t>(this->ubPBlockLength * this->N * qCount * sizeof(half)), 0, 0, 0};
+        DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
         DataCopyPad(repeatMarkerLocal, this->repeatGm, copyParamsPNQ, padParams);
         this->PIPE_MTE2_S();
 
@@ -145,23 +145,41 @@ public:
         uint32_t compareNums = this->AlignedToTarget(this->ubPBlockLength * this->N * qCount, COMPARE_ALIGNED);
         CompareScalar(this->compareMaskLocal, repeatMarkerLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
         this->PIPE_V_S();
+    }
 
-        // 内存复用：释放 repeatMarkerLocal 空间，作为数据操作的起点
-        this->xLocalStart = repeatMarkerLocalStart;
+    __aicore__ inline void InitDataSpace()
+    {
+        this->xLocalStart = 0;
 
         // 预分配辅助空间
         if constexpr (sizeof(T) == 1) {
-            this->xLocalHalfStart =
-                this->xLocalStart +
-                this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
+            this->xLocalHalfStart = this->xLocalStart +
+                                    this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T),
+                                                          COMPARE_ALIGNED);
         } else if constexpr (sizeof(T) == 8) {
-            this->valueTensorStart =
-                this->xLocalStart +
-                this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T), COMPARE_ALIGNED);
-            uint32_t alignedTotalElements =
-                this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q, COMPARE_ALIGNED);
+            this->valueTensorStart = this->xLocalStart +
+                                     this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q * sizeof(T),
+                                                           COMPARE_ALIGNED);
+            uint32_t alignedTotalElements = this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q,
+                                                                  COMPARE_ALIGNED);
             this->BroadcastValueTensor8B(this->valueTensorStart, alignedTotalElements);
         }
+    }
+
+    __aicore__ inline void InitSelect(uint32_t qCount)
+    {
+        uint64_t repeatMarkerLocalStart, markerLocalStart, tempLocalStart;
+        CalculateUBLayout(qCount, repeatMarkerLocalStart, markerLocalStart, tempLocalStart);
+
+        this->compareMaskLocal = this->allUbLocal[0].template ReinterpretCast<uint8_t>();
+        auto repeatMarkerLocal = this->allUbLocal[repeatMarkerLocalStart].template ReinterpretCast<half>();
+        auto markerLocal = this->allUbLocal[markerLocalStart].template ReinterpretCast<half>();
+        auto tempLocal = this->allUbLocal[tempLocalStart].template ReinterpretCast<half>();
+
+        InitMarkerTensor(qCount, markerLocal, tempLocal);
+        ExpandMarkerToUB(qCount, repeatMarkerLocal);
+        GenerateCompareMask(qCount, repeatMarkerLocal);
+        InitDataSpace();
     }
 
 protected:
@@ -175,9 +193,8 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ void index_fill_front_p(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-    const IndexFillTilingData* tilingData, TPipe* tPipe)
+__aicore__ void index_fill_front_p(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace,
+                                   GM_ADDR tiling, const IndexFillTilingData* tilingData, TPipe* tPipe)
 {
     if (sizeof(T) == sizeof(half)) {
         IndexFillFrontP<half, U> op;

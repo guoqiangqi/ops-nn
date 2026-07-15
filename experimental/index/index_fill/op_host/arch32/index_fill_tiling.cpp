@@ -204,9 +204,9 @@ void IndexFillTilingOp::Init()
     int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
     axis = axis >= 0 ? axis : axis + xDims;
     // usrworkspacesize：标记Tensor+同步Tensor+复制Tensor
-    size_t userWorkspaceSize =
-        ((tilingData.N * SIZE_OF_HALF + tilingData.coreNum * sizeof(uint8_t) + ALIGNED_NUM - 1) / ALIGNED_NUM) *
-        ALIGNED_NUM;
+    size_t userWorkspaceSize = ((tilingData.N * SIZE_OF_HALF + tilingData.coreNum * sizeof(uint8_t) + ALIGNED_NUM - 1) /
+                                ALIGNED_NUM) *
+                               ALIGNED_NUM;
     if (tilingData.tilingKey == 1) {
         // 增加对 8B 数据的判断，若为 8B 类型，所需 workspace 容量按 Q * 2 预留
         auto dtype = context->GetInputDesc(0)->GetDataType();
@@ -267,9 +267,8 @@ ge::graphStatus TilingPrepareForIndexFill(gert::TilingParseContext* context)
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<uint64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill end.");
     return ge::GRAPH_SUCCESS;

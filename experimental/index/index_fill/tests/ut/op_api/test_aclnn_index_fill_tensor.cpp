@@ -29,8 +29,9 @@ protected:
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_int32_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -45,8 +46,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_int32_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float16_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<float>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<float>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<float>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -62,8 +64,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float16_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float32_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<float>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<float>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<float>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -80,8 +83,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float32_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float16_cast_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<float>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -97,8 +101,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float16_cast_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float32_cast_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<float>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -114,8 +119,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float32_cast_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_float16_int32_cast_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<float>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<float>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -131,8 +137,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_float16_int32_cast_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_float32_int32_cast_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<float>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<float>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -149,8 +156,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_float32_int32_cast_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_hwcn_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_HWCN).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_HWCN)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -166,8 +174,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_hwcn_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ncdhw_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCDHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCDHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -183,8 +192,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ncdhw_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ndhwc_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NDHWC).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NDHWC)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -200,8 +210,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ndhwc_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nhwc_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NHWC).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NHWC)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -217,8 +228,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nhwc_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nchw_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -235,8 +247,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nchw_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_minus_dim_out)
 {
     int64_t dim = -1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -253,8 +266,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_minus_dim_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_negative_index)
 {
     int64_t dim = -1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, -1});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -270,8 +284,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_negative_index)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_exceed_negative_index)
 {
     int64_t dim = -1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_NCHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, -5});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -304,8 +319,8 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_max_dim_overflow_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_bool_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_BOOL, ACL_FORMAT_ND).Value(vector<bool>{false, true, false, true, false, false});
+    auto tensor_self = TensorDesc({2, 3}, ACL_BOOL, ACL_FORMAT_ND)
+                           .Value(vector<bool>{false, true, false, true, false, false});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -370,8 +385,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_not_support_complex128_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_self_empty_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 0}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 0}, ACL_INT32, ACL_FORMAT_NCHW)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -403,8 +419,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_input_nullptr_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_output_nullptr_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
 
@@ -420,10 +437,12 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_output_nullptr_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_output_shape_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
-    auto tensor_output =
-        TensorDesc({2, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_output = TensorDesc({2, 2}, ACL_INT32, ACL_FORMAT_ND)
+                             .ValueRange(-10, 10)
+                             .Value(vector<int32_t>{3, 4, 9, 6});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
 
@@ -439,10 +458,12 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_output_shape_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_output_input_dtype_not_match)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
-    auto tensor_output =
-        TensorDesc({2, 3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_output = TensorDesc({2, 3}, ACL_INT64, ACL_FORMAT_ND)
+                             .ValueRange(-10, 10)
+                             .Value(vector<int32_t>{3, 4, 9, 6});
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
 
@@ -458,8 +479,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_output_input_dtype_not_match)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_dim_out)
 {
     int64_t dim = 5;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto tensor_output = TensorDesc(tensor_self);
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
@@ -476,8 +498,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_dim_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_abs_dim_out)
 {
     int64_t dim = -5;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto tensor_output = TensorDesc(tensor_self);
     auto index = IntArrayDesc(vector<int64_t>{0, 2});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
@@ -494,8 +517,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_abs_dim_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_index_empty_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);
@@ -511,8 +535,9 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_index_empty_out)
 TEST_F(l2_index_fill_tensor_test, test_index_fill_index_illegal_out)
 {
     int64_t dim = 1;
-    auto tensor_self =
-        TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-10, 10).Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
+    auto tensor_self = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND)
+                           .ValueRange(-10, 10)
+                           .Value(vector<int32_t>{3, 4, 9, 6, 7, 11});
     auto index = IntArrayDesc(vector<int64_t>{0, 7});
     auto fillVal = ScalarDesc(static_cast<int32_t>(1));
     auto output_tensor = TensorDesc(tensor_self);

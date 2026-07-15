@@ -51,16 +51,13 @@ uint8, int16, double can be supported. \n
 */
 
 REG_OP(IndexFill)
-    .INPUT(
-        x, TensorType(
-               {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16, DT_DOUBLE}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16,
+                          DT_DOUBLE}))
     .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
-    .INPUT(
-        val, TensorType(
-                 {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16, DT_DOUBLE}))
-    .OUTPUT(
-        y, TensorType(
-               {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16, DT_DOUBLE}))
+    .INPUT(val, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16,
+                            DT_DOUBLE}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT64, DT_INT32, DT_BOOL, DT_INT8, DT_UINT8, DT_INT16,
+                           DT_DOUBLE}))
     .REQUIRED_ATTR(dim, Int)
     .OP_END_FACTORY_REG(IndexFill)
 } // namespace ge

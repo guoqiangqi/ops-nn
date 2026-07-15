@@ -38,9 +38,9 @@ extern "C" {
 constexpr size_t MAX_DIM = 8;
 
 // 列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT64,
-    op::DataType::DT_BOOL};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32, op::DataType::DT_FLOAT16,
+                                                                       op::DataType::DT_FLOAT, op::DataType::DT_INT64,
+                                                                       op::DataType::DT_BOOL};
 
 static const std::initializer_list<op::DataType> DTYPE_910B_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT64,
@@ -69,15 +69,14 @@ static bool CheckShape(const aclTensor* self, const aclIntArray* index, int64_t 
     auto selfShape = self->GetViewShape();
     auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
     if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim, selfDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim,
+                selfDim);
         return false;
     }
 
     if ((dim < 0 && selfDim > 0 && dim < -selfDim) || (dim < 0 && selfDim == 0 && dim < -1)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
-            selfDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
+                selfDim);
         return false;
     }
 
@@ -85,9 +84,8 @@ static bool CheckShape(const aclTensor* self, const aclIntArray* index, int64_t 
     for (int64_t i = 0; i < static_cast<int64_t>(index->Size()); i++) {
         auto dimSize = selfDim == 0 ? 1 : static_cast<int64_t>(selfShape.GetDim(transferDim));
         if ((*index)[i] >= dimSize || (*index)[i] < (-dimSize)) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Index value[%ld] is out of range, it should be smaller than [%ld].",
-                (*index)[i], dimSize);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index value[%ld] is out of range, it should be smaller than [%ld].",
+                    (*index)[i], dimSize);
             return false;
         }
     }
@@ -116,8 +114,8 @@ static bool CheckPromoteType(const aclScalar* value)
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* self, int64_t dim, const aclIntArray* index, const aclScalar* value, const aclTensor* out)
+static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclIntArray* index, const aclScalar* value,
+                               const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, index, value, out), ACLNN_ERR_PARAM_NULLPTR);
@@ -139,9 +137,9 @@ static void CheckFormat(const aclTensor* self)
     }
 }
 
-aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, const aclIntArray* index, const aclScalar* value, aclTensor* out,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclIntArray* index,
+                                                 const aclScalar* value, aclTensor* out, uint64_t* workspaceSize,
+                                                 aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -206,15 +204,15 @@ aclnnStatus aclnnIndexFillTensor(void* workspace, uint64_t workspaceSize, aclOpE
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceIndexFillTensorGetWorkspaceSize(
-    aclTensor* selfRef, int64_t dim, const aclIntArray* index, const aclScalar* value, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnInplaceIndexFillTensorGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclIntArray* index,
+                                                        const aclScalar* value, uint64_t* workspaceSize,
+                                                        aclOpExecutor** executor)
 {
     return aclnnIndexFillTensorGetWorkspaceSize(selfRef, dim, index, value, selfRef, workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceIndexFillTensor(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnInplaceIndexFillTensor(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                        aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnInplaceIndexFillTensor);
     // 固定写法，调用框架能力，完成计算

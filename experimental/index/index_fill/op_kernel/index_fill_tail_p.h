@@ -59,12 +59,14 @@ public:
         compareMaskSize = (compareMaskSize == 0 ? COMPARE_ALIGNED : compareMaskSize);
 
         this->valueTensorStart = this->compareMaskStart + compareMaskSize;
-        uint64_t valueTensorSize =
-            (sizeof(T) == 8) ? this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED) : 0;
+        uint64_t valueTensorSize = (sizeof(T) == 8) ?
+                                       this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED) :
+                                       0;
 
         this->xLocalHalfStart = this->valueTensorStart + valueTensorSize;
-        uint64_t xLocalHalfSize =
-            (sizeof(T) == 1) ? this->AlignedToTarget(alignedMaxNums * sizeof(half), COMPARE_ALIGNED) : 0;
+        uint64_t xLocalHalfSize = (sizeof(T) == 1) ?
+                                      this->AlignedToTarget(alignedMaxNums * sizeof(half), COMPARE_ALIGNED) :
+                                      0;
 
         this->xLocalStart = this->xLocalHalfStart + xLocalHalfSize;
         uint64_t xLocalSize = this->AlignedToTarget(alignedMaxNums * sizeof(T), COMPARE_ALIGNED);
@@ -104,9 +106,8 @@ public:
         uint32_t alignedQCount = this->AlignedToTarget(pNums * this->N * 2, COMPARE_ALIGNED);
 
         // Use centralized select!
-        this->ExecuteDataSelect(
-            this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart, this->compareMaskLocal, alignedOrigNums,
-            alignedQCount);
+        this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
+                                this->compareMaskLocal, alignedOrigNums, alignedQCount);
 
         this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, mteNumsInt8);
         this->PIPE_MTE3_S();
@@ -195,9 +196,8 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ void index_fill_tail_p(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-    const IndexFillTilingData* tilingData, TPipe* tPipe)
+__aicore__ void index_fill_tail_p(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace,
+                                  GM_ADDR tiling, const IndexFillTilingData* tilingData, TPipe* tPipe)
 {
     if (sizeof(T) == sizeof(half)) {
         IndexFillTailP<half, U> op;

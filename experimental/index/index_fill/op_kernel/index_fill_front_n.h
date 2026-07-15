@@ -51,8 +51,8 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessOneP(
-        uint64_t frontCoreNums, uint64_t tailCoreNums, uint64_t frontCoreNNums, uint64_t tailCoreNNums, uint64_t pId)
+    __aicore__ inline void ProcessOneP(uint64_t frontCoreNums, uint64_t tailCoreNums, uint64_t frontCoreNNums,
+                                       uint64_t tailCoreNNums, uint64_t pId)
     {
         uint64_t coreNStart = 0;
         uint64_t coreNNums = 0;
@@ -60,8 +60,8 @@ public:
             coreNStart = (GetBlockIdx() - this->corePtr) * frontCoreNNums;
             coreNNums = frontCoreNNums;
         } else if (tailCoreNums > 0) {
-            coreNStart =
-                frontCoreNums * frontCoreNNums + (GetBlockIdx() - this->corePtr - frontCoreNums) * tailCoreNNums;
+            coreNStart = frontCoreNums * frontCoreNNums +
+                         (GetBlockIdx() - this->corePtr - frontCoreNums) * tailCoreNNums;
             coreNNums = tailCoreNNums;
         }
 
@@ -82,8 +82,8 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessNBlock(
-        uint64_t i, uint64_t NBlocks, uint64_t leftN, uint64_t coreNStart, uint64_t pId, uint32_t qCount)
+    __aicore__ inline void ProcessNBlock(uint64_t i, uint64_t NBlocks, uint64_t leftN, uint64_t coreNStart,
+                                         uint64_t pId, uint32_t qCount)
     {
         uint64_t NNums = (i == NBlocks ? leftN : this->ubNBlockLength);
         uint32_t alignedQCount = this->AlignedToTarget(NNums * qCount, COMPARE_ALIGNED);
@@ -103,15 +103,14 @@ public:
         CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, alignedQCount);
         this->PIPE_V_S();
 
-        uint64_t gmStartInt8 =
-            (pId * this->N * this->Q + (coreNStart + i * this->ubNBlockLength) * this->Q) * sizeof(T);
+        uint64_t gmStartInt8 = (pId * this->N * this->Q + (coreNStart + i * this->ubNBlockLength) * this->Q) *
+                               sizeof(T);
         this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, NNums * this->Q * sizeof(T));
         this->PIPE_MTE2_S();
 
         // Use centralized select!
-        this->ExecuteDataSelect(
-            this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart, this->compareMaskLocal, alignedOrigCount,
-            alignedQCount);
+        this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
+                                this->compareMaskLocal, alignedOrigCount, alignedQCount);
 
         this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, NNums * this->Q * sizeof(T));
         this->PIPE_MTE3_S();
@@ -142,20 +141,19 @@ public:
 
         this->wsLocalQStart = OFFSET_UB_LENGTH * sizeof(uint32_t) +
                               this->AlignedToTarget(this->ubNBlockLength * sizeof(half), INT8_ALIGNED_NUM);
-        this->compareMaskStart =
-            this->wsLocalQStart + this->AlignedToTarget(this->ubNBlockLength * qCount * sizeof(half), COMPARE_ALIGNED);
-        this->xLocalStart =
-            this->compareMaskStart + this->AlignedToTarget(this->ubNBlockLength * qCount, COMPARE_ALIGNED);
-        this->xLocalStart =
-            (this->xLocalStart == this->compareMaskStart ? this->compareMaskStart + COMPARE_ALIGNED :
-                                                           this->xLocalStart);
+        this->compareMaskStart = this->wsLocalQStart +
+                                 this->AlignedToTarget(this->ubNBlockLength * qCount * sizeof(half), COMPARE_ALIGNED);
+        this->xLocalStart = this->compareMaskStart +
+                            this->AlignedToTarget(this->ubNBlockLength * qCount, COMPARE_ALIGNED);
+        this->xLocalStart = (this->xLocalStart == this->compareMaskStart ? this->compareMaskStart + COMPARE_ALIGNED :
+                                                                           this->xLocalStart);
 
         if constexpr (sizeof(T) == 1) {
-            this->xLocalHalfStart =
-                this->xLocalStart + this->AlignedToTarget(this->ubNBlockLength * this->Q * sizeof(T), COMPARE_ALIGNED);
+            this->xLocalHalfStart = this->xLocalStart +
+                                    this->AlignedToTarget(this->ubNBlockLength * this->Q * sizeof(T), COMPARE_ALIGNED);
         } else if constexpr (sizeof(T) == 8) {
-            this->valueTensorStart =
-                this->xLocalStart + this->AlignedToTarget(this->ubNBlockLength * this->Q * sizeof(T), COMPARE_ALIGNED);
+            this->valueTensorStart = this->xLocalStart +
+                                     this->AlignedToTarget(this->ubNBlockLength * this->Q * sizeof(T), COMPARE_ALIGNED);
             uint32_t alignedTotalElements = this->AlignedToTarget(this->ubNBlockLength * this->Q, COMPARE_ALIGNED);
             this->BroadcastValueTensor8B(this->valueTensorStart, alignedTotalElements);
         }
@@ -178,9 +176,8 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ void index_fill_front_n(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-    const IndexFillTilingData* tilingData, TPipe* tPipe)
+__aicore__ void index_fill_front_n(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace,
+                                   GM_ADDR tiling, const IndexFillTilingData* tilingData, TPipe* tPipe)
 {
     if (sizeof(T) == sizeof(half)) {
         IndexFillFrontN<half, U> op;

@@ -54,16 +54,16 @@ public:
                                  this->AlignedToTarget(this->nBlockLength * qCount * sizeof(int32_t), COMPARE_ALIGNED);
         this->wsLocalStart = this->compareMaskStart +
                              this->AlignedToTarget(this->nBlockLength * qCount * sizeof(uint8_t), COMPARE_ALIGNED);
-        this->wsLocalQStart =
-            this->wsLocalStart + this->AlignedToTarget(this->nBlockLength * sizeof(half), COMPARE_ALIGNED);
-        this->xLocalStart =
-            this->wsLocalQStart + this->AlignedToTarget(this->nBlockLength * qCount * sizeof(half), COMPARE_ALIGNED);
+        this->wsLocalQStart = this->wsLocalStart +
+                              this->AlignedToTarget(this->nBlockLength * sizeof(half), COMPARE_ALIGNED);
+        this->xLocalStart = this->wsLocalQStart +
+                            this->AlignedToTarget(this->nBlockLength * qCount * sizeof(half), COMPARE_ALIGNED);
 
         // xLocalHalf 和 valueTensor 在不同数据位宽下是互斥使用的，所以共享同一块内存起点
-        this->xLocalHalfStart =
-            this->xLocalStart + this->AlignedToTarget(this->nBlockLength * qCount * sizeof(T), COMPARE_ALIGNED);
-        this->valueTensorStart =
-            this->xLocalStart + this->AlignedToTarget(this->nBlockLength * qCount * sizeof(T), COMPARE_ALIGNED);
+        this->xLocalHalfStart = this->xLocalStart +
+                                this->AlignedToTarget(this->nBlockLength * qCount * sizeof(T), COMPARE_ALIGNED);
+        this->valueTensorStart = this->xLocalStart +
+                                 this->AlignedToTarget(this->nBlockLength * qCount * sizeof(T), COMPARE_ALIGNED);
 
         uint64_t frontCoreNums = 0;
         uint64_t tailCoreNums = 0;
@@ -132,9 +132,8 @@ public:
         if constexpr (sizeof(T) == 8) {
             uint32_t alignedQCount = this->AlignedToTarget(nNums * 2, COMPARE_ALIGNED);
             this->wsLocalQ = this->allUbLocal[this->wsLocalQStart].template ReinterpretCast<half>();
-            Gather(
-                this->wsLocalQ, this->wsLocal, this->offsetLocal.template ReinterpretCast<uint32_t>(), 0,
-                alignedQCount);
+            Gather(this->wsLocalQ, this->wsLocal, this->offsetLocal.template ReinterpretCast<uint32_t>(), 0,
+                   alignedQCount);
             this->PIPE_V_S();
             CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, alignedQCount);
             this->PIPE_V_S();
@@ -155,9 +154,8 @@ public:
         uint32_t alignedQCount = this->AlignedToTarget(nNums * 2, COMPARE_ALIGNED);
 
         // Use centralized select!
-        this->ExecuteDataSelect(
-            this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart, this->compareMaskLocal, alignedOrigNums,
-            alignedQCount);
+        this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
+                                this->compareMaskLocal, alignedOrigNums, alignedQCount);
 
         this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, nNums * sizeof(T));
         this->PIPE_MTE3_S();
@@ -180,9 +178,8 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ void index_fill_tail_n(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-    const IndexFillTilingData* tilingData, TPipe* tPipe)
+__aicore__ void index_fill_tail_n(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace,
+                                  GM_ADDR tiling, const IndexFillTilingData* tilingData, TPipe* tPipe)
 {
     if (sizeof(T) == sizeof(half)) {
         IndexFillTailN<half, U> op;

@@ -34,9 +34,8 @@ class IndexFillBase {
 public:
     __aicore__ inline IndexFillBase() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
-        const IndexFillTilingData* tilingData, TPipe* tPipe)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling,
+                                const IndexFillTilingData* tilingData, TPipe* tPipe)
     {
         this->coreNum = tilingData->coreNum;
         this->N = tilingData->N;
@@ -59,15 +58,15 @@ public:
         auto userWorkSpace = GetUserWorkspace(workspace);
         this->wsGm.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(userWorkSpace)); // wsLocal, sysLocal
         this->sysGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(userWorkSpace) + this->N * sizeof(half));
-        uint64_t preHalfNums =
-            (((this->N * sizeof(half) + this->coreNum * sizeof(uint8_t) + INT8_ALIGNED_NUM - 1) / INT8_ALIGNED_NUM) *
-             INT8_ALIGNED_NUM) /
-            sizeof(half);
+        uint64_t preHalfNums = (((this->N * sizeof(half) + this->coreNum * sizeof(uint8_t) + INT8_ALIGNED_NUM - 1) /
+                                 INT8_ALIGNED_NUM) *
+                                INT8_ALIGNED_NUM) /
+                               sizeof(half);
         this->repeatGm.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(userWorkSpace) + preHalfNums);
-        uint64_t preInt32Nums =
-            (((this->N * sizeof(half) + this->coreNum * sizeof(uint8_t) + INT8_ALIGNED_NUM - 1) / INT8_ALIGNED_NUM) *
-             INT8_ALIGNED_NUM) /
-            sizeof(int32_t);
+        uint64_t preInt32Nums = (((this->N * sizeof(half) + this->coreNum * sizeof(uint8_t) + INT8_ALIGNED_NUM - 1) /
+                                  INT8_ALIGNED_NUM) *
+                                 INT8_ALIGNED_NUM) /
+                                sizeof(int32_t);
         this->gatherGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(userWorkSpace) + preInt32Nums);
 
         this->pipe->InitBuffer(this->allUbBuf, this->ubSize * sizeof(uint8_t));
@@ -102,8 +101,8 @@ public:
         }
     }
 
-    __aicore__ inline void GetCoreTask(
-        uint64_t& coreDataTaskIndices, uint64_t& coreIndicesGmStart, uint64_t& coreIndicesGmEnd)
+    __aicore__ inline void GetCoreTask(uint64_t& coreDataTaskIndices, uint64_t& coreIndicesGmStart,
+                                       uint64_t& coreIndicesGmEnd)
     {
         if (GetBlockIdx() < this->frontCoreNumTaskIndices) {
             coreDataTaskIndices = this->frontCoreDataTaskIndices;
@@ -201,8 +200,8 @@ public:
                 }
                 uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : INDICES_UB_LENGTH);
                 uint64_t gmStartInt8 = (coreIndicesGmStart + INDICES_UB_LENGTH * i) * sizeof(U);
-                uint64_t ubStartInt8 =
-                    ((this->N * sizeof(half) + INT8_ALIGNED_NUM - 1) / INT8_ALIGNED_NUM) * INT8_ALIGNED_NUM;
+                uint64_t ubStartInt8 = ((this->N * sizeof(half) + INT8_ALIGNED_NUM - 1) / INT8_ALIGNED_NUM) *
+                                       INT8_ALIGNED_NUM;
                 uint64_t mteNumsInt8 = indicesNums * sizeof(U);
                 CopyIn(this->indicesGm, gmStartInt8, ubStartInt8, mteNumsInt8);
                 PIPE_MTE2_S();
@@ -276,16 +275,16 @@ public:
         DataCopyPad(this->wsGm[gmStartHalf], wsLocal_, copyParams);
     }
 
-    __aicore__ inline void CopyIn(
-        GlobalTensor<uint8_t> gmTensor, uint64_t gmStartInt8, uint64_t ubStartInt8, uint64_t mteNumsInt8)
+    __aicore__ inline void CopyIn(GlobalTensor<uint8_t> gmTensor, uint64_t gmStartInt8, uint64_t ubStartInt8,
+                                  uint64_t mteNumsInt8)
     {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNumsInt8 * sizeof(uint8_t)), 0, 0, 0};
         DataCopyPadExtParams<uint8_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->allUbLocal[ubStartInt8], gmTensor[gmStartInt8], copyParams, padParams);
     }
 
-    __aicore__ inline void CopyOut(
-        GlobalTensor<uint8_t> gmTensor, uint64_t gmStartInt8, uint64_t ubStartInt8, uint64_t mteNumsInt8)
+    __aicore__ inline void CopyOut(GlobalTensor<uint8_t> gmTensor, uint64_t gmStartInt8, uint64_t ubStartInt8,
+                                   uint64_t mteNumsInt8)
     {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNumsInt8 * sizeof(uint8_t)), 0, 0, 0};
         DataCopyPad(gmTensor[gmStartInt8], this->allUbLocal[ubStartInt8], copyParams);
@@ -350,9 +349,8 @@ public:
         this->value = this->valueLocal.GetValue(0);
     }
 
-    __aicore__ inline void coreSplit(
-        uint64_t coreNums, uint64_t dataNums, uint64_t& frontCoreNums, uint64_t& tailCoreNums,
-        uint64_t& frontCoreDataNums, uint64_t& tailCoreDataNums)
+    __aicore__ inline void coreSplit(uint64_t coreNums, uint64_t dataNums, uint64_t& frontCoreNums,
+                                     uint64_t& tailCoreNums, uint64_t& frontCoreDataNums, uint64_t& tailCoreDataNums)
     {
         coreNums = coreNums == 0 ? 1 : coreNums;
         tailCoreDataNums = dataNums / coreNums;
@@ -425,9 +423,9 @@ public:
     }
 
     // 2. Centralized Select Computation
-    __aicore__ inline void ExecuteDataSelect(
-        uint64_t xLocalStartOffset, uint64_t xLocalHalfStartOffset, uint64_t valTensorStartOffset,
-        LocalTensor<uint8_t>& cmpMask, uint32_t alignedOrigCount, uint32_t alignedQCount)
+    __aicore__ inline void ExecuteDataSelect(uint64_t xLocalStartOffset, uint64_t xLocalHalfStartOffset,
+                                             uint64_t valTensorStartOffset, LocalTensor<uint8_t>& cmpMask,
+                                             uint32_t alignedOrigCount, uint32_t alignedQCount)
     {
         this->xLocal = this->allUbLocal[xLocalStartOffset].template ReinterpretCast<T>();
 
@@ -435,9 +433,8 @@ public:
             auto xLocalHalf = this->allUbLocal[xLocalHalfStartOffset].template ReinterpretCast<half>();
             Cast(xLocalHalf, this->xLocal, RoundMode::CAST_NONE, alignedOrigCount);
             this->PIPE_V_S();
-            Select(
-                xLocalHalf, cmpMask, xLocalHalf, static_cast<half>(this->value), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                alignedOrigCount);
+            Select(xLocalHalf, cmpMask, xLocalHalf, static_cast<half>(this->value), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                   alignedOrigCount);
             this->PIPE_V_S();
             Cast(this->xLocal, xLocalHalf, RoundMode::CAST_NONE, alignedOrigCount);
             this->PIPE_V_S();
@@ -448,8 +445,8 @@ public:
             Select(xLocalFloat, cmpMask, xLocalFloat, valueFloat, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedQCount);
             this->PIPE_V_S();
         } else {
-            Select(
-                this->xLocal, cmpMask, this->xLocal, this->value, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedOrigCount);
+            Select(this->xLocal, cmpMask, this->xLocal, this->value, SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                   alignedOrigCount);
             this->PIPE_V_S();
         }
     }
@@ -470,9 +467,8 @@ public:
             this->PIPE_MTE2_S();
 
             uint32_t addsCalCount = this->AlignedToTarget(mteLength, COMPARE_ALIGNED);
-            Adds(
-                offsetLoc[i * INT32_ALIGNED_NUM * qCount], offsetLoc[i * INT32_ALIGNED_NUM * qCount],
-                static_cast<int32_t>(i * INT32_ALIGNED_NUM * sizeof(half)), addsCalCount);
+            Adds(offsetLoc[i * INT32_ALIGNED_NUM * qCount], offsetLoc[i * INT32_ALIGNED_NUM * qCount],
+                 static_cast<int32_t>(i * INT32_ALIGNED_NUM * sizeof(half)), addsCalCount);
             this->PIPE_V_S();
         }
         this->PIPE_MTE2_S();
