@@ -764,6 +764,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 ep_og.reluWeight1 = reinterpret_cast<GM_ADDR>(
                     reinterpret_cast<__gm__ float*>(extendParams->reluWeight1) + ogBsOff);
             }
+            if (extendParams->y1 != nullptr) {
+                ep_og.y1 = reinterpret_cast<GM_ADDR>(
+                    reinterpret_cast<__gm__ Output1T*>(extendParams->y1) + ogOutOff);
+            }
             epPtr = &ep_og;
         }
 
