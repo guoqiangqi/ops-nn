@@ -138,6 +138,10 @@ bool SupportAicore4Unique2(const aclTensor* self)
     return true;
 }
 
+extern aclnnStatus ComputeInverseIndices(const aclTensor* sortedValues, const aclTensor* sortedIndices,
+                                         const aclTensor* selfContiguous, const aclTensor* inverseOut,
+                                         aclOpExecutor* executor);
+
 aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool returnInverse, bool returnCounts,
                                     aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
                                     aclOpExecutor* executor)
@@ -183,28 +187,8 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
 
     // AdjDiff for inverseOut
     if (returnInverse) {
-        const aclTensor* dimTensor = nullptr;
-        int64_t firstDimOf1DTensor = 0;
-        dimTensor = executor->ConvertToTensor(&firstDimOf1DTensor, 1, DataType::DT_INT64);
-        auto adjDiff = l0op::AdjacentDifference(sortedValues, indicesType, executor);
-        auto sumIdx = l0op::Cumsum(adjDiff, dimTensor, executor);
-        auto newData = executor->AllocTensor(sumIdx->GetViewShape(), sumIdx->GetDataType(), sumIdx->GetViewFormat());
-        CHECK_RET(newData != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto inverseIdx = l0op::ScatterElements(newData, sortedIndices, sumIdx, 0, "none", executor);
-
-        // 将一维inverse indices reshape回原始多维shape
-        auto inverseIdxReshape = l0op::Reshape(inverseIdx, selfContiguous->GetViewShape(), executor);
-        OP_CHECK_NULL(inverseIdxReshape, return ACLNN_ERR_INNER_NULLPTR);
-
-        const aclTensor* viewCopyInverseIdx = nullptr;
-        if (Ops::NN::AclnnUtil::IsRegbase()) {
-            viewCopyInverseIdx = l0op::ViewCopy(inverseIdxReshape, inverseOut, executor);
-            CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        } else {
-            auto inverseIdxInt64 = l0op::Cast(inverseIdxReshape, DataType::DT_INT64, executor);
-            viewCopyInverseIdx = l0op::ViewCopy(inverseIdxInt64, inverseOut, executor);
-            CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
+        auto ret = ComputeInverseIndices(sortedValues, sortedIndices, selfContiguous, inverseOut, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
     return ACLNN_SUCCESS;
 }
