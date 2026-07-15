@@ -263,7 +263,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt>::LoadFmapL1(GM_ADDR x)
+                                         WeightFmt>::LoadFmapL1(GM_ADDR x, uint64_t ogFmapOff)
 {
     // Per-group fmap slice: each core handles groupsPerCore groups.
     uint32_t groupCin = tiling_->cin / tiling_->groups;
