@@ -152,113 +152,95 @@ static const aclTensor* SwapDim(const aclTensor* self, aclOpExecutor* executor)
     return selfTrans;
 }
 
-static aclnnStatus HandleEmptyTensors(const aclTensor* self, const aclTensor* index, aclTensor* out,
-                                      aclOpExecutor* executor)
+static aclnnStatus HandleEmptyOrZeroSize(const aclTensor* self, const aclTensor* index, aclTensor* out,
+                                         aclOpExecutor* executor, uint64_t* workspaceSize)
 {
+    *workspaceSize = 0;
     auto viewCopyResult = l0op::ViewCopy(self, out, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus PreprocessInputTensors(const aclTensor* self, const aclTensor* index, aclTensor*& selfContiguous,
-                                          aclTensor*& indexContiguous, aclOpExecutor* executor)
+static const aclTensor* HandleTransposeIfNeeded(const aclTensor* tensor, bool needTranspose, int64_t* dim,
+                                                aclOpExecutor* executor)
 {
-    selfContiguous = l0op::Contiguous(self, executor);
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    indexContiguous = l0op::Contiguous(index, executor);
-    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 0维Tensor转1维
-    int64_t squeezeDim = 0;
-    bool needUnsqueeze = (selfContiguous->GetViewShape().GetDimNum() == 0);
-    selfContiguous = needUnsqueeze ? l0op::UnsqueezeNd(selfContiguous, squeezeDim, executor) : selfContiguous;
-    CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze failed!");
-
-    needUnsqueeze = (indexContiguous->GetViewShape().GetDimNum() == 0);
-    indexContiguous = needUnsqueeze ? l0op::UnsqueezeNd(indexContiguous, squeezeDim, executor) : indexContiguous;
-    CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze failed!");
-
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus HandleTranspose(aclTensor*& tensor, aclOpExecutor* executor)
-{
-    tensor = SwapDim(tensor, executor);
-    CHECK_RET(tensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus ExecuteIndexFill(const aclTensor* selfContiguous, const aclTensor* indexContiguous,
-                                    const aclTensor* valueTensor, int64_t dim, bool isInplace, aclTensor*& indexFillOut,
-                                    aclOpExecutor* executor)
-{
-    if (isInplace && Ops::NN::AclnnUtil::IsRegbase()) {
-        indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, executor);
-    } else {
-        indexFillOut = l0op::IndexFill(selfContiguous, indexContiguous, valueTensor, dim, executor);
+    if (!needTranspose) {
+        return tensor;
     }
-    CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
+    auto transposed = SwapDim(tensor, executor);
+    CHECK_RET(transposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (dim != nullptr) {
+        *dim = 0;
+    }
+    return transposed;
 }
 
 aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclScalar* value, aclTensor* out, bool isInplace,
                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    // 参数检查
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    // 固定写法，参数检查
     auto ret = CheckParams(self, dim, index, value, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 创建OpExecutor
+    // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 处理空张量场景
+    // 合并 Empty 和 Size==0 场景
     if (self->IsEmpty() || index->IsEmpty() || index->Size() == 0) {
-        *workspaceSize = 0;
-        ret = HandleEmptyTensors(self, index, out, uniqueExecutor.get());
+        ret = HandleEmptyOrZeroSize(self, index, out, uniqueExecutor.get(), workspaceSize);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    // 预处理输入
-    aclTensor* selfContiguous = nullptr;
-    aclTensor* indexContiguous = nullptr;
-    ret = PreprocessInputTensors(self, index, selfContiguous, indexContiguous, uniqueExecutor.get());
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // 固定写法，将输入转换成连续的tensor
+    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 转换value为Tensor
+    // 0维Tensor，转1维
+    int64_t squeezeDim = 0;
+    bool needUnsqueeze = (selfContiguous->GetViewShape().GetDimNum() == 0);
+    selfContiguous = needUnsqueeze ? l0op::UnsqueezeNd(selfContiguous, squeezeDim, uniqueExecutor.get()) :
+                                     selfContiguous;
+    CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze failed!");
+    needUnsqueeze = (indexContiguous->GetViewShape().GetDimNum() == 0);
+    indexContiguous = needUnsqueeze ? l0op::UnsqueezeNd(indexContiguous, squeezeDim, uniqueExecutor.get()) :
+                                      indexContiguous;
+    CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze failed!");
+
+    // 将value 转为和self同类型的Tensor
     auto valueTensor = uniqueExecutor.get()->ConvertToTensor(value, selfContiguous->GetDataType());
     CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 处理转置（如果需要）
+    // self为bool和int64时，暂时只支持非尾轴计算，遇到尾轴需转置首轴
     bool needTranspose = NeedTranspose(selfContiguous, dim);
-    if (needTranspose) {
-        ret = HandleTranspose(selfContiguous, uniqueExecutor.get());
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        dim = 0;
+    selfContiguous = HandleTransposeIfNeeded(selfContiguous, needTranspose, &dim, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* indexFillOut = nullptr;
+    if (isInplace && Ops::NN::AclnnUtil::IsRegbase()) {
+        indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+        CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        // 进行IndexFill计算
+        indexFillOut = l0op::IndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+        CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // 执行IndexFill计算
-    aclTensor* indexFillOut = nullptr;
-    ret = ExecuteIndexFill(selfContiguous, indexContiguous, valueTensor, dim, isInplace, indexFillOut,
-                           uniqueExecutor.get());
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    indexFillOut = HandleTransposeIfNeeded(indexFillOut, needTranspose, nullptr, uniqueExecutor.get());
+    CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 转置回来（如果需要）
-    if (needTranspose) {
-        ret = HandleTranspose(indexFillOut, uniqueExecutor.get());
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    }
-
-    // 拷贝结果到输出
+    // 固定写法，将计算结果拷贝到输出out上
     auto viewCopyResult = l0op::ViewCopy(indexFillOut, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 获取workspace大小并释放executor
+    // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     // 需要把 uniqueExecutor持有executor转移给executor
     uniqueExecutor.ReleaseTo(executor);
