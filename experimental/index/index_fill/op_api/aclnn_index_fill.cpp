@@ -70,17 +70,17 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out)
     // 校验self的shape是否等于out的shape
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
 
-    auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
     auto selfShape = self->GetViewShape();
-    if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim value error, input dim[%ld] is greater than self dim[%ld] in Op IndexFill.", dim, selfDim);
+    auto selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    if ((dim != 0 && dim >= selfDimNum) || (dim == 0 && dim > selfDimNum)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim,
+                selfDimNum);
         return false;
     }
 
-    if ((dim < 0 && selfDim > 0 && dim < -selfDim) || (dim < 0 && selfDim == 0 && dim < -1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld]  in Op IndexFill.", dim, selfDim);
+    if ((dim < 0 && selfDimNum > 0 && dim < -selfDimNum) || (dim < 0 && selfDimNum == 0 && dim < -1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
+                selfDimNum);
         return false;
     }
     return true;
@@ -128,9 +128,9 @@ static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
-        auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-        dim = dim >= 0 ? dim : dim + selfDimNum;
-        if (dim == selfDimNum - 1) {
+        auto selfDimNumNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+        dim = dim >= 0 ? dim : dim + selfDimNumNum;
+        if (dim == selfDimNumNum - 1) {
             return true;
         }
     }
@@ -140,20 +140,20 @@ static bool NeedTranspose(const aclTensor* self, int64_t dim)
 static const aclTensor* SwapDim(const aclTensor* self, aclOpExecutor* executor)
 {
     // 交换self的首轴与尾轴
-    auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-    std::vector<int64_t> perm(selfDimNum);
-    for (int64_t i = 0; i < selfDimNum; ++i) {
+    auto selfDimNumNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+    std::vector<int64_t> perm(selfDimNumNum);
+    for (int64_t i = 0; i < selfDimNumNum; ++i) {
         perm[i] = i;
     }
-    std::swap(perm[0], perm[selfDimNum - 1]);
-    auto valuePerm = executor->AllocIntArray(perm.data(), selfDimNum);
+    std::swap(perm[0], perm[selfDimNumNum - 1]);
+    auto valuePerm = executor->AllocIntArray(perm.data(), selfDimNumNum);
     OP_CHECK_NULL(valuePerm, return nullptr);
     auto selfTrans = l0op::Transpose(self, valuePerm, executor);
     return selfTrans;
 }
 
-static aclnnStatus HandleEmptyOrZeroSize(const aclTensor* self, const aclTensor* index, aclTensor* out,
-                                         aclOpExecutor* executor, uint64_t* workspaceSize)
+static aclnnStatus HandleEmptyOrZeroSize(const aclTensor* self, aclTensor* out, aclOpExecutor* executor,
+                                         uint64_t* workspaceSize)
 {
     *workspaceSize = 0;
     auto viewCopyResult = l0op::ViewCopy(self, out, executor);
@@ -191,7 +191,7 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
 
     // 合并 Empty 和 Size==0 场景
     if (self->IsEmpty() || index->IsEmpty() || index->Size() == 0) {
-        ret = HandleEmptyOrZeroSize(self, index, out, uniqueExecutor.get(), workspaceSize);
+        ret = HandleEmptyOrZeroSize(self, out, uniqueExecutor.get(), workspaceSize);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

@@ -69,14 +69,13 @@ static bool CheckShape(const aclTensor* self, const aclIntArray* index, int64_t 
     auto selfShape = self->GetViewShape();
     auto selfDim = static_cast<int64_t>(selfShape.GetDimNum());
     if ((dim != 0 && dim >= selfDim) || (dim == 0 && dim > selfDim)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim value error, input dim[%ld] is greater than self dim[%ld] in Op IndexFillTensor.", dim, selfDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim[%ld] is greater than self dim[%ld].", dim,
+                selfDim);
         return false;
     }
 
     if ((dim < 0 && selfDim > 0 && dim < -selfDim) || (dim < 0 && selfDim == 0 && dim < -1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld] in Op IndexFillTensor.", dim,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
                 selfDim);
         return false;
     }
