@@ -19,12 +19,13 @@
  * where alpha = 1.6732632423543772848170429916717
  *       scale = 1.0507009873554804934193349852946
  *
- * Template parameter T (mapped by TilingKey):
- *   - float:       TilingKey 0: direct computation in float32
- *   - half:        TilingKey 1: cast fp16 -> fp32 -> compute -> cast back to fp16  ← 用户约定：FP16 必须走 FP32 中间
- *   - bfloat16_t:  TilingKey 2: cast bf16 -> fp32 -> compute -> cast back to bf16
- *   - int32_t:     TilingKey 3: cast int32 -> fp32 -> compute -> cast back to int32
- *   - int8_t:      TilingKey 4: int8 -> half -> compute in half -> ceil negative -> int8
+ * Template parameter T 由 kernel 入口绑定为 DTYPE_X（def 驱动 dtype，构建系统注入），
+ * 各 dtype 的计算路径在 Compute() 内由 if constexpr 编译期分发：
+ *   - float:       direct computation in float32
+ *   - half:        cast fp16 -> fp32 -> compute -> cast back to fp16  ← 用户约定：FP16 必须走 FP32 中间
+ *   - bfloat16_t:  cast bf16 -> fp32 -> compute -> cast back to bf16
+ *   - int32_t:     cast int32 -> fp32 -> compute -> cast back to int32
+ *   - int8_t:      int8 -> half -> compute in half -> ceil negative -> int8
  *
  * Buffer layout (single buffer):
  *   inputQueue(1 buf):  ubFactor * sizeof(T)
