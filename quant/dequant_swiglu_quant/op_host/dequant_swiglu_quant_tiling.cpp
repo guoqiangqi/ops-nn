@@ -615,7 +615,8 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx)
 
     // UbFactorDimx is 1,compute maxOutDimy
     int64_t numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE - BLOCK_SIZE - db * BLOCK_SIZE -
-                        static_cast<int64_t>(sizeof(float));
+                        static_cast<int64_t>(sizeof(float)) -
+                        BLOCK_ELEM * BLOCK_ELEM * static_cast<int64_t>(sizeof(float));
     int64_t denominator = 5 * static_cast<int64_t>(sizeof(float)) +
                           db * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + static_cast<int64_t>(sizeof(int8_t)) +
                           biasBufferY + SweiGLUBufferY + quantOffsetSpace;
@@ -636,7 +637,8 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx)
 
     denominator = db * (outDimy_ * SWI_FACTOR + BLOCK_ELEM) * static_cast<int64_t>(sizeof(float)) +
                   outDimy_ * static_cast<int64_t>(sizeof(int8_t)) + static_cast<int64_t>(sizeof(float)) +
-                  outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + SweiGLUBufferX;
+                  outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + SweiGLUBufferX +
+                  BLOCK_ELEM * static_cast<int64_t>(sizeof(float));
     ubFactorDimx = static_cast<int64_t>(numerator / denominator);
     ubFactorDimx = std::min(ubFactorDimx, inDimx_);
     OP_LOGI(context_->GetNodeName(), "Get ubFactorDimx[%ld]", ubFactorDimx);
