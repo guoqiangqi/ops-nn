@@ -53,6 +53,8 @@ private:
     __aicore__ inline void TransOut(int64_t hoNum);
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
+    __aicore__ inline void ProcessBlocksHIn1KW1();
+    __aicore__ inline void CopyOutRepeatRow(int64_t ncIdx, int64_t ncNum, int64_t hoGlobalStart, int64_t hoNum);
 
     // wi→wo reverse mapping buffers for W-upsampling
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
@@ -535,6 +537,62 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOutRepeatRow(int64_t ncIdx, int64_t ncNum,
+                                                                                     int64_t hoGlobalStart,
+                                                                                     int64_t hoNum)
+{
+    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut),
+                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
+
+    LocalTensor<T> resOutLocal = this->resQue1_.template DeQue<T>();
+
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = 1;
+    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
+    valueParams.srcStride = 0;
+    valueParams.dstStride = 0;
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = ncNum;
+    loopModeParams.loop2Size = hoNum;
+    loopModeParams.loop1SrcStride = rowNumAlign * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
+    loopModeParams.loop2DstStride = this->tilingData_->wOut * sizeof(T);
+
+    int64_t yOff = ncBase * this->outHW_ + hoGlobalStart * this->tilingData_->wOut;
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyPad(this->yGm_[yOff], resOutLocal, valueParams);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+
+    this->resQue1_.FreeTensor(resOutLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessBlocksHIn1KW1()
+{
+    int64_t lastNcIdx = -1;
+
+    BlockParam blockPara;
+    for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
+        this->CalBlockPara(curIdx, blockPara);
+
+        if (blockPara.ncIdx != lastNcIdx) {
+            this->CopyInputBatch(blockPara.ncIdx, blockPara.ncNum, 0, 1);
+            this->TransInputBatch(1);
+            AccumulateRowsToHoWUpsampleKW1(0, 0, 1, true);
+            lastNcIdx = blockPara.ncIdx;
+        }
+
+        TransOut(1);
+
+        int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
+        CopyOutRepeatRow(blockPara.ncIdx, blockPara.ncNum, hoGlobalStart, blockPara.hoNum);
+    }
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Process()
 {
     if (GetBlockIdx() >= this->tilingData_->useCoreNum) {
@@ -546,6 +604,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Process()
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
+
+    int64_t wIn = this->tilingData_->wIn;
+    int64_t wOut = this->tilingData_->wOut;
+    bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
+
+    if (this->tilingData_->hIn == 1 && isKW1) {
+        ProcessBlocksHIn1KW1();
+        return;
+    }
 
     BlockParam blockPara;
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
