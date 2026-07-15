@@ -41,29 +41,27 @@ using namespace AscendC;
 
 // ─── 常量 ───
 constexpr uint32_t kVlBytes = Ops::Base::GetVRegSize(); // VL = 256B
-constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64
+constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);  // = 64
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 constexpr uint32_t kBlockBytes = Ops::Base::GetUbBlockSize(); // 32B
-constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float); // = 8
+constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float);   // = 8
 
-constexpr AscendC::Reg::CastTrait kCastTraitToFp32{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_NONE};
+constexpr AscendC::Reg::CastTrait kCastTraitToFp32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
 
-constexpr AscendC::Reg::CastTrait kCastTraitFromFp32Fp16{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitFromFp32Fp16{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                         AscendC::Reg::MaskMergeMode::ZEROING,
+                                                         AscendC::RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait kCastTraitFromFp32Int32{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitFromFp32Int32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_TRUNC};
 
 // ─── __simd_vf__ 函数（asc_vf_call 调用目标）───
 
 template <typename DType>
-__simd_vf__ inline void CastSquareVfImpl(
-    __ubuf__ DType* src, __ubuf__ float* dst,
-    uint32_t totalElems, uint16_t repeatTime)
+__simd_vf__ inline void CastSquareVfImpl(__ubuf__ DType* src, __ubuf__ float* dst, uint32_t totalElems,
+                                         uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<DType, float>;
     constexpr bool IsB16 = (sizeof(DType) == 2);
@@ -92,10 +90,8 @@ __simd_vf__ inline void CastSquareVfImpl(
     }
 }
 
-__simd_vf__ inline void ClearChunkExtTailRVfImpl(
-    __ubuf__ float* base,
-    uint32_t extStart, uint32_t aStride,
-    uint32_t extLanes, uint16_t aU16, uint16_t repPerA)
+__simd_vf__ inline void ClearChunkExtTailRVfImpl(__ubuf__ float* base, uint32_t extStart, uint32_t aStride,
+                                                 uint32_t extLanes, uint16_t aU16, uint16_t repPerA)
 {
     AscendC::Reg::RegTensor<float> idReg;
     AscendC::Reg::Duplicate(idReg, 0.0f);
@@ -104,17 +100,16 @@ __simd_vf__ inline void ClearChunkExtTailRVfImpl(
         int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(aStride);
         uint32_t remaining = extLanes;
         for (uint16_t r = 0; r < repPerA; ++r) {
-            int32_t off =
-                aOff + static_cast<int32_t>(extStart) + static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
+            int32_t off = aOff + static_cast<int32_t>(extStart) +
+                          static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
             auto mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::StoreAlign(base + off, idReg, mask);
         }
     }
 }
 
-__simd_vf__ inline void ClearChunkExtTailAVfImpl(
-    __ubuf__ float* base,
-    uint32_t startElem, uint32_t totalClear, uint16_t repCount)
+__simd_vf__ inline void ClearChunkExtTailAVfImpl(__ubuf__ float* base, uint32_t startElem, uint32_t totalClear,
+                                                 uint16_t repCount)
 {
     AscendC::Reg::RegTensor<float> idReg;
     AscendC::Reg::Duplicate(idReg, 0.0f);
@@ -127,9 +122,8 @@ __simd_vf__ inline void ClearChunkExtTailAVfImpl(
     }
 }
 
-__simd_vf__ inline void MergeTmpBufVfImpl(
-    __ubuf__ float* p0, __ubuf__ float* p1,
-    uint32_t totalElems, uint16_t repeatTime)
+__simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* p0, __ubuf__ float* p1, uint32_t totalElems,
+                                          uint16_t repeatTime)
 {
     AscendC::Reg::RegTensor<float> aReg, bReg;
     AscendC::Reg::MaskReg mask;
@@ -144,8 +138,7 @@ __simd_vf__ inline void MergeTmpBufVfImpl(
     }
 }
 
-__simd_vf__ inline void ClearCacheTreeVfImpl(
-    __ubuf__ float* base, uint32_t totalElems, uint16_t repeatTime)
+__simd_vf__ inline void ClearCacheTreeVfImpl(__ubuf__ float* base, uint32_t totalElems, uint16_t repeatTime)
 {
     AscendC::Reg::RegTensor<float> zReg;
     AscendC::Reg::Duplicate(zReg, 0.0f);
@@ -158,10 +151,9 @@ __simd_vf__ inline void ClearCacheTreeVfImpl(
     }
 }
 
-__simd_vf__ inline void DoCachingVfImpl(
-    __ubuf__ float* srcPtr, __ubuf__ float* cachePtr,
-    uint32_t laneN, uint32_t levelStride, int32_t levelOff,
-    uint16_t repeatTime, uint16_t cacheLvlU16)
+__simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* srcPtr, __ubuf__ float* cachePtr, uint32_t laneN,
+                                        uint32_t levelStride, int32_t levelOff, uint16_t repeatTime,
+                                        uint16_t cacheLvlU16)
 {
     AscendC::Reg::RegTensor<float> aReg, bReg;
     AscendC::Reg::MaskReg mask;
@@ -182,9 +174,8 @@ __simd_vf__ inline void DoCachingVfImpl(
 }
 
 template <typename DType>
-__simd_vf__ inline void PostElewiseVfImpl(
-    __ubuf__ float* rootPtr, __ubuf__ DType* outPtr,
-    uint32_t laneN, uint16_t repeatTime)
+__simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ DType* outPtr, uint32_t laneN,
+                                          uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<DType, float>;
     constexpr bool IsB16 = (sizeof(DType) == 2);
@@ -213,9 +204,8 @@ __simd_vf__ inline void PostElewiseVfImpl(
 }
 
 template <typename DType>
-__simd_vf__ inline void Phase2PostElewiseVfImpl(
-    __ubuf__ float* srcPtr, __ubuf__ DType* dstPtr,
-    uint32_t aLen, uint16_t repeatTime)
+__simd_vf__ inline void Phase2PostElewiseVfImpl(__ubuf__ float* srcPtr, __ubuf__ DType* dstPtr, uint32_t aLen,
+                                                uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<DType, float>;
     constexpr bool IsB16 = (sizeof(DType) == 2);
@@ -234,8 +224,7 @@ __simd_vf__ inline void Phase2PostElewiseVfImpl(
         } else if constexpr (IsB16) {
             AscendC::Reg::RegTensor<DType> b16Reg;
             AscendC::Reg::Cast<DType, float, kCastTraitFromFp32Fp16>(b16Reg, f32Reg, mask);
-            AscendC::Reg::StoreAlign<DType, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-                dstPtr + off, b16Reg, mask);
+            AscendC::Reg::StoreAlign<DType, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstPtr + off, b16Reg, mask);
         } else {
             AscendC::Reg::RegTensor<int32_t> iReg;
             AscendC::Reg::Cast<int32_t, float, kCastTraitFromFp32Int32>(iReg, f32Reg, mask);
@@ -274,8 +263,8 @@ public:
 
 private:
     // ─── 索引解码 ───
-    __aicore__ inline void UnravelALoop(int64_t aLoopIdx, int64_t& aSplitChunkIdx,
-                                        int64_t& chunkGmOff, int64_t& chunkOutOff);
+    __aicore__ inline void UnravelALoop(int64_t aLoopIdx, int64_t& aSplitChunkIdx, int64_t& chunkGmOff,
+                                        int64_t& chunkOutOff);
 
     // ─── 主流程 ───
     __aicore__ inline void DoOneAChunk(int64_t outerGmOff, int64_t aLen);
@@ -529,8 +518,8 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Init(GM_ADDR x, GM_A
 // UnravelALoop: aLoopIdx → (aSplitChunkIdx, chunkGmOff, chunkOutOff)
 // ────────────────────────────────────────────────────────────────────────────
 template <typename DType, bool isTailR>
-__aicore__ inline void EuclideanNormKernel<DType, isTailR>::UnravelALoop(
-    int64_t aLoopIdx, int64_t& aSplitChunkIdx, int64_t& chunkGmOff, int64_t& chunkOutOff)
+__aicore__ inline void EuclideanNormKernel<DType, isTailR>::UnravelALoop(int64_t aLoopIdx, int64_t& aSplitChunkIdx,
+                                                                         int64_t& chunkGmOff, int64_t& chunkOutOff)
 {
     int64_t rem = aLoopIdx;
     aSplitChunkIdx = rem % aSplitChunkCnt_;
@@ -898,8 +887,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::CastSquareVf(AscendC
                                                       innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
-    asc_vf_call<CastSquareVfImpl<D_T>>(
-        srcPtr, dstPtr, totalElems, repeatTime);
+    asc_vf_call<CastSquareVfImpl<D_T>>(srcPtr, dstPtr, totalElems, repeatTime);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -946,8 +934,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
         const uint32_t repPerA = (extLanes + kRepF32 - 1) / kRepF32;
         const uint16_t aU16 = static_cast<uint16_t>(aBundleEntries);
 
-        asc_vf_call<ClearChunkExtTailRVfImpl>(
-            base, extStart, aStride, extLanes, aU16, static_cast<uint16_t>(repPerA));
+        asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes, aU16, static_cast<uint16_t>(repPerA));
     } else {
         // tail-A：rSplit 在 UB 最外层，单段连续清零
         const uint32_t cellElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * innerRProdAlign_);
@@ -955,8 +942,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
         const uint32_t totalClear = (static_cast<uint32_t>(rUbFactor_) - static_cast<uint32_t>(rLen)) * cellElems;
         const uint32_t repCount = (totalClear + kRepF32 - 1) / kRepF32;
 
-        asc_vf_call<ClearChunkExtTailAVfImpl>(
-            base, startElem, totalClear, static_cast<uint16_t>(repCount));
+        asc_vf_call<ClearChunkExtTailAVfImpl>(base, startElem, totalClear, static_cast<uint16_t>(repCount));
     }
 }
 
@@ -1038,8 +1024,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoCachingVf(uint16_t
     const uint16_t repeatTime = static_cast<uint16_t>((laneN + kRepF32U - 1) / kRepF32U);
     const uint16_t cacheLvlU16 = cacheID;
 
-    asc_vf_call<DoCachingVfImpl>(
-        srcPtr, cachePtr, laneN, levelStride, levelOff, repeatTime, cacheLvlU16);
+    asc_vf_call<DoCachingVfImpl>(srcPtr, cachePtr, laneN, levelStride, levelOff, repeatTime, cacheLvlU16);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1130,7 +1115,7 @@ template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
 {
     Phase1Process();
-    SyncAll();   // 全核同步：确保所有核的 workspace 写完成
+    SyncAll(); // 全核同步：确保所有核的 workspace 写完成
     Phase2Process();
 }
 
@@ -1452,8 +1437,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Process()
 
             const uint16_t repeatTime = static_cast<uint16_t>((static_cast<uint32_t>(a_len) + kRepF32U - 1) / kRepF32U);
 
-            asc_vf_call<Phase2PostElewiseVfImpl<D_T>>(
-                srcPtr, dstPtr, static_cast<uint32_t>(a_len), repeatTime);
+            asc_vf_call<Phase2PostElewiseVfImpl<D_T>>(srcPtr, dstPtr, static_cast<uint32_t>(a_len), repeatTime);
 
             outQue_.EnQue(outLocal);
 

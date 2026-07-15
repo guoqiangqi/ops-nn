@@ -52,8 +52,7 @@ constexpr AscendC::Reg::CastTrait kCastTraitFromFp32Int32Empty{
     AscendC::RoundMode::CAST_TRUNC};
 
 template <typename DType>
-__simd_vf__ inline void FillZeroAndCopyOutVfImpl(
-    __ubuf__ DType* outPtr, uint32_t totalElems, uint16_t repeatTime)
+__simd_vf__ inline void FillZeroAndCopyOutVfImpl(__ubuf__ DType* outPtr, uint32_t totalElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<DType, float>;
     constexpr bool IsB16 = (sizeof(DType) == 2); // 2 b16
