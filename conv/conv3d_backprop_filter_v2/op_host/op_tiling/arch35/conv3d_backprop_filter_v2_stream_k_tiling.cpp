@@ -305,6 +305,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
         blockTiling_.stepKb = std::min(blockTiling_.stepKb,
                                        static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+
         // streamk切分后, stepK变化可能导致L1Bound变化使L1越界，需要校验并递减stepK
         if (IsCurBlockL1Invalid()) {
             AdjustStepKForL1(originSingleCoreK, originBlockBaseK, originStepKa, originStepKb);
