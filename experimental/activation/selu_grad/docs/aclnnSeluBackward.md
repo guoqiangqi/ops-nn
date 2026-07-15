@@ -1,6 +1,6 @@
 # aclnnSeluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/activation/selu_grad)
+[📄 查看源码](../)
 
 ## 产品支持情况
 
@@ -11,7 +11,7 @@
 
 ## 功能说明
 
-- 接口功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
+- 接口功能：完成aclnnSelu的反向。
 
 - 计算公式：
 
