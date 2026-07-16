@@ -787,7 +787,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
 
-        if (og <= 1) {
+        if (og == 0 || og == 1 || og == 2) {
             AscendC::printf("[DFX] og=%u scale0[0]=0x%llx scale0[1]=0x%llx scale0[31]=0x%llx ogBsOff=%u\n",
                             og,
                             (unsigned long long)scale0Gm_.GetValue(0),
