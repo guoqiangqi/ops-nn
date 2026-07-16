@@ -214,8 +214,17 @@ bool AdvanceStepTilingHelper::Tiling4Seqs()
                 return false);
     // calc perLoopSeqs
     this->perLoopMaxSeqs_ = FloorDiv(perCoreAvaliableSize, perCoreInBufSize);
-    // only supports full-load
     this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
+
+    int64_t maxCores = static_cast<int64_t>(MAX_CORE_COUNT);
+    if (static_cast<int64_t>(this->aivNum_) < maxCores) {
+        maxCores = static_cast<int64_t>(this->aivNum_);
+    }
+    if (this->needCoreNum_ > maxCores) {
+        this->perCoreSeqs_ = CeilDiv(this->numSeqs_, maxCores);
+        this->needCoreNum_ = CeilDiv(this->numSeqs_, this->perCoreSeqs_);
+        this->lastCoreSeqs_ = this->numSeqs_ - (this->needCoreNum_ - 1) * this->perCoreSeqs_;
+    }
     OP_LOGD(context_, "End Tiling4Seqs");
     return true;
 }
@@ -257,9 +266,8 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
             this->perCoreSeqs_, this->lastCoreSeqs_, this->specNum_);
 
     // set tiling key
-    uint32_t tilingKey = static_cast<uint32_t>(this->ubTilingPolicy_);
-    context_->SetTilingKey(tilingKey);
-    if (tilingKey == 1) {
+    context_->SetTilingKey(0);
+    if (this->ubTilingPolicy_ == UB_TILING_POLICY::ONE_CORE_NO_SPEC) {
         tilingData->set_needCoreNum(this->aivNum_);
     }
     tilingData->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

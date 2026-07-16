@@ -38,5 +38,10 @@ extern "C" __global__ __aicore__ void advance_step(GM_ADDR input_tokens, GM_ADDR
         op.Init(input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables, spec_token,
                 accepted_num, userWs, &tilingData, &Pipe);
         op.Process();
+    } else {
+        KernelAdvanceStep<int64_t> op;
+        op.Init(input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables, userWs,
+                &tilingData);
+        op.Process();
     }
 }
