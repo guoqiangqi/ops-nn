@@ -271,6 +271,40 @@ public:
         AscendC::Fixpipe<C_T, float, config>(cGlobal, l0cLocal, fixpParams);
     }
 
+    __aicore__ inline void Fixp2Out(const AscendC::LocalTensor<C_T>& cLocal,
+                                    const AscendC::LocalTensor<float>& l0cLocal)
+    {
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
+        fixpParams.mSize = m_;
+        fixpParams.nSize = alignedN_;
+        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
+        fixpParams.dstStride = alignedN_;
+        if constexpr (AscendC::IsSameType<C_T, half>::value) {
+            fixpParams.quantPre = QuantMode_t::F322F16;
+        } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
+            fixpParams.quantPre = QuantMode_t::F322BF16;
+        }
+        if constexpr (DispatchPolicy::enableRelu) {
+            fixpParams.reluEn = true;
+        } else {
+            fixpParams.reluEn = false;
+        }
+        fixpParams.params.ndNum = curBatchAL1_;
+        fixpParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
+                                            CeilDiv(n_, AscendC::BLOCK_CUBE) +
+                                        m_;
+        if constexpr (AType::isTrans) {
+            fixpParams.srcStride = curBatchAL1_ * CeilAlign(m_, AscendC::BLOCK_CUBE);
+            fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
+                                            CeilAlign(m_, AscendC::BLOCK_CUBE);
+        }
+        fixpParams.params.dstNdStride = m_ * alignedN_;
+        fixpParams.subBlockId = 0;
+        fixpParams.dualDstCtl = 0;
+        static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
+        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
+    }
+
     __aicore__ inline void ProcessL0(const AscendC::LocalTensor<B_T>& al1Local,
                                      const AscendC::LocalTensor<B_T>& bl1Local, uint64_t iterK1, uint64_t iterK0,
                                      uint64_t realKl1, uint64_t realK0, uint64_t realBatchL0)
@@ -312,8 +346,26 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
     }
 
-    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cGlobal, AscendC::GlobalTensor<A_T> aGlobal,
-                                      AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
+    __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cTensor,
+                                      AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
+                                      uint64_t curBatchAL1)
+    {
+        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
+    }
+
+    template <typename Policy = DispatchPolicy,
+              AscendC::Std::enable_if_t<!Policy::enableAdd && !Policy::enableMul, int> = 0>
+    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cTensor,
+                                      AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
+                                      uint64_t curBatchAL1)
+    {
+        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
+    }
+
+private:
+    template <typename CTensor>
+    __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
+                               AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
         if (curBatchAL1 == 0) {
             return;
@@ -357,13 +409,12 @@ public:
             }
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEventID_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEventID_ & 0x1);
-            Fixp2Out(cGlobal, c1Local_[l0cDBOffset_]);
+            Fixp2Out(cTensor, c1Local_[l0cDBOffset_]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEventID_ & 0x1);
             l0cEventID_++;
         }
     }
 
-private:
     constexpr static uint16_t L1_EVENT_ID_OFFSET = 2;
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
