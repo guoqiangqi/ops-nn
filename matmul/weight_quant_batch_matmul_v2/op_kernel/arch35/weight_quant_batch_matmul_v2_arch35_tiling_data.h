@@ -88,7 +88,7 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
     uint32_t hasBias = 0; // 预留参数，当前不支持有Bias的场景
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
-    uint32_t reserved1 = 0;
+    uint32_t shiftValue = 0;
     AscendC::tiling::TCubeTiling matmulTiling;
     WeightQuantBatchMatmulV2BatchParams params;
 };
