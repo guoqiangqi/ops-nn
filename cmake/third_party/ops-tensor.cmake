@@ -101,7 +101,6 @@ else()
 
   set(OPTENSOR_SOURCE_PATH ${CANN_3RD_LIB_PATH}/ops-tensor)
 
-<<<<<<< HEAD
   execute_process(
     COMMAND git submodule update --init --recursive
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
@@ -117,6 +116,3 @@ else()
                          ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
   endif()
 endif()
-=======
-endif()
->>>>>>> a099d92905d38870047b4bd8359793e227521f74
