@@ -73,11 +73,11 @@ protected:
             return ge::GRAPH_FAILED;
         }
         auto attrs = context_->GetAttrs();
-        if (attrs != nullptr) {
+        if (attrs != nullptr && attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
             auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
             shiftValue_ = shiftValuePtr ? *shiftValuePtr : 0;
-            shiftValue_ = shiftValue_ == 0? ORI_SHIFT_VALUE : shiftValue_;
         }
+        shiftValue_ = shiftValue_ == 0 ? ORI_SHIFT_VALUE : shiftValue_;
         if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
             supportMmadS8S4_ = true;
         }
