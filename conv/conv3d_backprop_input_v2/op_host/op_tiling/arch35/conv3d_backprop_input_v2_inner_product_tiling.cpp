@@ -1075,6 +1075,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+    context_->SetScheduleMode(1);
 
     return ge::GRAPH_SUCCESS;
 }

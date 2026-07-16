@@ -1040,6 +1040,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
 
     context_->SetBlockDim(tilingData_.dwTiling.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingData_size);
+    context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
 }
 
