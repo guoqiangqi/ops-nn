@@ -175,4 +175,4 @@
 
   | 调用方式   | 样例代码           | 说明                                         |
   | ---------------- | --------------------------- | --------------------------------------------------- |
-  | aclnn接口  | [test_quant_matmul_activation_quant](examples/test_quant_matmul_activation_quant.cpp) | 通过<br>[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnn_quant_matmul_activation_quant.md)<br>等方式调用QuantMatmulActivationQuant算子。 |
+  | aclnn接口  | [test_aclnn_quant_matmul_activation_quant](examples/test_aclnn_quant_matmul_activation_quant.cpp) | 通过<br>[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnn_quant_matmul_activation_quant_weightNz.md)<br>等方式调用QuantMatmulActivationQuant算子。 |
