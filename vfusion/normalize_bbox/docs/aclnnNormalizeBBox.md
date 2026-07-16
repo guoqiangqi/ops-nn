@@ -83,7 +83,7 @@ aclnnStatus aclnnNormalizeBBox(
       <td>输入</td>
       <td>表示预选框的绝对坐标，对应公式中boxes。每个框由4个坐标[y_min, x_min, y_max, x_max]构成。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与y保持一致。</li><li>reversedBox为false时shape为(batch, num, 4)，最后一维必须为4；reversedBox为true时shape为(batch, 4, num)，第二维必须为4。</li></ul></td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
       <td>×</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnNormalizeBBox(
       <td>输出</td>
       <td>表示归一化后的相对坐标框，对应公式中y。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape与boxes完全一致。</li></ul></td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
       <td>×</td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnNormalizeBBox(
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>boxes或y的数据类型不在支持的范围之内（仅支持FLOAT、FLOAT16）。</td>
+      <td>boxes或y的数据类型不在支持的范围之内（仅支持FLOAT、FLOAT16、BFLOAT16）。</td>
     </tr>
     <tr>
       <td>shapeHw的数据类型不是INT32。</td>
@@ -212,7 +212,7 @@ aclnnStatus aclnnNormalizeBBox(
 ## 约束说明
 
 - 确定性说明：aclnnNormalizeBBox默认确定性实现（仅含逐元素除法，无累加/规约，相同输入必产生相同输出）。
-- 数据类型约束：boxes与y的数据类型必须一致且仅支持FLOAT、FLOAT16；shapeHw固定为INT32，计算时在核内转换为boxes的浮点类型参与除法。
+- 数据类型约束：boxes与y的数据类型必须一致且仅支持FLOAT、FLOAT16、BFLOAT16；shapeHw固定为INT32，计算时在核内转换为boxes的浮点类型参与除法。
 - shape约束：boxes与shapeHw的batch维必须一致；shapeHw第二维固定为3，仅[0]=h、[1]=w参与计算。
 - 数值约束：当shapeHw中的h或w为0时，结果按IEEE 754产生inf/nan，不做特殊防护（对齐legacy语义，业务侧应保证图像尺寸为正整数）。
 

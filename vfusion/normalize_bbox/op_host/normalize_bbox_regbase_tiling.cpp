@@ -63,8 +63,8 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, boxesDesc);
 
     boxesDType_ = boxesDesc->GetDataType();
-    OP_CHECK_IF((boxesDType_ != ge::DT_FLOAT16 && boxesDType_ != ge::DT_FLOAT),
-                OP_LOGE(opName_, "boxes dtype not supported (only fp16/fp32)."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((boxesDType_ != ge::DT_FLOAT16 && boxesDType_ != ge::DT_FLOAT && boxesDType_ != ge::DT_BF16),
+                OP_LOGE(opName_, "boxes dtype not supported (only fp16/fp32/bf16)."), return ge::GRAPH_FAILED);
     boxesDtypeSize_ = ge::GetSizeByDataType(boxesDType_);
 
     // reversed_box attribute (optional, default false)

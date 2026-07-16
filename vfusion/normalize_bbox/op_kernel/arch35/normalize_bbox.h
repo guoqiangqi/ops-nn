@@ -31,6 +31,17 @@ constexpr int64_t NB_VREPEAT_SIZE = 256;
 constexpr int64_t NB_DOUBLE_BUFFER = 2;
 constexpr uint64_t NB_ODD_LANE_MASK = 0xAAAAAAAAAAAAAAAAULL; // odd lanes (x-system coords) -> w
 
+// Compute type: DAV_3510 Div supports {half, float} but NOT bfloat16_t. For bf16 boxes we
+// compute in float (cast in -> Div -> cast out); half/float compute in-place (CompT == T).
+template <typename T>
+struct DivCompute {
+    using Type = T;
+};
+template <>
+struct DivCompute<bfloat16_t> {
+    using Type = float;
+};
+
 template <typename T, bool reversedBox>
 class NormalizeBBoxKernel {
 public:
@@ -39,13 +50,17 @@ public:
     __aicore__ inline void Init(GM_ADDR boxes, GM_ADDR shape_hw, GM_ADDR y);
     __aicore__ inline void Process();
 
+    // Div compute type: bf16 -> float (DAV_3510 Div lacks bf16); half/float -> self.
+    using CompT = typename DivCompute<T>::Type;
+    static constexpr bool kNeedCast = !std::is_same_v<T, CompT>; // true only for bf16
+
 private:
-    __aicore__ inline void LoadHW(uint64_t b, T& h, T& w);
-    __aicore__ inline void BuildDivisorNormal(const T& h, const T& w, int32_t divWidth);
-    __aicore__ inline void BuildConstBlock(const LocalTensor<T>& dst, const T& v, int32_t width);
+    __aicore__ inline void LoadHW(uint64_t b, CompT& h, CompT& w);
+    __aicore__ inline void BuildDivisorNormal(const CompT& h, const CompT& w, int32_t divWidth);
+    __aicore__ inline void BuildConstBlock(const LocalTensor<CompT>& dst, const CompT& v, int32_t width);
     __aicore__ inline void ProcessBatchNormal(uint64_t b, uint64_t elemStart, uint64_t elemCount);
     __aicore__ inline void ProcessBatchReversed(uint64_t b, uint64_t frameStart, uint64_t frameCount);
-    __aicore__ inline void CopyDivide(uint64_t gmOffset, uint64_t processLen, const LocalTensor<T>& divisor);
+    __aicore__ inline void CopyDivide(uint64_t gmOffset, uint64_t processLen, const LocalTensor<CompT>& divisor);
 
     __aicore__ inline int64_t CeilAlign(int64_t a, int64_t b)
     {
@@ -62,7 +77,7 @@ private:
     uint64_t coordNum_ = 0;
     uint64_t splitMode_ = 0;
     uint64_t tileLen_ = 0;
-    int64_t elemsPerRep_ = 0;  // 256B / sizeof(T)
+    int64_t elemsPerRep_ = 0;  // 256B / sizeof(CompT) — divisor lane granularity
 
     // this core's batch range (splitMode==1)
     uint64_t batchStart_ = 0;
@@ -71,8 +86,9 @@ private:
     TQue<QuePosition::VECIN, NB_DOUBLE_BUFFER> boxesInQue_;
     TQue<QuePosition::VECOUT, NB_DOUBLE_BUFFER> boxesOutQue_;
     TQue<QuePosition::VECIN, 1> shapeInQue_; // shape_hw 3 int32 per batch
-    TBuf<TPosition::VECCALC> hwCastBuf_;      // int32 -> f32 [-> half] scratch for h/w
-    TBuf<TPosition::VECCALC> divisorBuf_;     // divisor block(s)
+    TBuf<TPosition::VECCALC> hwCastBuf_;      // int32 -> f32 [-> half/bf16] scratch for h/w
+    TBuf<TPosition::VECCALC> divisorBuf_;     // divisor block(s), in CompT
+    TBuf<TPosition::VECCALC> computeBuf_;     // bf16 only: float scratch for cast-in boxes / Div result
 
     GlobalTensor<T> boxesGm_;
     GlobalTensor<T> yGm_;
@@ -88,7 +104,8 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::Init(GM_ADDR boxes, 
     coordNum_ = tiling_.coordNum;
     splitMode_ = tiling_.splitMode;
     tileLen_ = tiling_.tileLen;
-    elemsPerRep_ = NB_VREPEAT_SIZE / static_cast<int64_t>(sizeof(T));
+    // divisor lanes are CompT; the odd-lane mask period must match the CompT repeat width.
+    elemsPerRep_ = NB_VREPEAT_SIZE / static_cast<int64_t>(sizeof(CompT));
 
     // determine this core's work range
     if (splitMode_ == 1) {
@@ -115,14 +132,20 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::Init(GM_ADDR boxes, 
     tpipe_.InitBuffer(boxesInQue_, NB_DOUBLE_BUFFER, tileLen_ * sizeof(T));
     tpipe_.InitBuffer(boxesOutQue_, NB_DOUBLE_BUFFER, tileLen_ * sizeof(T));
     tpipe_.InitBuffer(shapeInQue_, 1, NB_BLOCK_SIZE); // 3 int32 fits in one 32B block
-    tpipe_.InitBuffer(hwCastBuf_, NB_BLOCK_SIZE * 2); // f32 + (half) scratch
-    // divisor: normal needs 1 full-width block; reversed needs divH + divW (2 blocks)
-    tpipe_.InitBuffer(divisorBuf_, tileLen_ * sizeof(T) * (reversedBox ? 2 : 1));
+    tpipe_.InitBuffer(hwCastBuf_, NB_BLOCK_SIZE * 2); // f32 + (half/bf16) scratch
+    // divisor is in CompT: normal needs 1 full-width block; reversed needs divH + divW (2 blocks)
+    tpipe_.InitBuffer(divisorBuf_, tileLen_ * sizeof(CompT) * (reversedBox ? 2 : 1));
+    // bf16 only: float scratch to hold cast-in boxes and the Div result (in-place reuse)
+    if constexpr (kNeedCast) {
+        tpipe_.InitBuffer(computeBuf_, tileLen_ * sizeof(CompT));
+    }
 }
 
-// Load shape_hw[b] = [h, w, *] (int32) -> Cast to T scalars h, w
+// Load shape_hw[b] = [h, w, *] (int32) -> Cast to CompT scalars h, w.
+// CompT is float for {float, bfloat16} and half for half. The divisor is built in CompT, so
+// for bf16 the whole divide runs in float (matching the golden cast chain: int32->f32->divide).
 template <typename T, bool reversedBox>
-__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::LoadHW(uint64_t b, T& h, T& w)
+__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::LoadHW(uint64_t b, CompT& h, CompT& w)
 {
     LocalTensor<int32_t> shapeLocal = shapeInQue_.AllocTensor<int32_t>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(3 * sizeof(int32_t)), 0, 0, 0};
@@ -136,7 +159,7 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::LoadHW(uint64_t b, T
     PipeBarrier<PIPE_V>();
 
     event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    if constexpr (std::is_same_v<T, half>) {
+    if constexpr (std::is_same_v<CompT, half>) {
         LocalTensor<half> hwHalf = hwCastBuf_.Get<half>()[16]; // separate 32B block (byte 32)
         Cast(hwHalf, hwF32, RoundMode::CAST_RINT, 3);          // float32 -> half
         PipeBarrier<PIPE_V>();
@@ -145,6 +168,7 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::LoadHW(uint64_t b, T
         h = hwHalf.GetValue(0);
         w = hwHalf.GetValue(1);
     } else {
+        // CompT == float (covers T=float and T=bfloat16): read h/w directly as float
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
         h = hwF32.GetValue(0);
@@ -153,11 +177,12 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::LoadHW(uint64_t b, T
     shapeInQue_.FreeTensor(shapeLocal);
 }
 
-// normal layout divisor: period-2 [h,w,h,w,...] covering divWidth (aligned to a repeat)
+// normal layout divisor: period-2 [h,w,h,w,...] covering divWidth (aligned to a repeat), in CompT
 template <typename T, bool reversedBox>
-__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildDivisorNormal(const T& h, const T& w, int32_t divWidth)
+__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildDivisorNormal(const CompT& h, const CompT& w,
+                                                                              int32_t divWidth)
 {
-    LocalTensor<T> divisor = divisorBuf_.Get<T>();
+    LocalTensor<CompT> divisor = divisorBuf_.Get<CompT>();
     Duplicate(divisor, h, divWidth); // all lanes = h
     PipeBarrier<PIPE_V>();
     // overwrite odd lanes (x-system coords) with w via masked level-0 Duplicate
@@ -167,18 +192,20 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildDivisorNormal(c
     PipeBarrier<PIPE_V>();
 }
 
-// reversed layout divisor: single constant block (all h or all w)
+// reversed layout divisor: single constant block (all h or all w), in CompT
 template <typename T, bool reversedBox>
-__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildConstBlock(const LocalTensor<T>& dst, const T& v,
-                                                                            int32_t width)
+__aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildConstBlock(const LocalTensor<CompT>& dst,
+                                                                            const CompT& v, int32_t width)
 {
     Duplicate(dst, v, width);
 }
 
-// CopyIn one tile -> Div by divisor -> CopyOut
+// CopyIn one tile -> Div by divisor -> CopyOut.
+// half/float: Div runs directly in T (CompT == T). bf16: cast boxes T->float, Div in float,
+// cast result float->T, since DAV_3510 Div has no bf16 overload.
 template <typename T, bool reversedBox>
 __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::CopyDivide(uint64_t gmOffset, uint64_t processLen,
-                                                                       const LocalTensor<T>& divisor)
+                                                                       const LocalTensor<CompT>& divisor)
 {
     LocalTensor<T> boxesIn = boxesInQue_.template AllocTensor<T>();
     DataCopyExtParams inParams{1, static_cast<uint32_t>(processLen * sizeof(T)), 0, 0, 0};
@@ -188,7 +215,18 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::CopyDivide(uint64_t 
 
     boxesIn = boxesInQue_.template DeQue<T>();
     LocalTensor<T> boxesOut = boxesOutQue_.template AllocTensor<T>();
-    Div(boxesOut, boxesIn, divisor, static_cast<int32_t>(processLen)); // 950 native vdiv
+    if constexpr (kNeedCast) {
+        // bf16: T -> float (compute) -> Div -> float -> T
+        LocalTensor<CompT> comp = computeBuf_.Get<CompT>();
+        Cast(comp, boxesIn, RoundMode::CAST_NONE, static_cast<int32_t>(processLen)); // bf16 -> f32 (exact)
+        PipeBarrier<PIPE_V>();
+        Div(comp, comp, divisor, static_cast<int32_t>(processLen)); // f32 native vdiv, in-place
+        PipeBarrier<PIPE_V>();
+        Cast(boxesOut, comp, RoundMode::CAST_RINT, static_cast<int32_t>(processLen)); // f32 -> bf16 (round)
+        PipeBarrier<PIPE_V>();
+    } else {
+        Div(boxesOut, boxesIn, divisor, static_cast<int32_t>(processLen)); // 950 native vdiv
+    }
     boxesInQue_.FreeTensor(boxesIn);
     boxesOutQue_.EnQue(boxesOut);
 
@@ -206,7 +244,7 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::ProcessBatchNormal(u
     if (elemCount == 0) {
         return;
     }
-    T h, w;
+    CompT h, w;
     LoadHW(b, h, w);
     int64_t coverLen = static_cast<int64_t>(elemCount) < static_cast<int64_t>(tileLen_)
                            ? static_cast<int64_t>(elemCount)
@@ -216,7 +254,7 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::ProcessBatchNormal(u
         divWidth = static_cast<int32_t>(tileLen_);
     }
     BuildDivisorNormal(h, w, divWidth);
-    LocalTensor<T> divisor = divisorBuf_.Get<T>();
+    LocalTensor<CompT> divisor = divisorBuf_.Get<CompT>();
     uint64_t base = b * num_ * coordNum_ + elemStart;
     for (uint64_t off = 0; off < elemCount; off += tileLen_) {
         uint64_t processLen = (elemCount - off) < tileLen_ ? (elemCount - off) : tileLen_;
@@ -242,7 +280,7 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::ProcessBatchReversed
     if (frameCount == 0) {
         return;
     }
-    T h, w;
+    CompT h, w;
     LoadHW(b, h, w);
     int64_t coverLen = static_cast<int64_t>(frameCount) < static_cast<int64_t>(tileLen_)
                            ? static_cast<int64_t>(frameCount)
@@ -251,13 +289,13 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::ProcessBatchReversed
     if (divWidth > static_cast<int32_t>(tileLen_)) {
         divWidth = static_cast<int32_t>(tileLen_);
     }
-    LocalTensor<T> divH = divisorBuf_.Get<T>();
-    LocalTensor<T> divW = divisorBuf_.Get<T>()[tileLen_];
+    LocalTensor<CompT> divH = divisorBuf_.Get<CompT>();
+    LocalTensor<CompT> divW = divisorBuf_.Get<CompT>()[tileLen_];
     BuildConstBlock(divH, h, divWidth);
     BuildConstBlock(divW, w, divWidth);
     PipeBarrier<PIPE_V>();
     for (uint64_t row = 0; row < coordNum_; row++) {
-        LocalTensor<T> divisor = (row % 2 == 0) ? divH : divW;
+        LocalTensor<CompT> divisor = (row % 2 == 0) ? divH : divW;
         uint64_t rowBase = b * coordNum_ * num_ + row * num_ + frameStart;
         for (uint64_t off = 0; off < frameCount; off += tileLen_) {
             uint64_t processLen = (frameCount - off) < tileLen_ ? (frameCount - off) : tileLen_;
