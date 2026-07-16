@@ -8,6 +8,22 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file matmul_biasadd_fusion_pass.cpp
+ * \brief matmul biasadd fusion pass (matmul/batchmatmul + biasadd/add --> matmul/batchmatmul with has_bias)
+ *
+ * 融合规则：将 MatMul/MatMulV2/BatchMatMul/BatchMatMulV2 + BiasAdd/Add 融合为
+ *           带 has_bias=true 属性的 MatMul/MatMulV2/BatchMatMul/BatchMatMulV2（bias 作为第三个输入）。
+ *
+ *     x1   x2                 x1   x2  bias
+ *      \  /                     \  |  /
+ *    MatMul   bias              MatMul(has_bias=true)
+ *        \   /                      |
+ *      BiasAdd/Add   ====>          |
+ *          |                        |
+ *        output                   output
+ */
+
 #include "matmul_biasadd_fusion_pass.h"
 
 #include <cstdint>
@@ -18,26 +34,34 @@
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/compliant_node_builder.h"
-#include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
 
 using namespace ge;
-using namespace ge::es;
-using namespace ge::fusion;
 using namespace fe;
 
 namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatMulBiasAddFusionPass";
-constexpr int64_t kBiasAddBiasInputIdx = 1;
-constexpr int64_t kCaptureMatMulIdx = 0;
-constexpr int64_t kCaptureBiasAddIdx = 1;
 constexpr int64_t k2D = 2;
 constexpr int32_t kGeCompilerVersion900 = 90000000;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
+constexpr int32_t kBiasAddBiasInputIdx = 1;
+constexpr int32_t kMatMulIrInputNum = 3;
+constexpr int32_t kBatchMatMulIrInputNum = 2;
+
+bool IsMatMulType(const GNode& node)
+{
+    AscendString opType;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    return opType == kOpTypeMatMul || opType == kOpTypeMatMulV2 || opType == kOpTypeBatchMatMul ||
+           opType == kOpTypeBatchMatMulV2;
+}
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -48,66 +72,28 @@ bool IsBatchMatMulType(const GNode& node)
     return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
 }
 
-GNode BuildBiasAddOrAddNode(Graph* graph, const char* biasAddOpType, const EsTensorHolder& matmulY,
-                            const EsTensorHolder& bias, int64_t matmulInputIdx)
+bool IsBiasAddOrAddType(const GNode& node)
 {
-    if (strcmp(biasAddOpType, kOpTypeBiasAdd) == 0) {
-        auto node = CompliantNodeBuilder(graph)
-                        .OpType(kOpTypeBiasAdd)
-                        .Name(kOpTypeBiasAdd)
-                        .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                      {"bias", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                        .IrDefAttrs({{"data_format", CompliantNodeBuilder::kEsAttrOptional, "String",
-                                      CreateFrom(AscendString("NHWC"))}})
-                        .Build();
-        AddEdgeAndUpdatePeerDesc(*graph, *matmulY.GetProducer(), matmulY.GetProducerOutIndex(), node, 0);
-        AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), node, kBiasAddBiasInputIdx);
-        return node;
+    AscendString opType;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return false;
     }
-
-    auto node = CompliantNodeBuilder(graph)
-                    .OpType(kOpTypeAdd)
-                    .Name(kOpTypeAdd)
-                    .IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                  {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                    .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                    .Build();
-    int64_t biasInputIdx = 1 - matmulInputIdx;
-    AddEdgeAndUpdatePeerDesc(*graph, *matmulY.GetProducer(), matmulY.GetProducerOutIndex(), node, matmulInputIdx);
-    AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), node, biasInputIdx);
-    return node;
+    return opType == kOpTypeBiasAdd || opType == kOpTypeAdd;
 }
 
-PatternUniqPtr BuildMatMulBiasAddPattern(const std::string& patternName, const char* matmulOpType,
-                                         const char* biasAddOpType, int64_t matmulInputIdx)
+bool IsType(const GNodePtr& nodePtr, const char* type)
 {
-    auto graphBuilder = EsGraphBuilder(patternName.c_str());
-    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
-
-    auto x1 = graphBuilder.CreateInput(kX1InputIdx);
-    auto x2 = graphBuilder.CreateInput(kX2InputIdx);
-    auto bias = graphBuilder.CreateInput(kBiasInputIdx);
-
-    auto matmulY = CreateMatMulLikeNode(graphBuilder, matmulOpType, x1, x2, nullptr, nullptr);
-
-    auto biasAddNode = BuildBiasAddOrAddNode(graph, biasAddOpType, matmulY, bias, matmulInputIdx);
-
-    auto biasAddY = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasAddNode, 0));
-    auto patternGraph = graphBuilder.BuildAndReset({biasAddY});
-    auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
-    pattern->CaptureTensor({*matmulY.GetProducer(), kCaptureTensorIdx});
-    pattern->CaptureTensor({biasAddNode, kCaptureTensorIdx});
-    return pattern;
+    if (nodePtr == nullptr) {
+        return false;
+    }
+    AscendString opType;
+    return nodePtr->GetType(opType) == GRAPH_SUCCESS && opType == type;
 }
 
-std::vector<PatternUniqPtr> BuildAllMatMulBiasAddPatterns(const std::string& prefix, const char* matmulOpType)
+bool IsMatMulType(const GNodePtr& nodePtr)
 {
-    std::vector<PatternUniqPtr> patterns;
-    patterns.emplace_back(BuildMatMulBiasAddPattern(prefix + "_biasadd", matmulOpType, kOpTypeBiasAdd, 0));
-    patterns.emplace_back(BuildMatMulBiasAddPattern(prefix + "_add_mm_first", matmulOpType, kOpTypeAdd, 0));
-    patterns.emplace_back(BuildMatMulBiasAddPattern(prefix + "_add_mm_second", matmulOpType, kOpTypeAdd, 1));
-    return patterns;
+    return IsType(nodePtr, kOpTypeMatMul) || IsType(nodePtr, kOpTypeMatMulV2) ||
+           IsType(nodePtr, kOpTypeBatchMatMul) || IsType(nodePtr, kOpTypeBatchMatMulV2);
 }
 
 bool CheckAddDtype(const GNode& matmulNode, const GNode& biasAddNode)
@@ -160,221 +146,301 @@ bool CheckAddDtype(const GNode& matmulNode, const GNode& biasAddNode)
     return true;
 }
 
-bool GetMatchedNodeAttrs(const GNode& matmulNode, bool& isBatch, bool& transX1, bool& transX2)
+struct FusionCandidate {
+    GNode matmulNode;
+    GNode biasNode;
+    GNode biasAddNode;
+    int32_t matmulInputIdx;
+    int32_t biasInputIdx;
+    GNodePtr x1NodePtr;
+    int32_t x1OutPort;
+    GNodePtr x2NodePtr;
+    int32_t x2OutPort;
+};
+
+bool ResolveFusionCandidate(const GNode& biasAddNode, FusionCandidate& candidate)
 {
-    isBatch = IsBatchMatMulType(matmulNode);
-    const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transStrX2 = isBatch ? "adj_x2" : "transpose_x2";
-    if (matmulNode.GetAttr(transStrX1, transX1) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX1);
+    AscendString biasAddType;
+    if (biasAddNode.GetType(biasAddType) != GRAPH_SUCCESS) {
         return false;
     }
-    if (matmulNode.GetAttr(transStrX2, transX2) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX2);
+
+    candidate.biasAddNode = biasAddNode;
+    if (biasAddType == kOpTypeBiasAdd) {
+        candidate.matmulInputIdx = 0;
+        candidate.biasInputIdx = kBiasAddBiasInputIdx;
+    } else {
+        auto in0Node = biasAddNode.GetInDataNodesAndPortIndexs(0).first;
+        if (IsMatMulType(in0Node)) {
+            candidate.matmulInputIdx = 0;
+            candidate.biasInputIdx = 1;
+        } else {
+            candidate.matmulInputIdx = 1;
+            candidate.biasInputIdx = 0;
+        }
+    }
+
+    auto [matmulNodePtr, matmulOutPort] = biasAddNode.GetInDataNodesAndPortIndexs(candidate.matmulInputIdx);
+    auto [biasNodePtr, biasOutPort] = biasAddNode.GetInDataNodesAndPortIndexs(candidate.biasInputIdx);
+    if (matmulNodePtr == nullptr || biasNodePtr == nullptr) {
+        OPS_LOG_D(kPassName, "matmul or bias input node is null.");
         return false;
+    }
+    if (!IsMatMulType(matmulNodePtr)) {
+        return false;
+    }
+
+    candidate.matmulNode = *matmulNodePtr;
+    candidate.biasNode = *biasNodePtr;
+
+    auto [x1Ptr, x1Port] = candidate.matmulNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kX1InputIdx));
+    auto [x2Ptr, x2Port] = candidate.matmulNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kX2InputIdx));
+    candidate.x1NodePtr = x1Ptr;
+    candidate.x1OutPort = x1Port;
+    candidate.x2NodePtr = x2Ptr;
+    candidate.x2OutPort = x2Port;
+    return true;
+}
+
+bool ValidateFusionPreconditions(const FusionCandidate& candidate)
+{
+    const GNode& matmulNode = candidate.matmulNode;
+    const GNode& biasAddNode = candidate.biasAddNode;
+    const GNode& biasNode = candidate.biasNode;
+
+    AscendString biasAddType;
+    if (biasAddNode.GetType(biasAddType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    if (biasAddType == kOpTypeAdd) {
+        if (!CheckAddDtype(matmulNode, biasAddNode)) {
+            OPS_LOG_D(kPassName, "Add dtype check failed, skip fusion.");
+            return false;
+        }
+    }
+
+    if (matmulNode.GetInputsSize() != static_cast<size_t>(kBaseNodeNum)) {
+        OPS_LOG_I(kPassName, "MatMul node should have 2 inputs, actual %zu.", matmulNode.GetInputsSize());
+        return false;
+    }
+
+    auto matmulOutNodes = matmulNode.GetOutDataNodesAndPortIndexs(0);
+    if (matmulOutNodes.size() != 1) {
+        OPS_LOG_I(kPassName, "MatMul node should only have 1 output, actual %zu.", matmulOutNodes.size());
+        return false;
+    }
+
+    if (biasAddNode.GetOutputsSize() != 1) {
+        OPS_LOG_I(kPassName, "BiasAdd node should only have 1 output, actual %zu.", biasAddNode.GetOutputsSize());
+        return false;
+    }
+
+    if (biasNode.GetOutputsSize() != 1) {
+        OPS_LOG_I(kPassName, "Bias node should only have 1 output, skip fusion.");
+        return false;
+    }
+
+    return true;
+}
+
+std::vector<ge::es::CompliantNodeBuilder::IrInputDef> BuildNewMatMulIrInputs(const char* opType)
+{
+    std::vector<ge::es::CompliantNodeBuilder::IrInputDef> inputs = {
+        {"x1", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"x2", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+    };
+    bool hasOffsetW = (strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0);
+    if (hasOffsetW) {
+        inputs.push_back({"offset_w", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""});
+    }
+    return inputs;
+}
+
+std::vector<ge::es::CompliantNodeBuilder::IrAttrDef> BuildNewMatMulIrAttrs(const char* opType)
+{
+    bool isBatch = (strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0);
+    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
+    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
+    std::vector<ge::es::CompliantNodeBuilder::IrAttrDef> attrs = {
+        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
+        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
+    };
+    bool hasOffsetW = (strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0);
+    if (hasOffsetW) {
+        attrs.push_back({"offset_x", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", ge::AttrValue()});
+    }
+    return attrs;
+}
+
+bool CopyMatMulAttrs(const GNode& oldNode, GNode& newNode)
+{
+    bool isBatch = IsBatchMatMulType(oldNode);
+    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
+    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
+    bool transX1 = false;
+    bool transX2 = false;
+    if (oldNode.GetAttr(transAttr1, transX1) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s from old node failed.", transAttr1);
+        return false;
+    }
+    if (oldNode.GetAttr(transAttr2, transX2) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s from old node failed.", transAttr2);
+        return false;
+    }
+    newNode.SetAttr(transAttr1, transX1);
+    newNode.SetAttr(transAttr2, transX2);
+
+    int64_t opImplModeEnum = 0;
+    if (oldNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
+        newNode.SetAttr("_op_impl_mode_enum", opImplModeEnum);
     }
     return true;
 }
 
-void UpdateReplacementNodeDescs(const GNode& matmulNode, GNode& newNode, const TensorDesc& biasDesc,
-                               const TensorDesc& outputDesc)
+void UpdateNewNodeDescs(const GNode& oldMatmulNode, GNode& newNode, const GNode& biasNode, const GNode& biasAddNode)
 {
-    TensorDesc matchedInputDesc;
-    for (int32_t idx = 0; idx < static_cast<int32_t>(kBaseNodeNum); idx++) {
-        if (matmulNode.GetInputDesc(idx, matchedInputDesc) == GRAPH_SUCCESS) {
-            newNode.UpdateInputDesc(idx, matchedInputDesc);
-        }
+    TensorDesc desc;
+    if (oldMatmulNode.GetInputDesc(static_cast<int32_t>(kX1InputIdx), desc) == GRAPH_SUCCESS) {
+        newNode.UpdateInputDesc(static_cast<int32_t>(kX1InputIdx), desc);
     }
-    newNode.UpdateInputDesc(kBiasInputIdx, biasDesc);
-    newNode.UpdateOutputDesc(0, outputDesc);
+    if (oldMatmulNode.GetInputDesc(static_cast<int32_t>(kX2InputIdx), desc) == GRAPH_SUCCESS) {
+        newNode.UpdateInputDesc(static_cast<int32_t>(kX2InputIdx), desc);
+    }
+    TensorDesc biasDesc;
+    if (biasNode.GetOutputDesc(0, biasDesc) == GRAPH_SUCCESS) {
+        newNode.UpdateInputDesc(static_cast<int32_t>(kBiasInputIdx), biasDesc);
+    }
+    TensorDesc outputDesc;
+    if (biasAddNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
+        newNode.UpdateOutputDesc(0, outputDesc);
+    } else if (oldMatmulNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
+        newNode.UpdateOutputDesc(0, outputDesc);
+    }
+}
+
+Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& biasAddNode)
+{
+    if (!IsBiasAddOrAddType(biasAddNode)) {
+        return GRAPH_NOT_CHANGED;
+    }
+
+    FusionCandidate candidate;
+    if (!ResolveFusionCandidate(biasAddNode, candidate)) {
+        return GRAPH_NOT_CHANGED;
+    }
+
+    if (!ValidateFusionPreconditions(candidate)) {
+        return GRAPH_NOT_CHANGED;
+    }
+
+    GNode& oldMatmulNode = candidate.matmulNode;
+    GNode& biasNode = candidate.biasNode;
+    GNode& biasAddNodeRef = candidate.biasAddNode;
+
+    AscendString matmulOpType;
+    if (oldMatmulNode.GetType(matmulOpType) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get matmul type failed.");
+        return GRAPH_FAILED;
+    }
+    AscendString matmulName;
+    oldMatmulNode.GetName(matmulName);
+
+    auto* rawGraph = graph.get();
+    auto newNode = ge::es::CompliantNodeBuilder(rawGraph)
+                       .OpType(matmulOpType.GetString())
+                       .Name(matmulName.GetString())
+                       .IrDefInputs(BuildNewMatMulIrInputs(matmulOpType.GetString()))
+                       .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                       .IrDefAttrs(BuildNewMatMulIrAttrs(matmulOpType.GetString()))
+                       .Build();
+
+    if (candidate.x1NodePtr != nullptr) {
+        ge::es::AddEdgeAndUpdatePeerDesc(*rawGraph, *candidate.x1NodePtr, candidate.x1OutPort, newNode,
+                                          static_cast<int32_t>(kX1InputIdx));
+    }
+    if (candidate.x2NodePtr != nullptr) {
+        ge::es::AddEdgeAndUpdatePeerDesc(*rawGraph, *candidate.x2NodePtr, candidate.x2OutPort, newNode,
+                                          static_cast<int32_t>(kX2InputIdx));
+    }
+    ge::es::AddEdgeAndUpdatePeerDesc(*rawGraph, biasNode, 0, newNode,
+                                      static_cast<int32_t>(kBiasInputIdx));
+
+    if (!CopyMatMulAttrs(oldMatmulNode, newNode)) {
+        OPS_LOG_E(kPassName, "Copy matmul attrs failed.");
+        return GRAPH_FAILED;
+    }
+    UpdateNewNodeDescs(oldMatmulNode, newNode, biasNode, biasAddNodeRef);
+
+    bool hasBias = true;
+    newNode.SetAttr(kAttrHasBias, hasBias);
+
+    auto outPairs = biasAddNodeRef.GetOutDataNodesAndPortIndexs(0);
+    for (auto& [dstNodePtr, dstPort] : outPairs) {
+        if (dstNodePtr == nullptr) {
+            continue;
+        }
+        GNode dstNode = *dstNodePtr;
+        graph->RemoveEdge(biasAddNodeRef, 0, dstNode, dstPort);
+        graph->AddDataEdge(newNode, 0, dstNode, dstPort);
+    }
+
+    graph->RemoveEdge(oldMatmulNode, 0, biasAddNodeRef, candidate.matmulInputIdx);
+    graph->RemoveEdge(biasNode, 0, biasAddNodeRef, candidate.biasInputIdx);
+    graph->RemoveNode(biasAddNodeRef);
+
+    graph->RemoveEdge(*candidate.x1NodePtr, candidate.x1OutPort, oldMatmulNode,
+                      static_cast<int32_t>(kX1InputIdx));
+    graph->RemoveEdge(*candidate.x2NodePtr, candidate.x2OutPort, oldMatmulNode,
+                      static_cast<int32_t>(kX2InputIdx));
+    graph->RemoveNode(oldMatmulNode);
+
+    OPS_LOG_I(kPassName, "matmul biasadd fusion success! matmul=%s.", matmulName.GetString());
+    return SUCCESS;
 }
 
 } // namespace
 
-std::vector<PatternUniqPtr> MatMulBiasAddFusionPass::Patterns()
+Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    std::vector<PatternUniqPtr> patterns;
-    auto matMulPatterns = BuildAllMatMulBiasAddPatterns("pattern_matmul", kOpTypeMatMul);
-    auto matMulV2Patterns = BuildAllMatMulBiasAddPatterns("pattern_matmulv2", kOpTypeMatMulV2);
-    auto batchMatMulPatterns = BuildAllMatMulBiasAddPatterns("pattern_batchmatmul", kOpTypeBatchMatMul);
-    auto batchMatMulV2Patterns = BuildAllMatMulBiasAddPatterns("pattern_batchmatmulv2", kOpTypeBatchMatMulV2);
-    patterns.insert(patterns.end(), std::make_move_iterator(matMulPatterns.begin()),
-                    std::make_move_iterator(matMulPatterns.end()));
-    patterns.insert(patterns.end(), std::make_move_iterator(matMulV2Patterns.begin()),
-                    std::make_move_iterator(matMulV2Patterns.end()));
-    patterns.insert(patterns.end(), std::make_move_iterator(batchMatMulPatterns.begin()),
-                    std::make_move_iterator(batchMatMulPatterns.end()));
-    patterns.insert(patterns.end(), std::make_move_iterator(batchMatMulV2Patterns.begin()),
-                    std::make_move_iterator(batchMatMulV2Patterns.end()));
-    return patterns;
-}
+    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPass.");
+    if (graph == nullptr || !graph->IsValid()) {
+        OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
+        return GRAPH_NOT_CHANGED;
+    }
 
-bool MatMulBiasAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
-{
-    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPass MeetRequirements.");
     if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
         OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion (compat empty run).");
-        return false;
+        return GRAPH_NOT_CHANGED;
     }
 
-    NodeIo matmulIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureMatMulIdx, matmulIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured matmul tensor."), return false);
-    GNode matmulNode = matmulIo.node;
+    passContext.SetPassName(kPassName);
 
-    AscendString matmulName;
-    FUSION_PASS_CHECK(matmulNode.GetName(matmulName) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul name failed."), return false);
-    OPS_LOG_I(kPassName, "MeetRequirements: matmul name=%s.", matmulName.GetString());
-
-    NodeIo biasAddIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureBiasAddIdx, biasAddIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured biasadd tensor."), return false);
-    GNode biasAddNode = biasAddIo.node;
-
-    AscendString biasAddName;
-    FUSION_PASS_CHECK(biasAddNode.GetName(biasAddName) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get biasadd name failed."), return false);
-    OPS_LOG_I(kPassName, "MeetRequirements: biasAdd name=%s.", biasAddName.GetString());
-
-    AscendString biasAddType;
-    FUSION_PASS_CHECK(biasAddNode.GetType(biasAddType) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get biasadd node type."), return false);
-
-    AscendString matmulType;
-    FUSION_PASS_CHECK(matmulNode.GetType(matmulType) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get matmul node type."), return false);
-    OPS_LOG_I(kPassName, "MeetRequirements: matmul type=%s, biasAdd type=%s, matmul inputsSize=%zu, matmul outputsSize=%zu.",
-              matmulType.GetString(), biasAddType.GetString(), matmulNode.GetInputsSize(), matmulNode.GetOutputsSize());
-
-    if (biasAddType == kOpTypeAdd) {
-        FUSION_PASS_CHECK(!CheckAddDtype(matmulNode, biasAddNode),
-                          OPS_LOG_D(kPassName, "Add dtype check failed, skip fusion."), return false);
-    }
-
-    FUSION_PASS_CHECK(matmulNode.GetInputsSize() != static_cast<size_t>(kBaseNodeNum),
-                      OPS_LOG_I(kPassName, "MatMul node should have 2 inputs, actual %zu.", matmulNode.GetInputsSize()),
-                      return false);
-
-    auto matmulOutNodes = matmulNode.GetOutDataNodesAndPortIndexs(0);
-    FUSION_PASS_CHECK(matmulOutNodes.size() != 1,
-                      OPS_LOG_I(kPassName, "MatMul node should only have 1 output, actual %zu.", matmulOutNodes.size()),
-                      return false);
-
-    FUSION_PASS_CHECK(biasAddNode.GetOutputsSize() != 1,
-                      OPS_LOG_I(kPassName, "BiasAdd node should only have 1 output, actual %zu.",
-                                biasAddNode.GetOutputsSize()),
-                      return false);
-
-    TensorDesc matmulOutputDesc;
-    FUSION_PASS_CHECK(matmulNode.GetOutputDesc(0, matmulOutputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul output desc failed."), return false);
-
-    OPS_LOG_I(kPassName, "MeetRequirements passed, ready to fuse.");
-    return true;
-}
-
-std::unique_ptr<Graph> MatMulBiasAddFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
-{
-    OPS_LOG_I(kPassName, "Replacement begin.");
-    NodeIo matmulIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureMatMulIdx, matmulIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured matmul tensor in Replacement."), return nullptr);
-    GNode matmulNode = matmulIo.node;
-
-    AscendString matmulName;
-    FUSION_PASS_CHECK(matmulNode.GetName(matmulName) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul name failed."), return nullptr);
-    OPS_LOG_I(kPassName, "Replacement: matmul name=%s.", matmulName.GetString());
-
-    NodeIo biasAddIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureBiasAddIdx, biasAddIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured biasadd tensor in Replacement."), return nullptr);
-    GNode biasAddNode = biasAddIo.node;
-
-    AscendString biasAddName;
-    FUSION_PASS_CHECK(biasAddNode.GetName(biasAddName) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get biasadd name failed."), return nullptr);
-    OPS_LOG_I(kPassName, "Replacement: biasAdd name=%s.", biasAddName.GetString());
-
-    bool isBatch = false;
-    bool transX1 = false;
-    bool transX2 = false;
-    FUSION_PASS_CHECK(!GetMatchedNodeAttrs(matmulNode, isBatch, transX1, transX2),
-                      OPS_LOG_E(kPassName, "Get matched node attrs failed."), return nullptr);
-
-    AscendString matmulOpTypeStr;
-    FUSION_PASS_CHECK(matmulNode.GetType(matmulOpTypeStr) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul type failed."), return nullptr);
-    const char* matmulOpType = matmulOpTypeStr.GetString();
-    OPS_LOG_I(kPassName, "Replacement: matmul type=%s, isBatch=%d, transX1=%d, transX2=%d, matmul inputsSize=%zu.",
-              matmulOpType, isBatch, transX1, transX2, matmulNode.GetInputsSize());
-
-    AscendString biasAddTypeStr;
-    FUSION_PASS_CHECK(biasAddNode.GetType(biasAddTypeStr) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get biasadd type failed."), return nullptr);
-
-    int64_t biasInputIdx = kBiasAddBiasInputIdx;
-    if (biasAddTypeStr == kOpTypeAdd) {
-        AscendString mmName;
-        FUSION_PASS_CHECK(matmulNode.GetName(mmName) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Get matmul name failed."), return nullptr);
-        auto in0Pair = biasAddNode.GetInDataNodesAndPortIndexs(0);
-        AscendString in0Name;
-        if (in0Pair.first != nullptr) {
-            in0Pair.first->GetName(in0Name);
+    std::vector<GNode> biasAddNodes;
+    for (auto& node : graph->GetDirectNode()) {
+        if (IsBiasAddOrAddType(node)) {
+            biasAddNodes.emplace_back(node);
         }
-        biasInputIdx = (in0Name == mmName) ? 1 : 0;
-        OPS_LOG_I(kPassName, "Replacement: Add biasInputIdx=%ld (in0Name=%s, matmulName=%s).", biasInputIdx,
-                  in0Name.GetString(), mmName.GetString());
+    }
+    if (biasAddNodes.empty()) {
+        OPS_LOG_D(kPassName, "No BiasAdd/Add node, skip fusion pass.");
+        return GRAPH_NOT_CHANGED;
     }
 
-    TensorDesc biasDesc;
-    FUSION_PASS_CHECK(biasAddNode.GetInputDesc(biasInputIdx, biasDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get bias input desc failed."), return nullptr);
-    auto biasDims = biasDesc.GetShape().GetDims();
-    OPS_LOG_I(kPassName, "Replacement: biasInputIdx=%ld, biasDesc dtype=%d, biasDims size=%zu.", biasInputIdx,
-              biasDesc.GetDataType(), biasDims.size());
+    bool changed = false;
+    for (auto& biasAddNode : biasAddNodes) {
+        auto status = FuseOneBiasAddNode(graph, biasAddNode);
+        if (status == SUCCESS) {
+            changed = true;
+            continue;
+        }
+        if (status != GRAPH_NOT_CHANGED) {
+            return status;
+        }
+    }
 
-    TensorDesc outputDesc;
-    FUSION_PASS_CHECK(biasAddNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get biasadd output desc failed."), return nullptr);
-    auto outputDims = outputDesc.GetShape().GetDims();
-    OPS_LOG_I(kPassName, "Replacement: outputDesc dtype=%d, outputDims size=%zu.", outputDesc.GetDataType(),
-              outputDims.size());
-
-    auto replaceGraphBuilder = EsGraphBuilder("replacement");
-    auto rX1 = replaceGraphBuilder.CreateInput(kX1InputIdx);
-    auto rX2 = replaceGraphBuilder.CreateInput(kX2InputIdx);
-    auto rBias = replaceGraphBuilder.CreateInput(kBiasInputIdx);
-
-    OPS_LOG_I(kPassName, "Replacement: before CreateMatMulLikeNode, matmulOpType=%s.", matmulOpType);
-    auto rY = CreateMatMulLikeNode(replaceGraphBuilder, matmulOpType, rX1, rX2, rBias, nullptr);
-    OPS_LOG_I(kPassName, "Replacement: after CreateMatMulLikeNode.");
-
-    GNode newNode = *rY.GetProducer();
-    OPS_LOG_I(kPassName, "Replacement: newNode type=%s, inputsSize=%zu, outputsSize=%zu.", matmulOpType,
-              newNode.GetInputsSize(), newNode.GetOutputsSize());
-    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
-    newNode.SetAttr(transAttr1, transX1);
-    newNode.SetAttr(transAttr2, transX2);
-    bool hasBias = true;
-    newNode.SetAttr(kAttrHasBias, hasBias);
-    OPS_LOG_I(kPassName, "Replacement: set attrs %s=%d, %s=%d, %s=%d.", transAttr1, transX1, transAttr2, transX2,
-              kAttrHasBias, hasBias);
-
-    FUSION_PASS_CHECK(!CopyOtherAttrs(matmulNode, newNode, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
-                      return nullptr);
-    OPS_LOG_I(kPassName, "Replacement: CopyOtherAttrs done.");
-
-    UpdateReplacementNodeDescs(matmulNode, newNode, biasDesc, outputDesc);
-    OPS_LOG_I(kPassName, "Replacement: UpdateReplacementNodeDescs done. newNode inputsSize=%zu, outputsSize=%zu.",
-              newNode.GetInputsSize(), newNode.GetOutputsSize());
-
-    auto result = replaceGraphBuilder.BuildAndReset({rY});
-    OPS_LOG_I(kPassName, "Replacement: BuildAndReset done, result=%p.", result.get());
-    return result;
+    OPS_LOG_D(kPassName, "Exit MatMulBiasAddFusionPass.");
+    return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
 REG_FUSION_PASS(MatMulBiasAddFusionPass).Stage(GetCompatPassStage());

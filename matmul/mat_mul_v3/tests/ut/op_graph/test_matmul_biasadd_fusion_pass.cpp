@@ -23,7 +23,6 @@
 
 using namespace ge;
 using namespace ge::es;
-using namespace ge::fusion;
 using namespace fe;
 using namespace ops;
 
@@ -234,13 +233,6 @@ protected:
 
     void TearDown() override {}
 };
-
-TEST_F(MatMulBiasAddFusionPassTest, patternTest)
-{
-    MatMulBiasAddFusionPass pass;
-    std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_GT(patterns.size(), 0);
-}
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddFp16FusionSuccess)
 {
