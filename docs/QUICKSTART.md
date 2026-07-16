@@ -133,7 +133,7 @@ __aicore__ inline void AddExample<T>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     // === 在此处将Add替换为Mul ===
     // AscendC::Add(zLocal, xLocal, yLocal, currentNum);
-    AscendC::Add(zLocal, xLocal, yLocal, currentNum);
+    AscendC::Mul(zLocal, xLocal, yLocal, currentNum);
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
     inputQueueY.FreeTensor(yLocal);
