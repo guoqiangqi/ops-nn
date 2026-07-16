@@ -18,22 +18,17 @@ This module contains V2 E2E TestSpec class.
 import os
 import sys
 import numpy as np
+from importlib import import_module
 
-_ASSETS_DIR = os.path.dirname(os.path.abspath(__file__))
-_COMMON_DIR = os.path.join(_ASSETS_DIR, "../../../common/tests/st")
+_assets = os.path.dirname(os.path.abspath(__file__))
+_common = os.path.join(_assets, "../../../common/tests/st")
 
-if _COMMON_DIR not in sys.path:
-    sys.path.insert(0, _COMMON_DIR)
-if _ASSETS_DIR not in sys.path:
-    sys.path.insert(0, _ASSETS_DIR)
+for _d in (_common, _assets):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
-from matmul_golden_util import (  # noqa: E402
-    torch_to_numpy,
-    torch_dtype_to_str,
-    unpack_int32_to_int4,
-)
-
-from wqbmmv2_kernel_golden import wqbmm_kernel_compute  # noqa: E402
+_util = import_module("matmul_golden_util")
+_kernel = import_module("wqbmmv2_kernel_golden")
 
 
 class WeightQuantBatchMatmulV2TorchApiTestSpec:
@@ -53,7 +48,7 @@ class WeightQuantBatchMatmulV2TorchApiTestSpec:
     ):
         """E2E golden: torch输入转换 → 调用kernel计算 → torch输出转换。"""
         np_args = [
-            torch_to_numpy(t)
+            _util.torch_to_numpy(t)
             for t in (
                 x,
                 weight,
@@ -68,10 +63,10 @@ class WeightQuantBatchMatmulV2TorchApiTestSpec:
         # INT32 weight 解包：ACLNN API 使用 INT4Pack (int32, n/8)，需要解包为 int4 (n)
         # 解包后 weight shape 与 scale/offset/bias 的 n 维度一致
         if np_args[1] is not None and np_args[1].dtype == np.int32:
-            np_args[1] = unpack_int32_to_int4(np_args[1])
+            np_args[1] = _util.unpack_int32_to_int4(np_args[1])
 
         input_ori_shapes = tuple(a.shape if a is not None else None for a in np_args)
-        out_dtype_str = torch_dtype_to_str(x.dtype)
+        out_dtype_str = _util.torch_dtype_to_str(x.dtype)
 
         tensor_formats = kwargs.get("tensor_formats", None)
         if tensor_formats and len(tensor_formats) >= 7:
@@ -79,7 +74,7 @@ class WeightQuantBatchMatmulV2TorchApiTestSpec:
         else:
             input_formats = ("ND",) * 7
 
-        result = wqbmm_kernel_compute(
+        result = _kernel.wqbmm_kernel_compute(
             *np_args,
             antiquant_group_size=antiquant_group_size,
             transpose_x=False,

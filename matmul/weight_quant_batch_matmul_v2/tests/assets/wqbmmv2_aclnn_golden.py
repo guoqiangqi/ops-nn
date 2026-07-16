@@ -18,27 +18,17 @@ V2/Nz 和 V3 拆分为两个 class，因为 V3 API 比 V2 多一个 innerPrecise
 import os
 import sys
 import numpy as np
+from importlib import import_module
 
-_ASSETS_DIR = os.path.dirname(os.path.abspath(__file__))
-_COMMON_DIR = os.path.join(_ASSETS_DIR, "../../../common/tests/st")
+_assets = os.path.dirname(os.path.abspath(__file__))
+_common = os.path.join(_assets, "../../../common/tests/st")
 
-if _COMMON_DIR not in sys.path:
-    sys.path.insert(0, _COMMON_DIR)
-if _ASSETS_DIR not in sys.path:
-    sys.path.insert(0, _ASSETS_DIR)
+for _d in (_common, _assets):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
-from matmul_golden_util import (  # noqa: E402
-    torch_to_numpy,
-    torch_dtype_to_str,
-    np_mx_scale,
-    sanitize_e8m0_scale,
-    detect_transpose_from_strides,
-    nz_2d_to_nd,
-    unpack_int32_to_int4,
-    unpack_float_to_fp4,
-)
-
-from wqbmmv2_kernel_golden import wqbmm_kernel_compute  # noqa: E402
+_util = import_module("matmul_golden_util")
+_kernel = import_module("wqbmmv2_kernel_golden")
 
 
 def _common_golden(
@@ -62,9 +52,9 @@ def _common_golden(
         "transposeWeight", False
     )
     if not transpose_weight:
-        transpose_weight = detect_transpose_from_strides(weight)
+        transpose_weight = _util.detect_transpose_from_strides(weight)
     if not transpose_x:
-        transpose_x = detect_transpose_from_strides(x)
+        transpose_x = _util.detect_transpose_from_strides(x)
 
     tensor_formats = kwargs.get("tensor_formats", None)
     if tensor_formats and len(tensor_formats) >= 7:
@@ -73,7 +63,7 @@ def _common_golden(
         input_formats = ("ND",) * 7
 
     np_args = [
-        torch_to_numpy(t)
+        _util.torch_to_numpy(t)
         for t in (
             x,
             weight,
@@ -95,9 +85,9 @@ def _common_golden(
     _unpack_packed_weight(np_args, weight_dtype_str, transpose_weight)
 
     input_ori_shapes_out = tuple(a.shape if a is not None else None for a in np_args)
-    out_dtype_str = torch_dtype_to_str(y.dtype)
+    out_dtype_str = _util.torch_dtype_to_str(y.dtype)
 
-    result = wqbmm_kernel_compute(
+    result = _kernel.wqbmm_kernel_compute(
         *np_args,
         antiquant_group_size=antiquantGroupSize,
         transpose_x=transpose_x,
@@ -117,7 +107,7 @@ def _preprocess_nz_weight(np_args, input_formats, weight_dtype_str):
         and np_args[1] is not None
         and np_args[1].ndim == 2
     ):
-        np_args[1] = nz_2d_to_nd(np_args[1], weight_dtype_str)
+        np_args[1] = _util.nz_2d_to_nd(np_args[1], weight_dtype_str)
 
 
 def _preprocess_scale_dtype(np_args, tensor_dtypes, kwargs):
@@ -125,8 +115,8 @@ def _preprocess_scale_dtype(np_args, tensor_dtypes, kwargs):
         tensor_dtypes[2] if tensor_dtypes and len(tensor_dtypes) > 2 else None
     )
     if scale_dtype_str == "float8_e8m0" and np_args[2] is not None:
-        np_args[2] = np_args[2].astype(np_mx_scale)
-        np_args[2] = sanitize_e8m0_scale(
+        np_args[2] = np_args[2].astype(_util.np_mx_scale)
+        np_args[2] = _util.sanitize_e8m0_scale(
             np_args[2],
             2,
             kwargs.get("input_ranges", None),
@@ -140,13 +130,13 @@ def _unpack_packed_weight(np_args, weight_dtype_str, transpose_weight):
     if weight_dtype_str == "int32":
         if transpose_weight:
             np_args[1] = np.ascontiguousarray(np_args[1].T)
-        np_args[1] = unpack_int32_to_int4(np_args[1], axis=-1)
+        np_args[1] = _util.unpack_int32_to_int4(np_args[1], axis=-1)
         if transpose_weight:
             np_args[1] = np.swapaxes(np_args[1], -2, -1)
     elif weight_dtype_str in ("float32", "float64"):
         if transpose_weight:
             np_args[1] = np.ascontiguousarray(np_args[1].T)
-        np_args[1] = unpack_float_to_fp4(np_args[1].astype(np.float32), axis=-1)
+        np_args[1] = _util.unpack_float_to_fp4(np_args[1].astype(np.float32), axis=-1)
         if transpose_weight:
             np_args[1] = np.swapaxes(np_args[1], -2, -1)
 
