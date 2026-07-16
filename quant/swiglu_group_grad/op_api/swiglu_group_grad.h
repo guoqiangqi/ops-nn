@@ -15,31 +15,26 @@
 
 namespace l0op {
 
-constexpr int64_t SWIGLU_GROUP_GRAD_OUT_NUM = 2;
-
 /**
  * @brief SwigluGroupGrad kernel-level interface.
  *
- * Allocates output tensors and registers kernel in the launch list.
- * Optional tensor inputs (weight, yOrigin, groupIndex) can be nullptr
- * when not provided by the caller.
+ * Registers the kernel with outputs allocated by the L2 interface.
  *
- * @param gradY          Required input: upstream gradient (T, H)
- * @param x                   Required input: forward input (T, 2H)
- * @param weightOptional      Optional input: MoE top-k weights (T, 1), can be nullptr
- * @param yOriginOptional     Optional input: forward output y (T, H), can be nullptr
+ * @param gradY                Required input: upstream gradient (..., H)
+ * @param x                    Required input: forward input (..., 2H)
+ * @param weightOptional       Optional input: MoE top-k weights (..., 1), can be nullptr
+ * @param yOriginOptional      Optional input: forward output y (..., H), can be nullptr
  * @param groupIndexOptional  Optional input: token count per group (G,), can be nullptr
- * @param clampLimit          Extracted from aclScalar; 0 means no clamp (c=+∞)
- * @param hasClamp            Whether clampLimitOptional was provided
- * @param executor            Op executor for tensor allocation and kernel registration
- * @return std::array with [gradXOut, gradWeightOutOptional]. When weightOptional is nullptr,
- *         gradWeightOutOptional is a dummy scalar tensor that the kernel ignores.
+ * @param clampLimit           Clipping limit; 0 means no clamp
+ * @param gradXOut             Required output supplied by the L2 interface
+ * @param gradWeightOutOptional Optional output supplied by the L2 interface
+ * @param executor             Op executor for kernel registration
+ * @return gradXOut on success, nullptr on failure
  */
-std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(const aclTensor* gradY, const aclTensor* x,
-                                                                  const aclTensor* weightOptional,
-                                                                  const aclTensor* yOriginOptional,
-                                                                  const aclTensor* groupIndexOptional, float clampLimit,
-                                                                  bool hasClamp, aclOpExecutor* executor);
+const aclTensor* SwigluGroupGrad(const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
+                                 const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
+                                 float clampLimit, const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional,
+                                 aclOpExecutor* executor);
 
 } // namespace l0op
 #endif // OP_API_INC_LEVEL0_SWIGLU_GROUP_GRAD_H_
