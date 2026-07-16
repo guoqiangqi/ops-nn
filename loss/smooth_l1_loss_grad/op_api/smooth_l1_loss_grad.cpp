@@ -30,29 +30,25 @@ namespace l0op {
 
 OP_TYPE_REGISTER(SmoothL1LossGrad);
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT
-};
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16,
+                                                                              DataType::DT_FLOAT};
 
 static bool IsAiCoreSupport(const aclTensor* predict)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(npuArch == NpuArch::DAV_3510,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "SmoothL1LossGrad not supported on this platform: npuArch=%d.",
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothL1LossGrad not supported on this platform: npuArch=%d.",
                      static_cast<int>(npuArch)),
              return false);
     OP_CHECK(CheckType(predict->GetDataType(), AICORE_DTYPE_SUPPORT_LIST),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "SmoothL1LossGrad not supported: dtype=%d. Supports FLOAT16/BF16/FLOAT.",
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothL1LossGrad not supported: dtype=%d. Supports FLOAT16/BF16/FLOAT.",
                      static_cast<int>(predict->GetDataType())),
              return false);
     return true;
 }
 
-static const aclTensor* SmoothL1LossGradAiCore(
-    const aclTensor* predict, const aclTensor* label, const aclTensor* dout,
-    float sigma, const aclTensor* out, aclOpExecutor* executor)
+static const aclTensor* SmoothL1LossGradAiCore(const aclTensor* predict, const aclTensor* label, const aclTensor* dout,
+                                               float sigma, const aclTensor* out, aclOpExecutor* executor)
 {
     L0_DFX(SmoothL1LossGradAiCore, predict, label, dout, sigma, out);
 
@@ -60,27 +56,20 @@ static const aclTensor* SmoothL1LossGradAiCore(
     // sigma 必须为 float：OP_ATTR 按 C++ 变量类型序列化，op 属性注册为 Float（4B），
     //   Tiling 侧 GetAttrPointer<float>(0) 读取并计算 negSigma=-sigma、recipSigma=1/sigma。
     //   （若为 double 则序列化 8B，Tiling 读低 4B，sigma=1.0 会误读为 0.0f。）
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SmoothL1LossGrad,
-        OP_INPUT(predict), OP_INPUT(label), OP_INPUT(dout),
-        OP_OUTPUT(out), OP_ATTR(sigma));
-    OP_CHECK(
-        ret == ACLNN_SUCCESS,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SmoothL1LossGradAiCore failed."),
-        return nullptr);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SmoothL1LossGrad, OP_INPUT(predict), OP_INPUT(label), OP_INPUT(dout),
+                                           OP_OUTPUT(out), OP_ATTR(sigma));
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SmoothL1LossGradAiCore failed."), return nullptr);
     return out;
 }
 
-const aclTensor* SmoothL1LossGrad(const aclTensor* predict, const aclTensor* label,
-                                  const aclTensor* dout, float sigma, aclOpExecutor* executor)
+const aclTensor* SmoothL1LossGrad(const aclTensor* predict, const aclTensor* label, const aclTensor* dout, float sigma,
+                                  aclOpExecutor* executor)
 {
     // InferShape：gradient.shape = predict.shape（无广播）；输出 dtype = 输入 dtype（无提升）
     const aclTensor* out = executor->AllocTensor(predict->GetViewShape(), predict->GetDataType());
-    OP_CHECK(out != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SmoothL1LossGrad AllocTensor failed."),
-             return nullptr);
+    OP_CHECK(out != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SmoothL1LossGrad AllocTensor failed."), return nullptr);
 
-    OP_CHECK(IsAiCoreSupport(predict),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "IsAiCoreSupport check failed."),
+    OP_CHECK(IsAiCoreSupport(predict), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "IsAiCoreSupport check failed."),
              return nullptr);
 
     return SmoothL1LossGradAiCore(predict, label, dout, sigma, out, executor);

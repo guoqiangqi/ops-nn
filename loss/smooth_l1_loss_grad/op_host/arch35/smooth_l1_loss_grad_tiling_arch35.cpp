@@ -42,17 +42,17 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 
 // DESIGN.md §3.4 常量（禁止硬编码核数）
-constexpr uint32_t WS_SYS_SIZE = 0U;                       // workspace 恒为 0（DESIGN.md §3.9）
-constexpr size_t WORKSPACE_NUM = 1;                        // 即使为 0 也须声明 slot
-constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768;   // 每核 ≥ 4KB，单位 bits
-constexpr int64_t ELEM_ALIGN_FACTOR = 512;                 // 多核切分元素对齐因子
-constexpr int64_t ALIGN_256 = 256;                         // UB 对齐字节数（亦作 extraSize 预留）
-constexpr int64_t BUFFER_NUM = 8;                          // double buffer：(3 VECIN + 1 VECOUT) × 2
-constexpr float DEFAULT_SIGMA = 1.0f;                      // sigma 默认值（spec attributes[sigma]）
+constexpr uint32_t WS_SYS_SIZE = 0U;                     // workspace 恒为 0（DESIGN.md §3.9）
+constexpr size_t WORKSPACE_NUM = 1;                      // 即使为 0 也须声明 slot
+constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 每核 ≥ 4KB，单位 bits
+constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素对齐因子
+constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数（亦作 extraSize 预留）
+constexpr int64_t BUFFER_NUM = 8;                        // double buffer：(3 VECIN + 1 VECOUT) × 2
+constexpr float DEFAULT_SIGMA = 1.0f;                    // sigma 默认值（spec attributes[sigma]）
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -79,8 +79,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 }
 
 // 获取 shape / dtype / 属性信息（DESIGN.md §3.4 Step 1）
-static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, int64_t* totalLength, ge::DataType* dataType, float* sigma)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalLength, ge::DataType* dataType,
+                                         float* sigma)
 {
     // 输入 predict shape → 展平为 totalLength（rank=0 → 1，空 Tensor → 0）
     auto inputPredict = context->GetInputShape(0);
@@ -89,8 +89,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     *totalLength = predictShape.GetShapeSize();
 
     // dtype 校验（迭代一：全 3 dtype，spec dtype_policy.supported_combinations）
-    const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
@@ -110,8 +109,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     auto inputDout = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDout);
     OP_CHECK_IF(inputDout->GetStorageShape() != inputPredict->GetStorageShape(),
-                OP_LOGE(context, "SmoothL1LossGrad: shape mismatch between predict and dout"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "SmoothL1LossGrad: shape mismatch between predict and dout"), return ge::GRAPH_FAILED);
 
     // dtype 一致性（spec dtype_policy.promotion=same_as_first_input）
     auto labelDesc = context->GetInputDesc(1);
@@ -123,8 +121,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     auto doutDesc = context->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, doutDesc);
     OP_CHECK_IF(doutDesc->GetDataType() != *dataType,
-                OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and dout"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and dout"), return ge::GRAPH_FAILED);
 
     // 属性 sigma（Float，index 0，默认 1.0）—— spec machine_constraint σ > 0
     const auto* attrs = context->GetAttrs();
@@ -136,8 +133,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     }
 
     // sigma > 0 校验（spec machine_constraint: float_in_range, lower_exclusive=0.0）
-    OP_CHECK_IF(*sigma <= 0.0f,
-                OP_LOGE(context, "SmoothL1LossGrad: sigma must be > 0, got %f", *sigma),
+    OP_CHECK_IF(*sigma <= 0.0f, OP_LOGE(context, "SmoothL1LossGrad: sigma must be > 0, got %f", *sigma),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -153,27 +149,25 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // 多核 + UB 切分（DESIGN.md §3.4 Step 3-4）
-static void ComputeTilingParams(int64_t totalLength, ge::DataType dataType,
-                                uint64_t ubSize, int64_t availableCoreNum,
-                                int64_t* coreNum, int64_t* blockFormer,
-                                int64_t* blockNum, int64_t* blockTail,
+static void ComputeTilingParams(int64_t totalLength, ge::DataType dataType, uint64_t ubSize, int64_t availableCoreNum,
+                                int64_t* coreNum, int64_t* blockFormer, int64_t* blockNum, int64_t* blockTail,
                                 int64_t* ubFormer)
 {
-    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(dataType));   // fp16/bf16 → 2, fp32 → 4
-    int64_t minDtypeBits = elemBytes * 8;                                        // fp16/bf16 → 16, fp32 → 32
+    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(dataType)); // fp16/bf16 → 2, fp32 → 4
+    int64_t minDtypeBits = elemBytes * 8;                                      // fp16/bf16 → 16, fp32 → 32
 
     // 多核切分（coreNum/blockFormer/blockNum 两步，512 对齐后反推）
     *coreNum = (totalLength * minDtypeBits + MIN_TILING_BITS_SIZE_PER_CORE - 1) / MIN_TILING_BITS_SIZE_PER_CORE;
     *coreNum = std::min(*coreNum, availableCoreNum);
-    *blockFormer = CeilAlign(CeilDiv(totalLength, *coreNum), ELEM_ALIGN_FACTOR);   // 512 元素对齐
-    *blockNum = CeilDiv(totalLength, *blockFormer);                                // 工作核数（恒 ≤ coreNum）
-    *blockTail = totalLength - (*blockNum - 1) * *blockFormer;                     // int64 防回绕
+    *blockFormer = CeilAlign(CeilDiv(totalLength, *coreNum), ELEM_ALIGN_FACTOR); // 512 元素对齐
+    *blockNum = CeilDiv(totalLength, *blockFormer);                              // 工作核数（恒 ≤ coreNum）
+    *blockTail = totalLength - (*blockNum - 1) * *blockFormer;                   // int64 防回绕
 
     // UB 切分（byte 量纲无 ×8，extraSize=ALIGN_256 预留）
-    int64_t bufferDivisor = BUFFER_NUM * elemBytes;                                // fp16/bf16 → 16, fp32 → 32
+    int64_t bufferDivisor = BUFFER_NUM * elemBytes; // fp16/bf16 → 16, fp32 → 32
     int64_t maxElemNum = (static_cast<int64_t>(ubSize) - ALIGN_256) / bufferDivisor;
-    int64_t alignFactor = ALIGN_256 / elemBytes;                                   // = 256/elemBytes
-    *ubFormer = (maxElemNum / alignFactor) * alignFactor;                          // 256B 对齐
+    int64_t alignFactor = ALIGN_256 / elemBytes;          // = 256/elemBytes
+    *ubFormer = (maxElemNum / alignFactor) * alignFactor; // 256B 对齐
 }
 
 static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
@@ -189,8 +183,8 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     float sigma;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalLength, &dataType, &sigma) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 2. TilingData 初始化 + 属性标量预计算
     SmoothL1LossGradTilingData* tiling = context->GetTilingData<SmoothL1LossGradTilingData>();
@@ -212,8 +206,8 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
 
     // 4. 多核 + UB 切分
     int64_t coreNum, blockFormer, blockNum, blockTail, ubFormer;
-    ComputeTilingParams(totalLength, dataType, ubSize, availableCoreNum,
-                        &coreNum, &blockFormer, &blockNum, &blockTail, &ubFormer);
+    ComputeTilingParams(totalLength, dataType, ubSize, availableCoreNum, &coreNum, &blockFormer, &blockNum, &blockTail,
+                        &ubFormer);
 
     // 5. 填充 TilingData + BlockDim + TilingKey
     tiling->coreNum = static_cast<int32_t>(coreNum);
@@ -233,6 +227,8 @@ static ge::graphStatus TilingParseForSmoothL1LossGrad([[maybe_unused]] gert::Til
 
 struct SmoothL1LossGradCompileInfo {}; // 必须定义，入图场景依赖
 
-IMPL_OP_OPTILING(SmoothL1LossGrad).Tiling(SmoothL1LossGradTilingFunc).TilingParse<SmoothL1LossGradCompileInfo>(TilingParseForSmoothL1LossGrad);
+IMPL_OP_OPTILING(SmoothL1LossGrad)
+    .Tiling(SmoothL1LossGradTilingFunc)
+    .TilingParse<SmoothL1LossGradCompileInfo>(TilingParseForSmoothL1LossGrad);
 
 } // namespace optiling

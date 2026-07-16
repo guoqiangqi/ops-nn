@@ -65,8 +65,8 @@ string GetTime()
 }
 
 // CPU golden：gradient = clamp((predict - label) / sigma, -1, 1) * dout（独立于 kernel，double 直算）
-static void ComputeGolden(const float* predict, const float* label, const float* dout,
-                          float* gradient, int64_t n, double sigma)
+static void ComputeGolden(const float* predict, const float* label, const float* dout, float* gradient, int64_t n,
+                          double sigma)
 {
     for (int64_t i = 0; i < n; ++i) {
         double diff = static_cast<double>(predict[i]) - static_cast<double>(label[i]);
@@ -76,31 +76,30 @@ static void ComputeGolden(const float* predict, const float* label, const float*
 }
 
 // 构建 float32 输入数据：覆盖 diff>σ / |diff|≤σ / diff<−σ / diff=0
-static void MakeInputs(int64_t n, std::vector<float>& hPredict,
-                       std::vector<float>& hLabel, std::vector<float>& hDout)
+static void MakeInputs(int64_t n, std::vector<float>& hPredict, std::vector<float>& hLabel, std::vector<float>& hDout)
 {
     const std::vector<float> segP = {3.f, -2.f, 0.5f, 1.f, -0.5f, 5.f, -5.f, 2.f};
-    const std::vector<float> segL = {0.f,  0.f, 0.f,  0.5f, 0.5f, 0.f,  0.f, 2.f};
-    const std::vector<float> segD = {1.f,  1.f, 1.f,  2.f, 2.f, 0.5f, 0.5f, 3.f};
+    const std::vector<float> segL = {0.f, 0.f, 0.f, 0.5f, 0.5f, 0.f, 0.f, 2.f};
+    const std::vector<float> segD = {1.f, 1.f, 1.f, 2.f, 2.f, 0.5f, 0.5f, 3.f};
     hPredict.resize(static_cast<size_t>(n));
     hLabel.resize(static_cast<size_t>(n));
     hDout.resize(static_cast<size_t>(n));
     for (int64_t i = 0; i < n; ++i) {
         hPredict[static_cast<size_t>(i)] = segP[static_cast<size_t>(i % (int64_t)segP.size())];
-        hLabel[static_cast<size_t>(i)]   = segL[static_cast<size_t>(i % (int64_t)segL.size())];
-        hDout[static_cast<size_t>(i)]    = segD[static_cast<size_t>(i % (int64_t)segD.size())];
+        hLabel[static_cast<size_t>(i)] = segL[static_cast<size_t>(i % (int64_t)segL.size())];
+        hDout[static_cast<size_t>(i)] = segD[static_cast<size_t>(i % (int64_t)segD.size())];
     }
 }
 
-int CreateSmoothL1LossGradGraph(
-    DataType inDtype, float sigma, const std::vector<int64_t>& tensorShape,
-    std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-    std::vector<Operator>& outputs, Graph& graph)
+int CreateSmoothL1LossGradGraph(DataType inDtype, float sigma, const std::vector<int64_t>& tensorShape,
+                                std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                                std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
 
     int64_t n = 1;
-    for (auto d : tensorShape) n *= d;
+    for (auto d : tensorShape)
+        n *= d;
 
     // ---- 输入 predict / label / dout（Data 占位）：host 侧构造 float32 数据
     TensorDesc inDesc(ge::Shape(tensorShape), FORMAT_ND, inDtype);
@@ -165,11 +164,11 @@ int main(int argc, char* argv[])
     const float sigma = 1.0f;
     const std::vector<int64_t> tensorShape = {4, 8};
     int64_t numElements = 1;
-    for (auto d : tensorShape) numElements *= d;
+    for (auto d : tensorShape)
+        numElements *= d;
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
-    std::map<AscendString, AscendString> global_options = {
-        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Initialize ge failed\n", GetTime().c_str());
@@ -232,8 +231,7 @@ int main(int argc, char* argv[])
         std::vector<float> hPredict, hLabel, hDout;
         MakeInputs(numElements, hPredict, hLabel, hDout);
         std::vector<float> hGolden(static_cast<size_t>(numElements));
-        ComputeGolden(hPredict.data(), hLabel.data(), hDout.data(),
-                      hGolden.data(), numElements, sigma);
+        ComputeGolden(hPredict.data(), hLabel.data(), hDout.data(), hGolden.data(), numElements, sigma);
 
         const float* outData = reinterpret_cast<const float*>(output[0].GetData());
         int64_t outNum = output[0].GetTensorDesc().GetShape().GetShapeSize();
@@ -249,15 +247,13 @@ int main(int argc, char* argv[])
             float err = std::abs(outData[i] - hGolden[static_cast<size_t>(i)]);
             float tol = atol + rtol * std::abs(hGolden[static_cast<size_t>(i)]);
             bool ok = (err <= tol);
-            if (!ok) passed = false;
-            if (i < 8) {   // 打印首 8 个（一个完整段模式）
+            if (!ok)
+                passed = false;
+            if (i < 8) { // 打印首 8 个（一个完整段模式）
                 std::cout << "  [" << i << "] predict=" << hPredict[static_cast<size_t>(i)]
-                          << " label=" << hLabel[static_cast<size_t>(i)]
-                          << " dout=" << hDout[static_cast<size_t>(i)]
-                          << " -> gradient=" << outData[i]
-                          << " (expected " << hGolden[static_cast<size_t>(i)]
-                          << ", err " << err
-                          << (ok ? " OK" : " FAIL") << ")" << std::endl;
+                          << " label=" << hLabel[static_cast<size_t>(i)] << " dout=" << hDout[static_cast<size_t>(i)]
+                          << " -> gradient=" << outData[i] << " (expected " << hGolden[static_cast<size_t>(i)]
+                          << ", err " << err << (ok ? " OK" : " FAIL") << ")" << std::endl;
             }
         }
     }

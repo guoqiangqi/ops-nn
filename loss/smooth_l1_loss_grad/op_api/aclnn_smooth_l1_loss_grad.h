@@ -45,14 +45,9 @@ extern "C" {
  * @param executor [out] 返回执行器
  * @return aclnnStatus 状态码
  */
-ACLNN_API aclnnStatus aclnnSmoothL1LossGradGetWorkspaceSize(
-    const aclTensor *predict,
-    const aclTensor *label,
-    const aclTensor *dout,
-    double sigma,
-    aclTensor *gradient,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnSmoothL1LossGradGetWorkspaceSize(const aclTensor* predict, const aclTensor* label,
+                                                            const aclTensor* dout, double sigma, aclTensor* gradient,
+                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief 执行 SmoothL1LossGrad 算子计算
@@ -62,11 +57,8 @@ ACLNN_API aclnnStatus aclnnSmoothL1LossGradGetWorkspaceSize(
  * @param stream [in] ACL 流
  * @return aclnnStatus 状态码
  */
-ACLNN_API aclnnStatus aclnnSmoothL1LossGrad(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnSmoothL1LossGrad(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                            aclrtStream stream);
 
 #ifdef __cplusplus
 }

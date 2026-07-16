@@ -59,11 +59,9 @@ using namespace AscendC;
 //   MED-02: 不硬断言 NaN，vmins/vmaxs 的 NaN 传播由硬件默认语义承载。
 // ============================================================================
 template <typename T>
-__simd_vf__ inline void SmoothL1LossGradVF(
-    __ubuf__ T* dstAddr,
-    __ubuf__ T* predictAddr, __ubuf__ T* labelAddr, __ubuf__ T* doutAddr,
-    T sigmaVal, T negSigmaVal, T recipSigmaVal,
-    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void SmoothL1LossGradVF(__ubuf__ T* dstAddr, __ubuf__ T* predictAddr, __ubuf__ T* labelAddr,
+                                           __ubuf__ T* doutAddr, T sigmaVal, T negSigmaVal, T recipSigmaVal,
+                                           uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> predictReg, labelReg, doutReg;
     AscendC::Reg::RegTensor<T> diffReg, cReg, sReg, dstReg;
@@ -73,11 +71,11 @@ __simd_vf__ inline void SmoothL1LossGradVF(
         AscendC::Reg::LoadAlign(predictReg, predictAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(labelReg, labelAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(doutReg, doutAddr + i * oneRepeatSize);
-        AscendC::Reg::Sub(diffReg, predictReg, labelReg, mask);            // Step 1: diff = predict - label
-        AscendC::Reg::Mins(cReg, diffReg, sigmaVal, mask);                 // Step 2: c = min(diff, σ)
-        AscendC::Reg::Maxs(cReg, cReg, negSigmaVal, mask);                 // Step 3: c = max(c, -σ)
-        AscendC::Reg::Muls(sReg, cReg, recipSigmaVal, mask);               // Step 4: s = c × (1/σ)
-        AscendC::Reg::Mul(dstReg, sReg, doutReg, mask);                    // Step 5: gradient = s × dout
+        AscendC::Reg::Sub(diffReg, predictReg, labelReg, mask); // Step 1: diff = predict - label
+        AscendC::Reg::Mins(cReg, diffReg, sigmaVal, mask);      // Step 2: c = min(diff, σ)
+        AscendC::Reg::Maxs(cReg, cReg, negSigmaVal, mask);      // Step 3: c = max(c, -σ)
+        AscendC::Reg::Muls(sReg, cReg, recipSigmaVal, mask);    // Step 4: s = c × (1/σ)
+        AscendC::Reg::Mul(dstReg, sReg, doutReg, mask);         // Step 5: gradient = s × dout
         AscendC::Reg::StoreAlign(dstAddr + i * oneRepeatSize, dstReg, mask);
     }
 }
@@ -85,21 +83,20 @@ __simd_vf__ inline void SmoothL1LossGradVF(
 // bf16 cast trait（与同仓 relu6_d / fused_mul_add_n_half.h 一致）：
 //   widen：bf16→fp32（无舍入）；narrow：fp32→bf16（CAST_RINT 就近舍入，输出边界处唯一一次降精度）。
 constexpr static AscendC::MicroAPI::CastTrait g_castWiden = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
 constexpr static AscendC::MicroAPI::CastTrait g_castNarrow = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 // ============================================================================
 // RegBase VF 5 步链 —— bf16 cast-compute 路径（KEY_BF16，DESIGN.md §3.5 / §3.6）
 //   backend 不支持 bf16 标量 vmins/vmaxs/vmuls，升 fp32 直算。
 // ============================================================================
-__simd_vf__ inline void SmoothL1LossGradVFBf16(
-    __ubuf__ bfloat16_t* dstAddr,
-    __ubuf__ bfloat16_t* predictAddr, __ubuf__ bfloat16_t* labelAddr, __ubuf__ bfloat16_t* doutAddr,
-    float sigmaVal, float negSigmaVal, float recipSigmaVal,
-    uint32_t count, uint32_t fp32Lane, uint16_t repeatTimes)
+__simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __ubuf__ bfloat16_t* predictAddr,
+                                               __ubuf__ bfloat16_t* labelAddr, __ubuf__ bfloat16_t* doutAddr,
+                                               float sigmaVal, float negSigmaVal, float recipSigmaVal, uint32_t count,
+                                               uint32_t fp32Lane, uint16_t repeatTimes)
 {
     AscendC::MicroAPI::RegTensor<bfloat16_t> predictRegB, labelRegB, doutRegB, dstRegB;
     AscendC::MicroAPI::RegTensor<float> predictRegF, labelRegF, doutRegF;
@@ -110,11 +107,11 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(
         AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             predictRegB, predictAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(predictRegF, predictRegB, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            labelRegB, labelAddr + i * fp32Lane);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(labelRegB,
+                                                                                              labelAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(labelRegF, labelRegB, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-            doutRegB, doutAddr + i * fp32Lane);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(doutRegB,
+                                                                                              doutAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(doutRegF, doutRegB, mask);
         AscendC::MicroAPI::Sub(diffReg, predictRegF, labelRegF, mask);
         AscendC::MicroAPI::Mins(cReg, diffReg, sigmaVal, mask);
@@ -122,8 +119,8 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(
         AscendC::MicroAPI::Muls(sReg, cReg, recipSigmaVal, mask);
         AscendC::MicroAPI::Mul(gradReg, sReg, doutRegF, mask);
         AscendC::MicroAPI::Cast<bfloat16_t, float, g_castNarrow>(dstRegB, gradReg, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-            dstAddr + i * fp32Lane, dstRegB, mask);
+        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
+                                                                                             dstRegB, mask);
     }
 }
 
@@ -141,12 +138,18 @@ public:
 
 private:
     __aicore__ inline void ProcessTile(int64_t ubOffset, int64_t len);
+    __aicore__ inline void CopyIn(int64_t ubOffset, int64_t len, AscendC::LocalTensor<T>& predictLocal,
+                                  AscendC::LocalTensor<T>& labelLocal, AscendC::LocalTensor<T>& doutLocal);
+    __aicore__ inline void Compute(int64_t len, AscendC::LocalTensor<T>& predictLocal,
+                                   AscendC::LocalTensor<T>& labelLocal, AscendC::LocalTensor<T>& doutLocal,
+                                   AscendC::LocalTensor<T>& gradientLocal);
+    __aicore__ inline void CopyOut(int64_t ubOffset, int64_t len, AscendC::LocalTensor<T>& gradientLocal);
 
     TPipe pipe;
-    TQue<QuePosition::VECIN, 2> predictQue_;    // double buffer VECIN
-    TQue<QuePosition::VECIN, 2> labelQue_;      // double buffer VECIN
-    TQue<QuePosition::VECIN, 2> doutQue_;       // double buffer VECIN
-    TQue<QuePosition::VECOUT, 2> gradientQue_;  // double buffer VECOUT
+    TQue<QuePosition::VECIN, 2> predictQue_;   // double buffer VECIN
+    TQue<QuePosition::VECIN, 2> labelQue_;     // double buffer VECIN
+    TQue<QuePosition::VECIN, 2> doutQue_;      // double buffer VECIN
+    TQue<QuePosition::VECOUT, 2> gradientQue_; // double buffer VECOUT
 
     GlobalTensor<T> predictGm_;
     GlobalTensor<T> labelGm_;
@@ -172,9 +175,8 @@ private:
 // Init（DESIGN.md §3.5 Init）
 // =============================================================================
 template <typename T>
-__aicore__ inline void KernelSmoothL1LossGrad<T>::Init(
-    GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
-    const SmoothL1LossGradTilingData* tilingData)
+__aicore__ inline void KernelSmoothL1LossGrad<T>::Init(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
+                                                       const SmoothL1LossGradTilingData* tilingData)
 {
     blockNum_ = tilingData->blockNum;
     ubFormer_ = tilingData->ubFormer;
@@ -206,9 +208,7 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::Init(
     //   coreLength = (blockIdx == blockNum-1) ? blockTail : blockFormer
     //   ubLoopCount = CeilDiv(coreLength, ubFormer)
     //   ubTail = coreLength - (ubLoopCount-1) * ubFormer
-    int64_t coreLength = (blockIdx == tilingData->blockNum - 1)
-                             ? tilingData->blockTail
-                             : tilingData->blockFormer;
+    int64_t coreLength = (blockIdx == tilingData->blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer;
     loopNum_ = (coreLength + ubFormer_ - 1) / ubFormer_;
     tailNum_ = coreLength - (loopNum_ - 1) * ubFormer_;
 
@@ -234,7 +234,7 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::Process()
     //   冗余核（GetBlockIdx >= blockNum）不进入 Init/Process，此处无需重复检查。
 
     int64_t offset = 0;
-    for (int64_t i = 0; i < loopNum_ - 1; ++i) {   // 完整 UB 块
+    for (int64_t i = 0; i < loopNum_ - 1; ++i) { // 完整 UB 块
         ProcessTile(offset, ubFormer_);
         offset += ubFormer_;
     }
@@ -250,62 +250,78 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::Process()
 template <typename T>
 __aicore__ inline void KernelSmoothL1LossGrad<T>::ProcessTile(int64_t ubOffset, int64_t len)
 {
-    // ---- CopyIn: GM → UB(VECIN) × 3（DataCopyPad 尾块 / 非 32B 对齐安全，DESIGN.md §3.6）----
+    AscendC::LocalTensor<T> predictLocal = predictQue_.template AllocTensor<T>();
+    AscendC::LocalTensor<T> labelLocal = labelQue_.template AllocTensor<T>();
+    AscendC::LocalTensor<T> doutLocal = doutQue_.template AllocTensor<T>();
+
+    CopyIn(ubOffset, len, predictLocal, labelLocal, doutLocal);
+
+    AscendC::LocalTensor<T> gradientLocal = gradientQue_.template AllocTensor<T>();
+    Compute(len, predictLocal, labelLocal, doutLocal, gradientLocal);
+
+    CopyOut(ubOffset, len, gradientLocal);
+}
+
+// ---- CopyIn: GM → UB(VECIN) × 3（DataCopyPad 尾块 / 非 32B 对齐安全，DESIGN.md §3.6）----
+template <typename T>
+__aicore__ inline void KernelSmoothL1LossGrad<T>::CopyIn(int64_t ubOffset, int64_t len,
+                                                         AscendC::LocalTensor<T>& predictLocal,
+                                                         AscendC::LocalTensor<T>& labelLocal,
+                                                         AscendC::LocalTensor<T>& doutLocal)
+{
     AscendC::DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(len * sizeof(T));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<T> predictLocal = predictQue_.template AllocTensor<T>();
     AscendC::DataCopyPad(predictLocal, predictGm_[ubOffset], copyParams, {false, 0, 0, static_cast<T>(0)});
     predictQue_.EnQue(predictLocal);
-
-    AscendC::LocalTensor<T> labelLocal = labelQue_.template AllocTensor<T>();
     AscendC::DataCopyPad(labelLocal, labelGm_[ubOffset], copyParams, {false, 0, 0, static_cast<T>(0)});
     labelQue_.EnQue(labelLocal);
-
-    AscendC::LocalTensor<T> doutLocal = doutQue_.template AllocTensor<T>();
     AscendC::DataCopyPad(doutLocal, doutGm_[ubOffset], copyParams, {false, 0, 0, static_cast<T>(0)});
     doutQue_.EnQue(doutLocal);
+}
 
+// ---- Compute: RegBase VF 5 步链（DESIGN.md §3.5 / §3.6）----
+//   fp16/fp32 直算路径（precision_reduce=false，对齐需求文档）
+//   bf16 cast-compute 路径（升 fp32 → 5 步链 → 降回，backend 不支持 bf16 标量）
+template <typename T>
+__aicore__ inline void KernelSmoothL1LossGrad<T>::Compute(int64_t len, AscendC::LocalTensor<T>& predictLocal,
+                                                          AscendC::LocalTensor<T>& labelLocal,
+                                                          AscendC::LocalTensor<T>& doutLocal,
+                                                          AscendC::LocalTensor<T>& gradientLocal)
+{
     predictLocal = predictQue_.template DeQue<T>();
     labelLocal = labelQue_.template DeQue<T>();
     doutLocal = doutQue_.template DeQue<T>();
 
-    // ---- Compute: RegBase VF 5 步链（DESIGN.md §3.5 / §3.6）----
-    //   fp16/fp32 直算路径（precision_reduce=false，对齐需求文档）
-    //   bf16 cast-compute 路径（升 fp32 → 5 步链 → 降回，backend 不支持 bf16 标量）
-    AscendC::LocalTensor<T> gradientLocal = gradientQue_.template AllocTensor<T>();
     if constexpr (AscendC::IsSameType<T, bfloat16_t>::value) {
-        // bf16 cast-compute 路径：升 fp32 直算，float 标量，输出 CAST_RINT 降回。
         uint32_t fp32Lane = AscendC::GetVecLen() / sizeof(float);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), fp32Lane);
         asc_vf_call<SmoothL1LossGradVFBf16>(
-            (__ubuf__ bfloat16_t*)gradientLocal.GetPhyAddr(),
-            (__ubuf__ bfloat16_t*)predictLocal.GetPhyAddr(),
-            (__ubuf__ bfloat16_t*)labelLocal.GetPhyAddr(),
-            (__ubuf__ bfloat16_t*)doutLocal.GetPhyAddr(),
-            sigmaF_, negSigmaF_, recipSigmaF_,
-            static_cast<uint32_t>(len), fp32Lane, repeatTimes);
+            (__ubuf__ bfloat16_t*)gradientLocal.GetPhyAddr(), (__ubuf__ bfloat16_t*)predictLocal.GetPhyAddr(),
+            (__ubuf__ bfloat16_t*)labelLocal.GetPhyAddr(), (__ubuf__ bfloat16_t*)doutLocal.GetPhyAddr(), sigmaF_,
+            negSigmaF_, recipSigmaF_, static_cast<uint32_t>(len), fp32Lane, repeatTimes);
     } else {
-        // fp16 / fp32 直算路径（5 步链，T 标量阈值）。
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(T);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), oneRepeatSize);
-        asc_vf_call<SmoothL1LossGradVF<T>>(
-            (__ubuf__ T*)gradientLocal.GetPhyAddr(),
-            (__ubuf__ T*)predictLocal.GetPhyAddr(),
-            (__ubuf__ T*)labelLocal.GetPhyAddr(),
-            (__ubuf__ T*)doutLocal.GetPhyAddr(),
-            sigmaT_, negSigmaT_, recipSigmaT_,
-            static_cast<uint32_t>(len), oneRepeatSize, repeatTimes);
+        asc_vf_call<SmoothL1LossGradVF<T>>((__ubuf__ T*)gradientLocal.GetPhyAddr(),
+                                           (__ubuf__ T*)predictLocal.GetPhyAddr(), (__ubuf__ T*)labelLocal.GetPhyAddr(),
+                                           (__ubuf__ T*)doutLocal.GetPhyAddr(), sigmaT_, negSigmaT_, recipSigmaT_,
+                                           static_cast<uint32_t>(len), oneRepeatSize, repeatTimes);
     }
     gradientQue_.template EnQue<T>(gradientLocal);
     predictQue_.FreeTensor(predictLocal);
     labelQue_.FreeTensor(labelLocal);
     doutQue_.FreeTensor(doutLocal);
+}
 
-    // ---- CopyOut: UB(VECOUT) → GM ----
+// ---- CopyOut: UB(VECOUT) → GM ----
+template <typename T>
+__aicore__ inline void KernelSmoothL1LossGrad<T>::CopyOut(int64_t ubOffset, int64_t len,
+                                                          AscendC::LocalTensor<T>& gradientLocal)
+{
     gradientLocal = gradientQue_.template DeQue<T>();
     AscendC::DataCopyExtParams copyOutParams;
     copyOutParams.blockCount = 1;

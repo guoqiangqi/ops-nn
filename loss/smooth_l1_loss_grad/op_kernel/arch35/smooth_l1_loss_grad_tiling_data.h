@@ -35,19 +35,19 @@
 
 struct SmoothL1LossGradTilingData {
     // === 多核切分参数 ===
-    int64_t totalLength = 0;          // 展平元素总数
-    int32_t coreNum = 0;              // 求 blockFormer 的除数（非工作核数）
-    int64_t blockFormer = 0;          // 每核基础元素数（512 元素对齐）
-    int64_t blockNum = 0;             // 工作核数 = ⌈totalLength/blockFormer⌉
-    int64_t blockTail = 0;            // 尾核处理元素数（int64 防 uint32 回绕）
+    int64_t totalLength = 0; // 展平元素总数
+    int32_t coreNum = 0;     // 求 blockFormer 的除数（非工作核数）
+    int64_t blockFormer = 0; // 每核基础元素数（512 元素对齐）
+    int64_t blockNum = 0;    // 工作核数 = ⌈totalLength/blockFormer⌉
+    int64_t blockTail = 0;   // 尾核处理元素数（int64 防 uint32 回绕）
 
     // === UB 切分参数 ===
-    int64_t ubFormer = 0;             // 每个 UB 块基础元素数（256B 对齐）
+    int64_t ubFormer = 0; // 每个 UB 块基础元素数（256B 对齐）
 
     // === 标量参数（Host 预计算，DESIGN.md §3.4） ===
-    float sigma = 1.0f;               // 平滑阈值 σ（spec 约束 σ > 0）
-    float negSigma = -1.0f;           // -σ（Step 3 Maxs 下截断）
-    float recipSigma = 1.0f;          // 1/σ（Step 4 Muls 缩放，除法转乘法）
+    float sigma = 1.0f;      // 平滑阈值 σ（spec 约束 σ > 0）
+    float negSigma = -1.0f;  // -σ（Step 3 Maxs 下截断）
+    float recipSigma = 1.0f; // 1/σ（Step 4 Muls 缩放，除法转乘法）
 };
 
 #endif // _SMOOTH_L1_LOSS_GRAD_TILING_DATA_H_
