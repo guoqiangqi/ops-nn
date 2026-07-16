@@ -15,27 +15,35 @@
 
 - 算子功能：[AdaLayerNormV2](../ada_layer_norm_v2/README.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
-  
+
   正向：
 
   $$
   out = LayerNorm(x)\times(1+scale)+shift
   $$
 
+  LayerNorm计算公式：
+
+  $$
+  LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weightOptional + biasOptional
+  $$
+
+  其中，E(x)表示输入的均值，Var(x)表示输入的方差。
+
   反向：
 
   $$
   z = (x - mean) \times rstd
   $$
-  
+
   $$
   dy\_g = dy \times gamma \times (1 + scale)
   $$
-  
+
   $$
   temp_1 = 1/N \times \sum_{reduce\_axis\_2} (dy \times gamma \times (1 + scale))
   $$
-  
+
   $$
   temp_2 = 1/N \times (x - mean) \times rstd \times \sum_{reduce\_axis\_2}(dy \times gamma \times (1 + scale) \times (x - mean) \times rstd)
   $$
@@ -43,7 +51,7 @@
   $$
   pd\_x = (dy \times gamma \times (1 + scale) - (temp_1 + temp_2)) \times rstd
   $$
-  
+
   $$
   pd\_scale =  \sum_{reduce\_axis\_1}(dy \times ((x - mean) \times rstd \times gamma + beta))
   $$
@@ -55,7 +63,7 @@
   $$
   pd\_gamma =  \sum_{reduce\_axis\_0,1}dy \times (1 + scale) \times (x - mean) \times rstd
   $$
-  
+
   $$
   pd\_beta = \sum_{reduce\_axis\_0,1}dy \times (1 + scale)
   $$
