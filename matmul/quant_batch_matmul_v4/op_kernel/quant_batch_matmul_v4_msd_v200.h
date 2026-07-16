@@ -523,6 +523,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LoadData2DParams ldp{};
             ldp.repeatTimes = 1;
             LoadData(l0a, x1L1, ldp);
+            if (loopK < 2) printf("V200:blk=0 KG it=%u curSingleM=%u curSingleN=%u groupSize=%u SingleN=%u\n",
+       loopK, curSingleM, curSingleN, groupSize_, curSingleN);
             LoadData(l0b, x2L1, ldp);
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
