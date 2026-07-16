@@ -417,16 +417,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B5: SiluPrime
             float sp = SimtSiluPrime(gVal, s, f);
 
-            // B6+B7: NaN-safe — invalid rows produce exact +0.0
-            float dgVal;
-            float duVal;
-            if (mrVal == 0.0f) {
-                dgVal = 0.0f;
-                duVal = 0.0f;
-            } else {
-                dgVal = SimtDg(dyVal, sp, uVal, wtVal, mg, mrVal);
-                duVal = SimtDu(dyVal, f, wtVal, mu, mrVal);
-            }
+            // B6: Dg
+            float dgVal = SimtDg(dyVal, sp, uVal, wtVal, mg, mrVal);
+            // B7: Du
+            float duVal = SimtDu(dyVal, f, wtVal, mu, mrVal);
 
             dxOutAddr[r * dim2H + h] = CastFromFloat<inType>(dgVal);
             dxOutAddr[r * dim2H + H + h] = CastFromFloat<inType>(duVal);
@@ -515,16 +509,13 @@ __aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Comput
         trunc = 0;
         int64_t G = td_->groupIndexG;
         for (int64_t g = 0; g < G; g++) {
-            int64_t count = groupIndexGm_.GetValue(g);
-            if (count <= 0) {
-                continue;
-            }
-            int64_t remaining = totalRows_ - trunc;
-            if (count >= remaining) {
-                trunc = totalRows_;
-                break;
-            }
-            trunc += count;
+            trunc += groupIndexGm_.GetValue(g);
+        }
+        if (trunc > totalRows_) {
+            trunc = totalRows_;
+        }
+        if (trunc < 0) {
+            trunc = 0;
         }
     }
     return trunc;
