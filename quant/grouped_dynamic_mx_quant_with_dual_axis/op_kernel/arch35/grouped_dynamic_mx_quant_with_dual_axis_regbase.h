@@ -1,10 +1,8 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * CANN Open Software License Agreement Version 2.0 (the "License"). Please refer to the License for details.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -104,35 +102,32 @@ private:
 
     __aicore__ inline void CopyIn(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd);
 
-    __aicore__ inline void ComputeDualAxisScaleMaxExpAndY1(int64_t rowStart, int64_t rowEnd, int64_t colStart,
-                                                           int64_t colEnd, LocalTensor<XType>& xLocal);
+    __aicore__ inline void ComputeDualAxisMxMaxAndY1(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd,
+                                                     LocalTensor<XType>& xLocal);
 
-    __aicore__ inline void ComputeY2FromMax(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd,
-                                            LocalTensor<XType>& xLocal);
+    __aicore__ inline void ComputeY2(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd,
+                                     LocalTensor<XType>& xLocal);
 
-    __aicore__ inline void ComputeDualAxisScaleMaxExpAndY1ByReg(int64_t calcRow, int64_t calcCol, __ubuf__ XType* xAddr,
-                                                                __ubuf__ uint16_t* scale1MaxExpAddr,
-                                                                __ubuf__ uint16_t* scale2MaxExpAddr,
-                                                                __ubuf__ uint8_t* scale1Addr,
-                                                                __ubuf__ uint16_t* reciprocalAddr,
-                                                                __ubuf__ uint8_t* y1Addr);
+    __aicore__ inline void ComputeDualAxisMxMaxAndY1ByReg(int64_t calcRow, int64_t calcCol, __ubuf__ XType* xAddr,
+                                                          __ubuf__ uint16_t* scale1MaxExpAddr,
+                                                          __ubuf__ uint16_t* scale2MaxExpAddr,
+                                                          __ubuf__ uint8_t* scale1Addr,
+                                                          __ubuf__ uint16_t* reciprocalAddr, __ubuf__ uint8_t* y1Addr);
 
-    __aicore__ inline void ComputeY1MaxExpAndScale2MaxByReg(uint16_t regRow, uint16_t regCol, __ubuf__ XType* xAddr,
-                                                            __ubuf__ uint16_t* scale1MaxExpAddr,
-                                                            __ubuf__ uint16_t* scale2MaxExpAddr);
+    __aicore__ inline void ComputeScale1MaxAndScale2MaxByReg(uint16_t regRow, uint16_t regCol, __ubuf__ XType* xAddr,
+                                                             __ubuf__ uint16_t* scale1MaxExpAddr,
+                                                             __ubuf__ uint16_t* scale2MaxExpAddr);
 
-    __aicore__ inline void ComputeY1ScaleAndReciprocalByReg(uint16_t totalMxBlockCount,
-                                                            __ubuf__ uint16_t* scale1MaxExpAddr,
-                                                            __ubuf__ uint8_t* scale1Addr,
-                                                            __ubuf__ uint16_t* reciprocalAddr);
+    __aicore__ inline void ComputeScale1ByReg(uint16_t totalMxBlockCount, __ubuf__ uint16_t* scale1MaxExpAddr,
+                                              __ubuf__ uint8_t* scale1Addr, __ubuf__ uint16_t* reciprocalAddr);
 
     __aicore__ inline void ComputeY1DataByReg(uint16_t totalMxBlockCount, __ubuf__ XType* xAddr,
                                               __ubuf__ uint16_t* reciprocalAddr, __ubuf__ uint8_t* y1Addr);
 
-    __aicore__ inline void ComputeY2ScaleAndReciprocalByReg(uint16_t calcCol, __ubuf__ uint16_t* scale2MaxExpAddr,
-                                                            __ubuf__ uint8_t* packedScale2Addr);
+    __aicore__ inline void ComputeScale2ByReg(uint16_t calcCol, __ubuf__ uint16_t* scale2MaxExpAddr,
+                                              __ubuf__ uint8_t* packedScale2Addr);
 
-    __aicore__ inline void ComputeY2ScaleAndReciprocalForSlotByReg(
+    __aicore__ inline void ComputeScale2ForSlotByReg(
         __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, RegTensor<uint8_t>& outRegTensor,
         RegTensor<uint32_t>& zeroRegTensor32, RegTensor<uint32_t>& fp32MantissaMaskRegTensor,
         RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& biasRegTensor32,
@@ -201,13 +196,17 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     InitParams();
 
     int64_t scale2UbColSize = (colBlockSize_ < REG_VF_LEN_B16_DOUBLE) ? REG_VF_LEN_B16_DOUBLE : colBlockSize_;
+    int64_t scale2StoreLoopCount = CeilDiv(scale2UbColSize, static_cast<int64_t>(REG_VF_LEN_FP32));
+    int64_t scale2StoreStride = SCALE2_ROW_SLOT_COUNT * REG_VF_LEN_FP32;
+    int64_t scale2FullInterleaveStoreSize = SCALE2_ROW_SLOT_COUNT * REG_VF_LEN_B8;
+    // DIST_INTLV_B8 每轮固定写 2 * VL 字节；按最后一轮的起点和完整写入长度申请 scale2 UB
+    int64_t scale2UbBufferSize = (scale2StoreLoopCount - 1) * scale2StoreStride + scale2FullInterleaveStoreSize;
     pipe_->InitBuffer(inQueue_, INPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(XType));
     pipe_->InitBuffer(y1OutQueue_, OUTPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(uint8_t));
     pipe_->InitBuffer(y2OutQueue_, OUTPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(uint8_t));
     pipe_->InitBuffer(mxScale1OutQueue_, OUTPUT_QUEUE_DEPTH,
                       rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint8_t));
-    pipe_->InitBuffer(mxScale2OutQueue_, SCALE2_OUTPUT_QUEUE_DEPTH,
-                      SCALE2_ROW_SLOT_COUNT * scale2UbColSize * sizeof(uint8_t));
+    pipe_->InitBuffer(mxScale2OutQueue_, SCALE2_OUTPUT_QUEUE_DEPTH, scale2UbBufferSize * sizeof(uint8_t));
     pipe_->InitBuffer(mxScale1MaxExpBuf_, rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
     pipe_->InitBuffer(mxScale1ReciprocalBuf_,
                       rowBlockSize_ * AlignB16CountToUbBlock(colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
@@ -282,8 +281,8 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     CopyIn(rowStart, rowEnd, colStart, colEnd);
     LocalTensor<XType> xLocal = inQueue_.template DeQue<XType>();
     int64_t regRowEnd = rowStart + rowBlockSize_;
-    ComputeDualAxisScaleMaxExpAndY1(rowStart, regRowEnd, colStart, colEnd, xLocal);
-    ComputeY2FromMax(rowStart, regRowEnd, colStart, colEnd, xLocal);
+    ComputeDualAxisMxMaxAndY1(rowStart, regRowEnd, colStart, colEnd, xLocal);
+    ComputeY2(rowStart, regRowEnd, colStart, colEnd, xLocal);
     inQueue_.FreeTensor(xLocal);
     CopyOutY1(rowStart, rowEnd, colStart, colEnd);
     CopyOutY2(rowStart, rowEnd, colStart, colEnd);
@@ -317,7 +316,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeDualAxisScaleMaxExpAndY1(
+GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeDualAxisMxMaxAndY1(
     int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd, LocalTensor<XType>& xLocal)
 {
     int64_t calcRow = rowEnd - rowStart;
@@ -334,15 +333,15 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     auto scale1Addr = reinterpret_cast<__ubuf__ uint8_t*>(scale1Local.GetPhyAddr());
     auto reciprocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(reciprocalLocal.GetPhyAddr());
     auto y1Addr = reinterpret_cast<__ubuf__ uint8_t*>(y1Local.GetPhyAddr());
-    ComputeDualAxisScaleMaxExpAndY1ByReg(calcRow, calcCol, xAddr, scale1MaxExpAddr, scale2MaxExpAddr, scale1Addr,
-                                         reciprocalAddr, y1Addr);
+    ComputeDualAxisMxMaxAndY1ByReg(calcRow, calcCol, xAddr, scale1MaxExpAddr, scale2MaxExpAddr, scale1Addr,
+                                   reciprocalAddr, y1Addr);
 
     mxScale1OutQueue_.template EnQue(scale1Local);
     y1OutQueue_.template EnQue(y1Local);
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY2FromMax(
+__aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY2(
     int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd, LocalTensor<XType>& xLocal)
 {
     int64_t calcRow = rowEnd - rowStart;
@@ -357,7 +356,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     auto y2Addr = reinterpret_cast<__ubuf__ uint8_t*>(y2Local.GetPhyAddr());
     uint16_t calcRows = static_cast<uint16_t>(calcRow);
     uint16_t calcCols = static_cast<uint16_t>(calcCol);
-    ComputeY2ScaleAndReciprocalByReg(calcCols, scale2MaxExpAddr, scale2Addr);
+    ComputeScale2ByReg(calcCols, scale2MaxExpAddr, scale2Addr);
     auto scale2ReciprocalAddr = scale2MaxExpAddr;
     ComputeY2DataByReg(calcRows, calcCols, xAddr, scale2ReciprocalAddr, y2Addr);
 
@@ -367,7 +366,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeDualAxisScaleMaxExpAndY1ByReg(
+GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeDualAxisMxMaxAndY1ByReg(
     int64_t calcRow, int64_t calcCol, __ubuf__ XType* xAddr, __ubuf__ uint16_t* scale1MaxExpAddr,
     __ubuf__ uint16_t* scale2MaxExpAddr, __ubuf__ uint8_t* scale1Addr, __ubuf__ uint16_t* reciprocalAddr,
     __ubuf__ uint8_t* y1Addr)
@@ -376,14 +375,14 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     uint16_t regCol = static_cast<uint16_t>(calcCol);
     uint16_t scaleCount = static_cast<uint16_t>(regCol / MX_BLOCK_SIZE);
     uint16_t totalMxBlockCount = static_cast<uint16_t>(regRow * scaleCount);
-    ComputeY1MaxExpAndScale2MaxByReg(regRow, regCol, xAddr, scale1MaxExpAddr, scale2MaxExpAddr);
-    ComputeY1ScaleAndReciprocalByReg(totalMxBlockCount, scale1MaxExpAddr, scale1Addr, reciprocalAddr);
+    ComputeScale1MaxAndScale2MaxByReg(regRow, regCol, xAddr, scale1MaxExpAddr, scale2MaxExpAddr);
+    ComputeScale1ByReg(totalMxBlockCount, scale1MaxExpAddr, scale1Addr, reciprocalAddr);
     ComputeY1DataByReg(totalMxBlockCount, xAddr, reciprocalAddr, y1Addr);
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY1MaxExpAndScale2MaxByReg(
+GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeScale1MaxAndScale2MaxByReg(
     uint16_t regRow, uint16_t regCol, __ubuf__ XType* xAddr, __ubuf__ uint16_t* scale1MaxExpAddr,
     __ubuf__ uint16_t* scale2MaxExpAddr)
 {
@@ -445,8 +444,7 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY1ScaleAndReciprocalByReg(
+__aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeScale1ByReg(
     uint16_t totalMxBlockCount, __ubuf__ uint16_t* scale1MaxExpAddr, __ubuf__ uint8_t* scale1Addr,
     __ubuf__ uint16_t* reciprocalAddr)
 {
@@ -502,6 +500,8 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
             AscendC::Reg::MaskOr(p0, p0, p1, dataMask);
             AscendC::Reg::Adds(scaleRegTensor, expRegTensor, 1, dataMask);
             AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p0);
+            AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, fp8NanRegTensor32, isFiniteMask);
+            AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, zeroRegTensor32, isNonZeroMask);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(scalePackedU16RegTensor,
                                                                                       scaleRegTensor);
             AscendC::Reg::Pack<uint8_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(outRegTensor,
@@ -602,7 +602,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY2ScaleAndReciprocalForSlotByReg(
+GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeScale2ForSlotByReg(
     __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, RegTensor<uint8_t>& outRegTensor,
     RegTensor<uint32_t>& zeroRegTensor32, RegTensor<uint32_t>& fp32MantissaMaskRegTensor,
     RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& biasRegTensor32, RegTensor<uint32_t>& nanRegTensor32,
@@ -617,7 +617,6 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     MaskReg isNonZeroMask;
     MaskReg p0;
     MaskReg p1;
-    // Read max exponent for one scale2 row slot.
     AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                            AscendC::Reg::LoadDist::DIST_UNPACK_B16>(maxAbsRegTensor, maxReadAddr, REG_VF_LEN_FP32);
     AscendC::Reg::Cast<float, XType, CAST_ABS_TO_FP32>((RegTensor<float>&)scaleRegTensor,
@@ -625,10 +624,8 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(isFiniteMask, scaleRegTensor, MAX_EXP_FOR_FP32, scaleMask);
     AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(isNonZeroMask, scaleRegTensor, zeroRegTensor32, scaleMask);
     AscendC::Reg::Muls((RegTensor<float>&)scaleRegTensor, (RegTensor<float>&)scaleRegTensor, invDtypeMax_, scaleMask);
-    // Round FP32 scale up to the target E8M0 power-of-two scale.
     AscendC::Reg::ShiftRights(expRegTensor, scaleRegTensor, SHR_NUM_FOR_FP32, scaleMask);
     AscendC::Reg::And(mantissaRegTensor, scaleRegTensor, fp32MantissaMaskRegTensor, scaleMask);
-    // Decide whether exponent needs to be incremented.
     AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, expRegTensor, NUMBER_ZERO, scaleMask);
     AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(p0, expRegTensor, NUMBER_TWO_FIVE_FOUR, p0);
     AscendC::Reg::CompareScalar<uint32_t, CMPMODE::GT>(p0, mantissaRegTensor, NUMBER_ZERO, p0);
@@ -637,10 +634,10 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     AscendC::Reg::MaskOr(p0, p0, p1, scaleMask);
     AscendC::Reg::Adds(scaleRegTensor, expRegTensor, 1, scaleMask);
     AscendC::Reg::Select(scaleRegTensor, scaleRegTensor, expRegTensor, p0);
-    // Pack u32 to u16, then u16 to u8.
+    AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, fp8NanRegTensor32, isFiniteMask);
+    AscendC::Reg::Select<uint32_t>(scaleRegTensor, scaleRegTensor, zeroRegTensor32, isNonZeroMask);
     AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(scalePackedU16RegTensor, scaleRegTensor);
     AscendC::Reg::Pack<uint8_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(outRegTensor, scalePackedU16RegTensor);
-    // Generate reciprocal from the packed E8M0 scale and write it back.
     AscendC::Reg::ShiftLefts(scaleRegTensor, scaleRegTensor, SHR_NUM_FOR_BF16, scaleMask);
     AscendC::Reg::Sub(expRegTensor, biasRegTensor32, scaleRegTensor, scaleMask);
     AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, isFiniteMask);
@@ -651,8 +648,7 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY2ScaleAndReciprocalByReg(
+__aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeScale2ByReg(
     uint16_t calcCol, __ubuf__ uint16_t* scale2MaxExpAddr, __ubuf__ uint8_t* packedScale2Addr)
 {
     uint16_t colLoopCount = static_cast<uint16_t>(CeilDiv(static_cast<int64_t>(calcCol), REG_VF_LEN_FP32));
@@ -683,22 +679,18 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
             __ubuf__ uint16_t* maxReadAddr1 = scale2MaxExpAddr + calcCol + colOffset;
             __ubuf__ uint16_t* reciprocalWriteAddr1 = scale2MaxExpAddr + calcCol + colOffset;
 
-            ComputeY2ScaleAndReciprocalForSlotByReg(maxReadAddr0, reciprocalWriteAddr0, outRegTensor0, zeroRegTensor32,
-                                                    fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32,
-                                                    nanRegTensor32, dataMask, scaleMask, reciprocalMask);
+            ComputeScale2ForSlotByReg(maxReadAddr0, reciprocalWriteAddr0, outRegTensor0, zeroRegTensor32,
+                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32, nanRegTensor32,
+                                      dataMask, scaleMask, reciprocalMask);
+            ComputeScale2ForSlotByReg(maxReadAddr1, reciprocalWriteAddr1, outRegTensor1, zeroRegTensor32,
+                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32, nanRegTensor32,
+                                      dataMask, scaleMask, reciprocalMask);
 
-            // Process slot1 with the same scale conversion path as slot0.
-            ComputeY2ScaleAndReciprocalForSlotByReg(maxReadAddr1, reciprocalWriteAddr1, outRegTensor1, zeroRegTensor32,
-                                                    fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32,
-                                                    nanRegTensor32, dataMask, scaleMask, reciprocalMask);
-
-            // Store the two scale2 slots interleaved.
             AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::StoreDist::DIST_INTLV_B8>(
                 packedScale2Addr + SCALE2_ROW_SLOT_COUNT * colOffset, outRegTensor0, outRegTensor1, interleaveMask);
         }
     }
 }
-
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeY2DataByReg(
     uint16_t calcRow, uint16_t calcCol, __ubuf__ XType* xAddr, __ubuf__ uint16_t* reciprocalAddr,
