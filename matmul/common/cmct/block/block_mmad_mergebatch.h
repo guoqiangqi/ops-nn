@@ -86,19 +86,15 @@ public:
         batchAL1_ = Get<ZERO_FLAG>(iterBatchTuple);
         batchBL1_ = Get<FIRST_FLAG>(iterBatchTuple);
         batchL0_ = Get<THIRD_FLAG>(iterBatchTuple);
-        alignedM_ = !AType::isTrans ? CeilAlign(batchAL1_ * m_, AscendC::BLOCK_CUBE) :
-                                      CeilAlign(m_, AscendC::BLOCK_CUBE);
-        alignedN_ = CeilAlign(n_, AscendC::BLOCK_CUBE);
-
         alignedKa_ = AType::isTrans ? CeilAlign(kL1_, AscendC::BLOCK_CUBE) :
                                       CeilAlign(kL1_, AscendC::AuxGetC0Size<A_T>());
         alignedKb_ = BType::isTrans ? CeilAlign(kL1_, AscendC::AuxGetC0Size<B_T>()) :
                                       CeilAlign(kL1_, AscendC::BLOCK_CUBE);
+
         // 无论什么dtype n轴按16对齐
         alignedM_ = !AType::isTrans ? CeilAlign(batchAL1_ * m_, AscendC::BLOCK_CUBE) :
                                       CeilAlign(m_, AscendC::BLOCK_CUBE);
         alignedN_ = CeilAlign(n_, AscendC::BLOCK_CUBE);
-
         al1Size_ = !AType::isTrans ? alignedKa_ * alignedM_ : batchAL1_ * alignedM_ * alignedKa_;
         bl1Size_ = batchBL1_ * alignedKb_ * alignedN_;
         l0EventID_ = 0;
@@ -112,7 +108,7 @@ public:
         // (b, m, k) -> (k1, b*m/m0, m0, k0)
         AscendC::Nd2NzParams nd2NzParams;
         if constexpr (!AType::isTrans) {
-            // mk鍦烘櫙
+            // mk场景
             nd2NzParams.ndNum = 1;
             nd2NzParams.nValue = curBatchAL1_ * m_;
             nd2NzParams.dValue = realKl1;
@@ -168,7 +164,7 @@ public:
     {
         AscendC::LoadData2DParamsV2 loadDataParams;
         if constexpr (!AType::isTrans) {
-            // mk鍦烘櫙 (k1, b * m1, m0, k0) => (k1, b*m1, m0, k0)
+            // mk场景 (k1, b * m1, m0, k0) => (k1, b*m1, m0, k0)
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = 0;
             loadDataParams.mStep = CeilDiv(realBatchL0 * m_, AscendC::BLOCK_CUBE);
@@ -177,7 +173,7 @@ public:
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
         } else {
-            // km鍦烘櫙 (b*m1, k1, k0, m0) => (k1, b*m1, m0, k0)
+            // km场景 (b*m1, k1, k0, m0) => (k1, b*m1, m0, k0)
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = 0;
             loadDataParams.mStep = CeilDiv(realK0, AscendC::BLOCK_CUBE);
@@ -205,7 +201,7 @@ public:
     {
         AscendC::LoadData2DParamsV2 loadDataParams;
         if constexpr (BType::isTrans) {
-            // nk鍦烘櫙 (k1, b*n1, n0, k0) => (k1, b*n1, n0, k0)
+            // nk场景 (k1, b*n1, n0, k0) => (k1, b*n1, n0, k0)
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = 0;
             loadDataParams.mStep = realBatchL0 * CeilDiv(n_, AscendC::BLOCK_CUBE);
@@ -218,7 +214,7 @@ public:
                 loadDataParams.kStep = Cmct::Gemm::CeilDiv(realK0, AscendC::AuxGetC0Size<A_T>());
             }
         } else {
-            // kn鍦烘櫙 (b*n1, k1, k0, n0) => (k1, b*n1, n0, k0)
+            // kn场景 (b*n1, k1, k0, n0) => (k1, b*n1, n0, k0)
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = 0;
             loadDataParams.mStep = CeilDiv(realK0, AscendC::BLOCK_CUBE);
@@ -244,23 +240,23 @@ public:
     __aicore__ inline void Fixp2Out(const AscendC::GlobalTensor<C_T>& cGlobal,
                                     const AscendC::LocalTensor<float>& l0cLocal)
     {
-        // mk鍦烘櫙,鍚堝苟bm
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams; // 配置 L0C 到 UB 的 row-major 输出布局。
-        fixpParams.mSize = m_; // 每个 ND batch 保持原始 M 行数。
+        // mk场景,合并bm
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
+        fixpParams.mSize = m_;
         fixpParams.nSize = n_;
-        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE); // 匹配 merged-batch 在 L0C 中的 M 方向 stride。
+        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
         fixpParams.dstStride = n_;
         if constexpr (AscendC::IsSameType<C_T, half>::value) {
-            fixpParams.quantPre = QuantMode_t::F322F16; // 保持原有 FP32 到 FP16 的转换精度。
+            fixpParams.quantPre = QuantMode_t::F322F16;
         } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-            fixpParams.quantPre = QuantMode_t::F322BF16; // 保持原有 FP32 到 BF16 的转换精度。
+            fixpParams.quantPre = QuantMode_t::F322BF16;
         }
         if constexpr (DispatchPolicy::enableRelu) {
-            fixpParams.reluEn = true; // 保持 relu 行为与原 GM Fixpipe 路径一致。
+            fixpParams.reluEn = true;
         } else {
-            fixpParams.reluEn = false; // dispatch policy 未启用 relu 时显式关闭。
+            fixpParams.reluEn = false;
         }
-        fixpParams.params.ndNum = curBatchAL1_; // Fixpipe 按每个 merged batch 写一个 ND tile。
+        fixpParams.params.ndNum = curBatchAL1_;
         fixpParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
                                             CeilDiv(n_, AscendC::BLOCK_CUBE) +
                                         m_;
@@ -270,31 +266,30 @@ public:
                                             CeilAlign(m_, AscendC::BLOCK_CUBE);
         }
         fixpParams.params.dstNdStride = m_ * n_;
-        fixpParams.dualDstCtl = 0; // 不把目的端拆到两个 subblock，保持 quantPre 转换行为一致。
+        fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = {AscendC::CO2Layout::ROW_MAJOR, true};
         AscendC::Fixpipe<C_T, float, config>(cGlobal, l0cLocal, fixpParams);
     }
 
-    // 将 L0C 结果通过 Fixpipe 搬到 UB，供 add/mul 融合直接消费，省掉旧的 GM 中转。
     __aicore__ inline void Fixp2Out(const AscendC::LocalTensor<C_T>& cLocal,
                                     const AscendC::LocalTensor<float>& l0cLocal)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams; // 配置 L0C 到 UB 的 row-major 输出布局。
-        fixpParams.mSize = m_; // 每个 ND batch 保持原始 M 行数。
-        fixpParams.nSize = alignedN_; // UB 中每行按 N 对齐，vector 后续按 nAlign 访问。
-        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE); // 匹配 merged-batch 在 L0C 中的 M 方向 stride。
-        fixpParams.dstStride = alignedN_; // 每行写入 UB 时使用对齐后的 N stride。
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
+        fixpParams.mSize = m_;
+        fixpParams.nSize = alignedN_;
+        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
+        fixpParams.dstStride = alignedN_;
         if constexpr (AscendC::IsSameType<C_T, half>::value) {
-            fixpParams.quantPre = QuantMode_t::F322F16; // 保持原有 FP32 到 FP16 的转换精度。
+            fixpParams.quantPre = QuantMode_t::F322F16;
         } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-            fixpParams.quantPre = QuantMode_t::F322BF16; // 保持原有 FP32 到 BF16 的转换精度。
+            fixpParams.quantPre = QuantMode_t::F322BF16;
         }
         if constexpr (DispatchPolicy::enableRelu) {
-            fixpParams.reluEn = true; // 保持 relu 行为与原 GM Fixpipe 路径一致。
+            fixpParams.reluEn = true;
         } else {
-            fixpParams.reluEn = false; // dispatch policy 未启用 relu 时显式关闭。
+            fixpParams.reluEn = false;
         }
-        fixpParams.params.ndNum = curBatchAL1_; // Fixpipe 按每个 merged batch 写一个 ND tile。
+        fixpParams.params.ndNum = curBatchAL1_;
         fixpParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
                                             CeilDiv(n_, AscendC::BLOCK_CUBE) +
                                         m_;
@@ -303,18 +298,18 @@ public:
             fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
                                             CeilAlign(m_, AscendC::BLOCK_CUBE);
         }
-        fixpParams.params.dstNdStride = m_ * alignedN_; // UB 中相邻 batch 结果之间的距离。
-        fixpParams.subBlockId = 0; // 写入 subBlock0 的 UB 区域；epilogue 也只消费 subBlock0，避免读未写数据。
-        fixpParams.dualDstCtl = 0; // 不把目的端拆到两个 subblock，保持 quantPre 转换行为一致。
-        static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB; // 选择 L0C 到 UB 的 row-major Fixpipe 配置。
-        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams); // 将 cube 结果实体化到 UB，供 vector 融合使用。
+        fixpParams.params.dstNdStride = m_ * alignedN_;
+        fixpParams.subBlockId = 0;
+        fixpParams.dualDstCtl = 0;
+        static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
+        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
     }
 
     __aicore__ inline void ProcessL0(const AscendC::LocalTensor<B_T>& al1Local,
                                      const AscendC::LocalTensor<B_T>& bl1Local, uint64_t iterK1, uint64_t iterK0,
                                      uint64_t realKl1, uint64_t realK0, uint64_t realBatchL0)
     {
-        // 鎼繍AL0
+        // 搬运AL0
         AscendC::LocalTensor<A_T> a2Local = l0aLocal_[L0A_ELEMENTS / BUFFER_NUM * (l0EventID_ & 0x1)];
         // false (k1, (b*m)/m0, m0, k0)
         // true (b*m1, k1, k0, m0)
@@ -322,17 +317,17 @@ public:
         uint64_t al1Offset = AType::isTrans ? (iterK0 * baseK_ * AscendC::AuxGetC0Size<A_T>()) :
                                               (iterK0 * baseK_ * realAlignedM);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
-                // L1和L0之间的k轴循环
-        // 鎼繍BL0
+        CopyInA2(a2Local, al1Local[al1Offset], realBatchL0, realKl1, realK0);
+        // 搬运BL0
         AscendC::LocalTensor<B_T> b2Local = l0bLocal_[L0B_ELEMENTS / BUFFER_NUM * (l0EventID_ & 0x1)];
         // false (b, n1, k1, k0, n0)
         // true (k1, b*n1, n0, k0)
-                // L1和L0之间的k轴循环
+        uint64_t bl1Offset = BType::isTrans ? (iterK0 * realBatchL0 * baseK_ * alignedN_) :
                                               (iterK0 * baseK_ * AscendC::AuxGetC0Size<A_T>());
         if (iterK0 == 0) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>((bL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
         }
-                // L1和L0之间的k轴循环
+        CopyInB2(b2Local, bl1Local[bl1Offset], realBatchL0, realKl1, realK0);
 
         // MMAD
         AscendC::MmadParams mmadParams;
@@ -351,52 +346,23 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
     }
 
-    // add/mul 融合路径从这里进入，使 cube 将 C 写入 UB 而不是 GM。
     __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cTensor,
                                       AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
                                       uint64_t curBatchAL1)
     {
-        Run(cTensor, aGlobal, bGlobal, curBatchAL1); // 复用通用 MMAD 流程，只是输出目标换成 LocalTensor。
+        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
     }
 
     template <typename Policy = DispatchPolicy,
-              AscendC::Std::enable_if_t<!Policy::enableAdd && !Policy::enableMul, int> = 0> // add/mul 融合时禁用 GM 输出重载，避免误走旧 GM 路径。
+              AscendC::Std::enable_if_t<!Policy::enableAdd && !Policy::enableMul, int> = 0>
     __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cTensor,
                                       AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
                                       uint64_t curBatchAL1)
     {
-        Run(cTensor, aGlobal, bGlobal, curBatchAL1); // 复用通用 MMAD 流程，只是输出目标换成 LocalTensor。
+        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
     }
 
 private:
-    // 估算放大 K1 后的 L1 占用，不修改 host 侧 tiling。
-    __aicore__ inline uint64_t GetL1BytesByKL1(uint64_t kL1) const
-    {
-        uint64_t alignedKa = AType::isTrans ? CeilAlign(kL1, AscendC::BLOCK_CUBE) :
-                                             CeilAlign(kL1, AscendC::AuxGetC0Size<A_T>());
-        uint64_t alignedKb = BType::isTrans ? CeilAlign(kL1, AscendC::AuxGetC0Size<B_T>()) :
-                                             CeilAlign(kL1, AscendC::BLOCK_CUBE);
-        uint64_t al1Elems = !AType::isTrans ? alignedKa * alignedM_ : batchAL1_ * alignedM_ * alignedKa;
-        uint64_t bl1Elems = batchBL1_ * alignedKb * alignedN_;
-        return (al1Elems * sizeof(A_T) + bl1Elems * sizeof(B_T)) * BUFFER_NUM; // 计入 A/B 在 L1 中的双 buffer 占用。
-    }
-
-    // 在 L1 容量允许时在 kernel 内放大 kL1，减少 GM 到 L1 的 K 分段次数。
-    __aicore__ inline void OptimizeKL1WithL1Capacity()
-    {
-        if (baseK_ == 0 || kL1_ >= k_) {
-            return;
-        }
-        uint64_t bestKL1 = kL1_; // 从 host tiling 给出的值开始，只在容量安全时放大。
-        for (uint64_t candidate = kL1_ + baseK_; candidate <= k_; candidate += baseK_) { // 按 baseK 粒度尝试更大的 K1。
-            if (GetL1BytesByKL1(candidate) > AscendC::TOTAL_L1_SIZE) { // 在 A/B 双 buffer 超过 L1 前停止。
-                break;
-            }
-            bestKL1 = candidate; // 当前 candidate 能放下，因此可减少 K1 循环次数。
-        }
-        kL1_ = bestKL1; // 使用当前 kernel 实例中最大的安全 K1。
-    }
-
     template <typename CTensor>
     __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
                                AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
@@ -412,7 +378,7 @@ private:
             for (uint64_t iterK1 = 0; iterK1 < kL1Num; ++iterK1) {
                 uint64_t realKl1 = (iterK1 == kL1Num - 1) ? (k_ - iterK1 * kL1_) : kL1_;
                 uint64_t realKAlign = CeilAlign(realKl1, AscendC::BLOCK_CUBE);
-                // 鎼繍AL1
+                // 搬运AL1
                 AscendC::LocalTensor<A_T> al1Local = l1Local_[al1Size_ * (aL1EventID_ & 0x1)];
                 // false:(b, m, k)  true: (b, k, m)
                 uint64_t offsetAGlobal = AType::isTrans ? iterK1 * kL1_ * m_ : iterK1 * kL1_;
@@ -421,7 +387,7 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1EventID_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1EventID_ & 0x1);
 
-                // 鎼繍BL1
+                // 搬运BL1
                 uint64_t realBatchBL1 = curBatchAL1_;
                 AscendC::LocalTensor<B_T> bl1Local = l1Local_[al1Size_ * BUFFER_NUM + bl1Size_ * (bL1EventID_ & 0x1)];
                 // false: (b, k, n)  true: (b, n, k)
@@ -431,7 +397,7 @@ private:
 
                 uint64_t kL0Num = CeilDiv(realKl1, baseK_);
                 uint64_t realBatchL0 = realBatchBL1;
-                // L1鍜孡0涔嬮棿鐨刱杞村惊鐜?
+                // L1和L0之间的k轴循环
                 for (uint64_t iterK0 = 0; iterK0 < kL0Num; ++iterK0) {
                     uint64_t realK0 = (iterK0 == kL0Num - 1) ? (realKl1 - iterK0 * baseK_) : baseK_;
                     ProcessL0(al1Local, bl1Local, iterK1, iterK0, realKl1, realK0, realBatchL0);
