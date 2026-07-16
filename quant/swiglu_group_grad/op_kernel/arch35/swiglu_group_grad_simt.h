@@ -24,13 +24,14 @@
  *   inType          — bfloat16_t / half / float
  *   HAS_CLAMP       — 0/1, compile-time prune of clamp/clip subgraph
  *   IS_WEIGHT       — 0/1, w_t broadcast & gradWeight computation
- *   IS_Y_ORIGIN     — 0/1, y_origin load & gradWeight uses real y_origin (else zeros)
+ *   IS_Y_ORIGIN     — 0/1, y_origin pairs weight/gradWeight tensors (else gradWeight is zero)
  *   IS_GROUP_INDEX  — 0/1, m_r mask via groupIndex/trunc
  *
  * Gradient formulas (open-interval convention, aligned with remote aclnn doc):
  *   dg      = grad_y · silu'(g̃) · ũ · w_t · I(g<c) · m_r
  *   du      = grad_y · f · w_t · I(-c<u<c) · m_r
- *   gradW   = Σ(grad_y · y_origin)  along hidden dim  (NO mask on gradW!)
+ *   gradW   = Σ(grad_y · silu(g̃) · ũ) along hidden dim for valid rows; +0 otherwise
+ *   trunc   = min(totalRows, Σ max(avail_token_i, 0))
  *
  * silu' numerical rewrite: silu'(g̃) = s + f − f·s  (avoid ∞·0)
  *
@@ -183,17 +184,16 @@ __simt_callee__ inline float SimtDu(float dy, float f, float w, float mu, float 
 
 // ── gradWeight: golden-compatible FP32 pairwise reduction ───────────────
 //
-// Golden expression:
-//   np.sum(
-//       grad_output.astype(np.float32) * y_origin.astype(np.float32),
-//       axis=-1,
-//       keepdims=True
-//   ).astype(np.float32)
+// Golden expression for each valid row:
+//   g_tilde, u_tilde = min(g, c), clip(u, -c, c) when HAS_CLAMP; otherwise g, u
+//   activation = silu(g_tilde).astype(np.float32) * u_tilde.astype(np.float32)
+//   np.sum(grad_output.astype(np.float32) * activation, axis=-1).astype(np.float32)
 //
 // Correctness requirements:
-//   1. dy * y_origin must round to FP32 before entering the reduction.
-//   2. Addition order must match NumPy's float32 pairwise sum.
-//   3. NaN/+Inf/-Inf must participate in the same tree; they must not be
+//   1. activation and dy * activation must each round to FP32.
+//   2. Invalid rows must be written as exact +0.0 without evaluating products.
+//   3. Addition order must match NumPy's float32 pairwise sum.
+//   4. NaN/+Inf/-Inf must participate in the same tree; they must not be
 //      removed, replaced, saturated, or handled by Kahan compensation.
 //
 // volatile temporaries prevent multiply-add contraction and reassociation
@@ -211,13 +211,22 @@ __simt_callee__ inline float SimtFp32Add(float lhs, float rhs)
     return result;
 }
 
-template <typename inType>
+template <typename inType, uint64_t HAS_CLAMP>
 __simt_callee__ inline float SimtDwProductAt(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t h)
+    __gm__ inType* dyAddr, __gm__ inType* xAddr, int64_t row, int64_t H, int64_t h, float clampValue)
 {
-    float dyVal = PromoteToFloat<inType>(dyAddr[rowBase + h]);
-    float yoVal = PromoteToFloat<inType>(yOriginAddr[rowBase + h]);
-    return SimtFp32Mul(dyVal, yoVal);
+    int64_t dyRowBase = row * H;
+    int64_t xRowBase = row * H * 2;
+    float dyVal = PromoteToFloat<inType>(dyAddr[dyRowBase + h]);
+    float gVal = PromoteToFloat<inType>(xAddr[xRowBase + h]);
+    float uVal = PromoteToFloat<inType>(xAddr[xRowBase + H + h]);
+    if constexpr (HAS_CLAMP) {
+        SimtClampClip(gVal, uVal, clampValue);
+    }
+    float s = SimtSigmoid(gVal);
+    float f = SimtSilu(gVal, s);
+    float activation = SimtFp32Mul(f, uVal);
+    return SimtFp32Mul(dyVal, activation);
 }
 
 // Exact NumPy pairwise leaf:
@@ -225,9 +234,10 @@ __simt_callee__ inline float SimtDwProductAt(
 //       sequential sum beginning with -0.0f;
 //   8 <= count <= 128:
 //       eight accumulators, fixed binary merge, then sequential tail.
-template <typename inType>
+template <typename inType, uint64_t HAS_CLAMP>
 __simt_callee__ inline float SimtDwPairwiseLeaf(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t start, int64_t count)
+    __gm__ inType* dyAddr, __gm__ inType* xAddr, int64_t row, int64_t H, int64_t start, int64_t count,
+    float clampValue)
 {
     if (count <= 0) {
         return 0.0f;
@@ -236,40 +246,41 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(
     if (count < 8) {
         float result = -0.0f;
         for (int64_t i = 0; i < count; ++i) {
-            float product = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i);
+            float product =
+                SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i, clampValue);
             result = SimtFp32Add(result, product);
         }
         return result;
     }
 
-    float r0 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 0);
-    float r1 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 1);
-    float r2 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 2);
-    float r3 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 3);
-    float r4 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 4);
-    float r5 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 5);
-    float r6 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 6);
-    float r7 = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + 7);
+    float r0 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 0, clampValue);
+    float r1 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 1, clampValue);
+    float r2 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 2, clampValue);
+    float r3 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 3, clampValue);
+    float r4 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 4, clampValue);
+    float r5 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 5, clampValue);
+    float r6 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 6, clampValue);
+    float r7 = SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + 7, clampValue);
 
     int64_t i = 8;
     int64_t mainEnd = count - count % 8;
     for (; i < mainEnd; i += 8) {
         r0 = SimtFp32Add(
-            r0, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 0));
+            r0, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 0, clampValue));
         r1 = SimtFp32Add(
-            r1, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 1));
+            r1, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 1, clampValue));
         r2 = SimtFp32Add(
-            r2, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 2));
+            r2, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 2, clampValue));
         r3 = SimtFp32Add(
-            r3, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 3));
+            r3, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 3, clampValue));
         r4 = SimtFp32Add(
-            r4, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 4));
+            r4, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 4, clampValue));
         r5 = SimtFp32Add(
-            r5, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 5));
+            r5, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 5, clampValue));
         r6 = SimtFp32Add(
-            r6, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 6));
+            r6, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 6, clampValue));
         r7 = SimtFp32Add(
-            r7, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 7));
+            r7, SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i + 7, clampValue));
     }
 
     // Exact NumPy merge shape:
@@ -284,7 +295,8 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(
 
     // NumPy processes the non-multiple-of-eight tail after merging the lanes.
     for (; i < count; ++i) {
-        float product = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i);
+        float product =
+            SimtDwProductAt<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, start + i, clampValue);
         result = SimtFp32Add(result, product);
     }
 
@@ -301,26 +313,25 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(
 // The explicit left-to-right leaf walk below reproduces that same tree and
 // operand order while using only one fixed-size array of completed left
 // children.
-template <typename inType>
+template <typename inType, uint64_t HAS_CLAMP>
 __simt_callee__ inline float SimtDwPairwiseSum(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t count)
+    __gm__ inType* dyAddr, __gm__ inType* xAddr, int64_t row, int64_t H, float clampValue)
 {
-    if (count <= 0) {
+    if (H <= 0) {
         return 0.0f;
     }
 
     float pairwiseResult;
-    if (count <= DW_PAIRWISE_BLOCK_SIZE) {
-        pairwiseResult =
-            SimtDwPairwiseLeaf<inType>(dyAddr, yOriginAddr, rowBase, 0, count);
+    if (H <= DW_PAIRWISE_BLOCK_SIZE) {
+        pairwiseResult = SimtDwPairwiseLeaf<inType, HAS_CLAMP>(dyAddr, xAddr, row, H, 0, H, clampValue);
     } else {
         float leftPartial[DW_PAIRWISE_MAX_DEPTH];
         int64_t nextLeafStart = 0;
         float rootResult = -0.0f;
 
-        while (nextLeafStart < count) {
+        while (nextLeafStart < H) {
             int64_t rangeStart = 0;
-            int64_t rangeCount = count;
+            int64_t rangeCount = H;
             uint64_t pathBits = 0;
             uint32_t depth = 0;
 
@@ -339,8 +350,8 @@ __simt_callee__ inline float SimtDwPairwiseSum(
                 ++depth;
             }
 
-            float value = SimtDwPairwiseLeaf<inType>(
-                dyAddr, yOriginAddr, rowBase, rangeStart, rangeCount);
+            float value = SimtDwPairwiseLeaf<inType, HAS_CLAMP>(
+                dyAddr, xAddr, row, H, rangeStart, rangeCount, clampValue);
 
             // Post-order merge. For a left child, save and wait for its right
             // sibling. For a right child, merge as left + right.
@@ -417,10 +428,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B5: SiluPrime
             float sp = SimtSiluPrime(gVal, s, f);
 
-            // B6: Dg
-            float dgVal = SimtDg(dyVal, sp, uVal, wtVal, mg, mrVal);
-            // B7: Du
-            float duVal = SimtDu(dyVal, f, wtVal, mu, mrVal);
+            // B6: Dg — NaN-safe: invalid rows produce exact +0.0
+            float dgVal;
+            float duVal;
+            if (mrVal == 0.0f) {
+                dgVal = 0.0f;
+                duVal = 0.0f;
+            } else {
+                dgVal = SimtDg(dyVal, sp, uVal, wtVal, mg, mrVal);
+                duVal = SimtDu(dyVal, f, wtVal, mu, mrVal);
+            }
 
             dxOutAddr[r * dim2H + h] = CastFromFloat<inType>(dgVal);
             dxOutAddr[r * dim2H + H + h] = CastFromFloat<inType>(duVal);
@@ -429,10 +446,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
         if constexpr (IS_WEIGHT) {
             float gradWeightVal = 0.0f;
             if constexpr (IS_Y_ORIGIN) {
-                if (yOriginAddr != nullptr) {
-                    int64_t rowBase = static_cast<int64_t>(r) * H;
-                    gradWeightVal =
-                        SimtDwPairwiseSum<inType>(dyAddr, yOriginAddr, rowBase, H);
+                bool rowValid = true;
+                if constexpr (IS_GROUP_INDEX) {
+                    rowValid = static_cast<int64_t>(r) < trunc;
+                }
+                if (yOriginAddr != nullptr && rowValid) {
+                    gradWeightVal = SimtDwPairwiseSum<inType, HAS_CLAMP>(
+                        dyAddr, xAddr, static_cast<int64_t>(r), H, clampValue);
                 }
             }
             gradWeightAddr[r] = gradWeightVal;
@@ -509,13 +529,16 @@ __aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Comput
         trunc = 0;
         int64_t G = td_->groupIndexG;
         for (int64_t g = 0; g < G; g++) {
-            trunc += groupIndexGm_.GetValue(g);
-        }
-        if (trunc > totalRows_) {
-            trunc = totalRows_;
-        }
-        if (trunc < 0) {
-            trunc = 0;
+            int64_t count = groupIndexGm_.GetValue(g);
+            if (count <= 0) {
+                continue;
+            }
+            int64_t remaining = totalRows_ - trunc;
+            if (count >= remaining) {
+                trunc = totalRows_;
+                break;
+            }
+            trunc += count;
         }
     }
     return trunc;
