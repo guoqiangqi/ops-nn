@@ -190,8 +190,17 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
         tiling->totalSparseElements = N * innerDim;
     }
 
-    tiling->needCoreNum = 1;
-    context->SetBlockDim(1);
+    constexpr int64_t PER_CORE_ROWS_MIN = 1;
+    if (N == 0 || firstDim == 0) {
+        tiling->needCoreNum = 1;
+    } else {
+        int64_t perCoreRows = Ops::Base::CeilDiv(firstDim, coreNum);
+        if (perCoreRows < PER_CORE_ROWS_MIN) {
+            perCoreRows = PER_CORE_ROWS_MIN;
+        }
+        tiling->needCoreNum = static_cast<int32_t>(Ops::Base::CeilDiv(firstDim, perCoreRows));
+    }
+    context->SetBlockDim(tiling->needCoreNum);
 
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
                 OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);

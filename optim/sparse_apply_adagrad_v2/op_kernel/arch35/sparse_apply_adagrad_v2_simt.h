@@ -55,35 +55,37 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
     float lr_f32 = CastToFloat32<T>(lr_val);
     float epsilon_f32 = CastToFloat32<T>(epsilon_val);
 
-    for (int64_t i = 0; i < N; i++) {
-        Tindex index = indices[i];
-        if (index < 0 || static_cast<int64_t>(index) >= firstDim) {
-            asc_syncthreads();
-            continue;
-        }
-        int64_t rowOffset = static_cast<int64_t>(index) * innerDim;
-        int64_t gradOffset = i * innerDim;
+    int64_t globalTid = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    int64_t totalThreads = static_cast<int64_t>(blockDim.x) * gridDim.x;
 
-        for (int64_t j = static_cast<int64_t>(threadIdx.x); j < innerDim; j += static_cast<int64_t>(blockDim.x)) {
-            float gradF32 = CastToFloat32<T>(grad[gradOffset + j]);
-
-            float accumNew;
-            if (updateSlots != 0) {
-                float accumF32 = CastToFloat32<T>(accum[rowOffset + j]);
-                accumNew = accumF32 + gradF32 * gradF32;
-                accum[rowOffset + j] = CastFromFloat32<T>(accumNew);
-            } else {
-                accumNew = CastToFloat32<T>(accum[rowOffset + j]);
+    for (int64_t row = globalTid; row < firstDim; row += totalThreads) {
+        for (int64_t i = 0; i < N; i++) {
+            if (static_cast<int64_t>(indices[i]) != row) {
+                continue;
             }
+            int64_t rowOffset = row * innerDim;
+            int64_t gradOffset = i * innerDim;
 
-            float sqrtVal = sqrtf(accumNew);
-            float denom = sqrtVal + epsilon_f32;
-            float delta = lr_f32 * (gradF32 / denom);
+            for (int64_t j = 0; j < innerDim; j++) {
+                float gradF32 = CastToFloat32<T>(grad[gradOffset + j]);
 
-            float varF32 = CastToFloat32<T>(var[rowOffset + j]);
-            var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
+                float accumNew;
+                if (updateSlots != 0) {
+                    float accumF32 = CastToFloat32<T>(accum[rowOffset + j]);
+                    accumNew = accumF32 + gradF32 * gradF32;
+                    accum[rowOffset + j] = CastFromFloat32<T>(accumNew);
+                } else {
+                    accumNew = CastToFloat32<T>(accum[rowOffset + j]);
+                }
+
+                float sqrtVal = sqrtf(accumNew);
+                float denom = sqrtVal + epsilon_f32;
+                float delta = lr_f32 * (gradF32 / denom);
+
+                float varF32 = CastToFloat32<T>(var[rowOffset + j]);
+                var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
+            }
         }
-        asc_syncthreads();
     }
 }
 
