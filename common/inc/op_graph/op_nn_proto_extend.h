@@ -3082,35 +3082,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(ChamferDistance)
 
     /**
-    *@brief Bucketize 'input' based on 'boundaries'. For example, if the inputs
-    are boundaries = [0, 10, 100] input = [[-5, 10000] [150, 10] [5, 100]] then
-    the output will be output = [[0, 3] [3, 2] [1, 3]].
-
-    *@par Inputs:
-    *The dtype of input x  int float double. Inputs include:
-    *x:Any shape of Tensor contains with int or float type. \n
-
-    *@par Attributes:
-    *@li boundaries:A sorted list of floats gives the boundary of the buckets.
-    *@li dtype: An optional int32 or int64. The output data type. Defaults to int32.
-    *@li right: An optional true or false. If true, return unpperbound index. If false return lowerbound index.
-    *If the intput value falls outside the specified boundaries, return 0.
-
-    *@par Outputs:
-    *y:Same shape with 'input', each value of input replaced with bucket index. \n
-
-    *@par Third-party framework compatibility.
-    *Compatible with tensorflow Bucketize operator.
-    */
-    REG_OP(Bucketize)
-    .INPUT(x, TensorType({DT_INT32, DT_INT64, DT_DOUBLE, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_INT32, DT_INT64}))
-    .REQUIRED_ATTR(boundaries, ListFloat)
-    .ATTR(dtype, Type, DT_INT32)
-    .ATTR(right, Bool, true)
-    .OP_END_FACTORY_REG(Bucketize)
-
-    /**
     * @brief Computes LpNormReduce.
 
     * @par Inputs:
@@ -4861,31 +4832,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(GNTrainingUpdate)
-
-    /**
-    * @brief Computes the sigmoid cross entropy loss of "predict" and "target" .
-
-    * @par Inputs:
-    * Three inputs, including:
-    * @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-    * @li target: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the target value .
-    * @li dout:A multi-dimensional Tensor of float16 or float32 or bfloat16,specifying the gradient transferred from the
-    upper layer. \n
-
-    * @par Outputs:
-    * gradient: Sigmoid cross entropy between the predictive value and target value. Has the same dimensions as
-    "predict" . \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator
-    SigmoidCrossEntropyWithLogitsGrad.
-    */
-    REG_OP(SigmoidCrossEntropyWithLogitsGrad)
-    .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OP_END_FACTORY_REG(SigmoidCrossEntropyWithLogitsGrad)
 
     /**
     * @brief Computes the softmax focal loss of "pred" and "target".
