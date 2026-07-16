@@ -49,11 +49,11 @@ protected:
     }
 };
 
-TEST_F(LogSoftmaxV2Tiling, log_softmax_v2_float32_ar_base)
+TEST_F(LogSoftmaxV2Tiling, log_softmax_v2_batch_invariant_template_selection)
 {
     dlog_setlevel(0, 0, 0);
-    gert::StorageShape x_shape = {{2, 2, 22}, {2, 2, 22}};
-    gert::StorageShape y_shape = {{2, 2, 22}, {2, 2, 22}};
+    gert::StorageShape x_shape = {{2, 2, 8}, {2, 2, 8}};
+    gert::StorageShape y_shape = {{2, 2, 8}, {2, 2, 8}};
 
     string compile_info_string = R"({
           "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -129,6 +129,40 @@ TEST_F(LogSoftmaxV2Tiling, log_softmax_v2_float32_ar_base)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_context->GetTilingKey(), optiling::TILINGKEY_AR);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
+
+    gert::StorageShape ara_x_shape = {{2, 22, 1}, {2, 22, 1}};
+    gert::StorageShape ara_y_shape = {{2, 22, 1}, {2, 22, 1}};
+    auto ara_param = gert::TilingData::CreateCap(4096);
+    auto ara_workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ara_ws_size = reinterpret_cast<gert::ContinuousVector*>(ara_workspace_size_holder.get());
+    ASSERT_NE(ara_param, nullptr);
+    std::vector<int64_t> axes = {1};
+    auto ara_holder = gert::TilingContextFaker()
+                          .SetOpType(op_type)
+                          .NodeIoNum(1, 1)
+                          .IrInstanceNum({1})
+                          .InputShapes({&ara_x_shape})
+                          .OutputShapes({&ara_y_shape})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(axes)}})
+                          .TilingData(ara_param.get())
+                          .Workspace(ara_ws_size)
+                          .Build();
+
+    gert::TilingContext* ara_tiling_context = ara_holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ara_tiling_context->GetPlatformInfo(), nullptr);
+    ara_tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ara_tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ara_tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ara_tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    ASSERT_EQ(tiling_func(ara_tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ara_tiling_context->GetTilingKey(), optiling::TILINGKEY_ARA);
+    dlog_setlevel(0, 3, 0);
 }

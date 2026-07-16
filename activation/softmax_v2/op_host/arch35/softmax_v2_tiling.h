@@ -254,6 +254,7 @@ protected:
 
     int64_t reduceAxes_;
     bool halfToFloat_;
+    bool enableBatchInvariant_{false};
 };
 
 // ar小尾轴
