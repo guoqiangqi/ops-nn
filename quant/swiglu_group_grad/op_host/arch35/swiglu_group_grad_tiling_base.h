@@ -29,6 +29,8 @@
 
 namespace optiling {
 
+using Ops::NN::Optiling::TilingBaseClass;
+
 struct SwigluGroupGradCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSize = 0;
@@ -53,6 +55,8 @@ constexpr int64_t WEIGHT_INDEX = 2;
 constexpr int64_t YORIGIN_INDEX = 3;
 constexpr int64_t GROUP_INDEX_INDEX = 4;
 constexpr int64_t CLAMPLIMIT_ATTR_INDEX = 0;
+constexpr int64_t DIM_TWO = 2;
+constexpr int64_t DIM_THREE = 3;
 
 constexpr int64_t VL_FP32_ARCH35 = 64;
 
@@ -61,6 +65,29 @@ ge::graphStatus TilingPrepare4SwigluGroupGradArch35(gert::TilingParseContext* co
 
 ge::graphStatus GetSwigluGroupGradPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum);
 ge::graphStatus GetSwigluGroupGradShapeAttrsInfo(gert::TilingContext* context, SwigluGroupGradInputInfo& inputData);
+
+class SwigluGroupGradTilingBase : public TilingBaseClass {
+public:
+    explicit SwigluGroupGradTilingBase(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~SwigluGroupGradTilingBase() override {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override { return GetSwigluGroupGradShapeAttrsInfo(context_, inputData_); }
+    ge::graphStatus GetPlatformInfo() override
+    {
+        return GetSwigluGroupGradPlatformInfo(context_, ubSize_, coreNumAll_);
+    }
+    bool IsCapable() override { return false; }
+    ge::graphStatus DoOpTiling() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus GetWorkspaceSize() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus PostTiling() override { return ge::GRAPH_SUCCESS; }
+    uint64_t GetTilingKey() const override { return 0; }
+
+    uint64_t ubSize_ = 0;
+    int64_t coreNumAll_ = 0;
+    SwigluGroupGradInputInfo inputData_;
+};
 
 } // namespace optiling
 

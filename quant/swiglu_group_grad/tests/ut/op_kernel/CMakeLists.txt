@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(swiglu_group_grad "ascend950" "")
+    AddOpTestCase(swiglu_group_grad "ascend950" "" "")
 endif()

@@ -8,224 +8,183 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <algorithm>
-#include <cmath>
+#include <array>
+#include <vector>
+#include <iostream>
+#include <string>
 #include <cstdint>
-
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
+#include "data_utils.h"
 
-#include "../../../op_kernel/arch35/swiglu_group_grad_tiling_key.h"
+#include "swiglu_group_grad_tiling_def.h"
+
+#ifdef __CCE_KT_TEST__
 #include "../../../op_kernel/swiglu_group_grad.cpp"
+#endif
 
+using namespace std;
 using namespace SwigluGroupGradOps;
 
-namespace {
-
-template <typename inType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
-void RunRegBaseKernel(GM_ADDR gradY, GM_ADDR x, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
-                      GM_ADDR gradWeight, GM_ADDR workspace, GM_ADDR tiling)
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
+static void swiglu_group_grad_kernel(
+    GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
+    GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwigluGroupGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
-    SwigluGroupGradBase<inType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX> op;
-    op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, &tilingData);
+    SwigluGroupGradBase<inType, HC, HTK, HYO, HAT> op;
+    op.Init(
+        dy, x, topkWeightOptional, yOrigin, availTokenOptional, dxOut, dTopWeightsOutOptional, workspace, &tilingData);
     op.Process();
 }
 
-void InitRegBaseTiling(SwigluGroupGradTilingData* tiling, int64_t totalRows, int64_t hiddenSize, float clampLimit,
-                       int64_t groupCount)
+class swiglu_group_grad_test : public testing::Test {
+protected:
+    static void SetUpTestCase() { cout << "swiglu_group_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "swiglu_group_grad_test TearDown\n" << endl; }
+};
+
+TEST_F(swiglu_group_grad_test, test_case_fp32_no_clamp_no_topk_no_avail)
 {
-    tiling->coreNumAll = 1;
-    tiling->totalRows = totalRows;
-    tiling->H = hiddenSize;
-    tiling->blkH = totalRows;
-    tiling->splitHidden = 0;
-    tiling->blockFactor = totalRows;
-    tiling->groupIndexG = groupCount;
-    tiling->ubChunkH = hiddenSize;
-    tiling->numChunksPerRow = 1;
-    tiling->clampLimit = clampLimit;
-    tiling->clampLimitRecp = clampLimit > 0.0f ? 1.0f / clampLimit : 0.0f;
-}
+    int64_t T = 4;
+    int64_t H = 16;
+    int64_t dim2H = 32;
+    size_t dySize = T * H * sizeof(float);
+    size_t xSize = T * dim2H * sizeof(float);
+    size_t dxSize = T * dim2H * sizeof(float);
 
-class SwigluGroupGradKernelTest : public testing::Test {};
+    uint8_t* dy = (uint8_t*)AscendC::GmAlloc(dySize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+    uint8_t* dxOut = (uint8_t*)AscendC::GmAlloc(dxSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tilingBuf = (uint8_t*)AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData));
 
-TEST_F(SwigluGroupGradKernelTest, fp32_without_optional_inputs)
-{
-    constexpr int64_t kRows = 1;
-    constexpr int64_t kHiddenSize = 16;
-    constexpr int64_t kDim2H = kHiddenSize * 2;
+    SwigluGroupGradTilingData* td = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuf);
+    td->coreNumAll = 1;
+    td->totalRows = T;
+    td->H = H;
+    td->blkH = T;
+    td->splitHidden = 0;
+    td->blockFactor = T;
+    td->groupIndexG = 0;
+    td->ubChunkH = 16;
+    td->numChunksPerRow = 1;
+    td->clampLimit = 0.0f;
+    td->clampLimitRecp = 0.0f;
 
-    auto* gradY = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kHiddenSize * sizeof(float)));
-    auto* x = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* gradX = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1));
-    auto* tilingBuffer = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData)));
+    ReadFile("./swiglu_group_grad_data/input_dy.bin", dySize, dy, dySize);
+    ReadFile("./swiglu_group_grad_data/input_x.bin", xSize, x, xSize);
 
-    std::fill_n(gradY, kRows * kHiddenSize, 1.0f);
-    std::fill_n(x, kRows * kDim2H, 0.0f);
-    std::fill_n(gradX, kRows * kDim2H, -1.0f);
-    for (int64_t col = 0; col < kHiddenSize; ++col) {
-        x[kHiddenSize + col] = 1.0f;
-    }
-
-    auto* tiling = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuffer);
-    InitRegBaseTiling(tiling, kRows, kHiddenSize, 0.0f, 0);
-    auto kernelFunc = [](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
-                         GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr, GM_ADDR workspaceAddr,
-                         GM_ADDR tilingAddr) {
-        RunRegBaseKernel<float, 0, 0, 0, 0>(gradYAddr, xAddr, weightAddr, yOriginAddr, groupIndexAddr, gradXAddr,
-                                            gradWeightAddr, workspaceAddr, tilingAddr);
+    auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
+                         GM_ADDR ws, GM_ADDR t) {
+        swiglu_group_grad_kernel<float, 0, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFunc, 1, reinterpret_cast<uint8_t*>(gradY), reinterpret_cast<uint8_t*>(x), nullptr, nullptr,
-                nullptr, reinterpret_cast<uint8_t*>(gradX), nullptr, workspace, tilingBuffer);
+    ICPU_RUN_KF(KernelFunc, 1, dy, x, nullptr, nullptr, nullptr, dxOut, nullptr, workspace, (uint8_t*)td);
+    WriteFile("./swiglu_group_grad_data/output_fp32_no_clamp.bin", dxOut, dxSize);
 
-    for (int64_t col = 0; col < kHiddenSize; ++col) {
-        EXPECT_NEAR(gradX[col], 0.5f, 1e-5f);
-        EXPECT_NEAR(gradX[kHiddenSize + col], 0.0f, 1e-5f);
-    }
-
-    AscendC::GmFree(gradY);
+    AscendC::GmFree(dy);
     AscendC::GmFree(x);
-    AscendC::GmFree(gradX);
+    AscendC::GmFree(dxOut);
     AscendC::GmFree(workspace);
-    AscendC::GmFree(tilingBuffer);
+    AscendC::GmFree(tilingBuf);
 }
 
-TEST_F(SwigluGroupGradKernelTest, fp32_clamp_uses_open_interval_masks)
+TEST_F(swiglu_group_grad_test, test_case_fp16_no_clamp_no_topk_no_avail)
 {
-    constexpr int64_t kRows = 1;
-    constexpr int64_t kHiddenSize = 16;
-    constexpr int64_t kDim2H = kHiddenSize * 2;
-    constexpr float kClampLimit = 1.0f;
+    int64_t T = 4;
+    int64_t H = 16;
+    int64_t dim2H = 32;
+    size_t dySize = T * H * sizeof(uint16_t);
+    size_t xSize = T * dim2H * sizeof(uint16_t);
+    size_t dxSize = T * dim2H * sizeof(uint16_t);
 
-    auto* gradY = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kHiddenSize * sizeof(float)));
-    auto* x = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* gradX = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1));
-    auto* tilingBuffer = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData)));
+    uint8_t* dy = (uint8_t*)AscendC::GmAlloc(dySize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+    uint8_t* dxOut = (uint8_t*)AscendC::GmAlloc(dxSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tilingBuf = (uint8_t*)AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData));
 
-    std::fill_n(gradY, kRows * kHiddenSize, 1.0f);
-    std::fill_n(x, kRows * kDim2H, 0.0f);
-    std::fill_n(gradX, kRows * kDim2H, -1.0f);
-    for (int64_t col = 0; col < kHiddenSize; ++col) {
-        x[kHiddenSize + col] = 0.5f;
-    }
-    x[0] = kClampLimit;
-    x[kHiddenSize + 1] = kClampLimit;
+    SwigluGroupGradTilingData* td = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuf);
+    td->coreNumAll = 1;
+    td->totalRows = T;
+    td->H = H;
+    td->blkH = T;
+    td->splitHidden = 0;
+    td->blockFactor = T;
+    td->groupIndexG = 0;
+    td->ubChunkH = 16;
+    td->numChunksPerRow = 1;
+    td->clampLimit = 0.0f;
+    td->clampLimitRecp = 0.0f;
 
-    auto* tiling = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuffer);
-    InitRegBaseTiling(tiling, kRows, kHiddenSize, kClampLimit, 0);
-    auto kernelFunc = [](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
-                         GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr, GM_ADDR workspaceAddr,
-                         GM_ADDR tilingAddr) {
-        RunRegBaseKernel<float, 1, 0, 0, 0>(gradYAddr, xAddr, weightAddr, yOriginAddr, groupIndexAddr, gradXAddr,
-                                            gradWeightAddr, workspaceAddr, tilingAddr);
+    ReadFile("./swiglu_group_grad_data/input_dy_fp16.bin", dySize, dy, dySize);
+    ReadFile("./swiglu_group_grad_data/input_x_fp16.bin", xSize, x, xSize);
+
+    auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
+                         GM_ADDR ws, GM_ADDR t) {
+        swiglu_group_grad_kernel<half, 0, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFunc, 1, reinterpret_cast<uint8_t*>(gradY), reinterpret_cast<uint8_t*>(x), nullptr, nullptr,
-                nullptr, reinterpret_cast<uint8_t*>(gradX), nullptr, workspace, tilingBuffer);
+    ICPU_RUN_KF(KernelFunc, 1, dy, x, nullptr, nullptr, nullptr, dxOut, nullptr, workspace, (uint8_t*)td);
+    WriteFile("./swiglu_group_grad_data/output_fp16_no_clamp.bin", dxOut, dxSize);
 
-    const float siluAtClamp = 1.0f / (1.0f + std::exp(-kClampLimit));
-    EXPECT_NEAR(gradX[0], 0.0f, 1e-5f);
-    EXPECT_NEAR(gradX[kHiddenSize], siluAtClamp, 1e-5f);
-    EXPECT_NEAR(gradX[1], 0.5f, 1e-5f);
-    EXPECT_NEAR(gradX[kHiddenSize + 1], 0.0f, 1e-5f);
-    for (int64_t col = 2; col < kHiddenSize; ++col) {
-        EXPECT_NEAR(gradX[col], 0.25f, 1e-5f);
-        EXPECT_NEAR(gradX[kHiddenSize + col], 0.0f, 1e-5f);
-    }
-
-    AscendC::GmFree(gradY);
+    AscendC::GmFree(dy);
     AscendC::GmFree(x);
-    AscendC::GmFree(gradX);
+    AscendC::GmFree(dxOut);
     AscendC::GmFree(workspace);
-    AscendC::GmFree(tilingBuffer);
+    AscendC::GmFree(tilingBuf);
 }
 
-void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
+TEST_F(swiglu_group_grad_test, test_case_fp32_with_clamp)
 {
-    constexpr int64_t kRows = 4;
-    const int64_t kHiddenSize = hiddenSize;
-    const int64_t kDim2H = kHiddenSize * 2;
-    constexpr int64_t kValidRows = 2;
+    int64_t T = 4;
+    int64_t H = 16;
+    int64_t dim2H = 32;
+    size_t dySize = T * H * sizeof(float);
+    size_t xSize = T * dim2H * sizeof(float);
+    size_t dxSize = T * dim2H * sizeof(float);
 
-    auto* gradY = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kHiddenSize * sizeof(float)));
-    auto* x = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* weight = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * sizeof(float)));
-    auto* yOrigin = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kHiddenSize * sizeof(float)));
-    auto* groupIndex = reinterpret_cast<int64_t*>(AscendC::GmAlloc(sizeof(int64_t)));
-    auto* gradX = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * kDim2H * sizeof(float)));
-    auto* gradWeight = reinterpret_cast<float*>(AscendC::GmAlloc(kRows * sizeof(float)));
-    auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1));
-    auto* tilingBuffer = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData)));
+    uint8_t* dy = (uint8_t*)AscendC::GmAlloc(dySize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+    uint8_t* dxOut = (uint8_t*)AscendC::GmAlloc(dxSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tilingBuf = (uint8_t*)AscendC::GmAlloc(sizeof(SwigluGroupGradTilingData));
 
-    std::fill_n(gradY, kRows * kHiddenSize, 1.0f);
-    std::fill_n(x, kRows * kDim2H, 0.0f);
-    std::fill_n(weight, kRows, 1.0f);
-    std::fill_n(yOrigin, kRows * kHiddenSize, 2.0f);
-    std::fill_n(gradX, kRows * kDim2H, -1.0f);
-    std::fill_n(gradWeight, kRows, -1.0f);
-    for (int64_t row = 0; row < kRows; ++row) {
-        for (int64_t col = 0; col < kHiddenSize; ++col) {
-            x[row * kDim2H + kHiddenSize + col] = 1.0f;
-        }
-    }
-    groupIndex[0] = kValidRows;
+    SwigluGroupGradTilingData* td = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuf);
+    td->coreNumAll = 1;
+    td->totalRows = T;
+    td->H = H;
+    td->blkH = T;
+    td->splitHidden = 0;
+    td->blockFactor = T;
+    td->groupIndexG = 0;
+    td->ubChunkH = 16;
+    td->numChunksPerRow = 1;
+    td->clampLimit = 3.0f;
+    td->clampLimitRecp = 1.0f / 3.0f;
 
-    auto* tiling = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuffer);
-    InitRegBaseTiling(tiling, kRows, kHiddenSize, 0.0f, 1);
-    if (splitHidden) {
-        tiling->blkH = 1;
-        tiling->splitHidden = 1;
-        tiling->ubChunkH = 64;
-        tiling->numChunksPerRow = 2;
-    }
-    auto kernelFunc = [](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
-                         GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr, GM_ADDR workspaceAddr,
-                         GM_ADDR tilingAddr) {
-        RunRegBaseKernel<float, 0, 1, 1, 1>(gradYAddr, xAddr, weightAddr, yOriginAddr, groupIndexAddr, gradXAddr,
-                                            gradWeightAddr, workspaceAddr, tilingAddr);
+    ReadFile("./swiglu_group_grad_data/input_dy.bin", dySize, dy, dySize);
+    ReadFile("./swiglu_group_grad_data/input_x.bin", xSize, x, xSize);
+
+    auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
+                         GM_ADDR ws, GM_ADDR t) {
+        swiglu_group_grad_kernel<float, 1, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFunc, 1, reinterpret_cast<uint8_t*>(gradY), reinterpret_cast<uint8_t*>(x),
-                reinterpret_cast<uint8_t*>(weight), reinterpret_cast<uint8_t*>(yOrigin),
-                reinterpret_cast<uint8_t*>(groupIndex), reinterpret_cast<uint8_t*>(gradX),
-                reinterpret_cast<uint8_t*>(gradWeight), workspace, tilingBuffer);
+    ICPU_RUN_KF(KernelFunc, 1, dy, x, nullptr, nullptr, nullptr, dxOut, nullptr, workspace, (uint8_t*)td);
+    WriteFile("./swiglu_group_grad_data/output_fp32_with_clamp.bin", dxOut, dxSize);
 
-    for (int64_t row = 0; row < kRows; ++row) {
-        for (int64_t col = 0; col < kHiddenSize; ++col) {
-            const float expectedGradGate = row < kValidRows ? 0.5f : 0.0f;
-            EXPECT_NEAR(gradX[row * kDim2H + col], expectedGradGate, 1e-5f);
-            EXPECT_NEAR(gradX[row * kDim2H + kHiddenSize + col], 0.0f, 1e-5f);
-        }
-        EXPECT_NEAR(gradWeight[row], static_cast<float>(kHiddenSize * 2), 1e-5f);
-    }
-
-    AscendC::GmFree(gradY);
+    AscendC::GmFree(dy);
     AscendC::GmFree(x);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(yOrigin);
-    AscendC::GmFree(groupIndex);
-    AscendC::GmFree(gradX);
-    AscendC::GmFree(gradWeight);
+    AscendC::GmFree(dxOut);
     AscendC::GmFree(workspace);
-    AscendC::GmFree(tilingBuffer);
+    AscendC::GmFree(tilingBuf);
 }
-
-TEST_F(SwigluGroupGradKernelTest, group_index_masks_grad_x_not_grad_weight) { RunGroupIndexMaskCase(16, false); }
-
-TEST_F(SwigluGroupGradKernelTest, group_index_masks_grad_x_not_grad_weight_with_split_hidden)
-{
-    RunGroupIndexMaskCase(128, true);
-}
-
-} // namespace

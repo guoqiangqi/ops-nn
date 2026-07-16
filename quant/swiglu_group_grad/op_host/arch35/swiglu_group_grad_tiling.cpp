@@ -27,8 +27,9 @@ ge::graphStatus Tiling4SwigluGroupGradArch35(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepare4SwigluGroupGradArch35(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupGradTiling", "TilingParse context is null."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE("SwigluGroupGradTiling", "TilingParse context is null."),
+        return ge::GRAPH_FAILED);
     auto compileInfo = context->GetCompiledInfo<SwigluGroupGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();

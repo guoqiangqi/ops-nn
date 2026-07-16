@@ -97,19 +97,15 @@ void ExecuteTilingCase(const TilingCase& testCase)
 
     gert::StorageShape gradYStorageShape = {testCase.gradYShape, testCase.gradYShape};
     gert::StorageShape xStorageShape = {testCase.xShape, testCase.xShape};
-    gert::StorageShape weightStorageShape = {
-        {testCase.gradYShape.GetDim(0), 1},
-        {testCase.gradYShape.GetDim(0), 1},
-    };
+    gert::Shape weightShape = testCase.gradYShape;
+    weightShape.SetDim(weightShape.GetDimNum() - 1, 1);
+    gert::StorageShape weightStorageShape = {weightShape, weightShape};
     gert::StorageShape yOriginStorageShape = {testCase.gradYShape, testCase.gradYShape};
     gert::StorageShape groupIndexStorageShape = {{2}, {2}};
     gert::StorageShape gradXStorageShape = {testCase.xShape, testCase.xShape};
     gert::StorageShape gradWeightStorageShape = {{0}, {0}};
     if (testCase.hasWeight) {
-        gradWeightStorageShape = {
-            {testCase.gradYShape.GetDim(0), 1},
-            {testCase.gradYShape.GetDim(0), 1},
-        };
+        gradWeightStorageShape = {weightShape, weightShape};
     }
 
     std::vector<uint32_t> inputInstanceNum = {
@@ -243,11 +239,35 @@ TEST_F(SwigluGroupGradTilingTest, tiling_rejects_invalid_dtype)
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_non_2d_input)
+TEST_F(SwigluGroupGradTilingTest, tiling_3d_input_with_all_optional_inputs)
 {
     TilingCase testCase;
     testCase.gradYShape = {2, 4, 16};
     testCase.xShape = {2, 4, 32};
+    testCase.clampLimit = 3.0f;
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.hasGroupIndex = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, tiling_3d_regbase_path_with_all_optional_inputs)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {2, 32, 128};
+    testCase.xShape = {2, 32, 256};
+    testCase.clampLimit = 3.0f;
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.hasGroupIndex = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, tiling_rejects_1d_input)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {16};
+    testCase.xShape = {32};
     testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteTilingCase(testCase);
 }
