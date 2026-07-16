@@ -319,7 +319,7 @@ void UpdateNewNodeDescs(const GNode& oldMatmulNode, GNode& newNode, const GNode&
     }
 }
 
-Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& biasAddNode)
+Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& biasAddNode, CustomPassContext& passContext)
 {
     if (!IsBiasAddOrAddType(biasAddNode)) {
         return GRAPH_NOT_CHANGED;
@@ -385,6 +385,11 @@ Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& biasAddNode)
         graph->AddDataEdge(newNode, 0, dstNode, dstPort);
     }
 
+    std::vector<GNode> nodesBeforeFuse = {oldMatmulNode, biasAddNodeRef};
+    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {newNode}, passContext) != SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to report fusion result.");
+    }
+
     graph->RemoveEdge(oldMatmulNode, 0, biasAddNodeRef, candidate.matmulInputIdx);
     graph->RemoveEdge(biasNode, 0, biasAddNodeRef, candidate.biasInputIdx);
     graph->RemoveNode(biasAddNodeRef);
@@ -429,7 +434,7 @@ Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passCont
 
     bool changed = false;
     for (auto& biasAddNode : biasAddNodes) {
-        auto status = FuseOneBiasAddNode(graph, biasAddNode);
+        auto status = FuseOneBiasAddNode(graph, biasAddNode, passContext);
         if (status == SUCCESS) {
             changed = true;
             continue;
