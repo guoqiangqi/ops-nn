@@ -16,6 +16,7 @@ namespace cann_ops_nn {
 namespace quant {
 namespace {
 constexpr int64_t X_DIM_NUM = 2;
+constexpr int64_t GROUP_INDEX_DIM_NUM = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t SPLIT_BLOCK_SIZE = 64;
 constexpr int64_t RINT_ROUND_MODE = 0;
@@ -55,8 +56,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     TORCH_CHECK(x.size(-2) > 0, "The first dim of input x must be > 0, but got ", x.size(-2));
     TORCH_CHECK(x.size(-1) > 0 && x.size(-1) % SPLIT_BLOCK_SIZE == 0,
                 "The last dim of input x must be > 0 and divisible by 64, but got ", x.size(-1));
-    TORCH_CHECK(group_index.size(0) > 0, "group_index must not be empty, but got ", group_index.size(0));
-
+    TORCH_CHECK(group_index.dim() == GROUP_INDEX_DIM_NUM && group_index.numel() > 0,
+                "The input group_index should be a non-empty 1D tensor, but got ", group_index.dim(), "D with ",
+                group_index.numel(), " elements");
     aclDataType y_acltype = GetAclDataTypeFromDstType(dst_type);
     at::ScalarType scalar_dtype = GetScalarTypeFromDstType(dst_type);
 

@@ -54,8 +54,8 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
                 x.dim() == 2, lambda: f"The input x should be 2D, but got {x.dim()}D."
             )
             torch._check(
-                group_index.numel() > 0,
-                lambda: "The input group_index should not be empty.",
+                group_index.dim() == 1 and group_index.numel() > 0,
+                lambda: f"The input group_index should be a non-empty 1D tensor, but got {group_index.dim()}D with {group_index.numel()} elements.",
             )
 
             if dst_type == 23:
