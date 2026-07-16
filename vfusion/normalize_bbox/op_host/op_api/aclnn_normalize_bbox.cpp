@@ -44,9 +44,9 @@ static constexpr size_t BATCH_DIM = 0;
 static constexpr size_t COORD_DIM_NORMAL = 2; // reversedBox=false: boxes[2]==4
 static constexpr size_t COORD_DIM_REVERSED = 1; // reversedBox=true: boxes[1]==4
 
-// boxes/y supported dtypes (spec: fp16, fp32). shape_hw fixed int32.
+// boxes/y supported dtypes (spec: fp16, fp32, bf16). shape_hw fixed int32.
 static const std::initializer_list<op::DataType> BOXES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* boxes, const aclTensor* shapeHw, const aclTensor* y)
 {
