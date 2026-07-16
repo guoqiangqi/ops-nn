@@ -111,6 +111,13 @@ private:
         RegTensor<float>& vDu, RegTensor<float>& vDy, RegTensor<float>& vF, RegTensor<float>& vWt,
         RegTensor<float>& vMu, float mrVal, MaskReg& pregMask);
 
+    static __simd_callee__ inline void DwAccum(
+        RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vF, RegTensor<float>& vU,
+        MaskReg& pregMask);
+
+    static __simd_callee__ inline void DwAccumYOrigin(
+        RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vYO, MaskReg& pregMask);
+
     // ── __simd_vf__ main compute ──
 
     static __simd_vf__ inline void ProcessRowVf(
@@ -493,6 +500,36 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Du(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// DwAccum — vDwAccum += dy·f·u   (HYO=0 path, no y_origin)
+// ═══════════════════════════════════════════════════════════════════════════════
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
+__simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::DwAccum(
+    RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vF, RegTensor<float>& vU, MaskReg& pregMask)
+{
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> vTmp;
+    Duplicate(vTmp, 0.0f, pregAll);
+    Mul(vTmp, vDy, vF, pregMask);
+    Mul(vTmp, vTmp, vU, pregMask);
+    Add(vDwAccum, vDwAccum, vTmp, pregAll);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DwAccumYOrigin — vDwAccum += dy·yOrigin   (HYO=1 path)
+// ═══════════════════════════════════════════════════════════════════════════════
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
+__simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::DwAccumYOrigin(
+    RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vYO, MaskReg& pregMask)
+{
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> vTmp;
+    Duplicate(vTmp, 0.0f, pregAll);
+    Mul(vTmp, vDy, vYO, pregMask);
+    Add(vDwAccum, vDwAccum, vTmp, pregAll);
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // NumPy-compatible FP32 pairwise sum
 //   n < 8: scalar left-to-right from -0.0f
 //   n <= 128: eight accumulators, then fixed pairwise combine
@@ -689,8 +726,14 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
         Silu(vG, vS, vZeros, mask);
 
         if constexpr (HTK) {
-            Mul(vDwProduct, vG, vU, mask);
-            Mul(vDwProduct, vDy, vDwProduct, mask);
+            if constexpr (HYO) {
+                RegTensor<float> vYO;
+                LoadAlign(vYO, yoRowAddr + offset);
+                Mul(vDwProduct, vDy, vYO, mask);
+            } else {
+                Mul(vDwProduct, vDy, vG, mask);
+                Mul(vDwProduct, vDwProduct, vU, mask);
+            }
         }
 
         SiluPrime(vSP, vFS, vS, vG, vOnes, mask);

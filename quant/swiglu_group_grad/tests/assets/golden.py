@@ -32,7 +32,7 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
     Gradient formulas (from design doc §4.1.3–§4.1.5):
         dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g * m_r
         du = grad_y * silu(g_tilde)  * w * m_u * m_r
-        grad_weight = sum(grad_y * (f * u_tilde))  (along hidden dim, row-masked)
+        grad_weight = sum(grad_y * y_origin)  (along hidden dim, NO mask)
 
     Where:
         g_tilde = min(g, c)           -- gate one-sided clamp (upper only)
@@ -42,15 +42,15 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
         silu'   = s + f - f*s          -- numerical rewrite (avoids inf*0)
         m_g     = I(g < c)             -- open interval (g=c => m_g=0)
         m_u     = I(-c < u < c)        -- open interval (u=±c => m_u=0)
-        m_r     = I(r < trunc)         -- row mask from groupIndex; invalid rows are +0.0
+        m_r     = I(r < trunc)         -- row mask from groupIndex
         w       = weight or 1.0        -- broadcast over hidden dim
 
     Args:
         grad_y: Upstream gradient [T, H] or [B, S, H], BF16/FP16/FP32
         x:           Forward input    [T, 2H] or [B, S, 2H], BF16/FP16/FP32
         weight:      Optional TopK weight [T, 1] or [B, S, 1], FP32 (None => w=1)
-        y_origin:    Optional weighted forward output [T, H] or [B, S, H], BF16/FP16/FP32
-                     (must be provided with weight, but is not used to calculate gradWeight)
+        y_origin:    Optional forward output [T, H] or [B, S, H], BF16/FP16/FP32
+                     (must be provided when weight is provided for gradWeight)
         group_index: Optional group indices [G], INT64 (None => all rows valid)
         clamp_limit: Clamp threshold (float attribute), 0.0 = no clamp
         **kwargs:    {input,output}_{dtypes,ori_shapes,formats,ori_formats},
@@ -162,12 +162,10 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
     #     Even when s = 1.0 exactly (exp underflow), result = 1 + f - f = 1.0 (correct).
     silu_prime = s + f - f * s
 
-    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g, then row-mask
-    # np.where guarantees invalid rows are exact +0.0 even if the expression is NaN/Inf.
+    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g, row-masked via np.where for NaN safety
     dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
 
-    # F7: du = grad_y * f * w * m_u, then row-mask
-    #     Note: du uses f (silu(g_tilde)), NOT u_tilde
+    # F7: du = grad_y * f * w * m_u, row-masked via np.where for NaN safety
     du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
 
     # ── Concat dg and du to form grad_x ──
@@ -175,15 +173,12 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
     grad_x = np.concatenate([dg, du], axis=-1)
 
     # ── Compute grad_weight (only when weight AND y_origin are provided) ──
-    # grad_weight = sum(grad_y * (f * u_tilde)) along hidden dim (last dim).
-    # Form the FP32 activation product before multiplying by FP32 grad_y to match kernel rounding.
-    # y_origin remains required with weight but includes weight and is not the numerical source here.
+    # grad_weight = sum(grad_y * y_origin) along hidden dim (last dim)
+    # CRITICAL: NO mask (m_g, m_u, m_r) on grad_weight — F6 is independent of clamp
     grad_weight = None
     if weight is not None and y_origin is not None:
-        activation_product = f * u_tilde
-        grad_weight_unmasked = np.sum(
-            dy_f * activation_product, axis=-1, keepdims=True)
-        grad_weight = np.where(m_r, grad_weight_unmasked, np.float32(0.0))
+        y_origin_f = y_origin.astype(np.float32)
+        grad_weight = np.sum(dy_f * y_origin_f, axis=-1, keepdims=True)
         # grad_weight dtype is always FP32
 
     # ── Cast back to original dtype ──
