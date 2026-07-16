@@ -193,8 +193,9 @@ static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDa
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV3TestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV3TestParam& param, NpuArch npuArch)
 {
+    op::NpuArchManager archManager(npuArch);
     std::cout << "run case start: " << param.caseName << std::endl;
     aclTensor* x = CreateTensorDesc(param.x, param.xType, param.xFormat, param.ctgsX);
     aclTensor* weight = CreateTensorDesc(param.weight, param.weightType, param.weightFormat, param.ctgsWeight);
@@ -237,20 +238,23 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV3TestParam& param)
 TEST_P(l2_weight_quant_batch_matmul_v3_test_910B2, ascend910B2_generalTest)
 {
     WeightQuantBatchMatmulV3TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, NpuArch::DAV_2201);
 }
 
 TEST_P(l2_weight_quant_batch_matmul_v3_test_310P, ascend310P_generalTest)
 {
     WeightQuantBatchMatmulV3TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, NpuArch::DAV_2002);
 }
 
 TEST_P(l2_weight_quant_batch_matmul_v3_test_910, ascend910_generalTest)
 {
     WeightQuantBatchMatmulV3TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, NpuArch::DAV_1001);
 }
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(l2_weight_quant_batch_matmul_v3_test_310P);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(l2_weight_quant_batch_matmul_v3_test_910);
 
 static WeightQuantBatchMatmulV3TestParam casesParamsAscend910B2[] = {
     {"testWeightQuantBatchMatmulV3AntiqauntOffsetDtypeInvalid01",
@@ -1007,7 +1011,7 @@ static WeightQuantBatchMatmulV3TestParam casesParamsAscend910B2[] = {
      true,
      true,
      ACLNN_ERR_PARAM_INVALID},
-    {"testWeightQuantBatchMatmulV3WeightNZInvalid",
+    {"testWeightQuantBatchMatmulV3WeightNZSupported",
      {96, 11264},
      {11264, 1664},
      {1, 1664},
@@ -1032,7 +1036,7 @@ static WeightQuantBatchMatmulV3TestParam casesParamsAscend910B2[] = {
      true,
      true,
      true,
-     ACLNN_ERR_PARAM_INVALID},
+     ACLNN_SUCCESS},
     {"testWeightQuantBatchMatmulV3Exceed65536",
      {96, 65536},
      {65536, 1664},
@@ -1476,18 +1480,19 @@ INSTANTIATE_TEST_SUITE_P(Ascend910B2_WeightQuantBatchMatmulV3, l2_weight_quant_b
                          testing::ValuesIn(casesParamsAscend910B2));
 
 static void ThreadFunc(const WeightQuantBatchMatmulV3TestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+                       size_t thread_num, NpuArch npuArch)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
+        TestOneParamCase(params[idx], npuArch);
     }
 }
 
-static void TestMultiThread(const WeightQuantBatchMatmulV3TestParam* params, size_t testcase_num, size_t thread_num)
+static void TestMultiThread(const WeightQuantBatchMatmulV3TestParam* params, size_t testcase_num, size_t thread_num,
+                            NpuArch npuArch)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
+        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num, npuArch);
     }
 
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -1499,5 +1504,5 @@ TEST_F(l2_weight_quant_batch_matmul_v3_test_910B2, ascend910B2_multi_thread)
 {
     // 用3个线程测试
     TestMultiThread(casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV3TestParam),
-                    3);
+                    3, NpuArch::DAV_2201);
 }
