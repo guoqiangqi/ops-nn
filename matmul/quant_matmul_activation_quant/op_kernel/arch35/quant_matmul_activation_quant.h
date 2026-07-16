@@ -15,7 +15,7 @@
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
-#include "blaze/gemm/block/block_mmad_qbmm_mx_dualdst.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_activation_quant.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
