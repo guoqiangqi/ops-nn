@@ -13,7 +13,7 @@
  * @file aclnn_smooth_l1_loss_grad.cpp
  * @brief ACLNN L2 API 实现 - SmoothL1LossGrad
  *
- * 标准流程（DESIGN.md §2.1）：
+ * 标准流程：
  * 1. CREATE_EXECUTOR()        - 创建执行器
  * 2. CheckParams()            - 参数检查（含空指针 → null_input、shape 不一致 → shape_mismatch）
  * 3. HasEmptyTensor()         - 空 Tensor 快速返回（输出同 shape 空 Tensor）

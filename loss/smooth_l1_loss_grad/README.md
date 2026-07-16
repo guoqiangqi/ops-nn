@@ -2,8 +2,8 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
+| 产品 | 是否支持 |
+| :-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
@@ -41,7 +41,7 @@
 
 ## 调用说明
 
-| 调用方式   | 样例代码           | 说明                                                                      |
+| 调用方式 | 调用样例 | 说明 |
 | ---------------- | --------------------------- |-------------------------------------------------------------------------|
 | aclnn接口  | [test_aclnn_smooth_l1_loss_grad.cpp](examples/arch35/test_aclnn_smooth_l1_loss_grad.cpp) | 通过[aclnnSmoothL1LossGrad](docs/aclnnSmoothL1LossGrad.md)接口方式调用SmoothL1LossGrad算子。 |
 | GE图模式  | [test_geir_smooth_l1_loss_grad.cpp](examples/arch35/test_geir_smooth_l1_loss_grad.cpp)   | 通过[算子IR](op_graph/smooth_l1_loss_grad_proto.h)构图方式调用SmoothL1LossGrad算子。 |
