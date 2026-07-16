@@ -1,8 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License"). Please refer to the License for details.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -29,7 +31,6 @@ constexpr uint16_t DIGIT_TWO = 2;
 constexpr uint16_t SCALE2_ROW_SLOT_COUNT = 2;
 constexpr int32_t INPUT_QUEUE_DEPTH = 2;
 constexpr int32_t OUTPUT_QUEUE_DEPTH = 2;
-constexpr int32_t SCALE2_OUTPUT_QUEUE_DEPTH = 1;
 constexpr int64_t DTYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DTYPE_FLOAT8_E4M3FN = 36;
 constexpr uint32_t REG_VF_LEN_FP32 = platform::GetVRegSize() / sizeof(float);
@@ -206,7 +207,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     pipe_->InitBuffer(y2OutQueue_, OUTPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(uint8_t));
     pipe_->InitBuffer(mxScale1OutQueue_, OUTPUT_QUEUE_DEPTH,
                       rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint8_t));
-    pipe_->InitBuffer(mxScale2OutQueue_, SCALE2_OUTPUT_QUEUE_DEPTH, scale2UbBufferSize * sizeof(uint8_t));
+    pipe_->InitBuffer(mxScale2OutQueue_, OUTPUT_QUEUE_DEPTH, scale2UbBufferSize * sizeof(uint8_t));
     pipe_->InitBuffer(mxScale1MaxExpBuf_, rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
     pipe_->InitBuffer(mxScale1ReciprocalBuf_,
                       rowBlockSize_ * AlignB16CountToUbBlock(colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
