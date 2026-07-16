@@ -165,7 +165,7 @@ private:
     TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> y1OutQueue_;
     TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> y2OutQueue_;
     TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> mxScale1OutQueue_;
-    TQue<QuePosition::VECOUT, SCALE2_OUTPUT_QUEUE_DEPTH> mxScale2OutQueue_;
+    TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> mxScale2OutQueue_;
     TBuf<TPosition::VECCALC> mxScale1MaxExpBuf_;
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
     TBuf<TPosition::VECCALC> mxScale2MaxExpBuf_;
