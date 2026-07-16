@@ -69,7 +69,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(DTYPE_MODE, ASCENDC_TPL_UI_LIST, TPL_INT32_UINT32, TPL_INT64_UINT64),
                          ASCENDC_TPL_UINT_SEL(NC_FACTOR, ASCENDC_TPL_UI_LIST, TPL_NC_FACTOR_64, TPL_NC_FACTOR_128),
                          ASCENDC_TPL_UINT_SEL(BIG_KERNEL_COPY_MODE, ASCENDC_TPL_UI_LIST, TPL_BIG_KERNEL_NDDMA),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool2dSplitCTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool2dCommonSplitTilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_SPLIT_H_KERNEL),
                          ASCENDC_TPL_UINT_SEL(DTYPE_MODE, ASCENDC_TPL_UI_LIST, TPL_INT32_UINT32, TPL_INT64_UINT64),
@@ -157,16 +157,13 @@ public:
     int64_t inputQueSize = 1;
     int64_t resQue1Size = 1;
     int64_t resQue2Size = 1;
+    int64_t wInFactor = 0;
 };
 
 using AdaptivePool2dSplitHTilingData = AdaptivePool2dCommonSplitTilingData;
 using AdaptivePool2dSplitWTilingData = AdaptivePool2dCommonSplitTilingData;
 using AdaptivePool2dUpsampleHTilingData = AdaptivePool2dCommonSplitTilingData;
-
-class AdaptivePool2dSplitCTilingData : public AdaptivePool2dCommonSplitTilingData {
-public:
-    int64_t wInFactor = 1;
-};
+using AdaptivePool2dSplitCTilingData = AdaptivePool2dCommonSplitTilingData;
 
 } // namespace AdaptiveAvgPool2dOp
 #endif // ADAPTIVE_AVG_POOL2D_STRUCT_H_

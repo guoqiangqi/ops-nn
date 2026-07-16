@@ -77,6 +77,7 @@ struct CommonComputeInfo {
     uint64_t inputQueSize{0};
     uint64_t resQue1Size{0};
     uint64_t resQue2Size{0};
+    uint64_t wInFactor{0};
 };
 
 struct BaseInput {
@@ -340,6 +341,8 @@ ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInp
     tilingData->inputQueSize = static_cast<int64_t>(computeInfo.inputQueSize);
     tilingData->resQue1Size = static_cast<int64_t>(computeInfo.resQue1Size);
     tilingData->resQue2Size = static_cast<int64_t>(computeInfo.resQue2Size);
+    tilingData->wInFactor = computeInfo.wInFactor > 0 ? static_cast<int64_t>(computeInfo.wInFactor) :
+                                                        static_cast<int64_t>(input.wIn);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -54,10 +54,6 @@ public:
     __aicore__ inline void Process();
 
 private:
-    // Shadows base CopyIn/Transpose with wi-chunk versions (different signatures)
-    __aicore__ inline void CopyInputBatch(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch,
-                                          int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign);
-    __aicore__ inline void TransInputBatch(int64_t hiBatch, uint32_t wChunkAlign);
     __aicore__ inline void AccumulateW(int64_t rowOffset, int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void AccumulateWBatchedReg(uint32_t wChunkAlign, uint16_t hiStart, uint16_t hiEnd,
                                                  int64_t hoLocal, int64_t wiBase, int64_t wiLen);
@@ -79,52 +75,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
     this->InitBuffers(wBufSize, wInFactorAlign_);
-}
-
-// CopyInputBatch: [hiBatch, wiLen] tile for VL NC channels
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CopyInputBatch(int64_t ncIdx, int64_t ncNum,
-                                                                                   int64_t hiStart, int64_t hiBatch,
-                                                                                   int64_t wiBase, int64_t wiLen,
-                                                                                   uint32_t wChunkAlign)
-{
-    LocalTensor<T> xLocal = this->inputQue_.template AllocTensor<T>();
-
-    int64_t gmOffset = ncIdx * this->tilingData_->ncFactor * this->inHW_ + hiStart * this->tilingData_->wIn + wiBase;
-
-    DataCopyExtParams paramsIn = {static_cast<uint16_t>(hiBatch), static_cast<uint32_t>(wiLen * sizeof(T)),
-                                  static_cast<uint32_t>((this->tilingData_->wIn - wiLen) * sizeof(T)),
-                                  static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = ncNum;
-    loopModeParams.loop2Size = 1;
-    loopModeParams.loop1SrcStride = this->inHW_ * sizeof(T);
-    loopModeParams.loop2SrcStride = 0;
-    loopModeParams.loop1DstStride = hiBatch * wChunkAlign * sizeof(T);
-    loopModeParams.loop2DstStride = 0;
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad(xLocal, this->xGm_[gmOffset], paramsIn, padParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    this->inputQue_.EnQue(xLocal);
-}
-
-// TransInputBatch: [VL, hiBatch*wChunkAlign] → [hiBatch*wChunkAlign, VL]
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::TransInputBatch(int64_t hiBatch,
-                                                                                    uint32_t wChunkAlign)
-{
-    LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    uint32_t colNum = static_cast<uint32_t>(hiBatch) * wChunkAlign;
-    if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(transLocal, xLocal, this->vlNum_, colNum);
-    } else {
-        this->TransposeB16(transLocal, xLocal, this->vlNum_, colNum);
-    }
-    this->inputQue_.FreeTensor(xLocal);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -399,8 +349,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
             }
             uint32_t wChunkAlign = ops::CeilAlign(static_cast<uint32_t>(wiLen), this->ubAlignNum_);
 
-            CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch, wiBase, wiLen, wChunkAlign);
-            TransInputBatch(hiBatch, wChunkAlign);
+            CopyInputBatchChunk(ncIdx, ncNum, hiBase, hiBatch, wiBase, wiLen, wChunkAlign);
+            TransInputBatchChunk(hiBatch, wChunkAlign);
 
             if (isHUpsample) {
                 for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {

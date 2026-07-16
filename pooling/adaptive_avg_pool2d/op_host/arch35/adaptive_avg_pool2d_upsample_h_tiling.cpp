@@ -16,9 +16,7 @@
 #include <cstdint>
 #include "adaptive_avg_pool2d_upsample_h_tiling.h"
 
-constexpr uint64_t UPSAMPLE_H_WIN_THRESHOLD = 512;
 constexpr uint64_t UPSAMPLE_H_MAX_WOUT = 512;
-constexpr uint64_t UPSAMPLE_H_SMALL_KERNEL_LIMIT = 128;
 
 namespace optiling {
 
@@ -28,29 +26,28 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         return false;
     }
 
-    // UpsampleH targets H-upsampling + W-downsampling cases where SmallKernel's hoFactor
-    // is compressed to 1, causing totalOuter explosion and poor performance.
-    // Only intercept cases with small hIn where this explosion is severe.
-    // Threshold hIn <= 16: empirical boundary where SmallKernel's hoFactor=1 dominates.
-    // Cases like bf16_NCL_000001 (hIn=31) and fp16_NCL_000056 (hIn=42) perform well in SmallKernel.
     bool isHUpsampling = (input_.hOut > input_.hIn);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
-    bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // UB feasibility check must mirror DoOpTiling's ncFactor fallback: for fp16/bf16,
-    // DoOpTiling may halve ncFactor (vfLen -> vfLen/2) to fit UB. IsCapable must try the
-    // same fallback, otherwise a case that DoOpTiling could handle with ncFactor=vfLen/2
-    // is wrongly rejected here (ncFactor=vfLen only) and sinks to SmallKernel.
+
+    // UB feasibility: try wInFactor=alignNum (minimum useful chunk) to check if
+    // at least some wIn chunking config fits UB.
+    computeInfo_.wInFactor = input_.wIn;
     bool ubFit = IsMeetUbSize();
+    if (!ubFit) {
+        computeInfo_.wInFactor = computeInfo_.alignNum;
+        ubFit = IsMeetUbSize();
+    }
     if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
-        computeInfo_.ncFactor = computeInfo_.vfLen; // restore; DoOpTiling recomputes
+        computeInfo_.ncFactor = computeInfo_.vfLen;
     }
-    bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
-                     ubFit;
+    computeInfo_.wInFactor = 0; // reset; DoOpTiling recomputes
+
+    bool isCapable = isHUpsampling && isWDownsampling && isWOutBounded && isWOutValid && isNcEnough && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
@@ -63,8 +60,8 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
 
 void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
 {
-    CalCommonUbSplitSize(computeInfo_, input_.wIn);
-    // Early-Cast: fp16/bf16 Cast before TransOut, so resQue uses T-sized buffer (not fp32)
+    uint64_t wInVal = computeInfo_.wInFactor > 0 ? computeInfo_.wInFactor : input_.wIn;
+    CalCommonUbSplitSize(computeInfo_, wInVal);
     if (computeInfo_.xDtypeSize < sizeof(float)) {
         uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
         uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
@@ -76,17 +73,18 @@ void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+    uint64_t wInVal = computeInfo_.wInFactor > 0 ? computeInfo_.wInFactor : input_.wIn;
+    uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, computeInfo_.alignNum);
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t vlNum = computeInfo_.ncFactor;
     uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInAlign, TILING_TRANS_ADDR_LEN);
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
     uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-    // No sumBuf (dead code in UpsampleH); resQue2Size=0 for fp32 (no Cast needed)
+    uint64_t sumBufSize = (wInVal < input_.wIn) ? wOutAlign * vlNum * sizeof(float) : 0;
     uint64_t vfLenI32 = Ops::Base::GetVRegSize(context_) / sizeof(int32_t);
     uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
-    uint64_t total = computeInfo_.inputQueSize + transBufSize + outBufSize + computeInfo_.resQue1Size +
+    uint64_t total = computeInfo_.inputQueSize + transBufSize + outBufSize + sumBufSize + computeInfo_.resQue1Size +
                      computeInfo_.resQue2Size + wBufSize;
     return total <= computeInfo_.availableUbSize;
 }
@@ -97,13 +95,12 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;
+    computeInfo_.wInFactor = 0;
 
+    // Phase 1: full-wIn path (original logic)
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
-    // For fp16/bf16, try half vfLen (ncFactor/2) when hoFactor is stuck at 1. Halving the
-    // buffers usually unlocks hoFactor>1, and is also required for correctness on chips whose
-    // runtime UB is smaller than the compile-time UB (ncFactor=vfLen would overflow there).
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
     if (computeInfo_.xDtypeSize == TILING_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
@@ -134,12 +131,16 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         }
     }
 
+    // Phase 2: try wIn chunking for better hoFactor/core utilization
+    OptimizeHoForHUpsample(computeInfo_, meetUb);
+
     CalUbSplitSize();
     if (!IsMeetUbSize()) {
         OP_LOGE(context_->GetNodeName(),
                 "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "
-                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, ubSize=%lu",
-                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.availableUbSize);
+                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, wInFactor=%lu, ubSize=%lu",
+                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.wInFactor,
+                computeInfo_.availableUbSize);
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
@@ -157,6 +158,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::SetTilingData()
 void AdaptiveAvgPool2dUpsampleHTiling::PrintTilingData() const
 {
     PrintCommonTilingData(context_, input_, computeInfo_);
+    OP_LOGI(context_->GetNodeName(), "wInFactor: %lu", computeInfo_.wInFactor);
 }
 
 uint64_t AdaptiveAvgPool2dUpsampleHTiling::GetTilingKey() const

@@ -110,13 +110,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::SetTilingData()
 {
-    auto ret = FillCommonTilingData<AdaptivePool2dSplitCTilingData>(context_, input_, computeInfo_);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    auto* tilingData = context_->GetTilingData<AdaptivePool2dSplitCTilingData>();
-    tilingData->wInFactor = static_cast<int64_t>(computeInfo_.wInFactor);
-    return ge::GRAPH_SUCCESS;
+    return FillCommonTilingData<AdaptivePool2dSplitCTilingData>(context_, input_, computeInfo_);
 }
 
 void AdaptiveAvgPool2dSplitCTiling::PrintTilingData() const

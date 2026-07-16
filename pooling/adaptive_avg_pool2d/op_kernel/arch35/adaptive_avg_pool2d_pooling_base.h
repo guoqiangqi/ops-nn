@@ -119,6 +119,11 @@ protected:
     __aicore__ inline void CopyInputBatch(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch);
     __aicore__ inline void TransInputBatch(int64_t hiBatch);
 
+    // Chunk-aware overloads: copy/transpose a [hiBatch, wiLen] tile instead of full wIn.
+    __aicore__ inline void CopyInputBatchChunk(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch,
+                                               int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign);
+    __aicore__ inline void TransInputBatchChunk(int64_t hiBatch, uint32_t wChunkAlign);
+
     TPipe* pipe_ = nullptr;
     TQue<QuePosition::VECIN, 1> inputQue_;
     TQue<QuePosition::VECOUT, 1> resQue1_;
@@ -478,6 +483,48 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     LocalTensor<T> transLocal = transBuf_.Get<T>();
     uint32_t colNum = static_cast<uint32_t>(hiBatch) * wInAlign_;
+    if constexpr (IsSameType<T, float>::value) {
+        this->template TransposeB32<T>(transLocal, xLocal, vlNum_, colNum);
+    } else {
+        this->TransposeB16(transLocal, xLocal, vlNum_, colNum);
+    }
+    inputQue_.FreeTensor(xLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::CopyInputBatchChunk(
+    int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch, int64_t wiBase, int64_t wiLen, uint32_t wChunkAlign)
+{
+    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+
+    int64_t gmOffset = ncIdx * tilingData_->ncFactor * inHW_ + hiStart * tilingData_->wIn + wiBase;
+
+    DataCopyExtParams paramsIn = {static_cast<uint16_t>(hiBatch), static_cast<uint32_t>(wiLen * sizeof(T)),
+                                  static_cast<uint32_t>((tilingData_->wIn - wiLen) * sizeof(T)),
+                                  static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = ncNum;
+    loopModeParams.loop2Size = 1;
+    loopModeParams.loop1SrcStride = inHW_ * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop1DstStride = hiBatch * wChunkAlign * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
+
+    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyPad(xLocal, xGm_[gmOffset], paramsIn, padParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
+__aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::TransInputBatchChunk(
+    int64_t hiBatch, uint32_t wChunkAlign)
+{
+    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
+    LocalTensor<T> transLocal = transBuf_.Get<T>();
+    uint32_t colNum = static_cast<uint32_t>(hiBatch) * wChunkAlign;
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(transLocal, xLocal, vlNum_, colNum);
     } else {
