@@ -28,7 +28,7 @@ constexpr uint32_t CORE_RATIO = 2U;
 } // namespace
 
 constexpr int64_t SHIFT_VALUE_INDEX = 7; // tilingcontext内的Attr由5个protoAttr+1个ascendc_op_para_size+enable_uncache+shift_value组成
-constexpr int64_t ORI_SHIFT_VALUE = 42; // 未设置shiftValue或设置为0，则使用默认值进行计算
+constexpr int64_t ORI_SHIFT_VALUE = 13; // 未设置shiftValue或设置为0，则使用默认值进行计算
 
 namespace optiling {
 
