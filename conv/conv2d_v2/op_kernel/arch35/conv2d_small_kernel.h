@@ -361,7 +361,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
                                ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
-        DataCopy(al1, fmapGm_[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
+        DataCopy(al1, fmapGm[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
         return;
     }
     fmapGm.SetGlobalBuffer(
