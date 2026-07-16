@@ -61,10 +61,10 @@ static int64_t CalculateBasicBlockUbSize(int64_t xTypeSize, int64_t ubBlockSize)
            + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * COL_BLOCK_SIZE                   // y1OutQueue: 32 KB
            + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * COL_BLOCK_SIZE                   // y2OutQueue: 32 KB
            + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * (COL_BLOCK_SIZE / MX_BLOCK_SIZE) // mxScale1OutQueue: 1 KB
-           + SCALE2_ROW_SLOT * COL_BLOCK_SIZE                                   // mxScale2OutQueue (depth 1): 0.5 KB
+           + UB_QUEUE_DEPTH * SCALE2_ROW_SLOT * COL_BLOCK_SIZE                  // mxScale2OutQueue : 1 KB
            + SCALE_COUNT_PER_BLOCK * xTypeSize                                  // mxScale1MaxExpBuf: 1 KB
            + mxScale1ReciprocalSize                                             // mxScale1ReciprocalBuf: 2 KB
-           + SCALE2_ROW_SLOT * COL_BLOCK_SIZE * xTypeSize; // mxScale2MaxExpBuf: 1 KB, total: 133.5 KB
+           + SCALE2_ROW_SLOT * COL_BLOCK_SIZE * xTypeSize; // mxScale2MaxExpBuf: 1 KB, total: 134 KB
 }
 
 static bool IsSupportedInputDtype(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16; }
