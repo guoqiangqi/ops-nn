@@ -754,11 +754,19 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0 = tiling_->kL0;
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
-    AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
-                     "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
-                     ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
-                     cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
-                     actualM_, actualCo_);
+        AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
+                         "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
+                         ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
+                         cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
+                         actualM_, actualCo_);
+        AscendC::printf("[DBG] L1 layout: al1Elem=%u bl1Off=%u bl1Elem=%u k1Total=%u n1PerCore=%u "
+                         "biasOff=%u scale0Off=%u\n",
+                         al1ElemCount_, bl1OffBytes_, bl1ElemCount_, k1Total_, n1PerCore_,
+                         biasL1OffBytes_, scale0L1OffBytes_);
+        AscendC::printf("[DBG] GM off: gIdx=%u bIdx=%u nIdx=%u mIdxStart=%u actualM=%u actualCo=%u "
+                         "totalBlocks=%u\n",
+                         groupIdx_, batchIdx_, nIdx_, mIdxStart_, actualM_, actualCo_,
+                         tiling_->batchDim * tiling_->groupDim * tiling_->nDim * tiling_->hoDim);
 
     for (uint32_t og = 0; og < ogPerCore; og++) {
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
@@ -778,6 +786,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         LoadFmapL1(x, ogFmapOff);
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
+
+        if (og <= 1) {
+            LocalTensor<FmapT> chkAl1(TPosition::A1, 0, 4);
+            LocalTensor<WeightT> chkBl1(TPosition::B1, bl1OffBytes_, 4);
+            LocalTensor<BiasT> chkBias(TPosition::A1, biasL1OffBytes_, 4);
+            AscendC::printf("[DFX] og=%u L1 raw: al1[0..3]=%d,%d,%d,%d bl1[0..3]=%d,%d,%d,%d bias[0..3]=%d,%d,%d,%d\n",
+                             og,
+                             (int)chkAl1.GetValue(0), (int)chkAl1.GetValue(1),
+                             (int)chkAl1.GetValue(2), (int)chkAl1.GetValue(3),
+                             (int)chkBl1.GetValue(0), (int)chkBl1.GetValue(1),
+                             (int)chkBl1.GetValue(2), (int)chkBl1.GetValue(3),
+                             (int)chkBias.GetValue(0), (int)chkBias.GetValue(1),
+                             (int)chkBias.GetValue(2), (int)chkBias.GetValue(3));
+        }
 
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
