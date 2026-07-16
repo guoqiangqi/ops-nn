@@ -112,7 +112,7 @@ public:
         baseM_ = params.tilingData->baseM;
         baseN_ = params.tilingData->baseN;
         baseK_ = params.tilingData->baseK;
-        mmadParam_ = params.tilingData->mmadParam;
+        mmadParam_ = params.tilingData->mmadParam; // 非5102场景mmadParam代表isHf32Flag
         l1BuferNum_ = params.tilingData->l1BufferNum;
         l0cDB_ = params.tilingData->l0cDB;
         ubDB_ = params.tilingData->ubDB;
@@ -138,9 +138,8 @@ public:
         isSlice_ = srcNdStride_ != 1 && sliceM_ != 0;
         blkK_ = k_;
         int64_t fp32SplitKThreshold = k_ > FP32_K_SWITCH_BASE ? FP32_SPLIT_K_BASE2 : FP32_SPLIT_K_BASE1;
-        bool isHf32 = mmadParam_ > 0;
         // 连续且非全载场景切K
-        if (!isSlice_ && isFp32_ && !isHf32 && isNdFormat_ && k_ > fp32SplitKThreshold && FullLoadMode_ == 0) {
+        if (!isSlice_ && isFp32_ && !mmadParam_ && isNdFormat_ && k_ > fp32SplitKThreshold && FullLoadMode_ == 0) {
             isSplitSingleK_ = true;
             splitSingleK_ = fp32SplitKThreshold;
             splitSingleKRound_ = k_ / fp32SplitKThreshold;
