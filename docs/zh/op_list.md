@@ -84,7 +84,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core/AI CPU</td>
+    <td>AI Core</td>
     <td>对输入张量self中的每个元素x调用指数线性单元激活函数ELU，并将得到的结果存入输出张量out中。</td>
   </tr>
   <tr>
@@ -414,7 +414,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -4335,7 +4335,7 @@
       <td>✓</td>
       <td>✓</td>
       <td>✗</td>
-      <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
       <td>单层单向LSTM的反向传播，计算正向输入x、权重w、偏置b、初始隐藏状态initH与初始细胞状态initC的梯度。</td>
   </tr>
   <tr>
