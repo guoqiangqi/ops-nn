@@ -280,8 +280,8 @@ private:
         // CopyIn X1
         // [m, k]
         uint64_t X1_offset = static_cast<uint64_t>(offset_.offsetA) + static_cast<uint64_t>(kidx) * groupSizeK_ +
-                             (static_cast<uint64_t>(subBlockIdx_) * maxAivM_ +
-                              static_cast<uint64_t>(ubCalcM_) * midx) * block_.matmulTilingData_->Ka;
+                             (static_cast<uint64_t>(subBlockIdx_) * maxAivM_ + static_cast<uint64_t>(ubCalcM_) * midx) *
+                                 block_.matmulTilingData_->Ka;
         uint16_t blockCount = curAivM;
         uint16_t dstGap = 0;
         // INT8: 1 byte per element, no packing

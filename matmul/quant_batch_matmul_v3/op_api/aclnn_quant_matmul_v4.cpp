@@ -1281,7 +1281,7 @@ static inline bool TensorContiguousProcess(const aclTensor*& contiguousTensor, b
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
     }
     if (isNZTensor) {
-        contiguousTensor->SetStorageShape(storageShape); //对NZ的场景需要用原NZshape刷新
+        contiguousTensor->SetStorageShape(storageShape); // 对NZ的场景需要用原NZshape刷新
     }
     CHECK_RET(contiguousTensor != nullptr, false);
     return true;
@@ -1991,8 +1991,7 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
     }
 
     auto isFloatScale2D = [](const aclTensor* s) {
-        return s != nullptr && s->GetDataType() == op::DataType::DT_FLOAT &&
-               s->GetViewShape().GetDimNum() > 1;
+        return s != nullptr && s->GetDataType() == op::DataType::DT_FLOAT && s->GetViewShape().GetDimNum() > 1;
     };
     auto isPerblockQuantInput = [](const aclTensor* a, const aclTensor* b) {
         auto isQuant = [](const aclTensor* t) {
@@ -2005,8 +2004,7 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         };
         return isQuant(a) && isQuant(b);
     };
-    bool isPerblockGroup =
-        isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
 
     if (!(isA8W4Float(x1, x2) || isMx(scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {

@@ -272,8 +272,8 @@ private:
         // Copy INT4 as INT8
         // [m, k]
         uint64_t X1_offset = static_cast<uint64_t>(offset_.offsetA) + static_cast<uint64_t>(kidx) * groupSizeK_ +
-                             (static_cast<uint64_t>(subBlockIdx_) * maxAivM_ +
-                              static_cast<uint64_t>(ubCalcM_) * midx) * block_.matmulTilingData_->Ka;
+                             (static_cast<uint64_t>(subBlockIdx_) * maxAivM_ + static_cast<uint64_t>(ubCalcM_) * midx) *
+                                 block_.matmulTilingData_->Ka;
         uint16_t blockCount = curAivM;
         uint16_t blockLen = groupSizeK_ / 2 / DATA_BLOCK_LEN;
         uint16_t srcGap = (block_.matmulTilingData_->Ka - groupSizeK_) / 2 / DATA_BLOCK_LEN;

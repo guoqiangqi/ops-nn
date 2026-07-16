@@ -84,7 +84,7 @@ void QuantBatchMatmulV4TilingBase::InitCompileInfo()
     compileInfoPtr_ = std::unique_ptr<QuantBatchMatmulV4CompileInfo>(new (std::nothrow)
                                                                          QuantBatchMatmulV4CompileInfo());
     OP_TILING_CHECK(compileInfoPtr_ == nullptr, OP_LOGE(context_->GetNodeName(), "failed to instantiate compile info"),
-                    return );
+                    return);
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();
