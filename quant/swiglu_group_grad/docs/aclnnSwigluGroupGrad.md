@@ -479,17 +479,17 @@ int main() {
     int64_t gradOutShape[] = {2, 256};  // [T, H]
     int64_t xShape[] = {2, 512};        // [T, 2H]
     int64_t weightShape[] = {2, 1};     // [T, 1]
-    
+
     aclTensorDesc *gradOutDesc = aclCreateTensorDesc(ACL_BFLOAT16, 2, gradOutShape, ACL_FORMAT_ND);
     aclTensorDesc *xDesc = aclCreateTensorDesc(ACL_BFLOAT16, 2, xShape, ACL_FORMAT_ND);
     aclTensorDesc *weightDesc = aclCreateTensorDesc(ACL_FLOAT, 2, weightShape, ACL_FORMAT_ND);
     aclTensorDesc *yOriginDesc = aclCreateTensorDesc(ACL_BFLOAT16, 2, gradOutShape, ACL_FORMAT_ND);
-    
+
     aclDataBuffer *gradOutData = aclCreateDataBuffer(gradOutHostData, 2 * 256 * sizeof(bfloat16));
     aclDataBuffer *xData = aclCreateDataBuffer(xHostData, 2 * 512 * sizeof(bfloat16));
     aclDataBuffer *weightData = aclCreateDataBuffer(weightHostData, 2 * 1 * sizeof(float));
     aclDataBuffer *yOriginData = aclCreateDataBuffer(yOriginHostData, 2 * 256 * sizeof(bfloat16));
-    
+
     aclTensor *gradOut = aclCreateTensor(gradOutDesc, gradOutData);
     aclTensor *x = aclCreateTensor(xDesc, xData);
     aclTensor *weight = aclCreateTensor(weightDesc, weightData);
@@ -498,20 +498,20 @@ int main() {
     // 3. 创建输出张量
     int64_t gradXShape[] = {2, 512};
     int64_t gradWeightShape[] = {2, 1};
-    
+
     aclTensorDesc *gradXDesc = aclCreateTensorDesc(ACL_BFLOAT16, 2, gradXShape, ACL_FORMAT_ND);
     aclTensorDesc *gradWeightDesc = aclCreateTensorDesc(ACL_FLOAT, 2, gradWeightShape, ACL_FORMAT_ND);
-    
+
     aclDataBuffer *gradXData = aclCreateDataBuffer(nullptr, 2 * 512 * sizeof(bfloat16));
     aclDataBuffer *gradWeightData = aclCreateDataBuffer(nullptr, 2 * 1 * sizeof(float));
-    
+
     aclTensor *gradX = aclCreateTensor(gradXDesc, gradXData);
     aclTensor *gradWeight = aclCreateTensor(gradWeightDesc, gradWeightData);
 
     // 4. 调用GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor = nullptr;
-    
+
     aclnnStatus ret = aclnnSwigluGroupGradGetWorkspaceSize(
         gradOut,         // gradY
         x,               // x
@@ -523,7 +523,7 @@ int main() {
         gradWeight,      // gradWeight（可选）
         &workspaceSize,
         &executor);
-    
+
     if (ret != ACLNN_SUCCESS) {
         printf("GetWorkspaceSize failed: %d\n", ret);
         return -1;
@@ -592,60 +592,60 @@ graph TB
     gradOut[(gradOut)] --> l0op_MulWeight([l0op::Mul optional])
     weight((weight)) --> l0op_MulWeight
     l0op_MulWeight --> grad_y0[(grad_y0)]
-    
+
     gradOut --> l0op_MulYOrigin([l0op::Mul + ReduceSum])
     yOrigin((yOrigin)) --> l0op_MulYOrigin
     l0op_MulYOrigin --> grad_weight[(grad_weight)]
-    
+
     x[(x)] --> l0op_Split([l0op::Split])
-    
+
     l0op_Split --> x0[(x0)]
     l0op_Split --> x1[(x1)]
-    
+
     clampLimit((clampLimit)) --> l0op_Clamp0([l0op::Clamp optional])
     x0 --> l0op_Clamp0
     l0op_Clamp0 --> x0_clamped[(x0_clamped)]
-    
+
     clampLimit --> l0op_Clamp1([l0op::Clamp optional])
     x1 --> l0op_Clamp1
     l0op_Clamp1 --> x1_clamped[(x1_clamped)]
-    
+
     x0_clamped --> l0op_Sigmoid([l0op::Sigmoid])
     l0op_Sigmoid --> sigmoid_x0[(sigmoid_x0)]
-    
+
     x0_clamped --> l0op_MulSilu([l0op::Mul])
     sigmoid_x0 --> l0op_MulSilu
     l0op_MulSilu --> silu_x0[(silu_x0)]
-    
+
     x0_clamped --> l0op_SiluGrad([SiLU Gradient])
     sigmoid_x0 --> l0op_SiluGrad
     l0op_SiluGrad --> silu_grad_x0[(silu_grad_x0)]
-    
+
     grad_y0 --> l0op_MulGradX0([l0op::Mul])
     x1_clamped --> l0op_MulGradX0
     silu_grad_x0 --> l0op_MulGradX0
     l0op_MulGradX0 --> grad_x0_raw[(grad_x0_raw)]
-    
+
     grad_y0 --> l0op_MulGradX1([l0op::Mul])
     silu_x0 --> l0op_MulGradX1
     l0op_MulGradX1 --> grad_x1_raw[(grad_x1_raw)]
-    
+
     x0 --> l0op_MaskX0([l0op::Mask optional])
     clampLimit --> l0op_MaskX0
     l0op_MaskX0 --> mask_x0[(mask_x0)]
-    
+
     grad_x0_raw --> l0op_ApplyMask0([l0op::Mul optional])
     mask_x0 --> l0op_ApplyMask0
     l0op_ApplyMask0 --> grad_x0[(grad_x0)]
-    
+
     x1 --> l0op_MaskX1([l0op::Mask optional])
     clampLimit --> l0op_MaskX1
     l0op_MaskX1 --> mask_x1[(mask_x1)]
-    
+
     grad_x1_raw --> l0op_ApplyMask1([l0op::Mul optional])
     mask_x1 --> l0op_ApplyMask1
     l0op_ApplyMask1 --> grad_x1[(grad_x1)]
-    
+
     grad_x0 --> l0op_Concat([l0op::Concat])
     grad_x1 --> l0op_Concat
     l0op_Concat --> grad_x[(grad_x)]

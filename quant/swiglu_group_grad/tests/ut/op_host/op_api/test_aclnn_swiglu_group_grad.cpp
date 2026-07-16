@@ -30,8 +30,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_no_options)
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -42,8 +42,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT16_ND_no_options)
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -54,8 +54,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_BF16_ND_no_options)
     auto dyDesc = TensorDesc({4, 16}, ACL_BF16, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -67,23 +67,23 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_with_clamp)
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto clampDesc = ScalarDesc(3.0f);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, clampDesc), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, clampDesc),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_with_topk_weight)
+TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_with_weight)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto topkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto dtopkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, topkDesc, nullptr, nullptr, nullptr),
-        OUTPUT(dxOutDesc, dtopkDesc));
+    auto dWeightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, dWeightDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -93,15 +93,43 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_with_all_options)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto topkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto availTokenDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto groupIndexDesc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
     auto clampDesc = ScalarDesc(3.0f);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto dtopkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, topkDesc, yOriginDesc, availTokenDesc, clampDesc),
-        OUTPUT(dxOutDesc, dtopkDesc));
+    auto dWeightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, groupIndexDesc, clampDesc),
+                        OUTPUT(dxOutDesc, dWeightDesc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_3d_no_options)
+{
+    auto dyDesc = TensorDesc({2, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({2, 4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({2, 4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_3d_with_all_options)
+{
+    auto dyDesc = TensorDesc({2, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({2, 4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({2, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({2, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto groupIndexDesc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    auto clampDesc = ScalarDesc(3.0f);
+    auto dxOutDesc = TensorDesc({2, 4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dWeightDesc = TensorDesc({2, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, groupIndexDesc, clampDesc),
+                        OUTPUT(dxOutDesc, dWeightDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -112,8 +140,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT16_ND_large_shape)
     auto dyDesc = TensorDesc({64, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({64, 2048}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({64, 2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -124,8 +152,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_normal_FLOAT_ND_empty_tensor)
     auto dyDesc = TensorDesc({0, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({0, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({0, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -135,8 +163,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dy_nullptr)
 {
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(nullptr, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(nullptr, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
@@ -146,8 +174,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_x_nullptr)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, nullptr, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, nullptr, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
@@ -157,21 +185,49 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dxOut_nullptr)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(nullptr, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(nullptr, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_abnormal_topk_present_dtopk_nullptr)
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dxOut_non_contiguous)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto topkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND, {64, 2}, 0, {4, 64});
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dWeightOut_non_contiguous)
+{
+    auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, topkDesc, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto dWeightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND, {2, 1}, 0, {8, 1});
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, dWeightDesc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_weight_present_grad_weight_nullptr)
+{
+    auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
@@ -182,8 +238,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dtype_int8)
     auto dyDesc = TensorDesc({4, 16}, ACL_INT8, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_INT8, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_INT8, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -194,8 +250,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dtype_double)
     auto dyDesc = TensorDesc({4, 16}, ACL_DOUBLE, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_DOUBLE, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_DOUBLE, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -206,35 +262,35 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dtype_mismatch_dy_x)
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_abnormal_h_not_aligned)
+TEST_F(l2_swiglu_group_grad_test, l2_normal_h_not_aligned)
 {
     auto dyDesc = TensorDesc({4, 17}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 34}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 34}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_abnormal_h_too_small)
+TEST_F(l2_swiglu_group_grad_test, l2_normal_small_h)
 {
     auto dyDesc = TensorDesc({4, 8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_swiglu_group_grad_test, l2_abnormal_x_dim1_not_2h)
@@ -242,8 +298,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_x_dim1_not_2h)
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 33}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 33}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -254,37 +310,76 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_dy_1d)
     auto dyDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr), OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_abnormal_topk_dtype_int32)
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_weight_dtype_int32)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto topkDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_INT32, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto dtopkDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, topkDesc, nullptr, nullptr, nullptr),
-        OUTPUT(dxOutDesc, dtopkDesc));
+    auto dWeightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, yOriginDesc, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, dWeightDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_swiglu_group_grad_test, l2_abnormal_avail_token_dtype_float)
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_group_index_dtype_float)
 {
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto availTokenDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto groupIndexDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, availTokenDesc, nullptr),
-        OUTPUT(dxOutDesc, nullptr));
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, groupIndexDesc, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_weight_without_y_origin)
+{
+    auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dWeightDesc = TensorDesc({4, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, weightDesc, nullptr, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, dWeightDesc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_y_origin_without_weight)
+{
+    auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yOriginDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, yOriginDesc, nullptr, nullptr),
+                        OUTPUT(dxOutDesc, nullptr));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_swiglu_group_grad_test, l2_abnormal_negative_clamp_limit)
+{
+    auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto clampDesc = ScalarDesc(-1.0f);
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, clampDesc),
+                        OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
