@@ -8,11 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <cstdlib>
 #include <gmock/gmock.h>
 #include "gtest/gtest.h"
 #include <thread>
 #include <vector>
-#include "../../../op_host/op_api/aclnn_dual_level_quant_batch_matmul_nz.h"
+#include "../../../op_host/op_api/aclnn_dual_level_quant_matmul_nz.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -63,7 +64,7 @@ protected:
     static void TearDownTestCase() { cout << "l2_dual_level_quant_batch_matmul_nz_test_950 TearDown" << endl; }
 };
 
-vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
+static vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
 {
     if (viewShape.size() < 2) { // 维度小于2维无法转Nz
         throw invalid_argument("size of viewShape must >= 2 when create fractalNz shape, actual is " +
@@ -89,7 +90,7 @@ vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const acl
     return storageShape;
 }
 
-vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
+static vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
 {
     vector<int64_t> strides(viewShape.size(), 1);
     if (strides.size() < 2) { // 把每个维度累乘起来，小于2维时无变化
@@ -102,8 +103,9 @@ vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
     return strides;
 }
 
-aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                           const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
+static aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                 const vector<int64_t>& stride, int64_t offset,
+                                 const vector<int64_t>& originalShape)
 {
     vector<int64_t> storageShape;
     if (format == ACL_FORMAT_FRACTAL_NZ) {
@@ -126,8 +128,8 @@ aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& 
     return tensor;
 }
 
-aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                            const ContiguousType& ctgsType)
+static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype,
+                                  const aclFormat& format, const ContiguousType& ctgsType)
 {
     vector<int64_t> strides;
     vector<int64_t> originalShape;
@@ -179,6 +181,7 @@ aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType&
 
 static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     std::cout << "run case start: " << param.caseName << std::endl;
     aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
     aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
@@ -188,14 +191,14 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
                                                 param.ctgsX1Level1Scale);
     aclTensor* x2Level0Scale = CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x1Format,
                                                 param.ctgsX2Level0Scale);
-    clTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, ACL_FORMAT_NCL,
-                                               param.ctgsX2Level1Scale);
+    aclTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, ACL_FORMAT_NCL,
+                                                param.ctgsX2Level1Scale);
     aclTensor* biasOptional = nullptr;
     if (param.isBiasOptionalNotNull) {
-        biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.xFormat,
+        biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, ACL_FORMAT_ND,
                                         param.ctgsBiasOptional);
     }
-    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.xFormat, param.ctgsY);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, ACL_FORMAT_ND, param.ctgsY);
 
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
@@ -205,7 +208,8 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
-        EXPECT_NE(exe, nullptr);
+        ASSERT_NE(exe, nullptr);
+        EXPECT_EQ(aclnnDualLevelQuantMatmulWeightNz(nullptr, workspaceSize, exe, nullptr), ACLNN_SUCCESS);
     }
 }
 
@@ -242,6 +246,60 @@ static DualLevelQuantMatmulNzTestParam casesParamsAscend950[] = {
         ACL_FORMAT_FRACTAL_NZ,
         true,
     },
+    {
+        "Ascend950_case_invalid_output_m",
+        {1, 7168},
+        {1536, 3584},
+        {1, 14},
+        {1, 112, 2},
+        {14, 1536},
+        {11536, 112, 2},
+        {1536},
+        false,
+        true,
+        512,
+        32,
+        {2, 1536},
+        ACL_FLOAT4_E2M1,
+        ACL_INT8,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT16,
+        ACL_FORMAT_ND,
+        ACL_FORMAT_FRACTAL_NZ,
+        true,
+        ACLNN_ERR_PARAM_INVALID,
+    },
+    {
+        "Ascend950_case_invalid_output_n",
+        {1, 7168},
+        {1536, 3584},
+        {1, 14},
+        {1, 112, 2},
+        {14, 1536},
+        {11536, 112, 2},
+        {1536},
+        false,
+        true,
+        512,
+        32,
+        {1, 1535},
+        ACL_FLOAT4_E2M1,
+        ACL_INT8,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT16,
+        ACL_FORMAT_ND,
+        ACL_FORMAT_FRACTAL_NZ,
+        true,
+        ACLNN_ERR_PARAM_INVALID,
+    },
 };
 
 INSTANTIATE_TEST_SUITE_P(Ascend950_DualLevelQuantMatmulNz, l2_dual_level_quant_batch_matmul_nz_test_950,
@@ -270,6 +328,15 @@ static void TestMultiThread(const DualLevelQuantMatmulNzTestParam* params, size_
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
 {
     // 用3个线程测试
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(DualLevelQuantMatmulNzTestParam), 3);
+}
+
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_l0_launcher_failure)
+{
+    auto param = casesParamsAscend950[0];
+    param.caseName = "Ascend950_case_l0_launcher_failure";
+    param.expectRet = ACLNN_ERR_PARAM_INVALID;
+    ASSERT_EQ(setenv("OP_API_UT_FORCE_AICORE_LAUNCH_FAILURE", "1", 1), 0);
+    TestOneParamCase(param);
+    EXPECT_EQ(unsetenv("OP_API_UT_FORCE_AICORE_LAUNCH_FAILURE"), 0);
 }
