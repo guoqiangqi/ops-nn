@@ -29,16 +29,16 @@ namespace l0op {
 
 OP_TYPE_REGISTER(NormalizeBBox);
 
-// boxes/y supported dtypes on Ascend950/arch35 (spec: fp16, fp32). shape_hw is fixed int32.
+// boxes/y supported dtypes on Ascend950/arch35 (spec: fp16, fp32, bf16). shape_hw is fixed int32.
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 // Decide AiCore eligibility: platform arch + boxes dtype.
 static bool IsAiCoreSupport(const aclTensor* boxes)
 {
     OP_CHECK(CheckType(boxes->GetDataType(), AICORE_DTYPE_SUPPORT_LIST),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "NormalizeBBox not supported: boxes dtype=%d. Supported: FLOAT, FLOAT16.",
+                     "NormalizeBBox not supported: boxes dtype=%d. Supported: FLOAT, FLOAT16, BFLOAT16.",
                      static_cast<int>(boxes->GetDataType())),
              return false);
     return true;
