@@ -262,7 +262,7 @@ static bool CheckBiasShape(const aclTensor* bias)
     }
     size_t biasDimNum = bias->GetViewShape().GetDimNum();
     if (biasDimNum != 1 && biasDimNum != DIM_LEN_MIN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dim num[%zu] of bias is illegal", biasDimNum);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dim of bias cannot be larger than 2");
         return false;
     }
     return true;
