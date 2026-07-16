@@ -134,7 +134,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     void SetCommonTilingKeyElement(TilingKeyConfigure& tilingKeyConfigure) const;
 
-    void Reset(){};
+    void Reset() {};
     void InitCompileInfo();
     // 算子名称
     const char* opName_;
