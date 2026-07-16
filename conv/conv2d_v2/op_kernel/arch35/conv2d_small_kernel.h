@@ -322,8 +322,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t dnVal = tiling_->cin;
     uint32_t bufElems = tiling_->cin * tiling_->hin * tiling_->win;
     uint64_t groupOff = 0;
+    uint32_t ogTotal = tiling_->singleCoreGroupOpt;
     if (tiling_->groups > 1) {
-        uint32_t ogTotal = tiling_->singleCoreGroupOpt;
         if (ogTotal > 1) {
             // GroupOpt: groupOff already handled by outer loop ogBaseOff.
             uint32_t ogPerCore = ogTotal / tiling_->groupDim;
@@ -343,10 +343,31 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     GlobalTensor<FmapT> fmapGm;
-    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride * static_cast<uint64_t>(tiling_->hin) *
-                            tiling_->win;
+    if (ogTotal > 1) {
+        uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride *
+                                static_cast<uint64_t>(tiling_->hin) * tiling_->win;
+        uint64_t gmOff = ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
+                               ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
+        LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
+        Dn2NzParams p;
+        p.dnNum = 1;
+        p.nValue = curHiLoadL1_ * orgWin_;
+        p.dValue = static_cast<uint32_t>(dnVal);
+        p.srcDnMatrixStride = 0;
+        p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+        p.dstNzNStride = 1;
+        p.dstNzMatrixStride = 0;
+        DataCopy(al1, fmapGm[gmOff], p);
+        return;
+    }
+
+    uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride *
+                            static_cast<uint64_t>(tiling_->hin) * tiling_->win;
     fmapGm.SetGlobalBuffer(
-        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff + ogFmapOff +
+        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
             static_cast<uint64_t>(hiLoadStart_) * orgWin_,
         bufElems);
 
