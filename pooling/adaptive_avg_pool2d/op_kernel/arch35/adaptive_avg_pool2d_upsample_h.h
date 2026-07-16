@@ -55,6 +55,8 @@ private:
     __aicore__ inline void WReduceOneRow(int64_t rowOffset);
     __aicore__ inline void ScatterSumToHo(int64_t hoLocal);
     __aicore__ inline void WReduceAndScatter(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
+    __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
+    __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 };
 
@@ -287,7 +289,60 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::EarlyCastTransOut(int64_t hoNum)
+{
+    int64_t rowNum = hoNum * this->wOutAlign_;
+    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(rowNum), static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    uint64_t castLen = rowNumAlign * this->vlNum_;
+
+    LocalTensor<float> srcFp32 = this->outBuf_.template Get<float>();
+    LocalTensor<T> srcT = srcFp32.template ReinterpretCast<T>();
+    if constexpr (IsSameType<T, half>::value) {
+        Cast(srcT, srcFp32, RoundMode::CAST_NONE, castLen);
+    } else {
+        Cast(srcT, srcFp32, RoundMode::CAST_RINT, castLen);
+    }
+
+    LocalTensor<T> dstLocal = this->resQue1_.template AllocTensor<T>();
+    this->TransposeB16(dstLocal, srcT, rowNumAlign, this->vlNum_);
+    this->resQue1_.EnQue(dstLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum,
+                                                                                        int64_t hoGlobal, int64_t hoNum)
+{
+    uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(hoNum * this->wOutAlign_),
+                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
+
+    LocalTensor<T> resOutLocal = this->resQue1_.template DeQue<T>();
+
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = 1;
+    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
+    valueParams.srcStride = 0;
+    valueParams.dstStride = 0;
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = ncNum;
+    loopModeParams.loop2Size = 1;
+    loopModeParams.loop1SrcStride = hwOutStride * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
+
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    for (int64_t ho = 0; ho < hoNum; ho++) {
+        int64_t yOff = ncBase * this->outHW_ + (hoGlobal + ho) * this->tilingData_->wOut;
+        uint64_t srcOff = static_cast<uint64_t>(ho) * this->wOutAlign_;
+        DataCopyPad(this->yGm_[yOff], resOutLocal[srcOff], valueParams);
+    }
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+    this->resQue1_.FreeTensor(resOutLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
@@ -347,8 +402,13 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
-    this->TransOut(hoNum);
-    this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+    if constexpr (IsSameType<T, float>::value) {
+        this->TransOut(hoNum);
+        this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+    } else {
+        EarlyCastTransOut(hoNum);
+        EarlyCastCopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+    }
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>

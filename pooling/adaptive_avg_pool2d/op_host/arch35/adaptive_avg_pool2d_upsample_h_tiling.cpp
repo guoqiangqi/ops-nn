@@ -61,7 +61,17 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
+void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
+{
+    CalCommonUbSplitSize(computeInfo_, input_.wIn);
+    // Early-Cast: fp16/bf16 Cast before TransOut, so resQue uses T-sized buffer (not fp32)
+    if (computeInfo_.xDtypeSize < sizeof(float)) {
+        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+        uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
+        computeInfo_.resQue1Size = outTransAlign * computeInfo_.ncFactor * computeInfo_.xDtypeSize;
+        computeInfo_.resQue2Size = 0;
+    }
+}
 
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
