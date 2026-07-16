@@ -26,7 +26,9 @@ constexpr uint32_t PAD_LIST_NUM = 4;
 constexpr uint32_t PAD_BOTTOM_VALUE = 255;
 constexpr uint32_t FLOAT_ONE_FIXED_POINT = 1065353216UL; // IEEE 754 representation of float 1.0
 
-static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
+static constexpr event_t EVT_MTE2_DONE  = static_cast<event_t>(2);
+static constexpr event_t EVT_CUBE_FIX   = static_cast<event_t>(3);
+static constexpr event_t EVT_FIXM_DONE  = static_cast<event_t>(4);
 
 template <typename ChannelWiseT>
 __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>& tensorL1,
@@ -737,6 +739,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
     for (uint32_t og = 0; og < ogPerCore; og++) {
+        if (og > 0) {
+            WaitFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
+        }
+
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
         uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(cinAligned_) * tiling_->hin * tiling_->win;
         uint64_t ogWtOff   = ogBase * static_cast<uint64_t>(bl1ElemCount_);
@@ -841,10 +847,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
-    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-    SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-    WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+    SetFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
     } // for og
 }
 #endif
