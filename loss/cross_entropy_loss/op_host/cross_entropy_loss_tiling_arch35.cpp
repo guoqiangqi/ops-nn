@@ -544,7 +544,8 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::DoTiling()
                 return ge::GRAPH_FAILED);
     FillTilingData();
     PrintTilingData();
-    context_->SetBlockDim(tilingData_->realCoreNum);
+    int64_t inputDim0 = context_->GetInputShape(INPUT_DATA_IDX)->GetStorageShape().GetDim(DIM_0);
+    context_->SetBlockDim(inputDim0);
     context_->SetScheduleMode(1);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

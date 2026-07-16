@@ -137,7 +137,8 @@ static void CoresSplitTiling(gert::TilingContext* context)
     crossEntropyLossTiling.set_tailCoreNum(tailCoreNum);
     crossEntropyLossTiling.set_frontBatchNum(frontBatchNum);
     crossEntropyLossTiling.set_tailBatchNum(tailBatchNum);
-    context->SetBlockDim(usedCoreNum);
+    uint64_t inputDim0 = context->GetInputShape(INPUT_DATA_IDX)->GetStorageShape().GetDim(DIM_0);
+    context->SetBlockDim(inputDim0);
 }
 
 static void UbSplitTiling(const gert::TilingContext* context)
