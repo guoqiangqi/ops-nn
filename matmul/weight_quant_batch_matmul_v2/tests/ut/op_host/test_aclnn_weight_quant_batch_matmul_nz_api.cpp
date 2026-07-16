@@ -63,15 +63,16 @@ protected:
     static void TearDownTestCase() { cout << "l2_weight_quant_batch_matmul_nz_test_950 TearDown" << endl; }
 };
 
-vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
+static vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
 {
     if (viewShape.size() < 2) { // 维度小于2维无法转Nz
         throw invalid_argument("size of viewShape must >= 2 when create fractalNz shape, actual is " +
                                viewShape.size());
     }
-    if (dtype != ACL_INT8 && dtype != ACL_INT4 && dtype != ACL_INT32) {
-        throw invalid_argument("only support dtype int8/int4/int32 when create fractalNz shape, actual is " +
-                               static_cast<int32_t>(dtype));
+    if (dtype != ACL_INT8 && dtype != ACL_INT4 && dtype != ACL_FLOAT4_E2M1 && dtype != ACL_INT32) {
+        throw invalid_argument(
+            "only support dtype int8/int4/float4_e2m1/int32 when create fractalNz shape, actual is " +
+            std::to_string(static_cast<int32_t>(dtype)));
     }
 
     // nd转Nz时会把viewShape最后2维拆成4维
@@ -89,7 +90,7 @@ vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const acl
     return storageShape;
 }
 
-vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
+static vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
 {
     vector<int64_t> strides(viewShape.size(), 1);
     if (strides.size() < 2) { // 把每个维度累乘起来，小于2维时无变化
@@ -102,8 +103,8 @@ vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
     return strides;
 }
 
-aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                           const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
+static aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                  const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
 {
     vector<int64_t> storageShape;
     if (format == ACL_FORMAT_FRACTAL_NZ) {
@@ -126,8 +127,8 @@ aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& 
     return tensor;
 }
 
-aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                            const ContiguousType& ctgsType)
+static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                   const ContiguousType& ctgsType)
 {
     vector<int64_t> strides;
     vector<int64_t> originalShape;
@@ -179,6 +180,7 @@ aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType&
 
 static void TestOneParamCase(const WeightQuantBatchMatmulNzTestParam& param)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     std::cout << "run case start: " << param.caseName << std::endl;
     aclTensor* x = CreateTensorDesc(param.x, param.xType, param.xFormat, param.ctgsX);
     aclTensor* weight = CreateTensorDesc(param.weight, param.weightType, param.weightFormat, param.ctgsWeight);
@@ -309,6 +311,5 @@ static void TestMultiThread(const WeightQuantBatchMatmulNzTestParam* params, siz
 TEST_F(l2_weight_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
 {
     // 用3个线程测试
-    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulNzTestParam), 3);
 }

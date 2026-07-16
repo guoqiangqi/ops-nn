@@ -84,7 +84,7 @@ protected:
     static void TearDownTestCase() { cout << "l2_weight_quant_batch_matmul_v2_test_950 TearDown" << endl; }
 };
 
-vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
+static vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
 {
     if (viewShape.size() < 2) { // 维度小于2维无法转Nz
         throw invalid_argument("size of viewShape must >= 2 when create fractalNz shape, actual is " +
@@ -110,7 +110,7 @@ vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const acl
     return storageShape;
 }
 
-vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
+static vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
 {
     vector<int64_t> strides(viewShape.size(), 1);
     if (strides.size() < 2) { // 把每个维度累乘起来，小于2维时无变化
@@ -123,8 +123,8 @@ vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
     return strides;
 }
 
-aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
-                           const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
+static aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                  const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
 {
     vector<int64_t> storageShape;
     if (format == ACL_FORMAT_FRACTAL_NZ) {
@@ -198,8 +198,9 @@ static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDa
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param, op::SocVersion socVersion)
 {
+    op::SocVersionManager versionManager(socVersion);
     std::cout << "run case start: " << param.caseName << std::endl;
     aclTensor* x = CreateTensorDesc(param.x, param.xType, param.xFormat, param.ctgsX);
     aclTensor* weight = CreateTensorDesc(param.weight, param.weightType, param.weightFormat, param.ctgsWeight);
@@ -242,25 +243,25 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param)
 TEST_P(l2_weight_quant_batch_matmul_v2_test_910B2, ascend910B2_generalTest)
 {
     WeightQuantBatchMatmulV2TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, op::SocVersion::ASCEND910B);
 }
 
 TEST_P(l2_weight_quant_batch_matmul_v2_test_310P, ascend310P_generalTest)
 {
     WeightQuantBatchMatmulV2TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, op::SocVersion::ASCEND310P);
 }
 
 TEST_P(l2_weight_quant_batch_matmul_v2_test_910, ascend910_generalTest)
 {
     WeightQuantBatchMatmulV2TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, op::SocVersion::ASCEND910);
 }
 
 TEST_P(l2_weight_quant_batch_matmul_v2_test_950, ascend950_generalTest)
 {
     WeightQuantBatchMatmulV2TestParam param = GetParam();
-    TestOneParamCase(param);
+    TestOneParamCase(param, op::SocVersion::ASCEND950);
 }
 
 static WeightQuantBatchMatmulV2TestParam casesParamsAscend910B2[] = {
@@ -1089,7 +1090,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend910B2[] = {
      true,
      true,
      ACLNN_ERR_PARAM_INVALID},
-    {"testWeightQuantBatchMatmulV2WeightNZInvalid",
+    {"testWeightQuantBatchMatmulV2WeightNZSupported",
      {96, 11264},
      {11264, 1664},
      {1, 1664},
@@ -1113,7 +1114,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend910B2[] = {
      true,
      true,
      true,
-     ACLNN_ERR_PARAM_INVALID},
+     ACLNN_SUCCESS},
     {"testWeightQuantBatchMatmulV2Exceed65536",
      {96, 65536},
      {65536, 1664},
@@ -2429,7 +2430,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend910[] = {
 };
 
 static WeightQuantBatchMatmulV2TestParam casesParamsAscend950[] = {
-    {"Ascend950_case_nd_f8_invalid_soc",
+    {"Ascend950_case_nd_f8_offset_not_null_invalid",
      {96, 11264},
      {11264, 1664},
      {1, 1664},
@@ -2453,7 +2454,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend950[] = {
      false,
      false,
      false,
-     ACLNN_SUCCESS},
+     ACLNN_ERR_PARAM_INVALID},
     {"Ascend950_case_nd_w4_nz_transweight_error",
      {2, 64},
      {64, 128},
@@ -2715,18 +2716,19 @@ INSTANTIATE_TEST_SUITE_P(Ascend950_WeightQuantBatchMatmulV2, l2_weight_quant_bat
                          testing::ValuesIn(casesParamsAscend950));
 
 static void ThreadFunc(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+                       size_t thread_num, op::SocVersion socVersion)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
+        TestOneParamCase(params[idx], socVersion);
     }
 }
 
-static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_num)
+static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_num,
+                            op::SocVersion socVersion)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
+        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num, socVersion);
     }
 
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -2738,24 +2740,26 @@ TEST_F(l2_weight_quant_batch_matmul_v2_test_910B2, ascend910B2_multi_thread)
 {
     // 用3个线程测试
     TestMultiThread(casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV2TestParam),
-                    3);
+                    3, op::SocVersion::ASCEND910B);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_310P, ascend310P_multi_thread)
 {
     // 用3个线程测试
-    TestMultiThread(casesParamsAscend310P, sizeof(casesParamsAscend310P) / sizeof(WeightQuantBatchMatmulV2TestParam),
-                    3);
+    TestMultiThread(casesParamsAscend310P, sizeof(casesParamsAscend310P) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
+                    op::SocVersion::ASCEND310P);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_910, ascend910_multi_thread)
 {
     // 用3个线程测试
-    TestMultiThread(casesParamsAscend910, sizeof(casesParamsAscend910) / sizeof(WeightQuantBatchMatmulV2TestParam), 3);
+    TestMultiThread(casesParamsAscend910, sizeof(casesParamsAscend910) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
+                    op::SocVersion::ASCEND910);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_950, ascend950_multi_thread)
 {
     // 用3个线程测试
-    TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulV2TestParam), 3);
+    TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
+                    op::SocVersion::ASCEND950);
 }
