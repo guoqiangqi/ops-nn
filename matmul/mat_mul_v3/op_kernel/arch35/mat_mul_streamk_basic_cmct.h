@@ -116,3 +116,53 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     MatmulKernel mm;
     mm(params);
 }
+
+// MatMulMixStreamKActKernel: same as MatMulStreamKActKernel but routes DP tiles through UB for add/mul
+// fusion (DP_TO_UB = true). Used by fused_mat_mul StreamK ADD/MUL so DP and SK tiles both get x3 fused.
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
+          MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0, int8_t INNER_PRECISE = 0>
+__aicore__ inline void MatMulMixStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
+    GM_ADDR cGM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
+    int64_t batch = 1, GM_ADDR x3GM = nullptr, int64_t batchX3 = 1)
+{
+    using L1TileShape = AscendC::Shape<_0, _0, _0>;
+    using L0TileShape = AscendC::Shape<_0, _0, _0>;
+
+    using AType = A_TYPE;
+    using BType = B_TYPE;
+    using BiasType = BIAS_TYPE;
+    using OutType = C_TYPE;
+
+    using LayoutA = A_LAYOUT;
+    using LayoutB = B_LAYOUT;
+    using LayoutC = C_LAYOUT;
+
+    using BlockScheduler = BuiltInStreamKScheduler;
+
+    using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
+                                              L1TileShape, L0TileShape, BlockScheduler,
+                                              MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+
+    using FusionOp = typename StreamKInternal::FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
+
+    using DispatchPolicy = MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>;
+    using BlockEpilogue = typename StreamKInternal::BlockEpilogueSelector<
+        FUSED_OP_TYPE, OutType, DispatchPolicy, INNER_PRECISE>::type;
+
+    using FusedEpilogue = Block::BlockEpilogueEmpty;
+
+    using ProblemShape = MatmulShape;
+
+    // DP_TO_UB = true: the extra bool template arg selects the DP-through-UB path in KernelMatmulStreamK.
+    using MatmulKernel = Kernel::KernelMatmulStreamK<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler,
+                                                     FUSED_OP_TYPE, OutType, FusedEpilogue, true>;
+    using Params = typename MatmulKernel::Params;
+    Params params = {
+        {tilingData.m, tilingData.n, tilingData.k, batch},
+        {aGM, bGM, cGM, biasGM, nullptr, workspaceGM},
+        {cGM, workspaceGM, x3GM, (x3GM != nullptr && batch > 1 && batchX3 == 1), static_cast<uint64_t>(tilingData.m)},
+        {&tilingData}
+    };
+    MatmulKernel mm;
+    mm(params);
+}

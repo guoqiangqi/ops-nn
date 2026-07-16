@@ -38,19 +38,9 @@ bool FusedMatMulStreamKTiling::IsCapable()
         return false;
     }
 
-    // mul and add only supports pure SK scenario (no DP tiles with fixpipe)
-    if (opType == "add" || opType == "mul") {
-        constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
-        constexpr uint64_t NUM_TWO = 2UL;
-        uint64_t mCnt = (args_.mValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
-        uint64_t nCnt = (args_.nValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
-        uint64_t totalMNCnt = mCnt * nCnt;
-        // Pure SK requires totalMNCnt <= aicNum / 2
-        // If totalMNCnt > aicNum / 2, will generate DP tiles that cannot do mul and add fusion
-        if (totalMNCnt > compileInfo_.aicNum / NUM_TWO) {
-            return false;
-        }
-    }
+    // add/mul previously required pure-SK (totalMNCnt <= aicNum/2) because DP tiles wrote straight to GM
+    // and skipped x3 fusion. The DP-through-UB kernel path (MatMulMixStreamKActKernel / DP_TO_UB) now
+    // fuses DP tiles via workspace->UB->GM too, so add/mul can take StreamK for DP+SK mixed shapes.
 
     return MatMulV3BasicStreamKTiling::IsCapable();
 }

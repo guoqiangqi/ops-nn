@@ -72,6 +72,9 @@ public:
     uint64_t usedCoreNum_ = 0;
     bool x3BatchBroadcast_ = false;
     uint64_t x3M_ = 0;
+    // DP-through-UB: when a DP tile is routed FixPipe->workspace->UB->fuse->GM (like SK with kCnt=1),
+    // dpWorkspaceSlot_ selects this AIC's dedicated 256x256 float workspace slot for the current round.
+    uint64_t dpWorkspaceSlot_ = 0;
 
     constexpr static uint16_t FLAG_0 = 0;
 
@@ -139,6 +142,72 @@ public:
             }
             RunFusion();
         }
+    }
+
+    // DP-through-UB entry: fuse a single DP tile (kCnt=1) whose MM float result the AIC wrote to the
+    // dedicated workspace slot dpSlot. The tile coordinate (mCntIdx, nCntIdx, bCntIdx) comes from the
+    // scheduler on the kernel side. M is split across the GetTaskRation() AIV subcores, then chunked to
+    // fit UB (peak ~ 2 * mChunk * paddedN floats), so no 256x256 fp32 tile overflows the 248KB UB.
+    __aicore__ inline void RunDp(uint64_t mCntIdx, uint64_t nCntIdx, uint64_t bCntIdx, uint64_t dpSlot)
+    {
+        kCnt_ = 1;
+        dpWorkspaceSlot_ = dpSlot;
+        aivParams_.bCntIndex = bCntIdx;
+        aivParams_.mCntIndex = mCntIdx;
+        aivParams_.nCntIndex = nCntIdx;
+        aivParams_.kCntIndex = 0;
+        UpdateAivBasicBlock(); // sets curML1InAiv / curNL1InAiv / curAlignedNInAiv from the tile coord
+
+        uint64_t taskRation = AscendC::GetTaskRation();
+        uint64_t subIdx = AscendC::GetBlockIdx() % taskRation; // which AIV subcore handles which M half
+        uint64_t mPerSub = CeilDiv(aivParams_.curML1InAiv, taskRation);
+        uint64_t mStart = subIdx * mPerSub;
+        if (mStart >= aivParams_.curML1InAiv) {
+            return;
+        }
+        uint64_t mEnd = AscendC::Std::min(mStart + mPerSub, aivParams_.curML1InAiv);
+        uint64_t mChunk = DpMChunkRows();
+        copyGm2UbParams_.kCnt = kCnt_;
+        for (uint64_t mOff = mStart; mOff < mEnd; mOff += mChunk) {
+            uint64_t curM = AscendC::Std::min(mChunk, mEnd - mOff);
+            UpdateDpParams(mOff, curM);
+            RunFusion();
+        }
+    }
+
+    // UB-bounded M rows per chunk. Peak UB footprint (in units of tilePaddedSize = curM*paddedN floats,
+    // kCnt=1 for DP) depends on the precision variant that RunFusion dispatches to:
+    //   RunFusionFloat        (OutType=fp32): acc[0..1) + x3[1..2)                    -> 2.0 units
+    //   RunFusionHighPrecision(fp16/bf16, INNER_PRECISE=0): acc + x3Float reaching [2] -> 2.0 units
+    //   RunFusionNormalPrecision(fp16/bf16, INNER_PRECISE=1): resultHalf at [2]+0.5    -> 2.5 units
+    // Use 3 (>=2.5, plus headroom/alignment) for the NormalPrecision fp16/bf16 case, 2 otherwise, so the
+    // staged buffers never exceed UB. Bound is derived from runtime TOTAL_UB_SIZE (no hardcoded UB).
+    __aicore__ inline uint64_t DpMChunkRows()
+    {
+        uint64_t paddedN = CeilAlign(aivParams_.curNL1InAiv, BLOCK_SIZE);
+        uint64_t factor = NUM_TWO;
+        if constexpr (sizeof(OutType) != sizeof(float) && INNER_PRECISE == 1) {
+            factor = NUM_THREE; // NormalPrecision stages an extra half-result buffer at offset 2*tilePaddedSize
+        }
+        uint64_t denom = factor * paddedN * sizeof(float);
+        uint64_t rows = denom == 0 ? aivParams_.curML1InAiv : (AscendC::TOTAL_UB_SIZE / denom);
+        if (rows == 0) {
+            rows = 1;
+        }
+        return rows;
+    }
+
+    __aicore__ inline void UpdateDpParams(uint64_t mOff, uint64_t curM)
+    {
+        copyGm2UbParams_.mBurstOri = curM;
+        copyGm2UbParams_.mBurst = curM;
+        // workspace: this AIC's dedicated DP slot, offset by the M chunk within the tile
+        copyGm2UbParams_.offsetWorkspaceGM =
+            dpWorkspaceSlot_ * BLOCK_BASE_M * BLOCK_BASE_N + mOff * aivParams_.curAlignedNInAiv;
+        // GM out: tile origin + M chunk
+        copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ +
+                                     mOff * n_ + aivParams_.bCntIndex * m_ * n_;
+        copyUb2GmParams_.mLength = curM;
     }
 
     __aicore__ inline void RunFusion()
@@ -364,6 +433,7 @@ public:
 
 private:
     constexpr static uint64_t NUM_TWO = 2UL;
+    constexpr static uint64_t NUM_THREE = 3UL;
     constexpr static uint64_t BLOCK_BASE_N = 256UL;
     constexpr static uint64_t BLOCK_BASE_M = 256UL;
     constexpr static uint64_t MAIN_WINDOW = 4UL;

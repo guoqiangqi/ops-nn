@@ -44,16 +44,17 @@ namespace Kernel {
 // specialization of streamk basicapi kernel
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
           uint64_t FUSED_OP_TYPE_ = 0, class OutType_ = void, class FusedEpilogue_ = Block::BlockEpilogueEmpty,
-          typename Enable_ = void>
+          bool DP_TO_UB_ = false, typename Enable_ = void>
 class KernelMatmulStreamK {
     static_assert(AscendC::Std::always_false_v<BlockEpilogue_>,
                   "KernelStreamk is not implemented for this BlockEpilogue");
 };
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
-          uint64_t FUSED_OP_TYPE_, class OutType_, class FusedEpilogue_>
+          uint64_t FUSED_OP_TYPE_, class OutType_, class FusedEpilogue_, bool DP_TO_UB_>
 class KernelMatmulStreamK<
     ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_, FUSED_OP_TYPE_, OutType_, FusedEpilogue_,
+    DP_TO_UB_,
     AscendC::Std::enable_if_t<
         AscendC::Std::is_base_of_v<
             BlockEpilogue_,
@@ -248,6 +249,12 @@ public:
     constexpr static uint16_t FLAG_ID_MAX = 16;
     constexpr static uint16_t BLOCK_BASE_M = 256;
     constexpr static uint16_t BLOCK_BASE_N = 256;
+    // DP-through-UB per-tile handshake flags (disjoint from SK end-barrier flags 8/24).
+    // Rotated by countId = count / COUNT_ID_MAX % COUNT_FLAG; +FLAG_ID_MAX addresses the 2nd AIV subcore.
+    constexpr static uint16_t DP_C2V_FLAG = 1;      // AIC->AIV: DP tile written to workspace -> {1,2,3}+{17,18,19}
+    constexpr static uint16_t DP_V2C_FLAG = 4;      // AIV->AIC: DP tile consumed, slot free  -> {4,5,6}+{20,21,22}
+    constexpr static uint16_t DP_COUNT_ID_MAX = 15; // max sets per CrossCore flagId before rotation
+    constexpr static uint16_t DP_COUNT_FLAG = 3;    // number of rotating flagId slots
 
     struct EpilogueArgs {
         GM_ADDR cGmAddr{nullptr};
@@ -460,7 +467,167 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(Params const& params) { run(params); }
+    // DP-through-UB variant: identical to run() for SK tiles, but DP tiles are routed
+    // FixPipe -> per-core workspace slot -> (AIV) UB -> add/mul fuse -> GM, via a per-DP-tile
+    // AIC<->AIV producer/consumer handshake. Only compiled when DP_TO_UB_ = true (fused add/mul);
+    // run() and every other instantiation are unchanged.
+    __aicore__ inline void runDpToUb(Params const& params)
+    {
+        Init(params);
+        BlockSchedulerOp bs(params.problemShape, params.schParams, isFp32, isNdFormat);
+        TupleShape tileL1 = bs.GetTileL1Shape();
+        int64_t mTileNum = Get<MNK_M>(bs.GetMNKTileNum());
+        int64_t nTileNum = Get<MNK_N>(bs.GetMNKTileNum());
+        int64_t skKTileNum = Get<MNK_K>(bs.GetMNKTileNum());
+        int64_t batchNum = Get<MNK_B>(bs.GetMNKTileNum());
+        int64_t tileNum = bs.GetTotalTileNum();
+        // DP tiles reuse this core's own SK workspace slot (index == blockIdx). Safe because per core the
+        // schedule is strictly DP-then-SK (SK is always the last round), so DP has fully drained the slot
+        // before SK writes it. Workspace is sized aicNum*256*256*fp32 by the StreamK host tiling, so slot
+        // index blockIdx (< usedCoreNum <= aicNum) is always in-bounds without extra workspace.
+
+        if ASCEND_IS_AIC {
+            BlockMmadOp blockMmadOp;
+            int64_t curBlockIdx = AscendC::GetBlockIdx();
+            TupleShape tileL0 = bs.GetTileL0Shape();
+            int64_t isHf32 = bs.GetHf32Flag();
+            if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+                return;
+            }
+            if (isHf32) {
+                AscendC::SetHF32Mode(1);
+                AscendC::SetHF32TransMode(1);
+            }
+            SetMMLayoutTransform(true);
+            blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, bs.isSplitSingleK_);
+            int64_t dpCount = 0;
+            bool dpSlotBusy = false;
+            for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += usedCoreNum_) {
+                // NOTE: SK-preload swap intentionally omitted here so each core keeps strict DP-before-SK
+                // ordering, which lets DP reuse a single slot safely (DP and SK never overlap in time).
+                bool isSk = bs.CheckIsSkScene(tileIdx);
+                auto singleCoreShape = bs.GetSingleCoreShape(tileIdx);
+                auto singleCoreCoord = bs.GetSingleCoreCoord(tileIdx);
+                uint64_t dpSlot = static_cast<uint64_t>(curBlockIdx); // reuse this core's own SK slot
+                for (int64_t kOffset = 0; kOffset < bs.realSingleCoreK_; kOffset += bs.blkK_) {
+                    bs.UpdateSplitKIdx(kOffset);
+                    auto blockOffset = GetOffsetStreamK<BlockCoord, TupleShape, BlockMmadBuilder::formatB, BType>(
+                        singleCoreCoord, problemShape_, tileL1, bs.GetCurKSingleCore(tileIdx), transA, transB, isBias_,
+                        bs.splitSingleK_, bs.splitSingleKIdx_);
+                    int64_t offsetA = Get<MNK_M>(blockOffset);
+                    int64_t offsetB = Get<MNK_N>(blockOffset);
+                    int64_t offsetC = Get<2>(blockOffset);
+                    int64_t offsetBias = Get<3>(blockOffset);
+                    uint64_t offsetWorkspace;
+                    if (isSk) {
+                        offsetWorkspace = (((tileIdx % usedCoreNum_) / skKTileNum) * skKTileNum +
+                                           Get<MNK_K>(singleCoreCoord)) *
+                                          BLOCK_BASE_M * BLOCK_BASE_N;
+                    } else {
+                        // Wait until the AIV has drained this slot from the previous DP round before reusing it.
+                        if (dpSlotBusy) {
+                            uint64_t cid = static_cast<uint64_t>(dpCount - 1) / DP_COUNT_ID_MAX % DP_COUNT_FLAG;
+                            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_V2C_FLAG + cid);
+                            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_V2C_FLAG + cid + FLAG_ID_MAX);
+                        }
+                        offsetWorkspace = dpSlot * BLOCK_BASE_M * BLOCK_BASE_N;
+                    }
+                    // DP tiles are single-K so they take the SK-scene copy-out path (float -> workspace);
+                    // passing true always routes CopyOut to workspaceGlobal for both DP and SK here.
+                    blockMmadOp.template operator()<BlockMmadBuilder::formatB>(
+                        cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
+                        workspaceGlobal_[offsetWorkspace], singleCoreShape, Get<MNK_K>(singleCoreCoord),
+                        true /* always workspace */, bs.blkK_, bs.splitSingleKIdx_ == 0,
+                        bs.splitSingleKIdx_ == (bs.splitSingleKRound_ - 1));
+                }
+                if (!isSk) {
+                    // Notify the AIV that this DP tile's float result is in the workspace slot.
+                    // cid = dpCount / MAX % FLAGS keeps each flagId to <=15 consecutive sets before rotating
+                    // (CrossCore counter caps at 15 sets/flagId); AIV mirrors the same formula so cid matches.
+                    uint64_t cid = static_cast<uint64_t>(dpCount) / DP_COUNT_ID_MAX % DP_COUNT_FLAG;
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_C2V_FLAG + cid);
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_C2V_FLAG + cid + FLAG_ID_MAX);
+                    dpCount++;
+                    dpSlotBusy = true;
+                }
+                if (tileIdx + usedCoreNum_ >= tileNum) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+                }
+            }
+            // Drain the last outstanding DP slot so the AIV's final V2C set is matched.
+            if (dpSlotBusy) {
+                uint64_t cid = static_cast<uint64_t>(dpCount - 1) / DP_COUNT_ID_MAX % DP_COUNT_FLAG;
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_V2C_FLAG + cid);
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(DP_V2C_FLAG + cid + FLAG_ID_MAX);
+            }
+            SetMMLayoutTransform(false);
+            if (isHf32) {
+                AscendC::SetHF32Mode(0);
+            }
+        }
+
+        if ASCEND_IS_AIV {
+            uint64_t taskRation = AscendC::GetTaskRation();
+            uint64_t aivBlockIdx = AscendC::GetBlockIdx();
+            uint64_t curBlockIdxInAiv = aivBlockIdx / taskRation; // AIC index this AIV subcore serves
+            BlockEpilogue epilogueOp;
+            BlockEpilogueParams dpEpilogueParams{};
+            dpEpilogueParams.cGmAddr = params.epilogueArgs.cGmAddr;
+            dpEpilogueParams.workspaceGmAddr = params.epilogueArgs.workspaceGmAddr;
+            dpEpilogueParams.x3GmAddr = params.epilogueArgs.x3GmAddr;
+            if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
+                dpEpilogueParams.x3BatchBroadcast = params.epilogueArgs.x3BatchBroadcast;
+                dpEpilogueParams.x3M = params.epilogueArgs.x3M;
+            }
+            // Only the AIC cores that actually run tiles have DP work to drain.
+            bool activeAic = curBlockIdxInAiv < static_cast<uint64_t>(bs.GetBlockNum(usedCoreNum_));
+            if (activeAic) {
+                epilogueOp.Init(dpEpilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
+                                bs.CheckIsSkScene(0));
+                uint64_t dpSlot = curBlockIdxInAiv; // this AIV subcore drains its AIC's own SK slot
+                int64_t dpCount = 0;
+                for (int64_t tileIdx = static_cast<int64_t>(curBlockIdxInAiv); tileIdx < tileNum;
+                     tileIdx += usedCoreNum_) {
+                    if (bs.CheckIsSkScene(tileIdx)) {
+                        continue; // SK tiles handled by the shared end-barrier epilogue below
+                    }
+                    auto coord = bs.GetSingleCoreCoord(tileIdx);
+                    uint64_t cid = static_cast<uint64_t>(dpCount) / DP_COUNT_ID_MAX % DP_COUNT_FLAG;
+                    uint64_t bank = (aivBlockIdx % taskRation) * FLAG_ID_MAX;
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(DP_C2V_FLAG + cid + bank);
+                    epilogueOp.RunDp(Get<MNK_M>(coord), Get<MNK_N>(coord), Get<MNK_B>(coord), dpSlot);
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(DP_V2C_FLAG + cid + bank);
+                    dpCount++;
+                }
+            }
+
+            // SK tail: identical to run()'s AIV path.
+            uint64_t lastLoopTotalCnt = (mTileNum * nTileNum * batchNum % usedCoreNum_) * skKTileNum;
+            if (aivBlockIdx >= lastLoopTotalCnt * taskRation) {
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
+                SyncAll();
+                return;
+            }
+            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
+            SyncAll();
+            BlockEpilogue skEpilogueOp;
+            skEpilogueOp.Init(dpEpilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
+                              bs.CheckIsSkScene(0));
+            skEpilogueOp();
+        }
+    }
+
+    __aicore__ inline void operator()(Params const& params)
+    {
+        if constexpr (DP_TO_UB_) {
+            runDpToUb(params);
+        } else {
+            run(params);
+        }
+    }
 };
 
 } // namespace Kernel
