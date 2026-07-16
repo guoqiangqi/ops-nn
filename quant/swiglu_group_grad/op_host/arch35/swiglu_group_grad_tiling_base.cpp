@@ -182,7 +182,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                 gYShape.GetDimNum()),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            yOriginShape->GetDim(gYShape.GetDimNum() - 1) != inputData_.H,
+            yOriginShape->GetDim(gYShape.GetDimNum() - 1) != inputData.H,
             OP_LOGE(context->GetNodeName(), "y_origin H mismatch"), return ge::GRAPH_FAILED);
         if (gYShape.GetDimNum() == DIM_THREE) {
             OP_CHECK_IF(
@@ -190,7 +190,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                 OP_LOGE(context->GetNodeName(), "y_origin [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
-                yOriginShape->GetDim(0) != inputData_.totalRows,
+                yOriginShape->GetDim(0) != inputData.totalRows,
                 OP_LOGE(context->GetNodeName(), "y_origin rows mismatch"), return ge::GRAPH_FAILED);
         }
 
