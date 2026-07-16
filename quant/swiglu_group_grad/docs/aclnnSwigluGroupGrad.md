@@ -36,7 +36,7 @@ SwigluGroupGrad算子实现SwiGLU激活函数反向传播计算。用于计算�
 当提供 `groupIndex` 时，用于动态计算实际处理的token数量：
 
 $$
-\text{trunc} = \sum_{g=0}^{G-1} \text{groupIndex}[g]
+\text{trunc} = \min(\text{totalRows}, \sum_{g=0}^{G-1} \max(\text{groupIndex}[g], 0))
 $$
 
 其中：
@@ -122,7 +122,7 @@ $$
 当提供 `weight` 时，计算权重梯度：
 
 $$
-\mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]
+\mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot (\text{SiLU}(\tilde{\mathbf{x}}_0[t,h]) \cdot \tilde{\mathbf{x}}_1[t,h])
 $$
 
 其中：
@@ -131,13 +131,12 @@ $$
 
 **GroupIndex处理**：
 
-当提供 `groupIndex` 时，仅前 $\text{trunc}$ 行的权重梯度有效：
+当提供 `groupIndex` 时，动态计算有效行数 $\text{trunc} = \min(\text{totalRows}, \sum \max(\text{groupIndex}[i], 0))$。
+第 $\text{trunc}$ 行之后的所有行（包括 `grad_x` 和 `grad_weight`）输出为精确 `+0.0`。
 
 $$
-\mathbf{grad}_{\text{weight}}[t] = \mathbf{grad}_{\text{weight}}[t] \cdot \mathbb{I}(t < \text{trunc})
+\mathbf{grad}_{x}[t] = \mathbf{0}, \quad \mathbf{grad}_{\text{weight}}[t] = 0.0, \quad \forall t \ge \text{trunc}
 $$
-
-其中 $\mathbb{I}$ 为指示函数。
 
 #### 步骤五：Clamp反向传播（可选）
 
@@ -300,21 +299,21 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradX（aclTensor*）</td>
       <td>输出</td>
       <td>输入梯度张量。</td>
-      <td>shape=[T, 2H]或[B, S, 2H]，与x一致。</td>
+      <td>shape=[T, 2H]或[B, S, 2H]，与x一致。必须连续。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2-3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradWeight（aclTensor*）</td>
       <td>输出（可选）</td>
       <td>权重梯度张量。</td>
-      <td>当提供weight时输出，shape=[T, 1]或[B, S, 1]。</td>
+      <td>当提供weight时输出，shape=[T, 1]或[B, S, 1]。必须连续。</td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>2-3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -594,7 +593,7 @@ graph TB
     l0op_MulWeight --> grad_y0[(grad_y0)]
 
     gradOut --> l0op_MulYOrigin([l0op::Mul + ReduceSum])
-    yOrigin((yOrigin)) --> l0op_MulYOrigin
+    yOrigin((yOrigin)) --> l0op_MulActivation
     l0op_MulYOrigin --> grad_weight[(grad_weight)]
 
     x[(x)] --> l0op_Split([l0op::Split])
@@ -654,7 +653,7 @@ graph TB
 **实现路径说明**：
 
 **阶段1：Weight梯度计算**（可选）
-- **grad_weight = ReduceSum(gradOut × yOrigin)**：l0op::Mul + l0op::ReduceSum - 沿最后一维求和计算权重梯度
+- **grad_weight = ReduceSum(gradOut × (silu(g_tilde) × u_tilde))**：l0op::Mul + l0op::ReduceSum - 沿最后一维求和计算权重梯度
 - 仅当提供weight时才计算
 
 **阶段2：梯度预处理**
