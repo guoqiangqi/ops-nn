@@ -62,8 +62,7 @@ SwigluGroupGrad 算子输入数据与 golden 输出生成脚本。
 
         dg = gradY * silu'(g_tilde) * u_tilde * w_t * m_g * m_r
         du = gradY * f * w_t * m_u * m_r
-        gradWeight = Σ(gradY · (f · u_tilde), axis=-1) · m_r
-                   -- 先计算 FP32 激活乘积；无效行精确为 +0.0
+        gradWeight = Σ(gradY · yOrigin, axis=-1)   -- 无 mask!
         gradX[..., :H] = dg;  gradX[..., H:] = du
 """
 
@@ -194,8 +193,7 @@ def compute_golden(grad_y, x, weight=None, y_origin=None,
         grad_y: numpy array [T, H] or [B, S, H], BF16/FP16/FP32
         x:           numpy array [T, 2H] or [B, S, 2H], BF16/FP16/FP32
         weight:      numpy array [T, 1] or [B, S, 1], FP32, or None
-        y_origin:    weighted forward output [T, H] or [B, S, H], BF16/FP16/FP32,
-                     required with weight but not used to calculate grad_weight
+        y_origin:    numpy array [T, H] or [B, S, H], BF16/FP16/FP32, or None
         group_index: numpy array [G], INT64, or None
         clamp_limit: float, 0.0 = no clamp
 
@@ -272,7 +270,6 @@ def compute_golden(grad_y, x, weight=None, y_origin=None,
     # SiLU derivative (numerical rewrite)
     silu_prime = s + f - f * s
 
-    # Apply the row mask with branch semantics so invalid rows are exact +0.0.
     dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
 
     du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
@@ -283,12 +280,9 @@ def compute_golden(grad_y, x, weight=None, y_origin=None,
     # ── gradWeight ──
     grad_weight = None
     if weight is not None and y_origin is not None:
-        # Form the FP32 activation product first, then multiply by FP32 grad_y.
-        # y_origin remains paired with weight but is weighted and not used numerically.
-        activation_product = f * u_tilde
-        grad_weight_unmasked = np.sum(
-            dy_f * activation_product, axis=-1, keepdims=True)
-        grad_weight = np.where(m_r, grad_weight_unmasked, np.float32(0.0))
+        y_origin_f = cast_to_fp32(y_origin)
+        # grad_weight = Σ(gradY · yOrigin) along hidden dim — NO mask!
+        grad_weight = np.sum(dy_f * y_origin_f, axis=-1, keepdims=True)
 
     return grad_x, grad_weight
 
@@ -341,19 +335,20 @@ def make_group_index(total_rows, num_groups, seed=None):
     """
     Generate a groupIndex tensor [G] of INT64.
 
-    Each element represents the number of valid tokens for that group.
-    For positive total_rows, the sum is less than total_rows so generated cases
-    exercise an invalid group tail. The returned tensor is always non-empty.
+    Each element is a nonnegative token count. The sum is strictly less than
+    total_rows for total_rows > 0 so generated cases always exercise an
+    invalid tail. The tensor is always non-empty.
     """
     rng = np.random.default_rng(seed)
     num_groups = max(1, num_groups)
     valid_rows = max(0, total_rows - 1)
-    active_groups = min(num_groups, valid_rows)
     gi = np.zeros(num_groups, dtype=np.int64)
-    if active_groups == 0:
+    if valid_rows == 0 or num_groups == 0:
         return gi
-
-    # Deterministically seeded random partition; each active group gets at least one row.
+    active_groups = min(num_groups, valid_rows)
+    if active_groups <= 1:
+        gi[0] = valid_rows
+        return gi
     cuts = rng.choice(range(1, valid_rows), size=active_groups - 1, replace=False)
     cuts = np.sort(cuts)
     cuts = np.concatenate([[0], cuts, [valid_rows]])
@@ -435,6 +430,8 @@ def generate_case(case_name, x_shape, dtype_name, has_clamp, is_weight,
         case_info dict with metadata about this test case
     """
     rng_seed = seed
+    target_dt = get_dtype(dtype_name)
+
     # Derive shapes
     H = x_shape[-1] // 2
     outer_dims = x_shape[:-1]  # (T,) for 2D, (B, S) for 3D
@@ -468,6 +465,7 @@ def generate_case(case_name, x_shape, dtype_name, has_clamp, is_weight,
         x_fp32 = cast_to_fp32(x)
         # Insert values exactly at clamp boundary (g=c, u=±c) to test open-interval
         # For a small fraction of elements, set gate = clamp_limit exactly
+        boundary_mask_gate = rng_seed  # use seed to pick random positions
         rng_np = np.random.default_rng(rng_seed + 1)
         # ~5% of elements at exact boundary
         flat_gate = x_fp32[..., :H].flatten()
@@ -505,7 +503,7 @@ def generate_case(case_name, x_shape, dtype_name, has_clamp, is_weight,
         y_origin_fp32 = generate_forward_output(x, weight=weight, clamp_limit=clamp_limit)
         y_origin = cast_to_target(y_origin_fp32, dtype_name)
 
-    # group_index: deterministic partition leaving an invalid row tail
+    # group_index: random partitioning of total_rows
     group_index = None
     if is_group_index:
         group_index = make_group_index(total_rows, num_groups, seed=rng_seed)
@@ -921,7 +919,7 @@ def main():
 
     # Generate standard cases
     print("Generating standard test cases...")
-    generate_all_cases(
+    all_cases = generate_all_cases(
         output_dir=args.output_dir,
         shape_filter=shape_filter,
         dtype_filter=dtype_filter,
@@ -936,7 +934,7 @@ def main():
             args.output_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata'),
             '_edge_cases'
         )
-        generate_edge_cases(output_dir=edge_dir, seed_base=args.seed + 99999)
+        edge_cases = generate_edge_cases(output_dir=edge_dir, seed_base=args.seed + 99999)
 
     print("\n" + "=" * 60)
     print("Generation complete!")

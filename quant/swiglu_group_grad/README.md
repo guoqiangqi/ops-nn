@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |    √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |    ×    |
 |  <term>Atlas 推理系列产品</term>    |    ×    |
@@ -29,14 +29,14 @@
   du = grad_y · f · w_t · I(−c < u < c) · m_r
   </p>
   <p style="text-align: center">
-  grad_weight = Σ(grad_y · (f · ũ))  along hidden dimension（group_index 截断行输出 +0.0）
+  grad_weight = Σ(grad_y · y_origin) along hidden dimension
   </p>
 
   其中 I 为开区间指示函数（边界值时 mask=0），m_r 为 group_index mask，w_t 为 weight 的 broadcast。
 
-  **约束**：weight 和 y_origin 必须同时提供才能计算 grad_weight。仅提供其一会被拒绝。
+  **约束**：weight 和 y_origin 必须同时提供才能计算 grad_weight。仅提供 weight 而无 y_origin 时，grad_weight 输出全零。
 
-  grad_x 拼回：gradX[:, :H] = dg，gradX[:, H:] = du。group_index 提供的截断行之后 grad_x 和 grad_weight 均为精确 +0.0。
+  grad_x 拼回：gradX[:, :H] = dg，gradX[:, H:] = du。
 
 ## 参数说明
 
@@ -80,7 +80,7 @@
     <tr>
       <td>y_origin</td>
       <td>可选输入</td>
-      <td>前向输出 y（含 weight 乘积），shape (T, H)，dtype 同 grad_y。weight 提供时必须同时提供。</td>
+      <td>前向输出 y，shape (T, H)，dtype 同 grad_y。weight 提供时必须同时提供。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -126,5 +126,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)接口方式调用SwigluGroupGrad算子。    |
+| aclnn调用 | [test_aclnn_swiglu_group_grad](./examples/test_aclnn_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)接口方式调用SwigluGroupGrad算子。    |
 | 图模式调用 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp)   | 通过[算子IR](./op_graph/swiglu_group_grad_proto.h)构图方式调用SwigluGroupGrad算子。 |
