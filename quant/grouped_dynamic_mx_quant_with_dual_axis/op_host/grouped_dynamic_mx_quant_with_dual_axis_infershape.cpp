@@ -75,14 +75,26 @@ static graphStatus ValidateAttrs(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeContext* context)
+static graphStatus SetUnknownRankOutputShapes(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForGroupedDynamicMxQuantWithDualAxis");
-    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    const gert::Shape* groupIndexShape = context->GetInputShape(INDEX_INPUT_GROUP_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexShape);
+    gert::Shape* y1Shape = context->GetOutputShape(INDEX_OUTPUT_Y1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
+    gert::Shape* scale1Shape = context->GetOutputShape(INDEX_OUTPUT_SCALE1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scale1Shape);
+    gert::Shape* y2Shape = context->GetOutputShape(INDEX_OUTPUT_Y2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
+    gert::Shape* scale2Shape = context->GetOutputShape(INDEX_OUTPUT_SCALE2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scale2Shape);
+    Ops::Base::SetUnknownRank(*y1Shape);
+    Ops::Base::SetUnknownRank(*scale1Shape);
+    Ops::Base::SetUnknownRank(*y2Shape);
+    Ops::Base::SetUnknownRank(*scale2Shape);
+    return ge::GRAPH_SUCCESS;
+}
 
+static graphStatus SetOutputShapes(gert::InferShapeContext* context, const gert::Shape* xShape,
+                                   const gert::Shape* groupIndexShape)
+{
     gert::Shape* y1Shape = context->GetOutputShape(INDEX_OUTPUT_Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
     gert::Shape* scale1Shape = context->GetOutputShape(INDEX_OUTPUT_SCALE1);
@@ -92,36 +104,9 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
     gert::Shape* scale2Shape = context->GetOutputShape(INDEX_OUTPUT_SCALE2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2Shape);
 
-    if (ValidateAttrs(context) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*groupIndexShape)) {
-        Ops::Base::SetUnknownRank(*y1Shape);
-        Ops::Base::SetUnknownRank(*scale1Shape);
-        Ops::Base::SetUnknownRank(*y2Shape);
-        Ops::Base::SetUnknownRank(*scale2Shape);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    const int64_t xDimNum = xShape->GetDimNum();
-    OP_CHECK_IF(xDimNum != 2, OP_LOGE(context, "x rank should be 2, but got %ld.", xDimNum), return ge::GRAPH_FAILED);
-    const int64_t groupDimNum = groupIndexShape->GetDimNum();
-    OP_CHECK_IF(groupDimNum != 1, OP_LOGE(context, "group_index rank should be 1, but got %ld.", groupDimNum),
-                return ge::GRAPH_FAILED);
-
     const int64_t m = xShape->GetDim(0);
     const int64_t n = xShape->GetDim(1);
     const int64_t groupNum = groupIndexShape->GetDim(0);
-    OP_CHECK_IF(groupNum == 0,
-                OP_LOGE(context, "group_index shape should not be empty, but got %s.",
-                        Ops::Base::ToString(*groupIndexShape).c_str()),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
-        OP_LOGE(context, "x.shape[1] should be 64 aligned, but got x shape %s.", Ops::Base::ToString(*xShape).c_str()),
-        return ge::GRAPH_FAILED);
-
     *y1Shape = *xShape;
     *y2Shape = *xShape;
 
@@ -136,12 +121,50 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
     scale2Shape->SetDim(0, scale2Row);
     scale2Shape->SetDim(1, n);
     scale2Shape->SetDim(2, SCALE_PAIR);
+    return ge::GRAPH_SUCCESS;
+}
 
+graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForGroupedDynamicMxQuantWithDualAxis");
+    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    const gert::Shape* groupIndexShape = context->GetInputShape(INDEX_INPUT_GROUP_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexShape);
+
+    if (ValidateAttrs(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*groupIndexShape)) {
+        return SetUnknownRankOutputShapes(context);
+    }
+
+    const int64_t xDimNum = xShape->GetDimNum();
+    OP_CHECK_IF(xDimNum != 2, OP_LOGE(context, "x rank should be 2, but got %ld.", xDimNum), return ge::GRAPH_FAILED);
+    const int64_t groupDimNum = groupIndexShape->GetDimNum();
+    OP_CHECK_IF(groupDimNum != 1, OP_LOGE(context, "group_index rank should be 1, but got %ld.", groupDimNum),
+                return ge::GRAPH_FAILED);
+
+    const int64_t n = xShape->GetDim(1);
+    const int64_t groupNum = groupIndexShape->GetDim(0);
+    OP_CHECK_IF(groupNum == 0,
+                OP_LOGE(context, "group_index shape should not be empty, but got %s.",
+                        Ops::Base::ToString(*groupIndexShape).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
+        OP_LOGE(context, "x.shape[1] should be 64 aligned, but got x shape %s.", Ops::Base::ToString(*xShape).c_str()),
+        return ge::GRAPH_FAILED);
+
+    if (SetOutputShapes(context, xShape, groupIndexShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForGroupedDynamicMxQuantWithDualAxis");
     return ge::GRAPH_SUCCESS;
 }
 
-graphStatus InferDataTypeForGroupedDynamicMxQuantWithDualAxis(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeForGroupedDynamicMxQuantWithDualAxis(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForGroupedDynamicMxQuantWithDualAxis");
     auto attrsPtr = context->GetAttrs();
