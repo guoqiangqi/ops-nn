@@ -91,7 +91,7 @@ aclnnStatus aclnnLogSoftmaxV2(
 #include <vector>
 #include "acl/acl.h"
 // 实际使用时，请包含正确的头文件
-// #include "aclnn_log_softmax_v2.h"
+// #include "aclnn_log_softmax_v2.h" 
 
 // 以下为示例代码，函数签名仅为示意
 aclnnStatus aclnnLogSoftmaxV2GetWorkspaceSize(const aclTensor *self, int64_t dim, aclTensor *out,

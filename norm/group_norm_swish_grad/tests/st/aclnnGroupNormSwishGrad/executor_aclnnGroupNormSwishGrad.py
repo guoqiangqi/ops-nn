@@ -18,7 +18,6 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
-
 @register("function_aclnn_group_norm_swish_grad")
 class AsceneGroupNormSwishGradApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -41,6 +40,7 @@ class AsceneGroupNormSwishGradApi(BaseApi):
             input_data.kwargs["x"] = input_data.kwargs["x"].npu()
             input_data.kwargs["gamma"] = input_data.kwargs["gamma"].npu()
             input_data.kwargs["beta"] = input_data.kwargs["beta"].npu()
+            
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "gpu":
@@ -50,9 +50,7 @@ class AsceneGroupNormSwishGradApi(BaseApi):
         else:
             device = "cpu"
 
-        if 0 in input_data.kwargs["dy"].shape or input_data.kwargs[
-            "dy"
-        ].shape == torch.Size([]):  ## 空tensor、标量tensor
+        if 0 in input_data.kwargs["dy"].shape or input_data.kwargs["dy"].shape == torch.Size([]): ## 空tensor、标量tensor
             dxout = input_data.kwargs["x"]
             dgammaOut = input_data.kwargs["gamma"]
             dbetaOut = input_data.kwargs["beta"]
@@ -73,7 +71,7 @@ class AsceneGroupNormSwishGradApi(BaseApi):
             rstd = input_data.kwargs["rstd"]
 
             max_shape = max(grad.shape)
-            if max_shape >= 2147483649:  ## 上边界用例
+            if max_shape >= 2147483649: ## 上边界用例
                 dxout = input_data.kwargs["x"]
                 dgammaOut = input_data.kwargs["gamma"]
                 dbetaOut = input_data.kwargs["beta"]
@@ -97,43 +95,23 @@ class AsceneGroupNormSwishGradApi(BaseApi):
 
                 for n_i in range(batch_num):
                     for g_i in range(num_groups):
-                        x_i = x[
-                            n_i,
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups),
-                        ]
-                        dy_i = grad[
-                            n_i,
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups),
-                        ]
+                        x_i = x[n_i, g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)]
+                        dy_i = grad[n_i, g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)]
 
                         var_x = torch.Tensor.var(x_i, False)
                         rstd_x = rstd[n_i, g_i]
                         mean_x = mean[n_i, g_i]
                         x_norm_i = (x_i - mean_x) * rstd_x
 
-                        gamma_i = gamma[
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups)
-                        ]
-                        beta_i = beta[
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups)
-                        ]
+                        gamma_i = gamma[g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)]
+                        beta_i = beta[g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)]
 
                         if count == 0:
-                            gamma_reshape_i = gamma_i.reshape(
-                                num_channels // num_groups
-                            )
+                            gamma_reshape_i = gamma_i.reshape(num_channels // num_groups)
                             beta_reshape_i = beta_i.reshape(num_channels // num_groups)
                         else:
-                            gamma_reshape_i = gamma_i.reshape(
-                                num_channels // num_groups, 1
-                            )
-                            beta_reshape_i = beta_i.reshape(
-                                num_channels // num_groups, 1
-                            )
+                            gamma_reshape_i = gamma_i.reshape(num_channels // num_groups, 1)
+                            beta_reshape_i = beta_i.reshape(num_channels // num_groups, 1)
 
                         dy_new_i = x_norm_i * gamma_reshape_i
 
@@ -160,14 +138,8 @@ class AsceneGroupNormSwishGradApi(BaseApi):
                         temp_1.to(device)
                         temp_2.to(device)
 
-                        dL_dbeta[
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups)
-                        ] += temp_1
-                        dL_dgamma[
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups)
-                        ] += temp_2
+                        dL_dbeta[g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)] += temp_1
+                        dL_dgamma[g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)] += temp_2
 
                         c1 = 0
                         c2 = 0
@@ -178,16 +150,8 @@ class AsceneGroupNormSwishGradApi(BaseApi):
 
                         for i in range(num_channels // num_groups):
                             dL_dx_G_C[i] = rstd_x * (
-                                dy_new_i[i]
-                                * gamma[g_i * (num_channels // num_groups) + i]
-                                - x_norm_i[i] * c2
-                                - c1
-                            )
-                        dL_dx[
-                            n_i,
-                            g_i * (num_channels // num_groups) : (g_i + 1)
-                            * (num_channels // num_groups),
-                        ] = dL_dx_G_C
+                                        dy_new_i[i] * gamma[g_i * (num_channels // num_groups) + i] - x_norm_i[i] * c2 - c1)
+                        dL_dx[n_i, g_i * (num_channels // num_groups):(g_i + 1) * (num_channels // num_groups)] = dL_dx_G_C
             return dL_dx.to(dtype), dL_dgamma.to(dtype), dL_dbeta.to(dtype)
 
     def get_cpp_func_signature_type(self):

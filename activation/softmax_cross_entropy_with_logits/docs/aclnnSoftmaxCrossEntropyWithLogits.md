@@ -17,7 +17,7 @@
 
 - 接口功能：计算softmax和cross entropy的交叉熵损失，并给出对输入logits的反向梯度。
 - 计算公式：
-
+  
   $$
   \text{loss} = - \sum_i y_i \cdot \log(\text{softmax}(x_i))
   $$
@@ -138,11 +138,11 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
     </tr>
   </tbody>
   </table>
-
-   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  
+   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。  
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
@@ -209,10 +209,10 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
-  </table>
+  </table>  
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -304,7 +304,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> featuresShape = {16, 4};
+  std::vector<int64_t> featuresShape = {16, 4}; 
   std::vector<int64_t> labelsShape = {16, 4};
 
   std::vector<float> featuresHostData(16*4, 1);

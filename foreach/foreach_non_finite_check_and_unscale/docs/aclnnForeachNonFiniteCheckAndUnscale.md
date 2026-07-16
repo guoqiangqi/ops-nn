@@ -18,7 +18,7 @@
 - 接口功能：遍历scaledGrads中的所有Tensor，检查是否存在Inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf的值保持不变，并对scaledGrads中的所有Tensor进行反缩放。
 
 - 计算公式：
-
+  
   $$
   foundInf = \begin{cases}1.0, & 当(Inf \in  scaledGrads)或(NaN \in scaledGrads),\\
     foundInf, &其他.
@@ -134,7 +134,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">

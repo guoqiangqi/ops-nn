@@ -27,7 +27,7 @@
   $$
   \frac{\partial SmoothL1Loss(x,y)}{\partial x} = sign(x - y)
   $$
-
+  
   其中sign(x)表示x的符号函数，即：
   $$
   sign(x) =\begin{cases}
@@ -43,12 +43,12 @@
 
 ```Cpp
 aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(
-    const aclTensor* gradOut,
+    const aclTensor* gradOut, 
     const aclTensor* self,
-    const aclTensor* target,
-    int64_t          reduction,
+    const aclTensor* target, 
+    int64_t          reduction, 
     float            beta,
-    aclTensor*       gradInput,
+    aclTensor*       gradInput, 
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
@@ -174,7 +174,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 269px">
   <col style="width: 135px">
@@ -249,7 +249,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     </table>
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明

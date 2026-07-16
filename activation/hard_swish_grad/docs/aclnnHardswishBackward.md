@@ -131,7 +131,7 @@ aclnnStatus aclnnHardswishBackward(
     </tr>
     </tbody>
   </table>
-
+  
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值：**

@@ -139,7 +139,7 @@ aclnnStatus aclnnAscendQuant(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>
+    </tr>  
     <tr>
       <td>y（aclTensor*）</td>
       <td>输出</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnAscendQuant(
     </tr>
   </tbody>
   </table>
-
+  
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
     - 参数`x`、`scale`、`offset`的数据格式为NZ时，数据类型仅支持FLOAT32。
@@ -186,7 +186,7 @@ aclnnStatus aclnnAscendQuant(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>

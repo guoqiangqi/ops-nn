@@ -17,7 +17,7 @@
 
 - 接口功能：对输入张量列表的每个张量进行正切函数运算。
 - 计算公式：
-
+  
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
@@ -33,9 +33,9 @@
 
 ```Cpp
 aclnnStatus aclnnForeachTanGetWorkspaceSize(
-  const aclTensorList      *x,
-  const aclTensorList      *out,
-  uint64_t                 *workspaceSize,
+  const aclTensorList      *x, 
+  const aclTensorList      *out, 
+  uint64_t                 *workspaceSize, 
   aclOpExecutor           **executor)
 ```
 
@@ -158,7 +158,7 @@ aclnnStatus aclnnForeachTan(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
   </tbody></table>
-
+  
 ## aclnnForeachTan
 
 - **参数说明**

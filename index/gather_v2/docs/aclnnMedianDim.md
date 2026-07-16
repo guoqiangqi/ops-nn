@@ -137,7 +137,7 @@ aclnnStatus aclnnMedianDim(
       <td>-</td>
     </tr>
   </tbody></table>
-
+  
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：不支持BFLOAT16。
 
 - **返回值：**

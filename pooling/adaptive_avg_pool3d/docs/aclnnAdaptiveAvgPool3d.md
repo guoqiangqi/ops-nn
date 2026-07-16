@@ -41,7 +41,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
 ## aclnnAdaptiveAvgPool3dGetWorkspaceSize
 
 - **参数说明：**
-
+  
   <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
   <col style="width: 149px">
   <col style="width: 121px">
@@ -115,7 +115,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
       <td>-</td>
     </tr>
   </tbody></table>
-
+  
   - <term>Atlas 推理系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
 
 - **返回值**
@@ -171,7 +171,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
 ## aclnnAdaptiveAvgPool3d
 
 - **参数说明：**
-
+  
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
     <col style="width: 173px">
     <col style="width: 133px">

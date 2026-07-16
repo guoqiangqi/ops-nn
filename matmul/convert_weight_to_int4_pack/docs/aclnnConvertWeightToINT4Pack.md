@@ -28,7 +28,7 @@
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
   const aclTensor *weight,
   aclTensor       *weightInt4Pack,
-  uint64_t        *workspaceSize,
+  uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
 
@@ -36,7 +36,7 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
 aclnnStatus aclnnConvertWeightToINT4Pack(
   void            *workspace,
   uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
+  aclOpExecutor   *executor, 
   aclrtStream      stream)
 ```
 

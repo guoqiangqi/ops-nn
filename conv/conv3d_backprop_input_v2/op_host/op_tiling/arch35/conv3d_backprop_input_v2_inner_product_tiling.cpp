@@ -63,7 +63,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
-                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
+                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return );
     opName_ = nullptr;
 }
 
@@ -787,15 +787,13 @@ std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::Get
                     return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
     const std::string& socVersionFuse = "FUSE";
-
+    
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = -1;
     if (IsSocVersionFuse(context_)) {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_,
-                                 tuningTiling);
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_, tuningTiling);
     } else {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_,
-                                 tuningTiling);
+        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
     }
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(),

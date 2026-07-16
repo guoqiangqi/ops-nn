@@ -17,29 +17,29 @@
 - 计算公式：
 
   $$
-  \begin{aligned}
-  &\tilde{g}_t = \begin{cases}
-  g_t / s & s \neq \text{None} \\
-  g_t & \text{otherwise}
-  \end{cases} \\
+  \begin{aligned} 
+  &\tilde{g}_t = \begin{cases} 
+  g_t / s & s \neq \text{None} \\ 
+  g_t & \text{otherwise} 
+  \end{cases} \\ 
 
-  &\hat{g}_t = \begin{cases}
-  -\tilde{g}_t & \text{maximize} \\
-  \tilde{g}_t & \text{otherwise}
-  \end{cases} \\
+  &\hat{g}_t = \begin{cases} 
+  -\tilde{g}_t & \text{maximize} \\ 
+  \tilde{g}_t & \text{otherwise} 
+  \end{cases} \\ 
 
-  &\bar{g}_t = \hat{g}_t + weightDecay \cdot \theta_t \\
+  &\bar{g}_t = \hat{g}_t + weightDecay \cdot \theta_t \\ 
 
-  &v_{t+1} = \begin{cases}
-  \bar{g}_t & \text{first step} \\
-  \mu v_t + (1-dampening)\bar{g}_t & \text{otherwise}
-  \end{cases} \\
+  &v_{t+1} = \begin{cases} 
+  \bar{g}_t & \text{first step} \\ 
+  \mu v_t + (1-dampening)\bar{g}_t & \text{otherwise} 
+  \end{cases} \\ 
 
-  &g_t^{\text{final}} = \begin{cases}
-  \bar{g}_t + \mu v_{t+1} & \text{nesterov} \\
-  v_{t+1} & v_t \neq \text{None} \\
+  &g_t^{\text{final}} = \begin{cases} 
+  \bar{g}_t + \mu v_{t+1} & \text{nesterov} \\ 
+  v_{t+1} & v_t \neq \text{None} \\ 
   \bar{g}_t & \text{otherwise}
-  \end{cases} \\
+  \end{cases} \\ 
 
   &\theta_{t+1} = \theta_t - lr \cdot g_t^{\text{final}} \\
   &g_{t+1} = \tilde{g}_t
@@ -79,17 +79,17 @@ aclnnStatus aclnnFusedSgd(
 ## aclnnFusedSgdGetWorkspaceSize
 
 - **参数说明**
-
+  
   <div style="overflow-x: auto;">
-    <table style="undefined;table-layout: fixed; width: 1497px"><colgroup>
-     <col style="width: 150px">
-     <col style="width: 120px">
-     <col style="width: 300px">
-     <col style="width: 330px">
-     <col style="width: 212px">
-     <col style="width: 100px">
-     <col style="width: 140px">
-     <col style="width: 145px">
+    <table style="undefined;table-layout: fixed; width: 1497px"><colgroup> 
+     <col style="width: 150px"> 
+     <col style="width: 120px"> 
+     <col style="width: 300px"> 
+     <col style="width: 330px"> 
+     <col style="width: 212px"> 
+     <col style="width: 100px">  
+     <col style="width: 140px">  
+     <col style="width: 145px">  
      </colgroup>
     <thead>
       <tr>
@@ -236,11 +236,11 @@ aclnnStatus aclnnFusedSgd(
     </tbody></table>
     </div>
 - **返回值**
-
+  
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <div style="overflow-x: auto;">
     <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
     <col style="width: 250px">

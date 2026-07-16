@@ -29,20 +29,20 @@ $$
 
 ```cpp
 aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
-  const aclTensor *x1,
-  const aclTensor *x2,
-  const aclTensor *bias,
-  float            deqScale,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
+  const aclTensor *x1, 
+  const aclTensor *x2, 
+  const aclTensor *bias, 
+  float            deqScale, 
+  aclTensor       *out, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnQuantMatmul(
-  void              *workspace,
-  uint64_t           workspaceSize,
-  aclOpExecutor     *executor,
+  void              *workspace, 
+  uint64_t           workspaceSize, 
+  aclOpExecutor     *executor, 
   const aclrtStream  stream)
 ```
 

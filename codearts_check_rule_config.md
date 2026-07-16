@@ -44,7 +44,7 @@
 使用//
 
 ```text
-// 单行注释
+// 单行注释  
 // 多行注释
 // 第二行
 ```
@@ -85,8 +85,8 @@ int Foo()
 在适当的时候，右边的注释上下对齐会更美观：
 
 ```CPP
-const int A_CONST = 100;       // 此处两行注释属于同类
-const int ANOTHER_CONST = 200; // 可保持左侧对齐
+const int A_CONST = 100;       // 此处两行注释属于同类  
+const int ANOTHER_CONST = 200; // 可保持左侧对齐  
 ```
 
 ## 【错误示例】
@@ -160,7 +160,7 @@ int y = 1;                  // 符合：注释位于代码上方
 版权许可内容解释如下：
 
 - 2012-2018根据实际需要可以修改。
-- 2012是文件首次创建年份，而2018是最后文件修改年份。
+- 2012是文件首次创建年份，而2018是最后文件修改年份。 
 - 对文件有重大修改时，必须更新后面年份，如特性扩展，重大重构等。
 - 可以只写一个创建年份，后续文件修改则不用更新版权声明。
 - 如：版权所有(c)华为技术有限公司2018
@@ -257,7 +257,7 @@ int Fun2();
 使用 /**/
 
 ```CPP
-/* 单行函数头 */
+/* 单行函数头 */  
 int Fun1();
 
 /*
@@ -786,7 +786,7 @@ SomeClass::SomeClass(int var)
 SomeClass::SomeClass(int var)
     : someVar(var),           // 缩进4个空格
       someOtherVar(var + 1)   // 与上一行的成员变量对齐
-{
+{  
     DoSomething();
 }
 ```
@@ -845,7 +845,7 @@ if (someConditions) {
     ...
 } else if (...) { // 符合：else if与if在不同行
     ...
-} else {          // 符合：else与if在不同行
+} else {          // 符合：else与if在不同行                       
     ...
 }
 ```
@@ -864,11 +864,11 @@ case/default语句相对switch缩进一层，case中的语句相对case缩进一
 
 ```CPP
 switch (var) {
-case CASE1:             // 不符合：case未缩进
+case CASE1:             // 不符合：case未缩进  
     DoSomething1();
     break;
 ...
-default:                // 不符合：default未缩进
+default:                // 不符合：default未缩进  
     break;
 }
 ```
@@ -877,10 +877,10 @@ default:                // 不符合：default未缩进
 
 ```CPP
 switch (var) {
-    case CASE1:         // 符合：缩进
-        DoSomething1(); // 符合：缩进
+    case CASE1:         // 符合：缩进  
+        DoSomething1(); // 符合：缩进  
         break;
-    case CASE2: {       // 符合：带大括号格式
+    case CASE2: {       // 符合：带大括号格式  
         DoSomething2();
         break;
     }
@@ -1098,7 +1098,7 @@ const char* const VERSION = "V100"; // 符合：跟随类型（可选"*"两边�
 
 ```CPP
 // 不符合：行尾有空格
-void Foo(int x);
+void Foo(int x); 
 ```
 
 场景2：小括号内两侧有空格
@@ -1181,7 +1181,7 @@ void Foo(int x, int y, int z);
 ```CPP
 ret = DoSomething();
 
-if (ret != OK) {     // 不符合：返回值判断应该紧跟函数调用
+if (ret != OK) {     // 不符合：返回值判断应该紧跟函数调用  
     return -1;
 }
 ```
@@ -1194,7 +1194,7 @@ int Foo()
     ...
 }
 
-int Bar()
+int Bar()     
 {
     ...
 }

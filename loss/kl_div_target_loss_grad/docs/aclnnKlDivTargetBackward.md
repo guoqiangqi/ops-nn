@@ -20,7 +20,7 @@
 - 计算公式：
 
 $$
-gradTarget =
+gradTarget = 
 \begin{cases}
 gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
 gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
@@ -164,7 +164,7 @@ aclnnStatus aclnnKlDivTargetBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
   <col style="width: 269px">
   <col style="width: 90px">
@@ -250,7 +250,7 @@ aclnnStatus aclnnKlDivTargetBackward(
 
 ## 约束说明
 
-- 确定性计算：
+- 确定性计算： 
     - aclnnKlDivTargetBackward默认确定性实现。
 
 ## 调用示例

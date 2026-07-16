@@ -17,11 +17,11 @@
 
 - 算子功能：对输入张量x的元素进行深度归一化，通过计算其均值和标准差，将每个元素标准化为具有零均值和单位方差的输出张量。
 - 计算公式：
-
+  
   $$
   DeepNorm(x_i^{\prime}) = (\frac{x_i^{\prime} - \bar{x^{\prime}}}{rstd}) * gamma + beta,
   $$
-
+  
   $$
   \text { where } rstd = \sqrt{\frac{1}{n} \sum_{i=1}^n (x^{\prime}_i - \bar{x^{\prime}})^2 + eps} , \quad x^{\prime}_i = alpha * x_i   + gx_i
   $$

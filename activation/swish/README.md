@@ -1,4 +1,4 @@
-# Swish
+# Swish 
 
 ## 产品支持情况
 
@@ -77,4 +77,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swish](./examples/test_aclnn_swish.cpp) | 通过[aclnnSwish](./docs/aclnnSwish.md)接口方式调用Swish算子。    |
+| aclnn调用 | [test_aclnn_swish](./examples/test_aclnn_swish.cpp) | 通过[aclnnSwish](./docs/aclnnSwish.md)接口方式调用Swish算子。    |  

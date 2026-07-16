@@ -23,23 +23,23 @@
 
 ```cpp
 aclnnStatus aclnnMedianGetWorkspaceSize(
-  const aclTensor *self,
-  aclTensor       *valuesOut,
-  uint64_t        *workspaceSize,
+  const aclTensor *self, 
+  aclTensor       *valuesOut, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMedian(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 ```
 
 ## aclnnMedianGetWorkspaceSize
 
-- **参数说明**
+- **参数说明** 
 
    <table style="undefined;table-layout: fixed; width: 1349px"><colgroup>
     <col style="width: 158px">
@@ -140,7 +140,7 @@ aclnnStatus aclnnMedian(
       <tr>
       <td>valuesOut的shape与实际输出shape不匹配。</td>
       </tr>
-    </tbody>
+    </tbody> 
     </table>
 
 ## aclnnMedian

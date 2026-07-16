@@ -39,7 +39,7 @@
   $$
   y = round\_to\_dst\_type(geluOut * inputScaleOptional + inputOffsetOptional, round\_mode)
   $$
-
+  
   - quant_mode = dynamic
 
     $$
@@ -54,9 +54,9 @@
     $$
     y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
     $$
-
+  
   - maxValue: 对应数据类型的最大值。
-
+  
     |   DataType    | maxValue |
     | :-----------: | :------: |
     |     INT8      |  127    |

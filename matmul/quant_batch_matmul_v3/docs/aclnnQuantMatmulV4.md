@@ -66,7 +66,7 @@
       $$
       out = (x1@x2 + bias) * scale + offset
       $$
-
+    
     - 有pertokenScaleOptional、无bias
 
       $$
@@ -159,7 +159,7 @@ aclnnStatus aclnnQuantMatmulV4(
                 <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到NZ格式的转换。</li>
             <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
             <li>transposeX2为false时shape为：（batch，k，n）。</li>
-            <li>transposeX2为true时shape为：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。</li>
+            <li>transposeX2为true时shape为：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。</li>            
         </ul>
       </td>
       <td>INT8、INT32、INT4</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>输入</td>
       <td>表示量化参数，公式中的输入scale。</td>
       <td>
-        <ul>
+        <ul>     
             <li>shape是1维（t，），t = 1或n，其中n与x2的n一致。</li>
             <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中类型组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
         </ul>
@@ -201,7 +201,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>pertokenScaleOptional</td>
       <td>可选输入</td>
       <td>
-        <ul>
+        <ul>     
             <li>公式中的输入pertokenScaleOptional。</li>
             <li>shape是1维（t，），t = m，其中m与x1的m一致。</li>
         </ul>
@@ -291,7 +291,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>-</td>
     </tr>
   </tbody></table>
-
+  
   - <term>Atlas 推理系列产品</term>：
     - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。
     - x2的最后一维大小不能超过65535，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。

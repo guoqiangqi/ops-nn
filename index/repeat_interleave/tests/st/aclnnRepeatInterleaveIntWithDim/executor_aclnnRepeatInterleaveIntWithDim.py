@@ -21,31 +21,26 @@ from atk.tasks.dataset.base_dataset import OpsDataset
 
 
 @register("ascend_function_repeat_interleave_int_with_dim")
-class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):
+class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):  
+    
     def __init__(self, task_result: TaskResult):
         super().__init__(task_result)
         OpsDataset.change_flag = None
-
+    
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         start = time.time()
-        output = torch.repeat_interleave(
-            input_data.kwargs["self"],
-            input_data.kwargs["repeats"],
-            input_data.kwargs["dim"],
-        )
+        output = torch.repeat_interleave(input_data.kwargs["self"], input_data.kwargs["repeats"],
+                                         input_data.kwargs["dim"])
         end = time.time()
         self_shape = input_data.kwargs["self"].shape
         repeats_v = input_data.kwargs["repeats"]
         dim_v = input_data.kwargs["dim"]
-        print(
-            f"标杆运行时常：{end - start} s; self.shape: {self_shape}, rpeats: {repeats_v}, dim: {dim_v}"
-        )
+        print(f"标杆运行时常：{end - start} s; self.shape: {self_shape}, rpeats: {repeats_v}, dim: {dim_v}")
         return output
-
+    
     def init_by_input_data(self, input_data: InputDataset):
         repeat = input_data.kwargs["repeats"]
         dim = input_data.kwargs["dim"]
         input_data.kwargs["outputSize"] = input_data.kwargs["self"].shape[dim] * repeat
-
     def get_cpp_func_signature_type(self):
         return "aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* self, int64_t repeats, int64_t dim, int64_t outputSize, aclTensor *out, uint64_t* workspaceSize, aclOpExecutor** executor)"

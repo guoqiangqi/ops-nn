@@ -16,39 +16,46 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+from einops import rearrange
+
 
 @register("aclnn_masked_scatter")
-class AclnnMaskedScatterApi(BaseApi):
+class AclnnMaskedScatterApi(BaseApi):  
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
-        if not with_output:
+        if not with_output:                                         
             eval(self.api_name)(*input_data.args, **input_data.kwargs)
             return output
 
-        if self.device == "cpu":
+        if self.device == 'cpu':
             output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
             output = torch.reshape(output, (-1,))
             return output
 
         elif self.device == "npu":
-            if self.device_id == 0:
+            if self.device_id == 0:  
                 torch.npu.set_compile_mode(jit_compile=False)
-            elif self.device_id == 1:
+            elif self.device_id == 1: 
                 torch.npu.set_compile_mode(jit_compile=True)
-            output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
+            output = eval(self.api_name)(
+                *input_data.args, **input_data.kwargs
+            )
             return output
 
         if self.output is None:
-            output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
+            output = eval(self.api_name)(
+                *input_data.args, **input_data.kwargs
+            )
         else:
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(f"self.output {self.output} value is error")
+                raise ValueError(
+                    f"self.output {self.output} value is " f"error"
+                )
         return output
-
 
 @register("pyaclnn_masked_scatter")
 class AddAclnnApi(AclnnBaseApi):

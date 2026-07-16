@@ -32,24 +32,24 @@
 
 ```cpp
 aclnnStatus aclnnGemmGetWorkspaceSize(
-  const aclTensor *A,
-  const aclTensor *B,
-  const aclTensor *C,
-  float           alpha,
-  float           beta,
-  int64_t         transA,
-  int64_t         transB,
-  aclTensor       *out,
-  int8_t          cubeMathType,
-  uint64_t        *workspaceSize,
+  const aclTensor *A, 
+  const aclTensor *B, 
+  const aclTensor *C, 
+  float           alpha, 
+  float           beta, 
+  int64_t         transA, 
+  int64_t         transB, 
+  aclTensor       *out, 
+  int8_t          cubeMathType, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnGemm(
-  void          *workspace,
-  uint64_t      workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t      workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream   stream)
 ```
 
@@ -196,7 +196,7 @@ aclnnStatus aclnnGemm(
       <td>-</td>
       <td>-</td>
     </tr>
-  </tbody></table>
+  </tbody></table>  
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - A数据类型支持BFLOAT16、FLOAT16、FLOAT32。

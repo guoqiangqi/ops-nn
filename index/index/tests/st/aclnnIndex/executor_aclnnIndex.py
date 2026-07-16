@@ -10,15 +10,18 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import random
+import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
 
-@register("ascend_index")
-class AclnnIndex(BaseApi):
+@register("ascend_index")            
+class AclnnIndex(BaseApi):  
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+        
         _self = input_data.kwargs["self"]
         indices = input_data.kwargs["indices"]
         if _self.dim() == 0:

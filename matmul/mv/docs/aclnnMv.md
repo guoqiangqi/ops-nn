@@ -38,19 +38,19 @@
 
 ```cpp
 aclnnStatus aclnnMvGetWorkspaceSize(
-  const aclTensor *self,
-  const aclTensor *vec,
-  aclTensor       *out,
-  int8_t          cubeMathType,
-  uint64_t        *workspaceSize,
+  const aclTensor *self, 
+  const aclTensor *vec, 
+  aclTensor       *out, 
+  int8_t          cubeMathType, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMv(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 ```
 

@@ -140,7 +140,7 @@ aclnnStatus aclnnGluBackward(
     </tr>
   </tbody>
   </table>
-
+  
   - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16、BFLOAT16。
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16。
 

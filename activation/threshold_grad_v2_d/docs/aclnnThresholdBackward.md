@@ -137,7 +137,7 @@ aclnnStatus aclnnThresholdBackward(
     </tr>
   </tbody>
   </table>
-
+  
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持INT64数据类型。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：不支持BFLOAT16、INT64数据类型。
     - <term>Ascend 950PR/Ascend 950DT</term>：仅取值为0.0时，支持本产品。

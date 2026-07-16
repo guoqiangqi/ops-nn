@@ -13,14 +13,14 @@
 import sys
 import os
 import numpy as np
+import re
 import torch
 import tensorflow as tf
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
-
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
+    shape_str = shape_str.strip('(').strip(')')
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
 
@@ -62,15 +62,15 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
     }
     np_type = d_type_dict[d_type]
     torch_type = torch_type_dict[d_type]
-
+    
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
 
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
-
+    
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
-
+    
     y, scale = do_golden(x_tensor)
-
+    
     tmp_y_golden = np.array(y.cpu()).astype(np.int8)
     tmp_scale_golden = np.array(scale.cpu()).astype(np.float32)
 

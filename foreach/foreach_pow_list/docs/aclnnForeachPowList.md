@@ -17,7 +17,7 @@
 
 - 接口功能：对输入张量列表的每个张量进行幂运算（底数为x1，指数为x2）。
 - 计算公式：
-
+  
   $$
   x1 = [{x1_0}, {x1_1}, ... {x1_{n-1}}]\\
   x2 = [{x2_0}, {x2_1}, ... {x2_{n-1}}]\\
@@ -133,7 +133,7 @@ aclnnStatus aclnnForeachPowList(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">

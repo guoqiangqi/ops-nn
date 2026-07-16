@@ -63,8 +63,7 @@ const std::vector<ge::DataType> DtypeSupportF16 = {
     // x1,              x2,             bias,              x3,           y
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}};
 
-std::string VectorToString(const std::vector<std::string>& FusedOpSupportList)
-{
+std::string VectorToString(const std::vector<std::string>& FusedOpSupportList) {
     std::string res = "[";
     size_t size = FusedOpSupportList.size();
     for (size_t i = 0; i < size; ++i) {
@@ -129,8 +128,9 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
     bool isSupportF32 = std::find(FusedOpTypeSupportF32.begin(), FusedOpTypeSupportF32.end(), fusedOpType) !=
                         FusedOpTypeSupportF32.end();
     NpuArch npuArch;
-    OP_TILING_CHECK(GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
-                    CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
+    OP_TILING_CHECK(
+        GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
 
     if (npuArch == NpuArch::DAV_3510) {
         for (auto& supported : DavidDtypeSupportListB16) {
@@ -146,7 +146,7 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
             return true;
         }
     }
-
+    
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
         context.GetNodeName(), "x1, x2, bias, x3, y",
         Ops::NN::FormatString(
@@ -318,8 +318,9 @@ bool CheckFusedOpType(const gert::TilingContext& context)
     auto iter = std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType);
     if (iter == builtInSupportedOps.end()) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context.GetNodeName(), "op_type", Ops::NN::FormatString("%s", fusedOpType.c_str()),
-            Ops::NN::FormatString("FusedOpType must be in range %s", errorMessage.c_str()).c_str());
+        context.GetNodeName(), "op_type",
+        Ops::NN::FormatString("%s", fusedOpType.c_str()),
+        Ops::NN::FormatString("FusedOpType must be in range %s", errorMessage.c_str()).c_str());
         return false;
     }
     return true;

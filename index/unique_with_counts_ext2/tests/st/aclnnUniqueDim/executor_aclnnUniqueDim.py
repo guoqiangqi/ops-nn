@@ -23,10 +23,10 @@ class FunctionUniqueApi(BaseApi):
         sorted = input_data.kwargs["sorted"]
         returnInverse = input_data.kwargs["returnInverse"]
         dim = input_data.kwargs["dim"]
-
-        valueOut, inverseOut, countsOut = torch.unique(
-            _self, sorted=sorted, return_inverse=True, return_counts=True, dim=dim
-        )
+       
+        valueOut, inverseOut, countsOut = torch.unique(_self, sorted=sorted, return_inverse=True, return_counts=True, dim=dim)
         if not returnInverse:
             inverseOut.zero_()
         return valueOut.contiguous(), inverseOut.contiguous(), countsOut.contiguous()
+       
+       

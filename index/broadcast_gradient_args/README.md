@@ -27,7 +27,7 @@
     原始张量b的shape为[2, 3, 1, 5, 1]
     x1_data: [2, 1, 4, 1, 6]   # x1_shape=[5]
     x2_data: [2, 3, 1, 5, 1]   # x2_shape=[5]
-
+    
     y1_data: [1, 3]            # y1_shape=[2]
     y2_data: [2, 4]            # y2_shape=[2]
 
@@ -36,7 +36,7 @@
     原始张量b的shape为[2, 3, 1, 5, 1]
     x1_data: [4, 1, 6]         # x1_shape=[3]
     x2_data: [2, 3, 1, 5, 1]   # x2_shape=[5]
-
+    
     y1_data: [0, 1, 3]         # y1_shape=[3]
     y2_data: [2, 4]            # y2_shape=[2]
 
@@ -45,7 +45,7 @@
     原始张量b的shape为[2, 1, 4, 1, 6]
     x1_data: [2, 1, 4, 1, 6]   # x1_shape=[5]
     x2_data: [2, 1, 4, 1, 6]   # x2_shape=[5]
-
+    
     y1_data: []            # y1_shape=[0]
     y2_data: []            # y2_shape=[0]
   ```

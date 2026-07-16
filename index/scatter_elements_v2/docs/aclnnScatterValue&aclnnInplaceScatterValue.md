@@ -42,40 +42,40 @@
 
   ```cpp
   aclnnStatus aclnnScatterValueGetWorkspaceSize(
-    const aclTensor *self,
-    int64_t          dim,
-    const aclTensor *index,
-    const aclScalar *value,
-    int64_t          reduce,
-    aclTensor       *out,
-    uint64_t        *workspaceSize,
+    const aclTensor *self, 
+    int64_t          dim, 
+    const aclTensor *index, 
+    const aclScalar *value, 
+    int64_t          reduce, 
+    aclTensor       *out, 
+    uint64_t        *workspaceSize, 
     aclOpExecutor  **executor)
   ```
 
   ```cpp
   aclnnStatus aclnnScatterValue(
-    void             *workspace,
-    uint64_t          workspaceSize,
-    aclOpExecutor    *executor,
+    void             *workspace, 
+    uint64_t          workspaceSize, 
+    aclOpExecutor    *executor, 
     const aclrtStream stream)
   ```
 
   ```cpp
   aclnnStatus aclnnInplaceScatterValueGetWorkspaceSize(
-    aclTensor       *selfRef,
-    int64_t          dim,
-    const aclTensor *index,
-    const aclScalar *value,
-    int64_t          reduce,
-    uint64_t        *workspaceSize,
+    aclTensor       *selfRef, 
+    int64_t          dim, 
+    const aclTensor *index, 
+    const aclScalar *value, 
+    int64_t          reduce, 
+    uint64_t        *workspaceSize, 
     aclOpExecutor  **executor)
   ```
 
   ```cpp
   aclnnStatus aclnnInplaceScatterValue(
-    void          *workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor *executor,
+    void          *workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor *executor, 
     aclrtStream    stream)
   ```
 
@@ -284,7 +284,7 @@
       <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
-  </table>
+  </table> 
 
 - **返回值**
 
@@ -397,7 +397,7 @@
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1015px"><colgroup>
@@ -480,7 +480,7 @@
     </tr>
   </tbody>
   </table>
-
+ 
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -490,7 +490,7 @@
 确定性说明:
 
 - <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性,支持通过aclrtCtxSetSysParamOpt开启确定性（当reduciton为累乘场景，开启确定性也不生效，依旧为非确定性）。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：默认确定性。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：默认确定性。 
 
 ## 调用示例
 

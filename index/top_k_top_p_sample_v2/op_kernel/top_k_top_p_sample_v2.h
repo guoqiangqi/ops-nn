@@ -109,10 +109,10 @@ public:
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
             hasCopyOutLogits = false;
-#if __NPU_ARCH__ == 3510
-            asc_dcci_entire_out();
-#endif
-
+            #if __NPU_ARCH__ == 3510
+                        asc_dcci_entire_out();
+            #endif
+            
             if (doTopKSample || fp32P <= 0) {
                 kCount = this->k;
                 if (fp32P <= 0) {
@@ -169,8 +169,8 @@ public:
                 }
             }
 
-            if (doTopKSample && doTopPSample) {                // 做topktopp
-                TopPCompute(sampleLogitsLocal, kCount, fp32P); // 拿到toppNum,方便后续sample
+            if (doTopKSample && doTopPSample) {                //做topktopp
+                TopPCompute(sampleLogitsLocal, kCount, fp32P); //拿到toppNum,方便后续sample
                 maxValue = sampleLogitsLocal.GetValue(0);
                 maxIndex = localIndexRs.GetValue(0);
                 isInLocalTensor = true;
@@ -1242,6 +1242,6 @@ private:
 
     const float* FP32_NEG_INF_PTR = reinterpret_cast<const float*>(&FP32_NEG_INF_BITS);
     const float SEL_LOGITS_DEF_VAL = *FP32_NEG_INF_PTR;
-}; // namespace TopKTopPSampleV2
-}; // namespace TopKTopPSampleV2
+};     // namespace TopKTopPSampleV2
+};     // namespace TopKTopPSampleV2
 #endif // TOP_K_TOP_P_SAMPLE_V2_H

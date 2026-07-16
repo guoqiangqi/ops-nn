@@ -1,4 +1,4 @@
-name: llt_action
+name: llt_action 
 
 on:
   workflow_call:
@@ -11,13 +11,13 @@ on:
         default: 'ut_cov_*.tar.gz'
       image_version:
         required: true
-        type: string
+        type: string       
 
 jobs:
   JOB_ut:
     name: ut
     steps:
-      -
+      - 
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -58,7 +58,7 @@ jobs:
                       coverage_save="true"
                       ;;
                   opgraph)
-                      bash build.sh -u --opgraph --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
+                      bash build.sh -u --opgraph --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16     
                       ret=$?
                       coverage_save="true"
                       ;;
@@ -71,12 +71,12 @@ jobs:
           else
               case "${{ inputs.ut_type }}" in
                   ophost)
-                      bash build.sh -u --ophost --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
+                      bash build.sh -u --ophost --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16          
                       ret=$?
                       coverage_save="true"
                       ;;
                   opapi)
-                      bash build.sh -u --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
+                      bash build.sh -u --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16                     
                       ret=$?
                       coverage_save="true"
                       ;;
@@ -99,7 +99,7 @@ jobs:
                 echo "ut_process=ut_cov" >> $ATOMGIT_OUTPUT
               fi
           fi
-          exit 0
+          exit 0 
       -
         name: ut_cov
         identifier: ut_cov
@@ -120,7 +120,7 @@ jobs:
           secret-key: ${{secrets.SK}}
           artifact-path: |
             ${{ steps.process_checkout.outputs.path }}/${{ inputs.ut_package }}
-          object-prefix: ${{ env.obs_path }}/
+          object-prefix: ${{ env.obs_path }}/            
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, xlarge]
     container:

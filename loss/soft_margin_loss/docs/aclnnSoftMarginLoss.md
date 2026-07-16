@@ -40,18 +40,18 @@ $$
 
 ```cpp
 aclnnStatus aclnnSoftMarginLossGetWorkspaceSize(
-  const aclTensor* self,
+  const aclTensor* self, 
   const aclTensor* target,
-  int64_t reduction,
-  aclTensor* out,
+  int64_t reduction, 
+  aclTensor* out, 
   uint64_t* workspaceSize,
   aclOpExecutor** executor)
 ```
 
 ```cpp
 aclnnStatus aclnnSoftMarginLoss(
-  void* workspace,
-  uint64_t workspaceSize,
+  void* workspace, 
+  uint64_t workspaceSize, 
   aclOpExecutor* executor,
   aclrtStream stream)
 ```
@@ -149,7 +149,7 @@ aclnnStatus aclnnSoftMarginLoss(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 269px">
   <col style="width: 135px">

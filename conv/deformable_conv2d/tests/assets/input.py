@@ -12,25 +12,18 @@
 
 import numpy as np
 
-__input__ = {"aclnn": {"aclnnDeformableConv2d": "deformable_conv2d_input"}}
+__input__ = {
+    "aclnn": {
+        "aclnnDeformableConv2d": "deformable_conv2d_input"
+    }
+}
 
 
-def deformable_conv2d_input(
-    x,
-    weight,
-    offset,
-    bias=None,
-    *,
-    kernel_size,
-    stride,
-    padding,
-    dilation,
-    groups=1,
-    deformable_groups=1,
-    modulated=True,
-    **kwargs,
-):
-    """
+def deformable_conv2d_input(x, weight, offset, bias=None,
+                            *, kernel_size, stride, padding, dilation,
+                            groups=1, deformable_groups=1, modulated=True,
+                            **kwargs):
+    '''
     Input function for deformable_conv2d operator.
     All parameters follow @deformable_conv2d_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
@@ -56,28 +49,28 @@ def deformable_conv2d_input(
 
     Returns:
         List of input tensors: [x, weight, offset, bias]
-    """
+    '''
     # Get input ranges from kwargs
-    input_ranges = kwargs.get("input_ranges", [])
-
+    input_ranges = kwargs.get('input_ranges', [])
+    
     # Apply input ranges if available
     if input_ranges and len(input_ranges) >= 3:
         x_range = input_ranges[0] if input_ranges[0] else (-10, 10)
         weight_range = input_ranges[1] if input_ranges[1] else (-1, 1)
         offset_range = input_ranges[2] if input_ranges[2] else (-1, 1)
-
+        
         low, high = x_range
         x = np.random.uniform(low, high, x.shape).astype(x.dtype)
-
+        
         low, high = weight_range
         weight = np.random.uniform(low, high, weight.shape).astype(weight.dtype)
-
+        
         low, high = offset_range
         offset = np.random.uniform(low, high, offset.shape).astype(offset.dtype)
-
+        
         if bias is not None and len(input_ranges) > 3:
             bias_range = input_ranges[3] if input_ranges[3] else (-1, 1)
             low, high = bias_range
             bias = np.random.uniform(low, high, bias.shape).astype(bias.dtype)
-
+    
     return [x, weight, offset, bias]

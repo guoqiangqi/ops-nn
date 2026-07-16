@@ -12,11 +12,15 @@
 import numpy as np
 
 
-__golden__ = {"kernel": {"index": "index_golden"}}
+__golden__ = {
+    "kernel": {
+        "index": "index_golden"
+    }
+}
 
 
 def index_golden(x, mask, out, indices, **kwargs):
-    """
+    '''
     Golden function for index.
     All the parameters (names and order) follow @index_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,18 +31,18 @@ def index_golden(x, mask, out, indices, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     import torch
 
     bf16_mark = False
     if "bfloat16" in str(x.dtype):
         bf16_mark = True
         x = x.astype(np.float32)
-
+    
     x_torch = torch.from_numpy(x)
     indices_list = [arr.astype(np.int64) for arr in indices]
     indices_torch = torch.from_numpy(np.array(indices_list))
-
+    
     cmd = "x_torch["
     idx = 0
     for i in range(mask.size):
@@ -50,7 +54,7 @@ def index_golden(x, mask, out, indices, **kwargs):
         cmd += ","
     cmd += "]"
     res = eval(cmd)
-
+    
     if bf16_mark:
         res.to(torch.bfloat16)
     res = res.numpy()

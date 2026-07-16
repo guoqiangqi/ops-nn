@@ -10,18 +10,25 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import os
+import random
 
+import numpy as np
 import torch
 
+import tensorflow as tf
+from tensorflow.python.ops import gen_nn_ops
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
 @register("aclnn_fast_gelu_backward_fp16")
 class FastGeluBackwardApi(BaseApi):
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+
         grad_output = input_data.kwargs["gradOutput"]
         x = input_data.kwargs["self"]
         # if grad_output.dtype = float16
@@ -43,14 +50,12 @@ class FastGeluBackwardApi(BaseApi):
         sig_mul_x = 1 / sig_mul_x  # 1 / (exp(-1.702 * x) + 1)
 
         result_temp = sig_mul_x - const_3  # 1 / (exp(-1.702 * x) + 1) - 1
-        result_temp = (
-            mul_x * result_temp
-        )  # -1.702 * x * (1 / (exp(-1.702 * x) + 1) - 1)
+        result_temp = mul_x * result_temp  # -1.702 * x * (1 / (exp(-1.702 * x) + 1) - 1)
         result_temp = result_temp + const_one  # +1
         result_temp = result_temp * sig_mul_x  # * (1 / (exp(-1.702 * x) + 1))
 
         # 计算反向传播的梯度
         output_data = grad_output * result_temp
         # print(output_data.dtype)
-        # output_data = torch.tensor(output_data)
+        # output_data = torch.tensor(output_data)   
         return output_data

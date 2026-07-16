@@ -15,9 +15,9 @@
 
 ## 功能说明
 
-- 接口功能：aclnnSwishBackward是[aclnnSwish](../../swish/docs/aclnnSwish.md)激活函数的反向传播，用于计算Swish激活函数的梯度。
+- 接口功能：aclnnSwishBackward是[aclnnSwish](../../swish/docs/aclnnSwish.md)激活函数的反向传播，用于计算Swish激活函数的梯度。 
 - 计算公式：
-
+  
   - Swish函数公式
 
   $$
@@ -152,7 +152,7 @@ aclnnStatus aclnnSwishBackward(
     </tr>
   </tbody>
   </table>
-
+  
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：不支持BFLOAT16数据类型。
 
 - **返回值：**

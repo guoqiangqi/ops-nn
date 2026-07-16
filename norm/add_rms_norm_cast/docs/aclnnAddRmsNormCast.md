@@ -188,7 +188,7 @@ aclnnStatus aclnnAddRmsNormCast(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -267,7 +267,7 @@ aclnnStatus aclnnAddRmsNormCast(
 ## 约束说明
 
 - 维度的边界说明：
-
+  
   参数x1、x2、gamma、y1Out、y2Out、rstdOut、xOut的shape中每一维大小都不大于INT32的最大值2147483647。
 
 - 边界值场景说明：

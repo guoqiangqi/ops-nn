@@ -36,20 +36,20 @@
 aclnnStatus aclnnMaxUnpool3dBackwardGetWorkspaceSize(
   const aclTensor*     gradOutput,
   const aclTensor*     self,
-  const aclTensor*     indices,
+  const aclTensor*     indices, 
   const aclIntArray*   outputSize,
   const aclIntArray*   stride,
   const aclIntArray*   padding,
-  aclTensor*           out,
-  uint64_t*            workspaceSize,
+  aclTensor*           out, 
+  uint64_t*            workspaceSize, 
   aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnMaxUnpool3dBackward(
-  void*          workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor* executor,
+  void*          workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor* executor, 
   aclrtStream    stream)
 ```
 

@@ -12,7 +12,7 @@
 - 计算公式：
 
   $$
-  grad\_self_{i} =
+  grad\_self_{i} = 
   \begin{cases}
     0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
     0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
@@ -227,7 +227,7 @@ aclnnStatus aclnnHardtanhBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-
+ 
 - 确定性计算：
   - aclnnHardtanhBackward默认确定性实现。
 

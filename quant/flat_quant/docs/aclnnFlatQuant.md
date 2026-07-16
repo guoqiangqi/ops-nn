@@ -20,7 +20,7 @@
 - 矩阵乘计算公式：
 
   1. 输入x右乘kroneckerP2：
-
+  
      $$
      x' = x @ kroneckerP2
      $$
@@ -40,9 +40,9 @@
      $$
      quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[K,:,:]))]/(7 / clipRatio)
      $$
-
+  
   2. 计算输出的out：
-
+  
      $$
      out = x'' / quantScale
      $$
@@ -78,7 +78,7 @@
      $$
      out = x2 / quantScale
      $$
-
+  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。

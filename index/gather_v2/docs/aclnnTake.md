@@ -29,25 +29,25 @@ $$
 
 ```cpp
 aclnnStatus aclnnTakeGetWorkspaceSize(
-  const aclTensor *self,
-  const aclTensor *index,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
+  const aclTensor *self, 
+  const aclTensor *index, 
+  aclTensor       *out, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnTake(
-  void             *workspace,
-  uint64_t          workspaceSize,
-  aclOpExecutor    *executor,
+  void             *workspace, 
+  uint64_t          workspaceSize, 
+  aclOpExecutor    *executor, 
   const aclrtStream stream)
 ```
 
 ## aclnnTakeGetWorkspaceSize
 
-- **参数说明**
-
+- **参数说明** 
+    
   <table style="undefined;table-layout: fixed; width: 1658px"><colgroup>
   <col style="width: 126px">
   <col style="width: 121px">
@@ -211,7 +211,7 @@ aclnnStatus aclnnTake(
 
 - 确定性计算：
   - aclnnTake默认确定性实现。
-
+  
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

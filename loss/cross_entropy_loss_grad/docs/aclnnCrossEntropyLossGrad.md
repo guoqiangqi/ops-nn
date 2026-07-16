@@ -52,7 +52,7 @@
   $$
   predictionsGradLossOut_{ij}=\begin{cases}
   nllLossGrad_i, & j=target(i)  \\
-  0, & j ≠ target(i)
+  0, & j ≠ target(i) 
   \end{cases}
   $$
 
@@ -141,7 +141,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
 ## aclnnCrossEntropyLossGradGetWorkspaceSize
 
 - **参数说明**
-
+  
     <table style="undefined;table-layout: fixed; width: 1378px"><colgroup>
     <col style="width: 200px">
     <col style="width: 120px">
@@ -297,7 +297,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
     </tbody></table>
 
 - **返回值**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
@@ -372,7 +372,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
     </table>
 
 - **返回值**
-
+  
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -380,8 +380,8 @@ aclnnStatus aclnnCrossEntropyLossGrad(
   - target仅支持类标签索引，不支持概率输入。
   - gradLoss、logProb、gradZlossOptional、lseForZlossOptional、xGradOut数据类型需保持一致。
   - 当前暂不支持zloss功能，传入相关输入，即gradZlossOptional、lseForZlossOptional、lseSquareScaleForZloss，不会生效。
-
-  - 确定性计算：
+  
+  - 确定性计算： 
     - aclnnCrossEntropyLossGrad默认确定性实现。
 
 ## 调用示例

@@ -132,7 +132,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
     </tr>
   </tbody>
   </table>
-
+  
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。
 
 - **返回值：**

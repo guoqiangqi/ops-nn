@@ -45,7 +45,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize(
   const aclTensor   *gradOutput,
   const aclTensor   *self,
   const aclTensor   *indices,
-  const aclIntArray *kernelSize,
+  const aclIntArray *kernelSize, 
   const aclIntArray *stride,
   const aclIntArray *padding,
   const aclIntArray *dilation,

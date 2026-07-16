@@ -18,7 +18,6 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
-
 @register("execute_gemm")
 class gemmApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -40,7 +39,6 @@ class gemmApi(BaseApi):
         output = alpha * torch.matmul(A, B) + beta * C
         return output
 
-
 @register("execute_aclnn_gemm")
 class aclnnGemmApi(AclnnBaseApi):
     def __init__(self, task_result: TaskResult, backend):
@@ -56,7 +54,7 @@ class aclnnGemmApi(AclnnBaseApi):
         input_args[6] = ctypes.c_int64(input_data.kwargs["transB"])
         input_args[-1] = ctypes.c_int8(input_data.kwargs["cubeMathType"])
         return input_args, output_packages
-
+    
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:

@@ -40,7 +40,7 @@
     y & \ \ smoothScale2Optional\ = null
     \end{cases}
   $$
-
+  
   $$
   scale1Out=\begin{cases}
     row\_max(abs(input1))/127 & outputMask[0]=True\ ||\ outputMask\ = null \\
@@ -54,21 +54,21 @@
     无效输出 & outputMask[0]=False
     \end{cases}
   $$
-
+  
   $$
   scale2Out=\begin{cases}
     row\_max(abs(input2))/127 & outputMask[1]=True\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ != null) \\
     无效输出 & outputMask[1]=False\ ||\ (outputMask\ = null\ \&\ (smoothScale1Optional\ = null\ ||\ smoothScale2Optional\ = null))
     \end{cases}
   $$
-
+  
   $$
   y2Out=\begin{cases}
     round(input2/scale2Out) & outputMask[1]=True\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ != null)\\
     无效输出 & outputMask[1]=False\ ||\ (outputMask\ = null\ \&\ (smoothScale1Optional\ = null\ ||\ smoothScale2Optional\ = null))
     \end{cases}
   $$
-
+  
   公式中的row\_max代表每行求最大值。
 
 ## 参数说明

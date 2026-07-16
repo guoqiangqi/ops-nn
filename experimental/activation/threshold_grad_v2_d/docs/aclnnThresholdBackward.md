@@ -12,7 +12,7 @@
 - 计算公式：
 
   $$
-  output =
+  output = 
   \begin{cases}
   gradOutput(i) & \text{if } self(i) > threshold \\
   0 & \text{otherwise}
@@ -129,7 +129,7 @@ aclnnStatus aclnnThresholdBackward(
     </tr>
   </tbody>
   </table>
-
+  
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>：数据类型支持FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8。
 - **返回值：**
 

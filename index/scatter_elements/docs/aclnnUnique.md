@@ -21,27 +21,27 @@
 
 ```cpp
 aclnnStatus aclnnUniqueGetWorkspaceSize(
-  const aclTensor* self,
-  bool             sorted,
-  bool             returnInverse,
-  aclTensor*       valueOut,
-  aclTensor*       inverseOut,
-  uint64_t*        workspaceSize,
+  const aclTensor* self, 
+  bool             sorted, 
+  bool             returnInverse, 
+  aclTensor*       valueOut, 
+  aclTensor*       inverseOut, 
+  uint64_t*        workspaceSize, 
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnUnique(
-  void*          workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor* executor,
+  void*          workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor* executor, 
   aclrtStream    stream)
 ```
 
 ## aclnnUniqueGetWorkspaceSize
 
 * **参数说明**
-
+ 
   <table style="undefined;table-layout: fixed; width: 1483px"><colgroup>
   <col style="width: 128px">
   <col style="width: 122px">

@@ -11,22 +11,25 @@
 # ----------------------------------------------------------------------------
 import torch
 import torch.nn
+import functools
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
+from atk.tasks.dataset.base_dataset import OpsDataset
 from atk.common.log import Logger
-
 logging = Logger().get_logger()
 
 
 @register("ascend_aclnn_swish")
 class AclnnSwishApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        ori_dtype = input_data.kwargs["self"].dtype
+        
+        ori_dtype = input_data.kwargs['self'].dtype
 
-        x = input_data.kwargs["self"].to(torch.float32)
-        scale = torch.tensor(input_data.kwargs["betaOptional"], dtype=torch.float32)
+        x = input_data.kwargs['self'].to(torch.float32)
+        scale = torch.tensor(input_data.kwargs['betaOptional'], dtype=torch.float32)
 
         output = x / (1 + torch.exp(-scale * x))
-
+        
         return output.to(ori_dtype)

@@ -596,7 +596,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
           resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
           ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-
+      
       // 打印结果（将uint16_t转换为float显示）
       int64_t max_print_size = 8;
       for (int64_t i = 0; i < max_print_size; i++) {
@@ -616,14 +616,14 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       aclrtFree(x1DeviceAddr);
       aclrtFree(x2DeviceAddr);
       aclrtFree(outDeviceAddr);
-
+      
       if (transWorkspaceSize > 0) {
           aclrtFree(transWorkspaceAddr);
       }
       if (tbmmWorkspaceSize > 0) {
           aclrtFree(tbmmWorkspaceAddr);
       }
-
+      
       aclrtDestroyStream(stream);
       aclrtResetDevice(deviceId);
       aclFinalize();
@@ -633,7 +633,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
   x1和x2数据类型为float16，x2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-
+  
   ```Cpp
   #include <iostream>
   #include <vector>

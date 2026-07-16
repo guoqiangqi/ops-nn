@@ -52,7 +52,7 @@
       ```
 
     - 示例4：
-
+    
       ```text
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
@@ -62,27 +62,27 @@
       valuesOut = tensor([2, 2]) shape为[2]
       indicesOut = tensor([3, 3]) shape为[2]
       ```
-
+    
 ## 函数原型
 
   每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnNanMedianDimGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNanMedianDim”接口执行计算。
 
   ```cpp
   aclnnStatus aclnnNanMedianDimGetWorkspaceSize(
-    const aclTensor* self,
-    int64_t          dim,
-    bool             keepDim,
-    aclTensor*       valuesOut,
-    aclTensor*       indicesOut,
-    uint64_t*        workspaceSize,
+    const aclTensor* self, 
+    int64_t          dim, 
+    bool             keepDim, 
+    aclTensor*       valuesOut, 
+    aclTensor*       indicesOut, 
+    uint64_t*        workspaceSize, 
     aclOpExecutor**  executor)
   ```
-
+  
   ```cpp
   aclnnStatus aclnnNanMedianDim(
-    void*          workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor* executor,
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
     aclrtStream    stream)
   ```
 
@@ -191,7 +191,7 @@
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
     第一段接口完成入参校验，出现如下场景时报错：
-
+      
     <table style="undefined;table-layout: fixed; width: 1415px"><colgroup>
     <col style="width: 314px">
     <col style="width: 161px">
@@ -246,7 +246,7 @@
 ## aclnnNanMedianDim
 
   - **参数说明**
-
+      
   <table style="undefined;table-layout: fixed; width: 1042px"><colgroup>
   <col style="width: 141px">
   <col style="width: 110px">

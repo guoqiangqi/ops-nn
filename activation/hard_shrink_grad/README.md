@@ -76,7 +76,7 @@
   </table>
 
   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-
+  
 ## 约束说明
 
 无

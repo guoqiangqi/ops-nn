@@ -165,7 +165,7 @@ aclnnStatus aclnnHeaviside(
       <td>输出参数out的shape与输入参数经过broadcast后的shape不一致。</td>
     </tr>
   </tbody></table>
-
+  
 ## aclnnHeaviside
 
 - **参数说明：**
@@ -206,7 +206,7 @@ aclnnStatus aclnnHeaviside(
   </table>
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明

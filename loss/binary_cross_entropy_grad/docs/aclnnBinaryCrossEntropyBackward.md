@@ -49,7 +49,7 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
-    const aclTensor *gradOutput,
+    const aclTensor *gradOutput, 
     const aclTensor *self,
     const aclTensor *target,
     const aclTensor *weightOptional,
@@ -112,7 +112,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
-    </tr>
+    </tr> 
       <tr>
       <td>target（aclTensor*）</td>
       <td>输入</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>需要与self保持一致。</td>
       <td>0-8</td>
       <td>√</td>
-    </tr>
+    </tr> 
        <tr>
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>需要与self保持一致。</td>
       <td>0-8</td>
       <td>√</td>
-    </tr>
+    </tr> 
     <tr>
       <td>reduction（int64_t）</td>
       <td>输入</td>
@@ -265,8 +265,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnBinaryCrossEntropyBackward默认确定性实现。
+- 确定性计算： 
+  - aclnnBinaryCrossEntropyBackward默认确定性实现。  
 
 ## 调用示例
 

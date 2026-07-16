@@ -17,7 +17,6 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
-
 @register("function_aclnnIndexFill")
 class FunctionIndexAddApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -32,3 +31,4 @@ class FunctionIndexAddApi(BaseApi):
         value = input_data.kwargs["value"]
         output = x.index_fill(dim, index.to(torch.int64), value)
         return output
+    

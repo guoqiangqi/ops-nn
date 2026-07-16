@@ -31,25 +31,25 @@ $$
 
 ```cpp
 aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
-  aclTensor       *varRef,
-  const aclTensor *indices,
-  const aclTensor *updates,
-  uint64_t        *workspaceSize,
+  aclTensor       *varRef, 
+  const aclTensor *indices, 
+  const aclTensor *updates, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnTfScatterAdd(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 ```
 
 ## aclnnTfScatterAddGetWorkspaceSize
 
 - **参数说明**
-
+    
   <table style="undefined;table-layout: fixed; width: 1382px"><colgroup>
   <col style="width: 126px">
   <col style="width: 120px">
@@ -127,7 +127,7 @@ aclnnStatus aclnnTfScatterAdd(
 - **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+   
    第一段接口完成入参校验，若出现以下错误码，则对应原因为：
 
   <table style="undefined;table-layout: fixed; width: 1015px"><colgroup>

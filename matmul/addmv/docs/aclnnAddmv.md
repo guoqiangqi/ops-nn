@@ -26,22 +26,22 @@
 
 ```Cpp
 aclnnStatus aclnnAddmvGetWorkspaceSize(
-  const aclTensor* self,
-  const aclTensor* mat,
-  const aclTensor* vec,
-  const aclScalar* alpha,
-  const aclScalar* beta,
-  aclTensor*       out,
-  int8_t           cubeMathType,
-  uint64_t*        workspaceSize,
+  const aclTensor* self, 
+  const aclTensor* mat, 
+  const aclTensor* vec, 
+  const aclScalar* alpha, 
+  const aclScalar* beta, 
+  aclTensor*       out, 
+  int8_t           cubeMathType, 
+  uint64_t*        workspaceSize, 
   aclOpExecutor**  executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnAddmv(
-  void*           workspace,
-  uint64_t        workspaceSize,
-  aclOpExecutor*  executor,
+  void*           workspace, 
+  uint64_t        workspaceSize, 
+  aclOpExecutor*  executor, 
   aclrtStream     stream)
 ```
 
@@ -177,7 +177,7 @@ aclnnStatus aclnnAddmv(
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-
+  
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；

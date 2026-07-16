@@ -17,7 +17,7 @@
 
 - 接口功能：计算输入的交叉熵损失。
 - 计算公式：
-
+  
   reductionOptional = mean时，交叉熵损失loss的计算公式为：
 
   $$
@@ -41,11 +41,11 @@
   zloss计算公式为：
 
   $$
-  zloss_n = lseSquareScaleForZloss * (lse_n)^2
+  zloss_n = lseSquareScaleForZloss * (lse_n)^2 
   $$
 
   其中，N为batch数，C为标签数。
-
+  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLoss”接口执行计算。
@@ -329,7 +329,7 @@ aclnnStatus aclnnCrossEntropyLoss(
   - target仅支持类标签索引，不支持概率输入。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
-  - 确定性计算：
+  - 确定性计算： 
     - aclnnCrossEntropyLoss默认确定性实现。
 
 ## 调用示例
@@ -429,7 +429,7 @@ int main() {
     aclTensor* logProbOut = nullptr;
     aclTensor* zloss = nullptr;
     aclTensor* lseForZloss = nullptr;
-
+    
     // data
     std::vector<float> inputHostData = {5, 0, 3, 3, 7,
                                             9, 3, 5, 2, 4};

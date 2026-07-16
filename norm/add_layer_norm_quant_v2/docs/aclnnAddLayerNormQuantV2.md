@@ -18,15 +18,15 @@
 - 接口功能：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuantV2算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。本接口相较于[aclnnAddLayerNormQuant](../../add_layer_norm_quant/docs/aclnnAddLayerNormQuant.md)，增加了LayerNorm的输出，请根据实际情况选择合适的接口。
 
 - 计算公式：
-
+  
   $$
   x = x1 + x2 + biasOptional
   $$
-
+  
   $$
   y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
   $$
-
+  
   - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或AscendQuantV2：
 
     - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
@@ -131,7 +131,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 ## aclnnAddLayerNormQuantV2GetWorkspaceSize
 
 - **参数说明**
-
+  
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
@@ -368,11 +368,11 @@ aclnnStatus aclnnAddLayerNormQuantV2(
   </table>
 
 - **返回值**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -424,7 +424,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 ## aclnnAddLayerNormQuantV2
 
 - **参数说明**
-
+  
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
@@ -461,7 +461,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
   </table>
 
 - **返回值**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -482,9 +482,9 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     - 入参`x1`、`x2`的norm轴长度必须大于等于32Bytes。
 
 - 功能维度：
-
+  
   * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
-
+    
     | scales1Optional | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | quantMode | 是否合法 |
 | --------------- | --------------- | ------------------- | ------------------- | ----------------- | :------ |
 | T               | T               | T                   | T                   | "static"          | T       |
@@ -502,16 +502,16 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 | F               | F               | F                   | F                   | "dynamic"         | T       |
 | X               | X               | T                   | X                   | "dynamic"         | F       |
 | X               | X               | X                   | T                   | "dynamic"         | F       |
-
+    
     其中：
-
+    
     - `T`代表可选输入存在或组合方式合法。
     - `F`代表可选输入不存在或组合方式不合法。
     - `X`代表任意情况均可。
 - 数据类型支持说明：
-
+  
   - 当`quantMode`为"static"时：
-
+    
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型  | y1数据类型 | y2数据类型 | x数据类型 | layernormRes数据类型 | outScale1数据类型 | outScale2数据类型 |
 | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | -------------------| ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
 | FLOAT16    | FLOAT16   | FLOAT16    | FLOAT16    | FLOAT16    | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16         | INT8      | INT8       | FLOAT16     | FLOAT16       | FLOAT32           | FLOAT32          |
@@ -526,9 +526,9 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
 | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16      | FLOAT16         | FLOAT16           | INT8      | INT8       | FLOAT16     | FLOAT16           | FLOAT32           | FLOAT32          |
 | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16     | BFLOAT16        | BFLOAT16          | INT8      | INT8       | BFLOAT16    | BFLOAT16          | FLOAT32           | FLOAT32          |
-
+    
 - 确定性计算：
-
+  
   - aclnnAddLayerNormQuantV2默认确定性实现。
 
 ## 调用示例

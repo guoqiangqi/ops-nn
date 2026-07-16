@@ -218,7 +218,7 @@ aclnnStatus aclnnRmsNormGradQuant(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -293,7 +293,7 @@ aclnnStatus aclnnRmsNormGradQuant(
 
 - 各产品支持数据类型说明：
   - <term>Ascend 950PR/Ascend 950DT</term>：
-
+    
     | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesX`数据类型 | `offsetXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
     | ------------ | ----------- | -------------- | --------------- | ------------------------- | ---------------------------- | --------------- | ------------------- |
     | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |

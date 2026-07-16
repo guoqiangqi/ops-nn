@@ -17,7 +17,7 @@
 - shape推导公式：
   假设输入weight的shape为(numWeight, embeddingDim)，indices的shape为(bagIndices)，offsets的shape为(bagOffsets)。
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
-
+    
     - 当mode为sum模式：
 
     ```bash
@@ -46,7 +46,7 @@
     ```
 
   - <term>Ascend 950PR/Ascend 950DT</term>：
-
+    
     - 当mode为sum模式：
 
     ```bash
@@ -66,7 +66,7 @@
     ```
 
     - 当mode为max模式：
-
+    
     ```bash
     output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape为(bagIndices,)
@@ -282,7 +282,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>-</td>
       </tr>
     </tbody></table>
-
+  
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>： indices仅支持0-1维，perSampleWeights仅支持1维且在除sum模式外的其他模式必须为nullptr 。
 
 - **返回值**

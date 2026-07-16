@@ -23,17 +23,17 @@
 
 ```cpp
 aclnnStatus aclnnNonzeroGetWorkspaceSize(
-  const aclTensor *self,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
+  const aclTensor *self, 
+  aclTensor       *out, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnNonzero(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 ```
 
@@ -142,7 +142,7 @@ aclnnStatus aclnnNonzero(
     </tr>
   </tbody>
   </table>
-
+ 
 ## aclnnNonzero
 
 - **参数说明**

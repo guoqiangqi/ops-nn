@@ -67,21 +67,21 @@
 
 ```Cpp
 aclnnStatus aclnnApplyAdamWGetWorkspaceSize(
-    aclTensor*       varRef,
-    aclTensor*       mRef,
+    aclTensor*       varRef, 
+    aclTensor*       mRef, 
     aclTensor*       vRef,
-    const aclTensor* beta1Power,
-    const aclTensor* beta2Power,
+    const aclTensor* beta1Power, 
+    const aclTensor* beta2Power, 
     const aclTensor* lr,
-    const aclTensor* weightDecay,
-    const aclTensor* beta1,
+    const aclTensor* weightDecay, 
+    const aclTensor* beta1, 
     const aclTensor* beta2,
-    const aclTensor* eps,
-    const aclTensor* grad,
+    const aclTensor* eps, 
+    const aclTensor* grad, 
     const aclTensor* maxGradNormOptional,
-    bool             amsgrad,
+    bool             amsgrad, 
     bool             maximize,
-    uint64_t*        workspaceSize,
+    uint64_t*        workspaceSize, 
     aclOpExecutor**  executor)
 ```
 
@@ -286,7 +286,7 @@ aclnnStatus aclnnApplyAdamW(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 270px">
   <col style="width: 130px">
@@ -372,7 +372,7 @@ aclnnStatus aclnnApplyAdamW(
 
 ## 约束说明
 
-- 确定性计算：
+- 确定性计算： 
   - aclnnApplyAdamW默认确定性实现。
 
 ## 调用示例
