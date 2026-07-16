@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="560" viewBox="0 0 1380 560">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 22px Arial, sans-serif; fill: #0f172a; }
+      .laneTitle { font: 700 16px Arial, sans-serif; fill: #0f172a; }
+      .axis { stroke: #94a3b8; stroke-width: 1.4; marker-end: url(#arrow); }
+      .grid { stroke: #e2e8f0; stroke-width: 1; }
+      .slot { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }
+      .sync { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.3; rx: 7; }
+      .mte2 { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.4; rx: 8; }
+      .vf { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.4; rx: 8; }
+      .mte3 { fill: #ffedd5; stroke: #ea580c; stroke-width: 1.4; rx: 8; }
+      .bufAcc { fill: #fee2e2; stroke: #dc2626; stroke-width: 1.2; rx: 6; }
+      .bufBias { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.2; rx: 6; }
+      .bufY { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.2; rx: 6; }
+      .overlapBand { fill: #f1f5f9; fill-opacity: 0.62; stroke: #64748b; stroke-width: 1.1; stroke-dasharray: 5 4; rx: 6; }
+      .text { font: 13px Arial, sans-serif; fill: #0f172a; }
+      .small { font: 12px Arial, sans-serif; fill: #334155; }
+      .flag { font: 12px Arial, sans-serif; fill: #4c1d95; }
+      .dash { stroke: #7c3aed; stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1380" height="560" fill="#ffffff"/>
+
+  <text x="38" y="36" class="title">MuonBmmScaleAdd AIV Inner Pipeline Sketch (Fused VF, Half Tile)</text>
+  <line x1="150" y1="64" x2="1325" y2="64" class="axis"/>
+  <text x="1288" y="55" class="small">time</text>
+
+  <text x="38" y="118" class="laneTitle">Sync</text>
+  <text x="38" y="190" class="laneTitle">MTE2</text>
+  <text x="38" y="272" class="laneTitle">PIPE_V</text>
+  <text x="38" y="354" class="laneTitle">MTE3</text>
+  <text x="38" y="456" class="laneTitle">UB map</text>
+
+  <line x1="150" y1="86" x2="150" y2="510" class="grid"/>
+  <line x1="530" y1="86" x2="530" y2="510" class="grid"/>
+  <line x1="910" y1="86" x2="910" y2="510" class="grid"/>
+  <line x1="1290" y1="86" x2="1290" y2="510" class="grid"/>
+
+  <rect x="150" y="86" width="380" height="402" class="slot"/>
+  <rect x="530" y="86" width="380" height="402" class="slot"/>
+  <rect x="910" y="86" width="380" height="402" class="slot"/>
+
+  <text x="306" y="96" class="small">tile T0</text>
+  <text x="686" y="96" class="small">tile T1</text>
+  <text x="1066" y="96" class="small">tile T2</text>
+
+  <rect x="500" y="154" width="70" height="226" class="overlapBand"/>
+  <rect x="810" y="154" width="70" height="226" class="overlapBand"/>
+
+  <rect x="320" y="104" width="80" height="36" class="sync"/>
+  <text x="340" y="127" class="flag">WAIT0</text>
+  <rect x="455" y="104" width="80" height="36" class="sync"/>
+  <text x="475" y="127" class="flag">CONS0</text>
+
+  <rect x="620" y="104" width="80" height="36" class="sync"/>
+  <text x="640" y="127" class="flag">WAIT1</text>
+  <rect x="760" y="104" width="80" height="36" class="sync"/>
+  <text x="780" y="127" class="flag">CONS1</text>
+
+  <rect x="930" y="104" width="80" height="36" class="sync"/>
+  <text x="950" y="127" class="flag">WAIT2</text>
+  <rect x="1075" y="104" width="80" height="36" class="sync"/>
+  <text x="1095" y="127" class="flag">CONS2</text>
+
+  <rect x="210" y="166" width="130" height="48" class="mte2"/>
+  <text x="229" y="187" class="text">Load bias0</text>
+  <text x="211" y="204" class="small">GM -> biasChunk</text>
+  <rect x="500" y="166" width="130" height="48" class="mte2"/>
+  <text x="519" y="187" class="text">Load bias1</text>
+  <text x="501" y="204" class="small">GM -> biasChunk</text>
+  <rect x="810" y="166" width="130" height="48" class="mte2"/>
+  <text x="829" y="187" class="text">Load bias2</text>
+  <text x="811" y="204" class="small">GM -> biasChunk</text>
+
+  <rect x="340" y="238" width="120" height="58" class="vf"/>
+  <text x="362" y="259" class="text">VF T0</text>
+  <text x="349" y="276" class="small">alpha*bias + acc</text>
+  <text x="355" y="291" class="small">or beta*acc</text>
+  <rect x="650" y="238" width="120" height="58" class="vf"/>
+  <text x="672" y="259" class="text">VF T1</text>
+  <text x="659" y="276" class="small">alpha*bias + acc</text>
+  <text x="665" y="291" class="small">or beta*acc</text>
+  <rect x="960" y="238" width="120" height="58" class="vf"/>
+  <text x="982" y="259" class="text">VF T2</text>
+  <text x="969" y="276" class="small">alpha*bias + acc</text>
+  <text x="975" y="291" class="small">or beta*acc</text>
+
+  <rect x="455" y="320" width="115" height="48" class="mte3"/>
+  <text x="483" y="341" class="text">Store y0</text>
+  <text x="466" y="358" class="small">outChunk -> GM</text>
+  <rect x="765" y="320" width="115" height="48" class="mte3"/>
+  <text x="793" y="341" class="text">Store y1</text>
+  <text x="776" y="358" class="small">outChunk -> GM</text>
+  <rect x="1075" y="320" width="115" height="48" class="mte3"/>
+  <text x="1103" y="341" class="text">Store y2</text>
+  <text x="1086" y="358" class="small">outChunk -> GM</text>
+
+  <text x="452" y="405" class="small">Store y0 || Load bias1</text>
+  <text x="762" y="405" class="small">Store y1 || Load bias2</text>
+
+  <path d="M340 190 C356 214 374 226 400 238" class="dash"/>
+  <path d="M360 140 C365 178 378 210 398 238" class="dash"/>
+  <path d="M430 238 C448 198 475 168 495 140" class="dash"/>
+  <path d="M460 267 C480 292 498 306 512 320" class="dash"/>
+
+  <path d="M630 190 C640 214 670 226 710 238" class="dash"/>
+  <path d="M660 140 C665 178 680 210 708 238" class="dash"/>
+  <path d="M740 238 C750 198 775 168 800 140" class="dash"/>
+  <path d="M770 267 C782 292 800 306 822 320" class="dash"/>
+
+  <path d="M940 190 C950 214 990 226 1020 238" class="dash"/>
+  <path d="M970 140 C975 178 995 210 1018 238" class="dash"/>
+  <path d="M1050 238 C1060 198 1090 168 1115 140" class="dash"/>
+  <path d="M1080 267 C1092 292 1110 306 1132 320" class="dash"/>
+
+  <rect x="150" y="430" width="570" height="34" class="bufAcc"/>
+  <text x="370" y="452" class="text">accChunk [0 KB, 128 KB)</text>
+  <rect x="720" y="430" width="285" height="34" class="bufBias"/>
+  <text x="770" y="452" class="text">biasChunk [128 KB, 192 KB)</text>
+  <rect x="1005" y="430" width="285" height="34" class="bufY"/>
+  <text x="1075" y="452" class="text">outChunk [192 KB, 256 KB)</text>
+
+  <text x="150" y="500" class="small">MTE2 Load bias(n+1) overlaps MTE3 Store y(n) via independent biasChunk/outChunk; WAIT/CONS wrap VF acc consumption only.</text>
+</svg>

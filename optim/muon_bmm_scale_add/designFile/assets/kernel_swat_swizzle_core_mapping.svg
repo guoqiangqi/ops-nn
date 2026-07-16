@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 22px Arial, sans-serif; fill: #0f172a; }
+      .label { font: 700 14px Arial, sans-serif; fill: #0f172a; }
+      .text { font: 13px Arial, sans-serif; fill: #0f172a; }
+      .small { font: 12px Arial, sans-serif; fill: #334155; }
+      .tiny { font: 11px Arial, sans-serif; fill: #475569; }
+      .axis { stroke: #94a3b8; stroke-width: 1.3; marker-end: url(#arrow); }
+      .cell { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.1; rx: 5; }
+      .group { fill: none; stroke: #64748b; stroke-width: 1.4; stroke-dasharray: 5 4; rx: 8; }
+      .arrow { stroke: #334155; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .round0 { fill: #dbeafe; stroke: #2563eb; }
+      .round1 { fill: #dcfce7; stroke: #16a34a; }
+      .round2 { fill: #ffedd5; stroke: #ea580c; }
+      .round3 { fill: #f5f3ff; stroke: #7c3aed; }
+      .round4 { fill: #ffe4e6; stroke: #e11d48; }
+      .round5 { fill: #cffafe; stroke: #0891b2; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.2; rx: 8; }
+      .note { fill: #fff7ed; stroke: #fb923c; stroke-width: 1.1; rx: 8; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1180" height="720" fill="#ffffff"/>
+
+  <text x="34" y="38" class="title">SWAT Swizzle Multi-core Mapping</text>
+  <text x="34" y="64" class="small">Example: Batch = 1, mBlockNum = 6, nBlockNum = 4, activeCoreNum = 4, swizzleDirect = 0 (Zn), swizzleCount = 2</text>
+
+  <text x="94" y="118" class="label">M tiles</text>
+  <line x1="88" y1="135" x2="88" y2="625" class="axis"/>
+  <text x="104" y="620" class="tiny">m</text>
+  <line x1="150" y1="98" x2="630" y2="98" class="axis"/>
+  <text x="632" y="102" class="tiny">n</text>
+
+  <text x="196" y="122" class="label">n0</text>
+  <text x="306" y="122" class="label">n1</text>
+  <text x="416" y="122" class="label">n2</text>
+  <text x="526" y="122" class="label">n3</text>
+
+  <text x="118" y="170" class="label">m0</text>
+  <text x="118" y="238" class="label">m1</text>
+  <text x="118" y="306" class="label">m2</text>
+  <text x="118" y="374" class="label">m3</text>
+  <text x="118" y="442" class="label">m4</text>
+  <text x="118" y="510" class="label">m5</text>
+
+  <rect x="156" y="140" width="472" height="134" class="group"/>
+  <text x="638" y="207" class="small">G0: m0-m1 -> n</text>
+  <path d="M170 128 L612 128" class="arrow"/>
+  <rect x="156" y="276" width="472" height="134" class="group"/>
+  <text x="638" y="343" class="small">G1: m2-m3 reverse n</text>
+  <path d="M612 264 L170 264" class="arrow"/>
+  <rect x="156" y="412" width="472" height="134" class="group"/>
+  <text x="638" y="479" class="small">G2: m4-m5 -> n</text>
+  <path d="M170 400 L612 400" class="arrow"/>
+
+  <!-- row m0 -->
+  <rect x="160" y="140" width="94" height="58" class="cell round0"/><text x="184" y="164" class="text">idx 0</text><text x="189" y="184" class="small">core0</text>
+  <rect x="270" y="140" width="94" height="58" class="cell round0"/><text x="294" y="164" class="text">idx 2</text><text x="299" y="184" class="small">core2</text>
+  <rect x="380" y="140" width="94" height="58" class="cell round1"/><text x="404" y="164" class="text">idx 4</text><text x="409" y="184" class="small">core0</text>
+  <rect x="490" y="140" width="94" height="58" class="cell round1"/><text x="514" y="164" class="text">idx 6</text><text x="519" y="184" class="small">core2</text>
+
+  <!-- row m1 -->
+  <rect x="160" y="208" width="94" height="58" class="cell round0"/><text x="184" y="232" class="text">idx 1</text><text x="189" y="252" class="small">core1</text>
+  <rect x="270" y="208" width="94" height="58" class="cell round0"/><text x="294" y="232" class="text">idx 3</text><text x="299" y="252" class="small">core3</text>
+  <rect x="380" y="208" width="94" height="58" class="cell round1"/><text x="404" y="232" class="text">idx 5</text><text x="409" y="252" class="small">core1</text>
+  <rect x="490" y="208" width="94" height="58" class="cell round1"/><text x="514" y="232" class="text">idx 7</text><text x="519" y="252" class="small">core3</text>
+
+  <!-- row m2 -->
+  <rect x="160" y="276" width="94" height="58" class="cell round3"/><text x="181" y="300" class="text">idx 14</text><text x="189" y="320" class="small">core2</text>
+  <rect x="270" y="276" width="94" height="58" class="cell round3"/><text x="291" y="300" class="text">idx 12</text><text x="299" y="320" class="small">core0</text>
+  <rect x="380" y="276" width="94" height="58" class="cell round2"/><text x="401" y="300" class="text">idx 10</text><text x="409" y="320" class="small">core2</text>
+  <rect x="490" y="276" width="94" height="58" class="cell round2"/><text x="514" y="300" class="text">idx 8</text><text x="519" y="320" class="small">core0</text>
+
+  <!-- row m3 -->
+  <rect x="160" y="344" width="94" height="58" class="cell round3"/><text x="181" y="368" class="text">idx 15</text><text x="189" y="388" class="small">core3</text>
+  <rect x="270" y="344" width="94" height="58" class="cell round3"/><text x="291" y="368" class="text">idx 13</text><text x="299" y="388" class="small">core1</text>
+  <rect x="380" y="344" width="94" height="58" class="cell round2"/><text x="401" y="368" class="text">idx 11</text><text x="409" y="388" class="small">core3</text>
+  <rect x="490" y="344" width="94" height="58" class="cell round2"/><text x="514" y="368" class="text">idx 9</text><text x="519" y="388" class="small">core1</text>
+
+  <!-- row m4 -->
+  <rect x="160" y="412" width="94" height="58" class="cell round4"/><text x="181" y="436" class="text">idx 16</text><text x="189" y="456" class="small">core0</text>
+  <rect x="270" y="412" width="94" height="58" class="cell round4"/><text x="291" y="436" class="text">idx 18</text><text x="299" y="456" class="small">core2</text>
+  <rect x="380" y="412" width="94" height="58" class="cell round5"/><text x="401" y="436" class="text">idx 20</text><text x="409" y="456" class="small">core0</text>
+  <rect x="490" y="412" width="94" height="58" class="cell round5"/><text x="511" y="436" class="text">idx 22</text><text x="519" y="456" class="small">core2</text>
+
+  <!-- row m5 -->
+  <rect x="160" y="480" width="94" height="58" class="cell round4"/><text x="181" y="504" class="text">idx 17</text><text x="189" y="524" class="small">core1</text>
+  <rect x="270" y="480" width="94" height="58" class="cell round4"/><text x="291" y="504" class="text">idx 19</text><text x="299" y="524" class="small">core3</text>
+  <rect x="380" y="480" width="94" height="58" class="cell round5"/><text x="401" y="504" class="text">idx 21</text><text x="409" y="524" class="small">core1</text>
+  <rect x="490" y="480" width="94" height="58" class="cell round5"/><text x="511" y="504" class="text">idx 23</text><text x="519" y="524" class="small">core3</text>
+
+  <rect x="760" y="122" width="360" height="168" class="panel"/>
+  <text x="782" y="150" class="label">Core round-robin on loopIdx</text>
+  <text x="782" y="178" class="small">loopIdx = coreIdx + loop * activeCoreNum</text>
+  <text x="782" y="206" class="small">core0: idx 0, 4, 8, 12, 16, 20</text>
+  <text x="782" y="230" class="small">core1: idx 1, 5, 9, 13, 17, 21</text>
+  <text x="782" y="254" class="small">core2: idx 2, 6, 10, 14, 18, 22</text>
+  <text x="782" y="278" class="small">core3: idx 3, 7, 11, 15, 19, 23</text>
+
+  <rect x="760" y="318" width="360" height="164" class="note"/>
+  <text x="782" y="346" class="label">How to read this figure</text>
+  <text x="782" y="374" class="small">1. SWAT maps innerIdx to a tile coordinate.</text>
+  <text x="782" y="398" class="small">2. active cores take loopIdx by round-robin stride.</text>
+  <text x="782" y="422" class="small">3. Cell color shows the scheduling loop.</text>
+  <text x="782" y="446" class="small">4. Cell text shows the core id inside that loop.</text>
+
+  <rect x="760" y="510" width="360" height="102" class="panel"/>
+  <text x="782" y="534" class="label">Color means scheduling loop</text>
+  <rect x="782" y="550" width="18" height="18" class="cell round0"/><text x="810" y="564" class="small">loop0</text>
+  <rect x="872" y="550" width="18" height="18" class="cell round1"/><text x="900" y="564" class="small">loop1</text>
+  <rect x="962" y="550" width="18" height="18" class="cell round2"/><text x="990" y="564" class="small">loop2</text>
+  <rect x="782" y="576" width="18" height="18" class="cell round3"/><text x="810" y="590" class="small">loop3</text>
+  <rect x="872" y="576" width="18" height="18" class="cell round4"/><text x="900" y="590" class="small">loop4</text>
+  <rect x="962" y="576" width="18" height="18" class="cell round5"/><text x="990" y="590" class="small">loop5</text>
+  <text x="782" y="604" class="tiny">For swizzleDirect = 1 (Nz), swap M/N grouping and snake over M.</text>
+</svg>

@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">MuonBmmScaleAdd L0A/L0B ping-pong 同步</title>
+  <desc id="desc">L0A 和 L0B 作为成对 ping-pong stage 推进的时间轴。MTE1_M 使装载完成的 stage 对 MMAD 可见；按 stage 区分的 M_MTE1 event 在 MMAD 消费两个输入后释放 ping 或 pong。Init 提供两个 free token，EndSync 负责 drain。</desc>
+  <defs>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#c2410c"/></marker>
+    <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#7e22ce"/></marker>
+    <marker id="arrowSlate" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <style>
+      .title { font: 700 25px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .section { font: 700 17px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .label { font: 700 13px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .text { font: 12px Arial, "Noto Sans CJK SC", sans-serif; fill: #1e293b; }
+      .small { font: 11px Arial, "Noto Sans CJK SC", sans-serif; fill: #334155; }
+      .tiny { font: 10px Arial, "Noto Sans CJK SC", sans-serif; fill: #475569; }
+      .mono { font: 12px "Courier New", monospace; fill: #1e293b; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.2; rx: 7; }
+      .note { fill: #fff7ed; stroke: #fb923c; stroke-width: 1.2; rx: 7; }
+      .ping { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.4; rx: 5; }
+      .pong { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.4; rx: 5; }
+      .wait { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.2; rx: 5; }
+      .eventReady { fill: #ffedd5; stroke: #c2410c; stroke-width: 1.3; rx: 5; }
+      .eventFree { fill: #f3e8ff; stroke: #7e22ce; stroke-width: 1.3; rx: 5; }
+      .warning { fill: #fef2f2; stroke: #dc2626; stroke-width: 1.2; rx: 7; }
+      .lane { stroke: #cbd5e1; stroke-width: 1; }
+      .guide { stroke: #e2e8f0; stroke-width: 1; stroke-dasharray: 4 5; }
+      .readyArrow { fill: none; stroke: #c2410c; stroke-width: 1.8; marker-end: url(#arrowOrange); }
+      .freeArrow { fill: none; stroke: #7e22ce; stroke-width: 1.8; marker-end: url(#arrowPurple); }
+      .freeDash { fill: none; stroke: #7e22ce; stroke-width: 1.5; stroke-dasharray: 5 4; marker-end: url(#arrowPurple); }
+      .flowArrow { fill: none; stroke: #475569; stroke-width: 1.5; marker-end: url(#arrowSlate); }
+      .brace { fill: none; stroke: #475569; stroke-width: 1.4; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="1000" fill="#ffffff"/>
+  <text x="36" y="42" class="title">MuonBmmScaleAdd：L0A/L0B Ping-pong 同步</text>
+  <text x="36" y="68" class="small">L0A[s] 与 L0B[s] 组成一个配对 stage，stage 索引固定为 s = l0BufIdx &amp; 1。</text>
+
+  <!-- Event contract -->
+  <rect x="36" y="88" width="1528" height="126" class="panel"/>
+  <text x="58" y="117" class="section">两类反向依赖</text>
+
+  <rect x="58" y="134" width="440" height="58" class="eventReady"/>
+  <text x="78" y="158" class="label">MTE1_M：Load 完成 -> MMAD 可读</text>
+  <text x="78" y="178" class="small">A/B 两路 Load 完成后 Set；M 在读取任一输入前 Wait。</text>
+
+  <rect x="520" y="134" width="470" height="58" class="eventFree"/>
+  <text x="540" y="158" class="label">M_MTE1[s]：MMAD 消费完成 -> stage 可复用</text>
+  <text x="540" y="178" class="small">两个 stage 分别使用独立 ID，防止 ping/pong 被提前覆盖。</text>
+
+  <rect x="1012" y="134" width="530" height="58" class="note"/>
+  <text x="1032" y="158" class="label">初始化与 drain 都属于同步协议</text>
+  <text x="1032" y="178" class="small">Init 设置 FREE[0]/FREE[1]；EndSync 等待两个 FREE token，包括未使用的初始 token。</text>
+
+  <!-- Timeline -->
+  <rect x="36" y="234" width="1528" height="438" class="panel"/>
+  <text x="58" y="265" class="section">流水时间轴：M 消费当前 stage 时，MTE1 并行装载下一 stage</text>
+
+  <text x="66" y="323" class="label">MTE1 流水</text>
+  <text x="66" y="433" class="label">M 流水</text>
+  <text x="66" y="543" class="label">stage 占用状态</text>
+  <line x1="190" y1="318" x2="1515" y2="318" class="lane"/>
+  <line x1="190" y1="428" x2="1515" y2="428" class="lane"/>
+  <line x1="190" y1="538" x2="1515" y2="538" class="lane"/>
+
+  <line x1="292" y1="286" x2="292" y2="632" class="guide"/>
+  <line x1="565" y1="286" x2="565" y2="632" class="guide"/>
+  <line x1="805" y1="286" x2="805" y2="632" class="guide"/>
+  <line x1="1045" y1="286" x2="1045" y2="632" class="guide"/>
+  <line x1="1285" y1="286" x2="1285" y2="632" class="guide"/>
+  <text x="205" y="294" class="small">Init</text>
+  <text x="374" y="294" class="small">K0 / ping</text>
+  <text x="650" y="294" class="small">K1 / pong</text>
+  <text x="890" y="294" class="small">K2 / 复用 ping</text>
+  <text x="1330" y="294" class="small">EndSync 收尾</text>
+
+  <!-- Init -->
+  <rect x="200" y="345" width="82" height="42" class="eventFree"/>
+  <text x="241" y="362" text-anchor="middle" class="tiny">Set FREE[0]</text>
+  <text x="241" y="378" text-anchor="middle" class="tiny">Set FREE[1]</text>
+
+  <!-- MTE1 lane -->
+  <rect x="310" y="300" width="72" height="38" class="wait"/>
+  <text x="346" y="323" text-anchor="middle" class="tiny">Wait F[0]</text>
+  <rect x="392" y="296" width="164" height="46" class="ping"/>
+  <text x="474" y="315" text-anchor="middle" class="label">Load A0 + B0</text>
+  <text x="474" y="332" text-anchor="middle" class="tiny">写入 ping</text>
+
+  <rect x="584" y="300" width="72" height="38" class="wait"/>
+  <text x="620" y="323" text-anchor="middle" class="tiny">Wait F[1]</text>
+  <rect x="666" y="296" width="130" height="46" class="pong"/>
+  <text x="731" y="315" text-anchor="middle" class="label">Load A1 + B1</text>
+  <text x="731" y="332" text-anchor="middle" class="tiny">写入 pong</text>
+
+  <rect x="824" y="300" width="82" height="38" class="wait"/>
+  <text x="865" y="323" text-anchor="middle" class="tiny">Wait F[0]</text>
+  <rect x="916" y="296" width="120" height="46" class="ping"/>
+  <text x="976" y="315" text-anchor="middle" class="label">Load A0 + B0</text>
+  <text x="976" y="332" text-anchor="middle" class="tiny">复用 ping</text>
+
+  <!-- M lane -->
+  <rect x="556" y="406" width="40" height="42" class="eventReady"/>
+  <text x="576" y="432" text-anchor="middle" class="tiny">R0</text>
+  <rect x="606" y="402" width="180" height="50" class="ping"/>
+  <text x="696" y="423" text-anchor="middle" class="label">MMAD A0 x B0</text>
+  <text x="696" y="441" text-anchor="middle" class="tiny">消费 ping；Set FREE[0]</text>
+
+  <rect x="796" y="406" width="40" height="42" class="eventReady"/>
+  <text x="816" y="432" text-anchor="middle" class="tiny">R1</text>
+  <rect x="846" y="402" width="180" height="50" class="pong"/>
+  <text x="936" y="423" text-anchor="middle" class="label">MMAD A1 x B1</text>
+  <text x="936" y="441" text-anchor="middle" class="tiny">消费 pong；Set FREE[1]</text>
+
+  <rect x="1036" y="406" width="40" height="42" class="eventReady"/>
+  <text x="1056" y="432" text-anchor="middle" class="tiny">R2</text>
+  <rect x="1086" y="402" width="180" height="50" class="ping"/>
+  <text x="1176" y="423" text-anchor="middle" class="label">MMAD A0 x B0</text>
+  <text x="1176" y="441" text-anchor="middle" class="tiny">消费复用的 ping</text>
+
+  <!-- Ready and free edges -->
+  <path d="M556 320 C566 342 570 370 576 405" class="readyArrow"/>
+  <text x="584" y="367" class="tiny" fill="#9a3412">MTE1_M</text>
+  <path d="M796 320 C806 342 810 370 816 405" class="readyArrow"/>
+  <text x="824" y="367" class="tiny" fill="#9a3412">MTE1_M</text>
+  <path d="M1036 320 C1046 342 1050 370 1056 405" class="readyArrow"/>
+  <text x="1064" y="367" class="tiny" fill="#9a3412">MTE1_M</text>
+
+  <path d="M786 427 C800 470 806 490 824 318" class="freeArrow"/>
+  <text x="790" y="486" class="tiny" fill="#6b21a8">M_MTE1[0]</text>
+  <path d="M282 365 C300 363 300 340 310 320" class="freeDash"/>
+  <path d="M282 374 C430 383 520 365 584 320" class="freeDash"/>
+
+  <!-- Ownership lane -->
+  <rect x="310" y="512" width="246" height="52" class="ping"/>
+  <text x="433" y="533" text-anchor="middle" class="label">ping：MTE1 写入 A0/B0</text>
+  <text x="433" y="551" text-anchor="middle" class="tiny">Wait FREE[0] 后</text>
+  <rect x="584" y="512" width="202" height="52" class="ping"/>
+  <text x="685" y="533" text-anchor="middle" class="label">M 读取 ping</text>
+  <text x="685" y="551" text-anchor="middle" class="tiny">可并行写入 pong</text>
+  <rect x="666" y="574" width="130" height="42" class="pong"/>
+  <text x="731" y="600" text-anchor="middle" class="tiny">MTE1 写入 pong</text>
+  <rect x="824" y="512" width="202" height="52" class="pong"/>
+  <text x="925" y="533" text-anchor="middle" class="label">M 读取 pong</text>
+  <text x="925" y="551" text-anchor="middle" class="tiny">已释放的 ping 可复用</text>
+  <rect x="916" y="574" width="120" height="42" class="ping"/>
+  <text x="976" y="600" text-anchor="middle" class="tiny">MTE1 重新写入 ping</text>
+
+  <!-- Drain -->
+  <rect x="1310" y="354" width="210" height="98" class="eventFree"/>
+  <text x="1415" y="380" text-anchor="middle" class="label">EndSync</text>
+  <text x="1415" y="404" text-anchor="middle" class="mono">Wait FREE[0]</text>
+  <text x="1415" y="426" text-anchor="middle" class="mono">Wait FREE[1]</text>
+  <text x="1415" y="445" text-anchor="middle" class="tiny">所有 M 读取均已完成</text>
+  <path d="M1266 427 H1310" class="freeArrow"/>
+  <path d="M1026 438 C1120 520 1230 505 1342 452" class="freeArrow"/>
+
+  <text x="210" y="646" class="small">R0/R1/R2 按顺序复用同一个 MTE1_M event ID；FREE[0] 与 FREE[1] 必须使用不同的 M_MTE1 event ID。</text>
+
+  <!-- Paired memory and rules -->
+  <rect x="36" y="692" width="734" height="272" class="panel"/>
+  <text x="58" y="723" class="section">L0A/L0B 必须配对调度，不能独立翻转</text>
+  <text x="58" y="748" class="small">同一个 stage 索引同时选择 A/B；两路 Load 都使用 MTE1，因此一个 ready event 即可。</text>
+
+  <text x="58" y="791" class="label">L0A · 64 KiB</text>
+  <rect x="175" y="768" width="235" height="48" class="ping"/>
+  <rect x="410" y="768" width="235" height="48" class="pong"/>
+  <text x="292" y="797" text-anchor="middle" class="label">A ping · stage 0 · 32 KiB</text>
+  <text x="527" y="797" text-anchor="middle" class="label">A pong · stage 1 · 32 KiB</text>
+
+  <text x="58" y="857" class="label">L0B · 64 KiB</text>
+  <rect x="175" y="834" width="235" height="48" class="ping"/>
+  <rect x="410" y="834" width="235" height="48" class="pong"/>
+  <text x="292" y="863" text-anchor="middle" class="label">B ping · stage 0 · 32 KiB</text>
+  <text x="527" y="863" text-anchor="middle" class="label">B pong · stage 1 · 32 KiB</text>
+
+  <path d="M665 774 h24 v102 h-24" class="brace"/>
+  <text x="702" y="816" class="small">stage 0:</text>
+  <text x="702" y="834" class="tiny">A ping + B ping</text>
+  <text x="702" y="858" class="small">stage 1:</text>
+  <text x="702" y="876" class="tiny">A pong + B pong</text>
+  <text x="58" y="918" class="small">stage = l0BufIdx &amp; 1；完整发出 stage 协议后才能执行 ++l0BufIdx</text>
+  <text x="58" y="942" class="small">event 未 drain 前禁止重置 l0BufIdx；必须先执行 EndSync，再重新 Init。</text>
+
+  <rect x="792" y="692" width="772" height="272" class="warning"/>
+  <text x="814" y="723" class="section">正确性边界</text>
+  <text x="814" y="754" class="label">1. K tail 仍须执行配平的同步协议</text>
+  <text x="834" y="777" class="small">无效 K 值补 0 后，仍执行正常的 Load -> ready -> MMAD -> free 时序。</text>
+  <text x="834" y="798" class="small">Wait FREE[s] 后若未 Set FREE[s] 即 continue/return，token 会丢失，并可能使 EndSync 死锁。</text>
+
+  <text x="814" y="832" class="label">2. stage 在 MMAD 后释放，不等待 Fixpipe</text>
+  <text x="834" y="855" class="small">M_MTE1[s] 仅表示 M 已不再读取 L0A[s]/L0B[s]，不表示 L0C 生命周期结束。</text>
+
+  <text x="814" y="889" class="label">3. 单 buffer L0C 需要独立依赖</text>
+  <text x="834" y="912" class="small">必须保证：最终 MMAD -> Fixpipe 读取 -> 下一 task 覆盖；L0AB event 不能证明该顺序。</text>
+  <text x="834" y="936" class="small">Phase 0 必须确认 HardEvent、unitFlag 或 API 顺序语义，并检查所有 event ID 是否冲突。</text>
+</svg>

@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="940" viewBox="0 0 1600 940" role="img" aria-labelledby="title desc">
+  <title id="title">MuonBmmScaleAdd L1, L0A, L0B and UB memory partition</title>
+  <desc id="desc">One logical core memory layout. AIC L1 reserves x1 and x2 tiles within 512 KiB. L0A and L0B each use two 32 KiB ping-pong buffers. AIV0 and AIV1 each partition 256 KiB local space into one 128 KiB FP32 accumulator chunk, one 64 KiB BF16 bias chunk, and one 64 KiB BF16 output chunk. Arrows show the GM, Cube, Fixpipe, VF and output data flow.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/></marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#15803d"/></marker>
+    <style>
+      .title { font: 700 24px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .section { font: 700 16px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .label { font: 700 13px Arial, "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .text { font: 12px Arial, "Noto Sans CJK SC", sans-serif; fill: #1e293b; }
+      .small { font: 11px Arial, "Noto Sans CJK SC", sans-serif; fill: #334155; }
+      .tiny { font: 10px Arial, "Noto Sans CJK SC", sans-serif; fill: #475569; }
+      .mono { font: 12px "Courier New", monospace; fill: #1e293b; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.2; rx: 8; }
+      .x1 { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.2; }
+      .x2 { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.2; }
+      .l0a0 { fill: #bfdbfe; stroke: #2563eb; stroke-width: 1.2; }
+      .l0a1 { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.2; }
+      .l0b0 { fill: #bbf7d0; stroke: #16a34a; stroke-width: 1.2; }
+      .l0b1 { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.2; }
+      .free { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.2; }
+      .acc { fill: #fee2e2; stroke: #dc2626; stroke-width: 1.2; }
+      .bias { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.2; }
+      .out { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.2; }
+      .active { fill: #0f172a; fill-opacity: 0.16; stroke: none; }
+      .flowBox { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; rx: 7; }
+      .cubeBox { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.3; rx: 7; }
+      .vecBox { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.3; rx: 7; }
+      .note { fill: #fff7ed; stroke: #fb923c; stroke-width: 1.2; rx: 8; }
+      .arrow { fill: none; stroke: #475569; stroke-width: 1.5; marker-end: url(#arrow); }
+      .arrowBlue { fill: none; stroke: #2563eb; stroke-width: 1.7; marker-end: url(#arrowBlue); }
+      .arrowGreen { fill: none; stroke: #15803d; stroke-width: 1.7; marker-end: url(#arrowGreen); }
+      .dash { fill: none; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 4; marker-end: url(#arrow); }
+      .divider { stroke: #cbd5e1; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="940" fill="#ffffff"/>
+  <text x="36" y="40" class="title">MuonBmmScaleAdd: L1, L0A/L0B and UB / AIV Local-Space Partition</text>
+  <text x="36" y="66" class="small">One logical core = one AIC + AIV0 + AIV1. Capacity regions are fixed; each task uses only a valid prefix.</text>
+
+  <rect x="36" y="84" width="1528" height="58" class="note"/>
+  <text x="58" y="110" class="label">Resource-status note</text>
+  <text x="58" y="130" class="small">L1 uses the 512 KiB platform budget. The 256 KiB AIV-visible region is shown as “UB / AIV local space”; Phase 0 must confirm its physical resource name and query API.</text>
+
+  <!-- AIC L1 -->
+  <rect x="36" y="160" width="650" height="360" class="panel"/>
+  <text x="58" y="190" class="section">AIC L1 + L0A/L0B capacity partition</text>
+  <text x="58" y="213" class="small">L1 is 512 KiB; L0A and L0B are separate 64 KiB resources with two 32 KiB buffers each.</text>
+
+  <rect x="70" y="240" width="70" height="82" class="x1"/>
+  <rect x="140" y="240" width="70" height="82" class="x2"/>
+  <rect x="210" y="240" width="420" height="82" class="free"/>
+  <text x="105" y="269" text-anchor="middle" class="label">x1 L1</text>
+  <text x="105" y="291" text-anchor="middle" class="small">64 KiB max</text>
+  <text x="175" y="269" text-anchor="middle" class="label">x2 L1</text>
+  <text x="175" y="291" text-anchor="middle" class="small">64 KiB</text>
+  <text x="420" y="269" text-anchor="middle" class="label">remaining L1 budget</text>
+  <text x="420" y="291" text-anchor="middle" class="small">384 KiB; not consumed by V1 L1 tile buffers</text>
+  <text x="70" y="340" class="tiny">0 KiB</text><text x="126" y="340" class="tiny">64</text><text x="190" y="340" class="tiny">128</text><text x="598" y="340" class="tiny">512 KiB</text>
+
+  <text x="58" y="378" class="label">Capacity formulas</text>
+  <text x="58" y="402" class="mono">x1: mTileMax * kL1Tile * BF16 = 256*128*2 = 64 KiB</text>
+  <text x="58" y="424" class="mono">x2: kL1Tile * nTile * BF16    = 128*256*2 = 64 KiB</text>
+
+  <text x="58" y="450" class="label">Separate L0A/L0B resources: ping-pong by kL0Tile=64</text>
+  <text x="58" y="474" class="small">L0A 64 KiB</text>
+  <rect x="150" y="458" width="120" height="24" class="l0a0"/><rect x="270" y="458" width="120" height="24" class="l0a1"/>
+  <text x="210" y="474" text-anchor="middle" class="tiny">A ping · 32 KiB</text><text x="330" y="474" text-anchor="middle" class="tiny">A pong · 32 KiB</text>
+  <text x="402" y="474" class="small">max 256*64*2; mTile=252 uses 31.5 KiB per buffer</text>
+  <text x="58" y="506" class="small">L0B 64 KiB</text>
+  <rect x="150" y="490" width="120" height="24" class="l0b0"/><rect x="270" y="490" width="120" height="24" class="l0b1"/>
+  <text x="210" y="506" text-anchor="middle" class="tiny">B ping · 32 KiB</text><text x="330" y="506" text-anchor="middle" class="tiny">B pong · 32 KiB</text>
+  <text x="402" y="506" class="small">64*256*2; N tail=148 uses 18.5 KiB per buffer</text>
+
+  <!-- AIV local space -->
+  <rect x="714" y="160" width="850" height="360" class="panel"/>
+  <text x="736" y="190" class="section">Each AIV UB / local-space budget: 256 KiB, single buffer</text>
+  <text x="736" y="213" class="small">AIV0 and AIV1 own independent regions with the same fixed offsets. No large free segment remains.</text>
+
+  <text x="736" y="248" class="label">AIV0</text>
+  <rect x="800" y="226" width="360" height="72" class="acc"/>
+  <rect x="1160" y="226" width="180" height="72" class="bias"/>
+  <rect x="1340" y="226" width="180" height="72" class="out"/>
+  <rect x="800" y="286" width="354" height="8" class="active"/>
+  <rect x="1160" y="286" width="177" height="8" class="active"/>
+  <rect x="1340" y="286" width="177" height="8" class="active"/>
+  <text x="980" y="250" text-anchor="middle" class="label">accChunk · FP32</text>
+  <text x="980" y="272" text-anchor="middle" class="small">[0,128) KiB · capacity 128 KiB</text>
+  <text x="1250" y="250" text-anchor="middle" class="label">biasChunk · BF16</text>
+  <text x="1250" y="272" text-anchor="middle" class="small">[128,192) · 64 KiB</text>
+  <text x="1430" y="250" text-anchor="middle" class="label">outChunk · BF16</text>
+  <text x="1430" y="272" text-anchor="middle" class="small">[192,256) · 64 KiB</text>
+
+  <text x="736" y="340" class="label">AIV1</text>
+  <rect x="800" y="318" width="360" height="72" class="acc"/>
+  <rect x="1160" y="318" width="180" height="72" class="bias"/>
+  <rect x="1340" y="318" width="180" height="72" class="out"/>
+  <rect x="800" y="378" width="354" height="8" class="active"/>
+  <rect x="1160" y="378" width="177" height="8" class="active"/>
+  <rect x="1340" y="378" width="177" height="8" class="active"/>
+  <text x="980" y="342" text-anchor="middle" class="label">accChunk · FP32</text>
+  <text x="980" y="364" text-anchor="middle" class="small">[0,128) KiB · capacity 128 KiB</text>
+  <text x="1250" y="342" text-anchor="middle" class="label">biasChunk · BF16</text>
+  <text x="1250" y="364" text-anchor="middle" class="small">[128,192) · 64 KiB</text>
+  <text x="1430" y="342" text-anchor="middle" class="label">outChunk · BF16</text>
+  <text x="1430" y="364" text-anchor="middle" class="small">[192,256) · 64 KiB</text>
+
+  <text x="736" y="422" class="label">Dark strip = active prefix for a full N tile in the 5012 example</text>
+  <text x="736" y="446" class="mono">rowValid=126, nValid=256: acc=126 KiB, bias=63 KiB, out=63 KiB</text>
+  <text x="736" y="470" class="small">N tail nValid=148: acc=72.84 KiB, bias/out=36.42 KiB per 126-row AIV slice.</text>
+  <text x="736" y="492" class="small">M tail m19: AIV0 rowValid=126; AIV1 rowValid=98 -> acc=98 KiB, bias/out=49 KiB for full N.</text>
+  <text x="736" y="514" class="tiny">Offsets and capacity stay fixed for every task; tail only shortens the active prefix and GM write region.</text>
+
+  <!-- Data flow -->
+  <rect x="36" y="546" width="1528" height="350" class="panel"/>
+  <text x="58" y="576" class="section">Data flow across the partitioned regions</text>
+
+  <rect x="58" y="612" width="135" height="62" class="flowBox"/>
+  <text x="125" y="637" text-anchor="middle" class="label">GM x1 / x2</text>
+  <text x="125" y="657" text-anchor="middle" class="small">continuous BF16</text>
+  <rect x="235" y="612" width="155" height="62" class="x1"/>
+  <text x="312" y="637" text-anchor="middle" class="label">AIC L1</text>
+  <text x="312" y="657" text-anchor="middle" class="small">x1 tile + x2 tile</text>
+  <rect x="432" y="612" width="170" height="62" class="cubeBox"/>
+  <text x="517" y="637" text-anchor="middle" class="label">L0A/L0B DB</text>
+  <text x="517" y="657" text-anchor="middle" class="small">ping-pong -> MMAD -> L0C</text>
+  <rect x="644" y="612" width="145" height="62" class="cubeBox"/>
+  <text x="716" y="637" text-anchor="middle" class="label">Fixpipe</text>
+  <text x="716" y="657" text-anchor="middle" class="small">split AIV rows</text>
+  <rect x="831" y="596" width="190" height="94" class="acc"/>
+  <text x="926" y="625" text-anchor="middle" class="label">AIV0 / AIV1</text>
+  <text x="926" y="647" text-anchor="middle" class="small">accChunk</text>
+  <text x="926" y="669" text-anchor="middle" class="small">ACC_READY</text>
+
+  <path d="M193 643 H235" class="arrow"/><path d="M390 643 H432" class="arrowBlue"/><path d="M602 643 H644" class="arrowBlue"/><path d="M789 643 H831" class="arrowBlue"/>
+
+  <rect x="58" y="748" width="135" height="62" class="flowBox"/>
+  <text x="125" y="773" text-anchor="middle" class="label">GM bias</text>
+  <text x="125" y="793" text-anchor="middle" class="small">BF16 row slice</text>
+  <rect x="235" y="748" width="155" height="62" class="bias"/>
+  <text x="312" y="773" text-anchor="middle" class="label">biasChunk</text>
+  <text x="312" y="793" text-anchor="middle" class="small">MTE2 prefix load</text>
+  <rect x="1065" y="682" width="175" height="80" class="vecBox"/>
+  <text x="1152" y="711" text-anchor="middle" class="label">VF</text>
+  <text x="1152" y="733" text-anchor="middle" class="small">acc + alpha*bias</text>
+  <text x="1152" y="751" text-anchor="middle" class="small">optional beta*acc</text>
+  <rect x="1280" y="682" width="145" height="80" class="out"/>
+  <text x="1352" y="711" text-anchor="middle" class="label">outChunk</text>
+  <text x="1352" y="733" text-anchor="middle" class="small">BF16</text>
+  <text x="1352" y="751" text-anchor="middle" class="small">MTE3 source</text>
+  <rect x="1460" y="682" width="82" height="80" class="flowBox"/>
+  <text x="1501" y="714" text-anchor="middle" class="label">GM y</text>
+  <text x="1501" y="737" text-anchor="middle" class="small">valid</text>
+
+  <path d="M193 779 H235" class="arrow"/><path d="M390 779 H1018 V738 H1065" class="arrowBlue"/>
+  <path d="M1021 643 H1043 V706 H1065" class="arrowGreen"/>
+  <path d="M1240 722 H1280" class="arrowGreen"/><path d="M1425 722 H1460" class="arrowGreen"/>
+  <path d="M1152 762 V838 H926 V690" class="dash"/>
+  <text x="1002" y="854" class="small">ACC_CONSUMED after VF finishes the last acc read</text>
+
+  <text x="58" y="866" class="small">L1/L0 belong to the AIC path. Each AIV owns its own 256 KiB layout; AIV0 and AIV1 never share the same acc/bias/out addresses.</text>
+  <text x="58" y="886" class="small">No double buffer is allocated for accChunk, biasChunk or outChunk. Buffer reuse is guarded by the ready/consumed protocol.</text>
+</svg>
