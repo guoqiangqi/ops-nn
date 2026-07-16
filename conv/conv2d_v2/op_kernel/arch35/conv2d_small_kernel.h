@@ -345,17 +345,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<FmapT> fmapGm;
     uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride * static_cast<uint64_t>(tiling_->hin) *
                             tiling_->win;
-    if (ogTotal > 1) {
-        uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
-        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
-                               ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
-        DataCopy(al1, fmapGm_[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
-        return;
-    }
-    fmapGm.SetGlobalBuffer(
-        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
-            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-        bufElems);
 
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     Dn2NzParams p;
@@ -367,6 +356,18 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
     p.dstNzNStride = 1;
     p.dstNzMatrixStride = 0;
+
+    if (ogTotal > 1) {
+        uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
+                               ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
+        DataCopy(al1, fmapGm_[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
+        return;
+    }
+    fmapGm.SetGlobalBuffer(
+        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
+            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
+        bufElems);
 
     DataCopy(al1, fmapGm, p);
 }
