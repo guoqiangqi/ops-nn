@@ -90,11 +90,11 @@ public:
                                       CeilAlign(kL1_, AscendC::AuxGetC0Size<A_T>());
         alignedKb_ = BType::isTrans ? CeilAlign(kL1_, AscendC::AuxGetC0Size<B_T>()) :
                                       CeilAlign(kL1_, AscendC::BLOCK_CUBE);
-
         // 无论什么dtype n轴按16对齐
         alignedM_ = !AType::isTrans ? CeilAlign(batchAL1_ * m_, AscendC::BLOCK_CUBE) :
                                       CeilAlign(m_, AscendC::BLOCK_CUBE);
         alignedN_ = CeilAlign(n_, AscendC::BLOCK_CUBE);
+
         al1Size_ = !AType::isTrans ? alignedKa_ * alignedM_ : batchAL1_ * alignedM_ * alignedKa_;
         bl1Size_ = batchBL1_ * alignedKb_ * alignedN_;
         l0EventID_ = 0;
