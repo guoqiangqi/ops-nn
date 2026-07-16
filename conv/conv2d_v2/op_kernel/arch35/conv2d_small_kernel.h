@@ -183,15 +183,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         n1PerCore_ = CeilDiv(actualCo_, GN0);
     }
 
-    AscendC::printf("[DBG] InitCommon: isGroupOpt=%d ogTotal=%u singleCoreCi=%u singleCoreCo=%u "
-                     "groups=%u groupOpt=%u sCGOpt=%u groupDim=%u nDim=%u hoDim=%u batchDim=%u "
-                     "actualCo_=%u n1PerCore_=%u kTotal_=%u\n",
-                     (int)isGroupOpt, ogTotal,
-                     tiling_->singleCoreCi, tiling_->singleCoreCo,
-                     tiling_->groups, tiling_->singleCoreGroupOpt,
-                     tiling_->singleCoreGroupOpt, tiling_->groupDim,
-                     tiling_->nDim, tiling_->hoDim, tiling_->batchDim,
-                     actualCo_, n1PerCore_, kTotal_);
 
     totalM_ = static_cast<uint32_t>(tiling_->hout * tiling_->wout);
     uint32_t singleCoreM = static_cast<uint32_t>(tiling_->singleCoreHo);
@@ -269,11 +260,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                afterReluWeight0;
     reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
 
-    AscendC::printf("[DFX] Init L1 layout: al1Elem=%u bl1Off=%u bl1Elem=%u k1Total=%u n1PerCore=%u "
                      "cinAligned=%u curHiL1=%u orgWin=%u\n",
                      al1ElemCount_, bl1OffBytes_, bl1ElemCount_, k1Total_, n1PerCore_,
                      cinAligned_, curHiLoadL1_, orgWin_);
-    AscendC::printf("[DFX] GM: groupIdx=%u batchIdx=%u nIdx=%u mIdx=%u mIdxStart=%u "
                      "actualM=%u actualCo=%u\n",
                      groupIdx_, batchIdx_, nIdx_, mIdx_, mIdxStart_, actualM_, actualCo_);
 }
@@ -762,7 +751,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0 = tiling_->kL0;
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
-    AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
                      "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
                      ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
                      cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
@@ -776,7 +764,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint64_t ogOutElOff = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
 
         if (og == 0 || og == ogPerCore - 1) {
-            AscendC::printf("[DBG] og=%u ogBase=%llu ogFmapOff=%llu ogWtOff=%llu ogBsOff=%llu ogOutElOff=%llu\n",
                             og, (unsigned long long)ogBase,
                             (unsigned long long)ogFmapOff, (unsigned long long)ogWtOff,
                             (unsigned long long)ogBsOff, (unsigned long long)ogOutElOff);
@@ -787,7 +774,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
 
-        AscendC::printf("[DFX] og=%u scale0[0]=0x%llx scale0[1]=0x%llx scale0[31]=0x%llx ogBsOff=%llu ogFmapOff=%llu ogWtOff=%llu ogOutElOff=%llu\n",
                         og,
                         (unsigned long long)scale0Gm_.GetValue(0),
                         (unsigned long long)scale0Gm_.GetValue(1),
