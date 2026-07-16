@@ -739,10 +739,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
     for (uint32_t og = 0; og < ogPerCore; og++) {
-        if (og > 0) {
-            WaitFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
-        }
-
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
         uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(cinAligned_) * tiling_->hin * tiling_->win;
         uint64_t ogWtOff   = ogBase * static_cast<uint64_t>(bl1ElemCount_);
@@ -847,7 +843,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
-    SetFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
+    PipeBarrier<PIPE_ALL>();
     } // for og
 }
 #endif
