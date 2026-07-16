@@ -32,8 +32,6 @@ constexpr int64_t FP32_ALIGN = 8;
 constexpr int64_t FP32_BYTES = sizeof(float);
 constexpr uint32_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
 constexpr int64_t VEC_ALIGN = static_cast<int64_t>(VL_FP32);
-constexpr int64_t NUMPY_PAIRWISE_BLOCK_SIZE = 128;
-constexpr int32_t NUMPY_PAIRWISE_MAX_DEPTH = 64;
 
 constexpr CastTrait castTraitB162B32 = {
     RegLayout::ZERO,
@@ -72,9 +70,7 @@ private:
     __aicore__ inline void CopyInChunk(int64_t r, int64_t chunkOffset, int64_t chunkCount);
     __aicore__ inline void CopyOutChunk(int64_t r, int64_t chunkOffset, int64_t chunkCount);
 
-    static __aicore__ inline float Fp32Add(float lhs, float rhs);
-    static __aicore__ inline float NumpyPairwiseSumSmall(
-        __ubuf__ float* dataAddr, int64_t start, int64_t count);
+    static __aicore__ inline float NumpyPairwiseSumSmall(__ubuf__ float* dataAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSum(__ubuf__ float* dataAddr, int64_t count);
 
     // ── __simd_callee__ sub-functions ──
@@ -111,17 +107,12 @@ private:
         RegTensor<float>& vDu, RegTensor<float>& vDy, RegTensor<float>& vF, RegTensor<float>& vWt,
         RegTensor<float>& vMu, float mrVal, MaskReg& pregMask);
 
-    static __simd_callee__ inline void ProcessRowVfPreamble(
-        RegTensor<float>& vG, RegTensor<float>& vU, RegTensor<float>& vMg, RegTensor<float>& vMu,
-        RegTensor<float>& vS, RegTensor<float>& vOnes, RegTensor<float>& vZeros,
-        float clampLimit, MaskReg& pregMask);
-
     // ── __simd_vf__ main compute ──
 
     static __simd_vf__ inline void ProcessRowVf(
         __ubuf__ float* dyRowAddr, __ubuf__ float* gRowAddr, __ubuf__ float* uRowAddr, __ubuf__ float* tkRowAddr,
-        __ubuf__ float* dgRowAddr, __ubuf__ float* duRowAddr, __ubuf__ float* dwProductAddr,
-        __ubuf__ float* yoRowAddr, float clampLimit, float mrVal, uint32_t calCount);
+        __ubuf__ float* dgRowAddr, __ubuf__ float* duRowAddr, __ubuf__ float* dwProductAddr, __ubuf__ float* yoRowAddr,
+        float clampLimit, float mrVal, uint32_t calCount);
 
     static __simd_vf__ inline void CastOutRowVf(
         __ubuf__ float* dgRowPtr, __ubuf__ float* duRowPtr, __ubuf__ inType* dxOutGatePtr, __ubuf__ inType* dxOutUpPtr,
@@ -139,13 +130,13 @@ private:
     TQue<QuePosition::VECIN, 2> dyQ_, xQ_;
     TQue<QuePosition::VECIN, 1> weightQ_, yOriginQ_;
     TQue<QuePosition::VECOUT, 1> dxOutQ_, dwOutQ_;
-    TBuf<TPosition::VECCALC> dyDgBuf_, xDxOutBuf_, yoBuf_;
+    TBuf<TPosition::VECCALC> dyDgBuf_, xDxOutBuf_, yoBuf_, dwAccumBuf_;
 
     // ── Tiling state ──
 
     const SwigluGroupGradTilingData* td_ = nullptr;
     int64_t H_ = 0, dim2H_ = 0, HA_ = 0, dim2HA_ = 0, blkHA_ = 0;
-    int64_t splitHidden_ = 0, ubChunkH_ = 0;
+    int64_t splitHidden_ = 0, ubChunkH_ = 0, numChunksPerRow_ = 0;
     float c_ = 0.0f;
     int64_t bOff_ = 0, bLen_ = 0, ubF_ = 0;
 };
@@ -166,6 +157,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
     dim2HA_ = HA_ * 2;
     splitHidden_ = td->splitHidden;
     ubChunkH_ = td->ubChunkH;
+    numChunksPerRow_ = td->numChunksPerRow;
 
     if (td->totalRows == 0 || td->blkH == 0) {
         bOff_ = 0;
@@ -203,11 +195,18 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
     }
 
     int64_t dt = sizeof(inType);
+
     if (splitHidden_ == 0) {
-        int64_t cH = blkHA_ * HA_, c2H = blkHA_ * dim2HA_;
-        int64_t dyBytes = cH * dt, xBytes = c2H * dt, dxBytes = c2H * dt;
-        int64_t dyFBytes = cH * FP32_BYTES, xFBytes = c2H * FP32_BYTES;
-        int64_t wtBytes = AlignUp(blkHA_ * FP32_BYTES, 32), dwBytes = wtBytes;
+        int64_t cH = blkHA_ * HA_;
+        int64_t c2H = blkHA_ * dim2HA_;
+        int64_t dyBytes = cH * dt;
+        int64_t xBytes = c2H * dt;
+        int64_t dxBytes = c2H * dt;
+        int64_t dyFBytes = cH * FP32_BYTES;
+        int64_t xFBytes = c2H * FP32_BYTES;
+        int64_t wtBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
+        int64_t dwBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
+
         pipe_.InitBuffer(dyQ_, 2, dyBytes);
         pipe_.InitBuffer(xQ_, 2, xBytes);
         pipe_.InitBuffer(dxOutQ_, 1, dxBytes);
@@ -226,10 +225,16 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
             pipe_.InitBuffer(dwOutQ_, 1, dwBytes);
         }
     } else {
-        int64_t chunkH = ubChunkH_, chunk2H = 2 * ubChunkH_;
-        int64_t dyBytes = chunkH * dt, xBytes = chunk2H * dt, dxBytes = chunk2H * dt;
-        int64_t dyFBytes = chunkH * FP32_BYTES, xFBytes = chunk2H * FP32_BYTES;
-        int64_t wtBytes = AlignUp(1, FP32_ALIGN) * FP32_BYTES, dwBytes = wtBytes;
+        int64_t chunkH = ubChunkH_;
+        int64_t chunk2H = 2 * ubChunkH_;
+        int64_t dyBytes = chunkH * dt;
+        int64_t xBytes = chunk2H * dt;
+        int64_t dxBytes = chunk2H * dt;
+        int64_t dyFBytes = chunkH * FP32_BYTES;
+        int64_t xFBytes = chunk2H * FP32_BYTES;
+        int64_t wtBytes = AlignUp(1, FP32_ALIGN) * FP32_BYTES;
+        int64_t dwBytes = AlignUp(1, FP32_ALIGN) * FP32_BYTES;
+
         pipe_.InitBuffer(dyQ_, 1, dyBytes);
         pipe_.InitBuffer(xQ_, 1, xBytes);
         pipe_.InitBuffer(dxOutQ_, 1, dxBytes);
@@ -244,6 +249,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
             }
         }
         if constexpr (HTK) {
+            pipe_.InitBuffer(dwAccumBuf_, AlignUp(numChunksPerRow_ * FP32_BYTES, 32));
             pipe_.InitBuffer(weightQ_, 1, wtBytes);
             pipe_.InitBuffer(dwOutQ_, 1, dwBytes);
         }
@@ -260,17 +266,13 @@ __aicore__ inline int64_t SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::B0_Com
     if constexpr (HAT) {
         realBs = 0;
         for (int64_t g = 0; g < td_->groupIndexG; g++) {
-            int64_t count = groupIndexGm_.GetValue(g);
-            if (count <= 0) {
-                continue;
-            }
-            int64_t remaining = td_->totalRows - realBs;
-            if (count >= remaining) {
-                realBs = td_->totalRows;
-                break;
-            }
-            realBs += count;
+            int64_t cur = groupIndexGm_.GetValue(g);
+            realBs += cur;
         }
+        if (realBs > td_->totalRows)
+            realBs = td_->totalRows;
+        if (realBs < 0)
+            realBs = 0;
     }
     return realBs;
 }
@@ -493,63 +495,55 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Du(
 // kernels cannot rely on runtime recursion.
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
-__aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Fp32Add(float lhs, float rhs)
-{
-    volatile float result = lhs + rhs;
-    return result;
-}
-
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseSumSmall(
     __ubuf__ float* dataAddr, int64_t start, int64_t count)
 {
+    __ubuf__ float* p = dataAddr + start;
+
     if (count < 8) {
         float result = -0.0f;
         for (int64_t i = 0; i < count; i++) {
-            result = Fp32Add(result, *(dataAddr + start + i));
+            result += p[i];
         }
         return result;
     }
 
-    float r0 = *(dataAddr + start + 0);
-    float r1 = *(dataAddr + start + 1);
-    float r2 = *(dataAddr + start + 2);
-    float r3 = *(dataAddr + start + 3);
-    float r4 = *(dataAddr + start + 4);
-    float r5 = *(dataAddr + start + 5);
-    float r6 = *(dataAddr + start + 6);
-    float r7 = *(dataAddr + start + 7);
+    float r0 = p[0];
+    float r1 = p[1];
+    float r2 = p[2];
+    float r3 = p[3];
+    float r4 = p[4];
+    float r5 = p[5];
+    float r6 = p[6];
+    float r7 = p[7];
 
     int64_t i = 8;
     int64_t alignedCount = count - count % 8;
     for (; i < alignedCount; i += 8) {
-        r0 = Fp32Add(r0, *(dataAddr + start + i + 0));
-        r1 = Fp32Add(r1, *(dataAddr + start + i + 1));
-        r2 = Fp32Add(r2, *(dataAddr + start + i + 2));
-        r3 = Fp32Add(r3, *(dataAddr + start + i + 3));
-        r4 = Fp32Add(r4, *(dataAddr + start + i + 4));
-        r5 = Fp32Add(r5, *(dataAddr + start + i + 5));
-        r6 = Fp32Add(r6, *(dataAddr + start + i + 6));
-        r7 = Fp32Add(r7, *(dataAddr + start + i + 7));
+        r0 += p[i + 0];
+        r1 += p[i + 1];
+        r2 += p[i + 2];
+        r3 += p[i + 3];
+        r4 += p[i + 4];
+        r5 += p[i + 5];
+        r6 += p[i + 6];
+        r7 += p[i + 7];
     }
 
-    float t01 = Fp32Add(r0, r1);
-    float t23 = Fp32Add(r2, r3);
-    float t45 = Fp32Add(r4, r5);
-    float t67 = Fp32Add(r6, r7);
-    float t0123 = Fp32Add(t01, t23);
-    float t4567 = Fp32Add(t45, t67);
-    float result = Fp32Add(t0123, t4567);
+    float t01 = r0 + r1;
+    float t23 = r2 + r3;
+    float t45 = r4 + r5;
+    float t67 = r6 + r7;
+    float t0123 = t01 + t23;
+    float t4567 = t45 + t67;
+    float result = t0123 + t4567;
 
     for (; i < count; i++) {
-        result = Fp32Add(result, *(dataAddr + start + i));
+        result += p[i];
     }
     return result;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// NumpyPairwiseSum — reduce a row with NumPy-compatible FP32 ordering
-// ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPairwiseSum(
     __ubuf__ float* dataAddr, int64_t count)
@@ -558,10 +552,11 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
         return -0.0f;
     }
 
-    int64_t starts[NUMPY_PAIRWISE_MAX_DEPTH];
-    int64_t counts[NUMPY_PAIRWISE_MAX_DEPTH];
-    uint8_t states[NUMPY_PAIRWISE_MAX_DEPTH];
-    float leftValues[NUMPY_PAIRWISE_MAX_DEPTH];
+    constexpr int32_t MAX_PAIRWISE_DEPTH = 16;
+    int64_t starts[MAX_PAIRWISE_DEPTH];
+    int64_t counts[MAX_PAIRWISE_DEPTH];
+    uint8_t states[MAX_PAIRWISE_DEPTH];
+    float leftValues[MAX_PAIRWISE_DEPTH];
 
     int32_t top = 0;
     starts[0] = 0;
@@ -570,26 +565,35 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
     float value = -0.0f;
 
     while (top >= 0) {
-        if (counts[top] <= NUMPY_PAIRWISE_BLOCK_SIZE) {
+        if (counts[top] <= 128) {
             value = NumpyPairwiseSumSmall(dataAddr, starts[top], counts[top]);
             top--;
-            while (top >= 0 && states[top] == 2) {
-                value = Fp32Add(leftValues[top], value);
+
+            while (true) {
+                if (top < 0) {
+                    return value;
+                }
+
+                if (states[top] == 1) {
+                    leftValues[top] = value;
+                    states[top] = 2;
+
+                    int64_t split = counts[top] / 2;
+                    split -= split % 8;
+                    int64_t rightStart = starts[top] + split;
+                    int64_t rightCount = counts[top] - split;
+
+                    top++;
+                    starts[top] = rightStart;
+                    counts[top] = rightCount;
+                    states[top] = 0;
+                    break;
+                }
+
+                float combined = leftValues[top] + value;
+                value = combined;
                 top--;
             }
-            if (top < 0) {
-                return value;
-            }
-            leftValues[top] = value;
-            states[top] = 2;
-            int64_t split = counts[top] / 2;
-            split -= split % 8;
-            int64_t rightStart = starts[top] + split;
-            int64_t rightCount = counts[top] - split;
-            top++;
-            starts[top] = rightStart;
-            counts[top] = rightCount;
-            states[top] = 0;
         } else {
             int64_t split = counts[top] / 2;
             split -= split % 8;
@@ -607,62 +611,74 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ProcessRowVfPreamble — clamp, mask, sigmoid, and SiLU setup
-// ═══════════════════════════════════════════════════════════════════════════════
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
-__simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessRowVfPreamble(
-    RegTensor<float>& vG, RegTensor<float>& vU, RegTensor<float>& vMg, RegTensor<float>& vMu,
-    RegTensor<float>& vS, RegTensor<float>& vOnes, RegTensor<float>& vZeros,
-    float clampLimit, MaskReg& pregMask)
-{
-    if constexpr (HC) {
-        MaskReg cmpMaskG;
-        ClampMask(cmpMaskG, vG, clampLimit, pregMask);
-        SelectMask(vMg, cmpMaskG, vOnes, vZeros, pregMask);
-        MaskReg cmpULt;
-        MaskReg cmpNegULt;
-        RegTensor<float> vNegU;
-        ClipMask(cmpULt, cmpNegULt, vNegU, vU, clampLimit, pregMask);
-        RegTensor<float> vMuLt;
-        RegTensor<float> vMuGt;
-        SelectMask(vMuLt, cmpULt, vOnes, vZeros, pregMask);
-        SelectMask(vMuGt, cmpNegULt, vOnes, vZeros, pregMask);
-        Mul(vMu, vMuLt, vMuGt, pregMask);
-        ClampClip(vG, vU, clampLimit, pregMask);
-    }
-    Sigmoid(vS, vG, vOnes, pregMask);
-    Silu(vG, vS, vZeros, pregMask);
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
 // ProcessRowVf — fused per-row dx compute and FP32 dw-product materialization
-//   dwProductAddr receives dy*(f*u) in original element order.
+//   dwProductAddr receives dy*yOrigin or dy*f*u in original element order.
 //   The scalar result is reduced outside VF by NumpyPairwiseSum.
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessRowVf(
     __ubuf__ float* dyRowAddr, __ubuf__ float* gRowAddr, __ubuf__ float* uRowAddr, __ubuf__ float* tkRowAddr,
-    __ubuf__ float* dgRowAddr, __ubuf__ float* duRowAddr, __ubuf__ float* dwProductAddr,
-    __ubuf__ float* yoRowAddr, float clampLimit, float mrVal, uint32_t calCount)
+    __ubuf__ float* dgRowAddr, __ubuf__ float* duRowAddr, __ubuf__ float* dwProductAddr, __ubuf__ float* yoRowAddr,
+    float clampLimit, float mrVal, uint32_t calCount)
 {
-    MaskReg mask; MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-    RegTensor<float> vOnes, vZeros;
-    Duplicate(vOnes, float(1.0), pregAll); Duplicate(vZeros, float(0.0), pregAll);
+    MaskReg mask;
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+
+    RegTensor<float> vOnes;
+    RegTensor<float> vZeros;
+    Duplicate(vOnes, float(1.0), pregAll);
+    Duplicate(vZeros, float(0.0), pregAll);
+
     RegTensor<float> vWt;
     if constexpr (HTK) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(vWt, tkRowAddr);
     }
-    RegTensor<float> vDy, vG, vU, vS, vSP, vFS;
-    RegTensor<float> vDg, vDu, vMg, vMu, vDwProduct;
+
+    RegTensor<float> vDy;
+    RegTensor<float> vG;
+    RegTensor<float> vU;
+    RegTensor<float> vS;
+    RegTensor<float> vSP;
+    RegTensor<float> vFS;
+    RegTensor<float> vDg;
+    RegTensor<float> vDu;
+    RegTensor<float> vMg;
+    RegTensor<float> vMu;
+    RegTensor<float> vDwProduct;
+
     uint16_t repeatTimes = static_cast<uint16_t>((calCount + VL_FP32 - 1) / VL_FP32);
+
     for (uint16_t i = 0; i < repeatTimes; i++) {
         uint32_t offset = i * VL_FP32;
         uint32_t curCount = (calCount - offset > VL_FP32) ? VL_FP32 : (calCount - offset);
         mask = UpdateMask<float>(curCount);
+
         LoadAlign(vDy, dyRowAddr + offset);
         LoadAlign(vG, gRowAddr + offset);
         LoadAlign(vU, uRowAddr + offset);
-        ProcessRowVfPreamble(vG, vU, vMg, vMu, vS, vOnes, vZeros, clampLimit, mask);
+
+        if constexpr (HC) {
+            MaskReg cmpMaskG;
+            ClampMask(cmpMaskG, vG, clampLimit, mask);
+            SelectMask(vMg, cmpMaskG, vOnes, vZeros, mask);
+
+            MaskReg cmpULt;
+            MaskReg cmpNegULt;
+            RegTensor<float> vNegU;
+            ClipMask(cmpULt, cmpNegULt, vNegU, vU, clampLimit, mask);
+
+            RegTensor<float> vMuLt;
+            RegTensor<float> vMuGt;
+            SelectMask(vMuLt, cmpULt, vOnes, vZeros, mask);
+            SelectMask(vMuGt, cmpNegULt, vOnes, vZeros, mask);
+            Mul(vMu, vMuLt, vMuGt, mask);
+
+            ClampClip(vG, vU, clampLimit, mask);
+        }
+
+        Sigmoid(vS, vG, vOnes, mask);
+        Silu(vG, vS, vZeros, mask);
+
         if constexpr (HTK) {
             if constexpr (HYO) {
                 RegTensor<float> vYO;
@@ -673,14 +689,11 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
                 Mul(vDwProduct, vDwProduct, vU, mask);
             }
         }
+
         SiluPrime(vSP, vFS, vS, vG, vOnes, mask);
-        if (mrVal == 0.0f) {
-            Duplicate(vDg, 0.0f, mask);
-            Duplicate(vDu, 0.0f, mask);
-        } else {
-            Dg(vDg, vDy, vSP, vU, vWt, vMg, mrVal, mask);
-            Du(vDu, vDy, vG, vWt, vMu, mrVal, mask);
-        }
+        Dg(vDg, vDy, vSP, vU, vWt, vMg, mrVal, mask);
+        Du(vDu, vDy, vG, vWt, vMu, mrVal, mask);
+
         if constexpr (HTK) {
             StoreAlign(dwProductAddr + offset, vDwProduct, mask);
         }
@@ -831,22 +844,25 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             __ubuf__ float* dyAddr = (__ubuf__ float*)dyD.GetPhyAddr();
             __ubuf__ float* xAddr = (__ubuf__ float*)xD.GetPhyAddr();
             __ubuf__ float* dxOutAddr = (__ubuf__ float*)dxOutLocal.GetPhyAddr();
+
             PipeBarrier<PIPE_ALL>();
             for (int64_t r = 0; r < rows; r++) {
                 int64_t globalRow = gmOff + r;
                 __ubuf__ float* dwProductAddr = HTK ? (dyAddr + r * HA_) : nullptr;
                 ProcessRowVf(
-                    dyAddr + r * HA_, xAddr + r * dim2HA_, xAddr + r * dim2HA_ + HA_,
-                    tkAddr ? tkAddr + r : nullptr, dxOutAddr + r * dim2HA_, dxOutAddr + r * dim2HA_ + HA_,
-                    dwProductAddr, yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
+                    dyAddr + r * HA_, xAddr + r * dim2HA_, xAddr + r * dim2HA_ + HA_, tkAddr ? tkAddr + r : nullptr,
+                    dxOutAddr + r * dim2HA_, dxOutAddr + r * dim2HA_ + HA_, dwProductAddr,
+                    yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
             }
             PipeBarrier<PIPE_ALL>();
+
             if constexpr (HTK) {
                 for (int64_t r = 0; r < rows; r++) {
-                    *(dwOutAddr + r) = Fp32Add(0.0f, NumpyPairwiseSum(dyAddr + r * HA_, H_));
+                    *(dwOutAddr + r) = NumpyPairwiseSum(dyAddr + r * HA_, H_);
                 }
             }
             PipeBarrier<PIPE_ALL>();
+
             dyQ_.FreeTensor(dyD);
             xQ_.FreeTensor(xD);
             if constexpr (HTK && HYO) {
@@ -864,22 +880,25 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
             }
             __ubuf__ float* dyDgAddr = (__ubuf__ float*)dyDgF.GetPhyAddr();
             __ubuf__ float* xDxOutAddr = (__ubuf__ float*)xDxOutF.GetPhyAddr();
+
             PipeBarrier<PIPE_ALL>();
             for (int64_t r = 0; r < rows; r++) {
                 int64_t globalRow = gmOff + r;
                 __ubuf__ float* dwProductAddr = HTK ? (xDxOutAddr + r * dim2HA_) : nullptr;
                 ProcessRowVf(
                     dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_, xDxOutAddr + r * dim2HA_ + HA_,
-                    tkAddr ? tkAddr + r : nullptr, dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_ + HA_,
-                    dwProductAddr, yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
+                    tkAddr ? tkAddr + r : nullptr, dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_ + HA_, dwProductAddr,
+                    yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
             }
             PipeBarrier<PIPE_ALL>();
+
             if constexpr (HTK) {
                 for (int64_t r = 0; r < rows; r++) {
-                    *(dwOutAddr + r) = Fp32Add(0.0f, NumpyPairwiseSum(xDxOutAddr + r * dim2HA_, H_));
+                    *(dwOutAddr + r) = NumpyPairwiseSum(xDxOutAddr + r * dim2HA_, H_);
                 }
             }
             PipeBarrier<PIPE_ALL>();
+
             __ubuf__ inType* dxOutAddr = (__ubuf__ inType*)dxOutLocal.GetPhyAddr();
             for (int64_t r = 0; r < rows; r++) {
                 CastOutRowVf(
@@ -899,7 +918,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ProcessChunk — splitHidden=1, maximal NumPy subtrees that fit in UB
+// ProcessChunk — splitHidden=1, per-chunk processing，
+//   Each chunk materializes products and uses NumPy pairwise reduction locally.
+//   Chunk partials are combined with the same pairwise routine at row end.
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunk(int64_t effLen, int64_t realBs)
@@ -920,31 +941,26 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             tkAddr = (__ubuf__ float*)tkF.GetPhyAddr();
         }
 
-        float leftPartial[NUMPY_PAIRWISE_MAX_DEPTH];
-        float rootResult = -0.0f;
-        int64_t nextStart = 0;
+        LocalTensor<float> dwAccumLocal;
+        __ubuf__ float* dwAccumAddr = nullptr;
+        if constexpr (HTK) {
+            dwAccumLocal = dwAccumBuf_.Get<float>();
+            dwAccumAddr = (__ubuf__ float*)dwAccumLocal.GetPhyAddr();
+        }
 
-        while (nextStart < H_) {
-            int64_t rangeStart = 0;
-            int64_t rangeCount = H_;
-            uint64_t pathBits = 0;
-            uint32_t depth = 0;
-            while (rangeCount > ubChunkH_) {
-                int64_t leftCount = rangeCount / 2;
-                leftCount -= leftCount % FP32_ALIGN;
-                if (nextStart < rangeStart + leftCount) {
-                    rangeCount = leftCount;
-                } else {
-                    pathBits |= static_cast<uint64_t>(1) << depth;
-                    rangeStart += leftCount;
-                    rangeCount -= leftCount;
-                }
-                depth++;
+        int64_t validChunkCount = 0;
+        for (int64_t c = 0; c < numChunksPerRow_; c++) {
+            int64_t chunkOffset = c * ubChunkH_;
+            if (chunkOffset >= H_) {
+                break;
             }
 
-            uint32_t chunkCountU32 = static_cast<uint32_t>(rangeCount);
-            float leafResult = -0.0f;
-            CopyInChunk(r, rangeStart, rangeCount);
+            int64_t remainH = H_ - chunkOffset;
+            int64_t chunkCount = (remainH > ubChunkH_) ? ubChunkH_ : remainH;
+            uint32_t chunkCountU32 = static_cast<uint32_t>(chunkCount);
+
+            CopyInChunk(r, chunkOffset, chunkCount);
+
             if constexpr (IsSameType<inType, float>::value) {
                 LocalTensor<float> dyD = dyQ_.DeQue<float>();
                 LocalTensor<float> xD = xQ_.DeQue<float>();
@@ -958,15 +974,18 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 __ubuf__ float* xAddr = (__ubuf__ float*)xD.GetPhyAddr();
                 LocalTensor<float> dxOutLocal = dxOutQ_.AllocTensor<float>();
                 __ubuf__ float* dxOutAddr = (__ubuf__ float*)dxOutLocal.GetPhyAddr();
+
                 PipeBarrier<PIPE_ALL>();
                 ProcessRowVf(
-                    dyAddr, xAddr, xAddr + ubChunkH_, tkAddr, dxOutAddr, dxOutAddr + ubChunkH_,
-                    HTK ? dyAddr : nullptr, yoAddr, c_, mrVal, chunkCountU32);
+                    dyAddr, xAddr, xAddr + ubChunkH_, tkAddr, dxOutAddr, dxOutAddr + ubChunkH_, HTK ? dyAddr : nullptr,
+                    yoAddr, c_, mrVal, chunkCountU32);
                 PipeBarrier<PIPE_ALL>();
+
                 if constexpr (HTK) {
-                    leafResult = NumpyPairwiseSum(dyAddr, rangeCount);
+                    *(dwAccumAddr + validChunkCount) = NumpyPairwiseSum(dyAddr, chunkCount);
                 }
                 PipeBarrier<PIPE_ALL>();
+
                 dyQ_.FreeTensor(dyD);
                 xQ_.FreeTensor(xD);
                 if constexpr (HTK && HYO) {
@@ -978,34 +997,39 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 LocalTensor<inType> xD = xQ_.DeQue<inType>();
                 LocalTensor<float> dyF = dyDgBuf_.Get<float>();
                 LocalTensor<float> xF = xDxOutBuf_.Get<float>();
-                Cast(dyF, dyD, RoundMode::CAST_NONE, rangeCount);
+
+                Cast(dyF, dyD, RoundMode::CAST_NONE, chunkCount);
                 PipeBarrier<PIPE_ALL>();
-                Cast(xF, xD, RoundMode::CAST_NONE, rangeCount);
+                Cast(xF, xD, RoundMode::CAST_NONE, chunkCount);
                 PipeBarrier<PIPE_ALL>();
-                Cast(xF[ubChunkH_], xD[ubChunkH_], RoundMode::CAST_NONE, rangeCount);
+                Cast(xF[ubChunkH_], xD[ubChunkH_], RoundMode::CAST_NONE, chunkCount);
                 PipeBarrier<PIPE_ALL>();
                 dyQ_.FreeTensor(dyD);
                 xQ_.FreeTensor(xD);
+
                 LocalTensor<float> yoF;
                 __ubuf__ float* yoAddr = nullptr;
                 if constexpr (HTK && HYO) {
                     LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
                     yoF = yoBuf_.Get<float>();
-                    Cast(yoF, yoD, RoundMode::CAST_NONE, rangeCount);
+                    Cast(yoF, yoD, RoundMode::CAST_NONE, chunkCount);
                     PipeBarrier<PIPE_ALL>();
                     yOriginQ_.FreeTensor(yoD);
                     yoAddr = (__ubuf__ float*)yoF.GetPhyAddr();
                 }
+
                 __ubuf__ float* dyFAddr = (__ubuf__ float*)dyF.GetPhyAddr();
                 __ubuf__ float* gAddr = (__ubuf__ float*)xF.GetPhyAddr();
                 __ubuf__ float* uAddr = (__ubuf__ float*)xF.GetPhyAddr() + ubChunkH_;
+
                 PipeBarrier<PIPE_ALL>();
                 ProcessRowVf(
-                    dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr, HTK ? gAddr : nullptr,
-                    yoAddr, c_, mrVal, chunkCountU32);
+                    dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr, HTK ? gAddr : nullptr, yoAddr, c_, mrVal,
+                    chunkCountU32);
                 PipeBarrier<PIPE_ALL>();
+
                 if constexpr (HTK) {
-                    leafResult = NumpyPairwiseSum(gAddr, rangeCount);
+                    *(dwAccumAddr + validChunkCount) = NumpyPairwiseSum(gAddr, chunkCount);
                 }
                 PipeBarrier<PIPE_ALL>();
 
@@ -1015,25 +1039,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 PipeBarrier<PIPE_ALL>();
                 dxOutQ_.EnQue(dxOutLocal);
             }
-            CopyOutChunk(r, rangeStart, rangeCount);
 
-            if constexpr (HTK) {
-                float value = leafResult;
-                bool reachedRoot = true;
-                for (int32_t d = static_cast<int32_t>(depth) - 1; d >= 0; d--) {
-                    bool isRightChild = ((pathBits >> d) & static_cast<uint64_t>(1)) != 0;
-                    if (!isRightChild) {
-                        leftPartial[d] = value;
-                        reachedRoot = false;
-                        break;
-                    }
-                    value = Fp32Add(leftPartial[d], value);
-                }
-                if (reachedRoot) {
-                    rootResult = value;
-                }
-            }
-            nextStart = rangeStart + rangeCount;
+            CopyOutChunk(r, chunkOffset, chunkCount);
+            validChunkCount++;
         }
 
         if constexpr (HTK) {
@@ -1042,7 +1050,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
             LocalTensor<float> dwOutLocal = dwOutQ_.AllocTensor<float>();
             __ubuf__ float* dwOutAddr = (__ubuf__ float*)dwOutLocal.GetPhyAddr();
-            *dwOutAddr = Fp32Add(0.0f, rootResult);
+            *dwOutAddr = NumpyPairwiseSum(dwAccumAddr, validChunkCount);
             PipeBarrier<PIPE_ALL>();
 
             dwOutQ_.EnQue(dwOutLocal);

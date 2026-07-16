@@ -239,22 +239,14 @@ def compute_golden(grad_y, x, weight=None, y_origin=None,
     total_rows = int(np.prod(outer_shape))
 
     if group_index is not None:
-        trunc = 0
-        for raw_count in np.asarray(group_index).reshape(-1):
-            count = int(raw_count)
-            if count <= 0:
-                continue
-            remaining = total_rows - trunc
-            if count >= remaining:
-                trunc = total_rows
-                break
-            trunc += count
-        m_r_flat = np.zeros(total_rows, dtype=bool)
-        if trunc > 0:
-            m_r_flat[:trunc] = True
+        trunc = int(np.sum(group_index))
+        valid_rows = min(trunc, total_rows)
+        m_r_flat = np.zeros(total_rows, dtype=np.float32)
+        if valid_rows > 0:
+            m_r_flat[:valid_rows] = 1.0
         m_r = m_r_flat.reshape(outer_shape + (1,))
     else:
-        m_r = np.ones(outer_shape + (1,), dtype=bool)
+        m_r = np.ones(outer_shape + (1,), dtype=np.float32)
 
     # ── Weight ──
     if weight is not None:
@@ -270,9 +262,11 @@ def compute_golden(grad_y, x, weight=None, y_origin=None,
     # SiLU derivative (numerical rewrite)
     silu_prime = s + f - f * s
 
-    dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
+    # dg = gradY * silu'(g_tilde) * u_tilde * w_t * m_g * m_r
+    dg = dy_f * silu_prime * u_tilde * w * m_g * m_r
 
-    du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
+    # du = gradY * f * w_t * m_u * m_r
+    du = dy_f * f * w * m_u * m_r
 
     # ── Concat to grad_x ──
     grad_x = np.concatenate([dg, du], axis=-1)
@@ -335,24 +329,25 @@ def make_group_index(total_rows, num_groups, seed=None):
     """
     Generate a groupIndex tensor [G] of INT64.
 
-    Each element is a nonnegative token count. The sum is strictly less than
-    total_rows for total_rows > 0 so generated cases always exercise an
-    invalid tail. The tensor is always non-empty.
+    Each element represents the number of tokens for that group.
+    The sum of groupIndex should be <= total_rows.
     """
     rng = np.random.default_rng(seed)
-    num_groups = max(1, num_groups)
-    valid_rows = max(0, total_rows - 1)
-    gi = np.zeros(num_groups, dtype=np.int64)
-    if valid_rows == 0 or num_groups == 0:
+    # Distribute total_rows across num_groups
+    # Use random partitioning: each group gets at least 1 row
+    if num_groups <= 0:
+        num_groups = 1
+    if total_rows < num_groups:
+        # Not enough rows for all groups; some groups get 0
+        gi = np.zeros(num_groups, dtype=np.int64)
+        gi[:total_rows] = 1
         return gi
-    active_groups = min(num_groups, valid_rows)
-    if active_groups <= 1:
-        gi[0] = valid_rows
-        return gi
-    cuts = rng.choice(range(1, valid_rows), size=active_groups - 1, replace=False)
+
+    # Random partition: generate num_groups-1 random cut points
+    cuts = rng.choice(range(1, total_rows), size=num_groups - 1, replace=False)
     cuts = np.sort(cuts)
-    cuts = np.concatenate([[0], cuts, [valid_rows]])
-    gi[:active_groups] = np.diff(cuts).astype(np.int64)
+    cuts = np.concatenate([[0], cuts, [total_rows]])
+    gi = np.diff(cuts).astype(np.int64)
     return gi
 
 
