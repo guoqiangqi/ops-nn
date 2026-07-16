@@ -10,6 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import torch
+from typing import List
+
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
@@ -18,51 +21,88 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
 @register("function_scatter_for_aclnn_scatter_list")
 class FunctionScatterListApi(BaseApi):
-    def __call__(self, input_data: InputDataset, with_output: bool = False):
+    def __call__(
+        self, input_data: InputDataset, with_output: bool = False
+    ) -> List[torch.Tensor]:
         var = input_data.kwargs["var"]
         indice = input_data.kwargs["indice"]
         updates = input_data.kwargs["updates"]
-        mask = input_data.kwargs["mask"]
+        mask = input_data.kwargs.get("mask")  # 使用 get 避免 KeyError
         axis = input_data.kwargs["axis"]
-        result = []
-        for i in range(len(var)):
-            result.append(var[i].clone())
+
+        # 克隆 var 作为结果
+        result = [v.clone() for v in var]
         var_dim = result[0].dim()
         axis = axis if axis >= 0 else axis + var_dim
+
         if indice.dim() == 0:
-            for i in range(len(var)):
-                if mask is not None and i < len(mask) and mask[i].item() == 0:
-                    continue
-                src = updates[i]
-                length = min(src.size(axis), result[i].size(axis))
-                slices_src = [slice(None)] * src.dim()
-                slices_src[axis] = slice(0, length)
-                slices_dst = [slice(None)] * result[i].dim()
-                slices_dst[axis] = slice(0, length)
-                result[i][tuple(slices_dst)] = src[tuple(slices_src)]
+            self._process_0d_indices(result, indice, updates, mask, axis)
         elif indice.dim() == 1:
-            for i in range(indice.size(0)):
-                if mask is not None and i < len(mask) and mask[i].item() == 0:
-                    continue
-                idx = indice[i].item()
-                src = updates[i]
-                slices = [slice(None)] * src.dim()
-                slices[axis] = slice(0, min(src.size(axis), result[i].size(axis) - idx))
-                result[i][tuple(slices)] = src[tuple(slices)]
+            self._process_1d_indices(result, indice, updates, mask, axis)
         elif indice.dim() == 2:
-            for i in range(indice.size(0)):
-                if mask is not None and i < len(mask) and mask[i].item() == 0:
-                    continue
-                start = indice[i, 0].item()
-                length = indice[i, 1].item()
-                src = updates[i]
-                length = min(length, result[i].size(axis) - start, src.size(axis))
-                slices_src = [slice(None)] * src.dim()
-                slices_src[axis] = slice(0, length)
-                slices_dst = [slice(None)] * result[i].dim()
-                slices_dst[axis] = slice(start, start + length)
-                result[i][tuple(slices_dst)] = src[tuple(slices_src)]
+            self._process_2d_indices(result, indice, updates, mask, axis)
+        else:
+            raise ValueError(f"Unsupported indice dimension: {indice.dim()}")
+
         return result
+
+    def _process_0d_indices(self, result, indice, updates, mask, axis):
+        """处理 0 维索引"""
+        offset = indice.item()
+        for i, src in enumerate(updates):
+            if mask is not None and i < len(mask) and mask[i].item() == 0:
+                continue
+            if offset >= result[i].size(axis):
+                continue
+
+            length = min(src.size(axis), result[i].size(axis) - offset)
+            slices_src = [slice(None)] * src.dim()
+            slices_src[axis] = slice(0, length)
+
+            slices_dst = [slice(None)] * result[i].dim()
+            slices_dst[axis] = slice(offset, offset + length)
+
+            result[i][tuple(slices_dst)] = src[tuple(slices_src)]
+
+    def _process_1d_indices(self, result, indice, updates, mask, axis):
+        """处理 1 维索引"""
+        for i in range(indice.size(0)):
+            if mask is not None and i < len(mask) and mask[i].item() == 0:
+                continue
+
+            idx = indice[i].item()
+            src = updates[i]
+            length = max(0, min(src.size(axis), result[i].size(axis) - idx))
+
+            if length <= 0:
+                continue
+
+            slices = [slice(None)] * src.dim()
+            slices[axis] = slice(0, length)
+            result[i][tuple(slices)] = src[tuple(slices)]
+
+    def _process_2d_indices(self, result, indice, updates, mask, axis):
+        """处理 2 维索引"""
+        for i in range(indice.size(0)):
+            if mask is not None and i < len(mask) and mask[i].item() == 0:
+                continue
+
+            start = indice[i, 0].item()
+            length = indice[i, 1].item()
+            src = updates[i]
+
+            length = max(0, min(length, result[i].size(axis) - start, src.size(axis)))
+
+            if length <= 0:
+                continue
+
+            slices_src = [slice(None)] * src.dim()
+            slices_src[axis] = slice(0, length)
+
+            slices_dst = [slice(None)] * result[i].dim()
+            slices_dst[axis] = slice(start, start + length)
+
+            result[i][tuple(slices_dst)] = src[tuple(slices_src)]
 
 
 @register("aclnn_scatter_list")
