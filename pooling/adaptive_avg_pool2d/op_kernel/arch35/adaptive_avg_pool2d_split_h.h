@@ -434,43 +434,17 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     }
 }
 
-// kW=1: all wo have same divisor (kH only), hoist Duplicate+Cast out of wo loop.
+// kW=1: all wo share the same divisor kH — one batched Muls covers the entire row.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHoKW1(int64_t kernelH, int64_t hoLocal)
 {
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
 
-    uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
-    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) *
-                             this->vlNum_;
-    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
-    int32_t kh = static_cast<int32_t>(kernelH);
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::RegTensor<float> avgReg;
-        MicroAPI::RegTensor<int32_t> divisorReg;
-        MicroAPI::RegTensor<float> divisorCastReg;
-        MicroAPI::MaskReg calMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        MicroAPI::Duplicate(divisorReg, kh);
-        MicroAPI::Cast<float, int32_t, aapCastTraitI32F32>(divisorCastReg, divisorReg, calMask);
-
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t offset = outBaseOffset + static_cast<uint32_t>(wo) * this->vlNum_;
-            MicroAPI::DataCopy(sumReg, outAddr + offset);
-            MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-            MicroAPI::DataCopy(outAddr + offset, avgReg, calMask);
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumReg, outAddr + offset + vfLenFp32);
-                MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-                MicroAPI::DataCopy(outAddr + offset + vfLenFp32, avgReg, calMask);
-            }
-        }
-    }
+    uint32_t wOut = static_cast<uint32_t>(this->tilingData_->wOut);
+    uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wOut * this->vlNum_;
+    uint32_t rowElems = wOut * this->vlNum_;
+    float invKH = 1.0f / static_cast<float>(kernelH);
+    Muls(outLocal[outBaseOffset], outLocal[outBaseOffset], invKH, rowElems);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>

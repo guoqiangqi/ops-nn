@@ -338,39 +338,27 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 {
     LocalTensor<float> outLocal = outBuf_.Get<float>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
-
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
-    uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wStride * vlNum_;
     uint16_t woNum = static_cast<uint16_t>(tilingData_->wOut);
     int32_t kh = static_cast<int32_t>(kernelH);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::RegTensor<float> avgReg;
-        MicroAPI::RegTensor<int32_t> divisorReg;
-        MicroAPI::RegTensor<float> divisorCastReg;
-        MicroAPI::MaskReg calMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t offset = outBaseOffset + static_cast<uint32_t>(wo) * vlNum_;
-            int32_t totalKer = kh * wKerSizeAddr[wo];
-
-            MicroAPI::Duplicate(divisorReg, totalKer);
-            MicroAPI::Cast<float, int32_t, aapCastTraitI32F32>(divisorCastReg, divisorReg, calMask);
-            MicroAPI::DataCopy(sumReg, outAddr + offset);
-            MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-            MicroAPI::DataCopy(outAddr + offset, avgReg, calMask);
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumReg, outAddr + offset + vfLenFp32);
-                MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-                MicroAPI::DataCopy(outAddr + offset + vfLenFp32, avgReg, calMask);
-            }
+    for (uint16_t wo = 0; wo < woNum;) {
+        int32_t totalKer = kh * wKerSizeAddr[wo];
+        if (totalKer == 1) {
+            wo++;
+            continue;
         }
+        uint16_t batchStart = wo;
+        wo++;
+        while (wo < woNum && kh * wKerSizeAddr[wo] == totalKer) {
+            wo++;
+        }
+        uint32_t batchLen = static_cast<uint32_t>(wo - batchStart);
+        uint32_t offset = outBaseOffset + static_cast<uint32_t>(batchStart) * vlNum_;
+        float invKernel = 1.0f / static_cast<float>(totalKer);
+        Muls(outLocal[offset], outLocal[offset], invKernel, batchLen * vlNum_);
     }
 }
 
