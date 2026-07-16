@@ -76,14 +76,14 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsInputNonContiguous(uint32_
 
 uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetABatchDim(int32_t idx) const
 {
-    return (idx == 0) ? batchInfo_->batchA0 : (idx == 1) ? batchInfo_->batchA1 :
-           (idx == 2) ? batchInfo_->batchA2 : batchInfo_->batchA3;
+    return (idx == FIRST_BATCH_IDX) ? batchInfo_->batchA0 : (idx == SECOND_BATCH_IDX) ? batchInfo_->batchA1 :
+           (idx == THIRD_BATCH_IDX) ? batchInfo_->batchA2 : batchInfo_->batchA3;
 }
 
 uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetBBatchDim(int32_t idx) const
 {
-    return (idx == 0) ? batchInfo_->batchB0 : (idx == 1) ? batchInfo_->batchB1 :
-           (idx == 2) ? batchInfo_->batchB2 : batchInfo_->batchB3;
+    return (idx == FIRST_BATCH_IDX) ? batchInfo_->batchB0 : (idx == SECOND_BATCH_IDX) ? batchInfo_->batchB1 :
+           (idx == THIRD_BATCH_IDX) ? batchInfo_->batchB2 : batchInfo_->batchB3;
 }
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::hasBroadcastAxis()
