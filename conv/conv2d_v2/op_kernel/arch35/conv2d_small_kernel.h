@@ -747,11 +747,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
     AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
-                     "cinAligned_=%u singleCoreCo=%u kTotal_=%u bl1ElemCount_=%u "
-                     "actualM_=%u actualCo_=%u kTotal_=%u\n",
+                     "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
                      ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
                      cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
-                     actualM_, actualCo_, kTotal_);
+                     actualM_, actualCo_);
 
     for (uint32_t og = 0; og < ogPerCore; og++) {
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
