@@ -110,6 +110,28 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) con
                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
+{
+    return IsWithoutBatchTilingData() ? static_cast<uint64_t>(BatchMode::SINGLE_BATCH) :
+                                        static_cast<uint64_t>(BatchMode::MULTI_BATCH);
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
+{
+    const bool useMxL0CPingpong = IsMxL0CPingpong(inputParams_);
+    if (!HasVecPostProcess() && isAFullLoad_) {
+        if (useMxL0CPingpong) {
+            return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
+        }
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+    }
+    if (!HasVecPostProcess() && !isAFullLoad_ && !isBFullLoad_) {
+        return useMxL0CPingpong ? static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG) :
+                                  static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+    }
+    return AdaptiveSlidingWindowTiling::GetKernelType();
+}
+
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
