@@ -148,6 +148,7 @@ $$
 - var.shape[1:] == grad.shape[1:]，即var和grad的尾维度必须匹配。
 - var的rank >= 1。
 - indices的rank == 1。
+- lr、rho、momentum、epsilon必须为标量（shape为[] 或 [1]）。
 - indices中的值应在[0, var.shape[0])范围内且应唯一。若indices含重复值，结果不可预测（与TensorFlow行为一致）。
 - 空indices（len(indices) == 0）时跳过计算，var/ms/mom保持不变。
 - fp16/bf16内部以fp32计算后cast回原类型。
