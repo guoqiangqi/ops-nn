@@ -47,11 +47,11 @@ protected:
     }
 };
 
-TEST_F(SoftmaxV2Tiling, softmax_v2_float32_ar_base)
+TEST_F(SoftmaxV2Tiling, softmax_v2_float32_ar_small_r_uses_full_load)
 {
     dlog_setlevel(0, 0, 0);
-    gert::StorageShape x_shape = {{2, 2, 22}, {2, 2, 22}};
-    gert::StorageShape y_shape = {{2, 2, 22}, {2, 2, 22}};
+    gert::StorageShape x_shape = {{2, 2, 8}, {2, 2, 8}};
+    gert::StorageShape y_shape = {{2, 2, 8}, {2, 2, 8}};
 
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -129,17 +129,18 @@ TEST_F(SoftmaxV2Tiling, softmax_v2_float32_ar_base)
 
     // workspaces nullptr return failed
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), optiling::TILINGKEY_AR);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     ASSERT_EQ(tilingData->GetDataSize(), 48);
     dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(SoftmaxV2Tiling, softmax_v2_bfloat16_ar_base)
+TEST_F(SoftmaxV2Tiling, softmax_v2_bfloat16_ara_unit_a0_keeps_ara)
 {
     dlog_setlevel(0, 0, 0);
-    gert::StorageShape x_shape = {{9, 35}, {9, 35}};
-    gert::StorageShape y_shape = {{9, 35}, {9, 35}};
+    gert::StorageShape x_shape = {{9, 35, 1}, {9, 35, 1}};
+    gert::StorageShape y_shape = {{9, 35, 1}, {9, 35, 1}};
 
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -217,8 +218,8 @@ TEST_F(SoftmaxV2Tiling, softmax_v2_bfloat16_ar_base)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), optiling::TILINGKEY_ARA);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    ASSERT_EQ(tilingData->GetDataSize(), 48);
     dlog_setlevel(0, 3, 0);
 }

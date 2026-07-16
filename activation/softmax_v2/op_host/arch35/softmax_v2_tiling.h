@@ -232,6 +232,8 @@ protected:
     ge::graphStatus GetDimsAndCheckShapeValid();
     ge::graphStatus GetAndCheckAxes();
 
+    bool IsARShape() const { return a0_ == DIM_NUM_ONE && reduceAxes_ == xShapeSize_ - DIM_NUM_ONE; }
+
     std::string VectorToString(const std::vector<int64_t>& s);
     std::string VectorToString(const int64_t* s, int64_t size);
 
