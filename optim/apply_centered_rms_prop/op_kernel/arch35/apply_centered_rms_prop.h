@@ -267,8 +267,9 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::CopyIn(int64_t progress, int64_t
     AscendC::DataCopyPad(momLocal, momGM[progress * ubLength], copyParams, padParams);
     AscendC::DataCopyPad(gradLocal, gradGM[progress * ubLength], copyParams, padParams);
 
-    // TBE design: fill ms padding with 1.0 for numerical stability.
-    // With Maxs clamp in ComputeUpdate, this is now redundant but kept for defense.
+    // Fill ms padding lanes with 1.0 for numerical stability of the padded
+    // region. Padding lanes have grad=0 → variance = ms_out - mg_out^2 >= 0
+    // regardless, and are never written back by CopyOut; purely defensive.
     if (rightPad > 0) {
         T paddingVal = static_cast<T>(1.0f);
         for (int64_t i = currentNum; i < alignedNum; i++) {
@@ -351,11 +352,11 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
     AscendC::Muls(tmp2, tmp1, oneMinusRho, n);
     AscendC::Add(msF32, msF32, tmp2, n);
 
-    // variance = ms_out - mg_out^2 ; denom = sqrt(max(variance, 0) + epsilon)
-    // Clamp variance to non-negative to handle fp32 truncation (ms < mg^2 edge case)
+    // variance = ms_out - mg_out^2 ; denom = sqrt(variance + epsilon)
+    // No clamp: aligns with TensorFlow ApplyCenteredRMSProp semantics. When
+    // ms_out - mg_out^2 < 0, sqrt(negative) = NaN and propagates (matches TF).
     AscendC::Mul(tmp1, mgF32, mgF32, n);
     AscendC::Sub(tmp2, msF32, tmp1, n);
-    AscendC::Maxs(tmp2, tmp2, 0.0f, n); // TBE: prevent sqrt(negative)
     AscendC::Adds(tmp2, tmp2, epsVal, n);
     AscendC::Sqrt(tmp1, tmp2, n);
 
