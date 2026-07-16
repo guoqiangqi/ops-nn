@@ -183,7 +183,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         n1PerCore_ = CeilDiv(actualCo_, GN0);
     }
 
-
     totalM_ = static_cast<uint32_t>(tiling_->hout * tiling_->wout);
     uint32_t singleCoreM = static_cast<uint32_t>(tiling_->singleCoreHo);
     mIdxStart_ = mIdx_ * singleCoreM;
@@ -259,12 +258,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                afterReluWeight0 + tiling_->singleCoreCo * sizeof(uint64_t) :
                                afterReluWeight0;
     reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
-
-                     "cinAligned=%u curHiL1=%u orgWin=%u\n",
-                     al1ElemCount_, bl1OffBytes_, bl1ElemCount_, k1Total_, n1PerCore_,
-                     cinAligned_, curHiLoadL1_, orgWin_);
-                     "actualM=%u actualCo=%u\n",
-                     groupIdx_, batchIdx_, nIdx_, mIdx_, mIdxStart_, actualM_, actualCo_);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -311,8 +304,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t dnVal = tiling_->cin;
     uint32_t bufElems = tiling_->cin * tiling_->hin * tiling_->win;
     uint64_t groupOff = 0;
-    uint32_t ogTotal = tiling_->singleCoreGroupOpt;
     if (tiling_->groups > 1) {
+        uint32_t ogTotal = tiling_->singleCoreGroupOpt;
         if (ogTotal > 1) {
             // GroupOpt: groupOff already handled by outer loop ogBaseOff.
             uint32_t ogPerCore = ogTotal / tiling_->groupDim;
@@ -334,6 +327,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<FmapT> fmapGm;
     uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride * static_cast<uint64_t>(tiling_->hin) *
                             tiling_->win;
+    fmapGm.SetGlobalBuffer(
+        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff + ogFmapOff +
+            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
+        bufElems);
 
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     Dn2NzParams p;
@@ -345,18 +342,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
     p.dstNzNStride = 1;
     p.dstNzMatrixStride = 0;
-
-    if (ogTotal > 1) {
-        uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
-        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
-                               ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
-        DataCopy(al1, fmapGm[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
-        return;
-    }
-    fmapGm.SetGlobalBuffer(
-        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
-            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-        bufElems);
 
     DataCopy(al1, fmapGm, p);
 }
@@ -751,11 +736,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0 = tiling_->kL0;
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
-                     "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
-                     ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
-                     cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
-                     actualM_, actualCo_);
-
     for (uint32_t og = 0; og < ogPerCore; og++) {
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
         uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(cinAligned_) * tiling_->hin * tiling_->win;
@@ -763,25 +743,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint64_t ogBsOff   = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
         uint64_t ogOutElOff = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
 
-        if (og == 0 || og == ogPerCore - 1) {
-                            og, (unsigned long long)ogBase,
-                            (unsigned long long)ogFmapOff, (unsigned long long)ogWtOff,
-                            (unsigned long long)ogBsOff, (unsigned long long)ogOutElOff);
-        }
-
         // Stage 1: Load everything to L1 (fullload) with per-og offsets.
         LoadFmapL1(x, ogFmapOff);
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
-
-                        og,
-                        (unsigned long long)scale0Gm_.GetValue(0),
-                        (unsigned long long)scale0Gm_.GetValue(1),
-                        (unsigned long long)scale0Gm_.GetValue(31),
-                        (unsigned long long)ogBsOff,
-                        (unsigned long long)ogFmapOff,
-                        (unsigned long long)ogWtOff,
-                        (unsigned long long)ogOutElOff);
 
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -876,16 +841,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
-        // Drain Fixpipe before starting next opt-group's DMA.
-        // Without this barrier the Fixpipe from og=N may still be writing
-        // to GM when og=N+1 starts loading fmap/weight via MTE2, causing
-        // bus collision and ~50% corrupted DMA reads.  debug printf()
-        // services as an implicit fence, which is why adding it appeared
-        // to "fix" the accuracy.
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+    SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+    WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     } // for og
 }
 #endif
