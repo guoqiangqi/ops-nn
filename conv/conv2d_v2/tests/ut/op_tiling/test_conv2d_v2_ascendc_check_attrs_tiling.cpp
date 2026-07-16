@@ -29,19 +29,17 @@
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
 
-using namespace std;
-using namespace ge;
 using namespace ut_util;
 using namespace conv_tiling_utils;
 
 namespace {
 struct AttrTestParams {
-    string caseName;
+    std::string caseName;
     std::vector<int64_t> fmShape;
     std::vector<int64_t> weightShape;
     std::vector<uint32_t> pads;
-    std::vector<int64_t> strides;    // allow negative for illegal test
-    std::vector<int64_t> dilations;  // allow 0 for illegal test
+    std::vector<int64_t> strides;
+    std::vector<int64_t> dilations;
     int64_t groups;
     int64_t offsetX;
     std::string dataFormat;
@@ -92,7 +90,7 @@ void RunAttrsCheckTest(const AttrTestParams& params)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
-    string compile_info_string = R"({"hardware_info":
+    std::string compile_info_string = R"({"hardware_info":
         {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
         "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
@@ -171,14 +169,14 @@ TEST_F(TestConv2dCheckAttrs, stride_h_zero_fail)
 {
     RunAttrsCheckTest({"stride_h_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 0, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 TEST_F(TestConv2dCheckAttrs, stride_w_zero_fail)
 {
     RunAttrsCheckTest({"stride_w_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 0}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -188,14 +186,14 @@ TEST_F(TestConv2dCheckAttrs, dilation_h_zero_fail)
 {
     RunAttrsCheckTest({"dilation_h_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 0, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 TEST_F(TestConv2dCheckAttrs, dilation_w_zero_fail)
 {
     RunAttrsCheckTest({"dilation_w_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 0},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -205,7 +203,7 @@ TEST_F(TestConv2dCheckAttrs, invalid_data_format_fail)
 {
     RunAttrsCheckTest({"invalid_format", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "INVALID_XYZ", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       1, 0, "INVALID_XYZ", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -215,7 +213,7 @@ TEST_F(TestConv2dCheckAttrs, invalid_pad_mode_fail)
 {
     RunAttrsCheckTest({"invalid_padmode", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "INVALID_MODE", false, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "INVALID_MODE", false, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -225,7 +223,7 @@ TEST_F(TestConv2dCheckAttrs, groups_zero_fail)
 {
     RunAttrsCheckTest({"groups_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       0, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, true});
+                       0, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -235,7 +233,7 @@ TEST_F(TestConv2dCheckAttrs, hf32_with_fp16_dtype_fail)
 {
     RunAttrsCheckTest({"hf32_fp16", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", true, DT_FLOAT16, true, true});
+                       1, 0, "NCHW", "SPECIFIC", true, ge::DT_FLOAT16, true, true});
 }
 
 // ============================================================================
@@ -245,7 +243,7 @@ TEST_F(TestConv2dCheckAttrs, valid_attrs_success)
 {
     RunAttrsCheckTest({"valid_attrs", {1, 16, 16, 16}, {16, 16, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
 }
 
 // ============================================================================
@@ -255,14 +253,14 @@ TEST_F(TestConv2dCheckAttrs, pad_mode_same_success)
 {
     RunAttrsCheckTest({"padmode_same", {1, 16, 16, 16}, {16, 16, 3, 3},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "SAME", false, ge::DT_FLOAT16, true, false});
 }
 
 TEST_F(TestConv2dCheckAttrs, pad_mode_valid_success)
 {
     RunAttrsCheckTest({"padmode_valid", {1, 16, 16, 16}, {16, 16, 3, 3},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "VALID", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "VALID", false, ge::DT_FLOAT16, true, false});
 }
 
 // ============================================================================
@@ -273,7 +271,7 @@ TEST_F(TestConv2dCheckAttrs, groups_implicit_deduce_success)
 {
     RunAttrsCheckTest({"groups_implicit", {1, 16, 16, 16}, {16, 1, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
 }
 
 // ============================================================================
@@ -283,7 +281,7 @@ TEST_F(TestConv2dCheckAttrs, groups_4_success)
 {
     RunAttrsCheckTest({"groups_4", {1, 16, 16, 16}, {16, 4, 1, 1},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       4, 0, "NCHW", "SPECIFIC", false, DT_FLOAT16, true, false});
+                       4, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
 }
 
 // ============================================================================
@@ -293,12 +291,12 @@ TEST_F(TestConv2dCheckAttrs, pad_mode_same_upper_success)
 {
     RunAttrsCheckTest({"padmode_upper", {1, 16, 16, 16}, {16, 16, 3, 3},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME_UPPER", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "SAME_UPPER", false, ge::DT_FLOAT16, true, false});
 }
 
 TEST_F(TestConv2dCheckAttrs, pad_mode_same_lower_success)
 {
     RunAttrsCheckTest({"padmode_lower", {1, 16, 16, 16}, {16, 16, 3, 3},
                        {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME_LOWER", false, DT_FLOAT16, true, false});
+                       1, 0, "NCHW", "SAME_LOWER", false, ge::DT_FLOAT16, true, false});
 }
