@@ -441,8 +441,9 @@ static bool CheckMatmulV3Support(const aclTensor* x1, const aclTensor* x2, const
                                     mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     bool isFP32Wnz = mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
                      mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
-    return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 || isFP32Wnz;
+    return true;
+    // return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
+    //        CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 || isFP32Wnz;
 }
 
 static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
