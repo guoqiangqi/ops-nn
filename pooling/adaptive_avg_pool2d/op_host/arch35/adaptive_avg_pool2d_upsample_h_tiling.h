@@ -20,9 +20,6 @@
 #include "../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 
 namespace optiling {
-struct UpsampleHComputeInfo : public CommonComputeInfo {
-    uint64_t wInFactor{0};
-};
-DECLARE_SPLIT_TILING_CLASS(AdaptiveAvgPool2dUpsampleHTiling, UpsampleHComputeInfo)
+DECLARE_SPLIT_TILING_CLASS(AdaptiveAvgPool2dUpsampleHTiling, CommonComputeInfo)
 } // namespace optiling
 #endif // ADAPTIVE_AVG_POOL2D_UPSAMPLE_H_TILING_H
