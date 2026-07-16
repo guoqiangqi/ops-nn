@@ -37,6 +37,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using BiasType = float;
     using OutType = C_TYPE;
     using MatmulOutType = float;
+    const bool IsDualDst = false;
     // 定义BlockEpilogue类型
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
 
@@ -48,7 +49,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
         Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelMmadWithScaleMx, IsDualDst>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
 
