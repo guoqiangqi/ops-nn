@@ -86,14 +86,16 @@ public:
         batchAL1_ = Get<ZERO_FLAG>(iterBatchTuple);
         batchBL1_ = Get<FIRST_FLAG>(iterBatchTuple);
         batchL0_ = Get<THIRD_FLAG>(iterBatchTuple);
+        alignedM_ = !AType::isTrans ? CeilAlign(batchAL1_ * m_, AscendC::BLOCK_CUBE) :
+                                      CeilAlign(m_, AscendC::BLOCK_CUBE);
+        alignedN_ = CeilAlign(n_, AscendC::BLOCK_CUBE);
+        if constexpr (DispatchPolicy::enableAdd || DispatchPolicy::enableMul) {
+            OptimizeKL1WithL1Capacity();
+        }
         alignedKa_ = AType::isTrans ? CeilAlign(kL1_, AscendC::BLOCK_CUBE) :
                                       CeilAlign(kL1_, AscendC::AuxGetC0Size<A_T>());
         alignedKb_ = BType::isTrans ? CeilAlign(kL1_, AscendC::AuxGetC0Size<B_T>()) :
                                       CeilAlign(kL1_, AscendC::BLOCK_CUBE);
-        alignedM_ = !AType::isTrans ? CeilAlign(batchAL1_ * m_, AscendC::BLOCK_CUBE) :
-                                      CeilAlign(m_, AscendC::BLOCK_CUBE);
-        // 无论什么dtype n轴按16对齐
-        alignedN_ = CeilAlign(n_, AscendC::BLOCK_CUBE);
 
         al1Size_ = !AType::isTrans ? alignedKa_ * alignedM_ : batchAL1_ * alignedM_ * alignedKa_;
         bl1Size_ = batchBL1_ * alignedKb_ * alignedN_;
@@ -363,6 +365,32 @@ public:
     }
 
 private:
+    __aicore__ inline uint64_t GetL1BytesByKL1(uint64_t kL1) const
+    {
+        uint64_t alignedKa = AType::isTrans ? CeilAlign(kL1, AscendC::BLOCK_CUBE) :
+                                             CeilAlign(kL1, AscendC::AuxGetC0Size<A_T>());
+        uint64_t alignedKb = BType::isTrans ? CeilAlign(kL1, AscendC::AuxGetC0Size<B_T>()) :
+                                             CeilAlign(kL1, AscendC::BLOCK_CUBE);
+        uint64_t al1Elems = !AType::isTrans ? alignedKa * alignedM_ : batchAL1_ * alignedM_ * alignedKa;
+        uint64_t bl1Elems = batchBL1_ * alignedKb * alignedN_;
+        return (al1Elems * sizeof(A_T) + bl1Elems * sizeof(B_T)) * BUFFER_NUM;
+    }
+
+    __aicore__ inline void OptimizeKL1WithL1Capacity()
+    {
+        if (baseK_ == 0 || kL1_ >= k_) {
+            return;
+        }
+        uint64_t bestKL1 = kL1_;
+        for (uint64_t candidate = kL1_ + baseK_; candidate <= k_; candidate += baseK_) {
+            if (GetL1BytesByKL1(candidate) > AscendC::TOTAL_L1_SIZE) {
+                break;
+            }
+            bestKL1 = candidate;
+        }
+        kL1_ = bestKL1;
+    }
+
     template <typename CTensor>
     __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
                                AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
