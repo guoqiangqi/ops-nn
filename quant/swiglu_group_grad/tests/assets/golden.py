@@ -15,17 +15,9 @@ import numpy as np
 __golden__ = {"kernel": {"swiglu_group_grad": "swiglu_group_grad_golden"}}
 
 
-def swiglu_group_grad_golden(
-    grad_y,
-    x,
-    weight=None,
-    y_origin=None,
-    group_index=None,
-    *,
-    clamp_limit=0.0,
-    **kwargs,
-):
-    """
+def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
+                                group_index=None, *, clamp_limit=0.0, **kwargs):
+    '''
     Golden function for SwigluGroupGrad.
     All the parameters (names and order) follow aclnnSwigluGroupGrad API without outputs.
     All the input Tensors are numpy.ndarray.
@@ -54,11 +46,11 @@ def swiglu_group_grad_golden(
         w       = weight or 1.0        -- broadcast over hidden dim
 
     Args:
-        grad_y: Upstream gradient [T, H], BF16/FP16/FP32
-        x:           Forward input    [T, 2H], BF16/FP16/FP32
-        weight:      Optional TopK weight [T, 1], FP32
-        y_origin:    Optional forward output [T, H], BF16/FP16/FP32. When weight is present,
-                     y_origin already includes the weight multiplication and must be provided with weight.
+        grad_y: Upstream gradient [T, H] or [B, S, H], BF16/FP16/FP32
+        x:           Forward input    [T, 2H] or [B, S, 2H], BF16/FP16/FP32
+        weight:      Optional TopK weight [T, 1] or [B, S, 1], FP32 (None => w=1)
+        y_origin:    Optional forward output [T, H] or [B, S, H], BF16/FP16/FP32
+                     (must be provided when weight is provided for gradWeight)
         group_index: Optional group indices [G], INT64 (None => all rows valid)
         clamp_limit: Clamp threshold (float attribute), 0.0 = no clamp
         **kwargs:    {input,output}_{dtypes,ori_shapes,formats,ori_formats},
@@ -66,23 +58,19 @@ def swiglu_group_grad_golden(
 
     Returns:
         (grad_x, grad_weight) tuple:
-            grad_x:      [T, 2H], same dtype as grad_y
-            grad_weight: [T, 1], FP32; or None if weight is not provided
-    """
-    if (weight is None) != (y_origin is None):
-        raise ValueError("weight and y_origin must be provided together")
-
+            grad_x:      [T, 2H] or [B, S, 2H], same dtype as grad_y
+            grad_weight: [T, 1] or [B, S, 1], FP32; or None if weight not provided
+    '''
     # ── Handle empty tensor ──
     if x.size == 0:
         grad_x = np.zeros(x.shape, dtype=grad_y.dtype)
-        grad_weight = (
-            np.zeros(weight.shape, dtype=np.float32) if weight is not None else None
-        )
+        grad_weight = (np.zeros(weight.shape, dtype=np.float32)
+                       if weight is not None else None)
         return grad_x, grad_weight
 
     # ── Determine input dtype and promote to FP32 for computation ──
     input_dtype = x.dtype
-    need_cast_back = str(input_dtype) in ("bfloat16", "float16")
+    need_cast_back = str(input_dtype) in ('bfloat16', 'float16')
 
     if need_cast_back:
         x_f = x.astype(np.float32)
@@ -94,13 +82,13 @@ def swiglu_group_grad_golden(
 
     # ── Split x into gate(g) and up(u) along last dim ──
     H = x_f.shape[-1] // 2
-    g = x_f[..., :H]  # gate branch  (original, before clamp)
-    u = x_f[..., H:]  # up branch    (original, before clip)
+    g = x_f[..., :H]   # gate branch  (original, before clamp)
+    u = x_f[..., H:]   # up branch    (original, before clip)
 
     # ── Handle clamp_limit ──
     # clamp_limit > 0: enable clamp masks; clamp_limit = 0: no clamp (masks all 1)
     c = float(clamp_limit)
-    has_clamp = c > 0.0
+    has_clamp = (c > 0.0)
 
     if has_clamp:
         # F1: gate one-sided clamp (upper only): g_tilde = min(g, c)
@@ -125,25 +113,35 @@ def swiglu_group_grad_golden(
 
     # ── Handle group_index for row mask m_r ──
     # m_r = I(r < trunc) where trunc = sum(groupIndex) and r is absolute row index
-    outer_shape = g.shape[:-1]
+    # For 2D [T, H]: rows indexed 0..T-1
+    # For 3D [B, S, H]: rows indexed 0..(B*S-1) (flattened outer dims)
+    outer_shape = g.shape[:-1]  # (T,) for 2D, (B, S) for 3D
     total_rows = int(np.prod(outer_shape))
 
     if group_index is not None:
-        trunc = int(np.sum(group_index))
+        trunc = 0
+        for raw_count in np.asarray(group_index).reshape(-1):
+            count = int(raw_count)
+            if count <= 0:
+                continue
+            remaining = total_rows - trunc
+            if count >= remaining:
+                trunc = total_rows
+                break
+            trunc += count
         # Open interval: rows 0..trunc-1 are valid, row trunc and beyond are zeroed
-        m_r_flat = np.zeros(total_rows, dtype=np.float32)
-        valid_rows = min(trunc, total_rows)
-        if valid_rows > 0:
-            m_r_flat[:valid_rows] = 1.0
+        m_r_flat = np.zeros(total_rows, dtype=bool)
+        if trunc > 0:
+            m_r_flat[:trunc] = True
         m_r = m_r_flat.reshape(outer_shape + (1,))  # broadcast over H dim
     else:
         # No group_index: all rows valid, m_r = 1 everywhere
-        m_r = np.ones(outer_shape + (1,), dtype=np.float32)
+        m_r = np.ones(outer_shape + (1,), dtype=bool)
 
     # ── Handle weight ──
     # weight broadcasts over hidden dim; default w = 1.0 when not provided
     if weight is not None:
-        w = weight.astype(np.float32)  # [T, 1], FP32
+        w = weight.astype(np.float32)  # [T, 1] or [B, S, 1], FP32
     else:
         w = np.ones(outer_shape + (1,), dtype=np.float32)
 
@@ -164,12 +162,11 @@ def swiglu_group_grad_golden(
     #     Even when s = 1.0 exactly (exp underflow), result = 1 + f - f = 1.0 (correct).
     silu_prime = s + f - f * s
 
-    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g * m_r
-    dg = dy_f * silu_prime * u_tilde * w * m_g * m_r
+    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g, row-masked via np.where for NaN safety
+    dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
 
-    # F7: du = grad_y * f * w * m_u * m_r
-    #     Note: du uses f (silu(g_tilde)), NOT u_tilde
-    du = dy_f * f * w * m_u * m_r
+    # F7: du = grad_y * f * w * m_u, row-masked via np.where for NaN safety
+    du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
 
     # ── Concat dg and du to form grad_x ──
     # grad_x[..., 0:H] = dg, grad_x[..., H:2H] = du
@@ -179,7 +176,7 @@ def swiglu_group_grad_golden(
     # grad_weight = sum(grad_y * y_origin) along hidden dim (last dim)
     # CRITICAL: NO mask (m_g, m_u, m_r) on grad_weight — F6 is independent of clamp
     grad_weight = None
-    if weight is not None:
+    if weight is not None and y_origin is not None:
         y_origin_f = y_origin.astype(np.float32)
         grad_weight = np.sum(dy_f * y_origin_f, axis=-1, keepdims=True)
         # grad_weight dtype is always FP32
