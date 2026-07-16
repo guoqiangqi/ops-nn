@@ -59,4 +59,5 @@ REG_OP(BatchMatMulV3)
     .OP_END_FACTORY_REG(BatchMatMulV3)
 } // namespace ge
 
+
 #endif // OPS_MATMUL_BATCH_MAT_MUL_V3_PROTO_H_
