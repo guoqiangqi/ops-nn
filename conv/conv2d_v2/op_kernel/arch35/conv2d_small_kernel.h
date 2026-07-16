@@ -183,6 +183,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         n1PerCore_ = CeilDiv(actualCo_, GN0);
     }
 
+    AscendC::printf("[DBG] InitCommon: isGroupOpt=%d ogTotal=%u singleCoreCi=%u singleCoreCo=%u "
+                     "groups=%u groupOpt=%u sCGOpt=%u groupDim=%u nDim=%u hoDim=%u batchDim=%u "
+                     "actualCo_=%u n1PerCore_=%u kTotal_=%u\n",
+                     (int)isGroupOpt, ogTotal,
+                     tiling_->singleCoreCi, tiling_->singleCoreCo,
+                     tiling_->groups, tiling_->singleCoreGroupOpt,
+                     tiling_->singleCoreGroupOpt, tiling_->groupDim,
+                     tiling_->nDim, tiling_->hoDim, tiling_->batchDim,
+                     actualCo_, n1PerCore_, kTotal_);
+
     totalM_ = static_cast<uint32_t>(tiling_->hout * tiling_->wout);
     uint32_t singleCoreM = static_cast<uint32_t>(tiling_->singleCoreHo);
     mIdxStart_ = mIdx_ * singleCoreM;
@@ -736,12 +746,26 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t kL0 = tiling_->kL0;
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
+    AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
+                     "cinAligned_=%u singleCoreCo=%u kTotal_=%u bl1ElemCount_=%u "
+                     "actualM_=%u actualCo_=%u kTotal_=%u\n",
+                     ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
+                     cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
+                     actualM_, actualCo_, kTotal_);
+
     for (uint32_t og = 0; og < ogPerCore; og++) {
         uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
         uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(cinAligned_) * tiling_->hin * tiling_->win;
         uint64_t ogWtOff   = ogBase * static_cast<uint64_t>(bl1ElemCount_);
         uint64_t ogBsOff   = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
         uint64_t ogOutElOff = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
+
+        if (og == 0 || og == ogPerCore - 1) {
+            AscendC::printf("[DBG] og=%u ogBase=%llu ogFmapOff=%llu ogWtOff=%llu ogBsOff=%llu ogOutElOff=%llu\n",
+                            og, (unsigned long long)ogBase,
+                            (unsigned long long)ogFmapOff, (unsigned long long)ogWtOff,
+                            (unsigned long long)ogBsOff, (unsigned long long)ogOutElOff);
+        }
 
         // Stage 1: Load everything to L1 (fullload) with per-og offsets.
         LoadFmapL1(x, ogFmapOff);
