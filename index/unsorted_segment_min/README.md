@@ -16,14 +16,14 @@
 - 计算公式：
     $$
     output[i]={\min}_{j...}data[j...]
-    $$ 
+    $$
     min 返回元素 *j*... 中的最小值，其中 segment_ids[*j*...]==*i*。
 - 用例：
 
   输入tensor $data = \begin{bmatrix} [1&2&3] \\ [4&5&6] \\ [4&2&1] \end{bmatrix}$,
   分段索引tensor $segment\_ids = [0, 1, 1]$,
   $num\_segments= 2$，
-  
+
   输出tensor $output = \begin{bmatrix} [1&2&3] \\ [4&2&1] \end{bmatrix}$
   - `segment_ids`不需要排序；分段索引，指示当前分段的值归属于哪个段
   - `segment_ids`不需要覆盖整个有效范围内所有值
@@ -54,7 +54,7 @@
   * 应等于或大于最大 segment_id + 1。
 
   ## 调用说明
-  
+
   | 调用方式   | 样例代码           | 说明                                         |
   | ---------------- | --------------------------- | --------------------------------------------------- |
   | 图模式调用 | [test_geir_unsorted_segment_min](examples/test_geir_unsorted_segment_min.cpp) | 通过[算子IR](op_graph/unsorted_segment_min_proto.h)构图方式调用UnsortedSegmentMin算子。 |

@@ -24,7 +24,7 @@
   $$
     \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)\\
     \text{y0}(N_i, C_{\text{out}_j}) = \text{out}(N_i, C_{\text{out}_j}) \times \text{scale0}(C_{\text{out}_j})\\
-    \text{y1}(N_i, C_{\text{out}_j}) = \text{out}(N_i, C_{\text{out}_j}) \times \text{scale1}(C_{\text{out}_j})   
+    \text{y1}(N_i, C_{\text{out}_j}) = \text{out}(N_i, C_{\text{out}_j}) \times \text{scale1}(C_{\text{out}_j})
   $$
   如果启用relu，那么：
   $$

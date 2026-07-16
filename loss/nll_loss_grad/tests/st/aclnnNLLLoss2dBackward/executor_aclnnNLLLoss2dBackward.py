@@ -10,8 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-import torch.nn.functional as F
-import numpy as np
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
@@ -26,19 +24,17 @@ class MethodNllLoss2dBackwardApi(BaseApi):
         OpsDataset.seed_everything()
         self.change_flag = None
 
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+        ori_dtype = input_data.kwargs["self"].dtype
 
-        ori_dtype = input_data.kwargs['self'].dtype
+        gradOutput = input_data.kwargs["gradOutput"]
+        x = input_data.kwargs["self"]
+        target = input_data.kwargs["target"].to(torch.int64)
+        weight = input_data.kwargs["weight"]
+        reduction = input_data.kwargs["reduction"]
+        ignoreIndex = input_data.kwargs["ignoreIndex"]
+        totalWeight = input_data.kwargs["totalWeight"]
 
-        gradOutput = input_data.kwargs['gradOutput']
-        x = input_data.kwargs['self']
-        target = input_data.kwargs['target'].to(torch.int64)
-        weight = input_data.kwargs['weight']
-        reduction = input_data.kwargs['reduction']
-        ignoreIndex = input_data.kwargs['ignoreIndex']
-        totalWeight = input_data.kwargs['totalWeight']
-        
         ori_dtype = x.dtype
         not_fp32 = ori_dtype != torch.float32
 
@@ -47,9 +43,13 @@ class MethodNllLoss2dBackwardApi(BaseApi):
             x = x.to(torch.float32)
             weight = weight.to(torch.float32)
             totalWeight = totalWeight.to(torch.float32)
-            out = torch.ops.aten.nll_loss2d_backward(gradOutput, x, target, weight, reduction, ignoreIndex, totalWeight)
+            out = torch.ops.aten.nll_loss2d_backward(
+                gradOutput, x, target, weight, reduction, ignoreIndex, totalWeight
+            )
             out = out.to(ori_dtype)
         else:
-            out = torch.ops.aten.nll_loss2d_backward(gradOutput, x, target, weight, reduction, ignoreIndex, totalWeight)
+            out = torch.ops.aten.nll_loss2d_backward(
+                gradOutput, x, target, weight, reduction, ignoreIndex, totalWeight
+            )
 
         return out

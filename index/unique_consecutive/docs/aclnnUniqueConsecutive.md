@@ -21,22 +21,22 @@
 
 ```cpp
 aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(
-  const aclTensor* self, 
-  bool             returnInverse, 
-  bool             returnCounts, 
-  int64_t          dim, 
-  aclTensor*       valueOut, 
-  aclTensor*       inverseOut, 
-  aclTensor*       countsOut, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* self,
+  bool             returnInverse,
+  bool             returnCounts,
+  int64_t          dim,
+  aclTensor*       valueOut,
+  aclTensor*       inverseOut,
+  aclTensor*       countsOut,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnUniqueConsecutive(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -161,17 +161,17 @@ aclnnStatus aclnnUniqueConsecutive(
 - <term>Ascend 950PR/Ascend 950DT</term>：
 
   输入`self`不支持DOUBLE、COMPLEX64、COMPLEX128、BOOL类型
-  
+
   输入`returnInverse`仅支持false
-  
+
   输入`dim`仅支持1000。
 
 * **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
-    
+
   <table style="undefined;table-layout: fixed; width: 1015px"><colgroup>
   <col style="width: 257px">
   <col style="width: 101px">

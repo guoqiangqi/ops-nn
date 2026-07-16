@@ -19,35 +19,35 @@
 
 - 计算公式：
   y tensor中对于DHW轴上每个位置为$(l,m,n)$的元素来说，其计算公式为：
-  
+
   $$
   D^{l}_{left} = floor((l*D)/D_o)
   $$
-  
+
   $$
   D^{l}_{right} = ceil(((l+1)*D)/D_o)
   $$
-  
+
   $$
   H^{m}_{left} = floor((m*H)/H_o)
   $$
-  
+
   $$
   H^{m}_{right} = ceil(((m+1)*H)/H_o)
   $$
-  
+
   $$
   W^{n}_{left} = floor((n*W)/W_o)
   $$
-  
+
   $$
   W^{n}_{right} = ceil(((n+1)*W)/W_o)
   $$
-  
+
   $$
   y(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,i,j,k)
   $$
-  
+
   $$
   indices(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,i,j,k)
   $$

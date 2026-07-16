@@ -15,14 +15,12 @@ import tensorflow as tf
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.configs.results_config import TaskResult
 from atk.tasks.dataset.base_dataset import OpsDataset
 
 
 @register("onnx_scatter_nd")
 class OnnxScatterND(BaseApi):
-
     def __init__(self, task_result: TaskResult):
         super(OnnxScatterND, self).__init__(task_result)
         OpsDataset.seed_everything()
@@ -30,7 +28,7 @@ class OnnxScatterND(BaseApi):
         if self.device == "cpu":
             self.data_device = torch.device("cpu")
         elif self.device == "pyaclnn":
-            self.data_device = torch.device(f"npu:0")
+            self.data_device = torch.device("npu:0")
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         """
@@ -42,19 +40,20 @@ class OnnxScatterND(BaseApi):
         indices = input_data.kwargs["indices"]
         updates = input_data.kwargs["updates"]
 
-        out = tf.tensor_scatter_nd_update(tensor=data, indices=indices, updates=updates).numpy()
+        out = tf.tensor_scatter_nd_update(
+            tensor=data, indices=indices, updates=updates
+        ).numpy()
         return torch.from_numpy(out)
-        
-    def init_by_input_data(self, input_data):
 
+    def init_by_input_data(self, input_data):
         data = input_data.kwargs["data"]
         indices = input_data.kwargs["indices"]
         updates = input_data.kwargs["updates"]
-    
+
         for i in range(len(indices.shape)):
             indices = torch.unique(indices, dim=i)
 
-        part1 = list(tuple(indices.shape)[:-1])  
+        part1 = list(tuple(indices.shape)[:-1])
         idx = indices.shape[-1]
         part2 = list(data.shape[idx:])
         updates_shape = part1 + part2
@@ -69,14 +68,10 @@ class OnnxScatterND(BaseApi):
             new_updates = torch.randint(0, 2, updates_shape).bool()
         elif updates.dtype == torch.int8:
             new_updates = torch.randint(-127, 128, updates_shape).to(torch.int8)
-        
+
         if self.device == "pyaclnn":
-            import torch_npu
             input_data.kwargs["indices"] = indices.npu()
             input_data.kwargs["updates"] = new_updates.npu()
         else:
             input_data.kwargs["indices"] = indices.to(self.data_device)
             input_data.kwargs["updates"] = new_updates.to(self.data_device)
-
-
-

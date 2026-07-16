@@ -20,27 +20,27 @@ def gen_golden_data_simple(shape_str, dtype):
         "float16": np.float16,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     grads = np.random.uniform(-2, 2, shape).astype(np_dtype)
     features = np.random.uniform(-2, 2, shape).astype(np_dtype)
     weights = np.random.uniform(0, 1, shape).astype(np_dtype)
     updates = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     x_dtype = features.dtype
     if x_dtype.name in ["bfloat16", "float16"]:
         features = features.astype(np.float32)
         grads = grads.astype(np.float32)
         weights = weights.astype(np.float32)
         updates = updates.astype(np.float32)
-    
+
     da = np.sum(updates, axis=0, keepdims=True)
-    
+
     if x_dtype.name in ["bfloat16", "float16"]:
         da = da.astype(x_dtype, copy=False)
-    
+
     grads.tofile("./input_grads.bin")
     features.tofile("./input_features.bin")
     weights.tofile("./input_weights.bin")

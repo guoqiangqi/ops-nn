@@ -49,7 +49,7 @@ aclnnStatus aclnnLogSoftmax(
 ## aclnnLogSoftmaxGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
   <col style="width: 271px">
   <col style="width: 115px">
@@ -124,7 +124,7 @@ aclnnStatus aclnnLogSoftmax(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32、DOUBLE。
 
 - **返回值：**

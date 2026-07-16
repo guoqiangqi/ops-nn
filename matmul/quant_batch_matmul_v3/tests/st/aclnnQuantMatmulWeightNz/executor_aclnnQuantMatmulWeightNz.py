@@ -11,7 +11,6 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import ctypes
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
@@ -38,9 +37,10 @@ class quantMatmulWeightNzApi(BaseApi):
             x1 = x1.transpose(1, 2)
         if transposeX2:
             x2 = x2.transpose(1, 2)
-        output = torch.matmul(x1,x2) * x2Scale + bias
+        output = torch.matmul(x1, x2) * x2Scale + bias
         output = output.to(torch.bfloat16)
         return output
+
 
 @register("executor_aclnn_quant_matmul_weight_nz")
 class aclnnQuantMatmulWeightNzApi(AclnnBaseApi):
@@ -48,7 +48,6 @@ class aclnnQuantMatmulWeightNzApi(AclnnBaseApi):
         super(aclnnQuantMatmulWeightNzApi, self).__init__(task_result, backend)
 
     def init_by_input_data(self, input_data: InputDataset):
-
         input_data.kwargs["x1Scale"] = TensorPtr()
         input_data.kwargs["yScale"] = TensorPtr()
         input_data.kwargs["x1Offset"] = TensorPtr()
@@ -63,7 +62,7 @@ class aclnnQuantMatmulWeightNzApi(AclnnBaseApi):
         for output_pack in output_packages:
             output.append(self.acl_tensor_to_torch(output_pack))
         return output
-    
+
     def get_format(self, input_data: InputDataset, index=None, name=None):
         if index == 1:
             return AclFormat.ACL_FORMAT_FRACTAL_NZ

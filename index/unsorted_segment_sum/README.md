@@ -19,7 +19,7 @@
     y[i] = {\sum}_{j...:segment_ids[j...]==i} x[j...]
     $$
     其中，对满足segment_ids[j...] == i的所有位置j... 求和。若某个段i没有对应的元素，则y[i] = 0。
-   
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>

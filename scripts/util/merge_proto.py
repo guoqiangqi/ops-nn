@@ -17,7 +17,7 @@ import argparse
 
 
 def match_op_proto(file_path):
-    with open(file_path, 'r', encoding='utf-8') as file:
+    with open(file_path, "r", encoding="utf-8") as file:
         lines = file.readlines()
 
     start_idx = None
@@ -32,17 +32,20 @@ def match_op_proto(file_path):
             if re.search(r"OP_END_FACTORY_REG\(.*?\)", line):
                 end_idx = i + 1
                 break
-    
+
     if start_idx is not None and end_idx is not None:
-        extracted = ''.join(lines[start_idx:end_idx])
+        extracted = "".join(lines[start_idx:end_idx])
         return extracted.strip() + os.linesep
-    
+
     return ""
+
 
 def merge_op_proto(protos_path, output_file):
     op_defs = []
     for proto_path in list(dict.fromkeys(protos_path)):
-        if not proto_path.endswith("_proto.h") and not proto_path.endswith("_proto_extend.h"):
+        if not proto_path.endswith("_proto.h") and not proto_path.endswith(
+            "_proto_extend.h"
+        ):
             continue
         op_def = match_op_proto(proto_path)
         if op_def:
@@ -63,7 +66,7 @@ namespace ge{{
 #endif // OP_NN_PROTO_H_
 """
 
-    with open(output_file, 'w', encoding='utf-8') as f:
+    with open(output_file, "w", encoding="utf-8") as f:
         f.write(merged_content)
 
     print(f"merged ops nn proto file: {output_file}")
@@ -71,7 +74,7 @@ namespace ge{{
 
 def parse_args(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("protos", nargs='+')
+    parser.add_argument("protos", nargs="+")
     parser.add_argument("--output-file", nargs=1, default=None)
     return parser.parse_args(argv)
 

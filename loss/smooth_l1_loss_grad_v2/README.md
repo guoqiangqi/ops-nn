@@ -25,7 +25,7 @@
   $$
   \frac{\partial SmoothL1Loss(x,y)}{\partial x} = sign(x - y)
   $$
-  
+
   其中sign(x)表示x的符号函数，即：
   $$
   sign(x) =\begin{cases}
@@ -55,7 +55,7 @@
 
 ## 约束说明
 
-- 确定性计算： 
+- 确定性计算：
 
     - aclnnSmoothL1LossBackward默认确定性实现。
 

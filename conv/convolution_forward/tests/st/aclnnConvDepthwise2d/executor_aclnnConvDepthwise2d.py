@@ -18,6 +18,7 @@ from atk.tasks.dataset.base_dataset import OpsDataset
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+
 @register("golden_conv_depthwise_2d")
 class ConvDepthwise2dGolden(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -29,29 +30,32 @@ class ConvDepthwise2dGolden(BaseApi):
         if len(padding) == 2:
             return True
         return False
-    
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
 
-        if self.device == 'cpu':
-            padding = input_data.kwargs['padding']
-            fmap = input_data.kwargs['self'].to(torch.float32)
+        if self.device == "cpu":
+            padding = input_data.kwargs["padding"]
+            fmap = input_data.kwargs["self"].to(torch.float32)
             change_padding_flag = self.change_padding(padding)
-            output = eval(self.api_name)(torch.nn.functional.pad(fmap, pad=padding) if change_padding_flag else fmap,
-                                        input_data.kwargs['weight'].to(torch.float32), 
-                                        input_data.kwargs['bias'].to(torch.float32),
-                                        stride = input_data.kwargs['stride'],
-                                        padding = 0 if change_padding_flag else padding,
-                                        dilation = input_data.kwargs['dilation'],
-                                        groups = input_data.kwargs['self'].shape[1]
-                                        )
+            output = eval(self.api_name)(
+                torch.nn.functional.pad(fmap, pad=padding)
+                if change_padding_flag
+                else fmap,
+                input_data.kwargs["weight"].to(torch.float32),
+                input_data.kwargs["bias"].to(torch.float32),
+                stride=input_data.kwargs["stride"],
+                padding=0 if change_padding_flag else padding,
+                dilation=input_data.kwargs["dilation"],
+                groups=input_data.kwargs["self"].shape[1],
+            )
 
-        return output.cpu().to(input_data.kwargs['self'].dtype)
+        return output.cpu().to(input_data.kwargs["self"].dtype)
+
 
 @register("aclnn_conv_depthwise_2d")
 class exec_convDepthwise2d(AclnnBaseApi):
-
-    def get_format(self, input_data:InputDataset, index= None, name=None):
+    def get_format(self, input_data: InputDataset, index=None, name=None):
         return AclFormat.ACL_FORMAT_NCHW
 
     def init_by_input_data(self, input_data):

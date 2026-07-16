@@ -226,7 +226,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 - 需要保证传递给算子的shape所需要的ub空间小于AI处理器版本总ub的大小，该算子所需要的ub空间的总大小minComputeSize如下，其中s2AlignedSize表示S2对齐32Byte后的结果。
 
   - 对于attenMaskOptional存在的情况：
-    
+
     ```tex
     对于FLOAT类型，公式如下：
     dtypeSize = 4；
@@ -241,7 +241,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     ```
 
   - 对于attenMaskOptional不存在的情况：
-    
+
     ```tex
     对于FLOAT类型，公式如下：
     dtypeSize = 4；

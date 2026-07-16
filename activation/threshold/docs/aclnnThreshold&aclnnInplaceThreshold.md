@@ -153,7 +153,7 @@ aclnnStatus aclnnInplaceThreshold(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：不支持BFLOAT16数据类型。
 
 - **返回值：**
@@ -281,7 +281,7 @@ aclnnStatus aclnnInplaceThreshold(
     </tr>
     </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：不支持BFLOAT16数据类型。
 
 - **返回值**
@@ -370,7 +370,7 @@ aclnnStatus aclnnInplaceThreshold(
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
 
 - 当输入是INT32类型时，数值不在[-16777216, 16777216]范围内，会存在精度误差。
-  
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
@@ -514,7 +514,7 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
-  
+
   auto inplaceSize = GetShapeSize(selfShape);
   std::vector<float> inplaceResultData(inplaceSize, 0);
   ret = aclrtMemcpy(inplaceResultData.data(), inplaceResultData.size() * sizeof(inplaceResultData[0]), outDeviceAddr, inplaceSize * sizeof(inplaceResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);

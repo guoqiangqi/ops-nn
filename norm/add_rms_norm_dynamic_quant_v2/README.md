@@ -41,11 +41,11 @@
   $$
 
   - 若仅输入smoothScale1Optional，则y2Out和scale2Out输出无实际意义。计算过程如下所示：
-  
+
   $$
     input = y\cdot smoothScale1Optional
   $$
-  
+
   $$
    scale1Out=row\_max(abs(input))/127
   $$
@@ -55,7 +55,7 @@
   $$
 
   - 若smoothScale1Optional和smoothScale2Optional均输入，则算子的五个输出均为有效输出。计算过程如下所示：
-  
+
   $$
     input1 = y\cdot smoothScale1Optional
   $$
@@ -81,7 +81,7 @@
   $$
 
   其中row\_max代表每行求最大值。
-  
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>

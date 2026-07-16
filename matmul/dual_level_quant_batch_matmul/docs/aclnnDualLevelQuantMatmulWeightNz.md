@@ -33,18 +33,18 @@
 
 ```c++
 aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-    const aclTensor* x1, 
-    const aclTensor* x2, 
-    const aclTensor* x1Level0Scale, 
-    const aclTensor* x2Level0Scale, 
+    const aclTensor* x1,
+    const aclTensor* x2,
+    const aclTensor* x1Level0Scale,
+    const aclTensor* x2Level0Scale,
     const aclTensor* x1Level1Scale,
-    const aclTensor* x2Level1Scale, 
-    const aclTensor* optionalBias, 
+    const aclTensor* x2Level1Scale,
+    const aclTensor* optionalBias,
     bool transposeX1,
-    bool transposeX2, 
-    int64_t level0GroupSize, 
-    int64_t level1GroupSize, 
-    aclTensor* out, 
+    bool transposeX2,
+    int64_t level0GroupSize,
+    int64_t level1GroupSize,
+    aclTensor* out,
     uint64_t* workspaceSize,
     aclOpExecutor** executor)
 ```

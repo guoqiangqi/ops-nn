@@ -14,7 +14,7 @@ from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+
 
 @register("golden_add_relu")
 class MethodTorchAddReluApi(BaseApi):
@@ -23,7 +23,7 @@ class MethodTorchAddReluApi(BaseApi):
         self_tensor = input_data.kwargs["self"]
         other_tensor = input_data.kwargs["other"]
         alpha = input_data.kwargs["alpha"]
-        
+
         result_dtype = torch.result_type(self_tensor, other_tensor)
 
         # 判断是否为浮点类型（任意一个为浮点，则整体用 float）

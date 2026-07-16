@@ -38,7 +38,7 @@ case "${task_name}" in
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16
         echo "exec cmd: [bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
         exit 0
-        ;;  
+        ;;
     Compile_Ascend_experimental)
         sh scripts/ci/check_experimental_pkg.sh "pr_filelist.txt"
         echo "exec cmd: [sh scripts/ci/check_experimental_pkg.sh pr_filelist.txt]"

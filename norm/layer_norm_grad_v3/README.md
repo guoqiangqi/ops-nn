@@ -15,19 +15,19 @@
 
 - 算子功能：[LayerNormV4](../layer_norm_v4/README.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
-  
+
   $$
   res\_for\_gamma = (input - mean) \times rstd
   $$
-  
+
   $$
   dy\_g = gradOut \times weight
   $$
-  
+
   $$
   temp_1 = 1/N \times \sum_{reduce\_axis\_1} gradOut \times weight
   $$
-  
+
   $$
   temp_2 = 1/N \times (input - mean) \times rstd \times \sum_{reduce\_axis\_1}(gradOut \times weight \times (input - mean) \times rstd)
   $$
@@ -35,11 +35,11 @@
   $$
   gradInputOut = (gradOut \times weight - (temp_1 + temp_2)) \times rstd
   $$
-  
+
   $$
   gradWeightOut =  \sum_{reduce\_axis\_0}gradOut \times (input - mean) \times rstd
   $$
-  
+
   $$
   gradBiasOut = \sum_{reduce\_axis\_0}gradOut
   $$

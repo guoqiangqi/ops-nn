@@ -30,7 +30,7 @@
   $$
   (H_{out} - 1) * stride[0] >= H_{in} + padding[0]
   $$
-  
+
   则H_{out}的shape需减1。W_{out}同理。
 
   $$

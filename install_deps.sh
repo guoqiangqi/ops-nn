@@ -464,16 +464,16 @@ check_dependencies_silent() {
                     curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
                     ;;
                 gcc|g++)
-                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}') 
+                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
                     ;;
                 cmake)
-                    curr_ver=$(cmake --version | awk '/^cmake/ {print $3}') 
+                    curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
                     ;;
                 pigz)
-                    curr_ver=$(pigz --version 2>&1 | awk '{print $2}') 
+                    curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
                     ;;
             esac
-        
+
             if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "$req_ver"; then
                 missing_deps+=("$name")
             fi

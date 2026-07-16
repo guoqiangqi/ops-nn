@@ -16,7 +16,7 @@ __input__ = {"kernel": {"scatter_add": "scatter_add_input"}}
 
 
 def scatter_add_input(var, indices, updates, **kwargs):
-    '''
+    """
     Input function for scatter_add.
     All the parameters (names and order) follow scatter_add_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,17 +26,25 @@ def scatter_add_input(var, indices, updates, **kwargs):
 
     Returns:
         Input tensors
-    '''
+    """
     shape_var = var.shape
-    shape_indices, dtype_indices, size_indices = indices.shape, indices.dtype, indices.size
+    shape_indices, dtype_indices, size_indices = (
+        indices.shape,
+        indices.dtype,
+        indices.size,
+    )
     max_indices = shape_var[0]
-    
+
     if var.size * indices.size * updates.size == 0:
         return [var, indices, updates]
-    
+
     if size_indices > max_indices:
-        indices = np.random.choice(max_indices, size_indices, replace=True).astype(dtype_indices)
+        indices = np.random.choice(max_indices, size_indices, replace=True).astype(
+            dtype_indices
+        )
     else:
-        indices = np.random.choice(max_indices, size_indices, replace=False).astype(dtype_indices)
+        indices = np.random.choice(max_indices, size_indices, replace=False).astype(
+            dtype_indices
+        )
     indices = np.reshape(indices, shape_indices)
     return [var, indices, updates]

@@ -30,15 +30,15 @@
   $$
   z = (input - mean) \times rstd
   $$
-  
+
   $$
   dy\_g = gradOut \times weightOptional \times (1 + scale)
   $$
-  
+
   $$
   temp_1 = 1/N \times \sum_{reduce\_axis\_2} (gradOut \times weightOptional \times (1 + scale))
   $$
-  
+
   $$
   temp_2 = 1/N \times (input - mean) \times rstd \times \sum_{reduce\_axis\_2}(gradOut \times weightOptional \times (1 + scale) \times (input - mean) \times rstd)
   $$
@@ -46,7 +46,7 @@
   $$
   gradInputOut = (gradOut \times weightOptional \times (1 + scale) - (temp_1 + temp_2)) \times rstd
   $$
-  
+
   $$
   gradScaleOut =  \sum_{reduce\_axis\_1}(gradOut \times ((input - mean) \times rstd \times weightOptional + biasOptional))
   $$
@@ -58,7 +58,7 @@
   $$
   gradWeightOut =  \sum_{reduce\_axis\_0,1}gradOut \times (1 + scale) \times (input - mean) \times rstd
   $$
-  
+
   $$
   gradBiasOut = \sum_{reduce\_axis\_0,1}gradOut \times (1 + scale)
   $$
@@ -71,29 +71,29 @@
 
 ```Cpp
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
-    const aclTensor*    gradOut, 
-    const aclTensor*    input, 
-    const aclIntArray*  normalizedShape, 
+    const aclTensor*    gradOut,
+    const aclTensor*    input,
+    const aclIntArray*  normalizedShape,
     const aclTensor*    rstd,
-    const aclTensor*    mean, 
-    const aclTensor*    scale, 
-    const aclTensor*    shift, 
-    const aclTensor*    weightOptional, 
-    const aclTensor*    biasOptional, 
-    aclTensor*          gradInputOut, 
-    aclTensor*          gradScaleOut, 
+    const aclTensor*    mean,
+    const aclTensor*    scale,
+    const aclTensor*    shift,
+    const aclTensor*    weightOptional,
+    const aclTensor*    biasOptional,
+    aclTensor*          gradInputOut,
+    aclTensor*          gradScaleOut,
     aclTensor*          gradShiftOut,
-    aclTensor*          gradWeightOut, 
-    aclTensor*          gradBiasOut, 
-    uint64_t*           workspaceSize, 
+    aclTensor*          gradWeightOut,
+    aclTensor*          gradBiasOut,
+    uint64_t*           workspaceSize,
     aclOpExecutor**     executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnAdaLayerNormBackward(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -289,7 +289,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>

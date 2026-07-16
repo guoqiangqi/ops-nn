@@ -257,7 +257,7 @@
           "dtype": "float",
           "value": null
         }
-      ]  
+      ]
     },
     {
       "bin_filename": "ApplyFusedEmaAdam_2",
@@ -386,7 +386,7 @@
           "dtype": "float",
           "value": null
         }
-      ]   
+      ]
     }
   ]
 }

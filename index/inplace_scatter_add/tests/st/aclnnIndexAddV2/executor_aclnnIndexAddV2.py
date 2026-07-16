@@ -16,6 +16,7 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+
 @register("function_aclnnIndexAddV2")
 class FunctionIndexAddApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -35,7 +36,7 @@ class FunctionIndexAddApi(BaseApi):
             alpha_value = input_data.kwargs["alpha"]
         output = torch.index_add(x, dim, index, source, alpha=alpha_value)
         return output
-    
+
     def init_by_input_data(self, input_data: InputDataset):
         mode = input_data.kwargs["mode"]
         if mode == 0:

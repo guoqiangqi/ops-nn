@@ -75,11 +75,11 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
     uint64_t L0c_SIZE = 262144;
     uint64_t aicoreNum = 32;
     string compile_info_string = R"({
-          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", 
+          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-                            "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, 
-                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288, 
-                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, 
+                            "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
                             "CORE_NUM": 32}
                             })";
     map<string, string> socInfos;

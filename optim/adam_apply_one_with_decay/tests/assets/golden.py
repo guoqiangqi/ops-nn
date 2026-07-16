@@ -14,16 +14,25 @@ import numpy as np
 
 
 __golden__ = {
-    "kernel": {
-        "adam_apply_one_with_decay": "adam_apply_one_with_decay_golden"
-    }
+    "kernel": {"adam_apply_one_with_decay": "adam_apply_one_with_decay_golden"}
 }
 
 
-def adam_apply_one_with_decay_golden(input0, input1, input2, input3, input4, 
-                                     mul0_x, mul1_x, mul2_x, mul3_x, mul4_x, add2_y,
-                                     **kwargs):
-    '''
+def adam_apply_one_with_decay_golden(
+    input0,
+    input1,
+    input2,
+    input3,
+    input4,
+    mul0_x,
+    mul1_x,
+    mul2_x,
+    mul3_x,
+    mul4_x,
+    add2_y,
+    **kwargs,
+):
+    """
     Golden function for adam_apply_one_with_decay.
     All the parameters (names and order) follow @adam_apply_one_with_decay_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +43,7 @@ def adam_apply_one_with_decay_golden(input0, input1, input2, input3, input4,
 
     Returns:
         Output tensor
-    '''
+    """
     input0_dtype = input0.dtype
     if input0_dtype.name in ("bfloat16", "float16"):
         input0 = input0.astype("float32")
@@ -48,16 +57,18 @@ def adam_apply_one_with_decay_golden(input0, input1, input2, input3, input4,
         mul3_x = mul3_x.astype("float32")
         mul4_x = mul4_x.astype("float32")
         add2_y = add2_y.astype("float32")
-    
+
     output0 = np.square(input0) * mul3_x + input1 * mul2_x
     output1 = input2 * mul0_x + input0 * mul1_x
 
     tmp = np.divide(output1, np.sqrt(output0) + add2_y)
-    output2 = input3 - (tmp+input3 *mul4_x )* input4
+    output2 = input3 - (tmp + input3 * mul4_x) * input4
 
     if input0_dtype.name in ("bfloat16", "float16"):
-        return [output0.astype(input0_dtype, copy=False),
-                output1.astype(input0_dtype, copy=False),
-                output2.astype(input0_dtype, copy=False)]
+        return [
+            output0.astype(input0_dtype, copy=False),
+            output1.astype(input0_dtype, copy=False),
+            output2.astype(input0_dtype, copy=False),
+        ]
     else:
         return [output0, output1, output2]

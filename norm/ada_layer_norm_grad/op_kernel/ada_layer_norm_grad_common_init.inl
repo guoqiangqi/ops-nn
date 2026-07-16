@@ -47,7 +47,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Init(
         gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
         betaInTensorGM_.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
         scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
-        
+
         pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
         pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
         pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);

@@ -12,8 +12,6 @@
 # ----------------------------------------------------------------------------
 import sys
 import numpy as np
-import torch
-import torch.nn.functional as F
 
 
 def gen_golden_data_simple(shape_str, dtype):
@@ -22,16 +20,16 @@ def gen_golden_data_simple(shape_str, dtype):
         "float16": np.float16,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_x = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     x_dtype = data_x.dtype
     if x_dtype.name in ["bfloat16", "float16"]:
         data_x = data_x.astype(np.float32)
-    
+
     value1MulsX = np.multiply(-1.702, data_x)
     temp1Reg = np.exp(value1MulsX)
     temp1Reg = np.add(temp1Reg, 1.0)
@@ -42,10 +40,10 @@ def gen_golden_data_simple(shape_str, dtype):
     div_down_rec = np.multiply(div_down_rec, temp2Reg)
     result = np.multiply(0.5, data_x)
     golden = np.multiply(result, div_down_rec)
-    
+
     if x_dtype.name in ["bfloat16", "float16"]:
         golden = golden.astype(x_dtype, copy=False)
-    
+
     data_x.tofile("./input_x.bin")
     golden.tofile("./golden.bin")
 

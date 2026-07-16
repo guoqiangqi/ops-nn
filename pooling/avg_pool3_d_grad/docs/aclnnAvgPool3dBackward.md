@@ -37,7 +37,7 @@
   $$
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
   $$
-  
+
   则D_{out}的shape需减1。H_{out},W_{out}同理。
 
 ## 函数原型

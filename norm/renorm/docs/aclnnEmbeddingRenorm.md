@@ -18,11 +18,11 @@
 - 接口功能：根据给定的maxNorm和normType返回输入tensor在指定indices下的修正结果。
 
 - 计算公式：向量的范数计算公式如下，其中p为normType指定的范数值：
-  
+
   $$
   ||X||_{p}=\sqrt[p]{\sum_{i=1}^nx_{i}^p}
   $$
-  
+
   $$
   其中X=(x_{1}, x_{2}, ... , x_{n})
   $$
@@ -54,7 +54,7 @@ aclnnStatus aclnnEmbeddingRenorm(
   aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
- 
+
 ## aclnnEmbeddingRenormGetWorkspaceSize
 
 - **参数说明：**

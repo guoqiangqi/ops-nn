@@ -18,11 +18,11 @@
 
 - 计算公式：
   - 对于前向平均池化输出梯度，计算原始输入的梯度：
-    
+
     $$
     out\_grad(i,j) = \frac{1}{divisor} \sum_{k \in pooling\_window} input\_grad(k)
     $$
-    
+
     其中divisor为池化窗口大小（若exclusive为true，则不包含padding区域；若指定divisor_override则使用该值）。
 
 ## 参数说明

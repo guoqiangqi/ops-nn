@@ -15,7 +15,7 @@
 
 - 算子功能：计算输入的交叉熵损失。
 - 计算表达式：
-  
+
   reductionOptional = mean时，交叉熵损失loss的计算公式为：
   $$
   l_n = -weight_{y_n}*log\frac{exp(x_{n,y_n})}{\sum_{c=1}^Cexp(x_{n,c})}*1\{y_n\ !=\ ignoreIndex \}
@@ -32,7 +32,7 @@
   $$
   zloss计算公式为：
   $$
-  zloss_n = lseSquareScaleForZloss *（lse_n）^2 
+  zloss_n = lseSquareScaleForZloss *（lse_n）^2
   $$
   其中，N为batch数，C为标签数。
 

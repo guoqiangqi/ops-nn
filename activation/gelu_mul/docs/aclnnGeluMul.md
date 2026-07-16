@@ -20,7 +20,7 @@
   将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Gelu计算，将计算结果与x2相乘。
 
 - 计算公式：
-  
+
   给定输入张量`input`，最后一维的长度为`2d`，函数`GeluMul`进行以下计算：
 
   1. 将`input`分割为两部分：
@@ -46,7 +46,7 @@
      x_1 = \text{GELU}(x_1)
      $$
   3. 最终输出是x1和x2的逐元素乘积：
-  
+
      $$
      \text{out} = x_1 \times x_2
      $$
@@ -156,7 +156,7 @@ aclnnStatus aclnnGeluMul(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">

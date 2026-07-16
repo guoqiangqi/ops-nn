@@ -17,7 +17,7 @@
 - 计算公式:
 
   二元交叉熵的计算公式如下：
-  
+
   $$
   z_i = - weight_i \cdot (y_i \cdot ln(x_i) + (1 - y_i) \cdot ln(1- x_i))
   $$

@@ -18,13 +18,13 @@
 
 ```Cpp
 aclnnStatus aclnnTransSparse4to2Para(
-    const int8_t* weight, 
-    aclIntArray*  shape, 
-    int8_t**      sparseWeight, 
+    const int8_t* weight,
+    aclIntArray*  shape,
+    int8_t**      sparseWeight,
     int64_t**     sparseWeightDims,
-    uint64_t*     sparseWeightDimsNum, 
-    uint8_t**     index, 
-    int64_t**     indexDims, 
+    uint64_t*     sparseWeightDimsNum,
+    uint8_t**     index,
+    int64_t**     indexDims,
     uint64_t*     indexDimsNum)
 ```
 
@@ -449,4 +449,3 @@ aclnnStatus aclnnTransSparse4to2Para(
       Finalize(deviceId, stream);
       return 0;
   }
-

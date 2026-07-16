@@ -50,7 +50,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -102,7 +102,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -154,7 +154,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -206,7 +206,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -258,7 +258,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -310,7 +310,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -362,7 +362,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -414,7 +414,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -466,7 +466,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -518,7 +518,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -570,7 +570,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -622,7 +622,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -674,7 +674,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -726,7 +726,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -778,7 +778,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       },
       {
@@ -830,7 +830,7 @@
             "name": "right",
             "dtype": "bool",
             "value": null
-          }    
+          }
         ]
       }
     ]

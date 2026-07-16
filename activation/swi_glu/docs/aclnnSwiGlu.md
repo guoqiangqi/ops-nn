@@ -15,9 +15,9 @@
 
 ## 功能说明
 
-- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。
 
-- 计算公式：  
+- 计算公式：
 
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
@@ -123,9 +123,9 @@ aclnnStatus aclnnSwiGlu(
     </tr>
   </tbody>
   </table>
-  
+
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

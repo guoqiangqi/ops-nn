@@ -1,15 +1,16 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 """
 gen_data.py
 """
+
 import sys
 from functools import reduce
 
@@ -17,20 +18,23 @@ import numpy as np
 import torch
 
 
-class IfmrAlgNpu():
-    def __init__(self, bins_num=512,
-                 min_percentile=0.999999,
-                 max_percentile=0.999999,
-                 search_range=[0.7, 1.3],
-                 search_step=0.01,
-                 with_offset=True):
+class IfmrAlgNpu:
+    def __init__(
+        self,
+        bins_num=512,
+        min_percentile=0.999999,
+        max_percentile=0.999999,
+        search_range=[0.7, 1.3],
+        search_step=0.01,
+        with_offset=True,
+    ):
         self.ifmr_param = {
             "bins_num": bins_num,
             "min_percentile": min_percentile,
             "max_percentile": max_percentile,
             "search_range": search_range,
             "search_step": search_step,
-            "with_offset": with_offset
+            "with_offset": with_offset,
         }
 
     def forward(self, data):
@@ -60,11 +64,11 @@ class IfmrAlgNpu():
         cumsum = np.cumsum(bins).astype(np.int32)
         cdf = cumsum / data_num
 
-        print('---------ifmr debug------------')
-        print('min', data_min)
-        print('max', data_max)
-        print('cdf', cumsum)
-        print('-------------------------------')
+        print("---------ifmr debug------------")
+        print("min", data_min)
+        print("max", data_max)
+        print("cdf", cumsum)
+        print("-------------------------------")
         # 生成 scale&offset
         max_index = np.where(cdf > max_percentile, 0, 1).sum()
         min_index = np.where(cdf > 1 - min_percentile, 0, 1).sum()
@@ -95,16 +99,23 @@ class IfmrAlgNpu():
         return best_scale, best_offset
 
 
-def gen_golden_data_simple(shape, min, max,
-    bins_num=512, min_percentile=0.999999, max_percentile=0.999999,
-    search_range=[0.7, 1.3], search_step=0.01, with_offset=True):
-
+def gen_golden_data_simple(
+    shape,
+    min,
+    max,
+    bins_num=512,
+    min_percentile=0.999999,
+    max_percentile=0.999999,
+    search_range=[0.7, 1.3],
+    search_step=0.01,
+    with_offset=True,
+):
     bins_num = int(bins_num)
     min = float(min)
     max = float(max)
     shape = int(shape)
 
-    if (min == max):
+    if min == max:
         input_np = np.random.uniform(0, 1024, size=shape).astype(float)
     else:
         input_np = np.random.uniform(min, max, size=shape).astype(float)
@@ -113,8 +124,9 @@ def gen_golden_data_simple(shape, min, max,
     input_x_fp32 = input_x.to(torch.float32)
     hist = torch.histc(input_x_fp32, bins_num)
     cumsum = torch.cumsum(hist, 0)
-    ifmr_mod = IfmrAlgNpu(bins_num, min_percentile,
-                 max_percentile, search_range, search_step, with_offset)
+    ifmr_mod = IfmrAlgNpu(
+        bins_num, min_percentile, max_percentile, search_range, search_step, with_offset
+    )
     golen_scale, golden_offset = ifmr_mod.forward(input_np)
     # save inputs
     input_x_fp32.numpy().tofile("./inputs.bin")

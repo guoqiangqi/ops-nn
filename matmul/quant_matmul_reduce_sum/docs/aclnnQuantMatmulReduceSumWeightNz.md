@@ -29,30 +29,30 @@ $$
 
 ```Cpp
 aclnnStatus aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize(
-    const aclTensor   *x1, 
-    const aclTensor   *x2, 
-    const aclTensor   *x1Scale, 
-    const aclTensor   *x2Scale, 
-    const aclTensor   *yScale, 
-    const aclTensor   *x1Offset, 
-    const aclTensor   *x2Offset, 
-    const aclTensor   *yOffset, 
-    const aclTensor   *bias, 
-    bool               transposeX1, 
-    bool               transposeX2, 
-    int64_t            groupSize, 
+    const aclTensor   *x1,
+    const aclTensor   *x2,
+    const aclTensor   *x1Scale,
+    const aclTensor   *x2Scale,
+    const aclTensor   *yScale,
+    const aclTensor   *x1Offset,
+    const aclTensor   *x2Offset,
+    const aclTensor   *yOffset,
+    const aclTensor   *bias,
+    bool               transposeX1,
+    bool               transposeX2,
+    int64_t            groupSize,
     const aclIntArray *dims,
-    bool               keepDims, 
-    aclTensor         *out, 
-    uint64_t          *workspaceSize, 
+    bool               keepDims,
+    aclTensor         *out,
+    uint64_t          *workspaceSize,
     aclOpExecutor     **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
-    void          *workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -538,7 +538,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
-      // 调用aclnnQuantMatmulReduceSumWeightNz第一段接口 
+      // 调用aclnnQuantMatmulReduceSumWeightNz第一段接口
       ret = aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize(
         x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, transposeX1, transposeX2, 0,
         dims, false, out, &workspaceSize, &executor);

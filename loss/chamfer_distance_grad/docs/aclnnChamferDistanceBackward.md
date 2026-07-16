@@ -60,13 +60,13 @@
 
 ```Cpp
 aclnnStatus aclnnChamferDistanceBackwardGetWorkspaceSize(
-    const aclTensor* xyz1, 
-    const aclTensor* xyz2, 
-    const aclTensor* idx1, 
+    const aclTensor* xyz1,
+    const aclTensor* xyz2,
+    const aclTensor* idx1,
     const aclTensor* idx2,
-    const aclTensor* gradDist1, 
-    const aclTensor* gradDist2, 
-    aclTensor*       gradXyz1, 
+    const aclTensor* gradDist1,
+    const aclTensor* gradDist2,
+    aclTensor*       gradXyz1,
     aclTensor*       gradXyz2,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
@@ -74,9 +74,9 @@ aclnnStatus aclnnChamferDistanceBackwardGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnChamferDistanceBackward(
-    void*            workspace, 
-    uint64_t         workspaceSize, 
-    aclOpExecutor*   executor, 
+    void*            workspace,
+    uint64_t         workspaceSize,
+    aclOpExecutor*   executor,
     aclrtStream      stream)
 ```
 
@@ -213,7 +213,7 @@ aclnnStatus aclnnChamferDistanceBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table class="tg" style="undefined;table-layout: fixed; width: 951px"><colgroup>
   <col style="width: 258px">
   <col style="width: 86px">

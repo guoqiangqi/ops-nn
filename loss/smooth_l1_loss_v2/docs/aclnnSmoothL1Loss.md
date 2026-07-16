@@ -48,20 +48,20 @@
 
 ```cpp
 aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(
-      const aclTensor* self, 
-      const aclTensor* target, 
-      int64_t reduction, 
-      float beta, 
-      aclTensor* result, 
-      uint64_t* workspaceSize, 
+      const aclTensor* self,
+      const aclTensor* target,
+      int64_t reduction,
+      float beta,
+      aclTensor* result,
+      uint64_t* workspaceSize,
       aclOpExecutor** executor)
 ```
 
 ```cpp
 aclnnStatus aclnnSmoothL1Loss(
-    void* workspace, 
-    uint64_t workspaceSize,  
-    aclOpExecutor* executor, 
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
     aclrtStream stream)
 ```
 
@@ -164,9 +164,9 @@ aclnnStatus aclnnSmoothL1Loss(
   </tbody></table>
 
 - **返回值：**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>

@@ -85,23 +85,23 @@
 
 ```Cpp
 aclnnStatus aclnnClippedSwigluGetWorkspaceSize(
-    const aclTensor *x, 
-    const aclTensor *groupIndexOptional, 
-    int64_t          dim, 
-    double           alpha, 
-    double           limit, 
-    double           bias, 
-    bool             interleaved, 
-    const aclTensor *out, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *x,
+    const aclTensor *groupIndexOptional,
+    int64_t          dim,
+    double           alpha,
+    double           limit,
+    double           bias,
+    bool             interleaved,
+    const aclTensor *out,
+    uint64_t        *workspaceSize,
     aclOpExecutor   **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnClippedSwiglu(
-    void          *workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 

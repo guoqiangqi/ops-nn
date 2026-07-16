@@ -28,7 +28,7 @@
 
   其中a是随机变量，服从均匀分布$U$(lower,upper)。
   如果是训练模式（training == true），noise计算公式如下：
-  
+
   $$
   noise_i = \begin{cases}
   1, & self_i \gt 0 \\
@@ -214,8 +214,8 @@ aclnnStatus aclnnInplaceRReluWithNoise(
     </tr>
   </tbody>
   </table>
-  
-  - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。 
+
+  - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
 
@@ -420,7 +420,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
@@ -622,10 +622,10 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  
+
   // aclnnRReluWithNoise接口调用示例
   // 3. 调用aclnnRReluWithNoise第一段接口
-  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset, 
+  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                             out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -654,9 +654,9 @@ int main() {
 
   // aclnnInplaceRReluWithNoise接口调用示例
   // step3.调用aclnnInplaceRReluWithNoise第一段接口
-  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset, 
+  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); 
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
                                           return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   if (workspaceSize > 0) {

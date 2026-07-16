@@ -22,14 +22,14 @@
   $$
 
   其中：
-  
+
   - predict为输入的logits
   - target为标签值
   - loss为计算得到的损失值
 
 ## 参数说明
 
-| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |  
+| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | ----- | ----- |----- |----- |----- |
 | predict | 输入 | 预测值logits。 | FLOAT16、FLOAT、BFLOAT16 | ND |
 | target | 输入 | 标签值。 | FLOAT16、FLOAT、BFLOAT16 | ND |

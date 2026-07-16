@@ -49,7 +49,7 @@
   $$
   predictionsGradLossOut_{ij}=\begin{cases}
   nllLossGrad_i, & j=target(i)  \\
-  0, & j ≠ target(i) 
+  0, & j ≠ target(i)
   \end{cases}
   $$
 

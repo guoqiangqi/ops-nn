@@ -29,7 +29,7 @@
     y = A \times \text{weight\_scale} \times \text{activate\_scale} + \text{bias}
 
   $$
-  
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>

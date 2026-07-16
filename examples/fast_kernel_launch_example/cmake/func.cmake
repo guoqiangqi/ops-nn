@@ -26,7 +26,7 @@ macro(add_sources ARGS)
     # 解析参数
     set(COMPILE_ARGS "${ARGS}")  # 第一个参数为编译参数
     set(CUSTOM_SOURCES "")       # 第二个参数为自定义源文件列表（可选）
-    
+
     # 检查是否有第二个参数
     if(${ARGC} GREATER 1)
         set(CUSTOM_SOURCES "${ARGV1}")
@@ -68,7 +68,7 @@ macro(add_sources ARGS)
             endif()
         endforeach()
     endif()
-    
+
     message(STATUS "SOURCE FILES: ${SOURCE_FILES}")
     if(SOURCE_FILES STREQUAL "")
         message(FATAL_ERROR "No source files found")

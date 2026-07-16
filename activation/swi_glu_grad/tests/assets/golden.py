@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"swi_glu_grad": "swi_glu_grad_golden"}}
 
 
 def swi_glu_grad_golden(dy, x, *, dim, **kwargs):
-    '''
+    """
     Golden function for swi_glu_grad.
     All the parameters (names and order) follow @swi_glu_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,30 +27,30 @@ def swi_glu_grad_golden(dy, x, *, dim, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
-    
+
     x_dtype = x.dtype
-    
+
     if str(x_dtype) in ("bfloat16", "float16"):
         x = x.astype(np.float32)
         dy = dy.astype(np.float32)
-    
+
     x_torch = torch.from_numpy(x)
     dy_torch = torch.from_numpy(dy)
-    
+
     inputA, inputB = torch.split(x_torch, x_torch.size(dim) // 2, dim)
     sigmoid = torch.sigmoid(inputA)
     outA = dy_torch * sigmoid * (1 + inputA * (1 - sigmoid)) * inputB
     outB = dy_torch * sigmoid * inputA
-    
+
     result = torch.concat((outA, outB), dim=dim)
-    
+
     if "bfloat16" in str(x_dtype):
         result = result.to(torch.float32).numpy().astype(x_dtype)
     elif "float16" in str(x_dtype):
         result = result.to(torch.float16).numpy()
     else:
         result = result.numpy()
-    
+
     return result

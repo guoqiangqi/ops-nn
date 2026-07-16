@@ -38,8 +38,7 @@ static string TilingDataToString(const TilingInfo& tilingInfo)
 }
 
 static void ExecuteHingeLossGradTilingCase(const gert::TilingContextPara& tilingContextPara,
-                                           const string& expectTilingData,
-                                           const std::vector<int64_t>& expectWorkspaces)
+                                           const string& expectTilingData, const std::vector<int64_t>& expectWorkspaces)
 {
     TilingInfo tilingInfo;
     ASSERT_TRUE(ExecuteTiling(tilingContextPara, tilingInfo));
@@ -49,36 +48,25 @@ static void ExecuteHingeLossGradTilingCase(const gert::TilingContextPara& tiling
 
 class HingeLossGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "HingeLossGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "HingeLossGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "HingeLossGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "HingeLossGradTiling TearDown" << std::endl; }
 };
 
 TEST_F(HingeLossGradTiling, hinge_loss_grad_float32_success)
 {
     struct HingeLossGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "HingeLossGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},  // predict
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},  // target
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},  // grad_output
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},  // grad_input
-        },
-        {},
-        &compileInfo,
-        64,  
-        262144, 
-        4096); 
+    gert::TilingContextPara tilingContextPara("HingeLossGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // predict
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // target
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad_output
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {}, &compileInfo, 64, 262144, 4096);
     string expectTilingData = "128 0 0 1 4360 128 0 0 ";
     std::vector<int64_t> expectWorkspaces = {0};
     ExecuteHingeLossGradTilingCase(tilingContextPara, expectTilingData, expectWorkspaces);
@@ -91,15 +79,14 @@ TEST_F(HingeLossGradTiling, hinge_loss_grad_float16_success)
     gert::TilingContextPara tilingContextPara(
         "HingeLossGrad",
         {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // predict
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // target
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // grad_output
+            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // predict
+            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // target
+            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // grad_output
         },
         {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // grad_input
+            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // grad_input
         },
-        {},
-        &compileInfo);
+        {}, &compileInfo);
     string expectTilingData = "128 0 0 1 5232 128 0 0 ";
     std::vector<int64_t> expectWorkspaces = {0};
     ExecuteHingeLossGradTilingCase(tilingContextPara, expectTilingData, expectWorkspaces);
@@ -109,18 +96,16 @@ TEST_F(HingeLossGradTiling, hinge_loss_grad_bfloat16_success)
 {
     struct HingeLossGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "HingeLossGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},  // predict
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},  // target
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},  // grad_output
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},  // grad_input
-        },
-        {},
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("HingeLossGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // predict
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // target
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // grad_output
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {}, &compileInfo);
     string expectTilingData = "128 0 0 1 5232 128 0 0 ";
     std::vector<int64_t> expectWorkspaces = {0};
     ExecuteHingeLossGradTilingCase(tilingContextPara, expectTilingData, expectWorkspaces);

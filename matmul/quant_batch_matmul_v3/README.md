@@ -54,7 +54,7 @@
       $$
       out = x1@x2 * scale * pertokenScaleOptional + bias
       $$
-  
+
   - <term>Atlas 推理系列产品</term>：
     - 无pertoken、无bias：
 
@@ -67,7 +67,7 @@
       $$
       out = (x1@x2 + bias) * scale + offset
       $$
-    
+
     - 有pertoken、无bias
 
       $$

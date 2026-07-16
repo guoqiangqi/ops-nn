@@ -20,7 +20,7 @@
 - 计算公式：
 
   - 当training为true时：
-  
+
     $$
     gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{\sqrt{saveVar + eps}} \sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ \sqrt{saveVar + eps} } ))
     $$
@@ -278,7 +278,7 @@ aclnnStatus aclnnBatchNormBackward(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -513,7 +513,7 @@ int main()
     std::vector<float> gradInHostData(8, 0);
     std::vector<float> gradWeightHostData(2, 0);
     std::vector<float> gradBiasHostData(2, 0);
-    
+
     bool training = true;
     double eps = 1e-5;
     // 创建gradOut aclTensor

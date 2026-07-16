@@ -31,19 +31,19 @@
 
  ```cpp
   aclnnStatus aclnnRepeatInterleaveGradGetWorkspaceSize(
-    const aclTensor *yGrad, 
-    const aclTensor *repeats, 
-    int64_t          axis, 
-    const aclTensor *out, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *yGrad,
+    const aclTensor *repeats,
+    int64_t          axis,
+    const aclTensor *out,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
   ```
 
   ```cpp
   aclnnStatus aclnnRepeatInterleaveGrad(
-    void          *workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
   ```
 

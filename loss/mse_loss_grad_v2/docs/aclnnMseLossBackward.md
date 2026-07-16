@@ -37,12 +37,12 @@
 
 ```Cpp
 aclnnStatus aclnnMseLossBackwardGetWorkspaceSize(
-    const aclTensor* gradOutput, 
+    const aclTensor* gradOutput,
     const aclTensor* self,
-    const aclTensor* target, 
+    const aclTensor* target,
     int64_t          reduction,
     aclTensor*       out,
-    uint64_t*        workspaceSize, 
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 
 ```Cpp

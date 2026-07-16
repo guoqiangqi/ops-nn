@@ -13,7 +13,7 @@
 import sys
 import numpy as np
 import torch
-import torch.nn.functional as F
+
 
 def gen_golden_data_simple(shape_str, dtype):
     dtype_dict = {
@@ -21,16 +21,16 @@ def gen_golden_data_simple(shape_str, dtype):
         "float16": np.float16,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_x = np.random.uniform(-1, 1, shape).astype(np_dtype)
-    
+
     tensor_x = torch.tensor(data_x.astype(np.float32), dtype=torch.float32)
     golden = torch.erfinv(tensor_x)
     tmp_golden = np.array(golden).astype(np_dtype)
-    
+
     data_x.tofile("./input_x.bin")
     tmp_golden.tofile("./golden.bin")
 

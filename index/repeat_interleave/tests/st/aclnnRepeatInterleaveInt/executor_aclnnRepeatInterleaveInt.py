@@ -21,21 +21,24 @@ from atk.tasks.dataset.base_dataset import OpsDataset
 
 
 @register("ascend_function_repeat_interleave_int")
-class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):  
-    
+class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):
     def __init__(self, task_result: TaskResult):
         super().__init__(task_result)
         OpsDataset.change_flag = None
-    
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        output = torch.repeat_interleave(input_data.kwargs["input"], input_data.kwargs["repeats"])
+        output = torch.repeat_interleave(
+            input_data.kwargs["input"], input_data.kwargs["repeats"]
+        )
         return output
-    
+
     def init_by_input_data(self, input_data: InputDataset):
-        output = torch.repeat_interleave(input_data.kwargs["input"].cpu(), input_data.kwargs["repeats"])
+        output = torch.repeat_interleave(
+            input_data.kwargs["input"].cpu(), input_data.kwargs["repeats"]
+        )
         print("outputSize:")
         print(output.shape[0])
         input_data.kwargs["outputSize"] = output.shape[0]
-    
+
     def get_cpp_func_signature_type(self):
         return "aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* self, int64_t repeats, int64_t outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)"

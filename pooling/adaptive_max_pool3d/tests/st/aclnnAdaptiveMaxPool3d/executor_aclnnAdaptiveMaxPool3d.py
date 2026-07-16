@@ -9,26 +9,24 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import random
 import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 
-@register("aclnn_adaptivemaxpool3d")            
-class AclnnAdaptiveMaxPool3dApi(BaseApi):  
+@register("aclnn_adaptivemaxpool3d")
+class AclnnAdaptiveMaxPool3dApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
-        if self.device == 'cpu':
-            dtype = input_data.kwargs['self'].dtype
-            m = torch.nn.AdaptiveMaxPool3d(input_data.kwargs['output_size'], True)
-            output , indices = m(input_data.kwargs['self'].to(torch.float32))
-            return output.to(dtype) , indices.to(torch.int32)
+        if self.device == "cpu":
+            dtype = input_data.kwargs["self"].dtype
+            m = torch.nn.AdaptiveMaxPool3d(input_data.kwargs["output_size"], True)
+            output, indices = m(input_data.kwargs["self"].to(torch.float32))
+            return output.to(dtype), indices.to(torch.int32)
         return output
-        
+
     def get_format(self, input_data: InputDataset, index=None, name=None):
         return AclFormat.ACL_FORMAT_NCDHW
