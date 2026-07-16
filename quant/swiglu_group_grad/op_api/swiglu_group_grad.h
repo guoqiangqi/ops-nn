@@ -32,14 +32,12 @@ constexpr int64_t SWIGLU_GROUP_GRAD_OUT_NUM = 2;
  * @param clampLimit          Extracted from aclScalar; 0 means no clamp (c=+∞)
  * @param hasClamp            Whether clampLimitOptional was provided
  * @param executor            Op executor for tensor allocation and kernel registration
- * @return std::array with [gradXOut, gradWeightOutOptional]. When weightOptional is nullptr,
- *         gradWeightOutOptional is a dummy scalar tensor that the kernel ignores.
+ * @return std::array with [gradXOut, gradWeightOutOptional]; gradWeightOutOptional is nullptr when weightOptional is
+ * nullptr
  */
-std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(const aclTensor* gradY, const aclTensor* x,
-                                                                  const aclTensor* weightOptional,
-                                                                  const aclTensor* yOriginOptional,
-                                                                  const aclTensor* groupIndexOptional, float clampLimit,
-                                                                  bool hasClamp, aclOpExecutor* executor);
+std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
+    const aclTensor* groupIndexOptional, float clampLimit, bool hasClamp, aclOpExecutor* executor);
 
 } // namespace l0op
 #endif // OP_API_INC_LEVEL0_SWIGLU_GROUP_GRAD_H_

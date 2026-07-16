@@ -15,7 +15,7 @@
 
 - 接口功能：完成 ClampedSwiglu 激活函数的反向梯度计算。从上游梯度 `grad_y` 和前向输入 `x` 重算 clamp mask 与 sigmoid，输出 `grad_x` 与可选 `grad_weight`。
 
-- 梯度公式（开区间约定）：
+- 梯度公式（开区间约定，DESIGN.md §3）：
 
   前向分解：x 按 hidden 维劈半得到 gate (g) 和 up (u)；可选 clamp 产生 g̃ = min(c, g)、ũ = clip(u, −c, c)；silu(g̃) = g̃·σ(g̃)；y = silu(g̃)·ũ·w_t。
 
@@ -34,7 +34,7 @@
 
   其中 I 为开区间指示函数（边界值时 mask=0），m_r 为 group_index mask，w_t 为 weight 的 broadcast。
 
-  **约束**：weight 和 y_origin 必须同时提供或同时为空；成对提供时计算 grad_weight。
+  **约束**：weight 和 y_origin 必须同时提供才能计算 grad_weight。仅提供 weight 而无 y_origin 时，grad_weight 输出全零。
 
   grad_x 拼回：gradX[:, :H] = dg，gradX[:, H:] = du。
 
@@ -80,7 +80,7 @@
     <tr>
       <td>y_origin</td>
       <td>可选输入</td>
-      <td>前向输出 y，shape (T, H)，dtype 同 grad_y；weight 存在时 y 已乘该权重。weight 提供时必须同时提供。</td>
+      <td>前向输出 y，shape (T, H)，dtype 同 grad_y。weight 提供时必须同时提供。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -126,4 +126,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
+| aclnn调用 | [test_aclnn_swiglu_group_grad](./examples/test_aclnn_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)接口方式调用SwigluGroupGrad算子。    |
 | 图模式调用 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp)   | 通过[算子IR](./op_graph/swiglu_group_grad_proto.h)构图方式调用SwigluGroupGrad算子。 |

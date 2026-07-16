@@ -81,8 +81,8 @@ uint32_t GetDataTypeSize(DataType dt)
     return 4;
 }
 
-int32_t GenInputData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                     float fill_value)
+int32_t GenInputData(
+    vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type, float fill_value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -113,12 +113,13 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-                     std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(
+    DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
+    Graph& graph)
 {
     Status ret = SUCCESS;
 
-    auto swigluGroupGradOp = op::SwigluGroupGrad("swiglu_group_grad_1");
+    auto clampedSwigluGradOp = op::SwigluGroupGrad("swiglu_group_grad_1");
 
     // ── Required input: grad_y (dy), shape (T, H) ──────────────────────
     vector<int64_t> grad_y_shape = {T, H};
@@ -134,7 +135,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     data_grad_y.update_input_desc_x(grad_y_desc);
     input.push_back(tensor_grad_y);
     graph.AddOp(data_grad_y);
-    swigluGroupGradOp.set_input_grad_y(data_grad_y);
+    clampedSwigluGradOp.set_input_dy(data_grad_y);
     inputs.push_back(data_grad_y);
 
     // ── Required input: x, shape (T, 2H) ────────────────────────────────────
@@ -151,10 +152,10 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     data_x.update_input_desc_x(x_desc);
     input.push_back(tensor_x);
     graph.AddOp(data_x);
-    swigluGroupGradOp.set_input_x(data_x);
+    clampedSwigluGradOp.set_input_x(data_x);
     inputs.push_back(data_x);
 
-    // ── Optional input: weight, shape (T, 1), FP32 ──────────────────────────
+    // ── Optional input: weight (topk_weights), shape (T, 1), FP32 ───────────
     vector<int64_t> weight_shape = {T, 1};
     auto data_weight = op::Data("data_weight").set_attr_index(2);
     TensorDesc weight_desc = TensorDesc(ge::Shape(weight_shape), FORMAT_ND, DT_FLOAT);
@@ -168,7 +169,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     data_weight.update_input_desc_x(weight_desc);
     input.push_back(tensor_weight);
     graph.AddOp(data_weight);
-    swigluGroupGradOp.set_input_weight(data_weight);
+    clampedSwigluGradOp.set_input_topk_weights(data_weight);
     inputs.push_back(data_weight);
 
     // ── Optional input: y_origin (yOrigin), shape (T, H), same dtype ────────
@@ -185,10 +186,10 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     data_y_origin.update_input_desc_x(y_origin_desc);
     input.push_back(tensor_y_origin);
     graph.AddOp(data_y_origin);
-    swigluGroupGradOp.set_input_y_origin(data_y_origin);
+    clampedSwigluGradOp.set_input_yOrigin(data_y_origin);
     inputs.push_back(data_y_origin);
 
-    // ── Optional input: group_index, shape (4,), INT64 ──────────────────────
+    // ── Optional input: group_index (avail_tokens), shape (4,), INT64 ───────
     vector<int64_t> group_index_shape = {4};
     auto data_group_index = op::Data("data_group_index").set_attr_index(4);
     TensorDesc group_index_desc = TensorDesc(ge::Shape(group_index_shape), FORMAT_ND, DT_INT64);
@@ -202,21 +203,21 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     data_group_index.update_input_desc_x(group_index_desc);
     input.push_back(tensor_group_index);
     graph.AddOp(data_group_index);
-    swigluGroupGradOp.set_input_group_index(data_group_index);
+    clampedSwigluGradOp.set_input_avail_tokens(data_group_index);
     inputs.push_back(data_group_index);
 
     // ── Required output: grad_x (dx), shape (T, 2H) ─────────────────────────
     TensorDesc grad_x_desc = TensorDesc(ge::Shape(x_shape), FORMAT_ND, inDtype);
-    swigluGroupGradOp.update_output_desc_grad_x(grad_x_desc);
+    clampedSwigluGradOp.update_output_desc_dx(grad_x_desc);
 
-    // ── Optional output: grad_weight, shape (T, 1), FP32 ────────────────────
+    // ── Optional output: grad_weight (dtopk_weights), shape (T, 1), FP32 ────
     TensorDesc grad_weight_desc = TensorDesc(ge::Shape(weight_shape), FORMAT_ND, DT_FLOAT);
-    swigluGroupGradOp.update_output_desc_grad_weight(grad_weight_desc);
+    clampedSwigluGradOp.update_output_desc_dtopk_weights(grad_weight_desc);
 
-    // ── Attribute: clamp_limit = 7.0 ─────────────────────────────────────────
-    swigluGroupGradOp.set_attr_clamp_limit(7.0f);
+    // ── Attribute: clamp_limit (clamp_value) = 7.0 ──────────────────────────
+    clampedSwigluGradOp.set_attr_clamp_value(7.0f);
 
-    outputs.push_back(swigluGroupGradOp);
+    outputs.push_back(clampedSwigluGradOp);
     return SUCCESS;
 }
 
@@ -296,8 +297,9 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Number of outputs: %d\n", GetTime().c_str(), output_num);
     for (int i = 0; i < output_num; i++) {
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        printf("%s - INFO - [XIR]: output %d shape size = %ld, dtype = %d\n", GetTime().c_str(), i, output_shape,
-               static_cast<int>(output[i].GetTensorDesc().GetDataType()));
+        printf(
+            "%s - INFO - [XIR]: output %d shape size = %ld, dtype = %d\n", GetTime().c_str(), i, output_shape,
+            static_cast<int>(output[i].GetTensorDesc().GetDataType()));
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
