@@ -46,7 +46,7 @@ enum class MX_QUANT_ROUND_MODE : uint8_t {
     ROUND = 2,
 };
 #pragma pack(push, 8)
-struct QuantMatmulActivationQuantBaseBasicAPIDataParams {
+struct QuantBatchMatmulV3BasicAPIDataParams {
     uint32_t batchA = 0;
     uint32_t batchB = 0;
     uint32_t batchC = 0;
@@ -104,10 +104,16 @@ struct SlidingWindowParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantMatmulActivationQuantTilingData {
-    QuantMatmulActivationQuantBaseBasicAPIDataParams params;
+struct QuantMatmulActivationQuantMMTilingData {
+    QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+struct QuantMatmulActivationQuantTilingData {
+    QuantMatmulActivationQuantMMTilingData mmTilingData;
     GeluAlg activationType = GeluAlg::TANH;
     QuantAlg scaleAlg = QuantAlg::OCP;
     MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;

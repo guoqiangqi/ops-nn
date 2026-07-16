@@ -23,8 +23,8 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
-#include "../../op_host/op_tiling/quant_matmul_activation_quant_tiling_base.h"
-#include "../../op_kernel/arch35/quant_matmul_activation_quant_base_tiling_data.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "../../../quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
@@ -55,10 +55,17 @@ protected:
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
     uint64_t GetBatchCoreCnt() const override;
+    void SetQuantParams(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void CopyV3BasicApiTilingData(
-        const DequantBmm::QuantMatmulActivationQuantBaseTilingData& src,
-        QMMAQ::QuantMatmulActivationQuantTilingData& dst);
+        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
+        QMMAQ::QuantMatmulActivationQuantMMTilingData& dst);
+
+private:
+    QMMAQ::GeluAlg activationType_ = QMMAQ::GeluAlg::TANH;
+    QMMAQ::QuantAlg scaleAlg_ = QMMAQ::QuantAlg::OCP;
+    QMMAQ::MX_QUANT_ROUND_MODE roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
+    float dstTypeMax_ = 0.0;
 };
 
 template <typename BaseT>
@@ -71,7 +78,7 @@ template <typename BaseT>
 ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
-    return QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo();
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
 template <typename BaseT>
@@ -175,9 +182,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
             this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf"),
         return false);
     if (activationType == "gelu_erf") {
-        this->inputParams_.activationType = GeluAlg::ERF;
+        activationType_ = QMMAQ::GeluAlg::ERF;
     } else {
-        this->inputParams_.activationType = GeluAlg::TANH;
+        activationType_ = QMMAQ::GeluAlg::TANH;
     }
 
     std::string quantMode = attrs->template GetAttrPointer<char>(ATTR_INDEX_QUANT_MODE);
@@ -195,11 +202,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
             "roundMode optional values are rint/floor/round, it's enabled when dynamic mx quant, fp8 only support rint, fp4 support all"),
         return false);
     if (roundMode == "round") {
-        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::ROUND;
+        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::ROUND;
     } else if (roundMode == "floor") {
-        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::FLOOR;
+        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::FLOOR;
     } else {
-        this->inputParams_.roundMode = MX_QUANT_ROUND_MODE::RINT;
+        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
     }
 
     const int64_t* scaleAlg = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_SCALE_ALG);
@@ -209,11 +216,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
             this->inputParams_.opName, "scaleAlg", "null", "scaleAlg can not be null"),
         return false);
     OP_CHECK_IF(
-        !(static_cast<QuantAlg>(*scaleAlg) == QuantAlg::OCP || static_cast<QuantAlg>(*scaleAlg) == QuantAlg::BLAS),
+        !(static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::OCP || static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg), "scaleAlg optional values are 0/1"),
         return false);  
-    this->inputParams_.scaleAlg = static_cast<QuantAlg>(*scaleAlg);
+    scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
 
     const float* dstTypeMax = attrs->template GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX);
     OP_CHECK_IF(
@@ -221,7 +228,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "dstTypeMax", "null", "dstTypeMax can not be null"),
         return false);
-    this->inputParams_.dstTypeMax = *dstTypeMax;
+    dstTypeMax_ = *dstTypeMax;
     return true;
 }
 
@@ -330,13 +337,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
-        isFp8 && this->inputParams_.roundMode != MX_QUANT_ROUND_MODE::RINT,
+        isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "roundMode", attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE), 
             "roundMode must be rint when dtype is fp8 in mx quant"),
         return false);
     OP_CHECK_IF(
-        this->inputParams_.scaleAlg == QuantAlg::BLAS && !isFp8,
+        scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isFp8,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "scaleAlg", "1", 
             "The y dtype must be fp8 in mx quant when scaleAlg is 1"),
@@ -451,9 +458,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = true;
 
-    auto biasShapePtr = QuantMatmulActivationQuantTilingBase::GetBiasShape(BIAS_INDEX);
+    auto biasShapePtr = QuantBatchMatmulV3TilingBase::GetBiasShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
-    this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantMatmulActivationQuantTilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
+    this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantBatchMatmulV3TilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
 
     // 调用 InitMatmulSize初始化矩阵shape
     if (!InitMatmulSize(x1Shape, x2Shape)) {
@@ -488,6 +495,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 }
 
 template <typename BaseT>
+void QuantMatmulActivationQuantHelper<BaseT>::SetQuantParams(
+    QMMAQ::QuantMatmulActivationQuantTilingData& tilingData)
+{
+    tilingData.activationType = activationType_;
+    tilingData.scaleAlg = scaleAlg_;
+    tilingData.roundMode = roundMode_;
+    tilingData.dstTypeMax = dstTypeMax_;
+}
+
+template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBatchCoreCnt() const
 {
     return this->inputParams_.batchC;
@@ -508,16 +525,16 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
     }
 }
 
-// 复制QBMM Tiling
+// 复制QBMM TilingData
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyV3BasicApiTilingData(
-    const DequantBmm::QuantMatmulActivationQuantBaseTilingData& src,
-    QMMAQ::QuantMatmulActivationQuantTilingData& dst)
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
+    QMMAQ::QuantMatmulActivationQuantMMTilingData& dst)
 {
     static_assert(
-        sizeof(DequantBmm::QuantMatmulActivationQuantBaseTilingData) ==
-            sizeof(QMMAQ::QuantMatmulActivationQuantTilingData),
-        "QuantMatmulActivationQuant basic-api tiling data must stay layout-compatible with QuantMatmulActivationQuantBase.");
+        sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData) ==
+            sizeof(QMMAQ::QuantMatmulActivationQuantMMTilingData),
+        "QuantMatmulActivationQuant basic-api tiling data must stay layout-compatible with QuantBatchMatmulV3.");
     OP_TILING_CHECK(
         memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
         CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Fail to copy basic-api tiling data"), return);
