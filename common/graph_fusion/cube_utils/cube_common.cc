@@ -563,7 +563,7 @@ bool PostCubeComm::CheckMergeInput(const ge::GNodePtr& merge_node)
         kCubeCompressOpList.count(std::string(GNodeGetType(inputnode1.first).GetString())) == 0) {
         return false;
     }
-    OPS_LOG_D("PostCube", "GetPostCubeCubeType cube canbe replace name = %s type = %s",
+    OPS_LOG_D("PostCube", "GetPostCubeCubeType cube can be replace name = %s type = %s",
               GNodeGetName(merge_node).GetString(), GNodeGetType(merge_node).GetString());
     return true;
 }
