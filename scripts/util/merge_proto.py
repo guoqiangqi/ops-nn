@@ -70,7 +70,7 @@ def merge_op_proto(protos_path, output_file):
                 ops.append(op_name)
         if proto_path.endswith("_proto_extend.h"):
             results = match_op_proto_extend(proto_path, ops)
-            for op_name, op_def in results:
+            for _, op_def in results:
                 op_defs.append(op_def)
 
     # merge op_proto
@@ -107,3 +107,4 @@ if __name__ == "__main__":
     protos_path = list(dict.fromkeys(args.protos[1:]))
     output_file = args.output_file[0]
     merge_op_proto(protos_path, output_file)
+
