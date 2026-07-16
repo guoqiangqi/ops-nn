@@ -39,29 +39,22 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // W-reduce each (hi, chunk) once and scatter to all covering ho positions.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE);
     bool isKernelLarge = (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SPLIT_C_SMALL_KERNEL_LIMIT);
+    bool isHUpsampling = (input_.hOut > input_.hIn);
     bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
-    // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
-    // When kH*kW >= 128, SmallKernel also rejects, so SplitC should accept even
-    // if kWMax < SPLIT_C_KERNEL_W_LINE to avoid falling through to slow SIMT.
-    // Degenerate single-row output: SplitC's transpose/accumulate overhead dominates,
-    // SIMT handles this more efficiently with direct scalar computation.
     bool isHOutValid = (input_.hOut > 1);
-    // When hIn is very small (<=4) and NC is low (<200), the per-chunk transpose cost
-    // is high relative to useful work. SIMT's simpler per-element approach wins.
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = (isWBigKernel || isKernelLarge) && isWKernelBounded && isWDownsampling && isNcEnough &&
-                     isHOutValid && isShapeEfficient && IsMeetUbSize();
+    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && isWKernelBounded && isWDownsampling &&
+                     isNcEnough && isHOutValid && isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
+            "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
-            isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false", isWKernelBounded ? "true" : "false",
-            isCapable ? "true" : "false");
+            isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
+            isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
