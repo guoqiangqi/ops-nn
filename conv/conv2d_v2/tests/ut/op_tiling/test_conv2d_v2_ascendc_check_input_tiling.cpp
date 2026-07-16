@@ -29,13 +29,11 @@
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
 
-using namespace std;
-using namespace ge;
 using namespace ut_util;
 using namespace conv_tiling_utils;
 
 namespace {
-void RunInputCheckTest(const string& caseName,
+void RunInputCheckTest(const std::string& caseName,
                        const std::vector<int64_t>& fmShape,
                        const std::vector<int64_t>& weightShape,
                        ge::DataType dtype, bool hasBias, bool expectFail)
@@ -62,7 +60,7 @@ void RunInputCheckTest(const string& caseName,
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
-    string compile_info_string = R"({"hardware_info":
+    std::string compile_info_string = R"({"hardware_info":
         {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
         "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
@@ -142,12 +140,12 @@ protected:
 // ============================================================================
 TEST_F(TestConv2dCheckInput, fmap_h_over_max_fail)
 {
-    RunInputCheckTest("fmap_h_over", {1, 16, 1000001, 16}, {16, 16, 1, 1}, DT_FLOAT16, true, true);
+    RunInputCheckTest("fmap_h_over", {1, 16, 1000001, 16}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 TEST_F(TestConv2dCheckInput, fmap_w_over_max_fail)
 {
-    RunInputCheckTest("fmap_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, DT_FLOAT16, true, true);
+    RunInputCheckTest("fmap_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -155,12 +153,12 @@ TEST_F(TestConv2dCheckInput, fmap_w_over_max_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, weight_kh_over_max_fail)
 {
-    RunInputCheckTest("weight_kh_over", {1, 16, 16, 16}, {16, 16, 1000001, 1}, DT_FLOAT16, true, true);
+    RunInputCheckTest("weight_kh_over", {1, 16, 16, 16}, {16, 16, 1000001, 1}, ge::DT_FLOAT16, true, true);
 }
 
 TEST_F(TestConv2dCheckInput, weight_kw_over_max_fail)
 {
-    RunInputCheckTest("weight_kw_over", {1, 16, 16, 16}, {16, 16, 1, 1000001}, DT_FLOAT16, true, true);
+    RunInputCheckTest("weight_kw_over", {1, 16, 16, 16}, {16, 16, 1, 1000001}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -170,7 +168,7 @@ TEST_F(TestConv2dCheckInput, weight_kw_over_max_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, output_h_over_max_fail)
 {
-    RunInputCheckTest("output_h_over", {1, 16, 1000001, 16}, {16, 16, 1, 1}, DT_FLOAT16, true, true);
+    RunInputCheckTest("output_h_over", {1, 16, 1000001, 16}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -178,7 +176,7 @@ TEST_F(TestConv2dCheckInput, output_h_over_max_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, weight_cout_zero_fail)
 {
-    RunInputCheckTest("weight_cout_zero", {1, 16, 16, 16}, {0, 16, 1, 1}, DT_FLOAT16, true, true);
+    RunInputCheckTest("weight_cout_zero", {1, 16, 16, 16}, {0, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -186,22 +184,22 @@ TEST_F(TestConv2dCheckInput, weight_cout_zero_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, valid_1x1_kernel_success)
 {
-    RunInputCheckTest("valid_1x1", {1, 16, 16, 16}, {16, 16, 1, 1}, DT_FLOAT16, true, false);
+    RunInputCheckTest("valid_1x1", {1, 16, 16, 16}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, false);
 }
 
 TEST_F(TestConv2dCheckInput, valid_3x3_kernel_success)
 {
-    RunInputCheckTest("valid_3x3", {1, 16, 32, 32}, {32, 16, 3, 3}, DT_FLOAT16, true, false);
+    RunInputCheckTest("valid_3x3", {1, 16, 32, 32}, {32, 16, 3, 3}, ge::DT_FLOAT16, true, false);
 }
 
 TEST_F(TestConv2dCheckInput, valid_7x7_kernel_success)
 {
-    RunInputCheckTest("valid_7x7", {1, 64, 112, 112}, {128, 64, 7, 7}, DT_FLOAT16, true, false);
+    RunInputCheckTest("valid_7x7", {1, 64, 112, 112}, {128, 64, 7, 7}, ge::DT_FLOAT16, true, false);
 }
 
 TEST_F(TestConv2dCheckInput, valid_no_bias_success)
 {
-    RunInputCheckTest("valid_no_bias", {1, 32, 64, 64}, {64, 32, 3, 3}, DT_FLOAT16, false, false);
+    RunInputCheckTest("valid_no_bias", {1, 32, 64, 64}, {64, 32, 3, 3}, ge::DT_FLOAT16, false, false);
 }
 
 // ============================================================================
@@ -209,5 +207,5 @@ TEST_F(TestConv2dCheckInput, valid_no_bias_success)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, valid_multi_channel_success)
 {
-    RunInputCheckTest("multi_chan", {2, 128, 56, 56}, {256, 128, 1, 1}, DT_FLOAT16, true, false);
+    RunInputCheckTest("multi_chan", {2, 128, 56, 56}, {256, 128, 1, 1}, ge::DT_FLOAT16, true, false);
 }

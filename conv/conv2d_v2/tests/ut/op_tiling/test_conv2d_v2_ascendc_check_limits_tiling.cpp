@@ -29,14 +29,12 @@
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
 
-using namespace std;
-using namespace ge;
 using namespace ut_util;
 using namespace conv_tiling_utils;
 
 namespace {
 struct CheckLimitsParams {
-    string caseName;
+    std::string caseName;
     std::vector<int64_t> fmShape;
     std::vector<int64_t> weightShape;
     std::vector<uint32_t> pads;
@@ -90,22 +88,25 @@ uint64_t RunConv2DTiling(const CheckLimitsParams& params)
         }
     }
 
-    std::vector<void*> input_shape_ref = hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
-                                                   std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
+    std::vector<void*> input_shape_ref = hasBias ?
+        std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
+        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
-    std::vector<int64_t> stridesVec = params.format == "NHWC" ? std::vector<int64_t>{1, strideH, strideW, 1} :
-                                                                std::vector<int64_t>{1, 1, strideH, strideW};
+    std::vector<int64_t> stridesVec = params.format == "NHWC" ?
+        std::vector<int64_t>{1, strideH, strideW, 1} :
+        std::vector<int64_t>{1, 1, strideH, strideW};
     std::vector<int64_t> padsVec = {static_cast<int64_t>(padu), static_cast<int64_t>(padd),
                                     static_cast<int64_t>(padl), static_cast<int64_t>(padr)};
-    std::vector<int64_t> dilationsVec = params.format == "NHWC" ? std::vector<int64_t>{1, dilationH, dilationW, 1} :
-                                                                  std::vector<int64_t>{1, 1, dilationH, dilationW};
+    std::vector<int64_t> dilationsVec = params.format == "NHWC" ?
+        std::vector<int64_t>{1, dilationH, dilationW, 1} :
+        std::vector<int64_t>{1, 1, dilationH, dilationW};
 
     std::string op_type = "Conv2DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
-    string compile_info_string = R"({"hardware_info":
+    std::string compile_info_string = R"({"hardware_info":
         {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
         "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
