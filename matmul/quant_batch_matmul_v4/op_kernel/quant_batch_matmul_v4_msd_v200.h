@@ -511,12 +511,37 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-            /* K_G L1 debug print REMOVED: PipeBarrier<PIPE_ALL> inside K_G loop
-             * destroys the flag-based pipeline (M_MTE1/MTE2_MTE1/MTE1_M/M_V),
-             * causing aicore timeout. Verify DataCopy indirectly instead:
-             * Init prints GM inputs (core 0), L0C DumpTensor prints Mmad output
-             * (core 0). If input is correct and output matches hand-computed
-             * expected values, then GM→L1 DataCopy is correct. */
+            /* Debug: print x1Global_ (GM) and x1L1 (L1) for group 0, core 0 only.
+             * x1 is [M*2, K] row-major: m=0 at index 0..K-1, m=1 at index K..2K-1.
+             * DataCopy copies curSingleM*groupSize contiguous int4b_t from GM to L1.
+             * If x1L1 matches m=0 but not m=1, the DataCopy only copies one row. */
+            if (loopK == 0 && coreIdx_ == 0) {
+                PipeBarrier<PIPE_ALL>();
+                /* GM: m=0 first 16 values (high nibble) */
+                printf("V200:KG0 x1GM m=0 [0:16]:");
+                for (uint32_t i = 0; i < 16; i++) {
+                    printf(" %d", static_cast<int>(x1Global_.GetValue(x1Offset + kOff + i)));
+                }
+                printf("\n");
+                /* GM: m=1 first 16 values (low nibble, at stride kSize_) */
+                printf("V200:KG0 x1GM m=1 [0:16]:");
+                for (uint32_t i = 0; i < 16; i++) {
+                    printf(" %d", static_cast<int>(x1Global_.GetValue(x1Offset + kSize_ + kOff + i)));
+                }
+                printf("\n");
+                /* L1: first 32 values of the flat DataCopy */
+                printf("V200:KG0 x1L1 [0:32]:");
+                for (uint32_t i = 0; i < 32; i++) {
+                    printf(" %d", static_cast<int>(x1L1.GetValue(i)));
+                }
+                printf("\n");
+                /* L1: values at index 256-271 (would be m=1 data if copy was 2D) */
+                printf("V200:KG0 x1L1 [256:272]:");
+                for (uint32_t i = 256; i < 272; i++) {
+                    printf(" %d", static_cast<int>(x1L1.GetValue(i)));
+                }
+                printf("\n");
+            }
 
             if (loopK < 2) printf("V200:blk=%d KG it=%u before LoadData\n", GetBlockIdx(), loopK);
 
