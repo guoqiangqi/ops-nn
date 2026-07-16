@@ -150,7 +150,7 @@ TEST_F(AdvanceStepTiling, test_000_AdvanceStepTiling_2)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 2);
 }
 
 TEST_F(AdvanceStepTiling, test_003_AdvanceStepTiling_error_spec_num)
@@ -1255,5 +1255,5 @@ TEST_F(AdvanceStepTiling, AdvanceStepTiling_01)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 1);
 }

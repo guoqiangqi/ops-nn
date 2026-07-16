@@ -337,24 +337,26 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeInputTokens(int64_t loop
     LocalTensor<T> sampledTokenIdsLocalInt64 = buffer1.DeQue<T>();
     LocalTensor<T> lastTokensInt64 = buffer3.DeQue<T>();
 
+    LocalTensor<float> sampledTokenIdsLocalFp32 = sampledTokenIdsBuf_.Get<float>();
     uint64_t stride = Align(tokenEachReqs_, sizeof(T));
-    SetWaitFlag<HardEvent::MTE2_S>(HardEvent::MTE2_S);
+    SetWaitFlag<HardEvent::MTE3_V>(HardEvent::MTE3_V);
     for (uint64_t i = 0; i < seqsNum; ++i) {
-        T firstVal = sampledTokenIdsLocalInt64.GetValue(i * stride);
-        T lastValidToken = firstVal;
-        for (uint64_t j = 0; j < tokenEachReqs_; ++j) {
-            T val = sampledTokenIdsLocalInt64.GetValue(i * stride + j);
-            if (val == static_cast<T>(-1)) {
-                if (j == 0) {
-                    lastValidToken = static_cast<T>(-1);
-                }
-                break;
-            }
-            lastValidToken = val;
-        }
-        SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
-        lastTokensInt64.SetValue(Align(1, sizeof(T)) * i, lastValidToken);
-        SetWaitFlag<HardEvent::MTE3_S>(HardEvent::MTE3_S);
+        // sampledTokenIds末尾补-1
+        Cast(sampledTokenIdsLocalFp32, sampledTokenIdsLocalInt64[i * stride], RoundMode::CAST_RINT, tokenEachReqs_);
+        SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+        sampledTokenIdsLocalFp32.SetValue(tokenEachReqs_, -1);
+        LocalTensor<float> temp = sampledTokenIdsLocalFp32;
+        SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
+        // 取出sampledTokenIds一行的第一个-1的索引，将lastTokens存放在bufferLocal中
+        ReduceMin(temp, temp, temp, specNum_ + 2, true);
+        SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+        float tempIndex = temp.GetValue(1);
+        uint32_t minIndex = *reinterpret_cast<uint32_t*>(&tempIndex);
+        // bufferLocal存放的是lastTokens
+        int64_t lastToken = sampledTokenIdsLocalInt64.GetValue(i * stride + minIndex - 1);
+        lastTokensInt64.SetValue(Align(1, sizeof(T)) * i, lastToken);
+        PipeBarrier<PIPE_V>();
+        ;
     }
     buffer3.EnQue(lastTokensInt64);
     buffer1.FreeTensor(sampledTokenIdsLocalInt64);
