@@ -89,8 +89,10 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, SwigluGroupGradI
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
 
     OP_CHECK_IF(
-        xShape.GetDimNum() != DIM_TWO && xShape.GetDimNum() != DIM_THREE,
-        OP_LOGE(context->GetNodeName(), "x must be 2D (T, 2H) or 3D (B, S, 2H), got %ld dims.", xShape.GetDimNum()),
+        xShape.GetDimNum() != gradYShape.GetDimNum(),
+        OP_LOGE(
+            context->GetNodeName(), "x dims=%ld must match grad_y dims=%ld", xShape.GetDimNum(),
+            gradYShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     int64_t xTotalRows = 0;
@@ -99,6 +101,9 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, SwigluGroupGradI
     } else {
         int64_t xDim0 = xShape.GetDim(0);
         int64_t xDim1 = xShape.GetDim(1);
+        OP_CHECK_IF(
+            xDim0 != gradYShape.GetDim(0) || xDim1 != gradYShape.GetDim(1),
+            OP_LOGE(context->GetNodeName(), "x [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0,
             OP_LOGE(context->GetNodeName(), "x rows overflow: dim0=%ld, dim1=%ld", xDim0, xDim1),
@@ -170,6 +175,25 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
         inputData.isYOrigin = 1;
 
         auto& gYShape = context->GetInputShape(GRAD_Y_INDEX)->GetStorageShape();
+        OP_CHECK_IF(
+            yOriginShape->GetDimNum() != gYShape.GetDimNum(),
+            OP_LOGE(
+                context->GetNodeName(), "y_origin dims=%ld must match grad_y dims=%ld", yOriginShape->GetDimNum(),
+                gYShape.GetDimNum()),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            yOriginShape->GetDim(gYShape.GetDimNum() - 1) != inputData_.H,
+            OP_LOGE(context->GetNodeName(), "y_origin H mismatch"), return ge::GRAPH_FAILED);
+        if (gYShape.GetDimNum() == DIM_THREE) {
+            OP_CHECK_IF(
+                yOriginShape->GetDim(0) != gYShape.GetDim(0) || yOriginShape->GetDim(1) != gYShape.GetDim(1),
+                OP_LOGE(context->GetNodeName(), "y_origin [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF(
+                yOriginShape->GetDim(0) != inputData_.totalRows,
+                OP_LOGE(context->GetNodeName(), "y_origin rows mismatch"), return ge::GRAPH_FAILED);
+        }
+
         OP_CHECK_IF(
             weightShape->GetDimNum() != gYShape.GetDimNum(),
             OP_LOGE(
