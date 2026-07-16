@@ -890,6 +890,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
+        // Drain Fixpipe before starting next opt-group's DMA.
+        // Without this barrier the Fixpipe from og=N may still be writing
+        // to GM when og=N+1 starts loading fmap/weight via MTE2, causing
+        // bus collision and ~50% corrupted DMA reads.  debug printf()
+        // services as an implicit fence, which is why adding it appeared
+        // to "fix" the accuracy.
+        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     } // for og
 }
 #endif
