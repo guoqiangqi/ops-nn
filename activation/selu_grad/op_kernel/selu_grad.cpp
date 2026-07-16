@@ -35,8 +35,8 @@ __global__ __aicore__ void selu_grad(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR
     GET_TILING_DATA_WITH_STRUCT(SeluGradTilingData, tilingData, tiling);
 
     if constexpr (SCH_MODE == SELU_GRAD_ONE_DIM) {
-        RunSeluGrad<NsSeluGrad::SeluGradOneDimOp<DTYPE_X>>(gradients, outputs, y, &tilingData);
+        RunSeluGrad<NsSeluGrad::SeluGradOneDimOp<DTYPE_GRADIENTS>>(gradients, outputs, y, &tilingData);
     } else if constexpr (SCH_MODE == SELU_GRAD_BROADCAST) {
-        RunSeluGrad<NsSeluGrad::SeluGradBroadcastOp<DTYPE_X>>(gradients, outputs, y, &tilingData);
+        RunSeluGrad<NsSeluGrad::SeluGradBroadcastOp<DTYPE_GRADIENTS>>(gradients, outputs, y, &tilingData);
     }
 }

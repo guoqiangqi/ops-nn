@@ -36,8 +36,8 @@ static ge::graphStatus RunEleTiling(gert::TilingContext* context, SoftsignTiling
 {
     ElewiseBaseTiling eleTiling(context);
     ge::graphStatus ret = eleTiling.DoTiling<OpDag>(tilingData->baseTiling);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Softsign: DoTiling failed, ret=%d", static_cast<int>(ret)), return ret);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "Softsign: DoTiling failed, ret=%d", static_cast<int>(ret)),
+                return ret);
     return ge::GRAPH_SUCCESS;
 }
 
