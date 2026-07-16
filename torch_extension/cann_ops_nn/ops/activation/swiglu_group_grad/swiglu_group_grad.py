@@ -18,15 +18,22 @@ def _check_swiglu_group_grad_inputs(
     grad_y, x, weight, y_origin, group_index, clamp_limit
 ):
     torch._check(
-        grad_y.dim() == 2, lambda: f"grad_y must be 2D, but got {grad_y.dim()}D"
-    )
-    torch._check(x.dim() == 2, lambda: f"x must be 2D, but got {x.dim()}D")
-    torch._check(
-        x.shape[0] == grad_y.shape[0], lambda: "x.shape[0] must equal grad_y.shape[0]"
+        grad_y.dim() in (2, 3),
+        lambda: f"grad_y must be 2D or 3D, but got {grad_y.dim()}D",
     )
     torch._check(
-        x.shape[1] == grad_y.shape[1] * 2,
-        lambda: "x.shape[1] must equal 2 * grad_y.shape[1]",
+        grad_y.dtype in (torch.float16, torch.bfloat16, torch.float32),
+        lambda: f"grad_y must be FLOAT16, BFLOAT16, or FLOAT32, but got {grad_y.dtype}",
+    )
+    torch._check(x.dim() == grad_y.dim(), lambda: "x rank must equal grad_y rank")
+    for dim in range(grad_y.dim() - 1):
+        torch._check(
+            x.shape[dim] == grad_y.shape[dim],
+            lambda dim=dim: f"x.shape[{dim}] must equal grad_y.shape[{dim}]",
+        )
+    torch._check(
+        x.shape[-1] == grad_y.shape[-1] * 2,
+        lambda: "x.shape[-1] must equal 2 * grad_y.shape[-1]",
     )
     torch._check(x.dtype == grad_y.dtype, lambda: "x dtype must equal grad_y dtype")
     torch._check(
@@ -36,12 +43,16 @@ def _check_swiglu_group_grad_inputs(
     if (weight is None) != (y_origin is None):
         raise RuntimeError("weight and y_origin must be provided together")
     if weight is not None:
-        torch._check(weight.dim() == 2, lambda: "weight must be 2D when present")
         torch._check(
-            weight.shape[0] == grad_y.shape[0],
-            lambda: "weight.shape[0] must equal grad_y.shape[0]",
+            weight.dim() == grad_y.dim(),
+            lambda: "weight rank must equal grad_y rank",
         )
-        torch._check(weight.shape[1] == 1, lambda: "weight.shape[1] must be 1")
+        for dim in range(grad_y.dim() - 1):
+            torch._check(
+                weight.shape[dim] == grad_y.shape[dim],
+                lambda dim=dim: f"weight.shape[{dim}] must equal grad_y.shape[{dim}]",
+            )
+        torch._check(weight.shape[-1] == 1, lambda: "weight.shape[-1] must be 1")
         torch._check(
             weight.dtype == torch.float32, lambda: "weight dtype must be FLOAT"
         )
@@ -89,7 +100,7 @@ class SwigluGroupGradOpBuilder(OpBuilder):
             )
             grad_x = grad_y.new_empty(x.shape)
             grad_weight = (
-                weight.new_empty(weight.shape, dtype=torch.float32)
+                grad_y.new_empty(weight.shape, dtype=torch.float32)
                 if weight is not None
                 else grad_y.new_empty((0,), dtype=torch.float32)
             )

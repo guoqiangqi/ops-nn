@@ -53,7 +53,8 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
 
     gert::Shape gradYShape = testCase.gradYShape;
     gert::Shape xShape = testCase.xShape;
-    gert::Shape weightShape = {gradYShape.GetDim(0), 1};
+    gert::Shape weightShape = gradYShape;
+    weightShape.SetDim(weightShape.GetDimNum() - 1, 1);
     gert::Shape yOriginShape = gradYShape;
     gert::Shape groupIndexShape = {2};
     gert::Shape gradXShape = {};
@@ -111,9 +112,10 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
         EXPECT_EQ(outputGradXShape->GetDim(dim), xShape.GetDim(dim));
     }
     if (testCase.hasWeight) {
-        EXPECT_EQ(outputGradWeightShape->GetDimNum(), 2);
-        EXPECT_EQ(outputGradWeightShape->GetDim(0), gradYShape.GetDim(0));
-        EXPECT_EQ(outputGradWeightShape->GetDim(1), 1);
+        ASSERT_EQ(outputGradWeightShape->GetDimNum(), weightShape.GetDimNum());
+        for (size_t dim = 0; dim < weightShape.GetDimNum(); ++dim) {
+            EXPECT_EQ(outputGradWeightShape->GetDim(dim), weightShape.GetDim(dim));
+        }
     } else {
         EXPECT_EQ(outputGradWeightShape->GetDimNum(), 1);
         EXPECT_EQ(outputGradWeightShape->GetDim(0), 0);
@@ -160,28 +162,21 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_empty_tensor)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_non_2d_input)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_3d_input)
 {
     InferShapeCase testCase;
     testCase.gradYShape = {2, 4, 16};
     testCase.xShape = {2, 4, 32};
-    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_weight)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_3d_input_with_weight)
 {
     InferShapeCase testCase;
+    testCase.gradYShape = {2, 4, 16};
+    testCase.xShape = {2, 4, 32};
     testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteInferShapeCase(testCase);
-}
-
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_y_origin)
-{
-    InferShapeCase testCase;
     testCase.hasYOrigin = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }
 

@@ -43,7 +43,7 @@ SwigluGroupGrad 算子输入数据与 golden 输出生成脚本。
     BF16 数据以 uint16 (原始位模式) 保存，加载后需用 .view(ml_dtypes.bfloat16) 转换。
     使用 load_npy() 辅助函数可自动处理此转换。
 
-数学公式（与算子接口约束一致）：
+数学公式（来自 REQUIREMENTS.md / DESIGN.md / spec.yaml）：
     前向分解：
         F0: m_r = I(r < trunc)              -- groupIndex mask (trunc = Σ groupIndex)
         F1: g_tilde = min(c, g)             -- gate 单侧 clamp (仅上侧)
@@ -69,13 +69,14 @@ SwigluGroupGrad 算子输入数据与 golden 输出生成脚本。
 import argparse
 import json
 import os
+import sys
+import pathlib
 
 import numpy as np
 
 # BF16 support via ml_dtypes (available in numpy 1.26+ environments with ml_dtypes)
 try:
     import ml_dtypes
-
     BF16_DTYPE = ml_dtypes.bfloat16
     HAS_BF16 = True
 except ImportError:
@@ -86,13 +87,13 @@ except ImportError:
 # ============================================================================
 
 DTYPE_MAP = {
-    "bf16": None,  # Will be set below
-    "fp16": np.float16,
-    "fp32": np.float32,
+    'bf16': None,   # Will be set below
+    'fp16': np.float16,
+    'fp32': np.float32,
 }
 
 if HAS_BF16:
-    DTYPE_MAP["bf16"] = BF16_DTYPE
+    DTYPE_MAP['bf16'] = BF16_DTYPE
 
 
 def get_dtype(name):
@@ -107,20 +108,17 @@ def get_dtype(name):
 
 def dtype_bytes(name):
     """Return bytes per element for a dtype name."""
-    return (
-        {True: 2, False: 2}[name == "bf16"]
-        if name == "bf16"
-        else {2: 2, 4: 4}[np.dtype(get_dtype(name)).itemsize]
-    )
+    return {True: 2, False: 2}[name == 'bf16'] if name == 'bf16' else \
+           {2: 2, 4: 4}[np.dtype(get_dtype(name)).itemsize]
 
 
 def cast_to_target(array, dtype_name):
     """Cast a FP32 numpy array to the target dtype, with proper rounding."""
     target_dt = get_dtype(dtype_name)
-    if dtype_name == "bf16":
+    if dtype_name == 'bf16':
         # ml_dtypes.bfloat16 cast: round-to-nearest-even (RINT), matching kernel behavior
         return array.astype(target_dt)
-    elif dtype_name == "fp16":
+    elif dtype_name == 'fp16':
         # FP16 cast: round-to-nearest-even
         return array.astype(target_dt)
     else:
@@ -171,22 +169,20 @@ def load_npy(filepath, dtype_name=None):
         numpy array in the requested dtype
     """
     arr = np.load(filepath)
-    if dtype_name == "bf16" and HAS_BF16 and arr.dtype == np.uint16:
+    if dtype_name == 'bf16' and HAS_BF16 and arr.dtype == np.uint16:
         return arr.view(BF16_DTYPE)
-    elif dtype_name == "bf16" and not HAS_BF16:
+    elif dtype_name == 'bf16' and not HAS_BF16:
         # Return as uint16 if ml_dtypes unavailable
         return arr
     return arr
 
 
 # ============================================================================
-# Golden computation (matches golden.py)
+# Golden computation (matches golden.py and spec.yaml reference_oracle)
 # ============================================================================
 
-
-def compute_golden(
-    grad_y, x, weight=None, y_origin=None, group_index=None, clamp_limit=0.0
-):
+def compute_golden(grad_y, x, weight=None, y_origin=None,
+                   group_index=None, clamp_limit=0.0):
     """
     Compute golden (expected) output for SwigluGroupGrad.
 
@@ -194,27 +190,23 @@ def compute_golden(
     Input arrays can be any supported dtype; they are cast to FP32 internally.
 
     Args:
-        grad_y: numpy array [T, H], BF16/FP16/FP32
-        x:           numpy array [T, 2H], BF16/FP16/FP32
-        weight:      numpy array [T, 1], FP32, or None
-        y_origin:    numpy array [T, H], BF16/FP16/FP32, or None
+        grad_y: numpy array [T, H] or [B, S, H], BF16/FP16/FP32
+        x:           numpy array [T, 2H] or [B, S, 2H], BF16/FP16/FP32
+        weight:      numpy array [T, 1] or [B, S, 1], FP32, or None
+        y_origin:    numpy array [T, H] or [B, S, H], BF16/FP16/FP32, or None
         group_index: numpy array [G], INT64, or None
         clamp_limit: float, 0.0 = no clamp
 
     Returns:
         (grad_x, grad_weight):
-            grad_x:      FP32 numpy array [T, 2H]
-            grad_weight: FP32 numpy array [T, 1], or None
+            grad_x:      FP32 numpy array [T, 2H] or [B, S, 2H]
+            grad_weight: FP32 numpy array [T, 1] or [B, S, 1], or None
     """
-    if (weight is None) != (y_origin is None):
-        raise ValueError("weight and y_origin must be provided together")
-
     # ── Handle empty tensor ──
     if x.size == 0:
         grad_x = np.zeros(x.shape, dtype=np.float32)
-        grad_weight = (
-            np.zeros(weight.shape, dtype=np.float32) if weight is not None else None
-        )
+        grad_weight = (np.zeros(weight.shape, dtype=np.float32)
+                       if weight is not None else None)
         return grad_x, grad_weight
 
     # ── Promote to FP32 ──
@@ -223,12 +215,12 @@ def compute_golden(
 
     # ── Split x into gate (g) and up (u) ──
     H = x_f.shape[-1] // 2
-    g = x_f[..., :H]  # gate branch (original, before clamp)
-    u = x_f[..., H:]  # up branch   (original, before clip)
+    g = x_f[..., :H]   # gate branch (original, before clamp)
+    u = x_f[..., H:]   # up branch   (original, before clip)
 
     # ── Clamp ──
     c = float(clamp_limit)
-    has_clamp = c > 0.0
+    has_clamp = (c > 0.0)
 
     if has_clamp:
         g_tilde = np.minimum(g, c)
@@ -247,14 +239,22 @@ def compute_golden(
     total_rows = int(np.prod(outer_shape))
 
     if group_index is not None:
-        trunc = int(np.sum(group_index))
-        valid_rows = min(trunc, total_rows)
-        m_r_flat = np.zeros(total_rows, dtype=np.float32)
-        if valid_rows > 0:
-            m_r_flat[:valid_rows] = 1.0
+        trunc = 0
+        for raw_count in np.asarray(group_index).reshape(-1):
+            count = int(raw_count)
+            if count <= 0:
+                continue
+            remaining = total_rows - trunc
+            if count >= remaining:
+                trunc = total_rows
+                break
+            trunc += count
+        m_r_flat = np.zeros(total_rows, dtype=bool)
+        if trunc > 0:
+            m_r_flat[:trunc] = True
         m_r = m_r_flat.reshape(outer_shape + (1,))
     else:
-        m_r = np.ones(outer_shape + (1,), dtype=np.float32)
+        m_r = np.ones(outer_shape + (1,), dtype=bool)
 
     # ── Weight ──
     if weight is not None:
@@ -270,18 +270,16 @@ def compute_golden(
     # SiLU derivative (numerical rewrite)
     silu_prime = s + f - f * s
 
-    # dg = gradY * silu'(g_tilde) * u_tilde * w_t * m_g * m_r
-    dg = dy_f * silu_prime * u_tilde * w * m_g * m_r
+    dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
 
-    # du = gradY * f * w_t * m_u * m_r
-    du = dy_f * f * w * m_u * m_r
+    du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
 
     # ── Concat to grad_x ──
     grad_x = np.concatenate([dg, du], axis=-1)
 
     # ── gradWeight ──
     grad_weight = None
-    if weight is not None:
+    if weight is not None and y_origin is not None:
         y_origin_f = cast_to_fp32(y_origin)
         # grad_weight = Σ(gradY · yOrigin) along hidden dim — NO mask!
         grad_weight = np.sum(dy_f * y_origin_f, axis=-1, keepdims=True)
@@ -292,7 +290,6 @@ def compute_golden(
 # ============================================================================
 # Input data generation
 # ============================================================================
-
 
 def generate_forward_output(x, weight=None, clamp_limit=0.0):
     """
@@ -330,9 +327,7 @@ def make_random_array(shape, dtype_name, seed=None, value_range=(-3.0, 3.0)):
     """Generate a random numpy array of given shape and dtype."""
     rng = np.random.default_rng(seed)
     # Generate in FP32 then cast to target dtype (ensures proper rounding)
-    fp32_data = rng.uniform(value_range[0], value_range[1], size=shape).astype(
-        np.float32
-    )
+    fp32_data = rng.uniform(value_range[0], value_range[1], size=shape).astype(np.float32)
     return cast_to_target(fp32_data, dtype_name)
 
 
@@ -340,25 +335,24 @@ def make_group_index(total_rows, num_groups, seed=None):
     """
     Generate a groupIndex tensor [G] of INT64.
 
-    Each element represents the number of tokens for that group.
-    The sum of groupIndex should be <= total_rows.
+    Each element is a nonnegative token count. The sum is strictly less than
+    total_rows for total_rows > 0 so generated cases always exercise an
+    invalid tail. The tensor is always non-empty.
     """
     rng = np.random.default_rng(seed)
-    # Distribute total_rows across num_groups
-    # Use random partitioning: each group gets at least 1 row
-    if num_groups <= 0:
-        num_groups = 1
-    if total_rows < num_groups:
-        # Not enough rows for all groups; some groups get 0
-        gi = np.zeros(num_groups, dtype=np.int64)
-        gi[:total_rows] = 1
+    num_groups = max(1, num_groups)
+    valid_rows = max(0, total_rows - 1)
+    gi = np.zeros(num_groups, dtype=np.int64)
+    if valid_rows == 0 or num_groups == 0:
         return gi
-
-    # Random partition: generate num_groups-1 random cut points
-    cuts = rng.choice(range(1, total_rows), size=num_groups - 1, replace=False)
+    active_groups = min(num_groups, valid_rows)
+    if active_groups <= 1:
+        gi[0] = valid_rows
+        return gi
+    cuts = rng.choice(range(1, valid_rows), size=active_groups - 1, replace=False)
     cuts = np.sort(cuts)
-    cuts = np.concatenate([[0], cuts, [total_rows]])
-    gi = np.diff(cuts).astype(np.int64)
+    cuts = np.concatenate([[0], cuts, [valid_rows]])
+    gi[:active_groups] = np.diff(cuts).astype(np.int64)
     return gi
 
 
@@ -366,42 +360,47 @@ def make_group_index(total_rows, num_groups, seed=None):
 # Test case definitions
 # ============================================================================
 
-# Shape configurations: (name, x_shape, H). x is always [T, 2H].
+# Shape configurations: (name, shape_2d_or_3d_for_x, H)
+# For 2D: x shape is (T, 2H); gradY shape is (T, H)
+# For 3D: x shape is (B, S, 2H); gradY shape is (B, S, H)
 SHAPE_CONFIGS = [
     # Small shapes
-    ("tiny_2d", (4, 32), None),  # T=4, 2H=32, H=16
-    ("small_2d", (8, 64), None),  # T=8, 2H=64, H=32
-    ("small_2d_h256", (4, 512), None),  # T=4, 2H=512, H=256
+    ("tiny_2d",          (4, 32),        None),      # T=4, 2H=32, H=16
+    ("small_2d",         (8, 64),        None),      # T=8, 2H=64, H=32
+    ("small_2d_h256",    (4, 512),       None),      # T=4, 2H=512, H=256
     # Medium shapes
-    ("medium_2d", (32, 256), None),  # T=32, 2H=256, H=128
-    ("medium_2d_h1024", (16, 2048), None),  # T=16, 2H=2048, H=1024
+    ("medium_2d",        (32, 256),      None),      # T=32, 2H=256, H=128
+    ("medium_2d_h1024",  (16, 2048),     None),      # T=16, 2H=2048, H=1024
+    # 3D shapes
+    ("small_3d",         (2, 4, 32),     None),      # B=2, S=4, 2H=32, H=16
+    ("medium_3d",        (2, 16, 256),   None),      # B=2, S=16, 2H=256, H=128
     # Large shapes (performance-oriented)
-    ("large_2d", (2048, 4096), None),  # T=2048, 2H=4096, H=2048
-    ("large_2d_h2048", (1024, 2048), None),  # T=1024, 2H=2048, H=1024
+    ("large_2d",         (2048, 4096),   None),      # T=2048, 2H=4096, H=2048
+    ("large_2d_h2048",   (1024, 2048),   None),      # T=1024, 2H=2048, H=1024
 ]
 
 # Feature combination matrix: (hasClamp, isWeight, isGroupIndex)
 FEATURE_COMBOS = [
     # Basic: no optional features
-    (0, 0, 0),  # No clamp, no weight, no groupIndex — simplest path
+    (0, 0, 0),   # No clamp, no weight, no groupIndex — simplest path
     # Clamp only
-    (1, 0, 0),  # With clamp only — tests mask computation
+    (1, 0, 0),   # With clamp only — tests mask computation
     # Weight only (requires yOrigin)
-    (0, 1, 0),  # With weight — tests w_t broadcast + gradWeight
+    (0, 1, 0),   # With weight — tests w_t broadcast + gradWeight
     # Weight + Clamp
-    (1, 1, 0),  # Weight + Clamp — tests full mask + w_t + gradWeight
+    (1, 1, 0),   # Weight + Clamp — tests full mask + w_t + gradWeight
     # GroupIndex only
-    (0, 0, 1),  # With groupIndex — tests m_r mask + trunc filtering
+    (0, 0, 1),   # With groupIndex — tests m_r mask + trunc filtering
     # GroupIndex + Clamp
-    (1, 0, 1),  # GroupIndex + Clamp — tests m_r + m_g + m_u
+    (1, 0, 1),   # GroupIndex + Clamp — tests m_r + m_g + m_u
     # GroupIndex + Weight
-    (0, 1, 1),  # GroupIndex + Weight — tests m_r + w_t + gradWeight trunc
+    (0, 1, 1),   # GroupIndex + Weight — tests m_r + w_t + gradWeight trunc
     # All features
-    (1, 1, 1),  # Full combination — tests all paths simultaneously
+    (1, 1, 1),   # Full combination — tests all paths simultaneously
 ]
 
 # Dtype configurations
-DTYPE_CONFIGS = ["bf16", "fp16", "fp32"]
+DTYPE_CONFIGS = ['bf16', 'fp16', 'fp32']
 
 # Clamp limit values to use when hasClamp=1
 CLAMP_LIMIT_VALUES = [3.0, 5.0, 10.0]
@@ -411,24 +410,14 @@ CLAMP_LIMIT_VALUES = [3.0, 5.0, 10.0]
 # Main generation logic
 # ============================================================================
 
-
-def generate_case(
-    case_name,
-    x_shape,
-    dtype_name,
-    has_clamp,
-    is_weight,
-    is_group_index,
-    clamp_limit,
-    seed=42,
-    output_dir=None,
-):
+def generate_case(case_name, x_shape, dtype_name, has_clamp, is_weight,
+                  is_group_index, clamp_limit, seed=42, output_dir=None):
     """
     Generate one complete test case: input data + golden output.
 
     Args:
         case_name:    String identifier for this case
-        x_shape:      Shape tuple for x tensor (T, 2H)
+        x_shape:      Shape tuple for x tensor (e.g., (T, 2H) or (B, S, 2H))
         dtype_name:   'bf16', 'fp16', or 'fp32'
         has_clamp:    0 or 1
         is_weight:    0 or 1
@@ -441,9 +430,11 @@ def generate_case(
         case_info dict with metadata about this test case
     """
     rng_seed = seed
+    target_dt = get_dtype(dtype_name)
+
     # Derive shapes
     H = x_shape[-1] // 2
-    outer_dims = x_shape[:-1]
+    outer_dims = x_shape[:-1]  # (T,) for 2D, (B, S) for 3D
     grad_y_shape = outer_dims + (H,)
     weight_shape = outer_dims + (1,)
     y_origin_shape = outer_dims + (H,)
@@ -457,14 +448,16 @@ def generate_case(
 
     # grad_y: random values in moderate range
     grad_y = make_random_array(
-        grad_y_shape, dtype_name, seed=rng_seed, value_range=(-1.0, 1.0)
-    )  # grad values typically smaller
+        grad_y_shape, dtype_name, seed=rng_seed,
+        value_range=(-1.0, 1.0))   # grad values typically smaller
     rng_seed += 1000
 
     # x: random values covering various ranges for gate and up
     # Gate values: wider range to exercise clamp boundaries
     # Up values: moderate range
-    x = make_random_array(x_shape, dtype_name, seed=rng_seed, value_range=(-5.0, 5.0))
+    x = make_random_array(
+        x_shape, dtype_name, seed=rng_seed,
+        value_range=(-5.0, 5.0))
     rng_seed += 1000
 
     # Insert some boundary values for clamp testing
@@ -472,35 +465,28 @@ def generate_case(
         x_fp32 = cast_to_fp32(x)
         # Insert values exactly at clamp boundary (g=c, u=±c) to test open-interval
         # For a small fraction of elements, set gate = clamp_limit exactly
+        boundary_mask_gate = rng_seed  # use seed to pick random positions
         rng_np = np.random.default_rng(rng_seed + 1)
         # ~5% of elements at exact boundary
         flat_gate = x_fp32[..., :H].flatten()
         num_boundary = max(1, int(0.05 * flat_gate.size))
-        boundary_indices = rng_np.choice(
-            flat_gate.size, size=min(num_boundary, flat_gate.size), replace=False
-        )
-        flat_gate[boundary_indices] = clamp_limit  # g = c exactly
+        boundary_indices = rng_np.choice(flat_gate.size, size=min(num_boundary, flat_gate.size), replace=False)
+        flat_gate[boundary_indices] = clamp_limit   # g = c exactly
         # Also insert some u = ±c values
         flat_up = x_fp32[..., H:].flatten()
         num_boundary_u = max(1, int(0.05 * flat_up.size))
-        boundary_indices_u = rng_np.choice(
-            flat_up.size, size=min(num_boundary_u, flat_up.size), replace=False
-        )
-        flat_up[boundary_indices_u] = clamp_limit  # u = c exactly
+        boundary_indices_u = rng_np.choice(flat_up.size, size=min(num_boundary_u, flat_up.size), replace=False)
+        flat_up[boundary_indices_u] = clamp_limit    # u = c exactly
         # Another set at u = -c
         boundary_indices_u_neg = rng_np.choice(
-            flat_up.size, size=min(num_boundary_u, flat_up.size), replace=False
-        )
+            flat_up.size, size=min(num_boundary_u, flat_up.size), replace=False)
         flat_up[boundary_indices_u_neg] = -clamp_limit  # u = -c exactly
 
         # Reconstruct x from modified gate and up
-        new_x_fp32 = np.concatenate(
-            [
-                flat_gate.reshape(x_fp32.shape[:-1] + (H,)),
-                flat_up.reshape(x_fp32.shape[:-1] + (H,)),
-            ],
-            axis=-1,
-        )
+        new_x_fp32 = np.concatenate([
+            flat_gate.reshape(x_fp32.shape[:-1] + (H,)),
+            flat_up.reshape(x_fp32.shape[:-1] + (H,))
+        ], axis=-1)
         x = cast_to_target(new_x_fp32, dtype_name)
         rng_seed += 2000
 
@@ -510,13 +496,11 @@ def generate_case(
     if is_weight:
         weight_rng = np.random.default_rng(rng_seed)
         weight_fp32 = weight_rng.uniform(0.5, 2.0, size=weight_shape).astype(np.float32)
-        weight = weight_fp32  # weight is always FP32
+        weight = weight_fp32   # weight is always FP32
         rng_seed += 1000
 
         # y_origin: compute from forward pass (matching real usage)
-        y_origin_fp32 = generate_forward_output(
-            x, weight=weight, clamp_limit=clamp_limit
-        )
+        y_origin_fp32 = generate_forward_output(x, weight=weight, clamp_limit=clamp_limit)
         y_origin = cast_to_target(y_origin_fp32, dtype_name)
 
     # group_index: random partitioning of total_rows
@@ -527,13 +511,8 @@ def generate_case(
 
     # ── Compute golden output ──
     grad_x_golden, grad_weight_golden = compute_golden(
-        grad_y,
-        x,
-        weight=weight,
-        y_origin=y_origin,
-        group_index=group_index,
-        clamp_limit=clamp_limit,
-    )
+        grad_y, x, weight=weight, y_origin=y_origin,
+        group_index=group_index, clamp_limit=clamp_limit)
 
     # Cast golden grad_x back to input dtype (matching kernel output dtype)
     # The golden computation was in FP32; cast to target dtype for comparison
@@ -542,9 +521,8 @@ def generate_case(
 
     # ── Save to files ──
     if output_dir is None:
-        output_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "testdata", case_name
-        )
+        output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  'testdata', case_name)
     os.makedirs(output_dir, exist_ok=True)
 
     def save_npy(arr, filename):
@@ -554,71 +532,60 @@ def generate_case(
 
     # Save inputs
     saved_files = {}
-    saved_files["grad_y"] = save_npy(grad_y, f"input_grad_y_{dtype_name}.npy")
-    saved_files["x"] = save_npy(x, f"input_x_{dtype_name}.npy")
+    saved_files['grad_y'] = save_npy(grad_y, f'input_grad_y_{dtype_name}.npy')
+    saved_files['x'] = save_npy(x, f'input_x_{dtype_name}.npy')
 
     if weight is not None:
-        saved_files["weight"] = save_npy(weight, "input_weight.npy")
+        saved_files['weight'] = save_npy(weight, 'input_weight.npy')
     if y_origin is not None:
-        saved_files["y_origin"] = save_npy(y_origin, f"input_y_origin_{dtype_name}.npy")
+        saved_files['y_origin'] = save_npy(y_origin, f'input_y_origin_{dtype_name}.npy')
     if group_index is not None:
-        saved_files["group_index"] = save_npy(group_index, "input_group_index.npy")
+        saved_files['group_index'] = save_npy(group_index, 'input_group_index.npy')
 
     # Save attributes
     clamp_limit_arr = np.array([clamp_limit], dtype=np.float32)
-    saved_files["clamp_limit"] = save_npy(clamp_limit_arr, "attr_clamp_limit.npy")
+    saved_files['clamp_limit'] = save_npy(clamp_limit_arr, 'attr_clamp_limit.npy')
 
     # Save golden outputs
     # Always save FP32 golden for precise comparison (regardless of input dtype)
-    saved_files["grad_x_golden_fp32"] = save_npy(
-        grad_x_golden, "golden_grad_x_fp32.npy"
-    )
+    saved_files['grad_x_golden_fp32'] = save_npy(grad_x_golden, 'golden_grad_x_fp32.npy')
     # Also save target-dtype golden for dtype-specific comparison
-    saved_files["grad_x_golden"] = save_npy(
-        grad_x_golden_target, f"golden_grad_x_{dtype_name}.npy"
-    )
+    saved_files['grad_x_golden'] = save_npy(grad_x_golden_target, f'golden_grad_x_{dtype_name}.npy')
 
     if grad_weight_golden is not None:
-        saved_files["grad_weight_golden"] = save_npy(
-            grad_weight_golden, "golden_grad_weight.npy"
-        )
+        saved_files['grad_weight_golden'] = save_npy(grad_weight_golden, 'golden_grad_weight.npy')
 
     # ── Save case info ──
     case_info = {
-        "case_name": case_name,
-        "dtype": dtype_name,
-        "x_shape": list(x_shape),
-        "grad_y_shape": list(grad_y_shape),
-        "grad_x_shape": list(grad_x_shape),
-        "H": H,
-        "has_clamp": has_clamp,
-        "is_weight": is_weight,
-        "is_group_index": is_group_index,
-        "clamp_limit": clamp_limit,
-        "total_rows": total_rows,
-        "weight_shape": list(weight_shape) if is_weight else None,
-        "y_origin_shape": list(y_origin_shape) if is_weight else None,
-        "grad_weight_shape": list(grad_weight_shape) if is_weight else None,
-        "group_index_shape": list(group_index.shape) if is_group_index else None,
-        "group_index_sum": int(np.sum(group_index)) if is_group_index else None,
-        "num_groups": num_groups if is_group_index else None,
-        "seed": seed,
-        "saved_files": {k: os.path.basename(v) for k, v in saved_files.items()},
+        'case_name': case_name,
+        'dtype': dtype_name,
+        'x_shape': list(x_shape),
+        'grad_y_shape': list(grad_y_shape),
+        'grad_x_shape': list(grad_x_shape),
+        'H': H,
+        'has_clamp': has_clamp,
+        'is_weight': is_weight,
+        'is_group_index': is_group_index,
+        'clamp_limit': clamp_limit,
+        'total_rows': total_rows,
+        'weight_shape': list(weight_shape) if is_weight else None,
+        'y_origin_shape': list(y_origin_shape) if is_weight else None,
+        'grad_weight_shape': list(grad_weight_shape) if is_weight else None,
+        'group_index_shape': list(group_index.shape) if is_group_index else None,
+        'group_index_sum': int(np.sum(group_index)) if is_group_index else None,
+        'num_groups': num_groups if is_group_index else None,
+        'seed': seed,
+        'saved_files': {k: os.path.basename(v) for k, v in saved_files.items()},
     }
 
-    with open(os.path.join(output_dir, "case_info.json"), "w") as f:
+    with open(os.path.join(output_dir, 'case_info.json'), 'w') as f:
         json.dump(case_info, f, indent=2)
 
     return case_info
 
 
-def generate_all_cases(
-    output_dir=None,
-    shape_filter=None,
-    dtype_filter=None,
-    combo_filter=None,
-    seed_base=42,
-):
+def generate_all_cases(output_dir=None, shape_filter=None, dtype_filter=None,
+                       combo_filter=None, seed_base=42):
     """
     Generate all test cases based on the defined configurations.
 
@@ -633,9 +600,7 @@ def generate_all_cases(
         List of case_info dicts
     """
     if output_dir is None:
-        output_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "testdata"
-        )
+        output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
 
     all_cases = []
     case_counter = 0
@@ -647,23 +612,18 @@ def generate_all_cases(
         for dtype_name in DTYPE_CONFIGS:
             if dtype_filter and dtype_name not in dtype_filter:
                 continue
-            if dtype_name == "bf16" and not HAS_BF16:
-                print("[WARN] Skipping BF16 case (ml_dtypes not available)")
+            if dtype_name == 'bf16' and not HAS_BF16:
+                print(f"[WARN] Skipping BF16 case (ml_dtypes not available)")
                 continue
 
             for has_clamp, is_weight, is_group_index in FEATURE_COMBOS:
-                if (
-                    combo_filter
-                    and (has_clamp, is_weight, is_group_index) not in combo_filter
-                ):
+                if combo_filter and (has_clamp, is_weight, is_group_index) not in combo_filter:
                     continue
 
                 # Choose clamp_limit value
                 if has_clamp:
                     # Use different clamp values for different shapes to add variety
-                    clamp_limit = CLAMP_LIMIT_VALUES[
-                        case_counter % len(CLAMP_LIMIT_VALUES)
-                    ]
+                    clamp_limit = CLAMP_LIMIT_VALUES[case_counter % len(CLAMP_LIMIT_VALUES)]
                 else:
                     clamp_limit = 0.0
 
@@ -686,7 +646,7 @@ def generate_all_cases(
                         is_group_index=is_group_index,
                         clamp_limit=clamp_limit,
                         seed=seed,
-                        output_dir=os.path.join(output_dir, case_name),
+                        output_dir=os.path.join(output_dir, case_name)
                     )
                     all_cases.append(case_info)
                     print(f"[OK] Generated: {case_name}")
@@ -696,23 +656,19 @@ def generate_all_cases(
                 case_counter += 1
 
     # Save summary
-    summary_path = os.path.join(output_dir, "all_cases_summary.json")
+    summary_path = os.path.join(output_dir, 'all_cases_summary.json')
     os.makedirs(output_dir, exist_ok=True)
-    with open(summary_path, "w") as f:
-        json.dump(
-            {
-                "total_cases": len(all_cases),
-                "cases": all_cases,
-                "generation_config": {
-                    "shape_configs": [(n, list(s)) for n, s, _ in SHAPE_CONFIGS],
-                    "dtype_configs": DTYPE_CONFIGS,
-                    "feature_combos": FEATURE_COMBOS,
-                    "clamp_limit_values": CLAMP_LIMIT_VALUES,
-                },
-            },
-            f,
-            indent=2,
-        )
+    with open(summary_path, 'w') as f:
+        json.dump({
+            'total_cases': len(all_cases),
+            'cases': all_cases,
+            'generation_config': {
+                'shape_configs': [(n, list(s)) for n, s, _ in SHAPE_CONFIGS],
+                'dtype_configs': DTYPE_CONFIGS,
+                'feature_combos': FEATURE_COMBOS,
+                'clamp_limit_values': CLAMP_LIMIT_VALUES,
+            }
+        }, f, indent=2)
 
     print(f"\nTotal cases generated: {len(all_cases)}")
     print(f"Summary saved to: {summary_path}")
@@ -723,10 +679,9 @@ def generate_all_cases(
 # Special edge/boundary test cases
 # ============================================================================
 
-
 def generate_edge_cases(output_dir=None, seed_base=99999):
     """
-    Generate special edge and boundary test cases.
+    Generate special edge/boundary test cases per spec.yaml boundary_conditions.
 
     These include:
     - Empty tensor (T=0)
@@ -737,9 +692,7 @@ def generate_edge_cases(output_dir=None, seed_base=99999):
     - All positive/negative gate values
     """
     if output_dir is None:
-        output_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "testdata_edge"
-        )
+        output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata_edge')
 
     edge_cases = []
 
@@ -748,13 +701,11 @@ def generate_edge_cases(output_dir=None, seed_base=99999):
     case_info = generate_case(
         case_name=case_name,
         x_shape=(0, 32),
-        dtype_name="fp32",
-        has_clamp=0,
-        is_weight=0,
-        is_group_index=0,
+        dtype_name='fp32',
+        has_clamp=0, is_weight=0, is_group_index=0,
         clamp_limit=0.0,
         seed=seed_base,
-        output_dir=os.path.join(output_dir, case_name),
+        output_dir=os.path.join(output_dir, case_name)
     )
     edge_cases.append(case_info)
     print(f"[OK] Edge case: {case_name}")
@@ -764,136 +715,84 @@ def generate_edge_cases(output_dir=None, seed_base=99999):
     x_shape = (8, 64)
     H = 32
     grad_y = np.zeros((8, H), dtype=np.float32)
-    x_data = make_random_array(
-        x_shape, "fp32", seed=seed_base + 1, value_range=(-3.0, 3.0)
-    )
-    weight = (
-        np.random.default_rng(seed_base + 2)
-        .uniform(0.5, 2.0, size=(8, 1))
-        .astype(np.float32)
-    )
+    x_data = make_random_array(x_shape, 'fp32', seed=seed_base + 1, value_range=(-3.0, 3.0))
+    weight = np.random.default_rng(seed_base + 2).uniform(0.5, 2.0, size=(8, 1)).astype(np.float32)
     y_origin = generate_forward_output(x_data, weight=weight, clamp_limit=3.0)
 
     out_dir = os.path.join(output_dir, case_name)
     os.makedirs(out_dir, exist_ok=True)
-    np.save(os.path.join(out_dir, "input_grad_y_fp32.npy"), grad_y)
-    np.save(os.path.join(out_dir, "input_x_fp32.npy"), x_data)
-    np.save(os.path.join(out_dir, "input_weight.npy"), weight)
-    np.save(
-        os.path.join(out_dir, "input_y_origin_fp32.npy"),
-        cast_to_target(y_origin, "fp32"),
-    )
-    np.save(
-        os.path.join(out_dir, "attr_clamp_limit.npy"), np.array([3.0], dtype=np.float32)
-    )
+    np.save(os.path.join(out_dir, 'input_grad_y_fp32.npy'), grad_y)
+    np.save(os.path.join(out_dir, 'input_x_fp32.npy'), x_data)
+    np.save(os.path.join(out_dir, 'input_weight.npy'), weight)
+    np.save(os.path.join(out_dir, 'input_y_origin_fp32.npy'), cast_to_target(y_origin, 'fp32'))
+    np.save(os.path.join(out_dir, 'attr_clamp_limit.npy'), np.array([3.0], dtype=np.float32))
 
-    grad_x_g, grad_w_g = compute_golden(
-        grad_y, x_data, weight=weight, y_origin=y_origin, clamp_limit=3.0
-    )
-    np.save(os.path.join(out_dir, "golden_grad_x_fp32.npy"), grad_x_g)
-    np.save(os.path.join(out_dir, "golden_grad_weight.npy"), grad_w_g)
+    grad_x_g, grad_w_g = compute_golden(grad_y, x_data, weight=weight,
+                                          y_origin=y_origin, clamp_limit=3.0)
+    np.save(os.path.join(out_dir, 'golden_grad_x_fp32.npy'), grad_x_g)
+    np.save(os.path.join(out_dir, 'golden_grad_weight.npy'), grad_w_g)
 
-    edge_cases.append(
-        {
-            "case_name": case_name,
-            "dtype": "fp32",
-            "x_shape": list(x_shape),
-            "has_clamp": 1,
-            "is_weight": 1,
-            "is_group_index": 0,
-            "clamp_limit": 3.0,
-            "description": "gradY all zeros",
-        }
-    )
+    edge_cases.append({
+        'case_name': case_name, 'dtype': 'fp32',
+        'x_shape': list(x_shape), 'has_clamp': 1, 'is_weight': 1, 'is_group_index': 0,
+        'clamp_limit': 3.0, 'description': 'gradY all zeros'
+    })
     print(f"[OK] Edge case: {case_name}")
 
     # 3. clampLimit = 0 (but hasClamp=0 → no clamp applied, NOT the "all gates ≤0" case)
-    #    clampLimit=0 means no clamp (m_g≡1, m_u≡1)
+    #    Note: per REQUIREMENTS.md, clampLimit=0 means no clamp (m_g≡1, m_u≡1)
     #    The "all gate values clamped to ≤0" extreme scenario is when clamp_limit
     #    is very small (e.g., 0.001) and all g values exceed it
     case_name = "edge_tiny_clamp_fp32"
     x_shape = (8, 64)
     # Generate x with all gate values > tiny clamp_limit
-    x_fp32 = (
-        np.random.default_rng(seed_base + 3)
-        .uniform(1.0, 5.0, size=x_shape)
-        .astype(np.float32)
-    )
+    x_fp32 = np.random.default_rng(seed_base + 3).uniform(1.0, 5.0, size=x_shape).astype(np.float32)
     x_data = x_fp32.astype(np.float32)
     out_dir = os.path.join(output_dir, case_name)
     os.makedirs(out_dir, exist_ok=True)
 
     tiny_clamp = 0.001  # Very small clamp → most gates fully clamped
-    grad_y = make_random_array(
-        (8, 32), "fp32", seed=seed_base + 4, value_range=(-1.0, 1.0)
-    )
+    grad_y = make_random_array((8, 32), 'fp32', seed=seed_base + 4, value_range=(-1.0, 1.0))
 
-    np.save(os.path.join(out_dir, "input_grad_y_fp32.npy"), grad_y)
-    np.save(os.path.join(out_dir, "input_x_fp32.npy"), x_data)
-    np.save(
-        os.path.join(out_dir, "attr_clamp_limit.npy"),
-        np.array([tiny_clamp], dtype=np.float32),
-    )
+    np.save(os.path.join(out_dir, 'input_grad_y_fp32.npy'), grad_y)
+    np.save(os.path.join(out_dir, 'input_x_fp32.npy'), x_data)
+    np.save(os.path.join(out_dir, 'attr_clamp_limit.npy'), np.array([tiny_clamp], dtype=np.float32))
 
     grad_x_g, _ = compute_golden(grad_y, x_data, clamp_limit=tiny_clamp)
-    np.save(os.path.join(out_dir, "golden_grad_x_fp32.npy"), grad_x_g)
+    np.save(os.path.join(out_dir, 'golden_grad_x_fp32.npy'), grad_x_g)
 
-    edge_cases.append(
-        {
-            "case_name": case_name,
-            "dtype": "fp32",
-            "x_shape": list(x_shape),
-            "has_clamp": 1,
-            "is_weight": 0,
-            "is_group_index": 0,
-            "clamp_limit": tiny_clamp,
-            "description": "Very small clamp_limit, most values clamped",
-        }
-    )
+    edge_cases.append({
+        'case_name': case_name, 'dtype': 'fp32',
+        'x_shape': list(x_shape), 'has_clamp': 1, 'is_weight': 0, 'is_group_index': 0,
+        'clamp_limit': tiny_clamp, 'description': 'Very small clamp_limit, most values clamped'
+    })
     print(f"[OK] Edge case: {case_name}")
 
     # 4. Large gate values (g_tilde → +∞ regime) — tests numerical stability of silu'
     case_name = "edge_large_gate_fp32"
     x_shape = (4, 64)
     # Gate values very large, up values moderate
-    x_fp32 = (
-        np.random.default_rng(seed_base + 5)
-        .uniform(50.0, 100.0, size=x_shape)
-        .astype(np.float32)
-    )
+    x_fp32 = np.random.default_rng(seed_base + 5).uniform(50.0, 100.0, size=x_shape).astype(np.float32)
     # Set up values to moderate range
-    x_fp32[..., 32:] = np.random.default_rng(seed_base + 6).uniform(
-        -3.0, 3.0, size=(4, 32)
-    )
+    x_fp32[..., 32:] = np.random.default_rng(seed_base + 6).uniform(-3.0, 3.0, size=(4, 32))
     x_data = x_fp32
     out_dir = os.path.join(output_dir, case_name)
     os.makedirs(out_dir, exist_ok=True)
 
-    grad_y = make_random_array(
-        (4, 32), "fp32", seed=seed_base + 7, value_range=(-1.0, 1.0)
-    )
+    grad_y = make_random_array((4, 32), 'fp32', seed=seed_base + 7, value_range=(-1.0, 1.0))
 
-    np.save(os.path.join(out_dir, "input_grad_y_fp32.npy"), grad_y)
-    np.save(os.path.join(out_dir, "input_x_fp32.npy"), x_data)
-    np.save(
-        os.path.join(out_dir, "attr_clamp_limit.npy"), np.array([0.0], dtype=np.float32)
-    )
+    np.save(os.path.join(out_dir, 'input_grad_y_fp32.npy'), grad_y)
+    np.save(os.path.join(out_dir, 'input_x_fp32.npy'), x_data)
+    np.save(os.path.join(out_dir, 'attr_clamp_limit.npy'), np.array([0.0], dtype=np.float32))
 
     grad_x_g, _ = compute_golden(grad_y, x_data, clamp_limit=0.0)
-    np.save(os.path.join(out_dir, "golden_grad_x_fp32.npy"), grad_x_g)
+    np.save(os.path.join(out_dir, 'golden_grad_x_fp32.npy'), grad_x_g)
 
-    edge_cases.append(
-        {
-            "case_name": case_name,
-            "dtype": "fp32",
-            "x_shape": list(x_shape),
-            "has_clamp": 0,
-            "is_weight": 0,
-            "is_group_index": 0,
-            "clamp_limit": 0.0,
-            "description": "Large gate values (silu numerical stability)",
-        }
-    )
+    edge_cases.append({
+        'case_name': case_name, 'dtype': 'fp32',
+        'x_shape': list(x_shape), 'has_clamp': 0, 'is_weight': 0, 'is_group_index': 0,
+        'clamp_limit': 0.0, 'description': 'Large gate values (silu numerical stability)'
+    })
     print(f"[OK] Edge case: {case_name}")
 
     # 5. Exact clamp boundary values (g=c, u=c, u=-c) — tests open-interval mask
@@ -906,89 +805,57 @@ def generate_edge_cases(output_dir=None, seed_base=99999):
     # Mix in some non-boundary values
     rng = np.random.default_rng(seed_base + 8)
     x_fp32[:4, :H] = rng.uniform(-3.0, 4.9, size=(4, H))  # Below c
-    x_fp32[:4, H:] = rng.uniform(-4.9, 4.9, size=(4, H))  # Within bounds
+    x_fp32[:4, H:] = rng.uniform(-4.9, 4.9, size=(4, H))   # Within bounds
 
     x_data = x_fp32
-    grad_y = make_random_array(
-        (8, 32), "fp32", seed=seed_base + 9, value_range=(-1.0, 1.0)
-    )
+    grad_y = make_random_array((8, 32), 'fp32', seed=seed_base + 9, value_range=(-1.0, 1.0))
 
     out_dir = os.path.join(output_dir, case_name)
     os.makedirs(out_dir, exist_ok=True)
 
-    np.save(os.path.join(out_dir, "input_grad_y_fp32.npy"), grad_y)
-    np.save(os.path.join(out_dir, "input_x_fp32.npy"), x_data)
-    np.save(
-        os.path.join(out_dir, "attr_clamp_limit.npy"), np.array([c], dtype=np.float32)
-    )
+    np.save(os.path.join(out_dir, 'input_grad_y_fp32.npy'), grad_y)
+    np.save(os.path.join(out_dir, 'input_x_fp32.npy'), x_data)
+    np.save(os.path.join(out_dir, 'attr_clamp_limit.npy'), np.array([c], dtype=np.float32))
 
     grad_x_g, _ = compute_golden(grad_y, x_data, clamp_limit=c)
-    np.save(os.path.join(out_dir, "golden_grad_x_fp32.npy"), grad_x_g)
+    np.save(os.path.join(out_dir, 'golden_grad_x_fp32.npy'), grad_x_g)
 
-    edge_cases.append(
-        {
-            "case_name": case_name,
-            "dtype": "fp32",
-            "x_shape": list(x_shape),
-            "has_clamp": 1,
-            "is_weight": 0,
-            "is_group_index": 0,
-            "clamp_limit": c,
-            "description": "Exact clamp boundary values (open-interval mask test)",
-        }
-    )
+    edge_cases.append({
+        'case_name': case_name, 'dtype': 'fp32',
+        'x_shape': list(x_shape), 'has_clamp': 1, 'is_weight': 0, 'is_group_index': 0,
+        'clamp_limit': c, 'description': 'Exact clamp boundary values (open-interval mask test)'
+    })
     print(f"[OK] Edge case: {case_name}")
 
     # 6. All-negative gate values (silu(g) near 0 for negative g)
     case_name = "edge_negative_gate_fp32"
     x_shape = (4, 64)
-    x_fp32 = (
-        np.random.default_rng(seed_base + 10)
-        .uniform(-10.0, -0.1, size=(4, 32))
-        .astype(np.float32)
-    )
-    x_fp32_up = (
-        np.random.default_rng(seed_base + 11)
-        .uniform(-3.0, 3.0, size=(4, 32))
-        .astype(np.float32)
-    )
+    x_fp32 = np.random.default_rng(seed_base + 10).uniform(-10.0, -0.1, size=(4, 32)).astype(np.float32)
+    x_fp32_up = np.random.default_rng(seed_base + 11).uniform(-3.0, 3.0, size=(4, 32)).astype(np.float32)
     x_data = np.concatenate([x_fp32, x_fp32_up], axis=-1)
-    grad_y = make_random_array(
-        (4, 32), "fp32", seed=seed_base + 12, value_range=(-1.0, 1.0)
-    )
+    grad_y = make_random_array((4, 32), 'fp32', seed=seed_base + 12, value_range=(-1.0, 1.0))
 
     out_dir = os.path.join(output_dir, case_name)
     os.makedirs(out_dir, exist_ok=True)
 
-    np.save(os.path.join(out_dir, "input_grad_y_fp32.npy"), grad_y)
-    np.save(os.path.join(out_dir, "input_x_fp32.npy"), x_data)
-    np.save(
-        os.path.join(out_dir, "attr_clamp_limit.npy"), np.array([0.0], dtype=np.float32)
-    )
+    np.save(os.path.join(out_dir, 'input_grad_y_fp32.npy'), grad_y)
+    np.save(os.path.join(out_dir, 'input_x_fp32.npy'), x_data)
+    np.save(os.path.join(out_dir, 'attr_clamp_limit.npy'), np.array([0.0], dtype=np.float32))
 
     grad_x_g, _ = compute_golden(grad_y, x_data, clamp_limit=0.0)
-    np.save(os.path.join(out_dir, "golden_grad_x_fp32.npy"), grad_x_g)
+    np.save(os.path.join(out_dir, 'golden_grad_x_fp32.npy'), grad_x_g)
 
-    edge_cases.append(
-        {
-            "case_name": case_name,
-            "dtype": "fp32",
-            "x_shape": list(x_shape),
-            "has_clamp": 0,
-            "is_weight": 0,
-            "is_group_index": 0,
-            "clamp_limit": 0.0,
-            "description": "All-negative gate values",
-        }
-    )
+    edge_cases.append({
+        'case_name': case_name, 'dtype': 'fp32',
+        'x_shape': list(x_shape), 'has_clamp': 0, 'is_weight': 0, 'is_group_index': 0,
+        'clamp_limit': 0.0, 'description': 'All-negative gate values'
+    })
     print(f"[OK] Edge case: {case_name}")
 
     # Save edge cases summary
-    summary_path = os.path.join(output_dir, "edge_cases_summary.json")
-    with open(summary_path, "w") as f:
-        json.dump(
-            {"total_edge_cases": len(edge_cases), "cases": edge_cases}, f, indent=2
-        )
+    summary_path = os.path.join(output_dir, 'edge_cases_summary.json')
+    with open(summary_path, 'w') as f:
+        json.dump({'total_edge_cases': len(edge_cases), 'cases': edge_cases}, f, indent=2)
 
     print(f"\nEdge cases generated: {len(edge_cases)}")
     print(f"Summary saved to: {summary_path}")
@@ -999,53 +866,24 @@ def generate_edge_cases(output_dir=None, seed_base=99999):
 # CLI interface
 # ============================================================================
 
-
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Generate input data and golden output for SwigluGroupGrad operator tests."
-    )
+        description='Generate input data and golden output for SwigluGroupGrad operator tests.')
 
-    parser.add_argument(
-        "--output-dir",
-        type=str,
-        default=None,
-        help="Base directory for output files (default: tests/assets/testdata/)",
-    )
-    parser.add_argument(
-        "--shapes",
-        type=str,
-        nargs="*",
-        default=None,
-        help="Filter shape configs by name (e.g., tiny_2d small_2d). Default: all",
-    )
-    parser.add_argument(
-        "--dtypes",
-        type=str,
-        nargs="*",
-        default=None,
-        help="Filter dtypes (e.g., bf16 fp32). Default: all",
-    )
-    parser.add_argument(
-        "--combos",
-        type=str,
-        nargs="*",
-        default=None,
-        help='Filter feature combos as "hc,iw,gi" (e.g., "0,0,0" "1,1,1"). Default: all',
-    )
-    parser.add_argument(
-        "--edge", action="store_true", help="Also generate edge/boundary test cases"
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=42,
-        help="Base random seed for reproducibility (default: 42)",
-    )
-    parser.add_argument(
-        "--quick",
-        action="store_true",
-        help="Generate a minimal set of cases for quick testing",
-    )
+    parser.add_argument('--output-dir', type=str, default=None,
+                        help='Base directory for output files (default: tests/assets/testdata/)')
+    parser.add_argument('--shapes', type=str, nargs='*', default=None,
+                        help='Filter shape configs by name (e.g., tiny_2d small_2d). Default: all')
+    parser.add_argument('--dtypes', type=str, nargs='*', default=None,
+                        help='Filter dtypes (e.g., bf16 fp32). Default: all')
+    parser.add_argument('--combos', type=str, nargs='*', default=None,
+                        help='Filter feature combos as "hc,iw,gi" (e.g., "0,0,0" "1,1,1"). Default: all')
+    parser.add_argument('--edge', action='store_true',
+                        help='Also generate edge/boundary test cases')
+    parser.add_argument('--seed', type=int, default=42,
+                        help='Base random seed for reproducibility (default: 42)')
+    parser.add_argument('--quick', action='store_true',
+                        help='Generate a minimal set of cases for quick testing')
 
     return parser.parse_args()
 
@@ -1058,13 +896,13 @@ def main():
     if args.combos:
         combo_filter = []
         for c in args.combos:
-            parts = c.split(",")
+            parts = c.split(',')
             combo_filter.append((int(parts[0]), int(parts[1]), int(parts[2])))
 
     # Quick mode: only generate a few representative cases
     if args.quick:
-        shape_filter = ["tiny_2d", "small_2d"]
-        dtype_filter = ["fp32"]
+        shape_filter = ['tiny_2d', 'small_2d']
+        dtype_filter = ['fp32']
         combo_filter = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)]
     else:
         shape_filter = args.shapes
@@ -1081,28 +919,27 @@ def main():
 
     # Generate standard cases
     print("Generating standard test cases...")
-    generate_all_cases(
+    all_cases = generate_all_cases(
         output_dir=args.output_dir,
         shape_filter=shape_filter,
         dtype_filter=dtype_filter,
         combo_filter=combo_filter,
-        seed_base=args.seed,
+        seed_base=args.seed
     )
 
     # Generate edge cases if requested
     if args.edge:
         print("\nGenerating edge/boundary test cases...")
         edge_dir = os.path.join(
-            args.output_dir
-            or os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata"),
-            "_edge_cases",
+            args.output_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata'),
+            '_edge_cases'
         )
-        generate_edge_cases(output_dir=edge_dir, seed_base=args.seed + 99999)
+        edge_cases = generate_edge_cases(output_dir=edge_dir, seed_base=args.seed + 99999)
 
     print("\n" + "=" * 60)
     print("Generation complete!")
     print("=" * 60)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -41,13 +41,13 @@ $$
 
 其中：
 - $G$ 为MoE专家分组数
-- `grad_x` 仅保留前 $\text{trunc}$ 行的有效梯度；`grad_weight` 不应用该行掩码
+- 后续所有步骤仅处理前 $\text{trunc}$ 行数据
 
 **MoE场景说明**：在MoE推理反向传播中，不同专家可能处理不同数量的token，groupIndex允许动态调整处理范围。
 
 #### 步骤一：输入切分
 
-输入张量 $\mathbf{x} \in \mathbb{R}^{T \times 2H}$ 沿最后一维切分为两部分：
+输入张量 $\mathbf{x} \in \mathbb{R}^{T \times 2H}$ 或 $\mathbb{R}^{B \times S \times 2H}$ 沿最后一维切分为两部分：
 
 $$
 \mathbf{x}_0[t, h] = \mathbf{x}[t, h], \quad h \in [0, H)
@@ -109,7 +109,7 @@ $$
 $$
 
 $$
-\mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \text{SiLU}(\mathbf{x}_0'[t, h])
+\mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \text{SiLU}(\mathmathbf{x}_0'[t, h])
 $$
 
 其中：
@@ -126,12 +126,17 @@ $$
 $$
 
 其中：
-- $\mathbf{y}_{\text{origin}}$ 为SwiGLU前向输出；存在weight时，该输出已乘weight
+- $\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出
 - 沿最后一维（H维度）求和
 
 **GroupIndex处理**：
 
-当提供 `groupIndex` 时，`grad_weight` 仍按完整行计算，不应用 $\mathbb{I}(t < \text{trunc})$ 掩码。
+当提供 `groupIndex` 时，仅前 $\text{trunc}$ 行的 `grad_x` 有效。
+`grad_weight` 不受 group_index 影响，始终对全部行计算：
+
+$$
+\mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h], \quad \forall t
+$$
 
 #### 步骤五：Clamp反向传播（可选）
 
@@ -234,40 +239,40 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
       <td>梯度输出张量，来自下游层的梯度。</td>
-      <td>shape=[T, H]。</td>
+      <td>shape=[T, H]或[B, S, H]。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>前向传播的输入张量。</td>
-      <td>shape=[T, 2H]，最后一维必须为2H。</td>
+      <td>shape=[T, 2H]或[B, S, 2H]，最后一维必须为偶数。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>weight（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>MoE权重张量。</td>
-      <td>shape=[T, 1]，必须与yOrigin同时提供。</td>
+      <td>shape=[T, 1]或[B, S, 1]，需与gradY的第一维一致。</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>yOrigin（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td>SwiGLU前向输出；存在weight时，该输出已乘weight。</td>
-      <td>shape=[T, H]，必须与weight同时提供且与gradY的shape一致。</td>
+      <td>SwiGLU前向传播的原始激活值输出。</td>
+      <td>shape=[T, H]或[B, S, H]，需与gradY的shape一致。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -294,20 +299,20 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradX（aclTensor*）</td>
       <td>输出</td>
       <td>输入梯度张量。</td>
-      <td>shape=[T, 2H]，与x一致。</td>
+      <td>shape=[T, 2H]或[B, S, 2H]，与x一致。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradWeight（aclTensor*）</td>
       <td>输出（可选）</td>
       <td>权重梯度张量。</td>
-      <td>当weight和yOrigin同时提供时输出，shape=[T, 1]。</td>
+      <td>当提供weight时输出，shape=[T, 1]或[B, S, 1]。</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -426,7 +431,7 @@ aclnnStatus aclnnSwigluGroupGrad(
 
 当提供 `groupIndex` 参数时，确定性说明如下：
 - **前 trunc 行**：保证计算结果确定性（相同输入 → 相同输出）
-- **后 T-trunc 行**：`grad_x` 按行掩码置零
+- **后 T-trunc 行**：**不保证确定性**，输出值可能因硬件、运行次数而异
 - **应用场景**：MoE中只有前 trunc 个 token 属于当前专家，后续行数据无实际意义
 
 当未提供 `groupIndex` 参数时：
@@ -437,10 +442,10 @@ aclnnStatus aclnnSwigluGroupGrad(
 1. **输入shape约束**：
    - x最后一维必须为偶数（$2H$）
    - gradY最后一维为 $H$，与x最后一维的一半对应
-   - gradY与x的第一维T必须一致，且二者均为二维Tensor
+   - gradY与x的前n-1维shape必须一致
 
 2. **可选参数约束**：
-   - weight与yOrigin必须同时提供或同时为空
+   - weight提供时，必须同时提供yOrigin才能计算gradWeight
    - weight的shape需与gradY的第一维一致
    - yOrigin的shape需与gradY一致
 
@@ -579,7 +584,7 @@ int main() {
 
 **场景**：完整流程包括输入切分、Clamp反向传播、SwiGLU反向传播、Weight梯度计算、梯度拼接输出
 
-**注**：当提供groupIndex时，grad_x仅保留前trunc行有效梯度；grad_weight不应用该行掩码。
+**注**：所有步骤仅处理前 trunc 行数据（当提供groupIndex时）；否则处理所有行数据。
 
 ```mermaid
 graph TB
