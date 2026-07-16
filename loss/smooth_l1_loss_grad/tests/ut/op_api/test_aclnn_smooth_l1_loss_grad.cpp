@@ -33,18 +33,18 @@ TEST_F(SmoothL1LossGradTest, fp32_basic)
 {
     int64_t shape[] = {8};
     int64_t bytes = 8 * sizeof(float);
-    void *dPredict, *dLabel, *dDout, *dOut;
-    aclrtMalloc(&dPredict, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&dLabel, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&dDout, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&dOut, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
+    void *dPredict = nullptr, *dLabel = nullptr, *dDout = nullptr, *dOut = nullptr;
+    ASSERT_EQ(aclrtMalloc(&dPredict, bytes, ACL_MEM_MALLOC_HUGE_FIRST), ACL_SUCCESS);
+    ASSERT_EQ(aclrtMalloc(&dLabel, bytes, ACL_MEM_MALLOC_HUGE_FIRST), ACL_SUCCESS);
+    ASSERT_EQ(aclrtMalloc(&dDout, bytes, ACL_MEM_MALLOC_HUGE_FIRST), ACL_SUCCESS);
+    ASSERT_EQ(aclrtMalloc(&dOut, bytes, ACL_MEM_MALLOC_HUGE_FIRST), ACL_SUCCESS);
 
     float hPredict[] = {2.0f, 1.0f, 0.5f, 0.0f, -0.5f, -1.0f, -2.0f, 5.0f};
     float hLabel[] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     float hDout[] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    aclrtMemcpy(dPredict, bytes, hPredict, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(dLabel, bytes, hLabel, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(dDout, bytes, hDout, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    ASSERT_EQ(aclrtMemcpy(dPredict, bytes, hPredict, bytes, ACL_MEMCPY_HOST_TO_DEVICE), ACL_SUCCESS);
+    ASSERT_EQ(aclrtMemcpy(dLabel, bytes, hLabel, bytes, ACL_MEMCPY_HOST_TO_DEVICE), ACL_SUCCESS);
+    ASSERT_EQ(aclrtMemcpy(dDout, bytes, hDout, bytes, ACL_MEMCPY_HOST_TO_DEVICE), ACL_SUCCESS);
 
     aclTensor* predict = aclCreateTensor(shape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape, 1, dPredict);
     aclTensor* label = aclCreateTensor(shape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape, 1, dLabel);
@@ -56,13 +56,14 @@ TEST_F(SmoothL1LossGradTest, fp32_basic)
     auto ret = aclnnSmoothL1LossGradGetWorkspaceSize(predict, label, dout, 1.0, out, &wsSize, &executor);
     EXPECT_EQ(ret, 0);
 
-    aclrtStream stream;
-    aclrtCreateStream(&stream);
+    aclrtStream stream = nullptr;
+    ASSERT_EQ(aclrtCreateStream(&stream), ACL_SUCCESS);
     ret = aclnnSmoothL1LossGrad(nullptr, 0, executor, stream);
-    aclrtSynchronizeStream(stream);
+    EXPECT_EQ(ret, 0);
+    ASSERT_EQ(aclrtSynchronizeStream(stream), ACL_SUCCESS);
 
     float hOut[8];
-    aclrtMemcpy(hOut, bytes, dOut, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    ASSERT_EQ(aclrtMemcpy(hOut, bytes, dOut, bytes, ACL_MEMCPY_DEVICE_TO_HOST), ACL_SUCCESS);
     // Expected: clamp((predict-label)/1.0, -1, 1) * dout = [1, 1, 0.5, 0, -0.5, -1, -1, 1]
     EXPECT_FLOAT_EQ(hOut[0], 1.0f);
     EXPECT_FLOAT_EQ(hOut[3], 0.0f);
