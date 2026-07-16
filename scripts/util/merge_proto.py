@@ -42,7 +42,7 @@ def match_op_proto(file_path):
 
 
 # 收集op_nn_proto_extend.h中的原型定义，可能有多个，返回数组
-def match_op_proto_extend(file_path):
+def match_op_proto_extend(file_path, ops):
     with open(file_path, 'r', encoding='utf-8') as f:
         content = f.read()
 
@@ -51,6 +51,8 @@ def match_op_proto_extend(file_path):
     results = []
     for match in matches:
         op_name = match.group("opname")
+        if op_name in ops:
+            continue
         op_def = match.group(0)
         results.append((op_name, op_def))
     return results
@@ -67,10 +69,9 @@ def merge_op_proto(protos_path, output_file):
                 op_defs.append(op_def)
                 ops.append(op_name)
         if proto_path.endswith("_proto_extend.h"):
-            results = match_op_proto_extend(proto_path)
+            results = match_op_proto_extend(proto_path, ops)
             for op_name, op_def in results:
-                if op_name not in ops:
-                    op_defs.append(op_def)
+                op_defs.append(op_def)
 
     # merge op_proto
     merged_content = f"""#ifndef OP_NN_PROTO_H_
