@@ -55,6 +55,8 @@ constexpr int64_t WEIGHT_INDEX = 2;
 constexpr int64_t YORIGIN_INDEX = 3;
 constexpr int64_t GROUP_INDEX_INDEX = 4;
 constexpr int64_t CLAMPLIMIT_ATTR_INDEX = 0;
+constexpr int64_t DIM_TWO = 2;
+constexpr int64_t DIM_THREE = 3;
 
 constexpr int64_t VL_FP32_ARCH35 = 64;
 

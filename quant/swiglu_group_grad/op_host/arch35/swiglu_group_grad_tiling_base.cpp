@@ -15,6 +15,7 @@
 
 #include "swiglu_group_grad_tiling_base.h"
 #include <string>
+#include <limits>
 #include <graph/utils/type_utils.h>
 
 namespace optiling {
@@ -64,34 +65,58 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, SwigluGroupGradI
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
 
     OP_CHECK_IF(
-        gradYShape.GetDimNum() != 2,
-        OP_LOGE(context->GetNodeName(), "grad_y must be 2D (T, H), got %ld dims.", gradYShape.GetDimNum()),
+        gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE,
+        OP_LOGE(
+            context->GetNodeName(), "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.", gradYShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
-    inputData.totalRows = gradYShape.GetDim(0);
-    inputData.H = gradYShape.GetDim(1);
+    if (gradYShape.GetDimNum() == DIM_TWO) {
+        inputData.totalRows = gradYShape.GetDim(0);
+    } else {
+        int64_t gradYDim0 = gradYShape.GetDim(0);
+        int64_t gradYDim1 = gradYShape.GetDim(1);
+        OP_CHECK_IF(
+            gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0,
+            OP_LOGE(context->GetNodeName(), "grad_y rows overflow: dim0=%ld, dim1=%ld", gradYDim0, gradYDim1),
+            return ge::GRAPH_FAILED);
+        inputData.totalRows = gradYDim0 * gradYDim1;
+    }
+
+    inputData.H = gradYShape.GetDim(gradYShape.GetDimNum() - 1);
 
     auto xStorageShape = context->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xStorageShape);
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
 
     OP_CHECK_IF(
-        xShape.GetDimNum() != 2,
-        OP_LOGE(context->GetNodeName(), "x must be 2D (T, 2H), got %ld dims.", xShape.GetDimNum()),
+        xShape.GetDimNum() != DIM_TWO && xShape.GetDimNum() != DIM_THREE,
+        OP_LOGE(context->GetNodeName(), "x must be 2D (T, 2H) or 3D (B, S, 2H), got %ld dims.", xShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
-    inputData.dim2H = xShape.GetDim(1);
+    int64_t xTotalRows = 0;
+    if (xShape.GetDimNum() == DIM_TWO) {
+        xTotalRows = xShape.GetDim(0);
+    } else {
+        int64_t xDim0 = xShape.GetDim(0);
+        int64_t xDim1 = xShape.GetDim(1);
+        OP_CHECK_IF(
+            xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0,
+            OP_LOGE(context->GetNodeName(), "x rows overflow: dim0=%ld, dim1=%ld", xDim0, xDim1),
+            return ge::GRAPH_FAILED);
+        xTotalRows = xDim0 * xDim1;
+    }
+    inputData.dim2H = xShape.GetDim(xShape.GetDimNum() - 1);
 
     OP_CHECK_IF(
-        xShape.GetDim(0) != inputData.totalRows,
-        OP_LOGE(context->GetNodeName(), "x.shape[0]=%ld != grad_y.shape[0]=%ld", xShape.GetDim(0), inputData.totalRows),
+        xTotalRows != inputData.totalRows,
+        OP_LOGE(context->GetNodeName(), "x rows=%ld != grad_y rows=%ld", xTotalRows, inputData.totalRows),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        inputData.dim2H != inputData.H * 2,
-        OP_LOGE(context->GetNodeName(), "x.shape[1]=%ld != 2*H=%ld", inputData.dim2H, inputData.H * 2),
+        inputData.dim2H != inputData.H * DIM_TWO,
+        OP_LOGE(context->GetNodeName(), "x.shape[-1]=%ld != 2*H=%ld", inputData.dim2H, inputData.H * DIM_TWO),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputData.H <= 0, OP_LOGE(context->GetNodeName(), "H=%ld must be > 0", inputData.H),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputData.H <= 0, OP_LOGE(context->GetNodeName(), "H=%ld must be > 0", inputData.H), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -102,31 +127,6 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     inputData.isYOrigin = 0;
     inputData.isGroupIndex = 0;
     inputData.groupIndexG = 0;
-
-    auto weightShapePtr = context->GetInputShape(WEIGHT_INDEX);
-    auto yOriginShapePtr = context->GetInputShape(YORIGIN_INDEX);
-    auto groupIndexShapePtr = context->GetInputShape(GROUP_INDEX_INDEX);
-
-    auto dumpShape = [](int64_t idx, const gert::StorageShape* shapePtr) -> std::string {
-        if (shapePtr == nullptr) {
-            return std::string("idx ") + std::to_string(idx) + ": nullptr";
-        }
-        const gert::Shape& s = shapePtr->GetStorageShape();
-        std::string msg = "idx " + std::to_string(idx) + ": dimNum=" + std::to_string(s.GetDimNum());
-        if (s.GetDimNum() > 0) {
-            msg += " dims=[";
-            for (size_t d = 0; d < s.GetDimNum(); d++) {
-                if (d > 0) { msg += ","; }
-                msg += std::to_string(s.GetDim(d));
-            }
-            msg += "]";
-        }
-        return msg;
-    };
-    OP_LOGI(context->GetNodeName(), "ParseOptionalInputs optional shapes: %s; %s; %s",
-        dumpShape(WEIGHT_INDEX, weightShapePtr).c_str(),
-        dumpShape(YORIGIN_INDEX, yOriginShapePtr).c_str(),
-        dumpShape(GROUP_INDEX_INDEX, groupIndexShapePtr).c_str());
 
     const gert::Shape* weightShape = nullptr;
     const gert::Shape* yOriginShape = nullptr;
@@ -165,8 +165,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
             OP_LOGE(context->GetNodeName(), "grad_weight must be non-null when weight is present"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            yOriginShape == nullptr,
-            OP_LOGE(context->GetNodeName(), "y_origin must be present when weight is present"),
+            yOriginShape == nullptr, OP_LOGE(context->GetNodeName(), "y_origin must be present when weight is present"),
             return ge::GRAPH_FAILED);
         inputData.isYOrigin = 1;
     }
@@ -201,14 +200,18 @@ static ge::graphStatus ParseAttrs(gert::TilingContext* context, SwigluGroupGradI
 
 ge::graphStatus GetSwigluGroupGradShapeAttrsInfo(gert::TilingContext* context, SwigluGroupGradInputInfo& inputData)
 {
-    OP_CHECK_IF(CalcDtype(context, inputData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "CalcDtype failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape(context, inputData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "CheckShape failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ParseOptionalInputs(context, inputData) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CalcDtype(context, inputData) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "CalcDtype failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape(context, inputData) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "CheckShape failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ParseOptionalInputs(context, inputData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "ParseOptionalInputs failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ParseAttrs(context, inputData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ParseAttrs(context, inputData) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "ParseAttrs failed"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
