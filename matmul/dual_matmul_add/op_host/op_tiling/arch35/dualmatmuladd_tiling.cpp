@@ -169,6 +169,12 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     baseN = Align(baseN, BASIC_BLOCK_SIZE_16);
     if (baseN == 0) baseN = BASIC_BLOCK_SIZE_16;
 
+    uint64_t mTileNum = CeilDiv(m_, baseM);
+    uint64_t nTileNum = CeilDiv(n_, baseN);
+    uint64_t totalTiles = mTileNum * nTileNum;
+    usedCoreNum = std::min(usedCoreNum, totalTiles);
+    if (usedCoreNum == 0) usedCoreNum = 1;
+
     uint64_t l0aBudget = l0aSize_ / DB_SIZE / DATA_SIZE_BF16;
     uint64_t baseKMaxL0A = (baseM == 0) ? kAlign : FloorAlign(l0aBudget / baseM, BASIC_BLOCK_SIZE_16);
     // L0B holds combined W (w_low + w_high) with N = 2*baseN
