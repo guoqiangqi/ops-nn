@@ -37,7 +37,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using BiasType = float;
     using OutType = C_TYPE;
     using MatmulOutType = float;
-    const bool IsDualDst = false;
+    const bool IsDualDst = true;
     // 定义BlockEpilogue类型
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
 
