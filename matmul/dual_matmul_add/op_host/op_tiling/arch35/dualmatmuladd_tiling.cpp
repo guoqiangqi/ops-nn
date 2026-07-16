@@ -16,8 +16,8 @@ namespace {
 static constexpr uint32_t INDEX_X = 0;
 static constexpr uint32_t INDEX_W_HIGH = 1;
 static constexpr uint32_t INDEX_W_LOW = 2;
-static constexpr uint32_t INDEX_RESULT = 0;
-static constexpr uint32_t INDEX_ATTR_SCALE = 0;
+static constexpr uint32_t INDEX_Y = 0;
+static constexpr uint32_t INDEX_ATTR_W_LOW_SCALE = 0;
 static constexpr uint32_t INDEX_ATTR_TRANS_X = 1;
 static constexpr uint32_t INDEX_ATTR_TRANS_W = 2;
 static constexpr uint32_t INDEX_ATTR_Y_DTYPE = 3;
@@ -69,7 +69,7 @@ ge::graphStatus DualMatmulAddTiling::GetShapeAttrsInfo()
     ge::DataType dtypeX = context_->GetInputDesc(INDEX_X)->GetDataType();
     ge::DataType dtypeWHigh = context_->GetInputDesc(INDEX_W_HIGH)->GetDataType();
     ge::DataType dtypeWLow = context_->GetInputDesc(INDEX_W_LOW)->GetDataType();
-    ge::DataType dtypeResult = context_->GetOutputDesc(INDEX_RESULT)->GetDataType();
+    ge::DataType dtypeY = context_->GetOutputDesc(INDEX_Y)->GetDataType();
 
     auto attrs = context_->GetAttrs();
     OP_TILING_CHECK(attrs == nullptr,
@@ -81,31 +81,35 @@ ge::graphStatus DualMatmulAddTiling::GetShapeAttrsInfo()
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
                         "y_dtype must be 0 (fp32) or 1 (bf16), got %d", yDtype_),
                     return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(yDtype_ == Y_DTYPE_BF16,
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                        "DualMatmulAdd kernel does not support BF16 output yet, please use y_dtype=0 (fp32)"),
+                    return ge::GRAPH_FAILED);
 
-    ge::DataType expectedOutDtype = (yDtype_ == Y_DTYPE_BF16) ? ge::DT_BF16 : ge::DT_FLOAT;
+    ge::DataType expectedOutDtype = ge::DT_FLOAT;
     OP_TILING_CHECK(dtypeX != ge::DT_BF16 || dtypeWHigh != ge::DT_BF16 ||
-                    dtypeWLow != ge::DT_BF16 || dtypeResult != expectedOutDtype,
+                    dtypeWLow != ge::DT_BF16 || dtypeY != expectedOutDtype,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
                         "DualMatmulAdd only supports BF16 input and %s output, "
-                        "got x=%d, w_high=%d, w_low=%d, result=%d",
+                        "got x=%d, w_high=%d, w_low=%d, y=%d",
                         (yDtype_ == Y_DTYPE_BF16) ? "BF16" : "FP32",
                         static_cast<int32_t>(dtypeX), static_cast<int32_t>(dtypeWHigh),
-                        static_cast<int32_t>(dtypeWLow), static_cast<int32_t>(dtypeResult)),
+                        static_cast<int32_t>(dtypeWLow), static_cast<int32_t>(dtypeY)),
                     return ge::GRAPH_FAILED);
 
     auto formatX = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_X)->GetStorageFormat());
     auto formatWHigh = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_HIGH)->GetStorageFormat());
     auto formatWLow = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_LOW)->GetStorageFormat());
-    auto formatResult = ge::GetPrimaryFormat(context_->GetOutputDesc(INDEX_RESULT)->GetStorageFormat());
+    auto formatY = ge::GetPrimaryFormat(context_->GetOutputDesc(INDEX_Y)->GetStorageFormat());
     OP_TILING_CHECK(formatX != ge::FORMAT_ND || formatWHigh != ge::FORMAT_ND ||
-                    formatWLow != ge::FORMAT_ND || formatResult != ge::FORMAT_ND,
+                    formatWLow != ge::FORMAT_ND || formatY != ge::FORMAT_ND,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "DualMatmulAdd only supports ND format, got x=%d, w_high=%d, w_low=%d, result=%d",
+                        "DualMatmulAdd only supports ND format, got x=%d, w_high=%d, w_low=%d, y=%d",
                         static_cast<int32_t>(formatX), static_cast<int32_t>(formatWHigh),
-                        static_cast<int32_t>(formatWLow), static_cast<int32_t>(formatResult)),
+                        static_cast<int32_t>(formatWLow), static_cast<int32_t>(formatY)),
                     return ge::GRAPH_FAILED);
 
-    scale_ = *(attrs->GetAttrPointer<float>(INDEX_ATTR_SCALE));
+    scale_ = *(attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE));
     transX_ = *(attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_X));
     transW_ = *(attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_W));
 
@@ -155,28 +159,38 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     uint64_t usedCoreNum = std::min(aicNum_, CeilDiv(m_, BASIC_BLOCK_SIZE_16));
     if (usedCoreNum == 0) usedCoreNum = 1;
 
-    uint64_t baseM = std::min(mAlign, static_cast<uint64_t>(176));
+    // baseM and baseN are hardcoded per kernel design:
+    // L0C holds (baseM, 2*baseN) combined result in FP32 = 256*224*4 = 224KB < 256KB
+    constexpr uint64_t HARDCODED_BASE_M = 256UL;
+    constexpr uint64_t HARDCODED_BASE_N = 112UL;
+    uint64_t baseM = std::min(mAlign, HARDCODED_BASE_M);
     baseM = Align(baseM, BASIC_BLOCK_SIZE_16);
-    uint64_t baseN = std::min(nAlign, static_cast<uint64_t>(176));
+    uint64_t baseN = std::min(nAlign, HARDCODED_BASE_N);
     baseN = Align(baseN, BASIC_BLOCK_SIZE_16);
+    if (baseN == 0) baseN = BASIC_BLOCK_SIZE_16;
 
     uint64_t l0aBudget = l0aSize_ / DB_SIZE / DATA_SIZE_BF16;
     uint64_t baseKMaxL0A = (baseM == 0) ? kAlign : FloorAlign(l0aBudget / baseM, BASIC_BLOCK_SIZE_16);
+    // L0B holds combined W (w_low + w_high) with N = 2*baseN
     uint64_t l0bBudget = l0bSize_ / DB_SIZE / DATA_SIZE_BF16;
-    uint64_t baseKMaxL0B = (baseN == 0) ? kAlign : FloorAlign(l0bBudget / baseN, BASIC_BLOCK_SIZE_16);
+    uint64_t baseKMaxL0B = (baseN == 0) ? kAlign : FloorAlign(l0bBudget / (2UL * baseN), BASIC_BLOCK_SIZE_16);
     uint64_t baseK = std::min({kAlign, baseKMaxL0A, baseKMaxL0B});
     if (baseK == 0) baseK = BASIC_BLOCK_SIZE_16;
 
     uint64_t aL1OneBuffer = baseM * baseK * DATA_SIZE_BF16;
     uint64_t bL1OneBuffer = baseN * baseK * DATA_SIZE_BF16;
-    // L1: X DB(2份) + W_high(1份) + W_low(1份) = 2*(aL1+bL1), 每半边放 aL1+bL1
-    uint64_t totalPerL1Half = aL1OneBuffer + bL1OneBuffer;
-    uint64_t stepK = (l1Size_ / 2) / totalPerL1Half / baseK;
+    // L1: X DB(2 buffers) + W_combined DB(2 buffers, each = w_low + w_high = 2*bL1OneBuffer)
+    // Total = 2 * aL1OneBuffer + 4 * bL1OneBuffer
+    uint64_t totalL1 = 2UL * aL1OneBuffer + 4UL * bL1OneBuffer;
+    uint64_t stepK = (totalL1 == 0) ? 1 : (l1Size_ / totalL1);
     if (stepK == 0) stepK = 1;
     uint64_t kL1 = std::min(kAlign, baseK * stepK);
     kL1 = std::max(kL1, baseK);
+    kL1 = FloorAlign(kL1, BASIC_BLOCK_SIZE_16);
+    if (kL1 == 0) kL1 = baseK;
 
-    uint64_t dbL0c = (baseM * baseN * DATA_SIZE_FP32 * DB_SIZE <= l0cSize_) ? DB_SIZE : 1UL;
+    // L0C is split into two halves for high/low results, so L0C DB is always 1
+    uint64_t dbL0c = 1UL;
 
     tilingData_.m = static_cast<uint32_t>(m_);
     tilingData_.n = static_cast<uint32_t>(n_);

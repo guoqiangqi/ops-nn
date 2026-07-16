@@ -15,11 +15,11 @@ namespace {
 const size_t kXIdx = 0;
 const size_t kWHighIdx = 1;
 const size_t kWLowIdx = 2;
-const size_t kResultIdx = 0;
+const size_t kYIdx = 0;
 const size_t kMinDimNum = 2;
 const size_t kIdxM = 0;
 const size_t kIdxN = 1;
-const size_t kAttrScaleIdx = 0;
+const size_t kAttrWLowScaleIdx = 0;
 const size_t kAttrTransXIdx = 1;
 const size_t kAttrTransWIdx = 2;
 const size_t kAttrYDtypeIdx = 3;
@@ -34,11 +34,11 @@ ge::graphStatus InferShapeForDualMatmulAdd(gert::InferShapeContext* context)
     auto xShape = context->GetInputShape(kXIdx);
     auto wHighShape = context->GetInputShape(kWHighIdx);
     auto wLowShape = context->GetInputShape(kWLowIdx);
-    auto resultShape = context->GetOutputShape(kResultIdx);
+    auto yShape = context->GetOutputShape(kYIdx);
     auto attrs = context->GetAttrs();
 
     OP_CHECK_IF(xShape == nullptr || wHighShape == nullptr || wLowShape == nullptr ||
-                resultShape == nullptr || attrs == nullptr,
+                yShape == nullptr || attrs == nullptr,
                 CUBE_INNER_ERR_REPORT(op_name, "input or output shape or attrs is null"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(xShape->GetDimNum() != kMinDimNum || wHighShape->GetDimNum() != kMinDimNum ||
@@ -62,9 +62,9 @@ ge::graphStatus InferShapeForDualMatmulAdd(gert::InferShapeContext* context)
     OP_CHECK_IF(N != wLowN, CUBE_INNER_ERR_REPORT(op_name, "w_high N(%ld) must match w_low N(%ld)", N, wLowN),
                 return ge::GRAPH_FAILED);
 
-    resultShape->SetDimNum(kMinDimNum);
-    resultShape->SetDim(kIdxM, M);
-    resultShape->SetDim(kIdxN, N);
+    yShape->SetDimNum(kMinDimNum);
+    yShape->SetDim(kIdxM, M);
+    yShape->SetDim(kIdxN, N);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -87,7 +87,7 @@ ge::graphStatus InferDataTypeForDualMatmulAdd(gert::InferDataTypeContext* contex
         outDtype = ge::DT_BF16;
     }
 
-    context->SetOutputDataType(kResultIdx, outDtype);
+    context->SetOutputDataType(kYIdx, outDtype);
     return ge::GRAPH_SUCCESS;
 }
 
