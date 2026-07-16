@@ -546,7 +546,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = mat2Shape[mat2DimNum - 1];
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
-            CHECK_RET(CheckBiasShape(bias), ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(CheckBiasShape(bias), nullptr);
             return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
         }
     }
