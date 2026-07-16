@@ -44,8 +44,10 @@ if(OPBASE_FOUND)
     ${OPBASE_INC_DIR}
     ${OPBASE_INC_DIR}/op_common
     ${OPBASE_INC_DIR}/op_common/op_host
+    ${OPBASE_INC_DIR}/op_common/op_graph
     ${OPBASE_INC_DIR}/../pkg_inc
     ${OPBASE_INC_DIR}/../pkg_inc/op_common
     ${OPBASE_INC_DIR}/../pkg_inc/op_common/op_host
+    ${OPBASE_INC_DIR}/../pkg_inc/op_common/op_graph
   )
 endif()
