@@ -10,16 +10,17 @@
 
 /*!
  * \file swiglu_group_grad_def.cpp
- * \brief SwigluGroupGrad operator definition — per DESIGN.md §2 & spec.yaml
+ * \brief SwigluGroupGrad operator definition
  *
  * IR definition:
- *   Required inputs:  grad_y (T,H) [BF16/FP16/FP32], x (T,2H) [BF16/FP16/FP32]
- *   Optional inputs:  weight (T,1) [FP32], y_origin (T,H) [BF16/FP16/FP32],
+ *   Required inputs:  grad_y (...,H) [BF16/FP16/FP32], x (...,2H) [BF16/FP16/FP32]
+ *   Optional inputs:  weight (...,1) [FP32] and y_origin (...,H) [BF16/FP16/FP32]
+ *                     must be provided together,
  *                     group_index (G,) [INT64]
  *   Attribute:        clamp_limit (Float, default=0 → no clamp)
- *   Required output:  grad_x (T,2H) [BF16/FP16/FP32]
- *   Optional output:  grad_weight (T,1) [FP32]
- *   Platform:         Ascend950 only (arch35/DAV_3510, RegBase path)
+ *   Required output:  grad_x (...,2H) [BF16/FP16/FP32]
+ *   Optional output:  grad_weight (...,1) [FP32], or (0,) when weight is absent
+ *   Platform:         Ascend950 only (arch35/DAV_3510, RegBase or SIMT path)
  */
 #include <register/op_def_registry.h>
 

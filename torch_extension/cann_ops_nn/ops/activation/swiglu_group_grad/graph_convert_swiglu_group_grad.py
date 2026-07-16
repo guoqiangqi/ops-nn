@@ -13,9 +13,8 @@ try:
     from typing import Optional
 
     import torch
-    from torchair._ge_concrete_graph import ge_apis as ge
     from torchair.ge import attr
-    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
+    from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
@@ -66,8 +65,6 @@ if _TORCHAIR_AVAILABLE:
             .output("grad_x", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .output("grad_weight", "DT_FLOAT"),
         )
-        if weight is None:
-            grad_weight = ge.Fill([0], ge.Cast(0.0, dst_type=DataType.DT_FLOAT))
         return grad_x, grad_weight
 else:
 

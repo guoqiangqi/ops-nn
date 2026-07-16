@@ -10,13 +10,13 @@
 
 /*!
  * \file swiglu_group_grad_proto.h
- * \brief SwigluGroupGrad operator proto definition — per DESIGN.md §2 & spec.yaml
+ * \brief SwigluGroupGrad operator proto definition
  *
  * IR definition:
- *   Required inputs:  grad_y (T,H), x (T,2H)
- *   Optional inputs:  weight (T,1) FP32, y_origin (T,H), group_index (G,) INT64
- *   Required output:  grad_x (T,2H)
- *   Optional output:  grad_weight (T,1) FP32
+ *   Required inputs:  grad_y (...,H), x (...,2H)
+ *   Optional inputs:  weight (...,1) FP32, y_origin (...,H), group_index (G,) INT64
+ *   Required output:  grad_x (...,2H)
+ *   Optional output:  grad_weight (...,1) FP32, or (0,) when weight is absent
  *   Attribute:        clamp_limit (Float, default=0 → no clamp)
  */
 
@@ -31,16 +31,20 @@ namespace ge {
 
 * @par Inputs:
 * five inputs, including:
-* @li grad_y: A required Tensor of shape (T, H). Must be one of: bfloat16, float16, float32.
-* @li x: A required Tensor of shape (T, 2H). Must be one of: bfloat16, float16, float32.
-* @li weight: An optional Tensor of shape (T, 1) with dtype float32. MoE top-k routing weight.
-* @li y_origin: An optional Tensor of shape (T, H) with same dtype as grad_y. Forward output y.
+* @li grad_y: A required 2D or 3D Tensor ending in H. Must be one of: bfloat16, float16, float32.
+* @li x: A required Tensor with the same leading dimensions as grad_y and last dimension 2H.
+ * @li weight: An optional Tensor with the same leading dimensions as grad_y and last dimension 1.
+ *     It must be provided together with y_origin.
+ * @li y_origin: An optional Tensor with the same shape and dtype as grad_y. Forward output y,
+ *     including weight multiplication when weight is present.
+ *     It must be provided together with weight.
 * @li group_index: An optional Tensor of shape (G,) with dtype int64. Token/batch count per group.
 
 * @par Outputs:
 * two outputs, including:
-* @li grad_x: A required Tensor of shape (T, 2H) with same dtype as grad_y. Gradient of x.
-* @li grad_weight: An optional Tensor of shape (T, 1) with dtype float32. Gradient of weight.
+* @li grad_x: A required Tensor with the same shape as x and dtype as grad_y. Gradient of x.
+* @li grad_weight: An optional Tensor with the same shape as weight and dtype float32. It has shape (0,) when weight
+*     is absent.
 
 * @par Attributes:
 * one attribute:

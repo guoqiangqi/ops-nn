@@ -182,7 +182,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                 gYShape.GetDimNum()),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            yOriginShape->GetDim(gYShape.GetDimNum() - 1) != inputData_.H,
+            yOriginShape->GetDim(gYShape.GetDimNum() - 1) != inputData.H,
             OP_LOGE(context->GetNodeName(), "y_origin H mismatch"), return ge::GRAPH_FAILED);
         if (gYShape.GetDimNum() == DIM_THREE) {
             OP_CHECK_IF(
@@ -190,7 +190,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                 OP_LOGE(context->GetNodeName(), "y_origin [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
-                yOriginShape->GetDim(0) != inputData_.totalRows,
+                yOriginShape->GetDim(0) != inputData.totalRows,
                 OP_LOGE(context->GetNodeName(), "y_origin rows mismatch"), return ge::GRAPH_FAILED);
         }
 
@@ -223,8 +223,10 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     if (groupIndexShape != nullptr) {
         inputData.isGroupIndex = 1;
         OP_CHECK_IF(
-            groupIndexShape->GetDimNum() != 1,
-            OP_LOGE(context->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape->GetDimNum()),
+            groupIndexShape->GetDimNum() != 1 || groupIndexShape->GetDim(0) < 1,
+            OP_LOGE(
+                context->GetNodeName(), "group_index must be a non-empty 1D tensor, got dimNum=%ld.",
+                groupIndexShape->GetDimNum()),
             return ge::GRAPH_FAILED);
         inputData.groupIndexG = groupIndexShape->GetDim(0);
     }
@@ -241,9 +243,17 @@ static ge::graphStatus ParseAttrs(gert::TilingContext* context, SwigluGroupGradI
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* clampLimitAttr = attrs->GetAttrPointer<float>(CLAMPLIMIT_ATTR_INDEX);
 
-    if (clampLimitAttr != nullptr && *clampLimitAttr > 0) {
-        inputData.hasClamp = 1;
-        inputData.clampLimit = *clampLimitAttr;
+    if (clampLimitAttr != nullptr) {
+        OP_CHECK_IF(
+            *clampLimitAttr < 0.0f,
+            OP_LOGE(
+                context->GetNodeName(), "clamp_limit must be greater than or equal to 0, but got %f",
+                *clampLimitAttr),
+            return ge::GRAPH_FAILED);
+        if (*clampLimitAttr > 0.0f) {
+            inputData.hasClamp = 1;
+            inputData.clampLimit = *clampLimitAttr;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }

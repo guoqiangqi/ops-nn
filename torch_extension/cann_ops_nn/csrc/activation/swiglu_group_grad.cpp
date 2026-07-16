@@ -30,10 +30,12 @@ void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char*
 
 void CheckGradInputShape(const at::Tensor& grad_y, const at::Tensor& x)
 {
-    TORCH_CHECK(grad_y.dim() == 2, "grad_y must be 2D, but got ", grad_y.dim(), "D");
-    TORCH_CHECK(x.dim() == 2, "x must be 2D, but got ", x.dim(), "D");
-    TORCH_CHECK(x.size(0) == grad_y.size(0), "x.shape[0] must equal grad_y.shape[0]");
-    TORCH_CHECK(x.size(1) == grad_y.size(1) * 2, "x.shape[1] must equal 2 * grad_y.shape[1]");
+    TORCH_CHECK(grad_y.dim() == 2 || grad_y.dim() == 3, "grad_y must be 2D or 3D, but got ", grad_y.dim(), "D");
+    TORCH_CHECK(x.dim() == grad_y.dim(), "x rank must equal grad_y rank");
+    for (int64_t dim = 0; dim < grad_y.dim() - 1; ++dim) {
+        TORCH_CHECK(x.size(dim) == grad_y.size(dim), "x.shape[", dim, "] must equal grad_y.shape[", dim, "]");
+    }
+    TORCH_CHECK(x.size(-1) == grad_y.size(-1) * 2, "x.shape[-1] must equal 2 * grad_y.shape[-1]");
 }
 
 void CheckGradInputDtype(const at::Tensor& grad_y, const at::Tensor& x)
@@ -68,9 +70,12 @@ std::tuple<at::Tensor, at::Tensor> swiglu_group_grad(const at::Tensor& grad_y, c
     at::Tensor grad_weight = at::empty({0}, grad_y.options().dtype(at::kFloat));
 
     if (has_weight) {
-        TORCH_CHECK(weight.value().dim() == 2, "weight must be 2D when present");
-        TORCH_CHECK(weight.value().size(0) == grad_y.size(0), "weight.shape[0] must equal grad_y.shape[0]");
-        TORCH_CHECK(weight.value().size(1) == 1, "weight.shape[1] must be 1");
+        TORCH_CHECK(weight.value().dim() == grad_y.dim(), "weight rank must equal grad_y rank");
+        for (int64_t dim = 0; dim < grad_y.dim() - 1; ++dim) {
+            TORCH_CHECK(weight.value().size(dim) == grad_y.size(dim), "weight.shape[", dim,
+                        "] must equal grad_y.shape[", dim, "]");
+        }
+        TORCH_CHECK(weight.value().size(-1) == 1, "weight.shape[-1] must be 1");
         TORCH_CHECK(weight.value().scalar_type() == at::kFloat, "weight dtype must be FLOAT");
         grad_weight = at::empty(weight.value().sizes(), weight.value().options().dtype(at::kFloat));
     }
