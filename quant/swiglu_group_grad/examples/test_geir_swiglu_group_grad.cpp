@@ -15,7 +15,7 @@
  * Gradient of ClampedSwiglu activation:
  *   dg = grad_y · silu'(g̃) · ũ · w_t · I(g<c) · m_r
  *   du = grad_y · f · w_t · I(-c<u<c) · m_r
- *   grad_weight = Σ(grad_y · y_origin) along hidden dim
+ *   grad_weight = Σ(grad_y · (silu(g_tilde) * u_tilde)) along hidden dim
  *
  * Test case: T=8, H=128
  *   grad_y:  (8, 128)  BF16  — required
@@ -135,7 +135,7 @@ int CreateOppInGraph(
     data_grad_y.update_input_desc_x(grad_y_desc);
     input.push_back(tensor_grad_y);
     graph.AddOp(data_grad_y);
-    clampedSwigluGradOp.set_input_dy(data_grad_y);
+    clampedSwigluGradOp.set_input_grad_y(data_grad_y);
     inputs.push_back(data_grad_y);
 
     // ── Required input: x, shape (T, 2H) ────────────────────────────────────
@@ -169,7 +169,7 @@ int CreateOppInGraph(
     data_weight.update_input_desc_x(weight_desc);
     input.push_back(tensor_weight);
     graph.AddOp(data_weight);
-    clampedSwigluGradOp.set_input_topk_weights(data_weight);
+    clampedSwigluGradOp.set_input_weight(data_weight);
     inputs.push_back(data_weight);
 
     // ── Optional input: y_origin (yOrigin), shape (T, H), same dtype ────────
@@ -186,7 +186,7 @@ int CreateOppInGraph(
     data_y_origin.update_input_desc_x(y_origin_desc);
     input.push_back(tensor_y_origin);
     graph.AddOp(data_y_origin);
-    clampedSwigluGradOp.set_input_yOrigin(data_y_origin);
+    clampedSwigluGradOp.set_input_y_origin(data_y_origin);
     inputs.push_back(data_y_origin);
 
     // ── Optional input: group_index (avail_tokens), shape (4,), INT64 ───────
@@ -203,19 +203,19 @@ int CreateOppInGraph(
     data_group_index.update_input_desc_x(group_index_desc);
     input.push_back(tensor_group_index);
     graph.AddOp(data_group_index);
-    clampedSwigluGradOp.set_input_avail_tokens(data_group_index);
+    clampedSwigluGradOp.set_input_group_index(data_group_index);
     inputs.push_back(data_group_index);
 
     // ── Required output: grad_x (dx), shape (T, 2H) ─────────────────────────
     TensorDesc grad_x_desc = TensorDesc(ge::Shape(x_shape), FORMAT_ND, inDtype);
-    clampedSwigluGradOp.update_output_desc_dx(grad_x_desc);
+    clampedSwigluGradOp.update_output_desc_grad_x(grad_x_desc);
 
     // ── Optional output: grad_weight (dtopk_weights), shape (T, 1), FP32 ────
     TensorDesc grad_weight_desc = TensorDesc(ge::Shape(weight_shape), FORMAT_ND, DT_FLOAT);
-    clampedSwigluGradOp.update_output_desc_dtopk_weights(grad_weight_desc);
+    clampedSwigluGradOp.update_output_desc_grad_weight(grad_weight_desc);
 
     // ── Attribute: clamp_limit (clamp_value) = 7.0 ──────────────────────────
-    clampedSwigluGradOp.set_attr_clamp_value(7.0f);
+    clampedSwigluGradOp.set_attr_clamp_limit(7.0f);
 
     outputs.push_back(clampedSwigluGradOp);
     return SUCCESS;

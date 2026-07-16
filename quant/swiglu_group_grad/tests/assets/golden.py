@@ -119,16 +119,24 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
     total_rows = int(np.prod(outer_shape))
 
     if group_index is not None:
-        trunc = int(np.sum(group_index))
+        trunc = 0
+        for raw_count in np.asarray(group_index).reshape(-1):
+            count = int(raw_count)
+            if count <= 0:
+                continue
+            remaining = total_rows - trunc
+            if count >= remaining:
+                trunc = total_rows
+                break
+            trunc += count
         # Open interval: rows 0..trunc-1 are valid, row trunc and beyond are zeroed
-        m_r_flat = np.zeros(total_rows, dtype=np.float32)
-        valid_rows = min(trunc, total_rows)
-        if valid_rows > 0:
-            m_r_flat[:valid_rows] = 1.0
+        m_r_flat = np.zeros(total_rows, dtype=bool)
+        if trunc > 0:
+            m_r_flat[:trunc] = True
         m_r = m_r_flat.reshape(outer_shape + (1,))  # broadcast over H dim
     else:
         # No group_index: all rows valid, m_r = 1 everywhere
-        m_r = np.ones(outer_shape + (1,), dtype=np.float32)
+        m_r = np.ones(outer_shape + (1,), dtype=bool)
 
     # ── Handle weight ──
     # weight broadcasts over hidden dim; default w = 1.0 when not provided
@@ -154,12 +162,11 @@ def swiglu_group_grad_golden(grad_y, x, weight=None, y_origin=None,
     #     Even when s = 1.0 exactly (exp underflow), result = 1 + f - f = 1.0 (correct).
     silu_prime = s + f - f * s
 
-    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g * m_r
-    dg = dy_f * silu_prime * u_tilde * w * m_g * m_r
+    # F6: dg = grad_y * silu'(g_tilde) * u_tilde * w * m_g, row-masked via np.where for NaN safety
+    dg = np.where(m_r, dy_f * silu_prime * u_tilde * w * m_g, np.float32(0.0))
 
-    # F7: du = grad_y * f * w * m_u * m_r
-    #     Note: du uses f (silu(g_tilde)), NOT u_tilde
-    du = dy_f * f * w * m_u * m_r
+    # F7: du = grad_y * f * w * m_u, row-masked via np.where for NaN safety
+    du = np.where(m_r, dy_f * f * w * m_u, np.float32(0.0))
 
     # ── Concat dg and du to form grad_x ──
     # grad_x[..., 0:H] = dg, grad_x[..., H:2H] = du

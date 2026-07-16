@@ -9,14 +9,9 @@
  */
 
 #include "swiglu_group_grad.h"
-#include "opdev/data_type_utils.h"
-#include "opdev/format_utils.h"
-#include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_def.h"
-#include "opdev/op_executor.h"
 #include "opdev/op_log.h"
-#include "opdev/shape_utils.h"
 
 using namespace op;
 
@@ -24,48 +19,24 @@ namespace l0op {
 
 OP_TYPE_REGISTER(SwigluGroupGrad);
 
-std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, float clampLimit, bool hasClamp, aclOpExecutor* executor)
+const aclTensor* SwigluGroupGrad(const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional,
+                                 const aclTensor* yOriginOptional, const aclTensor* groupIndexOptional,
+                                 float clampLimit, const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional,
+                                 aclOpExecutor* executor)
 {
-    L0_DFX(SwigluGroupGrad, gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimit, hasClamp);
+    L0_DFX(SwigluGroupGrad, gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimit, gradXOut,
+           gradWeightOutOptional);
+    OP_CHECK(gradXOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradXOut is nullptr."), return nullptr);
+    OP_CHECK(weightOptional == nullptr || gradWeightOutOptional != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "gradWeightOutOptional is nullptr while weight is present."),
+             return nullptr);
 
-    // Allocate gradXOut: shape = x.shape, dtype = gradY.dtype, format = ND
-    auto gradXOut = executor->AllocTensor(x->GetViewShape(), gradY->GetDataType(), Format::FORMAT_ND);
-    if (gradXOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradXOut tensor failed.");
-        return {nullptr, nullptr};
-    }
-
-    // Determine whether weight is present
-    bool isWeight = (weightOptional != nullptr);
-    bool isYOrigin = (yOriginOptional != nullptr);
-    bool isGroupIndex = (groupIndexOptional != nullptr);
-
-    // Allocate gradWeightOutOptional when weight is present
-    // When not present, allocate a dummy empty tensor (the kernel will ignore it)
-    aclTensor* gradWeightOutOptional = nullptr;
-    if (isWeight) {
-        Shape gWeightShape({x->GetViewShape().GetDim(0), 1}); // (T, 1)
-        gradWeightOutOptional = executor->AllocTensor(gWeightShape, DataType::DT_FLOAT, Format::FORMAT_ND);
-        if (gradWeightOutOptional == nullptr) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradWeightOutOptional tensor failed.");
-            return {nullptr, nullptr};
-        }
-    } else {
-        // Allocate a dummy shape-1 tensor for the kernel (unused)
-        Shape dummyShape({1});
-        gradWeightOutOptional = executor->AllocTensor(dummyShape, DataType::DT_FLOAT, Format::FORMAT_ND);
-    }
-
-    // Launch kernel with all inputs (including optional ones as nullptr when not present)
-    // The kernel uses tiling data flags (isWeight, hasClamp, isGroupIndex) to determine
-    // which optional inputs are valid, and template parameters to compile-time prune unused paths.
-    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional), OP_OUTPUT(gradXOut, gradWeightOutOptional),
-        OP_ATTR(clampLimit, hasClamp));
-
-    return {gradXOut, gradWeightOutOptional};
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SwigluGroupGrad,
+                                           OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
+                                           OP_OUTPUT(gradXOut, gradWeightOutOptional), OP_ATTR(clampLimit));
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SwigluGroupGrad add to launcher failed."),
+             return nullptr);
+    return gradXOut;
 }
 
 } // namespace l0op

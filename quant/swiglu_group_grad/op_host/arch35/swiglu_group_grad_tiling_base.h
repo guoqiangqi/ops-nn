@@ -88,7 +88,7 @@ protected:
     int64_t coreNumAll_ = 0;
     SwigluGroupGradInputInfo inputData_;
 };
- 
+
 } // namespace optiling
 
 #endif // SWIGLU_GROUP_GRAD_TILING_BASE_H_
