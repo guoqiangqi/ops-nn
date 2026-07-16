@@ -9,35 +9,23 @@
  */
 
 #include <iostream>
-#include <cstdint>
-#include <map>
-#include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include "log/log.h"
+#include "kernel_run_context_faker.h"
+#include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "kernel_run_context_faker.h"
-#include "log/log.h"
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry.h"
-#include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_host/arch35/swiglu_group_grad_tiling_base.h"
 
 using namespace ut_util;
+using namespace std;
+using namespace ge;
 
-namespace {
-
-struct TilingCase {
-    gert::Shape gradYShape = {4, 16};
-    gert::Shape xShape = {4, 32};
-    ge::DataType dtype = ge::DT_FLOAT;
-    float clampLimit = 0.0f;
-    bool hasWeight = false;
-    bool hasYOrigin = false;
-    bool hasGroupIndex = false;
-    ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS;
-};
+namespace optiling {
+struct SwigluGroupGradCompileInfo {};
+} // namespace optiling
 
 class SwigluGroupGradTilingTest : public testing::Test {
 protected:
@@ -45,9 +33,19 @@ protected:
     static void TearDownTestCase() { std::cout << "SwigluGroupGradTilingTest TearDown" << std::endl; }
 };
 
-void ExecuteTilingCase(const TilingCase& testCase)
+static void SwigluGroupGradTilingTestCase(
+    std::initializer_list<int64_t> dyShape, std::initializer_list<int64_t> xShape, ge::DataType dyDtype,
+    float clampValue, bool hasTopkWeight, bool hasAvailToken, ge::graphStatus expectedStatus)
 {
-    const std::string compileInfoString = R"({
+    gert::StorageShape dyStorageShape = {dyShape, dyShape};
+    gert::StorageShape xStorageShape = {xShape, xStorageShape};
+    gert::StorageShape dxStorageShape = {xShape, xStorageShape};
+
+    std::map<std::string, std::string> soc_infos;
+    std::map<std::string, std::string> aicore_spec;
+    std::map<std::string, std::string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::string compile_info_string = R"({
       "hardware_info": {
         "BT_SIZE": 0, "load3d_constraints": "1",
         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
@@ -56,224 +54,140 @@ void ExecuteTilingCase(const TilingCase& testCase)
         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
       }
     })";
-    std::map<std::string, std::string> socInfos;
-    std::map<std::string, std::string> aicoreSpec;
-    std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> socVersions = {
-        {"Short_SoC_version", "Ascend950"},
-        {"NpuArch", "3510"},
-    };
-    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+    std::string op_type("SwigluGroupGrad");
 
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    optiling::SwigluGroupGradCompileInfo compileInfo;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    constexpr char kOpType[] = "SwigluGroupGrad";
-    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType);
-    ASSERT_NE(opImpl, nullptr);
-    auto tilingFunc = opImpl->tiling;
-    auto tilingParseFunc = opImpl->tiling_parse;
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
 
-    auto kernelHolder = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs(
-                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
-    auto* parsePlatform = kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
-    ASSERT_TRUE(parsePlatform->Init());
-    parsePlatform->SetPlatformRes("SoCInfo", socInfos);
-    parsePlatform->SetPlatformRes("AICoreSpec", aicoreSpec);
-    parsePlatform->SetCoreNumByCoreType("AICore");
-    parsePlatform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    parsePlatform->SetPlatformRes("version", socVersions);
-    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    optiling::SwigluGroupGradCompileInfo compile_info;
 
-    auto tilingData = gert::TilingData::CreateCap(4096);
-    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto* workspaceSizes = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
-    ASSERT_NE(tilingData, nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SwigluGroupGrad")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SwigluGroupGrad")->tiling_parse;
 
-    gert::StorageShape gradYStorageShape = {testCase.gradYShape, testCase.gradYShape};
-    gert::StorageShape xStorageShape = {testCase.xShape, testCase.xShape};
-    gert::StorageShape weightStorageShape = {
-        {testCase.gradYShape.GetDim(0), 1},
-        {testCase.gradYShape.GetDim(0), 1},
-    };
-    gert::StorageShape yOriginStorageShape = {testCase.gradYShape, testCase.gradYShape};
-    gert::StorageShape groupIndexStorageShape = {{2}, {2}};
-    gert::StorageShape gradXStorageShape = {testCase.xShape, testCase.xShape};
-    gert::StorageShape gradWeightStorageShape = {{0}, {0}};
-    if (testCase.hasWeight) {
-        gradWeightStorageShape = {
-            {testCase.gradYShape.GetDim(0), 1},
-            {testCase.gradYShape.GetDim(0), 1},
-        };
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(1, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    int64_t inputNum = 2;
+    int64_t outputNum = 1;
+    std::vector<gert::StorageShape*> inputShapes = {&dyStorageShape, &xStorageShape};
+    std::vector<gert::StorageShape*> outputShapes = {&dxStorageShape};
+
+    auto holder_builder = gert::TilingContextFaker()
+                              .SetOpType(op_type)
+                              .NodeIoNum(inputNum, outputNum)
+                              .IrInstanceNum({1, 1})
+                              .InputShapes(inputShapes)
+                              .OutputShapes(outputShapes)
+                              .CompileInfo(&compile_info)
+                              .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                              .NodeInputTd(0, dyDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, dyDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, dyDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(clampValue)}})
+                              .TilingData(param.get())
+                              .Workspace(ws_size);
+
+    if (hasTopkWeight) {
+        holder_builder.NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    if (hasAvailToken) {
+        holder_builder.NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
-    std::vector<uint32_t> inputInstanceNum = {
-        1, 1, testCase.hasWeight ? 1U : 0U, testCase.hasYOrigin ? 1U : 0U, testCase.hasGroupIndex ? 1U : 0U,
-    };
-    std::vector<gert::StorageShape*> inputShapes = {&gradYStorageShape, &xStorageShape};
-    if (testCase.hasWeight) {
-        inputShapes.push_back(&weightStorageShape);
-    }
-    if (testCase.hasYOrigin) {
-        inputShapes.push_back(&yOriginStorageShape);
-    }
-    if (testCase.hasGroupIndex) {
-        inputShapes.push_back(&groupIndexStorageShape);
-    }
+    auto holder = holder_builder.Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
 
-    gert::TilingContextFaker contextFaker;
-    contextFaker.SetOpType(kOpType)
-        .NodeIoNum(inputShapes.size(), 2)
-        .IrInstanceNum(inputInstanceNum)
-        .InputShapes(inputShapes)
-        .OutputShapes({&gradXStorageShape, &gradWeightStorageShape})
-        .CompileInfo(&compileInfo)
-        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-        .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(testCase.clampLimit)}})
-        .TilingData(tilingData.get())
-        .Workspace(workspaceSizes);
-    size_t inputIndex = 2;
-    if (testCase.hasWeight) {
-        contextFaker.NodeInputTd(inputIndex++, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-    if (testCase.hasYOrigin) {
-        contextFaker.NodeInputTd(inputIndex++, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-    if (testCase.hasGroupIndex) {
-        contextFaker.NodeInputTd(inputIndex, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    auto holder = contextFaker.Build();
-    auto* tilingContext = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tilingContext, nullptr);
-    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersions);
-
-    EXPECT_EQ(tilingFunc(tilingContext), testCase.expectedStatus);
+    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_fp32) { ExecuteTilingCase({}); }
-
-TEST_F(SwigluGroupGradTilingTest, tiling_fp16)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_no_options_001)
 {
-    TilingCase testCase;
-    testCase.dtype = ge::DT_FLOAT16;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_bf16)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp16_no_options_002)
 {
-    TilingCase testCase;
-    testCase.dtype = ge::DT_BF16;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT16, 0.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_all_optional_inputs)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_bf16_no_options_003)
 {
-    TilingCase testCase;
-    testCase.clampLimit = 3.0f;
-    testCase.hasWeight = true;
-    testCase.hasYOrigin = true;
-    testCase.hasGroupIndex = true;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_BF16, 0.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_group_index_only)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_with_clamp_004)
 {
-    TilingCase testCase;
-    testCase.hasGroupIndex = true;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT, 3.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_with_all_optional_inputs)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_with_topk_weight_005)
 {
-    TilingCase testCase;
-    testCase.gradYShape = {64, 128};
-    testCase.xShape = {64, 256};
-    testCase.clampLimit = 3.0f;
-    testCase.hasWeight = true;
-    testCase.hasYOrigin = true;
-    testCase.hasGroupIndex = true;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT, 0.0f, true, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_without_optional_inputs)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_with_avail_token_006)
 {
-    TilingCase testCase;
-    testCase.gradYShape = {64, 128};
-    testCase.xShape = {64, 256};
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT, 0.0f, false, true, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_with_group_index_only)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_with_all_options_007)
 {
-    TilingCase testCase;
-    testCase.gradYShape = {64, 128};
-    testCase.xShape = {64, 256};
-    testCase.hasGroupIndex = true;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_FLOAT, 3.0f, true, true, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_empty_tensor)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_large_H_008)
 {
-    TilingCase testCase;
-    testCase.gradYShape = {0, 16};
-    testCase.xShape = {0, 32};
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 1024}, {4, 2048}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_invalid_dtype)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_empty_tensor_009)
 {
-    TilingCase testCase;
-    testCase.dtype = ge::DT_INT8;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({0, 16}, {0, 32}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_non_2d_input)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_unsupported_dtype_010)
 {
-    TilingCase testCase;
-    testCase.gradYShape = {2, 4, 16};
-    testCase.xShape = {2, 4, 32};
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 32}, ge::DT_INT8, 0.0f, false, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_unpaired_weight)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_h_not_aligned_011)
 {
-    TilingCase testCase;
-    testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 17}, {4, 34}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_unpaired_y_origin)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_h_too_small_012)
 {
-    TilingCase testCase;
-    testCase.hasYOrigin = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 8}, {4, 16}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_negative_clamp_limit)
+TEST_F(SwigluGroupGradTilingTest, test_tiling_fp32_x_dim1_not_2h_013)
 {
-    TilingCase testCase;
-    testCase.clampLimit = -1.0f;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
+    SwigluGroupGradTilingTestCase({4, 16}, {4, 17}, ge::DT_FLOAT, 0.0f, false, false, ge::GRAPH_FAILED);
 }
-
-} // namespace

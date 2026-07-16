@@ -24,11 +24,9 @@ namespace l0op {
 
 OP_TYPE_REGISTER(SwigluGroupGrad);
 
-std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(const aclTensor* gradY, const aclTensor* x,
-                                                                  const aclTensor* weightOptional,
-                                                                  const aclTensor* yOriginOptional,
-                                                                  const aclTensor* groupIndexOptional, float clampLimit,
-                                                                  bool hasClamp, aclOpExecutor* executor)
+std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
+    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
+    const aclTensor* groupIndexOptional, float clampLimit, bool hasClamp, aclOpExecutor* executor)
 {
     L0_DFX(SwigluGroupGrad, gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimit, hasClamp);
 
@@ -64,8 +62,8 @@ std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(const aclTenso
     // The kernel uses tiling data flags (isWeight, hasClamp, isGroupIndex) to determine
     // which optional inputs are valid, and template parameters to compile-time prune unused paths.
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
-        OP_OUTPUT(gradXOut, gradWeightOutOptional), OP_ATTR(clampLimit, hasClamp));
+        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional), OP_OUTPUT(gradXOut, gradWeightOutOptional),
+        OP_ATTR(clampLimit, hasClamp));
 
     return {gradXOut, gradWeightOutOptional};
 }
