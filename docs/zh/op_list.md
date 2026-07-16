@@ -295,7 +295,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>激活函数，对输入张量self逐元素进行HardSigmoid变换，输出与输入shape相同的张量。</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -529,16 +529,6 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/relu6_d/README.md">relu6_d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>带缩放系数的ReLU6激活函数，对输入逐元素计算 y = min(max(x, 0), 6*scale)，将输出钳位在 [0, 6*scale] 区间；scale 默认 1.0 时等价于标准 ReLU6，适用于轻量级网络激活层与低精度量化场景。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
     <td><a href="../../activation/selu/README.md">selu</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -636,7 +626,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>激活函数，用于将任意实数映射到正数区间。</td>
-  </tr>
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softplus_grad/README.md">softplus_grad</a></td>
@@ -1609,16 +1598,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/bucketize/README.md">bucketize</a></td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI CPU</td>
-    <td>根据属性boundaries为输入张量中的每个元素计算所属区间下标。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/bucketize_v2/README.md">bucketize_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2466,6 +2445,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>计算输入logits与标签target之间的BCELoss损失</td>
+  </tr>
+  <tr>
+    <td>loss</td>
+    <td><a href="../../loss/smooth_l1_loss_grad/README.md">smooth_l1_loss_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算SmoothL1Loss的反向传播梯度。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3760,16 +3749,6 @@
   </tr>
   <tr>
     <td>pooling</td>
-    <td><a href="../../pooling/avg_pool1d_avg_matrix/README.md">avg_pool1d_avg_matrix</a></td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI CPU</td>
-    <td>为1DAvgPool反向传播场景生成平均矩阵权重。</td>
-  </tr>
-  <tr>
-    <td>pooling</td>
     <td><a href="../../pooling/avg_pool_v2/README.md">avg_pool_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4537,17 +4516,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。</td>
-  </tr>
-  </tr>
-    <tr>
-    <td>optim</td>
-    <td><a href="../../optim/inplace_apply_power_sign/README.md">inplace_apply_power_sign</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>执行PowerSign优化器的单步参数更新，对权重`var`和一阶矩`m`进行原地更新（inplace语义）。</td>
   </tr>
   <tr>
     <td>hash</td>
