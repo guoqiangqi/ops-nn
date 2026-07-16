@@ -14,7 +14,7 @@
  * \file smooth_l1_loss_grad_tiling_arch35.cpp
  * \brief SmoothL1LossGrad Host 侧 Tiling 计算（arch35 / DAV_3510）
  *
- * Tiling 流程（DESIGN.md §3.4）：
+ * Tiling 流程：
  *   1. 获取平台信息（ubSize, coreNum；PlatformAscendC，禁止硬编码）
  *   2. 获取 shape / 属性信息（totalLength, dtype, sigma → negSigma=-sigma, recipSigma=1/sigma）
  *   3. 空 Tensor 短路（totalLength=0 → blockNum=0，避免除零；SetBlockDim(1)）
@@ -22,11 +22,11 @@
  *   5. UB 切分（byte 量纲 maxElemNum 无 ×8；alignFactor = 256/elemBytes；ubFormer 256B 对齐）
  *   6. 设置 TilingKey（单一 dtype 维度，ASCENDC_TPL_SEL_PARAM，禁止 TILING_KEY_IS）
  *
- * ⚙ 迭代一 a1_main scope：全 3 dtype（float16/bfloat16/float32）。elemBytes 由
+ * elemBytes 由
  *   ge::GetSizeByDataType(dataType) 运行时取（fp16/bf16=2、fp32=4），alignFactor 随之
  *   参数化（256/elemBytes = 128/128/64）；同一份 tiling 逻辑覆盖 2B/4B 两类 UB 对齐结构。
  *
- * 量纲说明（DESIGN.md §3.9 注，严禁按 tiling.md 字面 ×8 回改）：
+ * 量纲说明：
  *   maxElemNum = (ubSize - extraSize) / bufferDivisor，bufferDivisor = BUFFER_NUM * elemBytes（byte 量纲）。
  *   alignFactor = ALIGN_256 / elemBytes（fp16/bf16 = 128、fp32 = 64）。
  *   extraSize = ALIGN_256（对齐 / 框架预留 256B，规避 InitBuffer 内部对齐开销致 UB 溢出）。
@@ -45,8 +45,8 @@ namespace optiling {
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 
-// DESIGN.md §3.4 常量（禁止硬编码核数）
-constexpr uint32_t WS_SYS_SIZE = 0U;                     // workspace 恒为 0（DESIGN.md §3.9）
+// 常量（禁止硬编码核数）
+constexpr uint32_t WS_SYS_SIZE = 0U;                     // workspace 恒为 0
 constexpr size_t WORKSPACE_NUM = 1;                      // 即使为 0 也须声明 slot
 constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 每核 ≥ 4KB，单位 bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素对齐因子
@@ -56,7 +56,7 @@ constexpr float DEFAULT_SIGMA = 1.0f;                    // sigma 默认值（sp
 
 static const gert::Shape g_vec_1_shape = {1};
 
-// rank=0 标量 → {1}（展平 dim0=1）；否则保持原 shape（DESIGN.md §3.4 Step 1）
+// rank=0 标量 → {1}（展平 dim0=1）；否则保持原 shape
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 {
     if (in_shape.GetDimNum() == 0) {
@@ -78,7 +78,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取 shape / dtype / 属性信息（DESIGN.md §3.4 Step 1）
+// 获取 shape / dtype / 属性信息
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalLength, ge::DataType* dataType,
                                          float* sigma)
 {
@@ -88,7 +88,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto predictShape = EnsureNotScalar(inputPredict->GetStorageShape());
     *totalLength = predictShape.GetShapeSize();
 
-    // dtype 校验（迭代一：全 3 dtype，spec dtype_policy.supported_combinations）
+    // dtype 校验（全 3 dtype）
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -98,7 +98,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                         static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
-    // === DESIGN.md §3.4：三输入 shape/dtype 一致性校验 ===
+    // === 三输入 shape/dtype 一致性校验 ===
     // shape 一致性（spec broadcast.kind=none；不一致 → error_codes.shape_mismatch）
     auto inputLabel = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLabel);
@@ -148,7 +148,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// 多核 + UB 切分（DESIGN.md §3.4 Step 3-4）
+// 多核 + UB 切分
 static void ComputeTilingParams(int64_t totalLength, ge::DataType dataType, uint64_t ubSize, int64_t availableCoreNum,
                                 int64_t* coreNum, int64_t* blockFormer, int64_t* blockNum, int64_t* blockTail,
                                 int64_t* ubFormer)

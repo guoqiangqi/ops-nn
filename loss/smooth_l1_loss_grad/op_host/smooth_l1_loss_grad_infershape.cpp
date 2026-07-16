@@ -14,12 +14,11 @@
  * \file smooth_l1_loss_grad_infershape.cpp
  * \brief SmoothL1LossGrad 形状 / 类型推导
  *
- * 逐元素运算，无广播（spec broadcast.kind=none）：
- *   gradient.shape = predict.shape（spec outputs[gradient].shape_rule，OneInOneOutDynamicInfer）
- *   gradient.dtype = predict.dtype（spec outputs[gradient].dtype_rule；
- *                    dtype_policy.promotion=same_as_first_input，无提升）
+ * 逐元素运算，无广播：
+ *   gradient.shape = predict.shape
+ *   gradient.dtype = predict.dtype
  *
- * ⚙ 迭代一：全 3 dtype（float16/bfloat16/float32），显式注册 InferDataType 保证
+ * 显式注册 InferDataType 保证
  *   gradient.dtype=predict.dtype（多 dtype 入图场景下比仅依赖 def.cpp 输入输出列表
  *   按位对应更稳健，与同仓 relu6_d / cosh 范式一致）。
  */

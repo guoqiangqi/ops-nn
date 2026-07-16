@@ -13,7 +13,7 @@
  * @file smooth_l1_loss_grad.cpp
  * @brief ACLNN L0 API 实现 - SmoothL1LossGrad
  *
- * L0 API 职责：平台检查（DAV_3510）、InferShape（gradient.shape=predict.shape）、Kernel 调度。
+ * L0 API 职责：InferShape（gradient.shape=predict.shape）、Kernel 调度。
  * sigma（double→float）经 OP_ATTR 下发，Tiling 侧按 float 读取计算 negSigma=-sigma、recipSigma=1/sigma。
  */
 

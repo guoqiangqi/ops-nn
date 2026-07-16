@@ -50,7 +50,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // sigma: smoothing threshold, Float, default 1.0 (spec machine_constraint: sigma > 0)
+        // sigma: smoothing threshold, Float, default 1.0
         this->Attr("sigma").AttrType(OPTIONAL).Float(1.0f);
 
         OpAICoreConfig aicoreConfig;
