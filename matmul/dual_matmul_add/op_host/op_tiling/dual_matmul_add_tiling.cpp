@@ -9,6 +9,7 @@
  */
 
 #include "arch35/dualmatmuladd_tiling.h"
+#include "arch35/dualmatmuladd_compile_info.h"
 
 #include "register/op_impl_registry.h"
 #include "error_util.h"
@@ -39,6 +40,26 @@ static ge::graphStatus DualMatmulAddTilingFunc(gert::TilingContext* context)
     return DualMatmulAddTiling(context).DoTiling();
 }
 
+static ge::graphStatus TilingPrepareForDualMatmulAdd(gert::TilingParseContext* context)
+{
+    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "platformInfo is null"),
+                    return ge::GRAPH_FAILED);
+    auto compileInfoPtr = context->GetCompiledInfo<DualMatmulAddCompileInfo>();
+    OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "compileInfoPtr is null"),
+                    return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0aSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0bSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0cSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(DualMatmulAdd)
-    .Tiling(DualMatmulAddTilingFunc);
+    .Tiling(DualMatmulAddTilingFunc)
+    .TilingParse<DualMatmulAddCompileInfo>(TilingPrepareForDualMatmulAdd);
 } // namespace optiling
