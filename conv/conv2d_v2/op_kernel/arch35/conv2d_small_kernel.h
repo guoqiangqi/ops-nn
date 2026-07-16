@@ -268,6 +268,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                afterReluWeight0 + tiling_->singleCoreCo * sizeof(uint64_t) :
                                afterReluWeight0;
     reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
+
+    AscendC::printf("[DFX] Init L1 layout: al1Elem=%u bl1Off=%u bl1Elem=%u k1Total=%u n1PerCore=%u "
+                     "cinAligned=%u curHiL1=%u orgWin=%u\n",
+                     al1ElemCount_, bl1OffBytes_, bl1ElemCount_, k1Total_, n1PerCore_,
+                     cinAligned_, curHiLoadL1_, orgWin_);
+    AscendC::printf("[DFX] GM: groupIdx=%u batchIdx=%u nIdx=%u mIdx=%u mIdxStart=%u "
+                     "actualM=%u actualCo=%u\n",
+                     groupIdx_, batchIdx_, nIdx_, mIdx_, mIdxStart_, actualM_, actualCo_);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
