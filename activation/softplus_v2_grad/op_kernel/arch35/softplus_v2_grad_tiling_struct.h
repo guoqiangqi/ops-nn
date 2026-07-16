@@ -11,6 +11,8 @@
  */
 
 // SoftplusV2Grad TilingData — 按 rank 模板化，体积分两档
+// scheme3: 广播路径增加 brcMode 四模式选型 (BRC_NONE/NDDMA/DATACOPYPAD/UB)
+// 优化版: 新增 is_onedim 字段和 OneDim 路径参数, 支持 TQue<DB=2> 双缓冲流水
 #pragma once
 #include <cstdint>
 
@@ -25,12 +27,28 @@ constexpr int64_t kPhysNodes = 4;
 constexpr int64_t kUbAlignBytes = 32;
 // NDDMA 最大维数: 超出该维数的外层走 Flat loop
 constexpr int64_t kMaxNdDmaDims = 5;
+
+// === 广播模式枚举 (与 broadcast_common.h BrcMode 一致) ===
+// BRC_NONE=0: 非广播输入, 普通紧凑搬入
+// BRC_NDDMA=1: NDDMA 搬入即广播 (GM→UB 多维 DMA, 广播轴 srcStride=0)
+// BRC_DATACOPYPAD=2: DataCopyPad 紧凑搬入 + 外层广播靠 GM offset 寻址
+// BRC_UB=3: UB 内 Broadcast 指令展开
+constexpr int32_t kBrcNone = 0;
+constexpr int32_t kBrcNddma = 1;
+constexpr int32_t kBrcDataCopyPad = 2;
+constexpr int32_t kBrcUb = 3;
+
+// NDDMA dcache 阈值 (用于 PickBroadcastMode 的 BigNLast 判断, 约 4096B)
+constexpr int64_t kNddmaDcache = 4096;
 // 默认标量属性: 必须与 op_host/softplus_v2_grad_def.cpp 中 Attr 注册的默认值保持一致
 constexpr float kDefaultBeta = 1.0f;
 constexpr float kDefaultThreshold = 20.0f;
 // attr 索引: 与 def.cpp 中 Attr 注册顺序一致 (0=beta, 1=threshold)
 constexpr int64_t kAttrIdxBeta = 0;
 constexpr int64_t kAttrIdxThreshold = 1;
+
+// DoubleBuffer 深度
+constexpr int64_t kDbLoop = 2;
 
 struct SplitResult {
     int64_t axis;
@@ -46,12 +64,26 @@ struct MultiCoreResult {
     int64_t cores_tail;
 };
 
+// OneDim 路径专用 TilingData (非广播场景, 合轴塌一维)
+struct OneDimTilingResult {
+    int64_t dim_len;     // 输出总元素数 (合轴后一维长度)
+    int64_t tile_num;    // 单块 UB 元素数 (已对齐)
+    int64_t block_num;   // 实际启用核数
+};
+
 template <int64_t kRank>
 struct SoftplusV2GradTilingData {
+    // [0] 路径选择: 0=NDDMA 广播路径, 1=OneDim 快路径
+    int64_t is_onedim;
+    // [1-4] NDDMA 路径切分
     SplitResult split;
+    // [5-8] 多核切分
     MultiCoreResult multicore;
-    int64_t rank;          // 实际 rank (0~8)，Kernel 运行期读取
-    int64_t per_buf_bytes; // UB/P 向下对齐 32B，Kernel 用此初始化 TBuf
+    // [9] 实际 rank (0~8)，Kernel 运行期读取
+    int64_t rank;
+    // [10] UB buffer 字节数 (TQue/TBuf 初始化用)
+    int64_t per_buf_bytes;
+    // NDDMA 路径: 广播坐标和 stride
     int64_t max_bro_shape[kRank];
     int64_t num_inputs;
     int64_t num_outputs;
@@ -59,6 +91,11 @@ struct SoftplusV2GradTilingData {
     int64_t input_strides[kMaxInputSlots][kRank];
     int64_t output_shapes[kMaxOutputSlots][kRank];
     int64_t output_strides[kMaxOutputSlots][kRank];
-    float beta;      // 标量属性: softplus 陡峭度 (默认 1.0)
-    float threshold; // 标量属性: 数值稳定性阈值 (默认 20.0)
+    // scheme3: 每个输入的广播模式 (kBrcNone/kBrcNddma/kBrcDataCopyPad/kBrcUb)
+    int32_t brc_mode[kMaxInputSlots];
+    // 标量属性
+    float beta;      // softplus 陡峭度 (默认 1.0)
+    float threshold; // 数值稳定性阈值 (默认 20.0)
+    // OneDim 路径参数 (is_onedim==1 时使用)
+    OneDimTilingResult onedim;
 };

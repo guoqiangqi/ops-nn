@@ -61,6 +61,7 @@ private:
     ge::graphStatus GetShapeInfo();
     template <int64_t R>
     ge::graphStatus DoTilingAndSet();
+    ge::graphStatus DoOneDimTilingAndSet();
 
     gert::TilingContext* ctx_;
     std::vector<std::vector<int64_t>> raw_input_shapes_;
@@ -69,6 +70,7 @@ private:
     std::vector<std::vector<int64_t>> normal_input_shapes_;
     std::vector<std::vector<int64_t>> normal_output_shapes_;
     int64_t dtype_size_ = 0;
+    int32_t dtype_id_ = 0;  // scheme3: 0=fp16, 1=fp32, 2=bf16 (供 PickBroadcastModePadded 使用)
     int64_t rank_ = 0;
     float beta_ = kDefaultBeta;
     float threshold_ = kDefaultThreshold;

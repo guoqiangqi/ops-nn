@@ -12,9 +12,11 @@
 /**
  * SoftplusV2Grad Kernel 入口
  * RANK 来自 TilingKey, DTYPE 来自 CANN 框架 (def 注册的 Input("input_gradients") 类型)
+ * is_onedim 来自 TilingData[0]: 非广播场景走 OneDim 快路径, 广播场景走 NDDMA 四模式路径
  */
 #include "kernel_operator.h"
 #include "softplus_v2_grad_kernel.h"
+#include "softplus_v2_grad_onedim_kernel.h"
 #include "softplus_v2_grad_tiling_struct.h"
 
 using TilingData4 = SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>;
@@ -32,9 +34,18 @@ __global__ __aicore__ void softplus_v2_grad(GM_ADDR input_gradients, GM_ADDR inp
 
     if constexpr (RANK == SOFTPLUS_V2_GRAD_RANK_4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
-        SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, SOFTPLUS_V2_GRAD_RANK_4> kernel;
-        kernel.Init(ins, outs, &td);
-        kernel.Process();
+        if (td.is_onedim) {
+            // OneDim 快路径: 非广播场景 (grad_shape == self_shape)
+            SoftplusV2GradKernelOneDim<DTYPE_INPUT_GRADIENTS> kernel;
+            kernel.Init(ins[0], ins[1], outs[0], td.onedim.dim_len, td.onedim.tile_num,
+                        td.onedim.block_num, td.beta, td.threshold);
+            kernel.Process();
+        } else {
+            // NDDMA 广播路径: 四模式选型
+            SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, SOFTPLUS_V2_GRAD_RANK_4> kernel;
+            kernel.Init(ins, outs, &td);
+            kernel.Process();
+        }
     } else {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
         SoftplusV2GradKernel<DTYPE_INPUT_GRADIENTS, SOFTPLUS_V2_GRAD_RANK_8> kernel;

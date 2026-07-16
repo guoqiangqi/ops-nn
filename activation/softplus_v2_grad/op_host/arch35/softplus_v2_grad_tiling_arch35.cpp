@@ -29,6 +29,9 @@ using namespace ge;
 
 namespace softplus_v2_grad {
 
+// 计算始终在 fp32 进行, buffer dtype size 固定 4
+constexpr int64_t kBufDtypeSize = 4;
+
 // CheckBroadcastShape — 逐维验证 broadcast 兼容性
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
@@ -216,6 +219,84 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
     return true;
 }
 
+// ============================================================
+// scheme3: 广播轴扫描 + 四模式选型 (参考 broadcast_add_tiling.cpp)
+// ============================================================
+
+// 广播轴扫描结果 (与 broadcast_add_tiling.cpp BrcAxisFlags 一致)
+struct BrcAxisFlags {
+    bool anyBrc;           // 存在任意广播轴
+    bool brcInTile;        // 广播轴落在 UB tile 内 (含尾轴)
+    bool nonLastBrc;       // 存在非尾轴广播
+    bool lastAxisBrc;      // 尾轴本身是广播轴
+    bool inTileExpandable; // tile 内存在真正可展开维 (dst>src)
+};
+
+// 扫描所有轴, 判定各广播标志 (与 broadcast_add_tiling.cpp AnalyzeBroadcastAxes 等价)
+template <int64_t R>
+static BrcAxisFlags AnalyzeBroadcastAxesPadded(
+        const int64_t (&inputStrides)[R], const int64_t (&inputDims)[R],
+        const int64_t (&outputStrides)[R], const int64_t (&outputDims)[R],
+        int64_t ubSplitAxis, int64_t ubFormer) {
+    BrcAxisFlags f{false, false, false, false, false};
+    for (int64_t j = 0; j < R; j++) {
+        if (inputStrides[j] == 0 && outputStrides[j] != 0) {
+            f.anyBrc = true;
+            if (j >= ubSplitAxis)  f.brcInTile = true;
+            if (j < R - 1)         f.nonLastBrc = true;
+            else                   f.lastAxisBrc = true;
+        }
+    }
+    for (int64_t j = ubSplitAxis + 1; j < R; j++)
+        if (inputStrides[j] == 0 && outputDims[j] > 1) f.inTileExpandable = true;
+    if (inputStrides[ubSplitAxis] == 0 && outputDims[ubSplitAxis] > 1 && ubFormer > 1)
+        f.inTileExpandable = true;
+    return f;
+}
+
+// dtype_id 是否属于 UB Broadcast 集合 (B8/B16)
+static bool IsUbBroadcastDtypeId(int32_t dtype_id) {
+    return (dtype_id == 0 || dtype_id == 2);
+}
+
+// tile 规模门槛: 实测 case 17 (tile=6912*512/2≈够大) UB 胜, case 24 (tile=6912) UB 败
+// 取 kUbBrcMinTileElems = 32768 (8 个 full VL_F=256 repeat)
+constexpr int64_t kUbBrcMinTileElems = 32768;
+
+template <int64_t R>
+static int32_t PickBroadcastModePadded(
+        const int64_t (&inputStrides)[R], const int64_t (&inputDims)[R],
+        const int64_t (&outputStrides)[R], const int64_t (&outputDims)[R],
+        int64_t ubSplitAxis, int64_t ubFormer, int64_t ubOuter,
+        int64_t shapeLen, int64_t actualRank, int32_t dtype_id) {
+    BrcAxisFlags f = AnalyzeBroadcastAxesPadded<R>(
+        inputStrides, inputDims, outputStrides, outputDims, ubSplitAxis, ubFormer);
+    if (!f.anyBrc) return kBrcNone;
+
+    // 广播轴全在外层 (tile 外, 严格 < ubSplitAxis) → DataCopyPad
+    if (!f.brcInTile) return kBrcDataCopyPad;
+
+    // 广播轴在 tile 内 (≥ubSplitAxis)
+    int64_t dtSize = (dtype_id == 1) ? 4 : 2;
+    int64_t dtBytes = (dtSize > 0) ? dtSize : 1;
+    int64_t alignEle = kUbAlignBytes / dtBytes;
+    int64_t lastDim  = outputDims[R - 1];
+
+    // 计算 tile 内展开后总元素数 (ubFormer * inner_dims_product)
+    int64_t tileElems = ubFormer;
+    for (int64_t j = ubSplitAxis + 1; j < R; j++)
+        tileElems *= outputDims[j];
+
+    // BRC_UB 选型: 增加 tile 规模门槛
+    if (f.inTileExpandable && tileElems >= kUbBrcMinTileElems) {
+        if (lastDim % alignEle == 0 && IsUbBroadcastDtypeId(dtype_id)) return kBrcUb;
+        if (f.nonLastBrc && !f.lastAxisBrc && lastDim * dtBytes >= kNddmaDcache / 2) return kBrcUb;
+    }
+    // rank > NDDMA_DIM(5): NDDMA 装配不下 → UB
+    if (shapeLen - ubSplitAxis > kMaxNdDmaDims && tileElems >= kUbBrcMinTileElems) return kBrcUb;
+    return kBrcNddma;
+}
+
 } // namespace softplus_v2_grad
 
 // ============================================================
@@ -274,6 +355,15 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
         return GRAPH_FAILED;
     }
     dtype_size_ = ge::GetSizeByDataType(dtype);
+
+    // scheme3: dtype_id 映射 (0=fp16, 1=fp32, 2=bf16) 供 PickBroadcastModePadded 使用
+    if (dtype == ge::DT_FLOAT) {
+        dtype_id_ = 1;
+    } else if (dtype == ge::DT_FLOAT16) {
+        dtype_id_ = 0;
+    } else {
+        dtype_id_ = 2;
+    }
 
     // 标量属性：默认值由成员初始化器（kDefaultBeta/kDefaultThreshold）设定，此处仅按 GetAttrs() 覆盖
     {
@@ -373,15 +463,16 @@ static void LogTilingData(const char* nodeName, int64_t rank, const SoftplusV2Gr
                           int64_t num_out)
 {
     OP_LOGI(nodeName,
-            "TilingData: per_buf_bytes=%lld rank=%lld->R=%d "
+            "TilingData: is_onedim=%lld per_buf_bytes=%lld rank=%lld->R=%d "
             "max_bro_shape=%s "
             "split(axis=%lld a_i=%lld a_o=%lld a_i_tail=%lld) "
             "multi(cores=%lld tiles=%lld main=%lld core_tail=%lld) num_in=%lld num_out=%lld "
-            "beta=%f threshold=%f",
-            tiling->per_buf_bytes, rank, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis,
-            tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores,
-            tiling->multicore.total_tiles, tiling->multicore.tiles_main, tiling->multicore.cores_tail, num_in, num_out,
-            (double)tiling->beta, (double)tiling->threshold);
+            "beta=%f threshold=%f brc_mode=[%d,%d]",
+            tiling->is_onedim, tiling->per_buf_bytes, rank, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(),
+            tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
+            tiling->multicore.num_cores, tiling->multicore.total_tiles, tiling->multicore.tiles_main,
+            tiling->multicore.cores_tail, num_in, num_out, (double)tiling->beta, (double)tiling->threshold,
+            (int)tiling->brc_mode[0], (int)tiling->brc_mode[1]);
 
     for (int64_t i = 0; i < num_in; i++)
         OP_LOGI(nodeName, "TilingData input[%lld]: shape=%s stride=%s", i,
@@ -400,28 +491,163 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     auto* compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
-    int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
-    // dtype_size 始终为 4 (sizeof(float))，per_buf_elems 以 fp32 元素数为准
-    if (!FindSplitAxis(max_bro_shape_, sizeof(float), ub_per_core, kPhysNodes, tiling->split)) {
+    // scheme3: 两阶段自适应 physNodes
+    //   阶段1: 保守 physNodes=3*kDbLoop+2=8 (3 TQue*2 DB + 1 TQue*2 BRC_UB src) 做 split + 选型
+    //   阶段2: 若无输入选 BRC_UB → 降为 physNodes=3*kDbLoop=6 (3 TQue*2 DB, 无需 src buffer)
+    //           用新 physNodes 重算 split, 获得更大 per_buf
+    int64_t physNodes = 3 * kDbLoop + 2;  // 8 (保守, 含 BRC_UB src)
+
+    // 阶段1: 保守 physNodes=8 做 split + 选型
+    SplitResult split;
+    if (!FindSplitAxis(max_bro_shape_, kBufDtypeSize, ub_per_core, physNodes, split)) {
         OP_LOGE(ctx_->GetNodeName(), "FindSplitAxis failed");
         return ge::GRAPH_FAILED;
     }
-    if (!MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore)) {
+
+    MultiCoreResult multicore;
+    if (!MultiCoreSplit(max_bro_shape_, split, (int64_t)compileInfo->coreNum, multicore)) {
         OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed");
         return ge::GRAPH_FAILED;
     }
-    tiling->per_buf_bytes = per_buf_bytes;
+
+    int64_t perBufBytes = (ub_per_core / physNodes) & ~(kUbAlignBytes - 1);
+
+    // 填充基本字段
+    tiling->is_onedim = 0;  // 广播路径
+    tiling->per_buf_bytes = perBufBytes;
+    tiling->split = split;
+    tiling->multicore = multicore;
     tiling->beta = beta_;
     tiling->threshold = threshold_;
 
     // 归一化 shape/stride 补齐并写入各槽位（含 rank/delta、split.axis 右移、槽位数量）
     FillShapesAndStrides<R>(tiling, normal_input_shapes_, normal_output_shapes_, max_bro_shape_, rank_);
 
+    // === scheme3: 逐输入选 brcMode ===
+    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+        if (i < (int64_t)normal_input_shapes_.size()) {
+            tiling->brc_mode[i] = PickBroadcastModePadded<R>(
+                tiling->input_strides[i], tiling->input_shapes[i],
+                tiling->output_strides[0], tiling->max_bro_shape,
+                tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
+                R, rank_, dtype_id_);
+        } else {
+            tiling->brc_mode[i] = kBrcNone;
+        }
+    }
+
+    // OneDim 字段置零 (广播路径不使用)
+    tiling->onedim.dim_len = 0;
+    tiling->onedim.tile_num = 0;
+    tiling->onedim.block_num = 0;
+
+    // 检查是否有输入选了 BRC_UB
+    bool anyUb = false;
+    for (int64_t i = 0; i < kMaxInputSlots; i++)
+        if (tiling->brc_mode[i] == kBrcUb) anyUb = true;
+
+    // 阶段2: 若无 BRC_UB → 降 physNodes=6, 重算 split + perBuf + TilingData
+    if (!anyUb && physNodes > 3 * kDbLoop) {
+        physNodes = 3 * kDbLoop;  // 6 (无需 BRC_UB src buffer)
+        if (!FindSplitAxis(max_bro_shape_, kBufDtypeSize, ub_per_core, physNodes, split)) {
+            OP_LOGE(ctx_->GetNodeName(), "FindSplitAxis(2nd) failed");
+            return ge::GRAPH_FAILED;
+        }
+        if (!MultiCoreSplit(max_bro_shape_, split, (int64_t)compileInfo->coreNum, multicore)) {
+            OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit(2nd) failed");
+            return ge::GRAPH_FAILED;
+        }
+        perBufBytes = (ub_per_core / physNodes) & ~(kUbAlignBytes - 1);
+
+        // 重新填充 TilingData (brcMode 选型不变, 但 split/perBuf 变了)
+        tiling->per_buf_bytes = perBufBytes;
+        tiling->split = split;
+        tiling->multicore = multicore;
+        // split.axis 需要重新右移 delta (FillShapesAndStrides 内部做 += delta, 但 split 已被覆盖)
+        // 所以直接重填 shapes/strides 即可, FillShapesAndStrides 会再次 += delta
+        // 但 split.axis 已经在上次 FillShapesAndStrides 中被 += delta 了, 需要重置
+        tiling->split.axis = split.axis;  // 原始 axis, 下面 FillShapesAndStrides 会 += delta
+        FillShapesAndStrides<R>(tiling, normal_input_shapes_, normal_output_shapes_, max_bro_shape_, rank_);
+
+        // brc_mode 需要重选 (split.axis 变了, 但 delta 相同, 所以 padded axis 也变了)
+        for (int64_t i = 0; i < kMaxInputSlots; i++) {
+            if (i < (int64_t)normal_input_shapes_.size()) {
+                tiling->brc_mode[i] = PickBroadcastModePadded<R>(
+                    tiling->input_strides[i], tiling->input_shapes[i],
+                    tiling->output_strides[0], tiling->max_bro_shape,
+                    tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
+                    R, rank_, dtype_id_);
+            } else {
+                tiling->brc_mode[i] = kBrcNone;
+            }
+        }
+    }
+
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
     // 维测: TilingData 全部字段
     LogTilingData<R>(ctx_->GetNodeName(), rank_, tiling, tiling->num_inputs, tiling->num_outputs);
+
+    return GRAPH_SUCCESS;
+}
+
+ge::graphStatus SoftplusV2GradTiling::DoOneDimTilingAndSet()
+{
+    auto* tiling = ctx_->GetTilingData<SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>>();
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+
+    auto* compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+    int64_t ub_per_core = (int64_t)compileInfo->ubSize;
+
+    // 计算输出总元素数 (合轴后一维长度)
+    int64_t dimLen = 1;
+    for (auto d : max_bro_shape_) dimLen *= d;
+
+    // 计算 OneDim 路径的 tileNum (考虑 DoubleBuffer=2)
+    // FP32: 3 TQue<DB=2> * sizeof(float) = 24 bytes/elem
+    // FP16/BF16: (3 TQue<DB=2> * sizeof(T)) + (3 TBuf * sizeof(float)) = 12+12 = 24 bytes/elem
+    int64_t dtSize = (dtype_id_ == 1) ? 4 : 2;
+    int64_t dtBytes = (dtSize > 0) ? dtSize : 1;
+    int64_t alignEle = kUbAlignBytes / dtBytes;
+    if (alignEle < 1) alignEle = 1;
+    constexpr int64_t bytesPerElem = 24;
+    int64_t tileNum = ub_per_core / bytesPerElem;
+    tileNum = (tileNum / alignEle) * alignEle;  // AlignDown
+    if (tileNum < alignEle) tileNum = alignEle;
+
+    // 计算 OneDim 路径的 blockNum
+    int64_t ubOuter = (dimLen + tileNum - 1) / tileNum;
+    int64_t cn = ((int64_t)compileInfo->coreNum < 1) ? 1 : (int64_t)compileInfo->coreNum;
+    int64_t blockFormer = (ubOuter + cn - 1) / cn;
+    if (blockFormer < 1) blockFormer = 1;
+    int64_t blockNum = (ubOuter + blockFormer - 1) / blockFormer;
+
+    // 填充 OneDim TilingData
+    tiling->is_onedim = 1;
+    tiling->beta = beta_;
+    tiling->threshold = threshold_;
+    tiling->onedim.dim_len = dimLen;
+    tiling->onedim.tile_num = tileNum;
+    tiling->onedim.block_num = blockNum;
+    // NDDMA 字段置零 (OneDim 路径不使用)
+    tiling->per_buf_bytes = 0;
+    tiling->rank = 1;
+    tiling->split.axis = 0;
+    tiling->split.a_i = 0;
+    tiling->split.a_o = 0;
+    tiling->split.a_i_tail = 0;
+    tiling->multicore.num_cores = blockNum;
+    tiling->multicore.total_tiles = 0;
+    tiling->multicore.tiles_main = 0;
+    tiling->multicore.cores_tail = 0;
+
+    ctx_->SetBlockDim(blockNum);
+
+    OP_LOGI(ctx_->GetNodeName(),
+            "OneDim TilingData: dimLen=%lld tileNum=%lld blockNum=%lld ub=%lld",
+            (long long)dimLen, (long long)tileNum, (long long)blockNum, (long long)ub_per_core);
 
     return GRAPH_SUCCESS;
 }
@@ -432,6 +658,19 @@ ge::graphStatus SoftplusV2GradTiling::RunTiling()
     if (ret != GRAPH_SUCCESS)
         return ret;
 
+    // 检测 OneDim 路径: grad_shape == self_shape (非广播)
+    bool isOnedim = (raw_input_shapes_[0] == raw_input_shapes_[1]);
+
+    if (isOnedim) {
+        // OneDim 快路径: 非广播场景, 始终使用 RANK_4 模板
+        ret = DoOneDimTilingAndSet();
+        if (ret != GRAPH_SUCCESS)
+            return ret;
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_4));
+        return ret;
+    }
+
+    // NDDMA 广播路径
     int64_t mapped = (rank_ <= SOFTPLUS_V2_GRAD_RANK_4) ? SOFTPLUS_V2_GRAD_RANK_4 : SOFTPLUS_V2_GRAD_RANK_8;
     // TilingKey 仅在 DoTilingAndSet 成功后设置，避免失败时把有效 key 与未填充的 TilingData 绑定
     if (mapped == SOFTPLUS_V2_GRAD_RANK_4) {
