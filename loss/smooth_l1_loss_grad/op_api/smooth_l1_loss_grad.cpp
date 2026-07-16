@@ -22,7 +22,6 @@
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
-#include "opdev/platform.h"
 
 using namespace op;
 
@@ -35,11 +34,6 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {Da
 
 static bool IsAiCoreSupport(const aclTensor* predict)
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_CHECK(npuArch == NpuArch::DAV_3510,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothL1LossGrad not supported on this platform: npuArch=%d.",
-                     static_cast<int>(npuArch)),
-             return false);
     OP_CHECK(CheckType(predict->GetDataType(), AICORE_DTYPE_SUPPORT_LIST),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothL1LossGrad not supported: dtype=%d. Supports FLOAT16/BF16/FLOAT.",
                      static_cast<int>(predict->GetDataType())),
