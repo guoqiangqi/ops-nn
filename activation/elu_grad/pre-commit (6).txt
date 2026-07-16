@@ -1,0 +1,189 @@
+[INFO] Initializing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[WARNING] repo `https://gitcode.com/pre-commit/pre-commit-hooks` uses deprecated stage names (commit, push) which will be removed in a future version.  Hint: often `pre-commit autoupdate --repo https://gitcode.com/pre-commit/pre-commit-hooks` will fix this.  if it does not -- consider reporting an issue to that repo.
+[INFO] Initializing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Installing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+trim trailing whitespace.................................................Passed
+fix end of files.........................................................Passed
+check yaml...........................................(no files to check)Skipped
+check for added large files..............................................Passed
+check for merge conflicts................................................Passed
+detect private key.......................................................Passed
+check json...........................................(no files to check)Skipped
+clang-format.............................................................Failed
+- hook id: clang-format
+- files were modified by this hook
+
+Formatting [1/4] index/tensor_scatter_update/framework/tensor_scatter_update_tf_plugin.cpp
+Formatting [2/4] index/scatter_elements/framework/scatter_elements_tf_plugin.cpp
+Formatting [3/4] index/scatter_nd/framework/scatter_nd_tf_plugin.cpp
+Formatting [4/4] index/reverse_sequence/framework/reverse_sequence_tf_plugin.cpp
+Formatting [1/4] index/where/framework/where_tf_plugin.cpp
+Formatting [2/4] index/data_format_dim_map/framework/data_format_dim_map_tf_plugin.cpp
+Formatting [3/4] index/gather_nd/framework/gather_nd_tf_plugin.cpp
+Formatting [4/4] index/scatter_nd_update/framework/scatter_nd_update_tf_plugin.cpp
+Formatting [1/4] index/scatter_sub/framework/scatter_sub_tf_plugin.cpp
+Formatting [2/4] index/scatter_nd_min/framework/scatter_nd_min_tf_plugin.cpp
+Formatting [3/4] index/gather_v2/framework/gather_v2_tf_plugin.cpp
+Formatting [4/4] index/unsorted_segment_min/framework/unsorted_segment_min_tf_plugin.cpp
+Formatting [1/4] index/unsorted_segment_prod/framework/unsorted_segment_prod_tf_plugin.cpp
+Formatting [2/4] index/embedding/framework/embedding_tf_plugin.cpp
+Formatting [3/4] index/scatter_nd_max/framework/scatter_nd_max_tf_plugin.cpp
+Formatting [4/4] index/scatter_nd_sub/framework/scatter_nd_sub_tf_plugin.cpp
+Formatting [1/4] index/inplace_update/framework/inplace_update_tf_plugin.cpp
+Formatting [2/4] index/scatter_update/framework/scatter_update_tf_plugin.cpp
+Formatting [3/4] index/scatter_add/framework/scatter_add_tf_plugin.cpp
+Formatting [4/4] index/unsorted_segment_sum/framework/unsorted_segment_sum_tf_plugin.cpp
+Formatting [1/4] index/unsorted_segment_max/framework/unsorted_segment_max_tf_plugin.cpp
+Formatting [2/4] index/scatter_nd_add/framework/scatter_nd_add_tf_plugin.cpp
+Formatting [3/4] index/reverse_v2/framework/reverse_v2_tf_plugin.cpp
+Formatting [4/4] index/sparse_segment_sum_grad/framework/sparse_segment_sum_grad_tf_plugin.cpp
+Formatting [1/2] index/scatter_non_aliasing_add/framework/scatter_non_aliasing_add_tf_plugin.cpp
+Formatting [2/2] index/segment_sum/framework/segment_sum_tf_plugin.cpp
+
+ruff check...........................................(no files to check)Skipped
+ruff format..........................................(no files to check)Skipped
+codespell................................................................Passed
+OAT Compliance Check.....................................................Passed
+- hook id: oat-check
+- duration: 2.13s
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[OAT] oat-py installed successfully.
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_XAUoxQtu
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 2 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (2 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766041207667_q3md4/workspace/j_XAUoxQtu/oat_reports/result.txt
+
+All changes made by hooks:
+diff --git a/index/embedding/framework/embedding_tf_plugin.cpp b/index/embedding/framework/embedding_tf_plugin.cpp
+index 36ea09ba..2ed4caa6 100644
+--- a/index/embedding/framework/embedding_tf_plugin.cpp
++++ b/index/embedding/framework/embedding_tf_plugin.cpp
+@@ -15,8 +15,9 @@
+ #include "register/register.h"
+ 
+ namespace domi {
+-// 浠ヤ笅8涓猳p浣跨敤AutoMappingFn绠�鍗曟槧灏勶紝鍙�鐩存帴杩佺�?// 鍏朵綑7涓猳p浣跨敤鑷�瀹氫箟AutoMappingFnHashMapInputs/AutoMappingFnHashMapOutputs锛屾殏涓嶈縼绉?
+-// LookupTableFind maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
++// 浠ヤ笅8涓猳p浣跨敤AutoMappingFn绠�鍗曟槧灏勶紝鍙�鐩存帴杩佺�?//
++// 鍏朵綑7涓猳p浣跨敤鑷�瀹氫箟AutoMappingFnHashMapInputs/AutoMappingFnHashMapOutputs锛屾殏涓嶈縼绉? LookupTableFind maps
++// directly from the TensorFlow op of the same name; auto operator mapping suffices.
+ REGISTER_CUSTOM_OP("LookupTableFind")
+     .FrameworkType(TENSORFLOW)
+     .OriginOpType("LookupTableFindV2")
+===================================
+OAT Scan Result Summary
+===================================
+Scan Time: 2026-07-16 11:35:03
+Project: j_XAUoxQtu
+Files Checked: 4
+
+-----------------------------------
+Invalid File Type Total Count: 0
+
+-----------------------------------
+License Header Invalid Total Count: 0
+===================================
