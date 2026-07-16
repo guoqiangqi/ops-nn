@@ -7,12 +7,16 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdlib>
 #include "opdev/op_executor.h"
 #include "opdev/aicpu/aicpu_task.h"
 
 aclnnStatus CreatAiCoreKernelLauncher([[maybe_unused]] const char* l0Name, uint32_t opType, aclOpExecutor* executor,
                                       op::OpArgContext* args)
 {
+    if (std::getenv("OP_API_UT_FORCE_AICORE_LAUNCH_FAILURE") != nullptr) {
+        return ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
