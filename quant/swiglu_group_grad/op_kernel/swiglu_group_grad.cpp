@@ -22,11 +22,12 @@
 using namespace AscendC;
 using namespace SwigluGroupGradOps;
 
-template <uint32_t SCHMODE = TPL_REGBASE_KERNEL, uint32_t HAS_CLAMP = 0, uint32_t IS_WEIGHT = 0,
-          uint32_t IS_Y_ORIGIN = 0, uint32_t IS_GROUP_INDEX = 0>
-__global__ __aicore__ void swiglu_group_grad(GM_ADDR grad_y, GM_ADDR x, GM_ADDR weight, GM_ADDR y_origin,
-                                             GM_ADDR group_index, GM_ADDR grad_x, GM_ADDR grad_weight,
-                                             GM_ADDR workspace, GM_ADDR tiling)
+template <
+    uint32_t SCHMODE = TPL_REGBASE_KERNEL, uint32_t HAS_CLAMP = 0, uint32_t IS_WEIGHT = 0, uint32_t IS_Y_ORIGIN = 0,
+    uint32_t IS_GROUP_INDEX = 0>
+__global__ __aicore__ void swiglu_group_grad(
+    GM_ADDR grad_y, GM_ADDR x, GM_ADDR weight, GM_ADDR y_origin, GM_ADDR group_index, GM_ADDR grad_x,
+    GM_ADDR grad_weight, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
