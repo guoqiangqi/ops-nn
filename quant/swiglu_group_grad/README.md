@@ -126,5 +126,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swiglu_group_grad](./examples/test_aclnn_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)接口方式调用SwigluGroupGrad算子。    |
+| aclnn调用 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)接口方式调用SwigluGroupGrad算子。    |
 | 图模式调用 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp)   | 通过[算子IR](./op_graph/swiglu_group_grad_proto.h)构图方式调用SwigluGroupGrad算子。 |

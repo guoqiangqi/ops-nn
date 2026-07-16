@@ -73,15 +73,15 @@ private:
         __ubuf__ float* tkAddr, __ubuf__ float* dwOutAddr, LocalTensor<inType>& dxOutLocal);
     __aicore__ inline void ProcessChunk(int64_t effLen, int64_t realBs);
     __aicore__ inline int64_t ProcessChunkLeaf(
-        int64_t r, int64_t nextStart, __ubuf__ float* tkAddr, float mrVal, bool validRow,
+        int64_t r, int64_t nextStart, __ubuf__ float* tkAddr, float mrVal,
         float* leftPartial, float& rootResult);
     __aicore__ inline float ProcessChunkSubtree(
         int64_t r, int64_t chunkOffset, int64_t chunkCount, uint32_t chunkCountU32,
-        __ubuf__ float* tkAddr, float mrVal, bool validRow);
+        __ubuf__ float* tkAddr, float mrVal);
     __aicore__ inline float ProcessChunkSubtreeFloat(
-        int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal, bool validRow);
+        int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal);
     __aicore__ inline float ProcessChunkSubtreeCast(
-        int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal, bool validRow);
+        int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal);
 
     __aicore__ inline void CopyIn(int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H, int64_t gmOff);
     __aicore__ inline void CastAndSplit(int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H);
@@ -971,7 +971,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunkSubtreeFloat(
-    int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal, bool validRow)
+    int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal)
 {
     float leafResult = -0.0f;
     LocalTensor<float> dyD = dyQ_.DeQue<float>();
@@ -1009,7 +1009,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessC
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunkSubtreeCast(
-    int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal, bool validRow)
+    int64_t chunkCount, uint32_t chunkCountU32, __ubuf__ float* tkAddr, float mrVal)
 {
     float leafResult = -0.0f;
     LocalTensor<inType> dyD = dyQ_.DeQue<inType>();
@@ -1062,15 +1062,15 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessC
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunkSubtree(
     int64_t r, int64_t chunkOffset, int64_t chunkCount, uint32_t chunkCountU32,
-    __ubuf__ float* tkAddr, float mrVal, bool validRow)
+    __ubuf__ float* tkAddr, float mrVal)
 {
     float leafResult = -0.0f;
 
     CopyInChunk(r, chunkOffset, chunkCount);
     if constexpr (IsSameType<inType, float>::value) {
-        leafResult = ProcessChunkSubtreeFloat(chunkCount, chunkCountU32, tkAddr, mrVal, validRow);
+        leafResult = ProcessChunkSubtreeFloat(chunkCount, chunkCountU32, tkAddr, mrVal);
     } else {
-        leafResult = ProcessChunkSubtreeCast(chunkCount, chunkCountU32, tkAddr, mrVal, validRow);
+        leafResult = ProcessChunkSubtreeCast(chunkCount, chunkCountU32, tkAddr, mrVal);
     }
     CopyOutChunk(r, chunkOffset, chunkCount);
     return leafResult;
@@ -1081,7 +1081,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessC
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline int64_t SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunkLeaf(
-    int64_t r, int64_t nextStart, __ubuf__ float* tkAddr, float mrVal, bool validRow,
+    int64_t r, int64_t nextStart, __ubuf__ float* tkAddr, float mrVal,
     float* leftPartial, float& rootResult)
 {
     int64_t rangeStart = 0;
@@ -1102,7 +1102,7 @@ __aicore__ inline int64_t SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Proces
     }
     uint32_t chunkCountU32 = static_cast<uint32_t>(rangeCount);
     float leafResult = ProcessChunkSubtree(
-        r, rangeStart, rangeCount, chunkCountU32, tkAddr, mrVal, validRow);
+        r, rangeStart, rangeCount, chunkCountU32, tkAddr, mrVal);
     if constexpr (HTK) {
         float value = leafResult;
         bool reachedRoot = true;
@@ -1132,7 +1132,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
     for (int64_t r = bOff_; r < bOff_ + effLen; r++) {
         float mrVal = GetMrVal(r, realBs);
-        bool validRow = !HAT || r < realBs;
 
         LocalTensor<float> tkF;
         __ubuf__ float* tkAddr = nullptr;
@@ -1150,7 +1149,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
         int64_t nextStart = 0;
 
         while (nextStart < H_) {
-            nextStart = ProcessChunkLeaf(r, nextStart, tkAddr, mrVal, validRow, leftPartial, rootResult);
+            nextStart = ProcessChunkLeaf(r, nextStart, tkAddr, mrVal, leftPartial, rootResult);
         }
 
         if constexpr (HTK) {
