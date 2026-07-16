@@ -203,11 +203,17 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         PipeBarrier<PIPE_V>();
         Muls(xHighHalfTensor2_, xHighHalfTensor_, OneEight, kSize_);
         PipeBarrier<PIPE_V>();
-        WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-        // 310P: CAST_FLOOR not supported for int4b_t, use CAST_NONE
-        Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_NONE, kSize_);
+        // 310P: half→int4b_t only supports CAST_NONE (round-to-nearest).
+        // Subtract 0.46875 = 7.5/16 to shift round-to-nearest into floor:
+        // round((v-7.5)/16) = floor(v/16) because (r-7.5)/16 ∈ (-0.5, 0.5) for r∈[0,15].
+        // RULE 30: dst != src on 310P, so write to xHighHalfTensor_ (freed after Muls).
+        Adds(xHighHalfTensor_, xHighHalfTensor2_, static_cast<half>(-0.46875), kSize_);
+        PipeBarrier<PIPE_V>();
+        WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
+        Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_NONE, kSize_);
 #else
+        WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
         Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_FLOOR, kSize_);
 #endif
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
