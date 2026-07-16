@@ -68,3 +68,51 @@ TEST_F(FusedMatmulSiluInferShapeTest, infer_shape_invalid_rank)
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+TEST_F(FusedMatmulSiluInferShapeTest, infer_shape_invalid_k)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatmulSilu")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = {2, 128};
+    gert::Shape weightShape = {4096, 256};
+    gert::Shape biasShape = {4096};
+    gert::Shape yShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&xShape, &weightShape, &biasShape})
+        .OutputShapes({&yShape})
+        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedMatmulSiluInferShapeTest, infer_shape_invalid_bias)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatmulSilu")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = {2, 256};
+    gert::Shape weightShape = {4096, 256};
+    gert::Shape biasShape = {2048};
+    gert::Shape yShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&xShape, &weightShape, &biasShape})
+        .OutputShapes({&yShape})
+        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

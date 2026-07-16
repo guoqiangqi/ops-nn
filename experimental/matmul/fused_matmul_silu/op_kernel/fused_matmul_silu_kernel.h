@@ -11,15 +11,14 @@
 #define FUSED_MATMUL_SILU_KERNEL_H_
 
 #include "kernel_operator.h"
+#include "lib/matmul_intf.h"
 #include "fused_matmul_silu_tiling_data.h"
 
 namespace FusedMatmulSiluKernel {
 
 using namespace AscendC;
 
-constexpr uint32_t kMaskLenB32 = 64;
-constexpr uint32_t kBlkStride = 1;
-constexpr uint32_t kRepStride = 8;
+constexpr MatmulConfig kMatmulConfig = GetMDLConfig(false, false, 0, false, false, false, true);
 
 template <typename T>
 class Kernel {
@@ -34,103 +33,151 @@ public:
         TPipe* pipe)
     {
         tiling_ = tiling;
-        blockIdx_ = GetBlockIdx();
+        pipe_ = pipe;
         x_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         weight_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weight));
         bias_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bias));
         y_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y));
-        uint32_t k = tiling_->params.k;
-        pipe->InitBuffer(xBuf_, k * sizeof(T));
-        pipe->InitBuffer(wBuf_, k * sizeof(T));
-        pipe->InitBuffer(xFp32Buf_, k * sizeof(float));
-        pipe->InitBuffer(wFp32Buf_, k * sizeof(float));
-        pipe->InitBuffer(prodBuf_, k * sizeof(float));
-        pipe->InitBuffer(reduceBuf_, kMaskLenB32 * sizeof(float));
-        pipe->InitBuffer(scalarBuf_, 32);
-        pipe->InitBuffer(tmpBuf_, 32);
-        pipe->InitBuffer(scalarBf16Buf_, 32);
+        if ASCEND_IS_AIC {
+            matmul_.Init(&tiling_->matmulTiling, pipe_);
+            matmul_.DisableBias();
+        }
+        if ASCEND_IS_AIV {
+            uint32_t tileElems = tiling_->params.vectorTileElems;
+            pipe_->InitBuffer(inputBuf_, tileElems * sizeof(T));
+            pipe_->InitBuffer(biasBuf_, tileElems * sizeof(T));
+            pipe_->InitBuffer(outputBuf_, tileElems * sizeof(T));
+            pipe_->InitBuffer(valueBuf_, tileElems * sizeof(float));
+            pipe_->InitBuffer(biasValueBuf_, tileElems * sizeof(float));
+            pipe_->InitBuffer(tmpBuf_, tileElems * sizeof(float));
+        }
     }
 
     __aicore__ inline void Process()
     {
-        uint32_t coreNum = tiling_->params.usedCoreNum;
-        for (uint32_t index = blockIdx_; index < tiling_->params.totalBlocks; index += coreNum) {
-            ComputeOne(index);
+        if ASCEND_IS_AIC {
+            ProcessMatmul();
+        }
+        // The AIV path reads y only after every AIC tile has completed its Cube write.
+        SyncAll<false>();
+        if ASCEND_IS_AIV {
+            ProcessSilu();
         }
     }
 
 private:
-    __aicore__ inline void ComputeOne(uint32_t index)
-    {
-        uint32_t row = index / tiling_->params.n;
-        uint32_t col = index % tiling_->params.n;
-        uint64_t xOffset = static_cast<uint64_t>(row) * tiling_->params.k;
-        uint64_t wOffset = static_cast<uint64_t>(col) * tiling_->params.k;
+    using InputType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
+    using WeightType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, true>;
+    using OutputType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
+    using BiasType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
 
-        LocalTensor<T> xLocal = xBuf_.Get<T>();
-        LocalTensor<T> wLocal = wBuf_.Get<T>();
-        LocalTensor<float> xFp32 = xFp32Buf_.Get<float>();
-        LocalTensor<float> wFp32 = wFp32Buf_.Get<float>();
-        LocalTensor<float> prod = prodBuf_.Get<float>();
-        LocalTensor<float> reduce = reduceBuf_.Get<float>();
-        LocalTensor<float> scalar = scalarBuf_.Get<float>();
+    __aicore__ inline uint64_t GetCoreIndex() const
+    {
+        uint64_t coreIndex = GetBlockIdx();
+        if ASCEND_IS_AIV {
+            int64_t taskRatio = GetTaskRation();
+            if (taskRatio > 1) {
+                coreIndex /= static_cast<uint64_t>(taskRatio);
+            }
+        }
+        return coreIndex;
+    }
+
+    __aicore__ inline uint64_t CeilDiv(uint64_t value, uint64_t divisor) const
+    {
+        return divisor == 0 ? value : (value + divisor - 1) / divisor;
+    }
+
+    __aicore__ inline void ProcessMatmul()
+    {
+        const TCubeTiling& matmulTiling = tiling_->matmulTiling;
+        uint64_t mTileCount = CeilDiv(tiling_->params.m, matmulTiling.singleCoreM);
+        uint64_t nTileCount = CeilDiv(tiling_->params.n, matmulTiling.singleCoreN);
+        uint64_t totalTiles = mTileCount * nTileCount;
+        uint64_t coreCount = tiling_->params.usedCoreNum;
+        uint64_t coreIndex = GetCoreIndex();
+
+        for (uint64_t tileIndex = coreIndex; tileIndex < totalTiles; tileIndex += coreCount) {
+            uint64_t mTile = tileIndex / nTileCount;
+            uint64_t nTile = tileIndex % nTileCount;
+            uint64_t mOffset = mTile * matmulTiling.singleCoreM;
+            uint64_t nOffset = nTile * matmulTiling.singleCoreN;
+            uint64_t currentM =
+                (mTile + 1 == mTileCount) ? tiling_->params.m - mOffset : matmulTiling.singleCoreM;
+            uint64_t currentN =
+                (nTile + 1 == nTileCount) ? tiling_->params.n - nOffset : matmulTiling.singleCoreN;
+            uint64_t xOffset = mOffset * matmulTiling.Ka;
+            uint64_t weightOffset = nOffset * matmulTiling.Kb;
+            uint64_t yOffset = mOffset * tiling_->params.n + nOffset;
+
+            matmul_.SetOrgShape(tiling_->params.m, tiling_->params.n, tiling_->params.k);
+            matmul_.SetSingleShape(currentM, currentN, tiling_->params.k);
+            matmul_.SetTensorA(x_[xOffset], false);
+            matmul_.SetTensorB(weight_[weightOffset], true);
+            matmul_.template IterateAll<false>(y_[yOffset], 0, false);
+            matmul_.End();
+        }
+    }
+
+    __aicore__ inline void ProcessSilu()
+    {
+        uint64_t tileElems = tiling_->params.vectorTileElems;
+        uint64_t nTileCount = CeilDiv(tiling_->params.n, tileElems);
+        uint64_t totalTiles = static_cast<uint64_t>(tiling_->params.m) * nTileCount;
+        uint64_t coreCount = tiling_->params.usedCoreNum;
+        LocalTensor<T> input = inputBuf_.Get<T>();
+        LocalTensor<T> biasInput = biasBuf_.Get<T>();
+        LocalTensor<T> output = outputBuf_.Get<T>();
+        LocalTensor<float> value = valueBuf_.Get<float>();
+        LocalTensor<float> biasValue = biasValueBuf_.Get<float>();
         LocalTensor<float> tmp = tmpBuf_.Get<float>();
-        LocalTensor<T> scalarBf16 = scalarBf16Buf_.Get<T>();
+        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        for (uint64_t tileIndex = GetCoreIndex(); tileIndex < totalTiles; tileIndex += coreCount) {
+            uint64_t row = tileIndex / nTileCount;
+            uint64_t col = (tileIndex % nTileCount) * tileElems;
+            uint64_t remaining = tiling_->params.n - col;
+            uint32_t count = static_cast<uint32_t>(remaining < tileElems ? remaining : tileElems);
+            uint32_t copyBytes = count * static_cast<uint32_t>(sizeof(T));
+            uint64_t yOffset = row * tiling_->params.n + col;
 
-        DataCopy(xLocal, x_[xOffset], tiling_->params.k);
-        DataCopy(wLocal, weight_[wOffset], tiling_->params.k);
-        PipeBarrier<PIPE_ALL>();
-
-        Cast(xFp32, xLocal, RoundMode::CAST_NONE, tiling_->params.k);
-        Cast(wFp32, wLocal, RoundMode::CAST_NONE, tiling_->params.k);
-        PipeBarrier<PIPE_V>();
-        Mul(prod, xFp32, wFp32, tiling_->params.k);
-        PipeBarrier<PIPE_V>();
-
-        uint32_t repeatTimes = tiling_->params.k / kMaskLenB32;
-        WholeReduceSum(reduce, prod, kMaskLenB32, repeatTimes, kBlkStride, kBlkStride, kRepStride);
-        PipeBarrier<PIPE_V>();
-        WholeReduceSum(scalar, reduce, repeatTimes, 1, kBlkStride, kBlkStride, kRepStride);
-        PipeBarrier<PIPE_V>();
-
-        scalarBf16.SetValue(0, bias_.GetValue(col));
-        Cast(tmp, scalarBf16, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_V>();
-        Add(scalar, scalar, tmp, 1);
-        PipeBarrier<PIPE_V>();
-        Silu(scalar, tmp);
-        PipeBarrier<PIPE_V>();
-        Cast(scalarBf16, scalar, RoundMode::CAST_RINT, 1);
-        PipeBarrier<PIPE_V>();
-        y_.SetValue(static_cast<uint64_t>(row) * tiling_->params.n + col, scalarBf16.GetValue(0));
+            // Reuse the local buffers only after the previous GM write is complete.
+            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            DataCopyPad(input, y_[yOffset], {1, copyBytes, 0, 0, 0}, {false, 0, 0, T(0)});
+            DataCopyPad(biasInput, bias_[col], {1, copyBytes, 0, 0, 0}, {false, 0, 0, T(0)});
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            Cast(value, input, RoundMode::CAST_NONE, count);
+            PipeBarrier<PIPE_V>();
+            Cast(biasValue, biasInput, RoundMode::CAST_NONE, count);
+            PipeBarrier<PIPE_V>();
+            Add(value, value, biasValue, count);
+            PipeBarrier<PIPE_V>();
+            Sigmoid(tmp, value, count);
+            PipeBarrier<PIPE_V>();
+            Mul(value, value, tmp, count);
+            PipeBarrier<PIPE_V>();
+            Cast(output, value, RoundMode::CAST_RINT, count);
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            DataCopyPad(y_[yOffset], output, {1, copyBytes, 0, 0, 0});
+            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        }
+        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     }
 
-    __aicore__ inline void Silu(LocalTensor<float> value, LocalTensor<float> tmp)
-    {
-        Muls(tmp, value, -1.0f, 1);
-        PipeBarrier<PIPE_V>();
-        Exp(tmp, tmp, 1);
-        PipeBarrier<PIPE_V>();
-        Adds(tmp, tmp, 1.0f, 1);
-        PipeBarrier<PIPE_V>();
-        Div(value, value, tmp, 1);
-    }
-
+    const FusedMatmulSiluTilingData* tiling_ = nullptr;
+    TPipe* pipe_ = nullptr;
+    matmul::MatmulImpl<InputType, WeightType, OutputType, BiasType, kMatmulConfig> matmul_;
     GlobalTensor<T> x_;
     GlobalTensor<T> weight_;
     GlobalTensor<T> bias_;
     GlobalTensor<T> y_;
-    TBuf<QuePosition::VECCALC> xBuf_;
-    TBuf<QuePosition::VECCALC> wBuf_;
-    TBuf<QuePosition::VECCALC> xFp32Buf_;
-    TBuf<QuePosition::VECCALC> wFp32Buf_;
-    TBuf<QuePosition::VECCALC> prodBuf_;
-    TBuf<QuePosition::VECCALC> reduceBuf_;
-    TBuf<QuePosition::VECCALC> scalarBuf_;
-    TBuf<QuePosition::VECCALC> tmpBuf_;
-    TBuf<QuePosition::VECCALC> scalarBf16Buf_;
-    const FusedMatmulSiluTilingData* tiling_ = nullptr;
-    uint32_t blockIdx_ = 0;
+    TBuf<TPosition::VECCALC> inputBuf_;
+    TBuf<TPosition::VECCALC> biasBuf_;
+    TBuf<TPosition::VECCALC> outputBuf_;
+    TBuf<TPosition::VECCALC> valueBuf_;
+    TBuf<TPosition::VECCALC> biasValueBuf_;
+    TBuf<TPosition::VECCALC> tmpBuf_;
 };
 
 } // namespace FusedMatmulSiluKernel

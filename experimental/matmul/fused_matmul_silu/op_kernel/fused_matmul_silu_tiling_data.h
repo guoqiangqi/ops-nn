@@ -20,16 +20,12 @@ struct FusedMatmulSiluParams {
     uint32_t m;
     uint32_t n;
     uint32_t k;
-    uint32_t baseM;
-    uint32_t baseN;
-    uint32_t mBlocks;
-    uint32_t nBlocks;
-    uint32_t totalBlocks;
-    uint32_t activateTileElems;
     uint32_t usedCoreNum;
+    uint32_t vectorTileElems;
 };
 
 struct FusedMatmulSiluTilingData {
+    TCubeTiling matmulTiling;
     FusedMatmulSiluParams params;
 };
 

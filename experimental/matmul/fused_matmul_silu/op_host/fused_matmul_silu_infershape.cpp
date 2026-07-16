@@ -15,12 +15,17 @@ ge::graphStatus InferShapeForFusedMatmulSilu(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(0);
     const gert::Shape* weightShape = context->GetInputShape(1);
+    const gert::Shape* biasShape = context->GetInputShape(2);
     gert::Shape* yShape = context->GetOutputShape(0);
-    if (xShape == nullptr || weightShape == nullptr || yShape == nullptr) {
+    if (xShape == nullptr || weightShape == nullptr || biasShape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
-    if (xShape->GetDimNum() != 2 || weightShape->GetDimNum() != 2) {
+    if (xShape->GetDimNum() != 2 || weightShape->GetDimNum() != 2 || biasShape->GetDimNum() != 1) {
+        return ge::GRAPH_FAILED;
+    }
+
+    if (xShape->GetDim(1) != weightShape->GetDim(1) || biasShape->GetDim(0) != weightShape->GetDim(0)) {
         return ge::GRAPH_FAILED;
     }
 

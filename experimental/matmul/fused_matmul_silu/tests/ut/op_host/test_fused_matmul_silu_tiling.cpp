@@ -30,6 +30,7 @@ gert::TilingContextPara MakeTilingCase(int64_t m, int64_t k, int64_t n)
         {
             {{{m, n}, {m, n}}, ge::DT_BF16, ge::FORMAT_ND},
         },
+        {},
         &compileInfo,
         32,
         262144,
@@ -45,7 +46,6 @@ TEST_F(FusedMatmulSiluTilingTest, tiling_success_reference_shape)
     TilingInfo tilingInfo;
     ASSERT_TRUE(ExecuteTiling(MakeTilingCase(2, 256, 4096), tilingInfo));
     EXPECT_EQ(tilingInfo.tilingKey, 0);
-    EXPECT_EQ(tilingInfo.blockNum, 1);
     ASSERT_EQ(tilingInfo.tilingDataSize, sizeof(FusedMatmulSiluTilingData));
 
     auto* tiling = reinterpret_cast<FusedMatmulSiluTilingData*>(tilingInfo.tilingData.get());
@@ -53,8 +53,10 @@ TEST_F(FusedMatmulSiluTilingTest, tiling_success_reference_shape)
     EXPECT_EQ(tiling->params.m, 2);
     EXPECT_EQ(tiling->params.n, 4096);
     EXPECT_EQ(tiling->params.k, 256);
-    EXPECT_EQ(tiling->params.totalBlocks, 8192);
-    EXPECT_EQ(tiling->params.usedCoreNum, 1);
+    EXPECT_EQ(tiling->params.usedCoreNum, tiling->matmulTiling.usedCoreNum);
+    EXPECT_GT(tiling->params.usedCoreNum, 1);
+    EXPECT_EQ(tilingInfo.blockNum, tiling->params.usedCoreNum);
+    EXPECT_GT(tiling->params.vectorTileElems, 0);
 }
 
 TEST_F(FusedMatmulSiluTilingTest, tiling_failed_unaligned_k)

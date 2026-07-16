@@ -198,7 +198,7 @@ aclnnStatus aclnnFusedMatmulSilu(
 - 仅支持Ascend 910B。
 - 仅支持BFLOAT16数据类型与ND数据格式。
 - 当前实现要求K为64的整数倍，且K <= 4096。
-- 当前实现为单核确定性计算。
+- 当前实现按输出元素逐个计算，暂未使用MMAD/Cube；后续计划基于MatmulImpl优化主计算路径。
 
 ## 调用示例
 

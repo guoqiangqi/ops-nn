@@ -24,6 +24,8 @@ namespace {
 
 constexpr size_t kMatrixRank = 2;
 constexpr size_t kBiasRank = 1;
+constexpr int64_t kBlockK = 64;
+constexpr int64_t kMaxSupportedK = 4096;
 
 bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclTensor* bias, const aclTensor* y)
 {
@@ -83,6 +85,10 @@ bool CheckShape(const aclTensor* x, const aclTensor* weight, const aclTensor* bi
     const auto& weightShape = weight->GetViewShape();
     const auto& biasShape = bias->GetViewShape();
     const auto& yShape = y->GetViewShape();
+    OP_CHECK(xShape[0] > 0 && xShape[1] > 0 && weightShape[0] > 0 && weightShape[1] > 0 &&
+            biasShape[0] > 0 && yShape[0] > 0 && yShape[1] > 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape dimensions must be positive."),
+        return false);
     OP_CHECK(xShape[1] == weightShape[1],
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x K must equal weight K."),
         return false);
@@ -91,6 +97,12 @@ bool CheckShape(const aclTensor* x, const aclTensor* weight, const aclTensor* bi
         return false);
     OP_CHECK(yShape[0] == xShape[0] && yShape[1] == weightShape[0],
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape must be [M, N]."),
+        return false);
+    OP_CHECK(xShape[1] % kBlockK == 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K must be aligned to 64."),
+        return false);
+    OP_CHECK(xShape[1] <= kMaxSupportedK,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K must be less than or equal to 4096."),
         return false);
     return true;
 }

@@ -14,22 +14,26 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../op_kernel/fused_matmul_silu_tiling_data.h"
+
+using namespace matmul_tiling;
 
 namespace optiling {
 namespace {
 
 constexpr uint64_t kSysWorkspaceSize = 16UL * 1024UL * 1024UL;
-constexpr uint64_t kBaseM = 1UL;
-constexpr uint64_t kBaseN = 1UL;
 constexpr uint64_t kBlockK = 64UL;
 constexpr uint64_t kMaxSupportedK = 4096UL;
+constexpr uint64_t kVectorBytesPerElem = 18UL;
+constexpr uint64_t kVectorTileAlign = 16UL;
+constexpr uint64_t kMaxVectorTileElems = 1024UL;
 
 struct CompileInfo {};
 
 struct PlatformInfo {
-    uint64_t aicNum = 1;
+    uint64_t aicNum = 0;
     uint64_t ubSize = 0;
     uint64_t l1Size = 0;
     uint64_t l0cSize = 0;
@@ -41,9 +45,9 @@ struct ShapeInfo {
     uint64_t k = 0;
 };
 
-uint64_t CeilDiv(uint64_t value, uint64_t divisor)
+uint64_t AlignDown(uint64_t value, uint64_t alignment)
 {
-    return divisor == 0 ? value : (value + divisor - 1) / divisor;
+    return alignment == 0 ? value : value / alignment * alignment;
 }
 
 ge::graphStatus ReadPlatform(gert::TilingContext* context, PlatformInfo& info)
@@ -113,7 +117,7 @@ ge::graphStatus CheckTensorDesc(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ReadShape(gert::TilingContext* context, ShapeInfo& shape)
+ge::graphStatus ValidateAndReadShape(gert::TilingContext* context, ShapeInfo& shape)
 {
     const gert::StorageShape* xShape = nullptr;
     const gert::StorageShape* weightShape = nullptr;
@@ -123,10 +127,8 @@ ge::graphStatus ReadShape(gert::TilingContext* context, ShapeInfo& shape)
     const gert::CompileTimeTensorDesc* biasDesc = nullptr;
     const gert::CompileTimeTensorDesc* yDesc = nullptr;
     if (ReadTensorInfo(context, xShape, weightShape, biasShape, xDesc, weightDesc, biasDesc, yDesc) !=
-        ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckTensorDesc(context, xDesc, weightDesc, biasDesc, yDesc) != ge::GRAPH_SUCCESS) {
+        ge::GRAPH_SUCCESS ||
+        CheckTensorDesc(context, xDesc, weightDesc, biasDesc, yDesc) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -147,44 +149,54 @@ ge::graphStatus ReadShape(gert::TilingContext* context, ShapeInfo& shape)
         OP_LOGE(context->GetNodeName(), "invalid or mismatched shape");
         return ge::GRAPH_FAILED;
     }
-    if (shape.k % kBlockK != 0) {
-        OP_LOGE(context->GetNodeName(), "FusedMatmulSilu simple kernel requires K aligned to 64");
-        return ge::GRAPH_FAILED;
-    }
-    if (shape.k > kMaxSupportedK) {
-        OP_LOGE(context->GetNodeName(), "FusedMatmulSilu simple kernel only supports K <= 4096");
+    if (shape.k % kBlockK != 0 || shape.k > kMaxSupportedK) {
+        OP_LOGE(context->GetNodeName(), "FusedMatmulSilu requires K aligned to 64 and no greater than 4096");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-void FillSplit(const ShapeInfo& shape, FusedMatmulSiluTilingData& tiling)
+ge::graphStatus BuildMatmulTiling(gert::TilingContext* context,
+    const PlatformInfo& platform,
+    const ShapeInfo& shape,
+    FusedMatmulSiluTilingData& tilingData)
 {
-    uint64_t baseM = kBaseM;
-    uint64_t baseN = kBaseN;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance();
+    MultiCoreMatmulTiling matmulTiling(*ascendcPlatform);
+    matmulTiling.SetAType(TPosition::GM, CubeFormat::ND, DataType::DT_BF16, false);
+    matmulTiling.SetBType(TPosition::GM, CubeFormat::ND, DataType::DT_BF16, true);
+    matmulTiling.SetCType(TPosition::GM, CubeFormat::ND, DataType::DT_BF16);
+    // Bias is added by the AIV post-process so it follows the same BF16-to-FP32 path as SiLU.
+    matmulTiling.SetBias(false);
+    matmulTiling.SetDim(platform.aicNum);
+    matmulTiling.SetShape(shape.m, shape.n, shape.k);
+    matmulTiling.SetOrgShape(shape.m, shape.n, shape.k);
+    matmulTiling.SetBufferSpace(platform.l1Size, platform.l0cSize, platform.ubSize);
+    if (matmulTiling.GetTiling(tilingData.matmulTiling) == -1 || tilingData.matmulTiling.usedCoreNum == 0) {
+        OP_LOGE(context->GetNodeName(), "failed to build multi-core matmul tiling");
+        return ge::GRAPH_FAILED;
+    }
 
-    uint64_t mBlocks = CeilDiv(shape.m, baseM);
-    uint64_t nBlocks = CeilDiv(shape.n, baseN);
-    uint64_t totalBlocks = std::max<uint64_t>(1, mBlocks * nBlocks);
-
-    tiling.params.m = static_cast<uint32_t>(shape.m);
-    tiling.params.n = static_cast<uint32_t>(shape.n);
-    tiling.params.k = static_cast<uint32_t>(shape.k);
-    tiling.params.baseM = static_cast<uint32_t>(baseM);
-    tiling.params.baseN = static_cast<uint32_t>(baseN);
-    tiling.params.mBlocks = static_cast<uint32_t>(mBlocks);
-    tiling.params.nBlocks = static_cast<uint32_t>(nBlocks);
-    tiling.params.totalBlocks = static_cast<uint32_t>(totalBlocks);
-    tiling.params.activateTileElems = static_cast<uint32_t>(baseM * baseN);
-    tiling.params.usedCoreNum = 1;
+    uint64_t vectorTileElems = AlignDown(platform.ubSize / kVectorBytesPerElem, kVectorTileAlign);
+    vectorTileElems = std::min(vectorTileElems, kMaxVectorTileElems);
+    if (vectorTileElems == 0) {
+        OP_LOGE(context->GetNodeName(), "UB resource is insufficient for SiLU post-process");
+        return ge::GRAPH_FAILED;
+    }
+    tilingData.params.m = static_cast<uint32_t>(shape.m);
+    tilingData.params.n = static_cast<uint32_t>(shape.n);
+    tilingData.params.k = static_cast<uint32_t>(shape.k);
+    tilingData.params.usedCoreNum = tilingData.matmulTiling.usedCoreNum;
+    tilingData.params.vectorTileElems = static_cast<uint32_t>(vectorTileElems);
+    return ge::GRAPH_SUCCESS;
 }
 
-void SetWorkspace(gert::TilingContext* context, const FusedMatmulSiluTilingData& tiling)
+void SetWorkspace(gert::TilingContext* context, const FusedMatmulSiluTilingData& tilingData)
 {
     platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
     size_t* workspace = context->GetWorkspaceSizes(1);
     workspace[0] = kSysWorkspaceSize + platform.GetLibApiWorkSpaceSize();
-    context->SetBlockDim(tiling.params.usedCoreNum);
+    context->SetBlockDim(tilingData.params.usedCoreNum);
     context->SetScheduleMode(1);
 }
 
@@ -203,21 +215,21 @@ ge::graphStatus TilingForFusedMatmulSilu(gert::TilingContext* context)
 
     PlatformInfo platform;
     ShapeInfo shape;
-    if (ReadPlatform(context, platform) != ge::GRAPH_SUCCESS || ReadShape(context, shape) != ge::GRAPH_SUCCESS) {
+    FusedMatmulSiluTilingData tilingData {};
+    if (ReadPlatform(context, platform) != ge::GRAPH_SUCCESS ||
+        ValidateAndReadShape(context, shape) != ge::GRAPH_SUCCESS ||
+        BuildMatmulTiling(context, platform, shape, tilingData) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    FusedMatmulSiluTilingData tiling {};
-    FillSplit(shape, tiling);
-
     auto* raw = context->GetRawTilingData();
-    auto ret = memcpy_s(raw->GetData(), raw->GetCapacity(), &tiling, sizeof(FusedMatmulSiluTilingData));
+    auto ret = memcpy_s(raw->GetData(), raw->GetCapacity(), &tilingData, sizeof(FusedMatmulSiluTilingData));
     if (ret != EOK) {
         OP_LOGE(context->GetNodeName(), "copy tiling data failed");
         return ge::GRAPH_FAILED;
     }
     raw->SetDataSize(sizeof(FusedMatmulSiluTilingData));
-    SetWorkspace(context, tiling);
+    SetWorkspace(context, tilingData);
     context->SetTilingKey(0);
     return ge::GRAPH_SUCCESS;
 }
