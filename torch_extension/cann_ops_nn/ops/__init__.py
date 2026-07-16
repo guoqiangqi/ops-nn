@@ -20,18 +20,18 @@ def _discover_ops():
     ops = {}
     current_dir = os.path.dirname(os.path.abspath(__file__))
 
-    _skip = frozenset(('graph_convert',))
+    _skip = frozenset(("graph_convert",))
     for entry in sorted(os.listdir(current_dir)):
-        if entry in _skip or entry.startswith(('.', '_', '__')):
+        if entry in _skip or entry.startswith((".", "_", "__")):
             continue
         entry_path = os.path.join(current_dir, entry)
         if not os.path.isdir(entry_path):
             continue
         for sub in sorted(os.listdir(entry_path)):
-            if sub in _skip or sub.startswith(('.', '_', '__')):
+            if sub in _skip or sub.startswith((".", "_", "__")):
                 continue
             sub_path = os.path.join(entry_path, sub)
-            sub_init = os.path.join(sub_path, '__init__.py')
+            sub_init = os.path.join(sub_path, "__init__.py")
             if os.path.isdir(sub_path) and os.path.isfile(sub_init) and sub not in ops:
                 ops[sub] = sub_path
 
@@ -39,7 +39,7 @@ def _discover_ops():
 
 
 for _name, _path in _discover_ops().items():
-    _has_module_file = os.path.isfile(os.path.join(_path, _name + '.py'))
+    _has_module_file = os.path.isfile(os.path.join(_path, _name + ".py"))
     _search_path = os.path.dirname(_path) if not _has_module_file else _path
     if _search_path not in sys.path:
         sys.path.insert(0, _search_path)
@@ -53,8 +53,8 @@ for _name, _path in _discover_ops().items():
     except (ImportError, RuntimeError) as e:
         logger.warning("Failed to load op '%s': %s", _name, e)
     try:
-        _gmod = importlib.import_module('graph_convert_%s' % _name)
-        _func = 'convert_%s' % _name
+        _gmod = importlib.import_module("graph_convert_%s" % _name)
+        _func = "convert_%s" % _name
         if hasattr(_gmod, _func):
             globals()[_func] = getattr(_gmod, _func)
     except ImportError:
