@@ -27,11 +27,11 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("result")
+        this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("scale").AttrType(REQUIRED).Float(0.00390625);
+        this->Attr("w_low_scale").AttrType(REQUIRED).Float(0.00390625);
         this->Attr("transpose_x").AttrType(REQUIRED).Bool(false);
         this->Attr("transpose_w").AttrType(REQUIRED).Bool(false);
         this->Attr("y_dtype").AttrType(OPTIONAL).Int(0);
