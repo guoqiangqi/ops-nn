@@ -145,6 +145,8 @@ protected:
     // 平台相关信息
     std::unique_ptr<WeightQuantBatchMatmulV2CompileInfo> compileInfoPtr_;
 
+    uint32_t shiftValue_;
+
     void ConfigureReuseScenarios();
 };
 
