@@ -779,11 +779,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
 
-        if (og == 0) {
-            AscendC::printf("[DFX] og=0: scale0[0]=0x%llx scale0[1]=0x%llx biasOff=%u\n",
+        if (og <= 1) {
+            AscendC::printf("[DFX] og=%u scale0[0]=0x%llx scale0[1]=0x%llx scale0[31]=0x%llx ogBsOff=%u\n",
+                            og,
                             (unsigned long long)scale0Gm_.GetValue(0),
                             (unsigned long long)scale0Gm_.GetValue(1),
-                            biasL1OffBytes_);
+                            (unsigned long long)scale0Gm_.GetValue(31),
+                            (uint32_t)ogBsOff);
         }
 
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
