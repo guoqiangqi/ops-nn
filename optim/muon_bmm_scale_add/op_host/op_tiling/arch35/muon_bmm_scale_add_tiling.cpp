@@ -11,15 +11,20 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <string>
 
 #include "ascendc/host_api/tiling/template_argument.h"
+#include "error_util.h"
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
 namespace muon_bmm_scale_add {
+
+using Ops::Base::CeilDiv;
 
 namespace {
 
@@ -28,9 +33,6 @@ constexpr uint32_t CUBE_N_ALIGN = 16;
 constexpr uint32_t CUBE_K_ALIGN = 32;
 constexpr uint32_t FIXPIPE_M_ALIGN = 16;
 constexpr uint32_t FIXPIPE_N_ALIGN = 16;
-constexpr uint32_t EPILOGUE_MODE_NO_BETA = 0;
-constexpr uint32_t EPILOGUE_MODE_HAS_BETA = 1;
-
 bool IsBf16(const gert::TilingContext* context, size_t index)
 {
     const auto* desc = context->GetInputDesc(index);
@@ -45,8 +47,9 @@ bool IsOutputBf16Nd(const gert::TilingContext* context)
 
 uint32_t ChooseMTile(uint64_t m, uint64_t targetBlockNum)
 {
-    const uint64_t minTile = m <= 1 ? 1 : MIN_M_TILE;
-    const uint64_t maxTile = std::min<uint64_t>(M_TILE_MAX, m);
+    // Keep the tile contract even for a one-row matrix; mValid carries the tail.
+    const uint64_t minTile = MIN_M_TILE;
+    const uint64_t maxTile = std::max<uint64_t>(MIN_M_TILE, std::min<uint64_t>(M_TILE_MAX, m));
     uint32_t bestTile = static_cast<uint32_t>(maxTile);
     uint64_t bestExtra = std::numeric_limits<uint64_t>::max();
     uint64_t bestTailGap = std::numeric_limits<uint64_t>::max();
@@ -103,11 +106,6 @@ bool CheckedMul(uint64_t lhs, uint64_t rhs, uint64_t& result)
     return true;
 }
 
-uint64_t CeilDiv(uint64_t value, uint64_t divisor)
-{
-    return divisor == 0 ? 0 : value / divisor + (value % divisor != 0 ? 1 : 0);
-}
-
 uint32_t GetAswWindowLen(uint32_t coreNum)
 {
     if (coreNum <= 1) {
@@ -152,16 +150,28 @@ bool DecodeAsw(uint64_t innerIndex, uint32_t mBlockNum, uint32_t nBlockNum, uint
     return coord.mIndex < mBlockNum && coord.nIndex < nBlockNum;
 }
 
-ge::graphStatus MuonBmmScaleAddTiling::CheckContext()
+ge::graphStatus MuonBmmScaleAddTiling::GetPlatformInfo()
 {
-    if (context_ == nullptr || context_->GetRawTilingData() == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
     const auto* compileInfo = context_->GetCompileInfo<MuonBmmScaleAddCompileInfo>();
-    if (compileInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(compileInfo == nullptr, OP_LOGE(context_->GetNodeName(), "Compile info is null."),
+                    return ge::GRAPH_FAILED);
     compileInfo_ = *compileInfo;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MuonBmmScaleAddTiling::GetShapeAttrsInfo()
+{
+    OP_TILING_CHECK(context_->GetRawTilingData() == nullptr,
+                    OP_LOGE(context_->GetNodeName(), "Raw tiling data is null."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ReadTensorInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to read or validate tensor shapes."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ReadAttrs() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to read operator attributes."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckTensorInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to validate tensor dtype or format."),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -171,114 +181,168 @@ ge::graphStatus MuonBmmScaleAddTiling::ReadTensorInfo()
     const auto* x2Shape = context_->GetInputShape(X2_INDEX);
     const auto* biasShape = context_->GetInputShape(BIAS_INDEX);
     const auto* yShape = context_->GetOutputShape(Y_INDEX);
-    if (x1Shape == nullptr || x2Shape == nullptr || biasShape == nullptr || yShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(x1Shape == nullptr || x2Shape == nullptr || biasShape == nullptr || yShape == nullptr,
+                    OP_LOGE(context_->GetNodeName(), "The shape of x1, x2, bias, or y is null."),
+                    return ge::GRAPH_FAILED);
     const auto x1 = x1Shape->GetStorageShape();
     const auto x2 = x2Shape->GetStorageShape();
     const auto bias = biasShape->GetStorageShape();
     const auto y = yShape->GetStorageShape();
-    if (x1.GetDimNum() != EXPECTED_RANK || x2.GetDimNum() != EXPECTED_RANK || bias.GetDimNum() != EXPECTED_RANK ||
-        y.GetDimNum() != EXPECTED_RANK) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(
+        x1.GetDimNum() != EXPECTED_RANK || x2.GetDimNum() != EXPECTED_RANK || bias.GetDimNum() != EXPECTED_RANK ||
+            y.GetDimNum() != EXPECTED_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context_->GetNodeName(), "x1, x2, bias, y",
+            (std::to_string(x1.GetDimNum()) + "D, " + std::to_string(x2.GetDimNum()) + "D, " +
+             std::to_string(bias.GetDimNum()) + "D, " + std::to_string(y.GetDimNum()) + "D")
+                .c_str(),
+            "The dimensions of x1, x2, bias and y must all be 3D"),
+        return ge::GRAPH_FAILED);
     const int64_t batch = x1.GetDim(BATCH_DIM);
     const int64_t m = x1.GetDim(M_DIM);
     const int64_t k = x1.GetDim(X1_K_DIM);
     const int64_t n = x2.GetDim(N_DIM);
-    if (batch <= 0 || m <= 0 || n <= 0 || k <= 0 || x2.GetDim(BATCH_DIM) != x1.GetDim(BATCH_DIM) ||
-        x2.GetDim(X2_K_DIM) != x1.GetDim(X1_K_DIM) || bias.GetDim(BATCH_DIM) != x1.GetDim(BATCH_DIM) ||
-        bias.GetDim(M_DIM) != x1.GetDim(M_DIM) || bias.GetDim(N_DIM) != x2.GetDim(N_DIM) ||
-        y.GetDim(BATCH_DIM) != bias.GetDim(BATCH_DIM) || y.GetDim(M_DIM) != bias.GetDim(M_DIM) ||
-        y.GetDim(N_DIM) != bias.GetDim(N_DIM)) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(
+        batch <= 0 || m <= 0 || n <= 0 || k <= 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context_->GetNodeName(), "batch, m, n, k",
+            (std::to_string(batch) + ", " + std::to_string(m) + ", " + std::to_string(n) + ", " + std::to_string(k))
+                .c_str(),
+            "The values of batch, m, n and k must be positive"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        static_cast<uint64_t>(n) > std::numeric_limits<uint32_t>::max() ||
+            static_cast<uint64_t>(k) > std::numeric_limits<uint32_t>::max(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context_->GetNodeName(), "n, k", (std::to_string(n) + ", " + std::to_string(k)).c_str(),
+            "The N and K dimensions must not exceed UINT32_MAX because the kernel uses uint32_t for these values"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        x2.GetDim(BATCH_DIM) != batch,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "x1, x2",
+            (Ops::Base::ToString(x1) + ", " + Ops::Base::ToString(x2)).c_str(),
+            "The batch dimensions of x1 and x2 must be equal"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        x2.GetDim(X2_K_DIM) != k,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "x1, x2",
+            (Ops::Base::ToString(x1) + ", " + Ops::Base::ToString(x2)).c_str(),
+            "The K dimension of x1 must equal the K dimension of x2"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        bias.GetDim(BATCH_DIM) != batch || bias.GetDim(M_DIM) != m || bias.GetDim(N_DIM) != n,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "x1, x2, bias",
+            (Ops::Base::ToString(x1) + ", " + Ops::Base::ToString(x2) + ", " + Ops::Base::ToString(bias)).c_str(),
+            "The shape of bias must be [batch, m, n] and match x1/x2"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        y.GetDim(BATCH_DIM) != batch || y.GetDim(M_DIM) != m || y.GetDim(N_DIM) != n,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "x1, x2, bias, y",
+            (Ops::Base::ToString(x1) + ", " + Ops::Base::ToString(x2) + ", " + Ops::Base::ToString(bias) + ", " +
+             Ops::Base::ToString(y))
+                .c_str(),
+            "The shape of y must be [batch, m, n] and match bias"),
+        return ge::GRAPH_FAILED);
     batch_ = static_cast<uint64_t>(batch);
     m_ = static_cast<uint64_t>(m);
     k_ = static_cast<uint64_t>(k);
     n_ = static_cast<uint64_t>(n);
     uint64_t product = 0;
     uint64_t shapeBytes = 0;
-    if (!CheckedMul(batch_, m_, product) || !CheckedMul(product, k_, shapeBytes) ||
-        !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes) || !CheckedMul(batch_, k_, product) ||
-        !CheckedMul(product, n_, shapeBytes) || !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes) ||
-        !CheckedMul(batch_, m_, product) || !CheckedMul(product, n_, shapeBytes) ||
-        !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes)) {
-        return ge::GRAPH_FAILED;
-    }
+    // 校验 x1、x2、bias/y 的 BF16 字节数计算，防止 uint64_t 乘法溢出。
+    OP_TILING_CHECK(
+        !CheckedMul(batch_, m_, product) || !CheckedMul(product, k_, shapeBytes) ||
+            !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes) || !CheckedMul(batch_, k_, product) ||
+            !CheckedMul(product, n_, shapeBytes) || !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes) ||
+            !CheckedMul(batch_, m_, product) || !CheckedMul(product, n_, shapeBytes) ||
+            !CheckedMul(shapeBytes, sizeof(uint16_t), shapeBytes),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context_->GetNodeName(), "batch, m, n, k",
+            (std::to_string(batch_) + ", " + std::to_string(m_) + ", " + std::to_string(n_) + ", " +
+             std::to_string(k_))
+                .c_str(),
+            "The BF16 tensor byte-size calculation overflows uint64_t"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MuonBmmScaleAddTiling::ReadAttrs()
 {
     const auto* attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(attrs == nullptr, OP_LOGE(context_->GetNodeName(), "Operator attributes are null."),
+                    return ge::GRAPH_FAILED);
     const float* alpha = attrs->GetAttrPointer<float>(ALPHA_ATTR_INDEX);
     const float* beta = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
-    const bool* hasBeta = attrs->GetAttrPointer<bool>(HAS_BETA_ATTR_INDEX);
-    if (alpha == nullptr || beta == nullptr || hasBeta == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(alpha == nullptr || beta == nullptr,
+                    OP_LOGE(context_->GetNodeName(), "The alpha or beta attribute is null."),
+                    return ge::GRAPH_FAILED);
     alpha_ = *alpha;
     beta_ = *beta;
-    hasBeta_ = *hasBeta;
+    needBetaMul_ = beta_ != 1.0F;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MuonBmmScaleAddTiling::CheckTensorInfo()
 {
-    if (!IsBf16(context_, X1_INDEX) || !IsBf16(context_, X2_INDEX) || !IsBf16(context_, BIAS_INDEX) ||
-        !IsOutputBf16Nd(context_)) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(!IsBf16(context_, X1_INDEX) || !IsBf16(context_, X2_INDEX) || !IsBf16(context_, BIAS_INDEX) ||
+                        !IsOutputBf16Nd(context_),
+                    OP_LOGE(context_->GetNodeName(), "x1, x2, bias and y must all use BF16 dtype and ND format."),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MuonBmmScaleAddTiling::CheckPlatform()
+bool MuonBmmScaleAddTiling::IsCapable()
 {
     if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 || compileInfo_.aivNum == 0 ||
         compileInfo_.aivNum != 2U * compileInfo_.aicNum) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     if (compileInfo_.supportBf16Mmad == false || compileInfo_.supportL0cToAiv == false ||
         compileInfo_.supportMixAic1To2 == false || compileInfo_.aivLocalSize < AIV_REQUIRED ||
         compileInfo_.l1Size == 0 || compileInfo_.l0ASize == 0 || compileInfo_.l0BSize == 0 ||
         compileInfo_.l0CSize == 0) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 ge::graphStatus MuonBmmScaleAddTiling::CalculateMBlock()
 {
-    const uint64_t nBlockNum = CeilDiv(n_, N_TILE);
+    const uint64_t nBlockNum = CeilDiv(n_, static_cast<uint64_t>(N_TILE));
     uint64_t outerParallel = 0;
-    if (!CheckedMul(batch_, std::max<uint64_t>(nBlockNum, 1), outerParallel) || outerParallel == 0) {
-        return ge::GRAPH_FAILED;
-    }
-    const uint64_t minMBlockNum = CeilDiv(m_, M_TILE_MAX);
+    OP_TILING_CHECK(!CheckedMul(batch_, std::max<uint64_t>(nBlockNum, 1), outerParallel) || outerParallel == 0,
+                    OP_LOGE(context_->GetNodeName(),
+                            "Failed to calculate outer parallelism: batch=%lu, nBlockNum=%lu.", batch_, nBlockNum),
+                    return ge::GRAPH_FAILED);
+    const uint64_t minMBlockNum = CeilDiv(m_, static_cast<uint64_t>(M_TILE_MAX));
     const uint64_t targetMBlockNum = std::max<uint64_t>(
         minMBlockNum, CeilDiv(static_cast<uint64_t>(std::max<uint32_t>(compileInfo_.aicNum, 1)), outerParallel));
     mTile_ = ChooseMTile(m_, targetMBlockNum);
-    if (mTile_ == 0 || mTile_ > M_TILE_MAX || IsOverCapacity(compileInfo_, mTile_)) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(mTile_ == 0 || mTile_ > M_TILE_MAX || IsOverCapacity(compileInfo_, mTile_),
+                    OP_LOGE(context_->GetNodeName(),
+                            "Invalid mTile=%u or insufficient L1/L0 capacity for the selected tile.", mTile_),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MuonBmmScaleAddTiling::CalculateTaskInfo()
 {
-    const uint64_t mBlockNum64 = CeilDiv(m_, mTile_);
-    const uint64_t nBlockNum64 = CeilDiv(n_, N_TILE);
+    const uint64_t mBlockNum64 = CeilDiv(m_, static_cast<uint64_t>(mTile_));
+    const uint64_t nBlockNum64 = CeilDiv(n_, static_cast<uint64_t>(N_TILE));
     uint64_t taskNum = 0;
     uint64_t blockProduct = 0;
-    if (!CheckedMul(batch_, mBlockNum64, blockProduct) || !CheckedMul(blockProduct, nBlockNum64, taskNum) ||
-        mBlockNum64 > std::numeric_limits<uint32_t>::max() || nBlockNum64 > std::numeric_limits<uint32_t>::max() ||
-        taskNum == 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(
+        !CheckedMul(batch_, mBlockNum64, blockProduct) || !CheckedMul(blockProduct, nBlockNum64, taskNum) ||
+            mBlockNum64 > std::numeric_limits<uint32_t>::max() ||
+            nBlockNum64 > std::numeric_limits<uint32_t>::max() || taskNum == 0,
+        OP_LOGE(context_->GetNodeName(),
+                "Invalid task layout or overflow: batch=%lu, mBlockNum=%lu, nBlockNum=%lu, taskNum=%lu.", batch_,
+                mBlockNum64, nBlockNum64, taskNum),
+        return ge::GRAPH_FAILED);
     mBlockNum_ = static_cast<uint32_t>(mBlockNum64);
     nBlockNum_ = static_cast<uint32_t>(nBlockNum64);
     taskNum_ = taskNum;
@@ -291,16 +355,49 @@ ge::graphStatus MuonBmmScaleAddTiling::CalculateAsw()
     const uint32_t coreNum = std::max<uint32_t>(compileInfo_.aicNum, 1);
     const uint64_t total = taskNum_;
     activeCoreNum_ = static_cast<uint32_t>(std::min<uint64_t>(coreNum, total));
-    const uint64_t rounds = CeilDiv(total, activeCoreNum_);
-    if (rounds == 0 || rounds > std::numeric_limits<uint32_t>::max()) {
-        return ge::GRAPH_FAILED;
-    }
+    const uint64_t rounds = CeilDiv(total, static_cast<uint64_t>(activeCoreNum_));
+    OP_TILING_CHECK(rounds == 0 || rounds > std::numeric_limits<uint32_t>::max(),
+                    OP_LOGE(context_->GetNodeName(),
+                            "Invalid ASW round count: taskNum=%lu, activeCoreNum=%u, roundNum=%lu.", total,
+                            activeCoreNum_, rounds),
+                    return ge::GRAPH_FAILED);
     roundNum_ = static_cast<uint32_t>(rounds);
     aswWindowLen_ = GetAswWindowLen(coreNum);
-    return activeCoreNum_ == 0 || roundNum_ == 0 ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
+    OP_TILING_CHECK(activeCoreNum_ == 0 || roundNum_ == 0,
+                    OP_LOGE(context_->GetNodeName(), "Invalid ASW scheduling result: activeCoreNum=%u, roundNum=%u.",
+                            activeCoreNum_, roundNum_),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MuonBmmScaleAddTiling::CommitTiling()
+ge::graphStatus MuonBmmScaleAddTiling::DoOpTiling()
+{
+    OP_TILING_CHECK(CalculateMBlock() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to calculate M tiling."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CalculateTaskInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to calculate task layout."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CalculateAsw() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to calculate ASW scheduling."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MuonBmmScaleAddTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t MuonBmmScaleAddTiling::GetTilingKey() const
+{
+    return GET_TPL_TILING_KEY(needBetaMul_ ? MUON_BMM_SCALE_ADD_HAS_BETA : MUON_BMM_SCALE_ADD_NO_BETA);
+}
+
+ge::graphStatus MuonBmmScaleAddTiling::GetWorkspaceSize()
+{
+    workspaceSize_ = WORKSPACE_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MuonBmmScaleAddTiling::PostTiling()
 {
     tilingData_.batch = batch_;
     tilingData_.m = m_;
@@ -327,64 +424,57 @@ ge::graphStatus MuonBmmScaleAddTiling::CommitTiling()
     tilingData_.epilogueBufNum = EPILOGUE_BUF_NUM;
     tilingData_.aswWindowLen = aswWindowLen_;
     tilingData_.scheduleReserved = 0;
-    tilingData_.hasBeta = hasBeta_ ? 1U : 0U;
-    tilingData_.epilogueMode = hasBeta_ ? EPILOGUE_MODE_HAS_BETA : EPILOGUE_MODE_NO_BETA;
     tilingData_.alpha = alpha_;
-    tilingData_.beta = hasBeta_ ? beta_ : 1.0F;
+    tilingData_.beta = beta_;
 
     auto* raw = context_->GetRawTilingData();
-    if (raw == nullptr || raw->GetCapacity() < sizeof(MuonBmmScaleAddTilingData)) {
-        return ge::GRAPH_FAILED;
-    }
-    if (memcpy_s(raw->GetData(), raw->GetCapacity(), &tilingData_, sizeof(tilingData_)) != EOK) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(raw == nullptr, OP_LOGE(context_->GetNodeName(), "Raw tiling data is null in PostTiling."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(raw->GetData() == nullptr, OP_LOGE(context_->GetNodeName(), "Raw tiling data buffer is null."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(raw->GetCapacity() < sizeof(MuonBmmScaleAddTilingData),
+                    OP_LOGE(context_->GetNodeName(), "Tiling data capacity %zu is smaller than required size %zu.",
+                            raw->GetCapacity(), sizeof(MuonBmmScaleAddTilingData)),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(memcpy_s(raw->GetData(), raw->GetCapacity(), &tilingData_, sizeof(tilingData_)) != EOK,
+                    OP_LOGE(context_->GetNodeName(), "Failed to copy MuonBmmScaleAddTilingData to the raw buffer."),
+                    return ge::GRAPH_FAILED);
     raw->SetDataSize(sizeof(tilingData_));
     context_->SetBlockDim(activeCoreNum_);
-    ASCENDC_TPL_SEL_PARAM(context_, hasBeta_ ? MUON_BMM_SCALE_ADD_HAS_BETA : MUON_BMM_SCALE_ADD_NO_BETA);
     auto* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    workspaces[0] = WORKSPACE_SIZE;
-    OP_LOGI(context_->GetNodeName(),
-            "MuonBmmScaleAdd tiling: B=%lu M=%lu N=%lu K=%lu core=%u active=%u task=%lu round=%u "
-            "tile=(%u,%u,%u,%u) block=(%u,%u) window=%u hasBeta=%u",
-            batch_, m_, n_, k_, tilingData_.coreNum, activeCoreNum_, taskNum_, roundNum_, mTile_, N_TILE, K_L1_TILE,
-            K_L0_TILE, mBlockNum_, nBlockNum_, aswWindowLen_, tilingData_.hasBeta);
+    OP_TILING_CHECK(workspaces == nullptr, OP_LOGE(context_->GetNodeName(), "Workspace size buffer is null."),
+                    return ge::GRAPH_FAILED);
+    workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MuonBmmScaleAddTiling::DoTiling()
+void MuonBmmScaleAddTiling::DumpTilingInfo()
 {
-    if (CheckContext() != ge::GRAPH_SUCCESS || ReadTensorInfo() != ge::GRAPH_SUCCESS ||
-        ReadAttrs() != ge::GRAPH_SUCCESS || CheckTensorInfo() != ge::GRAPH_SUCCESS ||
-        CheckPlatform() != ge::GRAPH_SUCCESS || CalculateMBlock() != ge::GRAPH_SUCCESS ||
-        CalculateTaskInfo() != ge::GRAPH_SUCCESS || CalculateAsw() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return CommitTiling();
+    OP_LOGI(context_->GetNodeName(),
+            "MuonBmmScaleAdd tiling: B=%lu M=%lu N=%lu K=%lu core=%u active=%u task=%lu round=%u "
+            "tile=(%u,%u,%u,%u) block=(%u,%u) window=%u needBetaMul=%u tilingKey=%lu",
+            batch_, m_, n_, k_, tilingData_.coreNum, activeCoreNum_, taskNum_, roundNum_, mTile_, N_TILE, K_L1_TILE,
+            K_L0_TILE, mBlockNum_, nBlockNum_, aswWindowLen_, needBetaMul_ ? 1U : 0U, context_->GetTilingKey());
 }
 
 ge::graphStatus TilingForMuonBmmScaleAdd(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(context == nullptr, OP_LOGE("MuonBmmScaleAdd", "Tiling context is null."),
+                    return ge::GRAPH_FAILED);
     MuonBmmScaleAddTiling tiling(context);
     return tiling.DoTiling();
 }
 
 ge::graphStatus TilingPrepareForMuonBmmScaleAdd(gert::TilingParseContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(context == nullptr, OP_LOGE("MuonBmmScaleAdd", "Tiling parse context is null."),
+                    return ge::GRAPH_FAILED);
     auto* platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(platformInfo == nullptr, OP_LOGE(context->GetNodeName(), "Platform info is null."),
+                    return ge::GRAPH_FAILED);
     auto* compileInfo = context->GetCompiledInfo<MuonBmmScaleAddCompileInfo>();
-    if (compileInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK(compileInfo == nullptr, OP_LOGE(context->GetNodeName(), "Compiled info is null."),
+                    return ge::GRAPH_FAILED);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->socVersion = platform.GetSocVersion();
     compileInfo->npuArch = platform.GetCurNpuArch();

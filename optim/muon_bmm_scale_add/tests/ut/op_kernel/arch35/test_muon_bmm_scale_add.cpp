@@ -6,7 +6,7 @@
  */
 #include <gtest/gtest.h>
 
-#include "optim/muon_bmm_scale_add/op_kernel/arch35/muon_bmm_scale_add_tiling_data.h"
+#include "../../../../op_kernel/arch35/muon_bmm_scale_add_tiling_data.h"
 
 TEST(MuonBmmScaleAddKernel, TilingAbiIsStable)
 {

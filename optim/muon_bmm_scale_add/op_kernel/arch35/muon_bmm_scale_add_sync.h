@@ -18,38 +18,39 @@ enum MuonSyncMode {
 
 class MuonBmmScaleAddSync {
 public:
-    // Phase-0 provisional mapping.  The board micro-kernel must validate
-    // mode, pipe and the +16 AIV1 offset before enabling production launch.
-    static constexpr uint32_t READY_AIV0 = 3;
-    static constexpr uint32_t READY_AIV1 = READY_AIV0 + 16;
-    static constexpr uint32_t CONSUMED_AIV0 = 2;
-    static constexpr uint32_t CONSUMED_AIV1 = CONSUMED_AIV0 + 16;
+    // In MIX 1AIC:2AIV mode, the AIC addresses AIV0/AIV1 with base/base+16,
+    // while each AIV addresses its own local flag bank with the base ID.
+    static constexpr uint32_t AIV1_FLAG_OFFSET = 16;
+    static constexpr uint32_t READY_BASE_ID = 3;
+    static constexpr uint32_t CONSUMED_BASE_ID = 2;
 
     __aicore__ inline void SetReady(uint32_t channel) const
     {
         if ASCEND_IS_AIC {
-            AscendC::CrossCoreSetFlag<MuonSyncMode::SYNC_MODE4, PIPE_FIX>(ReadyId(channel));
+            AscendC::CrossCoreSetFlag<MuonSyncMode::SYNC_MODE4, PIPE_FIX>(AicPeerReadyId(channel));
         }
     }
 
     __aicore__ inline void WaitReady(uint32_t channel) const
     {
         if ASCEND_IS_AIV {
-            AscendC::CrossCoreWaitFlag<MuonSyncMode::SYNC_MODE4, PIPE_V>(ReadyId(channel));
+            (void)channel;
+            AscendC::CrossCoreWaitFlag<MuonSyncMode::SYNC_MODE4, PIPE_V>(AivLocalReadyId());
         }
     }
 
     __aicore__ inline void SetConsumed(uint32_t channel) const
     {
         if ASCEND_IS_AIV {
-            AscendC::CrossCoreSetFlag<MuonSyncMode::SYNC_MODE4, PIPE_V>(ConsumedId(channel));
+            (void)channel;
+            AscendC::CrossCoreSetFlag<MuonSyncMode::SYNC_MODE4, PIPE_V>(AivLocalConsumedId());
         }
     }
 
     __aicore__ inline void WaitConsumed(uint32_t channel) const
     {
         if ASCEND_IS_AIC {
-            AscendC::CrossCoreWaitFlag<MuonSyncMode::SYNC_MODE4, PIPE_FIX>(ConsumedId(channel));
+            AscendC::CrossCoreWaitFlag<MuonSyncMode::SYNC_MODE4, PIPE_FIX>(AicPeerConsumedId(channel));
         }
     }
 
@@ -76,12 +77,19 @@ public:
     __aicore__ inline uint32_t CurrentAivChannel() const { return GetSubBlockIdx() == 0 ? 0U : 1U; }
 
 private:
-    __aicore__ inline uint32_t ReadyId(uint32_t channel) const { return channel == 0 ? READY_AIV0 : READY_AIV1; }
-
-    __aicore__ inline uint32_t ConsumedId(uint32_t channel) const
+    __aicore__ inline uint32_t AicPeerReadyId(uint32_t channel) const
     {
-        return channel == 0 ? CONSUMED_AIV0 : CONSUMED_AIV1;
+        return READY_BASE_ID + (channel == 0 ? 0 : AIV1_FLAG_OFFSET);
     }
+
+    __aicore__ inline uint32_t AivLocalReadyId() const { return READY_BASE_ID; }
+
+    __aicore__ inline uint32_t AicPeerConsumedId(uint32_t channel) const
+    {
+        return CONSUMED_BASE_ID + (channel == 0 ? 0 : AIV1_FLAG_OFFSET);
+    }
+
+    __aicore__ inline uint32_t AivLocalConsumedId() const { return CONSUMED_BASE_ID; }
 };
 
 } // namespace MuonBmmScaleAdd::Arch35

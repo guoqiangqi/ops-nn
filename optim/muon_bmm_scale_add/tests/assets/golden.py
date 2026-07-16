@@ -15,15 +15,12 @@ from ml_dtypes import bfloat16
 __golden__ = {"kernel": {"muon_bmm_scale_add": "muon_bmm_scale_add_golden"}}
 
 
-def muon_bmm_scale_add_golden(x1, x2, bias, *, alpha=1.0, beta=1.0, has_beta=False, **kwargs):
+def muon_bmm_scale_add_golden(x1, x2, bias, *, alpha=1.0, beta=1.0, **kwargs):
     x1_f32 = x1.astype(np.float32)
     x2_f32 = x2.astype(np.float32)
     bias_f32 = bias.astype(np.float32)
     acc = np.matmul(x1_f32, x2_f32)
-    if has_beta:
-        output = np.float32(alpha) * bias_f32 + np.float32(beta) * acc
-    else:
-        output = np.float32(alpha) * bias_f32 + acc
+    output = np.float32(alpha) * bias_f32 + np.float32(beta) * acc
     return [output.astype(bfloat16)]
 
 

@@ -432,10 +432,8 @@ l0ABufNum=2
 l0BBufNum=2
 epilogueBufNum=1
 scheduleReserved=0
-hasBeta=0
-epilogueMode=0
 alpha=1.0
-beta=1.0  // NO_BETA 路径占位值
+beta=1.0
 ```
 
 `cubeMAlign/cubeNAlign/cubeKAlign/fixpipeMAlign/fixpipeNAlign` 使用 Phase 0 最终确认的平台常量，对 ASW 坐标没有影响，因此不在用例中虚构具体数值。
@@ -782,7 +780,7 @@ taskId=399, roundIdx=12, logicalCoreId=15
 - Batch=1/2/8/32；
 - M/N/K 对齐、单独 tail 和联合 tail；
 - checked multiply、窄化和 raw data 8 B 对齐；
-- Tiling key 只由 `hasBeta` 选择。
+- Tiling key 只由 `beta == 1.0f` 是否可消除乘法选择。
 
 ### 14.2 Host/Kernel 共享坐标模型
 

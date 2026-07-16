@@ -161,8 +161,8 @@ activeCoreNum
 roundNum
 aswWindowLen
 scheduleReserved = 0
-hasBeta
-epilogueMode = noBeta / hasBeta
+alpha
+beta
 ```
 
 建议原则：
@@ -316,7 +316,7 @@ for batchBlock in Batch:
         load x2[batchBlock, kBlock, nBlock]
         acc += x1_tile @ x2_tile
       load bias[batchBlock, mBlock, nBlock]
-      if hasBeta:
+      if tilingKey == HAS_BETA:
         y_tile = alpha * bias_tile + beta * acc
       else:
         y_tile = alpha * bias_tile + acc
@@ -365,14 +365,14 @@ AIV1: rows [aivRowTile, mValid)
 
 full tile 时，每个 AIV 处理 `(mTile / 2) x 256` 的输出子块；默认 `mTile = 256` 时为 `128 x 256`。尾块按有效行数裁剪；即使某个 AIV 的有效行数为 0，也保持同步协议配平。
 
-VF hot loop 内不放运行时分支。首版只区分 `beta == nullptr` 和 `beta != nullptr` 两个 entry；其中 `beta == nullptr` 必须进入 no-beta entry，直接执行 `alpha * bias + acc`，不生成 `beta * acc` 乘法。M/N 尾块由有效长度、mask 或 tail entry 处理。
+VF hot loop 内不放运行时分支。aclnn 先将 `beta == nullptr` 归一化为 `1.0f`；Tiling 对 `beta == 1.0f` 选择 no-beta entry，直接执行 `alpha * bias + acc`，其他值选择 has-beta entry。M/N 尾块由有效长度、mask 或 tail entry 处理。
 
 ### 6.2 Fused VF epilogue
 
 fused VF 方案按本 AIV 负责的半个输出 tile 工作。bias 的 MTE2 搬运不依赖 `ACC_READY`，可以先进入 `biasChunk`；`ACC_READY` 只 gate VF 对 acc 的读取和消费。VF 生成 `outChunk` 后即可通知 AIC acc 已消费，随后 MTE3 将 `outChunk` 写回 y：
 
 ```text
-if beta == nullptr:
+if beta_value == 1.0:
   out = alpha * fp32(bias_bf16) + acc_f32
 else:
   out = alpha * fp32(bias_bf16) + beta * acc_f32
@@ -385,7 +385,7 @@ y = cast_bf16(out)
 2. 在 VF 读取 acc 前，等待 AIC 通知当前 tile 的 `acc` 就绪。
 3. VF 读取 AIC 输出到本 AIV 的 FP32 `acc` 分片。
 4. VF 将 BF16 bias 转换为 FP32，并与 `alpha` 相乘。
-5. 根据 `epilogueMode` 计算输出：no-beta entry 执行 `out = alpha * bias + acc`；has-beta entry 执行 `out = alpha * bias + beta * acc`。
+5. 根据 tilingKey 选择的编译期 entry 计算输出：NO_BETA 执行 `out = alpha * bias + acc`；HAS_BETA 执行 `out = alpha * bias + beta * acc`。
 6. VF 生成 `outChunk` 后，通知 AIC 当前 acc 输出 buffer / Fixpipe 输出路径可以复用。
 7. MTE3 将 `outChunk` 写回 `y[batchIdx, mTile, nTile]`。
 
@@ -457,13 +457,13 @@ Workspace 策略：
 
 ## 8. 特殊系数优化
 
-`alpha` 是必选 `float` 值参数，`beta` 是可选 `float32` aclScalar。首版特殊系数优化只保留 `beta == nullptr` 分支：
+`alpha` 是必选 `float` 值参数，`beta` 是可选 `float32` aclScalar。aclnn 将空 beta 转成 1.0f，首版特殊系数优化只保留 beta=1 分支：
 
 | 条件 | 优化 |
 | --- | --- |
-| `beta == nullptr` | 选择 no-beta epilogue entry，直接计算 `alpha * bias + acc`，消除 `beta * acc` 乘法 |
+| `beta == nullptr` 或非空 beta=1 | 选择 NO_BETA entry，直接计算 `alpha * bias + acc`，消除 `beta * acc` 乘法 |
 
-当 `beta != nullptr` 时统一走 has-beta entry，不再为 `alpha == 0/1` 或 `beta == 0/1` 额外拆分路径。
+其他 beta 值统一走 HAS_BETA entry，不再为 `alpha == 0/1` 或 beta=0/-1 等值额外拆分路径。
 
 ## 9. 精度与一致性
 

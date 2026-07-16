@@ -59,6 +59,7 @@ if(UT_TEST_ALL OR OP_API_UT)
               nnopbase
           -Wl,--no-as-needed
           graph
+          opp_registry
           gtest
           -Wl,--no-whole-archive
           )

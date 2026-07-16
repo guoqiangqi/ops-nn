@@ -50,9 +50,8 @@ struct alignas(8) MuonBmmScaleAddTilingData {
     uint32_t aswWindowLen;
     uint32_t scheduleReserved;
 
-    // Epilogue mode.  beta is 1.0f for the no-beta key as an ABI placeholder.
-    uint32_t hasBeta;
-    uint32_t epilogueMode;
+    // Epilogue coefficients. Whether beta multiplication is required is
+    // encoded only by the tiling key.
     float alpha;
     float beta;
 };

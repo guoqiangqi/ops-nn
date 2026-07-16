@@ -118,7 +118,7 @@ G2 + G3 + G5 -> G6 Kernel 与 aclnn 集成
 | BLOCKED | P0-01 | 确认 Ascend950/Ascend910_95 的构建名、SoC、NPU arch、compute unit、binary config 目录和打包命令 | 无 | 产品能力矩阵；目标 `--soc` 可完成最小 opgraph/ophost/opapi/opkernel/package 构建 |
 | BLOCKED | P0-02 | 读取真实 AIC/AIV 数量和 L1/L0A/L0B/L0C/AIV local 资源 | P0-01 | 记录实际 32 AIC/64 AIV 或真实值；确认 512/64/64/256 KiB 和每 AIV 256 KiB 是否成立；资源不足时形成设计阻塞 |
 | BLOCKED | P0-03 | 验证 `KERNEL_TYPE_MIX_AIC_1_2`、blockDim 语义、AIC/AIV 编译宏、block/sub-block index 和 task ratio | P0-01 | 最小 MIX Kernel 输出 AIC/AIV0/AIV1 到同一 logicalCoreId 的映射表 |
-| TODO | P0-04 | 验证 alpha/beta/hasBeta 从 aclnn 到 Attr、TilingData 和 Kernel 的传递链 | P0-01 | 覆盖有限值、-0、NaN、+Inf、-Inf；nullptr 为 `1.0,false,NO_BETA`，任意非空 beta 为 `true,HAS_BETA` |
+| TODO | P0-04 | 验证 alpha/beta attr 和派生模板模式从 aclnn 到 TilingData/Kernel 的传递链 | P0-01 | 覆盖有限值、-0、NaN、+Inf、-Inf；nullptr 和显式 1 为 `1.0/NO_BETA`，其他 beta 为原值/HAS_BETA |
 | TODO | P0-05 | 验证对连续和非连续 tensor 无条件调用 `l0op::Contiguous`、三次调用的 executor/workspace 和用户 y 直出能力 | P0-01 | 连续/非连续最小样例、三次调用记录、Level-0 单节点直出 y 结果 |
 | TODO | P0-06 | 确认原始 view 的 storage identity、offset、范围和部分重叠检测 API | P0-05 | 完全重叠、部分重叠、相邻不重叠和地址溢出样例；若 API 不足，形成需用户批准的保守策略 |
 | TODO | P0-07 | 验证 BF16 ND/ND 的 GM->L1、L1->L0A/B、MMAD FP32 累加 API 和 M/N/K 物理对齐 | P0-02 | M/N/K 单独与联合 tail；K=1/63/64/65/127/128/129；padding 为 0 且 GM 无越界 |
@@ -151,10 +151,10 @@ G0 检查：
 
 | 状态 | ID | Task | 前置 | 完成证据 |
 | --- | --- | --- | --- | --- |
-| TODO | P2-01 | 实现内部 Op Proto：x1/x2/bias/y 和 required attrs alpha/beta/has_beta | P1-02,P0-04 | 只有 BF16/ND 和三个 attr；不存在 trans、broadcast、quant 或其他 dtype |
+| TODO | P2-01 | 实现内部 Op Proto：x1/x2/bias/y 和 required alpha/beta attrs | P1-02,P0-04 | 不公开 has_beta；不存在 trans、broadcast、quant 或其他 dtype |
 | TODO | P2-02 | 实现 OpDef 和平台 AICore config | P1-03,P2-01 | 注册可发现；ops-info/binary config 只有唯一 dtype/format 组合 |
 | TODO | P2-03 | 实现 InferShape 的 rank、正维、B/K/bias 关系和动态维策略 | P0-12,P2-01 | 合法输出 `[B,M,N]`；rank2/4、0 维、已知维冲突失败；未知维 UT 固定行为 |
-| TODO | P2-04 | 实现 Level-0 声明、`OP_TYPE_REGISTER`、InferShape 和单节点 launcher | P2-01..P2-03 | 只加入一个 MuonBmmScaleAdd 节点，输入为三个 Contiguous 结果，输出直接使用用户 y |
+| TODO | P2-04 | 实现 Level-0 声明、`OP_TYPE_REGISTER`、InferShape 和单节点 launcher | P2-01..P2-03 | 只加入一个 MuonBmmScaleAdd 节点，输入为三个 Contiguous 结果，属性为 alpha/beta，输出直接使用用户 y |
 | TODO | P2-05 | 实现公开 aclnn 头文件和两段式精确签名 | P1-05 | alpha 为值参数、beta 唯一可空业务参数；导出符号和文档一致 |
 | TODO | P2-06 | 实现第一段的空指针、三次无条件 Contiguous、shape/dtype/format/y 连续校验 | P0-05,P2-05 | 不调用 `IsContiguous()`；三次调用逐一判空；beta 非空必须精确 FP32 |
 | TODO | P2-07 | 实现原始 view overlap、checked arithmetic 和 alpha/beta 下沉 | P0-04,P0-06,P2-06 | overlap 不使用 Contiguous 结果；相邻地址不误报；beta nullptr 与非空 1 选择不同 key |
@@ -175,12 +175,12 @@ G2 检查：
 | --- | --- | --- | --- | --- |
 | TODO | P3-01 | 定义唯一的 TilingData ABI、CompileInfo 和两个 tiling key | P0-02,P0-04,P0-12 | 结构 8 字节对齐；Host/Kernel `sizeof/offsetof/raw bytes` 一致；仅 NO_BETA/HAS_BETA |
 | TODO | P3-02 | 实现 TilingParse，读取真实 AIC/AIV 和 L1/L0/AIV local 能力 | P0-01,P0-02,P3-01 | 平台/资源不足明确失败，不静默更换 tile 或返回占位成功 |
-| TODO | P3-03 | 实现直接图路径的 context、BF16/ND/rank3/shape/attr 二次校验 | P2-01,P3-01 | 不读取 trans attr、不接受 broadcast、不下发 stride；attr 索引固定且必选 |
+| TODO | P3-03 | 实现直接图路径的 context、BF16/ND/rank3/shape 和 alpha/beta attr 二次校验 | P2-01,P3-01 | alpha/beta 索引和类型正确；不接受 broadcast，不下发 stride |
 | TODO | P3-04 | 实现所有元素数、task、offset、字节数和窄化的 checked arithmetic | P3-03 | 溢出在运算前被拒绝；Kernel 不接收截断的 32 位地址或 task 字段 |
 | TODO | P3-05 | 实现偶数 mTile 候选搜索和固定 n/k/buffer 参数 | P3-02,P3-04 | 给定 `targetMBlockNum=2` 时 `M=300 -> 150+150`；边界候选稳定且资源不超限 |
 | TODO | P3-06 | 实现 taskNum、activeCoreNum、roundNum 和 blockDim | P3-04,P3-05 | `active=min(platformCoreNum,taskNum)`；32 只作为平台输入；task 小于/等于/大于 core 均正确 |
 | TODO | P3-07 | 实现 BatchMatMulV3 风格 ASW window、M window 和 N 蛇形 | P3-06 | window 基于平台 coreNum；32 AIC 时为 4；Batch 外层；无 unsigned 下溢 |
-| TODO | P3-08 | 实现 key/workspace/raw tiling 提交和 Tiling 注册 | P3-01..P3-07 | `blockDim=activeCoreNum`，key 只看 hasBeta，节点 workspace[0]=0，raw capacity 提交前检查 |
+| TODO | P3-08 | 实现 key/workspace/raw tiling 提交和 Tiling 注册 | P3-01..P3-07 | `blockDim=activeCoreNum`，key 只看 beta 是否为 1，节点 workspace[0]=0，raw capacity 提交前检查 |
 | TODO | P3-09 | 建立 Host/Kernel 共享坐标模型和开发期 Tiling UT | P3-08 | 穷举 B、m/n block、core 证明双射；`taskNum=52,coreNum=32` 尾轮 12 个 invalid 在解码/同步前过滤 |
 | TODO | P3-10 | 实现 Tiling 成功摘要和分类错误日志 | P3-02..P3-08 | 成功日志包含 B/M/N/K、core/task/round、tile/block/window、key/workspace；错误区分参数、资源、溢出和提交失败 |
 
@@ -241,7 +241,7 @@ G3 检查：
 | TODO | P7-04 | 跑通 aclnn 端到端最小 shape 和三次 Contiguous | P2-08,P7-03 | 连续输入与至少一个非连续输入结果正确，workspace/executor 生命周期正确 |
 | TODO | P7-05 | 跑通 M/N/K 单 tail、联合 tail 和 AIV1 空分片 | P7-03,P7-04 | 无非法访存、无 padding 污染、无同步超时 |
 | TODO | P7-06 | 跑通 32 AIC 多轮 ASW 和 `taskNum=52` 尾轮 | P3-09,P7-05 | 无坐标重复/遗漏；invalid 位置不进入 Sync；AIC/AIV task 序列一致 |
-| TODO | P7-07 | 检查编译产物中的 no-beta 特化 | P7-01,P7-04 | no-beta 无 beta load/multiply，VF hot loop 无 hasBeta 条件跳转；has-beta 保留 acc 缩放 |
+| TODO | P7-07 | 检查编译产物中的 no-beta 特化 | P7-01,P7-04 | no-beta 无 beta load/multiply，VF hot loop 无模式条件跳转；has-beta 保留 acc 缩放 |
 
 ### 6.9 P8：完整验证与质量门禁
 
@@ -299,7 +299,7 @@ G3 检查：
 3. M/N=5012、32 AIC 的 ASW 多轮映射无重叠、无遗漏。
 4. K=1/63/64/65/127/128/129 的零 padding 和 L0 event 配平。
 5. full -> AIV1 empty -> full 的 task 序列不破坏 local event 或 CrossCore token。
-6. no-beta 二进制无 beta load/multiply，非空 beta=1 仍走 has-beta key。
+6. no-beta 二进制无 beta load/multiply，nullptr 和非空 beta=1 均走 no-beta key。
 
 ## 8. 建议验证命令
 

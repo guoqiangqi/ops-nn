@@ -107,26 +107,25 @@ Host tiling 必须通过 `platform_ascendc::PlatformAscendC` 读取真实资源�
 用最小算子验证以下固定链路：
 
 ```text
-float alpha -------------------------------+
-                                            +-> OP_ATTR(alpha, betaValue, hasBeta)
-const aclScalar *beta                       |
-  -> nullptr 分流或 GetDataType()/ToFloat()-+
-  -> TilingContext attr
-  -> MuonBmmScaleAddTilingData.alpha/beta/hasBeta
+float alpha -> OP_ATTR(alpha) -----------------------+
+                                                     +-> TilingContext attrs
+const aclScalar *beta                                |
+  -> nullptr: betaValue=1.0f ------------------------+
+  -> 非空: betaValue=beta->ToFloat() -> OP_ATTR(beta)
+  -> MuonBmmScaleAddTilingData.alpha/beta + tilingKey
   -> kernel
 ```
 
 分别验证 `alpha` 值参数和非空 `beta` aclScalar，至少包括：正常有限值、`-0.0f`、NaN、`+Inf`、`-Inf`。V1 不额外拒绝这些 FP32 值，应保持框架和设备侧的 FP32 传递语义。
 
-`beta == nullptr` 时固定下发：
+`beta == nullptr` 时 aclnn 固定下发：
 
 ```text
-betaValue = 1.0f      // 固定属性占位
-hasBeta = false
+betaValue = 1.0f
 key = NO_BETA
 ```
 
-`beta != nullptr` 时，无论 beta 的数值是否为 0、1 或 -0，都必须下发 `hasBeta=true` 并选择 `HAS_BETA` key。
+`beta != nullptr` 时下发其 FP32 值。由于不再传递来源信息，显式 beta=1 与 nullptr 一样选择 NO_BETA；其他值选择 HAS_BETA。
 
 ### 3.3 MIX AIC 1:2 同步微型验证
 
@@ -276,9 +275,8 @@ Input x1:   required, BF16, ND
 Input x2:   required, BF16, ND
 Input bias: required, BF16, ND
 Output y:   required, BF16, ND
-Attr alpha:    required float
-Attr beta:     required float
-Attr has_beta: required bool
+Attr alpha: required float
+Attr beta:  required float
 ```
 
 不注册 transpose、broadcast、quant、cube math type、可选 bias 或其他 dtype。x1/x2 均按非转置语义解释，等价于固定 `transA=false`、`transB=false`。
@@ -291,7 +289,7 @@ Attr has_beta: required bool
 
 `muon_bmm_scale_add_infershape.cpp`：
 
-1. 校验 context、输入输出描述和三个属性；
+1. 校验 context、必选输入输出描述和 alpha/beta 属性；
 2. x1/x2/bias 均严格为 3D；
 3. 已知维度满足：
    - x1=`[B,M,K]`；
@@ -310,7 +308,7 @@ Attr has_beta: required bool
 - 公开签名严格使用 overview 定义的两段式接口；
 - aclnn 负责完整参数、存储策略和重叠校验；
 - aclnn 对 x1/x2/bias 无条件各调用一次 `l0op::Contiguous`，不使用 `IsContiguous()` 分支；
-- `beta==nullptr` 下沉为 `beta=1.0f, has_beta=false`，非空 beta 始终为 `has_beta=true`；
+- `beta==nullptr` 下沉为 beta=1.0f，非空 beta 下沉实际 FP32 值；不传递 `has_beta`；
 - Level-0 只加入一个 `MuonBmmScaleAdd` 节点并直接输出到用户 y；
 - aclnn 固定发起三次 Contiguous 调用，实际节点和中间 tensor 由 `l0op::Contiguous`/executor 决定；不创建 Cast、ViewCopy、broadcast 或其他 fallback 子图；
 - 第一段返回 executor/workspace，第二段只调用 `CommonOpExecutorRun`。
@@ -509,7 +507,7 @@ ref = ref.to(torch.bfloat16)
 - 两个 tiling key 均生成 kernel；
 - no-beta kernel 不包含 beta load/multiply；
 - has-beta kernel 包含 acc 缩放；
-- VF hot loop 不包含 hasBeta 条件跳转。
+- VF hot loop 不包含运行时模式条件跳转。
 
 ### 15.6 同步验收
 

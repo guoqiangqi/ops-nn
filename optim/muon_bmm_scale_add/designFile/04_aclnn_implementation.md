@@ -13,7 +13,7 @@
 - aclnn 公开头文件和实现；
 - 参数校验及错误码；
 - x1/x2/bias 非连续 view 的 Contiguous 预处理；
-- `aclScalar beta` 到内部属性的转换；
+- 可空 `aclScalar beta` 到 float 属性值的转换；
 - Level-0 Op 注册和 launcher 入队；
 - executor/workspace 生命周期；
 - aclnn 和 Level-0 UT。
@@ -36,7 +36,7 @@ op_host/op_api/
 - 隐式 Cast、broadcast、transpose 或未设计的格式转换；`Contiguous` 只能按本文第 6.3 节处理 x1/x2/bias；
 - 根据 alpha/beta 数值 0/1 创建额外执行分支；
 - 直接操作 TilingData 或 kernel 同步 flag；
-- 在 `beta == nullptr` 时创建 device scalar。
+- 将 `has_beta` 作为额外 Graph/Level-0 参数传递。
 
 ## 3. 公开接口
 
@@ -86,8 +86,8 @@ ACLNN_API aclnnStatus aclnnMuonBmmScaleAdd(
 2. 创建 executor；
 3. 不做 `IsContiguous()` 检查，分别直接对 x1/x2/bias 调用 `l0op::Contiguous` 并判空；
 4. 完成平台、shape、dtype、format、y 连续性、beta 和原始 view 重叠校验；
-5. 将 `beta` 转换为 `betaValue + hasBeta`；
-6. 将 Contiguous 返回的三个 tensor 传入 `MuonBmmScaleAdd` Level-0 节点；
+5. 将 `beta` 转换为 float：空指针得到 1.0f，非空得到 `ToFloat()`；
+6. 将 Contiguous 返回的三个 tensor 和 alpha/beta 值传入 `MuonBmmScaleAdd` Level-0 节点；
 7. 返回包含 Contiguous 中间张量需求的 workspace 大小和 executor。
 
 第二段接口不重复业务校验，只执行：
@@ -221,36 +221,29 @@ CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
 ### 7.1 内部属性
 
-Level-0 Op 固定接收三个 required 属性：
+Level-0 Op 固定接收两个 float 属性：
 
 ```text
-alpha:    float
-beta:     float
-has_beta: bool
+alpha: required float attr
+beta:  required float attr after aclnn normalization
 ```
 
 转换规则：
 
 ```cpp
-float betaValue = 1.0f;
-bool hasBeta = false;
-
-if (beta != nullptr) {
-    betaValue = beta->ToFloat();
-    hasBeta = true;
-}
+const float betaValue = beta == nullptr ? 1.0f : beta->ToFloat();
 ```
 
-调用 `ToFloat()` 前必须完成 FP32 dtype 校验。no-beta 路径中的 `1.0f` 只是在 Host 属性中的占位值，Kernel 必须使用 `has_beta=false` 的模板，不得加载或计算 `beta * acc`。
+调用 `ToFloat()` 前必须完成 FP32 dtype 校验。Graph/Level-0 不传递 `has_beta`；Tiling 根据 `betaValue == 1.0f` 选择 no-beta 模板，省略 `beta * acc` 乘法。
 
 ### 7.2 禁止的特化
 
 ```text
-beta == nullptr  -> NO_BETA
-beta != nullptr  -> HAS_BETA
+beta == nullptr 或 betaValue == 1.0f -> NO_BETA
+其他 betaValue                       -> HAS_BETA
 ```
 
-即使非空 beta 的数值为 0、1、-1 或 -0，也必须进入 `HAS_BETA`。alpha 的任何数值均不改变执行图和 tiling key。
+因此非空 beta=1 与 nullptr 在 Level-0 后语义相同，均进入 NO_BETA；0、-1、-0、NaN 和其他值进入 HAS_BETA。alpha 的任何数值均不改变 tiling key。
 
 ## 8. Level-0 设计
 
@@ -264,7 +257,6 @@ const aclTensor *MuonBmmScaleAdd(
     const aclTensor *bias,
     float alpha,
     float beta,
-    bool hasBeta,
     aclTensor *y,
     aclOpExecutor *executor);
 }
@@ -282,17 +274,16 @@ const aclTensor *MuonBmmScaleAdd(
     const aclTensor *bias,
     float alpha,
     float beta,
-    bool hasBeta,
     aclTensor *y,
     aclOpExecutor *executor)
 {
-    L0_DFX(MuonBmmScaleAdd, x1, x2, bias, alpha, beta, hasBeta, y);
+    L0_DFX(MuonBmmScaleAdd, x1, x2, bias, alpha, beta, y);
 
     auto ret = INFER_SHAPE(
         MuonBmmScaleAdd,
         OP_INPUT(x1, x2, bias),
         OP_OUTPUT(y),
-        OP_ATTR(alpha, beta, hasBeta));
+        OP_ATTR(alpha, beta));
     if (ret != ACLNN_SUCCESS) {
         return nullptr;
     }
@@ -301,7 +292,7 @@ const aclTensor *MuonBmmScaleAdd(
         MuonBmmScaleAdd,
         OP_INPUT(x1, x2, bias),
         OP_OUTPUT(y),
-        OP_ATTR(alpha, beta, hasBeta));
+        OP_ATTR(alpha, beta));
     if (ret != ACLNN_SUCCESS) {
         return nullptr;
     }
@@ -339,16 +330,11 @@ aclnnStatus aclnnMuonBmmScaleAddGetWorkspaceSize(...)
     CHECK_RET(CheckBeta(beta) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNoOverlap(x1, x2, bias, y) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
-    float betaValue = 1.0f;
-    bool hasBeta = false;
-    if (beta != nullptr) {
-        betaValue = beta->ToFloat();
-        hasBeta = true;
-    }
+    const float betaValue = beta == nullptr ? 1.0f : beta->ToFloat();
 
     auto result = l0op::MuonBmmScaleAdd(
         x1Contiguous, x2Contiguous, biasContiguous,
-        alpha, betaValue, hasBeta, y, uniqueExecutor.get());
+        alpha, betaValue, y, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -399,7 +385,7 @@ aclnn 固定调用三次 `l0op::Contiguous`。连续输入是否由该接口内�
 - alpha 为 0/1/-1/random/NaN/Inf/-0；
 - beta 为 nullptr；
 - 非空 beta 为 0/1/-1/random/NaN/Inf/-0；
-- `beta=nullptr` 与“非空 beta=1”生成不同 hasBeta/key；
+- `beta=nullptr` 与“非空 beta=1”都生成 beta=1 和 NO_BETA key；
 - x1/x2/bias 全连续输入；
 - x1、x2、bias 各自单独非连续；
 - x1/x2、x1/bias、x2/bias 两两非连续；
@@ -443,8 +429,8 @@ aclnn 固定调用三次 `l0op::Contiguous`。连续输入是否由该接口内�
 ## 14. 完成标准
 
 - 公开签名与 overview 完全一致；
-- beta 可空语义只通过 `has_beta` 下沉；
-- 非空 beta 始终走 HAS_BETA；
+- beta 可空语义在 aclnn 边界转换为 float，Graph/OpDef/Level-0 不传递 `has_beta`；
+- beta=1（含 nullptr）走 NO_BETA，其他 beta 值走 HAS_BETA；
 - 所有 V1 shape/dtype/format/存储约束都有确定校验；
 - x1/x2/bias 判空后均直接调用 `l0op::Contiguous`，aclnn 不做连续性检查或条件分支；
 - Level-0/Tiling/Kernel 只观察到连续 ND x1/x2/bias；

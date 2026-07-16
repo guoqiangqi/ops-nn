@@ -21,10 +21,11 @@ __simd_vf__ inline void MuonBmmScaleAddEpilogue(__ubuf__ float* acc, __ubuf__ bf
                                                 float beta)
 {
     constexpr uint32_t VEC_ELEM = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-    auto mask = MicroAPI::UpdateMask<float>(VEC_ELEM);
+    uint32_t maskCount = VEC_ELEM;
+    auto mask = MicroAPI::UpdateMask<float>(maskCount);
     for (uint32_t offset = 0; offset < elementCount; offset += VEC_ELEM) {
-        const uint32_t count = elementCount - offset < VEC_ELEM ? elementCount - offset : VEC_ELEM;
-        mask = MicroAPI::UpdateMask<float>(count);
+        maskCount = elementCount - offset < VEC_ELEM ? elementCount - offset : VEC_ELEM;
+        mask = MicroAPI::UpdateMask<float>(maskCount);
         MicroAPI::RegTensor<float> accReg;
         MicroAPI::RegTensor<bfloat16_t> biasReg;
         MicroAPI::RegTensor<float> biasF32;

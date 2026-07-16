@@ -117,7 +117,7 @@ cubeMAlign/cubeNAlign/cubeKAlign
 fixpipeMAlign/fixpipeNAlign
 l0ABufNum/l0BBufNum/epilogueBufNum
 aswWindowLen/scheduleReserved
-hasBeta/epilogueMode/alpha/beta
+alpha/beta
 ```
 
 初始化时执行轻量防御性断言：
@@ -128,7 +128,6 @@ hasBeta/epilogueMode/alpha/beta
 - `nTile/kL1Tile/kL0Tile == 256/128/64`；
 - `l0ABufNum/l0BBufNum == 2`；
 - `epilogueBufNum == 1`；
-- `hasBeta/epilogueMode` 与模板参数一致；
 - `roundNum == ceil_div(taskNum, activeCoreNum)`；
 - `aswWindowLen > 0`、`coreNum % aswWindowLen == 0`、`scheduleReserved == 0`。
 
@@ -595,7 +594,7 @@ VF 不持有 GM 地址、LocalTensor 生命周期、event 或 Sync 对象。要�
 - bias 和 acc 在 FP32 中融合；
 - BF16 cast 是最后一步；
 - `HAS_BETA=false` 不读取 tiling.beta；
-- VF hot loop 不读取 hasBeta/epilogueMode；
+- VF hot loop 不读取任何运行时模式字段，模板模式只由 tilingKey 决定；
 - tail 使用有效元素数或 mask；
 - 不为 alpha/beta 特殊数值增加运行时分支。
 

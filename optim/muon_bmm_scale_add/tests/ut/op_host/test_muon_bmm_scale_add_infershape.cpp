@@ -6,9 +6,6 @@
 #include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "tests/ut/common/any_value.h"
-#include "optim/muon_bmm_scale_add/op_graph/muon_bmm_scale_add_proto.h"
-
 using namespace ge;
 
 TEST(MuonBmmScaleAddInferShape, ValidBatchMatmulShape)

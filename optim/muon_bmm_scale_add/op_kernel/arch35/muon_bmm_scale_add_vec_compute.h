@@ -81,8 +81,9 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(MTE2_V_EVENT);
 
         const uint32_t elements = rows * tiling_->nTile;
-        MuonBmmScaleAddEpilogue<HAS_BETA>(accUb_.GetPhyAddr(), biasUb_.GetPhyAddr(), outUb_.GetPhyAddr(), elements,
-                                          tiling_->alpha, tiling_->beta);
+        MuonBmmScaleAddEpilogue<HAS_BETA>(
+            (__ubuf__ float*)accUb_.GetPhyAddr(), (__ubuf__ Bf16*)biasUb_.GetPhyAddr(),
+            (__ubuf__ Bf16*)outUb_.GetPhyAddr(), elements, tiling_->alpha, tiling_->beta);
 
         // The VF has finished its final read of accUb_.  BasicBlock may now
         // publish ACC_CONSUMED before the independent MTE3 store begins.

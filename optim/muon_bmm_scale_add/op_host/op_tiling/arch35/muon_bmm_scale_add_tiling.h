@@ -9,6 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "exe_graph/runtime/tiling_context.h"
+#include "exe_graph/runtime/tiling_parse_context.h"
+#include "graph/ge_error_codes.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../../op_kernel/arch35/muon_bmm_scale_add_tiling_data.h"
@@ -23,7 +27,6 @@ constexpr size_t Y_INDEX = 0;
 
 constexpr size_t ALPHA_ATTR_INDEX = 0;
 constexpr size_t BETA_ATTR_INDEX = 1;
-constexpr size_t HAS_BETA_ATTR_INDEX = 2;
 
 constexpr uint32_t EXPECTED_RANK = 3;
 constexpr uint32_t BATCH_DIM = 0;
@@ -78,34 +81,38 @@ struct MuonBmmScaleAddAswCoord {
 
 bool CheckedAdd(uint64_t lhs, uint64_t rhs, uint64_t& result);
 bool CheckedMul(uint64_t lhs, uint64_t rhs, uint64_t& result);
-uint64_t CeilDiv(uint64_t value, uint64_t divisor);
 uint32_t GetAswWindowLen(uint32_t coreNum);
 bool DecodeAsw(uint64_t innerIndex, uint32_t mBlockNum, uint32_t nBlockNum, uint32_t aswWindowLen,
                MuonBmmScaleAddAswCoord& coord);
 
-class MuonBmmScaleAddTiling {
+class MuonBmmScaleAddTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MuonBmmScaleAddTiling(gert::TilingContext* context) : context_(context) {}
+    explicit MuonBmmScaleAddTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
 
-    ge::graphStatus DoTiling();
+protected:
+    bool IsCapable() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
 
 private:
-    ge::graphStatus CheckContext();
     ge::graphStatus ReadTensorInfo();
     ge::graphStatus ReadAttrs();
     ge::graphStatus CheckTensorInfo();
-    ge::graphStatus CheckPlatform();
     ge::graphStatus CalculateMBlock();
     ge::graphStatus CalculateTaskInfo();
     ge::graphStatus CalculateAsw();
-    ge::graphStatus CommitTiling();
 
-    gert::TilingContext* context_{nullptr};
     MuonBmmScaleAddCompileInfo compileInfo_{};
     MuonBmmScaleAddTilingData tilingData_{};
     float alpha_{0.0F};
     float beta_{1.0F};
-    bool hasBeta_{false};
+    bool needBetaMul_{false};
     uint64_t batch_{0};
     uint64_t m_{0};
     uint64_t n_{0};

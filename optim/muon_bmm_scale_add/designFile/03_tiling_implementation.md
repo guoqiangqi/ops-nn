@@ -28,12 +28,11 @@ aclnnStatus aclnnMuonBmmScaleAddGetWorkspaceSize(
 aclnn 层将参数转换为内部 Op 属性：
 
 ```text
-alpha:    required float
-beta:     required float  // beta==nullptr 时写占位值 1.0f
-has_beta: required bool   // beta==nullptr 时为 false
+alpha: required float attr
+beta:  required float attr
 ```
 
-Tiling 不再接触 `aclScalar`，只读取内部 Op 的 `float/float/bool` 属性。
+`beta==nullptr` 时 aclnn 下沉 `1.0f`，非空时下沉 `beta->ToFloat()`。Tiling 不接触 `aclScalar`，只读取 alpha/beta 两个 float 属性，并用局部 `needBetaMul = (beta != 1.0f)` 选择 tilingKey。
 
 ## 2. V1 Tiling 边界
 
@@ -56,7 +55,7 @@ y:    [Batch, M, N], BF16, ND
 - `y` 不允许与 `x1`、`x2` 或 `bias` 共享存储；
 - `Batch/M/N/K` 不要求整除 tile，M/N/K 尾块都属于合法 V1 输入；
 - alpha 是必选 `float` 值属性；
-- beta 由 `beta + has_beta` 两个属性描述；
+- beta 是 aclnn 归一化后的必选 float 属性；
 - kernel 按 overview 推荐的 MIX AIC 1:2 方案设计，目标产品和 kernel 类型须在 Phase 0 确认；
 - MuonBmmScaleAdd Tiling/Kernel 自有 workspace 为 0；公开 aclnn workspace 仍按 executor 实际图返回。
 
@@ -272,9 +271,7 @@ struct alignas(8) MuonBmmScaleAddTilingData {
     uint32_t aswWindowLen;
     uint32_t scheduleReserved;
 
-    // epilogue
-    uint32_t hasBeta;
-    uint32_t epilogueMode;
+    // epilogue；是否执行 beta 乘法仅由 tilingKey 表达
     float alpha;
     float beta;
 };
@@ -299,54 +296,60 @@ static_assert(sizeof(MuonBmmScaleAddTilingData) % sizeof(uint64_t) == 0);
 | `nTile/kL1Tile/kL0Tile` | 固定 256/128/64 |
 | `aswWindowLen` | `coreNum` 的不大于 `sqrt(coreNum)` 的最大因子，大于 0 |
 | `scheduleReserved` | V1 固定 0，作为布局保留字段，不参与分支 |
-| `hasBeta` | 0/1 |
-| `epilogueMode` | 与 `hasBeta` 一致：0=no-beta，1=has-beta |
 | `alpha` | 原样保存 aclnn 的 `float alpha` |
-| `beta` | has-beta 时保存实际值；no-beta 时保存 1.0f 占位 |
+| `beta` | 保存 aclnn 归一化后的实际值 |
 
 `mTileAlign`、`minMTile`、固定 buffer 数等算法常量不必重复序列化；只有 kernel 实际使用的值才写入 TilingData。overview 中的这些字段作为 Host 策略可观测量，可通过日志和 UT 验证。
 
 ## 7. Host Tiling 主流程
 
-建议实现一个单一的 `MuonBmmScaleAddTiling` 类：
+实现一个继承仓库统一 Tiling 基类的单一策略类：
 
 ```cpp
-class MuonBmmScaleAddTiling {
+class MuonBmmScaleAddTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MuonBmmScaleAddTiling(gert::TilingContext *context);
-    ge::graphStatus DoTiling();
+    explicit MuonBmmScaleAddTiling(gert::TilingContext *context)
+        : Ops::NN::Optiling::TilingBaseClass(context) {}
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
 
 private:
-    ge::graphStatus CheckContext();
     ge::graphStatus ReadTensorInfo();
     ge::graphStatus ReadAttrs();
     ge::graphStatus CheckTensorInfo();
-    ge::graphStatus CheckPlatform();
     ge::graphStatus CalculateMBlock();
     ge::graphStatus CalculateTaskInfo();
     ge::graphStatus CalculateAsw();
-    ge::graphStatus SelectTilingKey();
-    ge::graphStatus CommitTiling();
 };
 ```
 
-完整顺序：
+`TilingBaseClass::DoTiling()` 统一执行以下顺序：
 
 ```text
-DoTiling
-  1. CheckContext
-  2. ReadTensorInfo
-  3. ReadAttrs
-  4. CheckTensorInfo
-  5. CheckPlatform
-  6. CalculateMBlock
-  7. CalculateTaskInfo
-  8. CalculateAsw
-  9. SelectTilingKey
- 10. CommitTiling
+GetShapeAttrsInfo
+  -> ReadTensorInfo + ReadAttrs + CheckTensorInfo
+GetPlatformInfo
+IsCapable
+DoOpTiling
+  -> CalculateMBlock + CalculateTaskInfo + CalculateAsw
+DoLibApiTiling
+GetWorkspaceSize
+PostTiling
+context->SetTilingKey(GetTilingKey())
+DumpTilingInfo
 ```
 
-任何一步失败立即返回 `ge::GRAPH_FAILED`，并打印包含 node name、输入值和期望约束的错误日志。
+参数、shape、计算或提交失败返回 `ge::GRAPH_FAILED`；平台能力不匹配时 `IsCapable()` 返回 false，基类返回
+`ge::GRAPH_PARAM_INVALID`。V1 只有一个派生类并由入口直接构造，不需要引入 `TilingRegistry`。
 
 ## 8. 输入、输出和属性读取
 
@@ -387,12 +390,11 @@ y = [B, M, N]
 
 ### 8.2 属性读取
 
-属性顺序固定为：
+属性和输入索引固定为：
 
 ```text
-0: alpha    float
-1: beta     float
-2: has_beta bool
+attr 0: alpha required float
+attr 1: beta  required float
 ```
 
 伪代码：
@@ -403,17 +405,14 @@ OP_TILING_CHECK(attrs == nullptr, ..., return ge::GRAPH_FAILED);
 
 const float *alpha = attrs->GetAttrPointer<float>(ALPHA_ATTR_INDEX);
 const float *beta = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
-const bool *hasBeta = attrs->GetAttrPointer<bool>(HAS_BETA_ATTR_INDEX);
-
-OP_TILING_CHECK(alpha == nullptr || beta == nullptr || hasBeta == nullptr, ...,
-                return ge::GRAPH_FAILED);
+OP_TILING_CHECK(alpha == nullptr || beta == nullptr, ..., return ge::GRAPH_FAILED);
 
 alpha_ = *alpha;
 beta_ = *beta;
-hasBeta_ = *hasBeta;
+needBetaMul_ = beta_ != 1.0f;
 ```
 
-三项内部属性都必须存在。`beta` 对内部 Op 是 required float，即使 aclnn 收到空指针也会写入 1.0f 占位；Tiling 不能用“beta 属性是否存在”判断 no-beta，必须只使用 `has_beta`。
+`alpha` 和 `beta` 属性都必须存在。Graph/OpDef/Level-0 不传递 `has_beta` 参数；Tiling 根据 beta 值选择 tilingKey。
 
 不对 alpha/beta 做有限值校验或 0/1 特化，按 FP32 bit/value 语义传递。
 
@@ -677,27 +676,26 @@ BF16 是 V1 唯一允许的 dtype，因此 overview 中的 `dtype key = bf16` �
 ### 13.2 Key 选择
 
 ```cpp
-uint64_t tilingKey = GET_TPL_TILING_KEY(hasBeta_ ? 1 : 0);
-context_->SetTilingKey(tilingKey);
+uint64_t tilingKey = GET_TPL_TILING_KEY(needBetaMul_ ? 1 : 0);
+// TilingBaseClass 在 PostTiling 成功后统一执行 context_->SetTilingKey(GetTilingKey())。
 ```
 
 规则：
 
-| aclnn beta | has_beta attr | key |
+| aclnn beta | 内部 beta attr | key |
 | --- | ---: | --- |
-| nullptr | 0 | NO_BETA |
-| 非空且值为 0 | 1 | HAS_BETA |
-| 非空且值为 1 | 1 | HAS_BETA |
-| 非空其他值 | 1 | HAS_BETA |
+| nullptr | 1.0 | NO_BETA |
+| 非空且值为 1 | 1.0 | NO_BETA |
+| 非空且值为 0/-1/其他值 | 原值 | HAS_BETA |
 
 ASW 不进入 key，Block 在每个 task 坐标更新时执行运行时解码；VF hot loop 的 beta 分支必须由 `HAS_BETA` 模板消除。
 
 ## 14. TilingData 提交
 
-建议显式提交 raw data，行为参考 GemmV3：
+`PostTiling()` 显式提交 raw data，行为参考 GemmV3：
 
 ```cpp
-ge::graphStatus MuonBmmScaleAddTiling::CommitTiling()
+ge::graphStatus MuonBmmScaleAddTiling::PostTiling()
 {
     auto *raw = context_->GetRawTilingData();
     OP_TILING_CHECK(raw == nullptr, ..., return ge::GRAPH_FAILED);
@@ -713,7 +711,6 @@ ge::graphStatus MuonBmmScaleAddTiling::CommitTiling()
     *data = tilingData_;
 
     context_->SetBlockDim(activeCoreNum_);
-    context_->SetTilingKey(GET_TPL_TILING_KEY(hasBeta_ ? 1 : 0));
 
     size_t *workspace = context_->GetWorkspaceSizes(1);
     OP_TILING_CHECK(workspace == nullptr, ..., return ge::GRAPH_FAILED);
@@ -747,7 +744,7 @@ IMPL_OP_OPTILING(MuonBmmScaleAdd)
 
 若 overview 后续修改内部 Op 名，`IMPL_OP_OPTILING`、OpDef、proto、kernel template name 和测试 faker 的 op type 必须同步改名。
 
-V1 只有一套策略，不需要引入多 template registry 或 fallback tiling 类。
+V1 只有一套策略，因此直接构造派生类并调用基类 `DoTiling()`，不引入多 template registry 或 fallback tiling 类。
 
 ## 16. 参考实现映射
 
@@ -780,8 +777,8 @@ V1 只有一套策略，不需要引入多 template registry 或 fallback tiling
 - batch、K、bias、y shape 不匹配；
 - dtype 非 BF16；
 - format 非 ND；
-- attr 列表为空；
-- alpha/beta/has_beta 任一属性缺失或类型错误；
+- attr 列表为空或 alpha 属性缺失/类型错误；
+- alpha/beta 属性缺失或类型错误；
 - 尺寸乘积或窄字段溢出。
 
 ### 17.2 平台资源
@@ -838,8 +835,8 @@ V1 只有一套策略，不需要引入多 template registry 或 fallback tiling
 
 ### 17.6 Key、属性与提交
 
-- `has_beta=false`：key=NO_BETA、data.hasBeta=0、epilogueMode=0、beta=1.0f；
-- `has_beta=true` 且 beta=0/1/-1/random：始终 key=HAS_BETA；
+- beta=1.0f（包括 aclnn beta=nullptr）：key=NO_BETA；
+- beta=0/-1/random：key=HAS_BETA；
 - alpha 和 beta 的 `-0/NaN/Inf` bit/value 传递；
 - `sizeof(MuonBmmScaleAddTilingData)%8==0`；
 - raw data size 正确；
@@ -856,7 +853,7 @@ coreNum/activeCoreNum/taskNum/roundNum
 mTile/nTile/kL1Tile/kL0Tile
 mBlockNum/nBlockNum
 aswWindowLen/scheduleReserved
-hasBeta/epilogueMode
+alpha/beta/tilingKey
 tilingKey/workspace
 ```
 
@@ -870,7 +867,7 @@ tilingKey/workspace
 - 算术溢出；
 - raw tiling data/workspace 提交失败。
 
-日志打印 alpha/beta 时只用于调试，不根据其值选择除 `has_beta` 外的路径。
+日志打印 alpha/beta 时只用于调试；key 仅按 `beta == 1.0f` 是否可消除乘法选择。
 
 ## 19. 实现顺序
 
@@ -882,7 +879,7 @@ tilingKey/workspace
 6. 实现 mTile 和 task/core 算法并完成独立 UT；
 7. 实现 ASW 窗口、尾轮 valid 过滤和坐标双射 UT；
 8. 定义 HAS_BETA key；
-9. 实现 CommitTiling；
+9. 实现基类 `GetTilingKey/GetWorkspaceSize/PostTiling/DumpTilingInfo`；
 10. 完成完整 TilingContext faker UT；
 11. 与 Kernel Controller/Block 联调 raw data、key 和 block dim。
 
@@ -894,7 +891,7 @@ tilingKey/workspace
 - 所有 V1 合法 shape 能生成唯一、稳定的 tiling；
 - `M=300,targetMBlockNum=2` 得到 150+150；
 - mTile、task、ASW 无重复、无遗漏、无越界；
-- 两个 beta key 严格按 `has_beta` 选择；
+- 两个 beta key 严格按 beta 是否等于 1.0f 选择；
 - alpha 为直接传入的 float，beta 为 aclnn 转换后的内部 float；
 - 平台资源不足和所有溢出明确失败；
 - raw data 8 字节对齐，Host/Kernel 结构一致；

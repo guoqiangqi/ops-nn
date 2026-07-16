@@ -9,7 +9,7 @@
 namespace l0op {
 
 const aclTensor* MuonBmmScaleAdd(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, float alpha,
-                                 float beta, bool hasBeta, aclTensor* y, aclOpExecutor* executor);
+                                 float beta, aclTensor* y, aclOpExecutor* executor);
 
 } // namespace l0op
 

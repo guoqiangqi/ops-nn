@@ -17,7 +17,6 @@ REG_OP(MuonBmmScaleAdd)
     .OUTPUT(y, TensorType({DT_BF16}))
     .REQUIRED_ATTR(alpha, Float)
     .REQUIRED_ATTR(beta, Float)
-    .REQUIRED_ATTR(has_beta, Bool)
     .OP_END_FACTORY_REG(MuonBmmScaleAdd)
 
 } // namespace ge

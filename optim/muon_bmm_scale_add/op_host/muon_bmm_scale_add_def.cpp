@@ -38,7 +38,6 @@ public:
 
         this->Attr("alpha").AttrType(REQUIRED).Float(1.0F);
         this->Attr("beta").AttrType(REQUIRED).Float(1.0F);
-        this->Attr("has_beta").AttrType(REQUIRED).Bool(false);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
@@ -46,7 +45,7 @@ public:
             .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false);
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

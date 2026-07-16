@@ -76,7 +76,7 @@ private:
 
     __aicore__ inline void CopyGmToL1(const MuonBmmScaleAddTask& task, uint32_t kOffset, uint32_t kSize, uint32_t stage)
     {
-        const uint32_t mAlign = MuonCeilAlign(task.mSize, 16U);
+        const uint32_t mAlign = Ops::Base::CeilAlign(task.mSize, 16U);
         auto aL1 = aL1_[stage * A_STAGE_ELEM];
         auto bL1 = bL1_[stage * B_STAGE_ELEM];
         AscendC::Nd2NzParams aParams;
@@ -96,7 +96,7 @@ private:
         bParams.dValue = task.nSize;
         bParams.srcNdMatrixStride = 0;
         bParams.srcDValue = tiling_->n;
-        bParams.dstNzC0Stride = MuonCeilAlign(kSize, 16U);
+        bParams.dstNzC0Stride = Ops::Base::CeilAlign(kSize, 16U);
         bParams.dstNzNStride = 1;
         bParams.dstNzMatrixStride = 0;
         AscendC::DataCopy(bL1, x2Gm_[task.x2Base + static_cast<uint64_t>(kOffset) * tiling_->n], bParams);
@@ -110,24 +110,24 @@ private:
         AscendC::LoadData2DParamsV2 aParams;
         aParams.mStartPosition = 0;
         aParams.kStartPosition = 0;
-        aParams.mStep = MuonCeilAlign(task.mSize, 16U) / 16U;
-        aParams.kStep = MuonCeilAlign(kSize, 16U) / 16U;
-        aParams.srcStride = MuonCeilAlign(task.mSize, 16U) / 16U;
-        aParams.dstStride = MuonCeilAlign(task.mSize, 16U) / 16U;
+        aParams.mStep = Ops::Base::CeilAlign(task.mSize, 16U) / 16U;
+        aParams.kStep = Ops::Base::CeilAlign(kSize, 16U) / 16U;
+        aParams.srcStride = Ops::Base::CeilAlign(task.mSize, 16U) / 16U;
+        aParams.dstStride = Ops::Base::CeilAlign(task.mSize, 16U) / 16U;
         aParams.ifTranspose = false;
         AscendC::LoadData(aL0_[l0Stage * L0A_STAGE_ELEM],
-                          aL1_[l1Stage * A_STAGE_ELEM + kOffset * MuonCeilAlign(task.mSize, 16U)], aParams);
+                          aL1_[l1Stage * A_STAGE_ELEM + kOffset * Ops::Base::CeilAlign(task.mSize, 16U)], aParams);
 
         AscendC::LoadData2DParamsV2 bParams;
         bParams.mStartPosition = 0;
         bParams.kStartPosition = 0;
-        bParams.mStep = MuonCeilAlign(kSize, 16U) / 16U;
-        bParams.kStep = MuonCeilAlign(task.nSize, 16U) / 16U;
-        bParams.srcStride = MuonCeilAlign(kSize, 16U) / 16U;
-        bParams.dstStride = MuonCeilAlign(task.nSize, 16U) / 16U;
+        bParams.mStep = Ops::Base::CeilAlign(kSize, 16U) / 16U;
+        bParams.kStep = Ops::Base::CeilAlign(task.nSize, 16U) / 16U;
+        bParams.srcStride = Ops::Base::CeilAlign(kSize, 16U) / 16U;
+        bParams.dstStride = Ops::Base::CeilAlign(task.nSize, 16U) / 16U;
         bParams.ifTranspose = true;
         AscendC::LoadData(bL0_[l0Stage * L0B_STAGE_ELEM],
-                          bL1_[l1Stage * B_STAGE_ELEM + kOffset * MuonCeilAlign(task.nSize, 16U)], bParams);
+                          bL1_[l1Stage * B_STAGE_ELEM + kOffset * Ops::Base::CeilAlign(task.nSize, 16U)], bParams);
     }
 
     __aicore__ inline void FixpipeToAiv(const MuonBmmScaleAddTask& task)
