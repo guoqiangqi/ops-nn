@@ -544,7 +544,7 @@ protected:
     MatMulV3TilingKey* tilingKeyObj;
 
 private:
-    static constexpr size_t SHIFT_VALUE_INDEX = 6; // tilingcontext内的Attr由4个protoAttr+1个ascendc_op_para_size+enable_uncache+shift_value组成
+    static constexpr int64_t SHIFT_VALUE_INDEX = 6; // tilingcontext内的Attr由4个protoAttr+1个ascendc_op_para_size+enable_uncache+shift_value组成
     static constexpr int64_t ORI_SHIFT_VALUE = 42; // 未设置shiftValue或设置为0，则使用默认值进行计算
     int64_t shiftValue_ = 0;
     bool supportMmadS8S4_ = false;
