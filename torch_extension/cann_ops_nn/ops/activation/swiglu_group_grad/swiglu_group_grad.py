@@ -21,6 +21,10 @@ def _check_swiglu_group_grad_inputs(
         grad_y.dim() in (2, 3),
         lambda: f"grad_y must be 2D or 3D, but got {grad_y.dim()}D",
     )
+    torch._check(
+        grad_y.dtype in (torch.float16, torch.bfloat16, torch.float32),
+        lambda: f"grad_y must be FLOAT16, BFLOAT16, or FLOAT32, but got {grad_y.dtype}",
+    )
     torch._check(x.dim() == grad_y.dim(), lambda: "x rank must equal grad_y rank")
     for dim in range(grad_y.dim() - 1):
         torch._check(
@@ -96,7 +100,7 @@ class SwigluGroupGradOpBuilder(OpBuilder):
             )
             grad_x = grad_y.new_empty(x.shape)
             grad_weight = (
-                weight.new_empty(weight.shape, dtype=torch.float32)
+                grad_y.new_empty(weight.shape, dtype=torch.float32)
                 if weight is not None
                 else grad_y.new_empty((0,), dtype=torch.float32)
             )
