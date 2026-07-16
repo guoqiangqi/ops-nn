@@ -291,7 +291,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         DataCopy(al1, fmapGm, p);
     } else {
-        LoadFmapL1NCHW(x);
+        LoadFmapL1NCHW(x, ogFmapOff);
     }
 }
 
