@@ -42,24 +42,22 @@
 #define ACLNN_SUCCESS 0
 #endif
 
-#define ACL_CHECK(ret, msg)                                          \
-    do {                                                             \
-        aclError _ret = (ret);                                       \
-        if (_ret != ACL_SUCCESS) {                                   \
-            std::cerr << "[ERROR] " << msg << " failed, ret="        \
-                      << _ret << std::endl;                          \
-            return 1;                                                \
-        }                                                            \
+#define ACL_CHECK(ret, msg)                                                         \
+    do {                                                                            \
+        aclError _ret = (ret);                                                      \
+        if (_ret != ACL_SUCCESS) {                                                  \
+            std::cerr << "[ERROR] " << msg << " failed, ret=" << _ret << std::endl; \
+            return 1;                                                               \
+        }                                                                           \
     } while (0)
 
-#define ACLNN_CHECK(ret, msg)                                        \
-    do {                                                             \
-        aclnnStatus _ret = (ret);                                    \
-        if (_ret != ACLNN_SUCCESS) {                                 \
-            std::cerr << "[ERROR] " << msg << " failed, ret="        \
-                      << _ret << std::endl;                          \
-            return 1;                                                \
-        }                                                            \
+#define ACLNN_CHECK(ret, msg)                                                       \
+    do {                                                                            \
+        aclnnStatus _ret = (ret);                                                   \
+        if (_ret != ACLNN_SUCCESS) {                                                \
+            std::cerr << "[ERROR] " << msg << " failed, ret=" << _ret << std::endl; \
+            return 1;                                                               \
+        }                                                                           \
     } while (0)
 
 // ---- fp16 <-> float 互转（round-to-nearest-even，简化版，足够演示范围数值精确）
@@ -70,8 +68,10 @@ static uint16_t FloatToHalf(float f)
     uint32_t sign = (bits >> 16) & 0x8000u;
     int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF) - 127 + 15;
     uint32_t frac = (bits >> 13) & 0x3FFu;
-    if (exp <= 0) return static_cast<uint16_t>(sign);
-    if (exp >= 31) return static_cast<uint16_t>(sign | 0x7C00u);
+    if (exp <= 0)
+        return static_cast<uint16_t>(sign);
+    if (exp >= 31)
+        return static_cast<uint16_t>(sign | 0x7C00u);
     return static_cast<uint16_t>(sign | (exp << 10) | frac);
 }
 
@@ -108,8 +108,8 @@ static int TestFloat32(aclrtStream stream)
     const double sigma = 1.0;
     // 覆盖 diff>σ / |diff|≤σ / diff<−σ / diff=0
     std::vector<float> hPredict = {3.0f, -2.0f, 0.5f, 1.0f, -0.5f, 5.0f, -5.0f, 2.0f};
-    std::vector<float> hLabel   = {0.0f,  0.0f, 0.0f, 0.5f,  0.5f, 0.0f,  0.0f, 2.0f};
-    std::vector<float> hDout    = {1.0f,  1.0f, 1.0f, 2.0f,  2.0f, 0.5f,  0.5f, 3.0f};
+    std::vector<float> hLabel = {0.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 2.0f};
+    std::vector<float> hDout = {1.0f, 1.0f, 1.0f, 2.0f, 2.0f, 0.5f, 0.5f, 3.0f};
     const int64_t numElements = static_cast<int64_t>(hPredict.size());
     std::vector<int64_t> shape = {numElements};
     int64_t numDims = 1;
@@ -122,31 +122,33 @@ static int TestFloat32(aclrtStream stream)
     int64_t tensorSize = numElements * static_cast<int64_t>(sizeof(float));
 
     void* dPredict = nullptr;
-    void* dLabel   = nullptr;
-    void* dDout    = nullptr;
-    void* dOut     = nullptr;
+    void* dLabel = nullptr;
+    void* dDout = nullptr;
+    void* dOut = nullptr;
     ACL_CHECK(aclrtMalloc(&dPredict, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dPredict");
-    ACL_CHECK(aclrtMalloc(&dLabel,   tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
-    ACL_CHECK(aclrtMalloc(&dDout,    tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
-    ACL_CHECK(aclrtMalloc(&dOut,     tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
-    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dPredict");
-    ACL_CHECK(aclrtMemcpy(dLabel,   tensorSize, hLabel.data(),   tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dLabel");
-    ACL_CHECK(aclrtMemcpy(dDout,    tensorSize, hDout.data(),    tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
+    ACL_CHECK(aclrtMalloc(&dLabel, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
+    ACL_CHECK(aclrtMalloc(&dDout, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
+    ACL_CHECK(aclrtMalloc(&dOut, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
+    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dPredict");
+    ACL_CHECK(aclrtMemcpy(dLabel, tensorSize, hLabel.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dLabel");
+    ACL_CHECK(aclrtMemcpy(dDout, tensorSize, hDout.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
 
-    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dPredict);
-    aclTensor* aclLabel   = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dLabel);
-    aclTensor* aclDout    = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dDout);
-    aclTensor* aclOut     = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dOut);
+    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                            numDims, dPredict);
+    aclTensor* aclLabel = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                          numDims, dLabel);
+    aclTensor* aclDout = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                         numDims, dDout);
+    aclTensor* aclOut = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                        numDims, dOut);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ACLNN_CHECK(aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout,
-                                                       sigma, aclOut, &workspaceSize, &executor),
-                "aclnnSmoothL1LossGradGetWorkspaceSize");
+    ACLNN_CHECK(
+        aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout, sigma, aclOut, &workspaceSize, &executor),
+        "aclnnSmoothL1LossGradGetWorkspaceSize");
 
     void* workspace = nullptr;
     if (workspaceSize > 0) {
@@ -168,10 +170,10 @@ static int TestFloat32(aclrtStream stream)
         float err = std::abs(hOut[i] - hExpected[i]);
         float tol = atol + rtol * std::abs(hExpected[i]);
         bool ok = (err <= tol);
-        if (!ok) passed = false;
+        if (!ok)
+            passed = false;
         std::cout << "  predict=" << hPredict[i] << " label=" << hLabel[i] << " dout=" << hDout[i]
-                  << " -> gradient=" << hOut[i]
-                  << " (expected " << hExpected[i] << ", err " << err
+                  << " -> gradient=" << hOut[i] << " (expected " << hExpected[i] << ", err " << err
                   << (ok ? " OK" : " FAIL") << ")" << std::endl;
     }
     std::cout << (passed ? "[PASS] float32" : "[FAIL] float32") << std::endl << std::endl;
@@ -180,7 +182,8 @@ static int TestFloat32(aclrtStream stream)
     aclDestroyTensor(aclLabel);
     aclDestroyTensor(aclDout);
     aclDestroyTensor(aclOut);
-    if (workspace) aclrtFree(workspace);
+    if (workspace)
+        aclrtFree(workspace);
     aclrtFree(dPredict);
     aclrtFree(dLabel);
     aclrtFree(dDout);
@@ -193,8 +196,8 @@ static int TestFloat32Sigma(aclrtStream stream)
 {
     const double sigma = 2.0;
     std::vector<float> hPredict = {3.0f, -2.0f, 0.5f, 1.0f, -0.5f, 5.0f, -5.0f, 2.0f};
-    std::vector<float> hLabel   = {0.0f,  0.0f, 0.0f, 0.5f,  0.5f, 0.0f,  0.0f, 2.0f};
-    std::vector<float> hDout    = {1.0f,  1.0f, 1.0f, 2.0f,  2.0f, 0.5f,  0.5f, 3.0f};
+    std::vector<float> hLabel = {0.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 2.0f};
+    std::vector<float> hDout = {1.0f, 1.0f, 1.0f, 2.0f, 2.0f, 0.5f, 0.5f, 3.0f};
     const int64_t numElements = static_cast<int64_t>(hPredict.size());
     std::vector<int64_t> shape = {numElements};
     int64_t numDims = 1;
@@ -207,31 +210,33 @@ static int TestFloat32Sigma(aclrtStream stream)
     int64_t tensorSize = numElements * static_cast<int64_t>(sizeof(float));
 
     void* dPredict = nullptr;
-    void* dLabel   = nullptr;
-    void* dDout    = nullptr;
-    void* dOut     = nullptr;
+    void* dLabel = nullptr;
+    void* dDout = nullptr;
+    void* dOut = nullptr;
     ACL_CHECK(aclrtMalloc(&dPredict, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dPredict");
-    ACL_CHECK(aclrtMalloc(&dLabel,   tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
-    ACL_CHECK(aclrtMalloc(&dDout,    tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
-    ACL_CHECK(aclrtMalloc(&dOut,     tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
-    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dPredict");
-    ACL_CHECK(aclrtMemcpy(dLabel,   tensorSize, hLabel.data(),   tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dLabel");
-    ACL_CHECK(aclrtMemcpy(dDout,    tensorSize, hDout.data(),    tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
+    ACL_CHECK(aclrtMalloc(&dLabel, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
+    ACL_CHECK(aclrtMalloc(&dDout, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
+    ACL_CHECK(aclrtMalloc(&dOut, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
+    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dPredict");
+    ACL_CHECK(aclrtMemcpy(dLabel, tensorSize, hLabel.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dLabel");
+    ACL_CHECK(aclrtMemcpy(dDout, tensorSize, hDout.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
 
-    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dPredict);
-    aclTensor* aclLabel   = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dLabel);
-    aclTensor* aclDout    = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dDout);
-    aclTensor* aclOut     = aclCreateTensor(shape.data(), numDims, ACL_FLOAT,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dOut);
+    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                            numDims, dPredict);
+    aclTensor* aclLabel = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                          numDims, dLabel);
+    aclTensor* aclDout = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                         numDims, dDout);
+    aclTensor* aclOut = aclCreateTensor(shape.data(), numDims, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                        numDims, dOut);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ACLNN_CHECK(aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout,
-                                                       sigma, aclOut, &workspaceSize, &executor),
-                "aclnnSmoothL1LossGradGetWorkspaceSize");
+    ACLNN_CHECK(
+        aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout, sigma, aclOut, &workspaceSize, &executor),
+        "aclnnSmoothL1LossGradGetWorkspaceSize");
     void* workspace = nullptr;
     if (workspaceSize > 0) {
         ACL_CHECK(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc workspace");
@@ -248,10 +253,10 @@ static int TestFloat32Sigma(aclrtStream stream)
         float err = std::abs(hOut[i] - hExpected[i]);
         float tol = atol + rtol * std::abs(hExpected[i]);
         bool ok = (err <= tol);
-        if (!ok) passed = false;
+        if (!ok)
+            passed = false;
         std::cout << "  predict=" << hPredict[i] << " label=" << hLabel[i] << " dout=" << hDout[i]
-                  << " -> gradient=" << hOut[i]
-                  << " (expected " << hExpected[i] << ", err " << err
+                  << " -> gradient=" << hOut[i] << " (expected " << hExpected[i] << ", err " << err
                   << (ok ? " OK" : " FAIL") << ")" << std::endl;
     }
     std::cout << (passed ? "[PASS] float32 sigma=2.0" : "[FAIL] float32 sigma=2.0") << std::endl << std::endl;
@@ -260,7 +265,8 @@ static int TestFloat32Sigma(aclrtStream stream)
     aclDestroyTensor(aclLabel);
     aclDestroyTensor(aclDout);
     aclDestroyTensor(aclOut);
-    if (workspace) aclrtFree(workspace);
+    if (workspace)
+        aclrtFree(workspace);
     aclrtFree(dPredict);
     aclrtFree(dLabel);
     aclrtFree(dDout);
@@ -273,8 +279,8 @@ static int TestFloat16(aclrtStream stream)
 {
     const double sigma = 1.0;
     std::vector<float> fPredict = {3.0f, -2.0f, 0.5f, 1.0f, -0.5f, 5.0f, -5.0f, 2.0f};
-    std::vector<float> fLabel   = {0.0f,  0.0f, 0.0f, 0.5f,  0.5f, 0.0f,  0.0f, 2.0f};
-    std::vector<float> fDout    = {1.0f,  1.0f, 1.0f, 2.0f,  2.0f, 0.5f,  0.5f, 3.0f};
+    std::vector<float> fLabel = {0.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 2.0f};
+    std::vector<float> fDout = {1.0f, 1.0f, 1.0f, 2.0f, 2.0f, 0.5f, 0.5f, 3.0f};
     const int64_t numElements = static_cast<int64_t>(fPredict.size());
     std::vector<int64_t> shape = {numElements};
     int64_t numDims = 1;
@@ -284,8 +290,8 @@ static int TestFloat16(aclrtStream stream)
     std::vector<uint16_t> hDout(numElements);
     for (int64_t i = 0; i < numElements; ++i) {
         hPredict[i] = FloatToHalf(fPredict[i]);
-        hLabel[i]   = FloatToHalf(fLabel[i]);
-        hDout[i]    = FloatToHalf(fDout[i]);
+        hLabel[i] = FloatToHalf(fLabel[i]);
+        hDout[i] = FloatToHalf(fDout[i]);
     }
 
     std::vector<float> hExpected(numElements);
@@ -296,31 +302,33 @@ static int TestFloat16(aclrtStream stream)
     int64_t tensorSize = numElements * static_cast<int64_t>(sizeof(uint16_t));
 
     void* dPredict = nullptr;
-    void* dLabel   = nullptr;
-    void* dDout    = nullptr;
-    void* dOut     = nullptr;
+    void* dLabel = nullptr;
+    void* dDout = nullptr;
+    void* dOut = nullptr;
     ACL_CHECK(aclrtMalloc(&dPredict, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dPredict");
-    ACL_CHECK(aclrtMalloc(&dLabel,   tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
-    ACL_CHECK(aclrtMalloc(&dDout,    tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
-    ACL_CHECK(aclrtMalloc(&dOut,     tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
-    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dPredict");
-    ACL_CHECK(aclrtMemcpy(dLabel,   tensorSize, hLabel.data(),   tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dLabel");
-    ACL_CHECK(aclrtMemcpy(dDout,    tensorSize, hDout.data(),    tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
+    ACL_CHECK(aclrtMalloc(&dLabel, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLabel");
+    ACL_CHECK(aclrtMalloc(&dDout, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dDout");
+    ACL_CHECK(aclrtMalloc(&dOut, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOut");
+    ACL_CHECK(aclrtMemcpy(dPredict, tensorSize, hPredict.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dPredict");
+    ACL_CHECK(aclrtMemcpy(dLabel, tensorSize, hLabel.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE),
+              "aclrtMemcpy dLabel");
+    ACL_CHECK(aclrtMemcpy(dDout, tensorSize, hDout.data(), tensorSize, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dDout");
 
-    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dPredict);
-    aclTensor* aclLabel   = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dLabel);
-    aclTensor* aclDout    = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dDout);
-    aclTensor* aclOut     = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16,
-                                            nullptr, 0, ACL_FORMAT_ND, shape.data(), numDims, dOut);
+    aclTensor* aclPredict = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                            numDims, dPredict);
+    aclTensor* aclLabel = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                          numDims, dLabel);
+    aclTensor* aclDout = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                         numDims, dDout);
+    aclTensor* aclOut = aclCreateTensor(shape.data(), numDims, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, shape.data(),
+                                        numDims, dOut);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ACLNN_CHECK(aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout,
-                                                       sigma, aclOut, &workspaceSize, &executor),
-                "aclnnSmoothL1LossGradGetWorkspaceSize");
+    ACLNN_CHECK(
+        aclnnSmoothL1LossGradGetWorkspaceSize(aclPredict, aclLabel, aclDout, sigma, aclOut, &workspaceSize, &executor),
+        "aclnnSmoothL1LossGradGetWorkspaceSize");
     void* workspace = nullptr;
     if (workspaceSize > 0) {
         ACL_CHECK(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc workspace");
@@ -339,10 +347,10 @@ static int TestFloat16(aclrtStream stream)
         float err = std::abs(actual - hExpected[i]);
         float tol = atol + rtol * std::abs(hExpected[i]);
         bool ok = (err <= tol);
-        if (!ok) passed = false;
+        if (!ok)
+            passed = false;
         std::cout << "  predict=" << fPredict[i] << " label=" << fLabel[i] << " dout=" << fDout[i]
-                  << " -> gradient=" << actual
-                  << " (expected " << hExpected[i] << ", err " << err
+                  << " -> gradient=" << actual << " (expected " << hExpected[i] << ", err " << err
                   << (ok ? " OK" : " FAIL") << ")" << std::endl;
     }
     std::cout << (passed ? "[PASS] float16" : "[FAIL] float16") << std::endl << std::endl;
@@ -351,7 +359,8 @@ static int TestFloat16(aclrtStream stream)
     aclDestroyTensor(aclLabel);
     aclDestroyTensor(aclDout);
     aclDestroyTensor(aclOut);
-    if (workspace) aclrtFree(workspace);
+    if (workspace)
+        aclrtFree(workspace);
     aclrtFree(dPredict);
     aclrtFree(dLabel);
     aclrtFree(dDout);
@@ -369,16 +378,16 @@ int main()
     ACL_CHECK(aclrtCreateStream(&stream), "aclrtCreateStream");
 
     std::cout << "=== SmoothL1LossGrad ACLNN Test"
-              << " (gradient = clamp((predict-label)/sigma, -1, 1) * dout) ==="
-              << std::endl << std::endl;
+              << " (gradient = clamp((predict-label)/sigma, -1, 1) * dout) ===" << std::endl
+              << std::endl;
 
     int r1 = TestFloat32(stream);
     int r2 = TestFloat32Sigma(stream);
     int r3 = TestFloat16(stream);
 
     bool allPassed = (r1 == 0 && r2 == 0 && r3 == 0);
-    std::cout << (allPassed ? "[PASS] All ACLNN dtype/sigma tests passed."
-                            : "[FAIL] Some ACLNN tests failed.") << std::endl;
+    std::cout << (allPassed ? "[PASS] All ACLNN dtype/sigma tests passed." : "[FAIL] Some ACLNN tests failed.")
+              << std::endl;
 
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);

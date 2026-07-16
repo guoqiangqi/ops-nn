@@ -28,8 +28,8 @@ namespace l0op {
 // sigma 为 float：op 属性注册为 Float（4B），OP_ATTR 按 C++ 变量类型序列化，
 //   必须与 def.cpp/proto 的 Float 属性一致（若用 double 则序列化 8B，Tiling GetAttrPointer<float>
 //   读低 4B，sigma=1.0 会误读为 0.0）。参考 relu6_d L0 签名。
-const aclTensor* SmoothL1LossGrad(const aclTensor* predict, const aclTensor* label,
-                                  const aclTensor* dout, float sigma, aclOpExecutor* executor);
+const aclTensor* SmoothL1LossGrad(const aclTensor* predict, const aclTensor* label, const aclTensor* dout, float sigma,
+                                  aclOpExecutor* executor);
 
 } // namespace l0op
 

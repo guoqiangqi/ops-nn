@@ -1,734 +1,731 @@
-{
-  "case_count": 10,
-  "cases": [
-    {
-      "id": 1,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
-      },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+[
+  {
+    "id": 1,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": true
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 2,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": true
+  },
+  {
+    "id": 2,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": true
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 3,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": true
+  },
+  {
+    "id": 3,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": true
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 4,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": true
+  },
+  {
+    "id": 4,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 5,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 5,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 6,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 2.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 6,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 7,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            8
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 0.5,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 2.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 7,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 8,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp32",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 0.5,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 8,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 9,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "fp16",
-          "shape": [
-            256
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 9,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
+      },
+      "perf": "not_key"
     },
-    {
-      "id": 10,
-      "name": "aclnn.smooth.l1.loss.grad",
-      "aclnn_name": "SmoothL1LossGrad",
-      "api_type": "ascend_aclnn_smooth_l1_loss_grad",
-      "standard": {
-        "acc": {
-          "single_bm": {
-            "type": "high_precision"
-          }
-        },
-        "perf": "not_key"
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
       },
-      "inputs": [
-        {
-          "name": "predict",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "label",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            0
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "dout",
-          "type": "tensor",
-          "required": true,
-          "dtype": "bf16",
-          "shape": [
-            8,
-            16
-          ],
-          "range_values": [
-            -5,
-            5
-          ],
-          "backward": false,
-          "align_32B": null
-        },
-        {
-          "name": "sigma",
-          "type": "attr",
-          "required": true,
-          "dtype": "float",
-          "shape": null,
-          "range_values": 1.0,
-          "backward": false,
-          "align_32B": null
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  },
+  {
+    "id": 10,
+    "name": "aclnn.smooth.l1.loss.grad",
+    "aclnn_name": "SmoothL1LossGrad",
+    "api_type": "ascend_aclnn_smooth_l1_loss_grad",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_precision"
         }
-      ],
-      "is_boundary": false
-    }
-  ]
-}
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "predict",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "label",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          0
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "gradOutput",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null
+      },
+      {
+        "name": "sigma",
+        "type": "attr",
+        "required": true,
+        "dtype": "float",
+        "shape": null,
+        "range_values": 1.0,
+        "backward": false,
+        "align_32B": null
+      }
+    ],
+    "is_boundary": false
+  }
+]

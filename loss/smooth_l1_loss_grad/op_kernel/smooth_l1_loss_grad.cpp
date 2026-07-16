@@ -28,9 +28,8 @@
 #include "arch35/smooth_l1_loss_grad.h"
 
 template <typename D_T_X>
-__global__ __aicore__ void smooth_l1_loss_grad(
-    GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void smooth_l1_loss_grad(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
+                                               GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SmoothL1LossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SmoothL1LossGradTilingData, tilingData, tiling);

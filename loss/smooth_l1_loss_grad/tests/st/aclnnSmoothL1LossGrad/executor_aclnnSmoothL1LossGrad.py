@@ -9,7 +9,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import torch
-import numpy as np
 
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
@@ -33,10 +32,12 @@ class MethodAclnnSmoothL1LossGradApi(BaseApi):
         OpsDataset.seed_everything()
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        self.predict_ = input_data.kwargs['predict']
-        self.label_ = input_data.kwargs['label']
-        self.dout_ = input_data.kwargs['dout']
-        self.sigma_ = input_data.kwargs['sigma']
+        self.predict_ = input_data.kwargs["predict"]
+        self.label_ = input_data.kwargs["label"]
+        self.dout_ = input_data.kwargs["gradOutput"]
+        self.sigma_ = input_data.kwargs["sigma"]
 
-        output_data = cal_smooth_l1_loss_grad(self.predict_, self.label_, self.dout_, self.sigma_)
+        output_data = cal_smooth_l1_loss_grad(
+            self.predict_, self.label_, self.dout_, self.sigma_
+        )
         return output_data

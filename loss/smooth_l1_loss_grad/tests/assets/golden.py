@@ -14,7 +14,7 @@ __golden__ = {"kernel": {"smooth_l1_loss_grad": "smooth_l1_loss_grad_golden"}}
 
 
 def smooth_l1_loss_grad_golden(predict, label, dout, *, sigma=1.0, **kwargs):
-    '''
+    """
     Golden function for smooth_l1_loss_grad.
     All the parameters (names and order) follow @smooth_l1_loss_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -30,7 +30,7 @@ def smooth_l1_loss_grad_golden(predict, label, dout, *, sigma=1.0, **kwargs):
 
     Returns:
         Output tensor (gradient, same shape/dtype as predict)
-    '''
+    """
     input_dtype = predict.dtype
     if input_dtype.name == "bfloat16":
         predict = predict.astype("float32")
