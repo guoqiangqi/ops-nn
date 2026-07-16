@@ -17,21 +17,23 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-#define __SWIGLU_GROUP_GRAD_TILING_KEY_H__
-#include "../../../../op_kernel/swiglu_group_grad_tiling_key.h"
-#include "../../../../op_kernel/swiglu_group_grad.cpp"
+#include "swiglu_group_grad_tiling_def.h"
+
+#ifdef __CCE_KT_TEST__
+#include "../../../op_kernel/swiglu_group_grad.cpp"
+#endif
 
 using namespace std;
 using namespace SwigluGroupGradOps;
 
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HAT>
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 static void swiglu_group_grad_kernel(
     GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
     GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwigluGroupGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
-    SwigluGroupGradBase<inType, HC, HTK, HAT> op;
+    SwigluGroupGradBase<inType, HC, HTK, HYO, HAT> op;
     op.Init(
         dy, x, topkWeightOptional, yOrigin, availTokenOptional, dxOut, dTopWeightsOutOptional, workspace, &tilingData);
     op.Process();
@@ -76,7 +78,7 @@ TEST_F(swiglu_group_grad_test, test_case_fp32_no_clamp_no_topk_no_avail)
 
     auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
                          GM_ADDR ws, GM_ADDR t) {
-        swiglu_group_grad_kernel<float, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
+        swiglu_group_grad_kernel<float, 0, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);
@@ -124,7 +126,7 @@ TEST_F(swiglu_group_grad_test, test_case_fp16_no_clamp_no_topk_no_avail)
 
     auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
                          GM_ADDR ws, GM_ADDR t) {
-        swiglu_group_grad_kernel<half, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
+        swiglu_group_grad_kernel<half, 0, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);
@@ -172,7 +174,7 @@ TEST_F(swiglu_group_grad_test, test_case_fp32_with_clamp)
 
     auto KernelFunc = [](GM_ADDR dy, GM_ADDR x, GM_ADDR topk, GM_ADDR yO, GM_ADDR avail, GM_ADDR dx, GM_ADDR dw,
                          GM_ADDR ws, GM_ADDR t) {
-        swiglu_group_grad_kernel<float, 1, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
+        swiglu_group_grad_kernel<float, 1, 0, 0, 0>(dy, x, topk, yO, avail, dx, dw, ws, t);
     };
 
     ICPU_SET_TILING_KEY(0);

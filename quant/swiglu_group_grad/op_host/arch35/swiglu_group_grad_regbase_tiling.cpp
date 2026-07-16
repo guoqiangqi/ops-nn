@@ -26,6 +26,7 @@ constexpr uint64_t WS_SYS_SIZE = 0U;
 constexpr int64_t FP32_BYTES_HOST = 4;
 constexpr int64_t FP32_ALIGN_HOST = 8;
 constexpr int64_t VEC_ALIGN_HOST = 64;
+constexpr int64_t MIN_EXACT_CHUNK_H = 128;
 constexpr int64_t UB_MARGIN_BYTES = 8 * 1024;
 
 namespace {
@@ -85,7 +86,6 @@ int64_t SwigluGroupGradArch35Tiling::CalcNormalUbBytes(int64_t rows, int64_t HA,
 
 int64_t SwigluGroupGradArch35Tiling::CalcSplitUbBytes(int64_t chunkH, int64_t HA, int64_t dt)
 {
-    int64_t chunks = CeilDivHost(HA, chunkH);
     int64_t dyQBytes = chunkH * dt;
     int64_t xQBytes = 2 * chunkH * dt;
     int64_t dxOutQBytes = 2 * chunkH * dt;
@@ -101,10 +101,9 @@ int64_t SwigluGroupGradArch35Tiling::CalcSplitUbBytes(int64_t chunkH, int64_t HA
             yOriginBytes += chunkH * FP32_BYTES_HOST;
         }
     }
-    int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
     int64_t weightBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
     int64_t dwOutBytes = inputData_.isWeight ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-    return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes + dwOutBytes;
+    return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::TryCalcNormalTiling(
@@ -170,8 +169,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::TryCalcSplitTiling(
             perElementBytes += FP32_BYTES_HOST;
         }
     }
-    int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
-                            (inputData_.isWeight ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
+    int64_t minFixedBytes = inputData_.isWeight ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
     OP_CHECK_IF(
         perElementBytes <= 0 || ubUsable <= minFixedBytes,
         OP_LOGE(
@@ -184,16 +182,15 @@ ge::graphStatus SwigluGroupGradArch35Tiling::TryCalcSplitTiling(
     if (ubChunkH > HA) {
         ubChunkH = HA;
     }
-    if (ubChunkH < VEC_ALIGN_HOST) {
-        ubChunkH = VEC_ALIGN_HOST;
-    }
-    while (ubChunkH >= VEC_ALIGN_HOST && CalcSplitUbBytes(ubChunkH, HA, dt) > ubUsable) {
+    while (ubChunkH >= MIN_EXACT_CHUNK_H && CalcSplitUbBytes(ubChunkH, HA, dt) > ubUsable) {
         ubChunkH -= VEC_ALIGN_HOST;
     }
     OP_CHECK_IF(
-        ubChunkH < VEC_ALIGN_HOST,
+        ubChunkH < MIN_EXACT_CHUNK_H,
         OP_LOGE(
-            context_->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, inputData_.H, HA),
+            context_->GetNodeName(),
+            "exact NumPy reduction requires ubChunkH >= %ld, got %ld, ubUsable=%ld, H=%ld, HA=%ld",
+            MIN_EXACT_CHUNK_H, ubChunkH, ubUsable, inputData_.H, HA),
         return ge::GRAPH_FAILED);
 
     numChunksPerRow = CeilDivHost(HA, ubChunkH);
