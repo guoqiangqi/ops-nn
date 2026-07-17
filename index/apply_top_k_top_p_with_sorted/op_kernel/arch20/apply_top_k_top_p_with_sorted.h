@@ -10,7 +10,16 @@
 
 /*!
  * \file apply_top_k_top_p_with_sorted.h
- * \brief
+ * \brief 310P (arch20) kernel for ApplyTopKTopPWithSorted.
+ *
+ * 310P DataCopy consumer contract:
+ *   310P bans DataCopyPad. All GM->UB copies use DataCopy with AlignUp(elem,
+ *   BLOCK_BYTES/sizeof(T)), which may over-read the last 32B block into UB.
+ *   Consumers MUST only process the original (non-aligned) element count in
+ *   subsequent vector ops (Cast, Compare, ReduceSum, etc.). The over-read
+ *   bytes in UB are garbage and must not enter computation results.
+ *   Currently safe because all call sites pass dataNumInit_ or tailUbFactorElement_
+ *   (non-aligned) to vector ops, never the aligned copy length.
  */
 #ifndef APPLY_TOP_K_TOP_P_WITH_SORTED_H_KERNEL
 #define APPLY_TOP_K_TOP_P_WITH_SORTED_H_KERNEL
