@@ -55,6 +55,7 @@ ge::graphStatus Conv2dBaseTiling::CheckC04Mdc()
                 .c_str());
         return ge::GRAPH_FAILED;
     }
+
     return ge::GRAPH_SUCCESS;
 }
 

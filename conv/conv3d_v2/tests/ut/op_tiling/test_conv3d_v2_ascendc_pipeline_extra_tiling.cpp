@@ -53,7 +53,9 @@ int64_t InferOut3D(ConvShape convShape)
         return 0;
     }
     return (convShape.inputV + convShape.padone + convShape.padtwo - convShape.dilationV * (convShape.kernelV - 1) -
-            1) / convShape.strideV + 1;
+            1) /
+               convShape.strideV +
+           1;
 }
 
 void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
@@ -108,8 +110,8 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
     std::vector<int64_t> stridesVec;
     std::vector<int64_t> dilationsVec;
     if (isNdhwc) {
-        stridesVec = {1, static_cast<int64_t>(strideD), static_cast<int64_t>(strideH),
-                      static_cast<int64_t>(strideW), 1};
+        stridesVec = {1, static_cast<int64_t>(strideD), static_cast<int64_t>(strideH), static_cast<int64_t>(strideW),
+                      1};
         dilationsVec = {1, static_cast<int64_t>(dilationD), static_cast<int64_t>(dilationH),
                         static_cast<int64_t>(dilationW), 1};
     } else {
@@ -200,9 +202,18 @@ protected:
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, basic_3d_conv_success)
 {
-    RunConv3dPipelineTest({"basic_3d", {1, 16, 8, 16, 16}, {16, 16, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           1, "SPECIFIC", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"basic_3d",
+                           {1, 16, 8, 16, 16},
+                           {16, 16, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -210,9 +221,18 @@ TEST_F(TestConv3dPipelineExtra, basic_3d_conv_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, group_conv_success)
 {
-    RunConv3dPipelineTest({"group_conv", {1, 32, 4, 16, 16}, {64, 8, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           4, "SPECIFIC", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"group_conv",
+                           {1, 32, 4, 16, 16},
+                           {64, 8, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           4,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -220,9 +240,18 @@ TEST_F(TestConv3dPipelineExtra, group_conv_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, ndhwc_format_success)
 {
-    RunConv3dPipelineTest({"ndhwc", {1, 16, 8, 16, 32}, {32, 16, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           1, "SPECIFIC", "NDHWC", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"ndhwc",
+                           {1, 16, 8, 16, 32},
+                           {32, 16, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NDHWC",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -230,9 +259,18 @@ TEST_F(TestConv3dPipelineExtra, ndhwc_format_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, ndhwc_group_success)
 {
-    RunConv3dPipelineTest({"ndhwc_group", {1, 16, 4, 16, 32}, {16, 4, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {2, 2, 2}, {1, 1, 1},
-                           4, "SPECIFIC", "NDHWC", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"ndhwc_group",
+                           {1, 16, 4, 16, 32},
+                           {16, 4, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {2, 2, 2},
+                           {1, 1, 1},
+                           4,
+                           "SPECIFIC",
+                           "NDHWC",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -240,9 +278,18 @@ TEST_F(TestConv3dPipelineExtra, ndhwc_group_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, float32_dtype_success)
 {
-    RunConv3dPipelineTest({"fp32", {1, 16, 4, 16, 16}, {32, 16, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           1, "SPECIFIC", "NCDHW", DT_FLOAT, true, false});
+    RunConv3dPipelineTest({"fp32",
+                           {1, 16, 4, 16, 16},
+                           {32, 16, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -250,9 +297,18 @@ TEST_F(TestConv3dPipelineExtra, float32_dtype_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, same_pad_success)
 {
-    RunConv3dPipelineTest({"same_pad", {1, 16, 8, 28, 28}, {32, 16, 3, 3, 3},
-                           {0, 0, 0, 0, 0, 0}, {2, 2, 2}, {1, 1, 1},
-                           1, "SAME", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"same_pad",
+                           {1, 16, 8, 28, 28},
+                           {32, 16, 3, 3, 3},
+                           {0, 0, 0, 0, 0, 0},
+                           {2, 2, 2},
+                           {1, 1, 1},
+                           1,
+                           "SAME",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -260,9 +316,18 @@ TEST_F(TestConv3dPipelineExtra, same_pad_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, valid_pad_success)
 {
-    RunConv3dPipelineTest({"valid_pad", {1, 16, 8, 28, 28}, {32, 16, 3, 3, 3},
-                           {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                           1, "VALID", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"valid_pad",
+                           {1, 16, 8, 28, 28},
+                           {32, 16, 3, 3, 3},
+                           {0, 0, 0, 0, 0, 0},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "VALID",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -270,9 +335,18 @@ TEST_F(TestConv3dPipelineExtra, valid_pad_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, no_bias_success)
 {
-    RunConv3dPipelineTest({"no_bias", {1, 32, 4, 28, 28}, {64, 32, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {2, 2, 2}, {1, 1, 1},
-                           1, "SPECIFIC", "NCDHW", DT_FLOAT16, false, false});
+    RunConv3dPipelineTest({"no_bias",
+                           {1, 32, 4, 28, 28},
+                           {64, 32, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {2, 2, 2},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           false,
+                           false});
 }
 
 // ============================================================================
@@ -280,9 +354,18 @@ TEST_F(TestConv3dPipelineExtra, no_bias_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, depthwise_success)
 {
-    RunConv3dPipelineTest({"dw", {1, 32, 4, 14, 14}, {32, 1, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           32, "SPECIFIC", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"dw",
+                           {1, 32, 4, 14, 14},
+                           {32, 1, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           32,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -290,9 +373,18 @@ TEST_F(TestConv3dPipelineExtra, depthwise_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, batch_2_success)
 {
-    RunConv3dPipelineTest({"batch2", {2, 16, 8, 16, 16}, {16, 16, 3, 3, 3},
-                           {1, 1, 1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1},
-                           1, "SPECIFIC", "NCDHW", DT_FLOAT16, true, false});
+    RunConv3dPipelineTest({"batch2",
+                           {2, 16, 8, 16, 16},
+                           {16, 16, 3, 3, 3},
+                           {1, 1, 1, 1, 1, 1},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           true,
+                           false});
 }
 
 // ============================================================================
@@ -300,7 +392,16 @@ TEST_F(TestConv3dPipelineExtra, batch_2_success)
 // ============================================================================
 TEST_F(TestConv3dPipelineExtra, pointwise_3d_success)
 {
-    RunConv3dPipelineTest({"pointwise", {1, 128, 4, 14, 14}, {256, 128, 1, 1, 1},
-                           {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                           1, "SPECIFIC", "NCDHW", DT_FLOAT16, false, false});
+    RunConv3dPipelineTest({"pointwise",
+                           {1, 128, 4, 14, 14},
+                           {256, 128, 1, 1, 1},
+                           {0, 0, 0, 0, 0, 0},
+                           {1, 1, 1},
+                           {1, 1, 1},
+                           1,
+                           "SPECIFIC",
+                           "NCDHW",
+                           DT_FLOAT16,
+                           false,
+                           false});
 }
