@@ -118,6 +118,7 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
+    uint8_t enableSerpentine_ = 0;
 
     __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -199,6 +200,26 @@ protected:
         }
     }
 
+    __aicore__ inline void ApplySerpentineTraversal()
+    {
+        if (!this->enableSerpentine_) {
+            return;
+        }
+        if (this->loopDirect_ == LOOP_DMN) {
+            if (this->mCoreIdx_ & 1) {
+                this->nCoreIdx_ = this->nCnt_ - 1 - this->nCoreIdx_;
+            }
+        } else if (this->loopDirect_ == LOOP_DNM) {
+            if (this->nCoreIdx_ & 1) {
+                this->mCoreIdx_ = this->mCnt_ - 1 - this->mCoreIdx_;
+            }
+        } else if (this->loopDirect_ == LOOP_MDN) {
+            if (this->dCoreIdx_ & 1) {
+                this->nCoreIdx_ = this->nCnt_ - 1 - this->nCoreIdx_;
+            }
+        }
+    }
+
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
     {
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
@@ -234,6 +255,7 @@ protected:
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
         }
+        this->ApplySerpentineTraversal();
     }
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
@@ -274,6 +296,7 @@ protected:
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
         this->useUbAccumForSplitK_ = this->tiling_->useUbAccumForSplitK;
+        this->enableSerpentine_ = this->tiling_->enableSerpentine;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();

@@ -144,6 +144,7 @@ protected:
     virtual void UpdateL0CBufferMode(L0TilingParams& l0Params);
     void SetCommonTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
+    bool CheckSerpentineEnable(const CoreTilingParams& coreParams);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);

@@ -188,6 +188,7 @@ protected:
             this->mCoreIdx_ = basicBlockIdx;
         }
         this->groupCoreIdx_ = 0;
+        this->ApplySerpentineTraversal();
     }
 
     static __aicore__ inline int32_t CalcSubKernelBackPadUp(int32_t kernelSize, int32_t stride, int32_t backPad,
@@ -215,6 +216,7 @@ protected:
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
+        this->enableSerpentine_ = this->tiling_->enableSerpentine;
         CalBasicBlockCnt();
         InitBasicBlockLoopDirect();
         this->InitBlockStride();
