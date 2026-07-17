@@ -181,10 +181,6 @@ private:
     const TCubeTiling *matmulTiling_;
 
     static constexpr uint32_t HALF_ALIGN = 16;
-
-    /* ── ND2NZ staging (int8_t view of int4b_t packed data) ── */
-    GlobalTensor<int8_t>   x1RawGlobal_;        // int8_t view of x1 (int4b_t) for ND2NZ
-    TBuf<TPosition::VECCALC> nd2nzStagingBuf_;  // UB staging for ND2NZ output + 8KB temp
 };
 
 /* ════════════════════════════════════════════════════════════════
@@ -206,7 +202,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
-    x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1));
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
      * ONLY on core 0 to avoid 8-core GM scalar-read contention.
@@ -341,9 +336,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     pipe_->InitBuffer(x2L1Buf_, x2L1Size);
     pipe_->InitBuffer(l0bBuf_, x2L1Size);
     pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));
-
-    /* UB staging for ND2NZ: fractal output + 8KB temporary (per data-copy-nd2nz.md) */
-    pipe_->InitBuffer(nd2nzStagingBuf_, x1L1Size + 8192U);
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -437,36 +429,33 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
 
-            /* ── x1: GM → UB (ND2NZ) → L1 → L0A ──
-             * Same ND2NZ approach as K_G, but with curK instead of groupSize_.
-             * Handles 2D row stride, M padding to 16, ND→NZ fractal conversion. */
-            uint32_t x1DValue = curK / 2;                         // curK int4b_t = curK/2 int8_t per row
-            uint32_t x1SrcDValue = kSize_ / 2;                    // row stride in int8_t
-            uint32_t x1KFracCount = ops::CeilDiv(x1DValue, 32U);  // K-fractals
-            uint64_t x1ElemOff = (x1Offset + kChunkOff) / 2;      // int4b_t → int8_t offset
+            /* ── x1: GM → L1 (per-column strided DataCopy for ZZ fractal) ──
+             * Avoids ND2NZ (which triggers AddsImpl<int8_t> on 310P via
+             * TransND2NZ in the GM→L1 ND2NZ path). Instead, loop over
+             * 32-byte K-fractal columns, copying M rows per column with
+             * GM row stride as srcStride. Produces ZZ fractal in L1. */
+            uint32_t kTileBytes = curK * sizeof(int4b_t);
+            uint32_t kFracCount = ops::CeilDiv(kTileBytes, 32U);
+            uint32_t gmRowStrideBlks = static_cast<uint32_t>(kSize_ * sizeof(int4b_t) / 32U);
+            uint16_t srcStride = static_cast<uint16_t>(gmRowStrideBlks - 1);
+            uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
+            uint32_t colElem = 32U / sizeof(int4b_t);
+            uint64_t gmBase = x1Offset + kChunkOff;
 
-            LocalTensor<int8_t> nd2nzUb = nd2nzStagingBuf_.Get<int8_t>();
-            Nd2NzParams x1Nd2Nz{1, static_cast<uint16_t>(curSingleM), static_cast<uint16_t>(x1DValue), 0, static_cast<uint16_t>(x1SrcDValue),
-                                 static_cast<uint16_t>(x1KFracCount), 1, 0};
-            DataCopy(nd2nzUb, x1RawGlobal_[x1ElemOff], x1Nd2Nz);
-            SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-
-            /* UB → L1 */
-            uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;
-            uint32_t x1L1Bytes = (x1MFrac / 16U) * x1KFracCount * 512U;
-            LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            DataCopy(x1L1Raw, nd2nzUb,
-                     DataCopyParams{1, static_cast<uint16_t>(x1L1Bytes / 32U), 0, 0});
-            SetFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
+            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
+            for (uint32_t j = 0; j < kFracCount; j++) {
+                DataCopy(x1L1[j * mRound * colElem],
+                         x1Global_[gmBase + j * colElem],
+                         DataCopyParams{mRound, 1, srcStride, 0});
+            }
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A */
-            LocalTensor<int8_t> l0aRaw = l0aBuf_.Get<int8_t>();
             LoadData2DParams x1Ldp{};
-            x1Ldp.repeatTimes = static_cast<uint8_t>(x1KFracCount);
+            x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
-            LoadData(l0aRaw, x1L1Raw, x1Ldp);
+            LoadData(l0a, x1L1, x1Ldp);
 
             /* ── x2: GM → L1 → L0B (flat DataCopy, fixed repeatTimes) ── */
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
@@ -541,66 +530,35 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
-            if (loopK < 2) printf("V200:blk=%d KG it=%u before ND2NZ\n", GetBlockIdx(), loopK);
+            if (loopK < 2) printf("V200:blk=%d KG it=%u before x1 DataCopy\n", GetBlockIdx(), loopK);
 
-            /* ── x1: GM → UB (ND2NZ) → L1 → L0A ──
-             * ND2NZ handles: 2D row stride (m=0/m=1 separated by kSize in GM),
-             * M padding to 16, ND→NZ fractal conversion. DataCopyND2NZ supports
-             * int8_t on GM→UB path (per data-copy-nd2nz.md Table 4).
-             * Source: [curSingleM, groupSize/2] int8_t (= [curSingleM, groupSize] int4b_t)
-             * Row stride in int8_t: kSize_/2 (kSize_ int4b_t per row × 0.5 byte) */
-            uint32_t x1DValue = groupSize_ / 2;             // 256 int4b_t = 128 int8_t per row
-            uint32_t x1SrcDValue = kSize_ / 2;               // 8192 int4b_t = 4096 int8_t row stride
-            uint32_t x1KFracCount = ops::CeilDiv(x1DValue, 32U);  // 128/32 = 4 K-fractals
-            uint64_t x1ElemOff = (x1Offset + kOff) / 2;     // int4b_t offset → int8_t offset
+            /* ── x1: GM → L1 (per-column strided DataCopy for ZZ fractal) ──
+             * Avoids ND2NZ (which triggers AddsImpl<int8_t> on 310P via
+             * TransND2NZ in the GM→L1 ND2NZ path). Loop over 32-byte
+             * K-fractal columns, copying M rows per column with GM row
+             * stride as srcStride. Produces ZZ fractal in L1. */
+            uint32_t kTileBytes = groupSize_ * sizeof(int4b_t);
+            uint32_t kFracCount = ops::CeilDiv(kTileBytes, 32U);
+            uint32_t gmRowStrideBlks = static_cast<uint32_t>(kSize_ * sizeof(int4b_t) / 32U);
+            uint16_t srcStride = static_cast<uint16_t>(gmRowStrideBlks - 1);
+            uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
+            uint32_t colElem = 32U / sizeof(int4b_t);
+            uint64_t gmBase = x1Offset + kOff;
 
-            LocalTensor<int8_t> nd2nzUb = nd2nzStagingBuf_.Get<int8_t>();
-            Nd2NzParams x1Nd2Nz{1, static_cast<uint16_t>(curSingleM), static_cast<uint16_t>(x1DValue), 0, static_cast<uint16_t>(x1SrcDValue),
-                                 static_cast<uint16_t>(x1KFracCount), 1, 0};
-            DataCopy(nd2nzUb, x1RawGlobal_[x1ElemOff], x1Nd2Nz);
-            SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-
-            /* UB → L1: flat copy preserving NZ fractal byte layout */
-            uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;
-            uint32_t x1L1Bytes = (x1MFrac / 16U) * x1KFracCount * 512U;
-            LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            DataCopy(x1L1Raw, nd2nzUb,
-                     DataCopyParams{1, static_cast<uint16_t>(x1L1Bytes / 32U), 0, 0});
-            SetFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-
-            /* Debug: verify ND2NZ output in L1 for group 0, core 0.
-             * NZ fractal layout: [16 rows × 32 bytes] per fractal.
-             * As int4b_t: row 0 = [0:63], row 1 = [64:127], rows 2-15 = zeros.
-             * row 0 should match GM m=0 (high nibble), row 1 should match GM m=1 (low nibble). */
-            if (loopK == 0 && coreIdx_ == 0) {
-                PipeBarrier<PIPE_ALL>();
-                LocalTensor<int4b_t> x1L1Check = x1L1Buf_.Get<int4b_t>();
-                printf("V200:KG0 x1L1(NZ) m=0 [0:16]:");
-                for (uint32_t i = 0; i < 16; i++) {
-                    printf(" %d", static_cast<int>(x1L1Check.GetValue(i)));
-                }
-                printf("\n");
-                printf("V200:KG0 x1L1(NZ) m=1 [0:16]:");
-                for (uint32_t i = 64; i < 80; i++) {
-                    printf(" %d", static_cast<int>(x1L1Check.GetValue(i)));
-                }
-                printf("\n");
-                printf("V200:KG0 x1L1(NZ) pad [128:144]:");
-                for (uint32_t i = 128; i < 144; i++) {
-                    printf(" %d", static_cast<int>(x1L1Check.GetValue(i)));
-                }
-                printf("\n");
+            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
+            for (uint32_t j = 0; j < kFracCount; j++) {
+                DataCopy(x1L1[j * mRound * colElem],
+                         x1Global_[gmBase + j * colElem],
+                         DataCopyParams{mRound, 1, srcStride, 0});
             }
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-            /* LoadData2D: L1 (NZ int8_t) → L0A (ZZ, same bytes as int4b_t ZZ)
-             * repeatTimes = K-fractals (4 for groupSize=256), each processes 512B */
-            LocalTensor<int8_t> l0aRaw = l0aBuf_.Get<int8_t>();
+            /* LoadData2D: L1 → L0A */
             LoadData2DParams x1Ldp{};
-            x1Ldp.repeatTimes = static_cast<uint8_t>(x1KFracCount);
+            x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
-            LoadData(l0aRaw, x1L1Raw, x1Ldp);
+            LoadData(l0a, x1L1, x1Ldp);
 
             /* ── x2: GM → L1 → L0B (flat DataCopy, fractal-aligned repeatTimes) ── */
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
