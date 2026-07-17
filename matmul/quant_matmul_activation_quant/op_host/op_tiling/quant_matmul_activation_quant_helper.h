@@ -23,8 +23,10 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
-#include "../../../quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "quant_base_block_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
@@ -46,6 +48,7 @@ protected:
     bool AnalyzeInputs() override;
     bool CheckDtype() const override;
     const char *GetDefaultOpName() const override;
+    bool CalcBasicBlock() override;
     bool IsFp8Dtype(const ge::DataType dtype) const;
     
     bool IsMxQuant() const;
@@ -61,7 +64,12 @@ protected:
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void CopyV3BasicApiTilingData(
         const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
-        QMMAQ::QuantMatmulActivationQuantMMTilingData& dst);
+        DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst);
+    uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
+    void CalcTailBasicBlockAfullLoad() override;
+    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
+                                                       uint64_t secSplit, uint64_t splitMax) override;
+    bool IsAligned32(uint64_t value);
 
 private:
     QMMAQ::GeluAlg activationType_ = QMMAQ::GeluAlg::TANH;
@@ -81,6 +89,67 @@ ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+}
+
+template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
+{
+    QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt());
+    if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
+        return false;
+    }
+    const BaseBlockRes& baseBlockRes = calculator.GetOutput();
+    this->adaptiveWin_.baseM = baseBlockRes.baseM;
+    this->adaptiveWin_.baseN = baseBlockRes.baseN;
+    this->adaptiveWin_.baseK = baseBlockRes.baseK;
+    this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+    return true;
+}
+
+template <typename BaseT>
+uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
+{
+    return this->inputParams_.transB ? MX_BASEN_ALIGN :
+                                 GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+}
+
+template <typename BaseT>
+void QuantMatmulActivationQuantHelper<BaseT>::CalcTailBasicBlockAfullLoad()
+{
+    this->adaptiveWin_.mTailTile = 1UL;
+    uint64_t nTile = 1UL;
+    uint64_t nTileValid = 1UL;
+    if (this->adaptiveWin_.tailWinBlockCnt != 0UL) {
+        while (this->CalUsedCoreNum(this->adaptiveWin_.mTailTile, (nTile + 1UL)) <= this->aicoreParams_.aicNum &&
+               this->adaptiveWin_.baseN / (nTile + 1UL) >= qmmv3_tiling_const::CUBE_BLOCK &&
+               IsAligned32(this->adaptiveWin_.baseN / nTile)) {
+            nTile += 1UL;
+            if (this->IsInValidWeighNzTailSplit(nTile, true)) {
+                continue;
+            }
+            nTileValid = nTile;
+        }
+    }
+    this->adaptiveWin_.nTailTile = nTileValid;
+}
+
+template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
+                                                       uint64_t secSplit, uint64_t splitMax)
+{
+    const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
+    const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
+    const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
+    const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
+    return (isPreSplit ? preSplit : secSplit) < splitMax &&
+           this->CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <= this->aicoreParams_.aicNum &&
+           IsAligned32(this->adaptiveWin_.baseN / nTile);
+}
+
+template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value)
+{
+    return value != 0 && value % 32 == 0;
 }
 
 template <typename BaseT>
@@ -569,15 +638,9 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyV3BasicApiTilingData(
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
-    QMMAQ::QuantMatmulActivationQuantMMTilingData& dst)
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst)
 {
-    static_assert(
-        sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData) ==
-            sizeof(QMMAQ::QuantMatmulActivationQuantMMTilingData),
-        "QuantMatmulActivationQuant basic-api tiling data must stay layout-compatible with QuantBatchMatmulV3.");
-    OP_TILING_CHECK(
-        memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
-        CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Fail to copy basic-api tiling data"), return);
+    dst = src;
 }
 
 } // namespace optiling

@@ -13,7 +13,11 @@
  */
 #pragma once
 #include "kernel_tiling/kernel_tiling.h"
-
+#if defined(__CCE_AICORE__)
+#include "../../quant_batch_matmul_v3/arch35/quant_batch_matmul_v3_tiling_data.h"
+#else
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#endif
 #ifndef __CCE_AICORE__
 #include <cstdint>
 #endif
@@ -113,7 +117,7 @@ struct QuantMatmulActivationQuantMMTilingData {
 
 #pragma pack(push, 8)
 struct QuantMatmulActivationQuantTilingData {
-    QuantMatmulActivationQuantMMTilingData mmTilingData;
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData mmTilingData;
     GeluAlg activationType = GeluAlg::TANH;
     QuantAlg scaleAlg = QuantAlg::OCP;
     MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;

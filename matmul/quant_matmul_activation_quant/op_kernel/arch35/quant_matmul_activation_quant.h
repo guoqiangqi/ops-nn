@@ -58,8 +58,8 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using Params = typename MatmulKernel::Params;
     const QMMAQ::QuantMatmulActivationQuantTilingData* qmmaqTilingData_;
     qmmaqTilingData_ = static_cast<const QMMAQ::QuantMatmulActivationQuantTilingData*>(tilingData);
-    QMMAQ::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->mmTilingData.matmulTiling;
-    QMMAQ::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->mmTilingData.adaptiveSlidingWin;
+    DequantBmm::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->mmTilingData.matmulTiling;
+    DequantBmm::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->mmTilingData.adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{
         qmmaqTilingData_->mmTilingData.params.batchA1,
@@ -85,7 +85,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
         {x1, x2, y, bias, x1_scale, x2_scale}, // gm addr
         {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, static_cast<Blaze::Gemm::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
         static_cast<Blaze::Gemm::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),static_cast<Blaze::Gemm::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
-        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+        {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
