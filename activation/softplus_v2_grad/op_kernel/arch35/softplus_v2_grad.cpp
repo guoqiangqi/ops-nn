@@ -12,7 +12,7 @@
 /**
  * SoftplusV2Grad Kernel 入口
  * RANK 来自 TilingKey, DTYPE 来自 CANN 框架 (def 注册的 Input("input_gradients") 类型)
- * is_onedim 来自 TilingData[0]: 非广播场景走 OneDim 快路径, 广播场景走 NDDMA 四模式路径
+ * is_onedim 来自 TilingData: 非广播场景走 OneDim 快路径, 广播场景走 NDDMA 四模式路径
  */
 #include "kernel_operator.h"
 #include "softplus_v2_grad_kernel.h"

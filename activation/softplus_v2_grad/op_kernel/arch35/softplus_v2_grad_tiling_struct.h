@@ -73,17 +73,11 @@ struct OneDimTilingResult {
 
 template <int64_t kRank>
 struct SoftplusV2GradTilingData {
-    // [0] 路径选择: 0=NDDMA 广播路径, 1=OneDim 快路径
-    int64_t is_onedim;
-    // [1-4] NDDMA 路径切分
+    // === 历史字段（顺序不可变，追加新字段到末尾）===
     SplitResult split;
-    // [5-8] 多核切分
     MultiCoreResult multicore;
-    // [9] 实际 rank (0~8)，Kernel 运行期读取
-    int64_t rank;
-    // [10] UB buffer 字节数 (TQue/TBuf 初始化用)
-    int64_t per_buf_bytes;
-    // NDDMA 路径: 广播坐标和 stride
+    int64_t rank;          // 实际 rank (0~8)，Kernel 运行期读取
+    int64_t per_buf_bytes; // UB buffer 字节数 (TQue/TBuf 初始化用)
     int64_t max_bro_shape[kRank];
     int64_t num_inputs;
     int64_t num_outputs;
@@ -91,11 +85,13 @@ struct SoftplusV2GradTilingData {
     int64_t input_strides[kMaxInputSlots][kRank];
     int64_t output_shapes[kMaxOutputSlots][kRank];
     int64_t output_strides[kMaxOutputSlots][kRank];
-    // scheme3: 每个输入的广播模式 (kBrcNone/kBrcNddma/kBrcDataCopyPad/kBrcUb)
-    int32_t brc_mode[kMaxInputSlots];
-    // 标量属性
     float beta;      // softplus 陡峭度 (默认 1.0)
     float threshold; // 数值稳定性阈值 (默认 20.0)
+    // === 新增字段（追加在末尾，不改变历史字段偏移）===
+    // 路径选择: 0=NDDMA 广播路径, 1=OneDim 快路径
+    int64_t is_onedim;
+    // 每个输入的广播模式 (kBrcNone/kBrcNddma/kBrcDataCopyPad/kBrcUb)
+    int32_t brc_mode[kMaxInputSlots];
     // OneDim 路径参数 (is_onedim==1 时使用)
     OneDimTilingResult onedim;
 };

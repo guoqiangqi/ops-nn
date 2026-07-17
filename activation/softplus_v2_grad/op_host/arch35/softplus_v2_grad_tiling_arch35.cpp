@@ -267,7 +267,7 @@ template <int64_t R>
 static int32_t PickBroadcastModePadded(
         const int64_t (&inputStrides)[R], const int64_t (&inputDims)[R],
         const int64_t (&outputStrides)[R], const int64_t (&outputDims)[R],
-        int64_t ubSplitAxis, int64_t ubFormer, int64_t ubOuter,
+        int64_t ubSplitAxis, int64_t ubFormer,
         int64_t shapeLen, int64_t actualRank, int32_t dtype_id) {
     BrcAxisFlags f = AnalyzeBroadcastAxesPadded<R>(
         inputStrides, inputDims, outputStrides, outputDims, ubSplitAxis, ubFormer);
@@ -530,7 +530,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
             tiling->brc_mode[i] = PickBroadcastModePadded<R>(
                 tiling->input_strides[i], tiling->input_shapes[i],
                 tiling->output_strides[0], tiling->max_bro_shape,
-                tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
+                tiling->split.axis, tiling->split.a_i,
                 R, rank_, dtype_id_);
         } else {
             tiling->brc_mode[i] = kBrcNone;
@@ -576,7 +576,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
                 tiling->brc_mode[i] = PickBroadcastModePadded<R>(
                     tiling->input_strides[i], tiling->input_shapes[i],
                     tiling->output_strides[0], tiling->max_bro_shape,
-                    tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
+                    tiling->split.axis, tiling->split.a_i,
                     R, rank_, dtype_id_);
             } else {
                 tiling->brc_mode[i] = kBrcNone;
@@ -642,6 +642,10 @@ ge::graphStatus SoftplusV2GradTiling::DoOneDimTilingAndSet()
     tiling->multicore.total_tiles = 0;
     tiling->multicore.tiles_main = 0;
     tiling->multicore.cores_tail = 0;
+
+    // brc_mode 初始化 (OneDim 路径不使用, 置默认值)
+    for (int64_t i = 0; i < kMaxInputSlots; i++)
+        tiling->brc_mode[i] = kBrcNone;
 
     ctx_->SetBlockDim(blockNum);
 
