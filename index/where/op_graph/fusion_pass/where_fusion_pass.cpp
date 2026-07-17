@@ -11,14 +11,16 @@
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
-
+#include "common/inc/op_graph/fusion_pass_util.h"
 #include "common/inc/error_util.h"
 #include "where_fusion_pass.h"
 #include <set>
 
+
 using namespace ge;
 using namespace fe;
 using namespace fusion;
+using namespace Ops::Base::FusinonUtil;
 
 /**
  * @brief Define fusion where pattern
@@ -59,17 +61,8 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
 {
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Enter MeetRequirements for WhereFusionPass");
 
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, FUSION_PASS_NAME.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform5102 = (soc == "MC62CM12A");
-    bool is_platform950 = (soc == "Ascend950");
-    OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!(is_platform5102 || is_platform950)) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend910_93 and Ascend950");
+    if (!IsRegbase()) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support MC62CM12A and Ascend950");
         return false;
     }
 
