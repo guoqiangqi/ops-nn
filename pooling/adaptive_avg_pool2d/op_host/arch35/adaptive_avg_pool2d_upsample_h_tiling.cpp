@@ -28,36 +28,28 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         return false;
     }
 
-    // UpsampleH targets H-upsampling + W-downsampling cases where SmallKernel's hoFactor
-    // is compressed to 1, causing totalOuter explosion and poor performance.
-    // Only intercept cases with small hIn where this explosion is severe.
-    // Threshold hIn <= 16: empirical boundary where SmallKernel's hoFactor=1 dominates.
-    // Cases like bf16_NCL_000001 (hIn=31) and fp16_NCL_000056 (hIn=42) perform well in SmallKernel.
+    // UpsampleH handles H-upsampling with both W-downsampling and W-upsampling.
+    // W↓: wo-outer W-reduction + H-scatter (AccumulateW / WReduceAndScatter).
+    // W↑ (dual-upsampling): wi-outer W-scatter + H-scatter (AccumulateWUpsample).
     bool isHUpsampling = (input_.hOut > input_.hIn);
-    bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    // UB feasibility check must mirror DoOpTiling's ncFactor fallback: for fp16/bf16,
-    // DoOpTiling may halve ncFactor (vfLen -> vfLen/2) to fit UB. IsCapable must try the
-    // same fallback, otherwise a case that DoOpTiling could handle with ncFactor=vfLen/2
-    // is wrongly rejected here (ncFactor=vfLen only) and sinks to SmallKernel.
     bool ubFit = IsMeetUbSize();
     if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
-        computeInfo_.ncFactor = computeInfo_.vfLen; // restore; DoOpTiling recomputes
+        computeInfo_.ncFactor = computeInfo_.vfLen;
     }
-    bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough &&
-                     ubFit;
+    bool isCapable = isHUpsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
-            "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, result=%s",
+            "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, isWUp=%s, result=%s",
             input_.hIn, input_.hOut, input_.wIn, input_.wOut, computeInfo_.kernelHMax, computeInfo_.kernelWMax,
             input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen, isWOutValid ? "true" : "false",
-            isCapable ? "true" : "false");
+            (input_.wOut > input_.wIn) ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
@@ -83,11 +75,15 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
     uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-    // No sumBuf (dead code in UpsampleH); resQue2Size=0 for fp32 (no Cast needed)
     uint64_t vfLenI32 = Ops::Base::GetVRegSize(context_) / sizeof(int32_t);
     uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut, vfLenI32) * sizeof(int32_t) * TILING_DOUBLE;
+    uint64_t wiWoBufSize = 0;
+    if (input_.wOut > input_.wIn) {
+        uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
+        wiWoBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    }
     uint64_t total = computeInfo_.inputQueSize + transBufSize + outBufSize + computeInfo_.resQue1Size +
-                     computeInfo_.resQue2Size + wBufSize;
+                     computeInfo_.resQue2Size + wBufSize + wiWoBufSize;
     return total <= computeInfo_.availableUbSize;
 }
 
