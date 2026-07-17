@@ -1,5 +1,6 @@
 import random
 import torch
+import torch_npu
 
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult, AccuracyConfig
@@ -94,6 +95,16 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
         return ("aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
                 "const aclTensor* p, const aclTensor* k, aclTensor* out, "
                 "uint64_t* workspaceSize, aclOpExecutor** executor)")
+
+
+@register("function_aclnn_apply_top_k_top_p_opplugin")
+class AclnnApplyTopKTopPOpPlugin(BaseApi):
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
+        logits = input_data.kwargs['logits'].npu()
+        p = input_data.kwargs['p'].to(torch.float32).npu()
+        k = input_data.kwargs['k'].npu()
+        out = torch_npu.npu_top_k_top_p(logits, p, k)
+        return out.cpu()
 
 
 @ACCURACY_REGISTRY.register("symmetric_diff_benchmark")
