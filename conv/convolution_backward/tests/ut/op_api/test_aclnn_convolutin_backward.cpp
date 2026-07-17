@@ -14,6 +14,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace std;
 namespace {
@@ -2297,5 +2298,269 @@ TEST_F(convolution_backward_test, ascend950_test_Conv1DBackwardByMatmul_Fp16)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_GradOutputReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_WeightReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_GradInputReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_MatmulFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_ViewShapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dx_ViewCopyFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_BF16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_BF16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_BF16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{true, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_BF16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_BF16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_BF16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_GradOutputReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_InputReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_GradWeightReshapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_MatmulFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 3}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, true}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_ViewShapeFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_BF16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_BF16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_BF16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, false}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_BF16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_BF16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_BF16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+TEST_F(convolution_backward_test, ascend950_Conv1DBpMatmul_Dw_ViewCopyFail)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto input_desc = TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto weight_desc = TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto grad_output_desc = TensorDesc({4, 8, 2}, ACL_FLOAT16, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_desc, input_desc, weight_desc, IntArrayDesc(vector<int64_t>{8}),
+              IntArrayDesc(vector<int64_t>{1}), IntArrayDesc(vector<int64_t>{0}),
+              IntArrayDesc(vector<int64_t>{1}), false, IntArrayDesc(vector<int64_t>{0}), 1,
+              BoolArrayDesc(vector<bool>{false, true, false}), static_cast<int8_t>(0)),
+        OUTPUT(TensorDesc({4, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8, 16, 5}, ACL_FLOAT16, ACL_FORMAT_NCL),
+               TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND)));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 } // namespace
