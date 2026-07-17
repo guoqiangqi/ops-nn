@@ -199,6 +199,7 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
         const aclTensor* viewCopyInverseIdx = nullptr;
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdxReshape, inverseOut, executor);
+
             CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
         } else {
             auto inverseIdxInt64 = l0op::Cast(inverseIdxReshape, DataType::DT_INT64, executor);

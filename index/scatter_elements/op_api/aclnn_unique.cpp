@@ -146,6 +146,7 @@ aclnnStatus ComputeUniqueViaAicore(const aclTensor* selfContiguous, bool returnI
     Shape dummyShape{1};
     aclTensor* dummyInverseOut = nullptr;
     aclTensor* dummyCountsOut = nullptr;
+
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), inverseOut->GetDataType(),
                                                 Format::FORMAT_ND);
