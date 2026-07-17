@@ -169,6 +169,21 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
             gradWeightOut == nullptr,
             OP_LOGE(context->GetNodeName(), "grad_weight must be non-null when weight is present"),
             return ge::GRAPH_FAILED);
+        const gert::Shape& gradWeightShape = gradWeightOut->GetStorageShape();
+        OP_CHECK_IF(
+            gradWeightShape.GetDimNum() != weightShape->GetDimNum(),
+            OP_LOGE(
+                context->GetNodeName(), "grad_weight dims=%ld must match weight dims=%ld", gradWeightShape.GetDimNum(),
+                weightShape->GetDimNum()),
+            return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < static_cast<int64_t>(weightShape->GetDimNum()); ++i) {
+            OP_CHECK_IF(
+                gradWeightShape.GetDim(i) != weightShape->GetDim(i),
+                OP_LOGE(
+                    context->GetNodeName(), "grad_weight.shape[%ld]=%ld must match weight.shape[%ld]=%ld", i,
+                    gradWeightShape.GetDim(i), i, weightShape->GetDim(i)),
+                return ge::GRAPH_FAILED);
+        }
         OP_CHECK_IF(
             yOriginShape == nullptr, OP_LOGE(context->GetNodeName(), "y_origin must be present when weight is present"),
             return ge::GRAPH_FAILED);
