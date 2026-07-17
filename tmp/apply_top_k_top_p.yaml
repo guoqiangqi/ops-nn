@@ -3,7 +3,7 @@ api_type: function_aclnn_apply_top_k_top_p
 aclnn_api_type: function_aclnn_apply_top_k_top_p_npu
 version: v2.1
 name: test_apply_top_k_top_p
-aclnn_name: aclnnMyApplyTopKTopP
+aclnn_name: aclnnApplyTopKTopP
 generate: gen_apply_top_k_top_p
 dtype_numbers: 10
 standard:

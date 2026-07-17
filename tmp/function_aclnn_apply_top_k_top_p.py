@@ -91,7 +91,7 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
         return output
 
     def get_cpp_func_signature_type(self):
-        return ("aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
+        return ("aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
                 "const aclTensor* p, const aclTensor* k, aclTensor* out, "
                 "uint64_t* workspaceSize, aclOpExecutor** executor)")
 
