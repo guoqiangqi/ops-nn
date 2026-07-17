@@ -300,28 +300,28 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
     int32_t chunkStart = static_cast<int32_t>(wiBase);
     int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
 
+    uint16_t woFirst = 0;
+    uint16_t woLast = woNum;
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
+            woFirst = wo;
+            break;
+        }
+    }
+    for (uint16_t wo = woNum; wo > woFirst; wo--) {
+        if (wStartAddr[wo - 1] < chunkEnd) {
+            woLast = wo;
+            break;
+        }
+    }
+    woChunkFirst_ = woFirst;
+    woChunkLast_ = woLast;
+
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> inputReg;
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        uint16_t woFirst = 0;
-        uint16_t woLast = woNum;
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
-                woFirst = wo;
-                break;
-            }
-        }
-        for (uint16_t wo = woNum; wo > woFirst; wo--) {
-            if (wStartAddr[wo - 1] < chunkEnd) {
-                woLast = wo;
-                break;
-            }
-        }
-        woChunkFirst_ = woFirst;
-        woChunkLast_ = woLast;
 
         for (uint16_t wo = woFirst; wo < woLast; wo++) {
             int32_t wStart = wStartAddr[wo];
