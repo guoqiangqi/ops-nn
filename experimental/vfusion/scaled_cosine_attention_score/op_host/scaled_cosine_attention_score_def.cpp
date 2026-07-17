@@ -63,5 +63,4 @@ public:
 };
 
 OP_ADD(ScaledCosineAttentionScore);
-}  // namespace ops
-
+} // namespace ops

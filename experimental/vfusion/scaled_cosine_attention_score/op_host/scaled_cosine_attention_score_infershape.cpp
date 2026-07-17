@@ -21,10 +21,7 @@ constexpr size_t IN_KEY = 1;
 constexpr size_t IN_SCALE = 2;
 constexpr size_t OUT_SCORE = 0;
 
-bool KnownMismatch(int64_t lhs, int64_t rhs)
-{
-    return lhs >= 0 && rhs >= 0 && lhs != rhs;
-}
+bool KnownMismatch(int64_t lhs, int64_t rhs) { return lhs >= 0 && rhs >= 0 && lhs != rhs; }
 
 bool IsValidScaleShape(const gert::Shape& scale, int64_t heads)
 {
@@ -34,11 +31,10 @@ bool IsValidScaleShape(const gert::Shape& scale, int64_t heads)
     if (scale.GetDimNum() != 3) {
         return false;
     }
-    return !KnownMismatch(scale.GetDim(0), heads) &&
-           !KnownMismatch(scale.GetDim(1), 1) &&
+    return !KnownMismatch(scale.GetDim(0), heads) && !KnownMismatch(scale.GetDim(1), 1) &&
            !KnownMismatch(scale.GetDim(2), 1);
 }
-}  // namespace
+} // namespace
 
 static ge::graphStatus InferShapeScaledCosineAttentionScore(gert::InferShapeContext* context)
 {
@@ -52,18 +48,15 @@ static ge::graphStatus InferShapeScaledCosineAttentionScore(gert::InferShapeCont
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
 
     OP_CHECK_IF(query->GetDimNum() != 4 || key->GetDimNum() != 4,
-        OP_LOGE(context, "query/key rank must be 4, got %zu/%zu",
-                query->GetDimNum(), key->GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "query/key rank must be 4, got %zu/%zu", query->GetDimNum(), key->GetDimNum()),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < 4; ++i) {
         OP_CHECK_IF(KnownMismatch(query->GetDim(i), key->GetDim(i)),
-            OP_LOGE(context, "query/key dimension %zu mismatch: %ld/%ld",
-                    i, query->GetDim(i), key->GetDim(i)),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "query/key dimension %zu mismatch: %ld/%ld", i, query->GetDim(i), key->GetDim(i)),
+                    return ge::GRAPH_FAILED);
     }
-    OP_CHECK_IF(!IsValidScaleShape(*scale, query->GetDim(1)),
-        OP_LOGE(context, "scale must have shape [H] or [H,1,1]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsValidScaleShape(*scale, query->GetDim(1)), OP_LOGE(context, "scale must have shape [H] or [H,1,1]"),
+                return ge::GRAPH_FAILED);
 
     output->SetDimNum(4);
     output->SetDim(0, query->GetDim(0));
@@ -82,5 +75,4 @@ static ge::graphStatus InferDataTypeScaledCosineAttentionScore(gert::InferDataTy
 IMPL_OP_INFERSHAPE(ScaledCosineAttentionScore)
     .InferShape(InferShapeScaledCosineAttentionScore)
     .InferDataType(InferDataTypeScaledCosineAttentionScore);
-}  // namespace ops
-
+} // namespace ops

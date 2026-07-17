@@ -6,13 +6,18 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 """NumPy golden for ScaledCosineAttentionScore."""
+
 import numpy as np
 
 
-def scaled_cosine_attention_score_golden(query, key, scale, clamp_max=4.6052, eps=1.0e-12):
+def scaled_cosine_attention_score_golden(
+    query, key, scale, clamp_max=4.6052, eps=1.0e-12
+):
     query_fp32 = query.astype(np.float32)
     key_fp32 = key.astype(np.float32)
-    query_inv = 1.0 / np.sqrt(np.sum(query_fp32 * query_fp32, axis=-1, keepdims=True) + eps)
+    query_inv = 1.0 / np.sqrt(
+        np.sum(query_fp32 * query_fp32, axis=-1, keepdims=True) + eps
+    )
     key_inv = 1.0 / np.sqrt(np.sum(key_fp32 * key_fp32, axis=-1, keepdims=True) + eps)
     cosine = np.matmul(query_fp32 * query_inv, np.swapaxes(key_fp32 * key_inv, -1, -2))
     per_head = np.exp(np.minimum(np.asarray(scale, np.float32).reshape(-1), clamp_max))

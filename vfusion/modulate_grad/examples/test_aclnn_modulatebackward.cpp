@@ -44,7 +44,7 @@ void PrintOutResult(const std::vector<int64_t>& shape, void* deviceAddr, const s
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(float), deviceAddr, size * sizeof(float),
                            ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy %s from device to host failed. ERROR:%d\n", name.c_str(), ret);
-              return );
+              return);
 
     int print_count = std::min(static_cast<int64_t>(10), size);
     LOG_PRINT("%s (first %d elements):\n", name.c_str(), print_count);
