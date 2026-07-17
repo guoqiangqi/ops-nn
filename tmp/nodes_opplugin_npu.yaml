@@ -1,7 +1,7 @@
 nodes:
-  - backend: pyaclnn
+  - backend: npu
     task: ['accuracy']
     devices: [3]
-  - backend: npu
+  - backend: pyaclnn
     task: ['accuracy']
     devices: [3]
