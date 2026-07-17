@@ -46,6 +46,9 @@ static constexpr size_t DIM_LEN_MAX_RELU = 6;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
+// Remove an op type from this list when x1/x2 batch-axis broadcast is supported for that type.
+static const std::vector<const char*> kBatchBroadcastUnsupportedOpTypes = {
+    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
@@ -201,6 +204,30 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     return true;
 }
 
+static bool CheckX1X2BatchShape(const aclTensor* x, const aclTensor* x2, const char* fusedOpType)
+{
+    if (!IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
+        return true;
+    }
+    const auto& xShape = x->GetViewShape();
+    const auto& x2Shape = x2->GetViewShape();
+    size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
+    for (size_t i = 0; i < batchDimNum; ++i) {
+        if (xShape[i] != x2Shape[i]) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "aclnnFusedMatmul", "x1, x2",
+                FormatString("%s, %s", op::ToString(xShape).GetString(), op::ToString(x2Shape).GetString()).c_str(),
+                FormatString(
+                    "The corresponding batch axes of x1 and x2 must be equal because fusedOpType '%s' does not "
+                    "support batch-axis broadcast",
+                    fusedOpType)
+                    .c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckGeluBatchShape(const aclTensor* x)
 {
     const auto& xShape = x->GetViewShape();
@@ -276,6 +303,8 @@ static inline bool CheckShape(
                 x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
         return false;
     }
+
+    CHECK_RET(CheckX1X2BatchShape(x, x2, fusedOpType), false);
 
     // check dimensions of x and y must be same
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {

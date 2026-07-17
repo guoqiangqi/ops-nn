@@ -57,6 +57,10 @@ static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
 
+// Remove an op type from this set when x1/x2 batch-axis broadcast is supported for that type.
+static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {
+    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"};
+
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -471,6 +475,26 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
             Ops::NN::FormatString("Batch-axis of %s must be positive numbers", "x1, x2").c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const bool batchAxisMismatch = aDims != bDims || batchInfo.batchA3 != batchInfo.batchB3 ||
+                                   batchInfo.batchA2 != batchInfo.batchB2 ||
+                                   batchInfo.batchA1 != batchInfo.batchB1 ||
+                                   batchInfo.batchA0 != batchInfo.batchB0;
+    if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && batchAxisMismatch) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            Ops::NN::FormatString(
+                "The corresponding batch axes of x1 and x2 must be equal because fusedOpType '%s' does not "
+                "support batch-axis broadcast",
+                opType.c_str())
+                .c_str());
         return ge::GRAPH_FAILED;
     }
 
