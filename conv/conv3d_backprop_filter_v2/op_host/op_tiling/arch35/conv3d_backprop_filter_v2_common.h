@@ -57,6 +57,7 @@ struct PlatformCompileInfo {
     uint64_t l0b_size = 0;
     uint64_t l0c_size = 0;
     uint64_t l1_size = 0;
+    uint64_t l2_size = 0;
     uint64_t ub_size = 0;
 };
 } // namespace Conv

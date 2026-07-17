@@ -80,13 +80,14 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
     platformInfo_.l0b_size = compileInfoPtr->l0b_size;
     platformInfo_.l0c_size = compileInfoPtr->l0c_size;
     platformInfo_.l1_size = compileInfoPtr->l1_size;
+    platformInfo_.l2_size = compileInfoPtr->l2_size;
     platformInfo_.ub_size = compileInfoPtr->ub_size;
     platformInfo_.npuArch = compileInfoPtr->npuArch;
     OP_LOGD(
         opName_,
-        "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, ub_size:%lu",
+        "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, l2_size:%lu, ub_size:%lu",
         platformInfo_.core_num, platformInfo_.l0a_size, platformInfo_.l0b_size, platformInfo_.l0c_size,
-        platformInfo_.l1_size, platformInfo_.ub_size);
+        platformInfo_.l1_size, platformInfo_.l2_size, platformInfo_.ub_size);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -1009,6 +1010,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
                                static_cast<uint64_t>(1));
     dwt.singleCoreCin = l1Cin1 * BLOCK_CUBE;
 
+    WriteL2TileToTilingData();
+
     PrintBasickBlockTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -1364,6 +1367,109 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),
             *groups, *enableHf32);
     return true;
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::DoL2CacheTiling()
+{
+    uint64_t sizeA = mmInfo_.mValue * mmInfo_.kValue * dtypeByte_;
+    uint64_t sizeB = mmInfo_.kValue * mmInfo_.nValue * dtypeByte_;
+    uint64_t sizeC = mmInfo_.mValue * mmInfo_.nValue * FP32_DATA_SIZE;
+    uint64_t totalSize = sizeA + sizeB + sizeC;
+
+    uint64_t l2Threshold = platformInfo_.l2_size * 50 / 100;
+    if (totalSize <= l2Threshold) {
+        OP_LOGD(opName_, "Total data size %lu <= L2 threshold %lu, skip L2 tiling", totalSize, l2Threshold);
+        return false;
+    }
+
+    uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, blockTiling_.singleCoreM);
+    uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, blockTiling_.singleCoreN);
+
+    uint64_t bestMTile = 1, bestNTile = 1;
+    bool found = false;
+
+    for (uint64_t mTile = 1; mTile <= mCnt && !found; mTile++) {
+        for (uint64_t nTile = 1; nTile <= nCnt; nTile++) {
+            uint64_t singleM = Ops::Base::CeilDiv(mmInfo_.mValue, mTile);
+            uint64_t singleN = Ops::Base::CeilDiv(mmInfo_.nValue, nTile);
+            uint64_t roundSize = singleM * mmInfo_.kValue * dtypeByte_ +
+                                 mmInfo_.kValue * singleN * dtypeByte_ +
+                                 singleM * singleN * FP32_DATA_SIZE;
+            if (roundSize <= l2Threshold) {
+                uint64_t mTailValue = mmInfo_.mValue % singleM;
+                uint64_t nTailValue = mmInfo_.nValue % singleN;
+                uint64_t mTailCnt = Ops::Base::CeilDiv(mTailValue, blockTiling_.blockBaseM);
+                uint64_t nTailCnt = Ops::Base::CeilDiv(nTailValue, blockTiling_.blockBaseN);
+                if (mTailValue > 0 && mTailCnt * platformInfo_.core_num < platformInfo_.core_num / 2) {
+                    continue;
+                }
+                if (nTailValue > 0 && nTailCnt * platformInfo_.core_num < platformInfo_.core_num / 2) {
+                    continue;
+                }
+                bestMTile = mTile;
+                bestNTile = nTile;
+                found = true;
+                break;
+            }
+        }
+    }
+
+    if (!found) {
+        OP_LOGD(opName_, "Cannot find valid L2 tile split, skip L2 tiling");
+        return false;
+    }
+
+    l2TileParams_.mTileCntL2 = bestMTile;
+    l2TileParams_.nTileCntL2 = bestNTile;
+    l2TileParams_.mTileBlock = Ops::Base::CeilDiv(mCnt, bestMTile);
+    l2TileParams_.nTileBlock = Ops::Base::CeilDiv(nCnt, bestNTile);
+    l2TileParams_.calOrder = (sizeB > sizeA) ? 1 : 0;
+
+    OP_LOGI(opName_, "L2 tiling enabled: mTile=%lu, nTile=%lu, mTileBlock=%u, nTileBlock=%u, calOrder=%u",
+            bestMTile, bestNTile, l2TileParams_.mTileBlock, l2TileParams_.nTileBlock, l2TileParams_.calOrder);
+
+    return true;
+}
+
+void Conv3DDWV2BasicBlockTilingArch35::SetL2CacheFlag()
+{
+    bool aEnableL2 = (blockTiling_.singleCoreN < mmInfo_.nValue);
+    bool bEnableL2 = (blockTiling_.singleCoreM < mmInfo_.mValue);
+    bool cEnableL2 = true;
+
+    if (blockTiling_.singleCoreM == mmInfo_.mValue) {
+        bEnableL2 = false;
+    }
+    if (blockTiling_.singleCoreN == mmInfo_.nValue) {
+        aEnableL2 = false;
+    }
+
+    uint32_t flag = 0;
+    if (aEnableL2 && bEnableL2 && cEnableL2) {
+        flag |= (1U << 0);
+    } else {
+        if (!aEnableL2) {
+            flag |= (1U << 1);
+        }
+        if (!bEnableL2) {
+            flag |= (1U << 2);
+        }
+        if (!cEnableL2) {
+            flag |= (1U << 4);
+        }
+    }
+    l2CacheFlag_ = flag;
+    OP_LOGI(opName_, "L2 cache flag: %u (a=%d, b=%d, c=%d)", flag, aEnableL2, bEnableL2, cEnableL2);
+}
+
+void Conv3DDWV2BasicBlockTilingArch35::WriteL2TileToTilingData()
+{
+    tilingData_.l2Tile.mTileCntL2 = l2TileParams_.mTileCntL2;
+    tilingData_.l2Tile.nTileCntL2 = l2TileParams_.nTileCntL2;
+    tilingData_.l2Tile.mTileBlock = l2TileParams_.mTileBlock;
+    tilingData_.l2Tile.nTileBlock = l2TileParams_.nTileBlock;
+    tilingData_.l2Tile.calOrder = l2TileParams_.calOrder;
+    tilingData_.l2CacheInfo.l2CacheFlag = l2CacheFlag_;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()

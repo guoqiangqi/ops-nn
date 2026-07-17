@@ -79,8 +79,22 @@ struct TConv3DDwTiling {
     uint64_t singleCoreBatchDout = 1;
 };
 
+struct L2TileParams {
+    uint32_t mTileCntL2 = 1;
+    uint32_t nTileCntL2 = 1;
+    uint32_t mTileBlock = 0;
+    uint32_t nTileBlock = 0;
+    uint32_t calOrder = 0;
+};
+
+struct L2CacheUseInfo {
+    uint32_t l2CacheFlag = 0;
+};
+
 struct Conv3DBackpropFilterV2TilingData {
     TConv3DDwTiling dwTiling;
+    L2TileParams l2Tile;
+    L2CacheUseInfo l2CacheInfo;
 };
 } // namespace conv_bp_v2_kernel
 } // namespace AscendC

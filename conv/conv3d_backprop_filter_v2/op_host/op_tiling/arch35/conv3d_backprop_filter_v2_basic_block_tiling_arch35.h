@@ -231,6 +231,10 @@ protected:
     void PrintRunInfoData();
     void PrintFormatData();
 
+    bool DoL2CacheTiling();
+    void SetL2CacheFlag();
+    void WriteL2TileToTilingData();
+
     BasicBlockTilingParamsArch35 blockTiling_;
     MatMulInfoArch35 mmInfo_;
     PlatformCompileInfo platformInfo_;
@@ -241,6 +245,8 @@ protected:
     const char* opName_ = "";
     uint8_t l0cCondition_ = 0;
     conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData tilingData_;
+    conv_bp_v2_kernel::L2TileParams l2TileParams_;
+    uint32_t l2CacheFlag_ = 0;
     Conv3dBpFilterV2RunInfo runInfo_;
     FilterFormat format_;
     bool isDeterSupportDType_ = false;
