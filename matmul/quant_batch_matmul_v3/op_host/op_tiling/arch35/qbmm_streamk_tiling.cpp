@@ -55,8 +55,6 @@ using optiling::qmmv3_tiling_const::NUM_HALF;
 // The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
-constexpr uint64_t BENEFIT_TA0TB1_MIN_MN_THRESHOLD = 32UL;
-constexpr uint64_t BENEFIT_TA0TB1_MIN_K_THRESHOLD = 8192UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 330UL;
 constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
@@ -538,12 +536,6 @@ bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParam
         eval.reason = "invalid_basic_param";
         return false;
     }
-    if (!inputParams.transA && inputParams.transB &&
-        (inputParams.mSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD || inputParams.nSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
-         inputParams.kSize <= BENEFIT_TA0TB1_MIN_K_THRESHOLD)) {
-        eval.reason = "ta0tb1_small_shape";
-        return false;
-    }
     return true;
 }
 
@@ -742,7 +734,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
 void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo& inputParams,
                         const BenefitGateEval& benefitGate)
 {
-    OP_LOGD(opName,
+    OP_LOGI(opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
@@ -868,38 +860,41 @@ bool QBMMV3StreamKTiling::IsMxInput() const
 bool QBMMV3StreamKTiling::IsCapable()
 {
     if (!IsMxInput()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
+        OP_LOGI(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
         return false;
     }
     if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
+        OP_LOGI(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
         return false;
     }
     if (compileInfo_.aivNum == 0UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
+        OP_LOGI(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
                 compileInfo_.aicNum);
         return false;
     }
     if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
         compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
+        OP_LOGI(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     if (context_ != nullptr && context_->GetDeterministic() == 1) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
+        OP_LOGI(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
         return false;
     }
     if (!IsTensorapiCapable()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
+        OP_LOGI(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
         return false;
     }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
+        OP_LOGI(inputParams_.opName,
+                "QBMM_STREAMK_FORCE_CAPABLE bypassed benefit gate: reason=%s; StreamK remains enabled for "
+                "theory-versus-performance investigation.",
+                benefitGate.reason);
     }
-    return benefitGate.admit;
+    return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
