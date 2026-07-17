@@ -119,10 +119,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #endif
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
-    if constexpr (SmallKernel == 1 && weightFormat == ConvFormat::FRACTAL_Z &&
-                  (OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) ||
-                   OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) &&
-                  (AscendC::IsSameType<DTYPE_X, half>::value || AscendC::IsSameType<DTYPE_X, int8_t>::value)) {
+    if constexpr (SmallKernel == 1 && weightFormat == ConvFormat::FRACTAL_Z) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));

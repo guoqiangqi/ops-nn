@@ -872,7 +872,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 MmadParams mp;
                 mp.m = curMAlign;
                 mp.n = mmadN;
-                bool firstMmad = true;
+                mp.cmatrixInitVal = !(tiling_->hasBias);
+                mp.cmatrixSource = (tiling_->hasBias != 0);
 
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
@@ -897,16 +898,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
                     mp.k = curK;
                     mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                    if (firstMmad) {
-                        mp.cmatrixInitVal = !(tiling_->hasBias);
-                        mp.cmatrixSource = (tiling_->hasBias != 0);
-                        firstMmad = false;
-                    } else {
-                        mp.cmatrixInitVal = false;
-                        mp.cmatrixSource = false;
-                    }
 
                     Mmad(cl0, al0, bl0, mp);
+
+                    mp.cmatrixInitVal = false;
+                    mp.cmatrixSource = false;
                     SetFlag<HardEvent::M_MTE1>(ev);
                 }
 
@@ -956,8 +952,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             MmadParams mp;
             mp.m = curMAlign;
             mp.n = mmadN;
-
-            bool firstMmad = true;
+            mp.cmatrixInitVal = !(tiling_->hasBias);
+            mp.cmatrixSource = (tiling_->hasBias != 0);
 
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
@@ -982,16 +978,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
                 mp.k = curK;
                 mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                if (firstMmad) {
-                    mp.cmatrixInitVal = !(tiling_->hasBias);
-                    mp.cmatrixSource = (tiling_->hasBias != 0);
-                    firstMmad = false;
-                } else {
-                    mp.cmatrixInitVal = false;
-                    mp.cmatrixSource = false;
-                }
 
                 Mmad(cl0, al0, bl0, mp);
+
+                mp.cmatrixInitVal = false;
+                mp.cmatrixSource = false;
+
                 SetFlag<HardEvent::M_MTE1>(ev);
             }
 

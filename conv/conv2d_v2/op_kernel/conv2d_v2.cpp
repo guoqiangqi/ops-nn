@@ -112,9 +112,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 #endif
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
-    if constexpr (SmallKernel == 1 &&
-                  (OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) ||
-                   OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE))) {
+    if constexpr (SmallKernel == 1) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));

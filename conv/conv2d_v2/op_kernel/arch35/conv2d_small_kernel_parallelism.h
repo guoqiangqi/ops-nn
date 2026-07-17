@@ -508,7 +508,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                 MmadParams mp;
                 mp.m = curMAlign;
                 mp.n = mmadN;
-                bool firstMmad = true;
+                mp.cmatrixInitVal = !(this->tiling_->hasBias);
+                mp.cmatrixSource = (this->tiling_->hasBias != 0);
 
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
@@ -571,20 +572,15 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                         SetFlag<HardEvent::MTE1_M>(lev);
                         WaitFlag<HardEvent::MTE1_M>(lev);
 
-                        if (firstMmad) {
-                            mp.cmatrixInitVal = !(this->tiling_->hasBias);
-                            mp.cmatrixSource = (this->tiling_->hasBias != 0);
-                            firstMmad = false;
-                        } else {
-                            mp.cmatrixInitVal = false;
-                            mp.cmatrixSource = false;
-                        }
-
                         bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
                         mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
                         mp.k = curKInner;
 
                         Mmad(cl0, al0, bl0, mp);
+
+                        mp.cmatrixInitVal = false;
+                        mp.cmatrixSource = false;
+
                         SetFlag<HardEvent::M_MTE1>(lev);
                     }
 
@@ -634,7 +630,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
             MmadParams mp;
             mp.m = curMAlign;
             mp.n = mmadN;
-            bool firstMmad = true;
+            mp.cmatrixInitVal = !(this->tiling_->hasBias);
+            mp.cmatrixSource = (this->tiling_->hasBias != 0);
 
             SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
             SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
@@ -673,8 +670,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
                 uint32_t kl0Start = kOff / kL0;
                 uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
-                if (kl0End > kL0Iters)
+                if (kl0End > kL0Iters) {
                     kl0End = kL0Iters;
+                }
 
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
@@ -698,20 +696,15 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                     SetFlag<HardEvent::MTE1_M>(lev);
                     WaitFlag<HardEvent::MTE1_M>(lev);
 
-                    if (firstMmad) {
-                        mp.cmatrixInitVal = !(this->tiling_->hasBias);
-                        mp.cmatrixSource = (this->tiling_->hasBias != 0);
-                        firstMmad = false;
-                    } else {
-                        mp.cmatrixInitVal = false;
-                        mp.cmatrixSource = false;
-                    }
-
                     bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
                     mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
                     mp.k = curKInner;
 
                     Mmad(cl0, al0, bl0, mp);
+
+                    mp.cmatrixInitVal = false;
+                    mp.cmatrixSource = false;
+
                     SetFlag<HardEvent::M_MTE1>(lev);
                 }
 
