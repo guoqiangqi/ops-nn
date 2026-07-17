@@ -325,14 +325,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     /* L1 / L0A / L0B / L0C buffers — fractal-aligned sizes.
      * int4b_t fractal: 16M × 64K per 512B block (same bytes as int8_t 16M × 32K).
      * x1: ceil(baseM/16) M-fractals × ceil(kTileSize*0.5/32) K-fractals × 512B
-     * x2: baseN * kTileSize * sizeof(int4b_t) (already fractal-aligned for typical sizes) */
+     * x2: baseN * kTileSize / INT4_SIZE (already fractal-aligned for typical sizes) */
     uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;
-    uint32_t x1KFracInt8 = kTileSize_ * sizeof(int4b_t);
+    uint32_t x1KFracInt8 = kTileSize_ / INT4_SIZE;
     uint32_t x1KFracCount = ops::CeilDiv(x1KFracInt8, 32U);
     uint32_t x1L1Size = (x1MFrac / 16U) * x1KFracCount * 512U;
     pipe_->InitBuffer(x1L1Buf_, x1L1Size);
     pipe_->InitBuffer(l0aBuf_, x1L1Size);
-    uint32_t x2L1Size = baseN_ * kTileSize_ * sizeof(int4b_t);
+    uint32_t x2L1Size = baseN_ * kTileSize_ / INT4_SIZE;
     pipe_->InitBuffer(x2L1Buf_, x2L1Size);
     pipe_->InitBuffer(l0bBuf_, x2L1Size);
     pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));
@@ -434,12 +434,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * TransND2NZ in the GM→L1 ND2NZ path). Instead, loop over
              * 32-byte K-fractal columns, copying M rows per column with
              * GM row stride as srcStride. Produces ZZ fractal in L1. */
-            uint32_t kTileBytes = curK * sizeof(int4b_t);
+            uint32_t kTileBytes = curK / INT4_SIZE;
             uint32_t kFracCount = ops::CeilDiv(kTileBytes, 32U);
-            uint32_t gmRowStrideBlks = static_cast<uint32_t>(kSize_ * sizeof(int4b_t) / 32U);
+            uint32_t gmRowStrideBlks = kSize_ / INT4_SIZE / 32U;
             uint16_t srcStride = static_cast<uint16_t>(gmRowStrideBlks - 1);
             uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
-            uint32_t colElem = 32U / sizeof(int4b_t);
+            uint32_t colElem = 32U * INT4_SIZE;
             uint64_t gmBase = x1Offset + kChunkOff;
 
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -461,15 +461,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             if constexpr (bTrans) {
                 DataCopy(x2L1, x2Global_[x2Offset + kChunkOff],
-                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK * sizeof(int4b_t) + 31U) / 32U), 0, 0});
+                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK / INT4_SIZE + 31U) / 32U), 0, 0});
             } else {
                 DataCopy(x2L1, x2Global_[x2Offset + kChunkOff * nSize_],
-                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK * sizeof(int4b_t) + 31U) / 32U), 0, 0});
+                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK / INT4_SIZE + 31U) / 32U), 0, 0});
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             uint32_t x2Fractals = ops::CeilDiv(
-                static_cast<uint32_t>(curSingleN * curK * sizeof(int4b_t)), 512U);
+                curSingleN * curK / INT4_SIZE, 512U);
             LoadData2DParams x2Ldp{};
             x2Ldp.repeatTimes = static_cast<uint8_t>(x2Fractals);
             x2Ldp.srcStride = 1;
@@ -537,12 +537,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * TransND2NZ in the GM→L1 ND2NZ path). Loop over 32-byte
              * K-fractal columns, copying M rows per column with GM row
              * stride as srcStride. Produces ZZ fractal in L1. */
-            uint32_t kTileBytes = groupSize_ * sizeof(int4b_t);
+            uint32_t kTileBytes = groupSize_ / INT4_SIZE;
             uint32_t kFracCount = ops::CeilDiv(kTileBytes, 32U);
-            uint32_t gmRowStrideBlks = static_cast<uint32_t>(kSize_ * sizeof(int4b_t) / 32U);
+            uint32_t gmRowStrideBlks = kSize_ / INT4_SIZE / 32U;
             uint16_t srcStride = static_cast<uint16_t>(gmRowStrideBlks - 1);
             uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
-            uint32_t colElem = 32U / sizeof(int4b_t);
+            uint32_t colElem = 32U * INT4_SIZE;
             uint64_t gmBase = x1Offset + kOff;
 
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -583,12 +583,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* ── x2: GM → L1 → L0B (flat DataCopy, fractal-aligned repeatTimes) ── */
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             DataCopy(x2L1, x2Global_[x2Offset + kOff * nSize_],
-                     DataCopyParams{1, static_cast<uint16_t>((curSingleN * groupSize_ * sizeof(int4b_t) + 31U) / 32U), 0, 0});
+                     DataCopyParams{1, static_cast<uint16_t>((curSingleN * groupSize_ / INT4_SIZE + 31U) / 32U), 0, 0});
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
             uint32_t x2Fractals = ops::CeilDiv(
-                static_cast<uint32_t>(curSingleN * groupSize_ * sizeof(int4b_t)), 512U);
+                curSingleN * groupSize_ / INT4_SIZE, 512U);
             LoadData2DParams x2Ldp{};
             x2Ldp.repeatTimes = static_cast<uint8_t>(x2Fractals);
             x2Ldp.srcStride = 1;
