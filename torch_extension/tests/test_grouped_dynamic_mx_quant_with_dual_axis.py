@@ -10,7 +10,6 @@
 
 import pytest
 import torch
-import torch_npu
 
 SPLIT_BLOCK_SIZE = 64
 SCALE_PAIR = 2
@@ -33,7 +32,8 @@ DST_TYPES = [
 
 def _call_op(x, group_index, **kwargs):
     return torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
-        x, group_index, **kwargs)
+        x, group_index, **kwargs
+    )
 
 
 def _make_group_index(group_list, device="npu"):
@@ -42,7 +42,6 @@ def _make_group_index(group_list, device="npu"):
 
 @pytest.mark.skipif(not torch.npu.is_available(), reason="NPU not available")
 class TestBasic:
-
     @pytest.mark.parametrize("dtype", VALID_DTYPES)
     @pytest.mark.parametrize("m,n,groups", SHAPES)
     def test_output_shapes(self, dtype, m, n, groups):
@@ -109,7 +108,6 @@ class TestBasic:
 
 @pytest.mark.skipif(not torch.npu.is_available(), reason="NPU not available")
 class TestLargeShapes:
-
     def test_large_n(self):
         m, n = 128, 4096
         x = torch.randn(m, n, dtype=torch.float16).npu()
@@ -133,7 +131,6 @@ class TestLargeShapes:
 
 @pytest.mark.skipif(not torch.npu.is_available(), reason="NPU not available")
 class TestDeterminism:
-
     def test_same_input_same_output(self):
         m, n = 128, 128
         x = torch.randn(m, n, dtype=torch.float16).npu()
@@ -150,7 +147,6 @@ class TestDeterminism:
 
 @pytest.mark.skipif(not torch.npu.is_available(), reason="NPU not available")
 class TestErrorHandling:
-
     def test_x_not_2d_raises(self):
         x = torch.randn(4, 8, 64, dtype=torch.float16).npu()
         group_index = _make_group_index([4])
@@ -186,3 +182,33 @@ class TestErrorHandling:
         group_index = _make_group_index([64])
         with pytest.raises(RuntimeError):
             _call_op(x, group_index, dst_type=99)
+
+    def test_invalid_round_mode_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, round_mode="round")
+
+    def test_invalid_scale_alg_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, scale_alg=0)
+
+    def test_invalid_dst_type_max_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = _make_group_index([64])
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index, dst_type_max=1.0)
+
+    def test_group_index_not_1d_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = torch.tensor([[64]], dtype=torch.int64).npu()
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index)
+
+    def test_group_index_not_int64_raises(self):
+        x = torch.randn(64, 64, dtype=torch.float16).npu()
+        group_index = torch.tensor([64], dtype=torch.int32).npu()
+        with pytest.raises(RuntimeError):
+            _call_op(x, group_index)
