@@ -29,10 +29,12 @@ struct NormalizeBBoxTilingData {
     uint64_t batchPerCore; // big cores each handle batchPerCore batches
     uint64_t tailBatchNum; // cores >= bigCoreNum handle (batchPerCore-1) batches
     uint64_t bigCoreNum;   // number of big cores (front cores)
-    // split-by-num (splitMode==0, batch==1)
-    uint64_t numPerCore;   // big cores each handle numPerCore frames (aligned)
-    uint64_t tailNumCore;  // small cores handle numPerCore - blockAlign frames
-    uint64_t numBigCore;   // number of big cores in num-split
+    // split-by-num (splitMode==0, batch==1): front-full model — every active core takes
+    // numPerCore frames; the LAST active core's count is clamped in-kernel (numStart+cnt>num),
+    // so there is no distinct "small core" tier here (unlike split-by-batch above).
+    uint64_t numPerCore;   // frames each active core handles (blockAlign-aligned)
+    uint64_t tailNumCore;  // == numPerCore (front-full model has no small-core tier; kept for kernel symmetry)
+    uint64_t numBigCore;   // number of active cores (all treated as "big"; last core clamped in-kernel)
     // UB tile
     uint64_t tileLen;      // element count processed per CopyIn/Compute/CopyOut tile (32B aligned)
 };
