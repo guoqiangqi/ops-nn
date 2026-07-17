@@ -41,15 +41,14 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
         InitCommonTilingData(tilingData);
-        // init global buffer
         this->xGm_.SetGlobalBuffer((__gm__ xType*)x);
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
         this->dw_.Init(&(tilingData->dwTiling));
-        // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
         if (streamkType_ != NO_STREAMK_CALC) {
             this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
         }
+        SetL2CacheEnable();
     }
 
     __aicore__ inline void Process()
@@ -75,8 +74,14 @@ protected:
     uint32_t deterAddCoreNum_ = 0;
     uint64_t usedCoreNum_;
     uint32_t streamkType_;
-    uint64_t singleCoreBatch_; // 在基本块场景，singleCoreBatch用于表示单核batch
+    uint64_t singleCoreBatch_;
     uint64_t singleShapeK_;
+    uint32_t l2MTileCnt_;
+    uint32_t l2NTileCnt_;
+    uint32_t l2MTileBlock_;
+    uint32_t l2NTileBlock_;
+    uint32_t l2CalOrder_;
+    uint32_t l2CacheFlag_;
     static constexpr uint64_t SYNC_MODE0 = 0;
     static constexpr uint64_t SYNC_MODE2 = 2;
     static constexpr uint16_t SYNC_AIC_ONLY_ALL_DET_FLAG = 4;
@@ -111,7 +116,63 @@ protected:
         streamkType_ = tilingData->dwTiling.streamkType;
         singleCoreBatch_ = tilingData->dwTiling.singleCoreBatchDout;
         singleShapeK_ = tilingData->dwTiling.singleCoreK;
+        l2MTileCnt_ = tilingData->l2Tile.mTileCntL2;
+        l2NTileCnt_ = tilingData->l2Tile.nTileCntL2;
+        l2MTileBlock_ = tilingData->l2Tile.mTileBlock;
+        l2NTileBlock_ = tilingData->l2Tile.nTileBlock;
+        l2CalOrder_ = tilingData->l2Tile.calOrder;
+        l2CacheFlag_ = tilingData->l2CacheInfo.l2CacheFlag;
         CalBasicBlockCnt();
+    }
+
+    __aicore__ inline void DecodeBasicBlockIdxL2Tile(uint64_t basicBlockIdx, uint32_t& dkIdx, uint32_t& groupIdx)
+    {
+        if (l2MTileCnt_ <= 1 && l2NTileCnt_ <= 1) {
+            dkIdx = (basicBlockIdx / this->tiling_->realGroup) % this->tiling_->dk;
+            this->nCoreIndx_ = (basicBlockIdx / this->tiling_->realGroup / this->tiling_->dk) % nCnt_;
+            this->mCoreIndx_ = basicBlockIdx / batchDoutNcnt_;
+            this->cinCoreIndx_ = this->nCoreIndx_;
+            groupIdx = basicBlockIdx % this->tiling_->realGroup;
+            return;
+        }
+
+        uint64_t mTileIdx = basicBlockIdx / (l2MTileBlock_ * batchDoutNcnt_);
+        uint64_t blockIdxInTile = basicBlockIdx % (l2MTileBlock_ * batchDoutNcnt_);
+
+        bool reverse = (mTileIdx % 2 == 1);
+        uint64_t nTileIdxTemp = blockIdxInTile / (l2NTileBlock_ * this->tiling_->dk * this->tiling_->realGroup);
+        uint64_t nTileIdx = reverse ? (l2NTileCnt_ - 1 - nTileIdxTemp) : nTileIdxTemp;
+
+        uint64_t blockIdxInNTile = blockIdxInTile % (l2NTileBlock_ * this->tiling_->dk * this->tiling_->realGroup);
+
+        dkIdx = (blockIdxInNTile / this->tiling_->realGroup) % this->tiling_->dk;
+        uint64_t nIdxInTile = (blockIdxInNTile / this->tiling_->realGroup / this->tiling_->dk) % l2NTileBlock_;
+        uint64_t mIdxInTile = blockIdxInNTile / (l2NTileBlock_ * this->tiling_->dk * this->tiling_->realGroup);
+
+        this->mCoreIndx_ = mTileIdx * l2MTileBlock_ + mIdxInTile;
+        this->nCoreIndx_ = nTileIdx * l2NTileBlock_ + nIdxInTile;
+        this->cinCoreIndx_ = this->nCoreIndx_;
+        groupIdx = blockIdxInNTile % this->tiling_->realGroup;
+    }
+
+    __aicore__ inline void SetL2CacheEnable()
+    {
+        constexpr uint32_t ALL_L2_ENABLE = 1;
+        constexpr uint32_t A_L2_DISABLE = 2;
+        constexpr uint32_t B_L2_DISABLE = 4;
+        constexpr uint32_t C_L2_DISABLE = 16;
+
+        if ((l2CacheFlag_ & ALL_L2_ENABLE) == 0) {
+            if (l2CacheFlag_ & A_L2_DISABLE) {
+                this->dedyGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+            }
+            if (l2CacheFlag_ & B_L2_DISABLE) {
+                this->xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+            }
+            if (l2CacheFlag_ & C_L2_DISABLE) {
+                this->yGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+            }
+        }
     }
 
     __aicore__ inline void SetDeterAddCore4StreamK(uint64_t batchDoutIdx, bool isNoDeter)
@@ -311,22 +372,18 @@ protected:
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t basicBlockIdx = block_idx;
-        // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
         for (uint64_t j = 0; j < calRound_; ++j) {
             if (basicBlockIdx >= totalCnt_) {
                 return;
             }
 
-            uint32_t dkIdx = (basicBlockIdx / this->tiling_->realGroup) % this->tiling_->dk;
-            this->nCoreIndx_ = (basicBlockIdx / this->tiling_->realGroup / this->tiling_->dk) % nCnt_;
-            this->mCoreIndx_ = basicBlockIdx / batchDoutNcnt_;
-            this->cinCoreIndx_ = this->nCoreIndx_;
-            uint32_t groupIdx = basicBlockIdx % this->tiling_->realGroup;
+            uint32_t dkIdx;
+            uint32_t groupIdx;
+            DecodeBasicBlockIdxL2Tile(basicBlockIdx, dkIdx, groupIdx);
 
             CalSingleBasicBlock(dkIdx, groupIdx);
             basicBlockIdx += usedCoreNum_;
         }
-        // streamkType != 0时，才有尾轮的确定性计算
         if (streamkType_ != NO_STREAMK_CALC) {
             CalcStreamK(basicBlockIdx);
         }

@@ -112,6 +112,8 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
         OP_LOGD(opName_, "%s", ss.str().c_str());
     }
     AdjustSmallCaseBaseBlock();
+    DoL2CacheTiling();
+    SetL2CacheFlag();
     DoStreamKTiling();
     return ge::GRAPH_SUCCESS;
 }
