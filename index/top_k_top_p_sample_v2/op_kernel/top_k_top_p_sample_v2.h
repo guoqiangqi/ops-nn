@@ -270,7 +270,13 @@ public:
                 } else {
                     // 根据srcIndexGlobalUser和toppnum，logitsGlobal cast成float后 copyout
                     if (!hasCopyOutLogits) {
-                        CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                        // 占比门控：选中占比 > 60% 时散点搬运的标量空转/MTE3 小包开销高，
+                        // 改走连续段批量搬运；否则维持原散点回填。
+                        if (this->topPNum * 100 > this->rowLen * 60) {
+                            CopyOutLogitsOptimized(rowId, this->topPNum);
+                        } else {
+                            CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                        }
                     }
                 }
             }
@@ -386,6 +392,15 @@ private:
         sortAllGlobalUser.SetGlobalBuffer((__gm__ float*)workspace + wsKernelOfs + offset);
         offset += count * MRG_PER_ELE;
         srcIndexGlobalUser.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
+
+        // CopyOutLogitsOptimized 专用 scratch（region 6、7，各 1×count）。
+        // 复用 SortAll 排升序索引时：idxValGlobal 作为 srcGlobal（输入待排索引 + 就地写回升序结果值），
+        // idxPosGlobal 作为 srcIndexGlobal（伴随位置输出，丢弃）；两组归并 ping-pong 复用
+        // sortPartGlobalUser/sortAllGlobalUser。
+        offset += count;
+        idxValGlobal.SetGlobalBuffer((__gm__ float*)workspace + gmOffset + offset);
+        offset += count;
+        idxPosGlobal.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
 
         // Init top_kp_selected_logits GM to zeros when if isNeedLogits
         if (this->isNeedLogits) {
@@ -1118,6 +1133,146 @@ private:
         }
     }
 
+    // ============================================================
+    // 连续段批量回填（高选中占比场景，替代 CopyOutLogitsGlobal 的散点搬运）
+    // 思路：升序排序选中的列索引，使相邻 index 连续 -> 整段连续 MTE2 搬入 + MTE3 搬出，
+    //       大幅减少 MTE3 小包次数与标量空转判断。
+    // ============================================================
+
+    // 将 srcIndexGlobalUser 前 copyCnt 个选中列索引 (uint32) cast 成 float 写入 idxValGlobal，
+    // 作为后续 SortAll 的排序“值”。索引 < rowLen < 2^24，fp32 可精确表示。
+    __aicore__ inline void PrepareIdxForSort(int32_t rowId, uint32_t copyCnt)
+    {
+        uint64_t startIndex = static_cast<uint64_t>(rowId) * this->rowLen;
+        LocalTensor<uint32_t> uintBuf = buf1.Get<uint32_t>();
+        LocalTensor<float> floatBuf = buf2.Get<float>();
+        uint32_t maxNum = GM_COPY_PER_FLOAT_MAX;
+        uint32_t remain = copyCnt;
+        uint32_t off = 0;
+        while (remain > 0) {
+            uint32_t curLen = remain > maxNum ? maxNum : remain;
+            DataCopyPad(uintBuf, srcIndexGlobalUser[startIndex + off],
+                        {1, (uint32_t)(curLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
+            SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
+            Cast(floatBuf, uintBuf.ReinterpretCast<int32_t>(), RoundMode::CAST_RINT, curLen); // int32 -> float
+            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
+            DataCopyPad(idxValGlobal[startIndex + off], floatBuf,
+                        {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0});
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            remain -= curLen;
+            off += curLen;
+        }
+    }
+
+    // 连续段搬运：从原始 logitsGlobal 连续搬入 [segStart, segStart+segLen) 段，cast 成 float 后连续搬出。
+    __aicore__ inline void FlushSegment(uint64_t startIndex, uint32_t segStart, uint32_t segLen)
+    {
+        LocalTensor<T> segBuf = buf2.Get<T>();
+        LocalTensor<float> segBufCast = buf3.Get<float>();
+        uint32_t maxNum = GM_COPY_PER_FLOAT_MAX;
+        uint32_t doneLen = 0;
+        while (segLen > 0) {
+            uint32_t curLen = segLen > maxNum ? maxNum : segLen;
+            uint64_t gmOffset = startIndex + segStart + doneLen;
+            if constexpr (std::is_same<T, float>::value) {
+                DataCopyPad(segBufCast, logitsGlobal[gmOffset], {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0},
+                            {false, 0, 0, 0});
+                SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
+            } else {
+                DataCopyPad(segBuf, logitsGlobal[gmOffset], {1, (uint32_t)(curLen * sizeof(T)), 0, 0, 0},
+                            {false, 0, 0, 0});
+                SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
+                Cast(segBufCast, segBuf, RoundMode::CAST_NONE, curLen); // half/bfloat16 -> float32
+                SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
+            }
+            DataCopyPad(dstLogitsGlobal[gmOffset], segBufCast, {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0});
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            segLen -= curLen;
+            doneLen += curLen;
+        }
+    }
+
+    __aicore__ inline void CopyOutLogitsOptimized(int32_t rowId, uint32_t copyCnt)
+    {
+        uint64_t startIndex = static_cast<uint64_t>(rowId) * this->rowLen;
+
+        // 1) 准备待排索引：srcIndexGlobalUser(uint32) -> idxValGlobal(float)（只读 srcIndexGlobalUser，不改动）
+        PrepareIdxForSort(rowId, copyCnt);
+
+        // 将待排长度 pad 到 S_PART_MIN_LEN(1024) 整数倍，消除 SortAll 的尾段路径，
+        // 使排序输入结构与已验证的 guessK 全排序路径（均匀 1024 分段）完全一致。
+        // padding 区填哨兵 rowLen（大于任何真实列索引），降序排序后聚在最前，扫描时跳过。
+        uint32_t paddedCnt = Align(copyCnt, S_PART_MIN_LEN);
+        if (paddedCnt > copyCnt) {
+            uint32_t padGap = paddedCnt - copyCnt;
+            LocalTensor<float> sentinelBuf = buf2.Get<float>();
+            Duplicate(sentinelBuf, static_cast<float>(static_cast<int32_t>(this->rowLen)), Align(padGap, EIGHT));
+            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
+            DataCopyPad(idxValGlobal[startIndex + copyCnt], sentinelBuf,
+                        {1, (uint32_t)(padGap * sizeof(float)), 0, 0, 0});
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+        }
+
+        // 2) 复用 SortAll 对索引做降序排序，结果就地写回 idxValGlobal。
+        //    绕开 softmax(inputIsLogits=false) 与 cumsum 截断(topp 设极大值)，
+        //    GM 参数全部重定向到专用 scratch，不触碰采样要用的 logitsGlobalUser/srcIndexGlobalUser。
+        TOPKPParams sp = this->params; // 局部副本，避免污染 this->params（后续行的 guessK 路径仍需原值）
+        sp.rowId = rowId;
+        sp.rowNum = this->rowNum;
+        sp.rowLen = this->rowLen;
+        sp.inputIsLogits = false;
+        sp.topp = 1e30f;
+        sp.tensor0 = buf0.Get<float>();
+        sp.tensor1 = buf5.Get<float>();
+        sp.eightKPartNum = paddedCnt / S_PART_MIN_LEN;
+        sp.eightKPartTail = 0;
+        sp.eightKPartTailPad = 0;
+        sp.sortOnly = true;
+        sortOp.SortAll(sp, idxValGlobal, sortPartGlobalUser, sortAllGlobalUser, idxPosGlobal);
+        SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+
+        // 3) 扫描降序排序后的索引，识别连续段并整段搬运。
+        //    跳过哨兵(idx >= rowLen)；降序连续: curIdx == prevIdx - 1；segStart 跟踪段的低端列索引。
+        LocalTensor<float> idxChunk = buf1.Get<float>();
+        uint32_t maxNum = GM_COPY_PER_FLOAT_MAX;
+        uint32_t remain = paddedCnt;
+        uint32_t off = 0;
+        int32_t segStart = 0;
+        uint32_t segLen = 0;
+        int32_t prevIdx = 0;
+        bool first = true;
+        while (remain > 0) {
+            uint32_t curLen = remain > maxNum ? maxNum : remain;
+            DataCopyPad(idxChunk, idxValGlobal[startIndex + off], {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0},
+                        {false, 0, 0, 0});
+            SetWaitFlag<HardEvent::MTE2_S>(HardEvent::MTE2_S);
+            for (uint32_t i = 0; i < curLen; i++) {
+                int32_t curIdx = static_cast<int32_t>(static_cast<int64_t>(idxChunk.GetValue(i)));
+                if (curIdx >= static_cast<int32_t>(this->rowLen)) {
+                    continue; // 哨兵，跳过
+                }
+                if (first) {
+                    segStart = curIdx;
+                    segLen = 1;
+                    first = false;
+                } else if (curIdx == prevIdx - 1) {
+                    segStart = curIdx; // 降序，段低端下移
+                    segLen++;
+                } else {
+                    FlushSegment(startIndex, segStart, segLen);
+                    segStart = curIdx;
+                    segLen = 1;
+                }
+                prevIdx = curIdx;
+            }
+            remain -= curLen;
+            off += curLen;
+        }
+        if (segLen > 0) {
+            FlushSegment(startIndex, segStart, segLen); // 收尾段
+        }
+    }
+
     __aicore__ inline void CopyOutMiddle(int32_t rowId, uint32_t calCnt, bool isInLocalTensor)
     {
         // gather the scatter result of selected logits
@@ -1201,6 +1356,12 @@ private:
     GlobalTensor<float> sortPartGlobalUser;
     GlobalTensor<float> sortAllGlobalUser;
     GlobalTensor<uint32_t> srcIndexGlobalUser;
+
+    // CopyOutLogitsOptimized 连续段回填专用 scratch（复用 SortAll 做升序索引排序）：
+    // idxValGlobal 存 cast+取负后的待排索引，SortAll 就地写回升序排序结果值；
+    // idxPosGlobal 存 SortAll 的伴随位置输出（本函数不用，丢弃）。
+    GlobalTensor<float> idxValGlobal;
+    GlobalTensor<uint32_t> idxPosGlobal;
 
     LocalTensor<float> localValueRs;
     LocalTensor<uint32_t> localIndexRs;
