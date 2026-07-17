@@ -446,8 +446,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             uint64_t x1ElemOff = (x1Offset + kChunkOff) / 2;      // int4b_t → int8_t offset
 
             LocalTensor<int8_t> nd2nzUb = nd2nzStagingBuf_.Get<int8_t>();
-            Nd2NzParams x1Nd2Nz{1, curSingleM, x1DValue, 0, x1SrcDValue,
-                                 x1KFracCount, 1, 0};
+            Nd2NzParams x1Nd2Nz{1, static_cast<uint16_t>curSingleM, static_cast<uint16_t>x1DValue, 0, static_cast<uint16_t>x1SrcDValue,
+                                 static_cast<uint16_t>x1KFracCount, 1, 0};
             DataCopy(nd2nzUb, x1RawGlobal_[x1ElemOff], x1Nd2Nz);
             SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
@@ -555,8 +555,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             uint64_t x1ElemOff = (x1Offset + kOff) / 2;     // int4b_t offset → int8_t offset
 
             LocalTensor<int8_t> nd2nzUb = nd2nzStagingBuf_.Get<int8_t>();
-            Nd2NzParams x1Nd2Nz{1, curSingleM, x1DValue, 0, x1SrcDValue,
-                                 x1KFracCount, 1, 0};
+            Nd2NzParams x1Nd2Nz{1, static_cast<uint16_t>curSingleM, static_cast<uint16_t>x1DValue, 0, static_cast<uint16_t>x1SrcDValue,
+                                 static_cast<uint16_t>x1KFracCount, 1, 0};
             DataCopy(nd2nzUb, x1RawGlobal_[x1ElemOff], x1Nd2Nz);
             SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
