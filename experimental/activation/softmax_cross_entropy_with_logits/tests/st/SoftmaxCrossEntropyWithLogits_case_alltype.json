@@ -1,0 +1,122 @@
+[
+    {
+        "case_name": "Test_SCEWL_regular_2d",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [4096, 1024],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [4096, 1024],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [4096], "name": "loss"},
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [4096, 1024], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_small_class",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [2048, 10],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [2048, 10],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [2048], "name": "loss"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [2048, 10], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_unaligned_class",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [512, 1001],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [512, 1001],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [512], "name": "loss"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [512, 1001], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_large_class_coltile",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [64, 8192],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [64, 8192],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [64], "name": "loss"},
+            {"format": ["ND"], "type": ["float", "float16", "bfloat16"], "shape": [64, 8192], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_huge_class_multitile",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [16, 32768],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float"], "shape": [16, 32768],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [16], "name": "loss"},
+            {"format": ["ND"], "type": ["float"], "shape": [16, 32768], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_single_row",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [1, 1024],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float"], "shape": [1, 1024],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [1], "name": "loss"},
+            {"format": ["ND"], "type": ["float"], "shape": [1, 1024], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_large_batch",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [65536, 512],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [65536, 512],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [65536], "name": "loss"},
+            {"format": ["ND"], "type": ["float", "float16"], "shape": [65536, 512], "name": "backprop"}
+        ]
+    },
+    {
+        "case_name": "Test_SCEWL_3d_input",
+        "op": "SoftmaxCrossEntropyWithLogits",
+        "calc_expect_func_file": "./test_softmax_cross_entropy_with_logits.py:calc_expect_func",
+        "input_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [8, 32, 128],
+             "data_distribute": ["uniform"], "value_range": [[-2.0, 2.0]], "name": "features"},
+            {"format": ["ND"], "type": ["float"], "shape": [8, 32, 128],
+             "data_distribute": ["uniform"], "value_range": [[0.0, 1.0]], "name": "labels"}
+        ],
+        "output_desc": [
+            {"format": ["ND"], "type": ["float"], "shape": [8, 32], "name": "loss"},
+            {"format": ["ND"], "type": ["float"], "shape": [8, 32, 128], "name": "backprop"}
+        ]
+    }
+]
