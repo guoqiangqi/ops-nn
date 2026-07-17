@@ -193,7 +193,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
     Reg::LoadAlign(vIndexReg, indexPtr);
 
     for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-        for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(srcStride); hkWkIndex++) {
+        for (uint32_t hkWkIndex = 0; hkWkIndex < srcStride; hkWkIndex++) {
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
                 uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
@@ -769,10 +769,10 @@ struct ScatterDeterCtx {
 
 template <class Intf>
 static __aicore__ inline ScatterDeterCtx<typename Intf::DstT> InitScatterDeterCtx(
-    Intf* self, const CutDeterMinisticMNSize& cutMNSize)
+    Intf* self, const CutDeterMinisticMNSize& cutMNSize, uint32_t hkDivisor)
 {
     ScatterDeterCtx<typename Intf::DstT> ctx;
-    ctx.baseCin = CeilHkWk(cutMNSize.curNSize, self->ctx.hwK_); // Cin1*Cin0
+    ctx.baseCin = CeilHkWk(cutMNSize.curNSize, hkDivisor); // Cin1*Cin0
     ctx.coutNum = cutMNSize.curMSize;
     auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
         AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
@@ -792,7 +792,7 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(Intf* self, const
                                                                const GlobalTensor<typename Intf::DstT>& output,
                                                                const CutDeterMinisticMNSize& cutMNSize)
 {
-    auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize);
+    auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, self->ctx.hwK_);
 
     CreateIndexBuf4BaseNUndivided(self, self->ctx.hwK_, ctx.baseCin);
     uint16_t iterCin = ShiftDivM0(ctx.baseCin, BLOCK_CUBE);
@@ -818,30 +818,17 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(Intf* self, const
                                                                const GlobalTensor<typename Intf::DstT>& output,
                                                                const CutDeterMinisticMNSize& cutMNSize)
 {
-    uint64_t coutNum = cutMNSize.curMSize;
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    auto indexPtr = (__ubuf__ uint32_t*)indexBuf[0].GetPhyAddr();
-    auto srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
-    uint64_t srcSize = cutMNSize.curNSize * coutNum;
-    auto dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
-    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride); // Cin1*Cin0
+    auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, srcStride);
 
-    // 日志里是4 ，每个分型需要转换4次
-    uint32_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint32_t sreg = 64; // 64: reg处理的数目
-    uint32_t tailNum = coutNum % C0_PER_REG;
-    uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
-
-    CreateIndexBuf4BaseNDivided(self, coutNum, 1);
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);
-    uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
-    uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
+    CreateIndexBuf4BaseNDivided(self, ctx.coutNum, 1);
+    uint16_t iterCin = ShiftDivM0(ctx.baseCin, BLOCK_CUBE);
+    uint16_t iterCout = Ceil(ctx.coutNum, ctx.c0PerReg);
+    uint16_t hkWkSrcStride = ctx.coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * srcStride;
 
-    Rearrange2GmScatterDeterForDHWCNSimdVf<typename Intf::DstT>(srcPtr, dstPtr, indexPtr, sreg, tailSreg, iterCin,
-                                                                iterCout, hkWkSrcStride, cinSrcStride, srcStride,
-                                                                baseCin, coutNum, C0_PER_REG);
+    Rearrange2GmScatterDeterForDHWCNSimdVf<typename Intf::DstT>(
+        ctx.srcPtr, ctx.dstPtr, ctx.indexPtr, ctx.sreg, ctx.tailSreg, iterCin, iterCout, hkWkSrcStride, cinSrcStride,
+        srcStride, ctx.baseCin, ctx.coutNum, ctx.c0PerReg);
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
@@ -854,7 +841,7 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf* self, const uint32_
                                                        const GlobalTensor<typename Intf::DstT>& output,
                                                        const CutDeterMinisticMNSize& cutMNSize)
 {
-    auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize);
+    auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, self->ctx.hwK_);
 
     CreateIndexBuf4BaseNDivided(self, srcStride, ctx.baseCin * srcStride);
     // BaseN整除hwk场景，其值较小，均在uint16_t范围内
