@@ -98,13 +98,21 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
 
 
 @register("function_aclnn_apply_top_k_top_p_opplugin")
-class AclnnApplyTopKTopPOpPlugin(BaseApi):
-    def __call__(self, input_data: InputDataset, with_output: bool = False):
+class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
+    def init_by_input_data(self, input_data: InputDataset):
         logits = input_data.kwargs['logits'].npu()
         p = input_data.kwargs['p'].to(torch.float32).npu()
         k = input_data.kwargs['k'].npu()
-        out = torch_npu.npu_top_k_top_p(logits, p, k)
-        return out.cpu()
+        self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, k).cpu()
+        return [], []
+
+    def after_call(self, output_packages):
+        return [self._opplugin_result]
+
+    def get_cpp_func_signature_type(self):
+        return ("aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
+                "const aclTensor* p, const aclTensor* k, aclTensor* out, "
+                "uint64_t* workspaceSize, aclOpExecutor** executor)")
 
 
 @ACCURACY_REGISTRY.register("symmetric_diff_benchmark")
