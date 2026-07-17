@@ -154,7 +154,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
         auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
-        auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 : DEFAULT_FIXED_SHIFT_VAL;
+        auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
+                                                                  DEFAULT_FIXED_SHIFT_VAL;
         if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
             runInfo_.fixedShiftVal = fixedShiftValDefault;
         } else {

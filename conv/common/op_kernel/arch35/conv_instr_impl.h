@@ -103,8 +103,7 @@ public:
         DataCopyParams biasBtCopyParams(1, currentNL0_ * Intf::sizeOfBias / BT_BLOCK_SIZE, 0, 0);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         if constexpr (Intf::isFixedPoint) {
-            biasBtCopyParams.fixShiftVal =
-                FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
+            biasBtCopyParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
         }
 #endif
         DataCopy(biasBt, biasL1[offset], biasBtCopyParams);

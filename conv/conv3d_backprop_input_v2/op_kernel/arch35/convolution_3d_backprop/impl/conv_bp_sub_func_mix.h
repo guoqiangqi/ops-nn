@@ -282,7 +282,7 @@ static __aicore__ inline void LoadL0c2UbFixPipe(Intf* self, const int64_t srcOff
             vecOutBuf[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(vecOutBuf[dstOffset],
-                                                                                useC1Buf[srcOffset], fixPipeParams);
+                                                                               useC1Buf[srcOffset], fixPipeParams);
     }
 }
 

@@ -233,10 +233,9 @@ public:
         }
 #endif
         SetMMLayoutTransform(true);
-        blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
-                                                                   bs.GetL1BuferNum_(), bs.GetL0cDB(),
-                                                                   static_cast<uint8_t>(bs.GetShiftValue()),
-                                                                   bs.GetNonContinuousParams(), bs.isSplitSingleK_);
+        blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
+            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(),
+            static_cast<uint8_t>(bs.GetShiftValue()), bs.GetNonContinuousParams(), bs.isSplitSingleK_);
         // Process tiles in ping-pong mode
         if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
             blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
