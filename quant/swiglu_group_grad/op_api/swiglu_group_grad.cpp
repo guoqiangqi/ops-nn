@@ -46,8 +46,8 @@ std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
     // When not present, allocate a dummy empty tensor (the kernel will ignore it)
     aclTensor* gradWeightOutOptional = nullptr;
     if (isWeight) {
-        Shape gWeightShape({x->GetViewShape().GetDim(0), 1}); // (T, 1)
-        gradWeightOutOptional = executor->AllocTensor(gWeightShape, DataType::DT_FLOAT, Format::FORMAT_ND);
+        gradWeightOutOptional =
+            executor->AllocTensor(weightOptional->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
         if (gradWeightOutOptional == nullptr) {
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradWeightOutOptional tensor failed.");
             return {nullptr, nullptr};
@@ -62,8 +62,8 @@ std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
     // The kernel uses tiling data flags (isWeight, hasClamp, isGroupIndex) to determine
     // which optional inputs are valid, and template parameters to compile-time prune unused paths.
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional), OP_OUTPUT(gradXOut, gradWeightOutOptional),
-        OP_ATTR(clampLimit, hasClamp));
+        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
+        OP_OUTPUT(gradXOut, gradWeightOutOptional), OP_ATTR(clampLimit, hasClamp));
 
     return {gradXOut, gradWeightOutOptional};
 }
