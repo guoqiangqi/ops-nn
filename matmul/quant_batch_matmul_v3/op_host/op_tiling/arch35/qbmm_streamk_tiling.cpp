@@ -867,39 +867,8 @@ bool QBMMV3StreamKTiling::IsMxInput() const
 
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    if (!IsMxInput()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
-        return false;
-    }
-    if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
-        return false;
-    }
-    if (compileInfo_.aivNum == 0UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
-                compileInfo_.aicNum);
-        return false;
-    }
-    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
-        compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
-                compileInfo_.aivNum, compileInfo_.aicNum);
-        return false;
-    }
-    if (context_ != nullptr && context_->GetDeterministic() == 1) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
-        return false;
-    }
-    if (!IsTensorapiCapable()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
-        return false;
-    }
-    BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
-    LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
-    if (!benefitGate.admit) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
-    }
-    return benefitGate.admit;
+    OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled.");
+    return false;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
