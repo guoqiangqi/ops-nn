@@ -261,6 +261,12 @@ ge::graphStatus TilingPrepareForSoftmaxV2AscendC(gert::TilingParseContext* conte
     compileInfoPtr->blockSize = Ops::Base::GetUbBlockSize(context);
     compileInfoPtr->vlFp32 = Ops::Base::GetVRegSize(context) / FLOAT32_BYTES;
     compileInfoPtr->vlFp16 = Ops::Base::GetVRegSize(context) / FLOAT16_BYTES;
+    // 三者均作为对齐/折叠公式的除数使用，与下方coreNum、ubSize同样需要零值守卫。
+    OP_CHECK_IF((compileInfoPtr->blockSize <= 0 || compileInfoPtr->vlFp32 <= 0 || compileInfoPtr->vlFp16 <= 0),
+                OP_LOGE(context->GetNodeName(),
+                        "Get platform vector params failed, blockSize: %ld, vlFp32: %ld, vlFp16: %ld",
+                        compileInfoPtr->blockSize, compileInfoPtr->vlFp32, compileInfoPtr->vlFp16),
+                return ge::GRAPH_FAILED);
 
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context->GetNodeName(), "platformInfoPtr is null"),

@@ -367,8 +367,8 @@ __aicore__ inline int64_t SoftmaxV2AR<T_in, T_out>::FoldOnce(const LocalTensor<f
     return foldPoint;
 }
 
-// 折叠收敛到 2*VL_FP32 以内后交给 Post 收尾。单级折叠只能覆盖 r <= 2*VL_FP32^2（950上为16384），
-// 两级折叠可覆盖 r <= 2*VL_FP32^3，已远超UB容量，故实际约束回落到UB。
+// 折叠收敛到 2*VL_FP32 以内后交给 Post 收尾。单级折叠只能覆盖 r <= 4*VL_FP32^2（950上为16384），
+// 两级折叠可覆盖 r <= 8*VL_FP32^3，已远超UB容量，故实际约束回落到UB。
 template <typename T_in, typename T_out>
 __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTensor<T_out>& dstTensor,
                                                                    const LocalTensor<float>& srcTensor,

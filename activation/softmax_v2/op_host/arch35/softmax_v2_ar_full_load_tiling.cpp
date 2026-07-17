@@ -21,10 +21,10 @@ using namespace Ops::Base;
 using namespace ge;
 
 namespace optiling {
-static constexpr int64_t BLOCK_SIZE = 32;
 static constexpr int64_t UB_RESERVED_BYTE = 1024;
 
-// 与kernel侧SoftmaxV2OpsBase::FindNearestPower2保持一致：返回不小于value的最大2的幂因子。
+// 与kernel侧SoftmaxV2OpsBase::FindNearestPower2(softmax_v2_base.h)保持一致：
+// 返回严格小于value的最大2的幂；value <= 1 时返回0。
 static int64_t FindNearestPower2(const int64_t value)
 {
     if (value <= CONST_ONE) {
@@ -48,12 +48,14 @@ bool SoftmaxV2TilingAR::IsCapable()
 
 ge::graphStatus SoftmaxV2TilingAR::DoOpTiling()
 {
-    int64_t rAligned = CeilAlign(r_, (BLOCK_SIZE / xDtypeSize_));
+    int64_t rAligned = CeilAlign(r_, (blockSize_ / xDtypeSize_));
 
     // kernel每折叠一级把行内元素数收敛到 FindNearestPower2(ceil(n / VL))，直到不超过 2*VL 才能由Post收尾。
     // 折叠中间态按行存放，行内开销随r增长，必须并入ubFactor的分母，不能按固定尺寸预留。
+    // floatsPerBlock 必须与kernel侧FoldOnce的 ops::Aligned(foldPoint, GetUbBlockSize()/sizeof(float))
+    // 同源，否则foldTempRow0与kernel实际行距分叉，会越过foldTemp0段写入foldTemp1段。
     const int64_t foldLimit = CONST_TWO * vlFp32_;
-    const int64_t floatsPerBlock = BLOCK_SIZE / FLOAT32_BYTES;
+    const int64_t floatsPerBlock = blockSize_ / FLOAT32_BYTES;
     int64_t foldTempRow0 = 0;
     int64_t foldTempRow1 = 0;
     int64_t finalFoldCount = r_;
@@ -67,7 +69,7 @@ ge::graphStatus SoftmaxV2TilingAR::DoOpTiling()
             finalFoldCount = foldCount1;
         }
     }
-    // 两级折叠覆盖 r <= 2*VL^3，UB容量远早于此收敛，这里仅作兜底，避免Post静默不写输出。
+    // 两级折叠覆盖 r <= 8*VL^3，UB容量远早于此收敛，这里仅作兜底，避免Post静默不写输出。
     OP_CHECK_IF((finalFoldCount > foldLimit),
                 OP_LOGI(context_->GetNodeName(),
                         "AR full load template is not capable. r is %ld, fold count %ld exceeds %ld after 2 levels.",
