@@ -20,7 +20,6 @@
  *   3. 空 Tensor 短路（totalLength=0 → blockNum=0，避免除零；SetBlockDim(1)）
  *   4. 多核切分（coreNum/blockFormer/blockNum 两步，512 对齐后反推 blockNum）
  *   5. UB 切分（byte 量纲 maxElemNum 无 ×8；alignFactor = 256/elemBytes；ubFormer 256B 对齐）
- *   6. 设置 TilingKey（单一 dtype 维度，ASCENDC_TPL_SEL_PARAM，禁止 TILING_KEY_IS）
  *
  * elemBytes 由
  *   ge::GetSizeByDataType(dataType) 运行时取（fp16/bf16=2、fp32=4），alignFactor 随之
@@ -38,7 +37,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include <set>
 #include "../../op_kernel/arch35/smooth_l1_loss_grad_tiling_data.h"
-#include "../../op_kernel/arch35/smooth_l1_loss_grad_tiling_key.h"
 
 namespace optiling {
 
@@ -195,12 +193,10 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     tiling->sigma = sigma;
     tiling->negSigma = -sigma;
     tiling->recipSigma = 1.0f / sigma;
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
 
     // 3. 空 Tensor 短路（blockNum=0，kernel 守卫 return）
     if (totalLength == 0) {
         context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -216,7 +212,6 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     tiling->blockTail = blockTail;
     tiling->ubFormer = ubFormer;
     context->SetBlockDim(static_cast<uint32_t>(blockNum));
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }
 

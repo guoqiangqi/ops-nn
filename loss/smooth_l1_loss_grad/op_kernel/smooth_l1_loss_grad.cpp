@@ -17,18 +17,13 @@
  * 一芯片一算子一入口：arch35 的唯一 __global__ 入口。核函数参数顺序固定：
  *   输入 predict → label → dout → 输出 gradient → workspace → tiling（workspaceSize=0）。
  *
- * 模板参数 D_T_X 由 smooth_l1_loss_grad_tiling_key.h 的 ASCENDC_TPL_ARGS_DECL 定义，
- * 经 Host 侧 ASCENDC_TPL_SEL_PARAM 按输入 dtype 选择，编译期分发到对应 T 实例。
- *
- * 覆盖范围：全 3 TilingKey（D_T_X = half / bfloat16_t / float，
- *   对应 KEY_FP16 / KEY_BF16 / KEY_FP32）。KernelSmoothL1LossGrad<T> 按 T 参数化，
- *   单一模板实例覆盖全 3 dtype。
+ * 输入 dtype 由编译系统自动注入的 DTYPE_PREDICT 宏指定，按 dtype 各编译一份 kernel。
+ * KernelSmoothL1LossGrad<T> 按 T 参数化，单一模板实例覆盖全 3 dtype。
  */
 
 #include "arch35/smooth_l1_loss_grad.h"
 
-template <typename D_T_X>
-__global__ __aicore__ void smooth_l1_loss_grad(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
+extern "C" __global__ __aicore__ void smooth_l1_loss_grad(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
                                                GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SmoothL1LossGradTilingData);
@@ -38,7 +33,7 @@ __global__ __aicore__ void smooth_l1_loss_grad(GM_ADDR predict, GM_ADDR label, G
     if (AscendC::GetBlockIdx() >= tilingData.blockNum) {
         return;
     }
-    NsSmoothL1LossGrad::KernelSmoothL1LossGrad<D_T_X> op;
+    NsSmoothL1LossGrad::KernelSmoothL1LossGrad<DTYPE_PREDICT> op;
     op.Init(predict, label, dout, gradient, &tilingData);
     op.Process();
 }
