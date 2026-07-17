@@ -87,8 +87,8 @@ void RunAttrsCheckTest(const AttrTestParams& params)
                                        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
-    std::vector<int64_t> padsVec = {static_cast<int64_t>(params.pads[0]), static_cast<int64_t>(params.pads[1]), static_cast<int64_t>(params.pads[2]),
-                                    static_cast<int64_t>(params.pads[3])};
+    std::vector<int64_t> padsVec = {static_cast<int64_t>(params.pads[0]), static_cast<int64_t>(params.pads[1]),
+                                    static_cast<int64_t>(params.pads[2]), static_cast<int64_t>(params.pads[3])};
 
     std::string op_type = "Conv2DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -171,16 +171,38 @@ protected:
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, stride_h_zero_fail)
 {
-    RunAttrsCheckTest({"stride_h_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 0, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"stride_h_zero",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 0, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 TEST_F(TestConv2dCheckAttrs, stride_w_zero_fail)
 {
-    RunAttrsCheckTest({"stride_w_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 0}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"stride_w_zero",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 0},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -188,16 +210,38 @@ TEST_F(TestConv2dCheckAttrs, stride_w_zero_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, dilation_h_zero_fail)
 {
-    RunAttrsCheckTest({"dilation_h_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 0, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"dilation_h_zero",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 0, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 TEST_F(TestConv2dCheckAttrs, dilation_w_zero_fail)
 {
-    RunAttrsCheckTest({"dilation_w_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 0},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"dilation_w_zero",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 0},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -205,9 +249,20 @@ TEST_F(TestConv2dCheckAttrs, dilation_w_zero_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, invalid_data_format_fail)
 {
-    RunAttrsCheckTest({"invalid_format", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "INVALID_XYZ", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"invalid_format",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "INVALID_XYZ",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -215,9 +270,20 @@ TEST_F(TestConv2dCheckAttrs, invalid_data_format_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, invalid_pad_mode_fail)
 {
-    RunAttrsCheckTest({"invalid_padmode", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "INVALID_MODE", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"invalid_padmode",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "INVALID_MODE",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -225,9 +291,20 @@ TEST_F(TestConv2dCheckAttrs, invalid_pad_mode_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, groups_zero_fail)
 {
-    RunAttrsCheckTest({"groups_zero", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       0, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"groups_zero",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       0,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -235,9 +312,20 @@ TEST_F(TestConv2dCheckAttrs, groups_zero_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, hf32_with_fp16_dtype_fail)
 {
-    RunAttrsCheckTest({"hf32_fp16", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", true, ge::DT_FLOAT16, true, true});
+    RunAttrsCheckTest({"hf32_fp16",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       true,
+                       ge::DT_FLOAT16,
+                       true,
+                       true});
 }
 
 // ============================================================================
@@ -245,9 +333,20 @@ TEST_F(TestConv2dCheckAttrs, hf32_with_fp16_dtype_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, valid_attrs_success)
 {
-    RunAttrsCheckTest({"valid_attrs", {1, 16, 16, 16}, {16, 16, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"valid_attrs",
+                       {1, 16, 16, 16},
+                       {16, 16, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 // ============================================================================
@@ -255,16 +354,38 @@ TEST_F(TestConv2dCheckAttrs, valid_attrs_success)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, pad_mode_same_success)
 {
-    RunAttrsCheckTest({"padmode_same", {1, 16, 16, 16}, {16, 16, 3, 3},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"padmode_same",
+                       {1, 16, 16, 16},
+                       {16, 16, 3, 3},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SAME",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 TEST_F(TestConv2dCheckAttrs, pad_mode_valid_success)
 {
-    RunAttrsCheckTest({"padmode_valid", {1, 16, 16, 16}, {16, 16, 3, 3},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "VALID", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"padmode_valid",
+                       {1, 16, 16, 16},
+                       {16, 16, 3, 3},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "VALID",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 // ============================================================================
@@ -273,9 +394,20 @@ TEST_F(TestConv2dCheckAttrs, pad_mode_valid_success)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, groups_implicit_deduce_success)
 {
-    RunAttrsCheckTest({"groups_implicit", {1, 16, 16, 16}, {16, 1, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"groups_implicit",
+                       {1, 16, 16, 16},
+                       {16, 1, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 // ============================================================================
@@ -283,9 +415,20 @@ TEST_F(TestConv2dCheckAttrs, groups_implicit_deduce_success)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, groups_4_success)
 {
-    RunAttrsCheckTest({"groups_4", {1, 16, 16, 16}, {16, 4, 1, 1},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       4, 0, "NCHW", "SPECIFIC", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"groups_4",
+                       {1, 16, 16, 16},
+                       {16, 4, 1, 1},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       4,
+                       0,
+                       "NCHW",
+                       "SPECIFIC",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 // ============================================================================
@@ -293,14 +436,36 @@ TEST_F(TestConv2dCheckAttrs, groups_4_success)
 // ============================================================================
 TEST_F(TestConv2dCheckAttrs, pad_mode_same_upper_success)
 {
-    RunAttrsCheckTest({"padmode_upper", {1, 16, 16, 16}, {16, 16, 3, 3},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME_UPPER", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"padmode_upper",
+                       {1, 16, 16, 16},
+                       {16, 16, 3, 3},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SAME_UPPER",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
 
 TEST_F(TestConv2dCheckAttrs, pad_mode_same_lower_success)
 {
-    RunAttrsCheckTest({"padmode_lower", {1, 16, 16, 16}, {16, 16, 3, 3},
-                       {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1},
-                       1, 0, "NCHW", "SAME_LOWER", false, ge::DT_FLOAT16, true, false});
+    RunAttrsCheckTest({"padmode_lower",
+                       {1, 16, 16, 16},
+                       {16, 16, 3, 3},
+                       {0, 0, 0, 0},
+                       {1, 1, 1, 1},
+                       {1, 1, 1, 1},
+                       1,
+                       0,
+                       "NCHW",
+                       "SAME_LOWER",
+                       false,
+                       ge::DT_FLOAT16,
+                       true,
+                       false});
 }
