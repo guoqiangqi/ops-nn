@@ -21,7 +21,6 @@ using namespace QuantMatmulActivationQuantArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-constexpr uint32_t MX_ALIGN = 32UL;
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 } // namespace
 
@@ -81,21 +80,22 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
 
     tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
 
-    // 限制baseN 32对齐
-    tilingData_.mmTilingData.matmulTiling.baseN = ops::CeilAlign(tilingData_.mmTilingData.matmulTiling.baseN, MX_ALIGN);
-
-    // 尾块重切分时子块的baseN 32对齐
-    uint32_t baseN = tilingData_.mmTilingData.matmulTiling.baseN;
-    if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
-        uint32_t alignedDiv = ops::CeilAlign(baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile, MX_ALIGN);
-        if (alignedDiv == 0) {
-            return ge::GRAPH_FAILED;
-        }
-        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile = ops::CeilDiv(baseN, alignedDiv);
-    }
-
     // 设置Quant部分的TilingData
     SetQuantParams(tilingData_);
+
+    OP_TILING_CHECK(tilingData_.mmTilingData.matmulTiling.baseN % MX_BASEN_ALIGN != 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "baseN", std::to_string(tilingData_.mmTilingData.matmulTiling.baseN).c_str(),
+                        "Invalid base block, "
+                        "baseN should be aligned to 32."),
+                    return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK((tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) % MX_BASEN_ALIGN != 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "baseN", std::to_string(tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile).c_str(),
+                        "Invalid base block, "
+                        "div(baseN, nTailTile) should be aligned to 32."),
+                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

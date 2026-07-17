@@ -297,12 +297,6 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n)
             "the N dimension of x2 must be positive");
         return false;
     }
-    if (n % 2 != 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 N", std::to_string(n).c_str(),
-            "the N dimension of x2 must be even");
-        return false;
-    }
     return true;
 }
 
