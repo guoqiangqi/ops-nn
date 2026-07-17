@@ -21,8 +21,8 @@
  *   Outputs (1): var
  *   Attrs   (1): use_locking (optional bool, default false, semantic placeholder)
  *
- * TilingKey encoding (def 驱动: GET_TPL_TILING_KEY(dType) + SetTilingKey):
- *   host: dType = (DT_FLOAT ? FP32 : FP16); SetTilingKey(GET_TPL_TILING_KEY(dType))
+ * 纯 def 驱动 dtype：dtype 维度由 _def.cpp DataType 列表驱动，构建系统注入 DTYPE_VAR，
+ * tiling 不设 TilingKey；本 UT 仅校验 tilingData（blockFactor/ubFactor/signTmpSize 等）。
  *   key = GE DataType enum value passed down:
  *     DT_FLOAT   (=0)  -> key 0    (apply_add_sign<float>)
  *     DT_FLOAT16 (=1)  -> key 1    (apply_add_sign<half>)
@@ -74,11 +74,6 @@ protected:
     static void TearDownTestCase() { std::cout << "TestApplyAddSignTiling TearDown" << std::endl; }
 };
 
-// TilingKey constants (def-driven: GET_TPL_TILING_KEY(dType) 单参编码即 dType 值本身)
-//   APPLY_ADD_SIGN_TPL_FP16 = 0 -> key 0
-//   APPLY_ADD_SIGN_TPL_FP32 = 1 -> key 1
-static constexpr uint64_t TILING_KEY_FP16 = 0;  // APPLY_ADD_SIGN_TPL_FP16
-static constexpr uint64_t TILING_KEY_FP32 = 1;  // APPLY_ADD_SIGN_TPL_FP32
 
 static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
                          map<string, string>& aicoreSpec, map<string, string>& intrinsics,
@@ -103,7 +98,6 @@ struct ApplyAddSignUtCompileInfo {};
 
 struct ApplyAddSignTilingResult {
     ge::graphStatus status;
-    uint64_t tilingKey;
     int64_t dim0;
     int64_t blockFactor;
     int64_t ubFactor;
@@ -191,7 +185,6 @@ static ApplyAddSignTilingResult DoApplyAddSignTilingCase(
 
     result.status = tiling_func(tiling_context);
     if (result.status == ge::GRAPH_SUCCESS) {
-        result.tilingKey = tiling_context->GetTilingKey();
         auto rawTilingData = tiling_context->GetRawTilingData();
         if (rawTilingData != nullptr && rawTilingData->GetDataSize() >= sizeof(ApplyAddSignTilingData)) {
             const auto* td = reinterpret_cast<const ApplyAddSignTilingData*>(rawTilingData->GetData());
@@ -222,7 +215,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp32_small)
 {
     auto result = DoApplyAddSignValidCase({256}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 256);
     // blockFactor must be 32B aligned (=8 elements for fp32)
     EXPECT_GT(result.blockFactor, 0);
@@ -239,7 +231,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp32_medium)
 {
     auto result = DoApplyAddSignValidCase({64, 1024}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 64L * 1024);
     EXPECT_GT(result.blockFactor, 0);
     EXPECT_GT(result.ubFactor, 0);
@@ -253,7 +244,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp32_large)
 {
     auto result = DoApplyAddSignValidCase({1024, 1024}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 1024L * 1024);
 }
 
@@ -264,7 +254,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp16_medium)
 {
     auto result = DoApplyAddSignValidCase({64, 1024}, ge::DT_FLOAT16, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP16);
     EXPECT_EQ(result.dim0, 64L * 1024);
     EXPECT_GE(result.ubFactor, 16); // MIN_UB_FACTOR_BYTES(32) / fp16 typeSize(2) = 16
 }
@@ -276,7 +265,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp16_small)
 {
     auto result = DoApplyAddSignValidCase({128}, ge::DT_FLOAT16, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP16);
     EXPECT_EQ(result.dim0, 128);
 }
 
@@ -289,7 +277,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_empty_tensor_fp32)
 {
     auto result = DoApplyAddSignValidCase({0}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 0);
     EXPECT_EQ(result.blockFactor, 1);
     EXPECT_EQ(result.ubFactor, 1);
@@ -304,7 +291,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_scalar_shape_1)
 {
     auto result = DoApplyAddSignValidCase({1}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 1);
     // blockFactor / ubFactor must be >= 1 (lower bound guard prevents 0-tile crash)
     EXPECT_GE(result.blockFactor, 1);
@@ -358,7 +344,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_use_locking_true)
 {
     auto result = DoApplyAddSignValidCase({2048}, ge::DT_FLOAT, /*useLocking=*/true);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 2048);
 }
 
@@ -369,7 +354,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_rank_8_boundary)
 {
     auto result = DoApplyAddSignValidCase({2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
     EXPECT_EQ(result.dim0, 256); // 2^8
 }
 

@@ -12,30 +12,17 @@
 
 /*!
  * \file apply_add_sign_tiling_key.h
- * \brief TilingKey 模板参数定义（arch35 架构）
+ * \brief TilingKey 定义（arch35 架构）
  *
- * 模板参数：
- * def 驱动 tiling 设计模式：
- *   - dType: 由 Host 侧根据 var 的 GE DataType 显式映射为整数 TilingKey，
- *     经 GET_TPL_TILING_KEY(dType) + SetTilingKey 下发。
- *       APPLY_ADD_SIGN_TPL_FP16 → half
- *       APPLY_ADD_SIGN_TPL_FP32 → float
- *   - kernel 入口模板参数为 uint64_t dType，仅作实例化判别；实际计算类型
- *     由框架自动生成的 DTYPE_VAR 宏（对齐 op def 输入 var 的 dtype）提供。
+ * 纯 def 驱动 dtype 设计模式：
+ *   - dtype 维度由 _def.cpp 的 DataType 列表驱动，构建系统按输入 var 的实际
+ *     dtype 注入 DTYPE_VAR 编译宏（float / half），tiling_key **不编码** dtype。
+ *   - 本算子无 dtype 外的其他 tiling 维度（无 schMode/direction 等），故此处
+ *     不需要 ASCENDC_TPL_ARGS_DECL/SEL；kernel 入口为非模板 extern "C"，
+ *     内部 if constexpr 按 DTYPE_VAR 编译期裁剪 fp32 直算 / fp16 升精度路径。
  */
 
 #ifndef __APPLY_ADD_SIGN_TILING_KEY_ARCH35_H__
 #define __APPLY_ADD_SIGN_TILING_KEY_ARCH35_H__
-
-#define APPLY_ADD_SIGN_TPL_FP16 0
-#define APPLY_ADD_SIGN_TPL_FP32 1
-
-#include "ascendc/host_api/tiling/template_argument.h"
-
-ASCENDC_TPL_ARGS_DECL(ApplyAddSign,
-                      ASCENDC_TPL_DTYPE_DECL(dType, APPLY_ADD_SIGN_TPL_FP16, APPLY_ADD_SIGN_TPL_FP32));
-
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DTYPE_SEL(dType, APPLY_ADD_SIGN_TPL_FP16)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DTYPE_SEL(dType, APPLY_ADD_SIGN_TPL_FP32)));
 
 #endif // __APPLY_ADD_SIGN_TILING_KEY_ARCH35_H__

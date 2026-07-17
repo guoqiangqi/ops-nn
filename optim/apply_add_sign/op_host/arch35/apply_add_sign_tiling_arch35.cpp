@@ -22,8 +22,8 @@
  *   arch35 的 UB 容量、AIV 核数、UB Block 大小等硬件参数通过运行期接口
  *   GetCoreNumAiv() / GetCoreMemSize(UB) / GetUbBlockSize() 动态获取。
  *
- *  Host 侧 dtype 白名单接受 DT_FLOAT / DT_FLOAT16；def 驱动：GET_TPL_TILING_KEY(dType)
- *  + SetTilingKey 显式下发整数 TilingKey，kernel 入口用 DTYPE_VAR 实例化对应类型。
+ *  纯 def 驱动 dtype：Host 侧 dtype 白名单接受 DT_FLOAT / DT_FLOAT16；dtype 维度由
+ *  _def.cpp DataType 列表驱动，构建系统注入 DTYPE_VAR 宏，tiling 不设 TilingKey。
  *
  * Tiling 流程：
  *   1. 获取平台信息（ubSize, coreNum）
@@ -159,9 +159,7 @@ static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ApplyA
     tiling->ubFactor = 1;
     tiling->signTmpSize = 256U; // Kernel 兜底大小
     context->SetBlockDim(1);
-    // def 驱动：GE DataType 显式映射为整数模板参数 dType，经 GET_TPL_TILING_KEY 下发
-    uint64_t dType = (dataType == ge::DT_FLOAT) ? APPLY_ADD_SIGN_TPL_FP32 : APPLY_ADD_SIGN_TPL_FP16;
-    context->SetTilingKey(GET_TPL_TILING_KEY(dType));
+    // 纯 def 驱动：dtype 由构建系统 DTYPE_VAR 注入，不进 TilingKey，无需 SetTilingKey
     return ge::GRAPH_SUCCESS;
 }
 
@@ -226,9 +224,9 @@ static void ComputeSignTmpSize(ApplyAddSignTilingData* tiling, ge::DataType data
 // ApplyAddSignTilingFunc: Tiling 分发入口
 //   1. 获取平台/shape/dtype/workspace; 2. 初始化 TilingData;
 //   3. 空 Tensor 快速返回; 4. 多核+UB 切分; 5. Sign tmp 精算;
-//   6. 设 BlockDim; 7. 选 TilingKey (def 驱动 GET_TPL_TILING_KEY(dType) + SetTilingKey)。
+//   6. 设 BlockDim（纯 def 驱动：dtype 由构建系统注入 DTYPE_VAR，tiling 不设 TilingKey）。
 //
-// 下发整数即 GE DataType 枚举值, BiSheng 编译期把对应 kernel
+// dtype 维度由 _def.cpp DataType 列表驱动，BiSheng 编译期把对应 kernel
 // 实例化为 apply_add_sign<float / half>。
 // ============================================================================
 static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
@@ -265,9 +263,7 @@ static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
     ComputeSignTmpSize(tiling, dataType);
 
     context->SetBlockDim(usedCoreNum);
-    // def 驱动：GE DataType 显式映射为整数模板参数 dType，经 GET_TPL_TILING_KEY 下发
-    uint64_t dType = (dataType == ge::DT_FLOAT) ? APPLY_ADD_SIGN_TPL_FP32 : APPLY_ADD_SIGN_TPL_FP16;
-    context->SetTilingKey(GET_TPL_TILING_KEY(dType));
+    // 纯 def 驱动：dtype 由构建系统 DTYPE_VAR 注入，不进 TilingKey，无需 SetTilingKey
     return ge::GRAPH_SUCCESS;
 }
 

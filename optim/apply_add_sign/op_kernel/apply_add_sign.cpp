@@ -18,10 +18,11 @@
  * \file apply_add_sign.cpp
  * \brief ApplyAddSign 算子 Kernel 入口（arch35 / DAV_3510 / Ascend950）
  *
- * 模板参数（由 Host 侧 Tiling 选择，ASCENDC_TPL_DATATYPE_DECL 编译期映射）：
- *   - dType: 整数模板参数（def 驱动 TilingKey 判别）；实际类型由 DTYPE_VAR 提供
- *       float       → ApplyAddSignKernel<float,        float>   fp32 直算
- *       half        → ApplyAddSignKernel<half,         float>   fp16 升精度计算
+ * 纯 def 驱动 dtype：dtype 维度由 _def.cpp 的 DataType 列表驱动，构建系统按输入
+ * var 的实际 dtype 注入 DTYPE_VAR 编译宏（float / half）。kernel 入口为非模板
+ * extern "C"，不带 dtype 模板参数、不进 TilingKey；实际类型由 DTYPE_VAR 提供：
+ *       float → ApplyAddSignKernel<float, float>   fp32 直算
+ *       half  → ApplyAddSignKernel<half,  float>   fp16 升精度计算
  *
  * FP16 路径走 Cast<float>(input) → fp32 全公式 → Cast<T,CAST_RINT>(output)；
  * kernel 内 Step 7 乘法顺序、NaN-Patch 等所有特殊处理由 if constexpr 在
@@ -39,12 +40,11 @@
 
 using namespace NsApplyAddSign;
 
-// def 驱动：模板参数 dType 仅作 TilingKey 实例化判别（Host 侧 GET_TPL_TILING_KEY(dType) 下发）；
-// 实际输入类型由框架依 op def 输入 var 自动生成的 DTYPE_VAR 宏提供（float / half）。
-template <uint64_t dType>
-__global__ __aicore__ void apply_add_sign(GM_ADDR var, GM_ADDR m, GM_ADDR lr, GM_ADDR alpha, GM_ADDR sign_decay,
-                                          GM_ADDR beta, GM_ADDR grad, GM_ADDR var_out, GM_ADDR workspace,
-                                          GM_ADDR tiling)
+// 纯 def 驱动：非模板入口，dtype 由构建系统注入的 DTYPE_VAR 宏提供（float / half），
+// 不进 TilingKey；fp32 直算 / fp16 升精度由 kernel 模板内 if constexpr 编译期裁剪。
+extern "C" __global__ __aicore__ void apply_add_sign(GM_ADDR var, GM_ADDR m, GM_ADDR lr, GM_ADDR alpha,
+                                                     GM_ADDR sign_decay, GM_ADDR beta, GM_ADDR grad, GM_ADDR var_out,
+                                                     GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyAddSignTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAddSignTilingData, tilingData, tiling);
