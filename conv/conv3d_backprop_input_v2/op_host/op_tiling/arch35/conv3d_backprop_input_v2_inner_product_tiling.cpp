@@ -698,6 +698,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(const CoreTilingParams& co
     tilingRunInfo_.enableVecTransFlag = CheckVecTransEnable(coreParams, l1Params, l0Params);
     loadB1Condition_ = GetLoadB1Condition();
     loadB2Condition_ = GetLoadB2Condition(l1Params, l0Params);
+    tilingRunInfo_.enableSerpentineFlag = CheckSerpentineEnable(coreParams);
 }
 
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& coreParams,
@@ -728,10 +729,19 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.iterateOrder = l1Params.iterateOrder;
     dxt.enableVecTrans = tilingRunInfo_.enableVecTransFlag;
     dxt.enableFullLoad = tilingRunInfo_.enableFullLoadTiling;
+    dxt.enableSerpentine = tilingRunInfo_.enableSerpentineFlag;
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
+}
+
+bool Conv3DDXV2InnerProductTiling::CheckSerpentineEnable(const CoreTilingParams& coreParams)
+{
+    // M/N方向均有多个基本块时启用蛇形走位，提高L1/L2缓存命中率
+    uint64_t mCnt = Ops::Base::CeilDiv(tilingRunInfo_.mValue, coreParams.singleCoreM);
+    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    return mCnt >= TWO && nCnt >= TWO;
 }
 
 void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
@@ -1959,6 +1969,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
        << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.enableFullLoad)
+       << " enableSerpentine: " << static_cast<uint32_t>(tiling.enableSerpentine)
        << " quantMode: " << static_cast<uint32_t>(tiling.quantMode) << " enRelu: " << tiling.enRelu
        << " enableSplitK: " << static_cast<uint32_t>(tiling.enableSplitK)
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.useUbAccumForSplitK)
@@ -2004,7 +2015,8 @@ void Conv3DDXV2InnerProductTiling::PrintTilingRunInfo()
        << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
        << " enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag
        << " enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
-       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode);
+       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode)
+       << " enableSerpentineFlag: " << tilingRunInfo_.enableSerpentineFlag;
     OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
 }
 

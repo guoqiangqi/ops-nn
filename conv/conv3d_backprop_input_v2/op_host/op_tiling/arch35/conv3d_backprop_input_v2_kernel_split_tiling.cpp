@@ -471,13 +471,13 @@ void Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(L0TilingParams& l0Params)
     }
 }
 
-void Conv3DDXV2KernelSplitTiling::SetTilingCondition([[maybe_unused]] const CoreTilingParams& coreParams,
-                                                     const L1TilingParams& l1Params,
+void Conv3DDXV2KernelSplitTiling::SetTilingCondition(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                                                      [[maybe_unused]] const L0TilingParams& l0Params)
 {
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
     loadB2Condition_ = B2_REVERSE_ONLY; // kernel拆分默认走只逆序不转置
+    tilingRunInfo_.enableSerpentineFlag = CheckSerpentineEnable(coreParams);
 }
 
 void Conv3DDXV2KernelSplitTiling::SetTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
@@ -925,7 +925,8 @@ void Conv3DDXV2KernelSplitTiling::PrintTilingRunInfo()
        << " enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag
        << " enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
        << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode)
-       << " usrSpaceSizeForKernelSplit: " << usrSpaceSizeForKernelSplit_;
+       << " usrSpaceSizeForKernelSplit: " << usrSpaceSizeForKernelSplit_
+       << " enableSerpentineFlag: " << tilingRunInfo_.enableSerpentineFlag;
     OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
 }
 
