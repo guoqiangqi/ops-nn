@@ -223,7 +223,7 @@ ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Ar
         const int64_t x1Batch = i < x1BatchOffset ? 1 : x1Shape[i - x1BatchOffset];
         const int64_t x2Batch = i < x2BatchOffset ? 1 : x2Shape[i - x2BatchOffset];
         if (x1Batch != x2Batch && x1Batch != 1 && x2Batch != 1) {
-            // The broadcast compatibility of x1 and x2 is checked by GetBatchInfo.
+            // x1 和 x2 的广播兼容性由 GetBatchInfo 检查。
             return ge::GRAPH_SUCCESS;
         }
         const int64_t expectedBatch = x1Batch == 1 ? x2Batch : x1Batch;
@@ -307,13 +307,12 @@ ge::graphStatus CheckX3Shape(const gert::TilingContext& context, MatMulV3Args& a
             Ops::NN::FormatString("The shape dim of %s must be within the range %s", "x3", "{2, 3}").c_str());
         return ge::GRAPH_FAILED;
     }
-    if (x3Shape[x3DimNum - NUM_TWO] != yShape[yDimNum - NUM_TWO] ||
-        x3Shape[x3DimNum - 1] != yShape[yDimNum - 1]) {
+    if (x3Shape[x3DimNum - NUM_TWO] != yShape[yDimNum - NUM_TWO] || x3Shape[x3DimNum - 1] != yShape[yDimNum - 1]) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
-            Ops::NN::FormatString("%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)",
-                                  "Shape[-2]", "x3", "Shape[-2]", "y", yShape[yDimNum - NUM_TWO], "Shape[-1]", "x3", "Shape[-1]", "y",
-                                  yShape[yDimNum - 1])
+            Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld), %s of %s must be equal to %s of %s (%ld)",
+                                  "Shape[-2]", "x3", "Shape[-2]", "y", yShape[yDimNum - NUM_TWO], "Shape[-1]", "x3",
+                                  "Shape[-1]", "y", yShape[yDimNum - 1])
                 .c_str());
         return ge::GRAPH_FAILED;
     }
