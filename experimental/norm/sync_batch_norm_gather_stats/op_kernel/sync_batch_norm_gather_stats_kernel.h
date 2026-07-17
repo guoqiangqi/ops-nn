@@ -27,6 +27,7 @@ constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t OUT_QUEUE_DEPTH = 4;
 constexpr uint32_t SAMPLE_COUNT_TILE_N = 256;
+constexpr uint32_t FP32_C_FIRST_GROUP_N = 16;
 
 template <typename T>
 __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)
@@ -156,7 +157,7 @@ private:
     {
         countFactor = nTile;
         if constexpr (std::is_same<T, float>::value) {
-            if (nTile == 1) {
+            if (nTile == 1 || nTile == FP32_C_FIRST_GROUP_N) {
                 countFactor = Min(nTotal, static_cast<uint64_t>(SAMPLE_COUNT_TILE_N));
             }
         }
@@ -267,6 +268,16 @@ private:
         LocalTensor<T> sumIn = sumQueue.DeQue<T>();
         LocalTensor<T> squareIn = squareSumQueue.DeQue<T>();
         if constexpr (std::is_same<T, float>::value) {
+            if (nFactor == FP32_C_FIRST_GROUP_N) {
+                for (uint64_t row = 0; row < currentN; ++row) {
+                    const uint64_t rowOffset = row * cAlignT;
+                    Add(sumAcc, sumAcc, sumIn[rowOffset], static_cast<uint32_t>(currentCNum));
+                    Add(squareAcc, squareAcc, squareIn[rowOffset], static_cast<uint32_t>(currentCNum));
+                }
+                sumQueue.FreeTensor(sumIn);
+                squareSumQueue.FreeTensor(squareIn);
+                return;
+            }
             if (currentN == 1) {
                 Add(sumAcc, sumAcc, sumIn, static_cast<uint32_t>(currentCNum));
                 Add(squareAcc, squareAcc, squareIn, static_cast<uint32_t>(currentCNum));

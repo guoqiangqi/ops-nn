@@ -83,8 +83,8 @@ static constexpr int64_t UB_PER_C_NTILE_B16 = 12;  // 上面两个队列(各 2B)
 static constexpr int64_t UB_PER_C_CONST_B16 = 36;  // 2*2(running in) + 4*2(outQueue) + 6*4(fp32 暂存)
 static constexpr int64_t BLOCK_BYTE_SIZE = 32;
 // 大 C 场景（每核 C 需多轮 UB 循环）的 N 切分粒度与启用门槛。fp16 沿用 RA 路径的真机扫参点；
-// fp32 取 1 后由 kernel 的单行直接 Add 分支完全绕过 RA，对齐 910B legacy TBE 的 C-first streaming。
-static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 1;
+// fp32 先试 16 行 micro-group；若会缩短每核 C block，DoNNotFullLoadTiling 回退到单行路径。
+static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 16;
 static constexpr int64_t BIG_C_N_TILE_NUM_B16 = 32;
 static constexpr int64_t SAMPLE_COUNT_TILE_NUM_B32 = 256;
 // fp32 只要 C 需要多轮 UB 循环就受益；fp16 只有在轮数很多（C 真正大）时才受益，
@@ -695,14 +695,29 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::SearchNNotFullLoadTiling(uint32_
     // => fp32 仍取 16；fp16 的最优点从 8 移到 32。
     //
     // 上述表只覆盖 nTileNum>=8 的通用 RA 路径。fp32 当前另走 nTileNum=1 专用分支：逐 N 行
-    // 直接 Add，既去掉 RA 又把连续 C block 扩到约 3~4K；fp16 仍按表中修正后最优点取 32。
+    // 直接 Add，既去掉 RA 又扩大连续 C block。若 nTileNum=16 仍能完整容纳每核 C block，
+    // 则改用 16 行 micro-group：一次 DataCopyPad 搬入 16 行，再按原 N 顺序逐行 Add；
+    // 否则回退 nTileNum=1，保留最长连续 C block。fp16 仍按表中修正后最优点取 32。
     const int64_t bigCNTileNum = (dTypeSize == CONST_FOUR) ? BIG_C_N_TILE_NUM_B32 : BIG_C_N_TILE_NUM_B16;
     const int64_t minCLoopToApply =
         (dTypeSize == CONST_FOUR) ? BIG_C_MIN_CLOOP_B32 : BIG_C_MIN_CLOOP_B16;
     if (cLoopMain_ >= minCLoopToApply) {
         const int64_t baselineCTile = cTileNum_;
         const int64_t baselineNTile = nTileNum_;
-        if (!TrySearchNTileNum(bigCNTileNum, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor)) {
+        bool searchOk = false;
+        if (dTypeSize == CONST_FOUR) {
+            searchOk =
+                TrySearchNTileNum(bigCNTileNum, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor);
+            // 16 行 micro-group 只能用于 C block 完整驻留的 case；否则保留 nFactor=1 的长连续 C block。
+            if (!searchOk || cTileNum_ < cBlockFactor) {
+                searchOk =
+                    TrySearchNTileNum(CONST_ONE, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor);
+            }
+        } else {
+            searchOk =
+                TrySearchNTileNum(bigCNTileNum, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor);
+        }
+        if (!searchOk) {
             TrySearchNTileNum(baselineNTile, true, dTypeSize, cTileNumBase, cBlockFactor, cTileBlockFactor);
         }
         OP_LOGD(opName, "big-C bandwidth tiling: cFactor %ld -> %ld, nFactor %ld -> %ld, blockLen %ld -> %ld B",
@@ -756,7 +771,8 @@ bool SyncBatchNormGatherStatsTiling::TrySearchNTileNum(int64_t nTileNum, bool is
     // 避免 N=512 时退化为 512 次 4B DataCopyPad。kernel 的 InitBuffers/ReduceSampleCount
     // 使用同一规则，UB 预算必须按 countTileNum 而非 nTileNum 扣除。
     int64_t countTileNum = nTileNum;
-    if (dTypeSize == CONST_FOUR && nTileNum == CONST_ONE) {
+    if (dTypeSize == CONST_FOUR &&
+        (nTileNum == CONST_ONE || nTileNum == BIG_C_N_TILE_NUM_B32)) {
         countTileNum = std::min(nLen, SAMPLE_COUNT_TILE_NUM_B32);
     }
     const int64_t nAlignCount = Ops::Base::CeilDiv(countTileNum,
