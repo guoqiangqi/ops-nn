@@ -109,11 +109,6 @@ class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
     def after_call(self, output_packages):
         return [self._opplugin_result]
 
-    def get_cpp_func_signature_type(self):
-        return ("aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, "
-                "const aclTensor* p, const aclTensor* k, aclTensor* out, "
-                "uint64_t* workspaceSize, aclOpExecutor** executor)")
-
 
 @ACCURACY_REGISTRY.register("symmetric_diff_benchmark")
 class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
