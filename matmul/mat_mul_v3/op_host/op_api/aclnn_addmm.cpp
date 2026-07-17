@@ -303,12 +303,15 @@ static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
     return castOut;
 }
 
-static const aclTensor* AddMatmulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType,
+static const aclTensor* AddMatmulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, bool enable16In32Out,
                                          aclOpExecutor* uniqueExecutor)
 {
     auto selfContiguous = l0op::Contiguous(addmmTensor.self, uniqueExecutor);
     CHECK_RET(selfContiguous != nullptr, nullptr);
-    if (addmmTensor.self != nullptr && addmmTensor.self->GetDataType() == op::DataType::DT_BF16) {
+    bool needCastBiasToFp32 = addmmTensor.self != nullptr &&
+                              (addmmTensor.self->GetDataType() == op::DataType::DT_BF16 ||
+                               (enable16In32Out && addmmTensor.self->GetDataType() != op::DataType::DT_FLOAT));
+    if (needCastBiasToFp32) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor);
     }
     CHECK_RET(selfContiguous != nullptr, nullptr);
@@ -821,7 +824,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(const aclTensor* self, 
     }
 
     bool enable16In32Out = NeedEnableFp32Output(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(),
-                                                cubeMathType);
+                                                cubeMathType, nullptr, true);
     bool addmmNeedBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
     bool isSupportNpuArch = op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
     bool useGemm16In32Out = enable16In32Out && !addmmNeedBroadcast && self->GetDataType() == mat1->GetDataType() &&
@@ -840,7 +843,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(const aclTensor* self, 
         CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
     } else {
-        castOut = AddMatmulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
+        castOut = AddMatmulProcess(addmmTensor, cubeMathType, enable16In32Out, uniqueExecutor.get());
     }
     CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
