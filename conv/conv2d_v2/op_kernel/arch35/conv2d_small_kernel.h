@@ -86,6 +86,20 @@ protected:
     const Conv2DTilingData* tiling_;
     bool coreActive_;
 
+    // Group tail-core handling (matching conv2d_v2_group.h pattern).
+    bool isGroupOpt_;
+    bool isGroupDimTail_;
+    uint32_t ogPerCore_;       // real per-core opt-group iteration count
+    uint32_t enlargeTail_;     // groups % enlarge (tail opt-group reduced dimensions)
+    uint32_t singleGroups_;    // real per-core group count (OriGroup, tail-aware)
+    // Tail-og dimensions (valid when isGroupDimTail_ && enlargeTail_ != 0).
+    uint32_t tailCinAligned_;
+    uint32_t tailCoreCo_;
+    uint32_t tailKTotal_;
+    uint32_t tailK1Total_;
+    uint32_t tailBl1ElemCount_;
+    uint32_t tailAl1ElemCount_;
+
     uint32_t batchIdx_;
     uint32_t groupIdx_;
     uint32_t nIdx_;
@@ -159,20 +173,77 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
-    // Group-unit count per core.
+    // ---- Group / OptGroup init with tail-core handling ----
+    // Mirrors ops-nn: ConvGroupCommon::InitSingleCoreDataOriGroup / OptGroup
+    // and ConvCommon::CalcDimData / CalcNDimDataAlign.
     uint32_t ogTotal  = tiling_->singleCoreGroupOpt;
-    bool isGroupOpt = (ogTotal > 1);
+    isGroupOpt_ = (ogTotal > 1);
 
-    if (isGroupOpt) {
+    // Init tail-og defaults (overwritten when tail conditions met).
+    tailCinAligned_ = 0;
+    tailCoreCo_ = 0;
+    tailKTotal_ = 0;
+    tailK1Total_ = 0;
+    tailBl1ElemCount_ = 0;
+    tailAl1ElemCount_ = 0;
+    enlargeTail_ = 0;
+    isGroupDimTail_ = false;
+    ogPerCore_ = 1;
+    singleGroups_ = 0;
+
+    if (isGroupOpt_) {
+        // === OptGroup mode ===
+        // ogTotal = groupOpt (total opt-groups), groupDim splits across cores.
+        uint32_t maxOgPerCore = CeilDiv(ogTotal, tiling_->groupDim);
+        uint32_t realGroupDims = CeilDiv(ogTotal, maxOgPerCore);
+        isGroupDimTail_ = (groupIdx_ >= realGroupDims - 1);
+        ogPerCore_ = isGroupDimTail_ ?
+            (ogTotal - (realGroupDims - 1) * maxOgPerCore) : maxOgPerCore;
+
+        // enlargeTail: groups that don't fill a full enlarge block.
+        enlargeTail_ = tiling_->groups % tiling_->enlarge;
+
+        // Per-opt-group aligned cout.
         actualCo_  = tiling_->singleCoreCo;
         n1PerCore_ = CeilDiv(actualCo_, GN0);
+
+        // N-tail within opt-group: for tail core with enlargeTail, cout may be reduced.
+        if (isGroupDimTail_ && enlargeTail_ != 0) {
+            uint32_t groupCout = tiling_->cout / tiling_->groups;
+            uint32_t realCout = enlargeTail_ * groupCout;
+            uint32_t coutEnd = AlignB(realCout, GN0);
+            uint32_t coutStart = nIdx_ * tiling_->singleCoreCo;
+            if (coutStart >= coutEnd) actualCo_ = 0;
+            else if (coutStart + tiling_->singleCoreCo > coutEnd)
+                actualCo_ = coutEnd - coutStart;
+            else actualCo_ = tiling_->singleCoreCo;
+        }
+
+        // Precompute tail-og dimensions (used in Process when tail-og iteration hit).
+        if (enlargeTail_ != 0) {
+            uint32_t groupCin = tiling_->cin / tiling_->groups;
+            uint32_t groupCout = tiling_->cout / tiling_->groups;
+            tailCinAligned_ = AlignB(enlargeTail_ * groupCin, GK0);
+            tailCoreCo_     = AlignB(enlargeTail_ * groupCout, GN0);
+            tailKTotal_     = tailCinAligned_ * tiling_->kh * tiling_->kw;
+            tailK1Total_    = CeilDiv(tailKTotal_, GK0);
+            tailBl1ElemCount_ = tailK1Total_ * (tailCoreCo_ / GN0) * GN0 * GK0;
+        }
     } else {
+        // === Regular group mode (OriGroup) ===
         uint32_t groupCin  = tiling_->cin / tiling_->groups;
         uint32_t groupCout = tiling_->cout / tiling_->groups;
-        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
 
-        uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * tiling_->singleCoreCo;
-        uint32_t coutEndTotal = (groupIdx_ + 1) * groupsPerCore * groupCout;
+        uint32_t groupsTotal = tiling_->groups;
+        uint32_t maxGroupsPerCore = CeilDiv(groupsTotal, tiling_->groupDim);
+        uint32_t realGroupDims = CeilDiv(groupsTotal, maxGroupsPerCore);
+        isGroupDimTail_ = (groupIdx_ >= realGroupDims - 1);
+        singleGroups_ = isGroupDimTail_ ?
+            (groupsTotal - (realGroupDims - 1) * maxGroupsPerCore) : maxGroupsPerCore;
+
+        // N-tail within a group-block using runtime singleGroups_.
+        uint32_t coutStart = groupIdx_ * singleGroups_ * groupCout + nIdx_ * tiling_->singleCoreCo;
+        uint32_t coutEndTotal = (groupIdx_ + 1) * singleGroups_ * groupCout;
         if (coutStart >= tiling_->cout) {
             actualCo_ = 0;
         } else if (coutStart + tiling_->singleCoreCo > coutEndTotal) {
@@ -182,16 +253,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         }
         n1PerCore_ = CeilDiv(actualCo_, GN0);
     }
-
-    AscendC::printf("[DBG] InitCommon: isGroupOpt=%d ogTotal=%u singleCoreCi=%u singleCoreCo=%u "
-                     "groups=%u groupOpt=%u sCGOpt=%u groupDim=%u nDim=%u hoDim=%u batchDim=%u "
-                     "actualCo_=%u n1PerCore_=%u kTotal_=%u\n",
-                     (int)isGroupOpt, ogTotal,
-                     tiling_->singleCoreCi, tiling_->singleCoreCo,
-                     tiling_->groups, tiling_->singleCoreGroupOpt,
-                     tiling_->singleCoreGroupOpt, tiling_->groupDim,
-                     tiling_->nDim, tiling_->hoDim, tiling_->batchDim,
-                     actualCo_, n1PerCore_, kTotal_);
 
     totalM_ = static_cast<uint32_t>(tiling_->hout * tiling_->wout);
     uint32_t singleCoreM = static_cast<uint32_t>(tiling_->singleCoreHo);
@@ -252,6 +313,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     al1ElemCount_ = curHiLoadL1_ * orgWin_ * cinAligned_;
     bl1OffBytes_ = al1ElemCount_ * sizeof(FmapT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
+
+    // Complete tail-og fmap element count (uses final curHiLoadL1_).
+    if (enlargeTail_ != 0) {
+        tailAl1ElemCount_ = curHiLoadL1_ * orgWin_ * tailCinAligned_;
+    }
     uint32_t afterBl1 = bl1OffBytes_ + bl1ElemCount_ * sizeof(WeightT);
     biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
     uint32_t afterBias = tiling_->hasBias ? biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(L0cT) : biasL1OffBytes_;
@@ -268,14 +334,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                afterReluWeight0 + tiling_->singleCoreCo * sizeof(uint64_t) :
                                afterReluWeight0;
     reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
-
-    AscendC::printf("[DFX] Init L1 layout: al1Elem=%u bl1Off=%u bl1Elem=%u k1Total=%u n1PerCore=%u "
-                     "cinAligned=%u curHiL1=%u orgWin=%u\n",
-                     al1ElemCount_, bl1OffBytes_, bl1ElemCount_, k1Total_, n1PerCore_,
-                     cinAligned_, curHiLoadL1_, orgWin_);
-    AscendC::printf("[DFX] GM: groupIdx=%u batchIdx=%u nIdx=%u mIdx=%u mIdxStart=%u "
-                     "actualM=%u actualCo=%u\n",
-                     groupIdx_, batchIdx_, nIdx_, mIdx_, mIdxStart_, actualM_, actualCo_);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -283,14 +341,6 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt>::LoadFmapL1(GM_ADDR x, uint64_t ogFmapOff)
 {
-    // Per-group fmap slice: each core handles groupsPerCore groups.
-    uint32_t groupCin = tiling_->cin / tiling_->groups;
-    uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
-    uint32_t cinAlignedPerBlock = AlignB(groupsPerCore * groupCin, GK0);
-    uint32_t paddedCin = (tiling_->groupDim - 1) * groupsPerCore * groupCin + cinAlignedPerBlock;
-    uint64_t hwIn = static_cast<uint64_t>(tiling_->hin) * tiling_->win;
-    uint64_t groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCin;
-
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     GlobalTensor<FmapT> fmapGm;
     if constexpr (isNHWCin) {
@@ -322,29 +372,34 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t dnVal = tiling_->cin;
     uint32_t bufElems = tiling_->cin * tiling_->hin * tiling_->win;
     uint64_t groupOff = 0;
-    uint32_t ogTotal = tiling_->singleCoreGroupOpt;
     if (tiling_->groups > 1) {
+        uint32_t ogTotal = tiling_->singleCoreGroupOpt;
         if (ogTotal > 1) {
             // GroupOpt: groupOff already handled by outer loop ogBaseOff.
-            uint32_t ogPerCore = ogTotal / tiling_->groupDim;
-            stride   = tiling_->groupDim * ogPerCore * cinAligned_;
+            // Use max og-per-core for batch-level stride spacing (tail-aware).
+            uint32_t maxOgPerCore = CeilDiv(ogTotal, tiling_->groupDim);
+            stride   = tiling_->groupDim * maxOgPerCore * cinAligned_;
             dnVal    = cinAligned_;
             bufElems = cinAligned_ * tiling_->hin * tiling_->win;
             groupOff = 0;
         } else {
-            uint32_t gpc = tiling_->groups / tiling_->groupDim;
+            // OriGroup: use tail-aware singleGroups_ from InitCommon.
             uint32_t gCin = tiling_->cin / tiling_->groups;
-            uint32_t caBlk = AlignB(gpc * gCin, GK0);
-            stride = (tiling_->groupDim - 1) * gpc * gCin + caBlk;
+            uint32_t caBlk = AlignB(singleGroups_ * gCin, GK0);
+            stride = (tiling_->groupDim - 1) * singleGroups_ * gCin + caBlk;
             dnVal = cinAligned_;
             bufElems = cinAligned_ * tiling_->hin * tiling_->win;
-            groupOff = static_cast<uint64_t>(groupIdx_) * gpc * gCin * tiling_->hin * tiling_->win;
+            groupOff = static_cast<uint64_t>(groupIdx_) * singleGroups_ * gCin * tiling_->hin * tiling_->win;
         }
     }
 
     GlobalTensor<FmapT> fmapGm;
     uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * stride * static_cast<uint64_t>(tiling_->hin) *
                             tiling_->win;
+    fmapGm.SetGlobalBuffer(
+        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff + ogFmapOff +
+            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
+        bufElems);
 
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     Dn2NzParams p;
@@ -356,18 +411,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
     p.dstNzNStride = 1;
     p.dstNzMatrixStride = 0;
-
-    if (ogTotal > 1) {
-        uint32_t ogPerCoreFm = ogTotal / tiling_->groupDim;
-        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff,
-                               ogPerCoreFm * cinAligned_ * tiling_->hin * tiling_->win);
-        DataCopy(al1, fmapGm[ogFmapOff + static_cast<uint64_t>(hiLoadStart_) * orgWin_], p);
-        return;
-    }
-    fmapGm.SetGlobalBuffer(
-        reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
-            static_cast<uint64_t>(hiLoadStart_) * orgWin_,
-        bufElems);
 
     DataCopy(al1, fmapGm, p);
 }
@@ -388,9 +431,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         groupWtOff = 0;
         wtBufSize  = k1Total_ * n1Total * GN0 * GK0;
     } else {
+        // OriGroup: use tail-aware singleGroups_ from InitCommon.
         uint32_t groupCout = tiling_->cout / tiling_->groups;
-        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
-        n1Total    = AlignB(groupsPerCore * groupCout, GN0) / GN0;
+        n1Total    = AlignB(singleGroups_ * groupCout, GN0) / GN0;
         groupWtOff = static_cast<uint64_t>(groupIdx_) * k1Total_ * n1Total * GN0 * GK0;
         wtBufSize  = k1Total_ * n1Total * GN0 * GK0;
     }
@@ -454,9 +497,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         // GroupOpt: outer loop already advances per-og; no groupIdx offset here.
         groupCoutOff = 0;
     } else {
+        // OriGroup: use tail-aware singleGroups_ from InitCommon.
         uint32_t groupCout = tiling_->cout / tiling_->groups;
-        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
-        groupCoutOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCout;
+        groupCoutOff = static_cast<uint64_t>(groupIdx_) * singleGroups_ * groupCout;
     }
     uint32_t bsOff = groupCoutOff + nIdx_ * tiling_->singleCoreCo;
     GlobalTensor<BiasT> biasGm;
@@ -666,9 +709,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         // GroupOpt: outer loop already advances per-og; no groupIdx offset here.
         groupCoutOff = 0;
     } else {
+        // OriGroup: use tail-aware singleGroups_ from InitCommon.
         uint32_t groupCout = tiling_->cout / tiling_->groups;
-        uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
-        groupCoutOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCout;
+        groupCoutOff = static_cast<uint64_t>(groupIdx_) * singleGroups_ * groupCout;
     }
 
     constexpr CO2Layout Layout = isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
@@ -754,48 +797,71 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     if (!coreActive_ || actualCo_ == 0)
         return;
 
-    // Opt-group iteration: each core iterates ogPerCore = singleCoreGroupOpt/groupDim
-    // opt-groups internally (matching ConvKernelImplOptGroup in conv2d_v2_group.h).
-    uint32_t ogTotalP  = tiling_->singleCoreGroupOpt;
-    uint32_t ogPerCore = (ogTotalP > 1) ? ogTotalP / tiling_->groupDim : 1;
+    // Opt-group iteration: each core iterates ogPerCore_ opt-groups.
+    // ogPerCore_ already computed with tail handling in InitCommon.
+    uint32_t ogIters = isGroupOpt_ ? ogPerCore_ : 1;
+    // For GM offsets, use max og-per-core for groupIdx spacing (non-tail core count).
+    uint32_t ogTotalP = tiling_->singleCoreGroupOpt;
+    uint32_t maxOgPerCore = (ogTotalP > 1) ? CeilDiv(ogTotalP, tiling_->groupDim) : 1;
 
     uint32_t kL0 = tiling_->kL0;
     uint32_t kL0MaxIter = CeilDiv(kTotal_, kL0);
 
-    AscendC::printf("[DBG] Process: ogTotalP=%u ogPerCore=%u groupIdx=%u groupDim=%u "
-                     "cinAligned=%u sCo=%u kTotal=%u bl1Elems=%u actualM=%u actualCo=%u\n",
-                     ogTotalP, ogPerCore, groupIdx_, tiling_->groupDim,
-                     cinAligned_, tiling_->singleCoreCo, kTotal_, bl1ElemCount_,
-                     actualM_, actualCo_);
+    // Save originals (member overridden per-og for tail-og dimensions).
+    uint32_t saveCinAligned   = cinAligned_;
+    uint32_t saveKTotal       = kTotal_;
+    uint32_t saveK1Total      = k1Total_;
+    uint32_t saveN1PerCore    = n1PerCore_;
+    uint32_t saveActualCo     = actualCo_;
+    uint32_t saveBl1ElemCount = bl1ElemCount_;
+    uint32_t saveAl1ElemCount = al1ElemCount_;
 
-    for (uint32_t og = 0; og < ogPerCore; og++) {
-        uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * ogPerCore + og;
-        uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(cinAligned_) * tiling_->hin * tiling_->win;
-        uint64_t ogWtOff   = ogBase * static_cast<uint64_t>(bl1ElemCount_);
+    for (uint32_t og = 0; og < ogIters; og++) {
+        // Detect tail opt-group: last iteration on a tail core with enlargeTail.
+        bool isTailOg = (isGroupOpt_ && isGroupDimTail_ &&
+                         og == ogPerCore_ - 1 && enlargeTail_ != 0);
+
+        if (isTailOg) {
+            cinAligned_   = tailCinAligned_;
+            kTotal_       = tailKTotal_;
+            k1Total_      = tailK1Total_;
+            n1PerCore_    = tailCoreCo_ / GN0;
+            bl1ElemCount_ = tailBl1ElemCount_;
+            al1ElemCount_ = tailAl1ElemCount_;
+            // Recompute N-tail for tail og (cout may be smaller with enlargeTail).
+            uint32_t groupCout = tiling_->cout / tiling_->groups;
+            uint32_t tailCoutEnd = AlignB(enlargeTail_ * groupCout, GN0);
+            uint32_t tailCoutStart = nIdx_ * tailCoreCo_;
+            if (tailCoutStart >= tailCoutEnd) actualCo_ = 0;
+            else if (tailCoutStart + tailCoreCo_ > tailCoutEnd)
+                actualCo_ = tailCoutEnd - tailCoutStart;
+            else actualCo_ = tailCoreCo_;
+        } else {
+            cinAligned_   = saveCinAligned;
+            kTotal_       = saveKTotal;
+            k1Total_      = saveK1Total;
+            n1PerCore_    = saveN1PerCore;
+            bl1ElemCount_ = saveBl1ElemCount;
+            al1ElemCount_ = saveAl1ElemCount;
+            actualCo_     = saveActualCo;
+        }
+
+        if (actualCo_ == 0)
+            continue;
+
+        // Recompute L0 K-loop iters with current kTotal_.
+        uint32_t curKL0MaxIter = CeilDiv(kTotal_, kL0);
+
+        uint64_t ogBase    = static_cast<uint64_t>(groupIdx_) * maxOgPerCore + og;
+        uint64_t ogFmapOff = ogBase * static_cast<uint64_t>(saveCinAligned) * tiling_->hin * tiling_->win;
+        uint64_t ogWtOff   = ogBase * static_cast<uint64_t>(saveBl1ElemCount);
         uint64_t ogBsOff   = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
         uint64_t ogOutElOff = ogBase * static_cast<uint64_t>(tiling_->singleCoreCo);
-
-        if (og == 0 || og == ogPerCore - 1) {
-            AscendC::printf("[DBG] og=%u ogBase=%llu ogFmapOff=%llu ogWtOff=%llu ogBsOff=%llu ogOutElOff=%llu\n",
-                            og, (unsigned long long)ogBase,
-                            (unsigned long long)ogFmapOff, (unsigned long long)ogWtOff,
-                            (unsigned long long)ogBsOff, (unsigned long long)ogOutElOff);
-        }
 
         // Stage 1: Load everything to L1 (fullload) with per-og offsets.
         LoadFmapL1(x, ogFmapOff);
         LoadWeightL1(filter, ogWtOff);
         LoadBiasScaleL1(bias, extendParams, ogBsOff);
-
-        AscendC::printf("[DFX] og=%u scale0[0]=0x%llx scale0[1]=0x%llx scale0[31]=0x%llx ogBsOff=%llu ogFmapOff=%llu ogWtOff=%llu ogOutElOff=%llu\n",
-                        og,
-                        (unsigned long long)scale0Gm_.GetValue(0),
-                        (unsigned long long)scale0Gm_.GetValue(1),
-                        (unsigned long long)scale0Gm_.GetValue(31),
-                        (unsigned long long)ogBsOff,
-                        (unsigned long long)ogFmapOff,
-                        (unsigned long long)ogWtOff,
-                        (unsigned long long)ogOutElOff);
 
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -838,7 +904,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-        for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
+        for (uint32_t kl0Iter = 0; kl0Iter < curKL0MaxIter; kl0Iter++) {
             uint32_t kOff = kl0Iter * kL0;
             uint32_t curK = kL0;
             if (kOff + curK > kTotal_)
@@ -857,7 +923,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             WaitFlag<HardEvent::MTE1_M>(ev);
 
             mp.k = curK;
-            mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+            mp.unitFlag = (kl0Iter == curKL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
             if (firstMmad) {
                 mp.cmatrixInitVal = !(tiling_->hasBias);
                 mp.cmatrixSource = (tiling_->hasBias != 0);
@@ -890,16 +956,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
-        // Drain Fixpipe before starting next opt-group's DMA.
-        // Without this barrier the Fixpipe from og=N may still be writing
-        // to GM when og=N+1 starts loading fmap/weight via MTE2, causing
-        // bus collision and ~50% corrupted DMA reads.  debug printf()
-        // services as an implicit fence, which is why adding it appeared
-        // to "fix" the accuracy.
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     } // for og
+
+    // Restore class members.
+    cinAligned_   = saveCinAligned;
+    kTotal_       = saveKTotal;
+    k1Total_      = saveK1Total;
+    n1PerCore_    = saveN1PerCore;
+    actualCo_     = saveActualCo;
+    bl1ElemCount_ = saveBl1ElemCount;
+    al1ElemCount_ = saveAl1ElemCount;
 }
 #endif
