@@ -31,29 +31,27 @@ def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduct
     import tensorflow.compat.v1 as tf
     tf.disable_v2_behavior()
 
-    updates = value
-    sorted_index_flat = sorted_index.ravel()
-    original_indices = sorted_index_flat[np.argsort(pos.ravel())]
-    num_indices = original_indices.size
+    indices = sorted_index.ravel()
+    num_indices = indices.size
 
     target_tail_shape = var.shape[1:]
     target_updates_shape = (num_indices,) + target_tail_shape
 
-    if updates.size == 1:
-        scalar_val = float(updates.item()) if np.issubdtype(updates.dtype, np.floating) else int(updates.item())
+    if value.size == 1:
+        scalar_val = float(value.item()) if np.issubdtype(value.dtype, np.floating) else int(value.item())
         updates_processed = np.full(target_updates_shape, scalar_val, dtype=var.dtype)
     else:
-        expected_size = num_indices * np.prod(target_tail_shape)
-        if updates.size != expected_size:
+        expected_size = num_indices * np.prod(target_tail_shape) if target_tail_shape else num_indices
+        if value.size != expected_size:
             raise ValueError(
-                f"updates total elements {updates.size} != expected {expected_size} "
+                f"updates total elements {value.size} != expected {expected_size} "
                 f"(num_indices={num_indices} * var tail dims={target_tail_shape})"
             )
-        updates_processed = updates.reshape(target_updates_shape).astype(var.dtype)
+        updates_processed = value.reshape(target_updates_shape).astype(var.dtype)
 
     use_locking = False
     tensor_var = tf.Variable(var, dtype=var.dtype)
-    indices_holder = tf.placeholder(original_indices.dtype, shape=original_indices.shape)
+    indices_holder = tf.placeholder(indices.dtype, shape=indices.shape)
     updates_holder = tf.placeholder(updates_processed.dtype, shape=updates_processed.shape)
 
     out = tf.scatter_add(
@@ -66,7 +64,7 @@ def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduct
     with tf.Session() as sess:
         sess.run(tf.global_variables_initializer())
         res = sess.run(out, feed_dict={
-            indices_holder: original_indices,
+            indices_holder: indices,
             updates_holder: updates_processed
         })
     return res

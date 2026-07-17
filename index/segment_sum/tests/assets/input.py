@@ -29,5 +29,5 @@ def segment_sum_input(x, segment_ids, **kwargs):
         List of input tensors
     '''
     inputx = np.random.uniform(-3, 3, x.shape).astype(x.dtype)
-    ids = np.array([segment_ids], dtype=kwargs["input_dtypes"][1])
+    ids = np.array(segment_ids, dtype=kwargs["input_dtypes"][1])
     return [inputx, ids]

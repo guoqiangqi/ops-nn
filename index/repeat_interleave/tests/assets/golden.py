@@ -44,7 +44,15 @@ def repeat_interleave_golden(x, repeats, *, axis=1000, **kwargs):
         input_x = x.view(dtypes[x.dtype.name])
     else:
         input_x = x
-    
-    x_torch = torch.from_numpy(input_x)
+
+    input_dtype = input_x.dtype
+    if input_dtype.name == 'bfloat16':
+        x_torch = torch.from_numpy(input_x.view(np.int16)).view(torch.bfloat16)
+    else:
+        x_torch = torch.from_numpy(input_x)
+
     res_torch = torch.repeat_interleave(x_torch, repeats_val, axis_val)
+
+    if input_dtype.name == 'bfloat16':
+        return res_torch.view(torch.int16).numpy().view(x.dtype)
     return res_torch.numpy().view(x.dtype)
