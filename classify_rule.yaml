@@ -314,6 +314,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h
         - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
+        - ops/ops-nn/conv/extend_conv_transpose/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
