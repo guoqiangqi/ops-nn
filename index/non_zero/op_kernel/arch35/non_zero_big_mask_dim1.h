@@ -37,7 +37,7 @@ public:
 template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMaskDim1<T1, T2>::ComputeOutput(LocalTensor<int32_t>& yUb)
 {
-    this->CastOutput(yUb, this->processSize_ * (this->shapeDim_ + 1), this->arNum_, this->shapeDim_);
+    this->CastOutput(yUb, this->int64ScratchOffset_, this->arNum_, this->shapeDim_);
     this->outQueY_.EnQue(yUb);
 }
 

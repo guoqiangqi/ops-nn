@@ -41,7 +41,12 @@ constexpr int64_t WORKSPACE_SIZE_OFFSET = 9216L; // 72 * 128
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024 + WORKSPACE_SIZE_OFFSET;
 constexpr int64_t TMP_UB_SIZE_SMALL = 128;
 constexpr int64_t TMP_UB_SIZE_BIG = 2304L;    // 72 * 32
-constexpr int64_t TMP_UB_SIZE_BIGMASK = 9216; // 72 * 128
+constexpr int64_t TMP_UB_SIZE_BIGMASK = 9216 + 96; // 72 * 128 reduce UB + 3 * 32 multip-dim UB
+constexpr int64_t SUB_BANK_OFFSET_BYTES = 16;
+constexpr int64_t SUB_BANK_OFFSET_B32 = SUB_BANK_OFFSET_BYTES / sizeof(int32_t);
+constexpr int64_t ADD_UB_BANK_PADDING_BYTES = 32;
+constexpr int64_t BIG_MASK_IN_QUEUE_BANK_PADDING_BYTES = 64;
+constexpr int64_t BIG_MASK_OUT_QUEUE_BANK_PADDING_BYTES = 64;
 constexpr int64_t ALIGN_UB_SIZE = 256;
 constexpr int64_t ALIGN_UB_32 = 32;
 constexpr int64_t ALIGN_NUM = 32;
@@ -385,8 +390,10 @@ void NonZeroAscendCTilingImpl::CalcMaskLoopNum(int64_t numInput)
 
 void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
 {
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) *
-                   ALIGN_UB_32;
+    inputUbSize_ =
+        FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - ADD_UB_BANK_PADDING_BYTES - maskUbSize_) / DIV_NUM),
+                 static_cast<uint64_t>(ALIGN_UB_32)) *
+        ALIGN_UB_32;
     int64_t numInput = inputUbSize_ / intputDtypeSize_;
 
     CalcMaskLoopNum(numInput);
@@ -401,15 +408,20 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
         loopNumTailCore_ = loopNumTailCore_ - 1;
     }
     loopTailTailCore_ = numTailCore_ - loopNumTailCore_ * ubFactorNum_;
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) *
-                   ALIGN_UB_32;
+    inputUbSize_ =
+        FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - ADD_UB_BANK_PADDING_BYTES - maskUbSize_) / DIV_NUM),
+                 static_cast<uint64_t>(ALIGN_UB_32)) *
+        ALIGN_UB_32;
     int32_t inputDimsNew = inputDims_;
     // 输出是int32且需要转置场景
     if ((inputDims_ != 1) && outputDtypeSize_ == B32_BYTES && (needTranspose_ == 1)) {
         inputDimsNew = inputDims_ + 1;
     }
 
-    int64_t numInputO = inputUbSize_ / outputDtypeSize_;
+    bool needSubBankOffset = outputDtypeSize_ == B64_BYTES ||
+                             ((inputDims_ != 1) && outputDtypeSize_ == B32_BYTES && (needTranspose_ == 1));
+    int64_t outputUbSize = inputUbSize_ - (needSubBankOffset ? SUB_BANK_OFFSET_BYTES : 0);
+    int64_t numInputO = outputUbSize / outputDtypeSize_;
     beforeNumO_ = numInputO / inputDimsNew;
     beforeNumO_ = (beforeNumO_ / NUM_64) * NUM_64; // repeat对齐
 
@@ -422,18 +434,22 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
     int64_t TmpBeforeNumO = beforeNumO_;
     if (loopNumO_ == 0) {
         TmpBeforeNumO = CeilDiv(numPerCore_, ALIGN_NUM_8) * ALIGN_NUM_8;
-        inputUbSize_ = TmpBeforeNumO * inputDimsNew * outputDtypeSize_;
+        int64_t requiredOutputUbSize = TmpBeforeNumO * inputDimsNew * outputDtypeSize_;
+        if (needSubBankOffset) {
+            requiredOutputUbSize += SUB_BANK_OFFSET_BYTES;
+        }
+        inputUbSize_ = CeilDiv(requiredOutputUbSize, ALIGN_UB_32) * ALIGN_UB_32;
     }
 
     if ((inputDims_ != 1) && outputDtypeSize_ == B64_BYTES) {
-        offsetInt64_ = TmpBeforeNumO * inputDims_;
+        offsetInt64_ = TmpBeforeNumO * inputDims_ + SUB_BANK_OFFSET_B32;
         offsetInt32Trans_ = 0;
     } else if ((inputDims_ != 1) && (outputDtypeSize_ == B32_BYTES) && (needTranspose_ == 1)) {
         offsetInt64_ = 0;
-        offsetInt32Trans_ = TmpBeforeNumO * inputDims_;
+        offsetInt32Trans_ = TmpBeforeNumO * inputDims_ + SUB_BANK_OFFSET_B32;
     } else if (inputDims_ == 1 && outputDtypeSize_ == B64_BYTES) {
         offsetInt64_ = 0;
-        offsetInt32Trans_ = TmpBeforeNumO;
+        offsetInt32Trans_ = TmpBeforeNumO + SUB_BANK_OFFSET_B32;
     } else {
         offsetInt64_ = 0;
         offsetInt32Trans_ = 0;
@@ -442,7 +458,11 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
 
 void NonZeroAscendCTilingImpl::CalcUbSizeInfoBigMask()
 {
-    ubFactorNum_ = (ubSize_ - TMP_UB_SIZE_BIGMASK) / static_cast<int64_t>(DIV_NUM) /
+    int64_t fixedPaddingBytes = ADD_UB_BANK_PADDING_BYTES + BIG_MASK_IN_QUEUE_BANK_PADDING_BYTES;
+    if (outputDtypeSize_ == B64_BYTES || inputDims_ > 1) {
+        fixedPaddingBytes += BIG_MASK_OUT_QUEUE_BANK_PADDING_BYTES;
+    }
+    ubFactorNum_ = (ubSize_ - TMP_UB_SIZE_BIGMASK - fixedPaddingBytes) / static_cast<int64_t>(DIV_NUM) /
                    (intputDtypeSize_ + VSQZ_UB_SIZE + inputDims_ * outputDtypeSize_);
     // 按照256Byte向下对齐
     ubAlignNum_ = ALIGN_UB_SIZE / intputDtypeSize_;
@@ -531,7 +551,11 @@ ge::graphStatus NonZeroAscendCTilingImpl::DoTiling()
     for (size_t i = 0; i < xShape_.GetDimNum(); i++) {
         innerSize_ *= xShape_.GetDim(i);
     }
-    maskUbSizeThres_ = (ubSize_ - TMP_UB_SIZE_BIGMASK) / HALF_PARAM;
+    int64_t bigMaskPaddingBytes = ADD_UB_BANK_PADDING_BYTES + BIG_MASK_IN_QUEUE_BANK_PADDING_BYTES;
+    if (outputDtypeSize_ == B64_BYTES || inputDims_ > 1) {
+        bigMaskPaddingBytes += BIG_MASK_OUT_QUEUE_BANK_PADDING_BYTES;
+    }
+    maskUbSizeThres_ = (ubSize_ - TMP_UB_SIZE_BIGMASK - bigMaskPaddingBytes) / HALF_PARAM;
 
     // match tiling strategy and calc Ub size info
     if (IsUseFullLoad()) {
