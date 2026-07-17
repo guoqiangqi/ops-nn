@@ -67,6 +67,10 @@ private:
 
     // Uses wInFactor (chunk width) alignment, not full wIn
     uint32_t wInFactorAlign_;
+    // wo range [woChunkFirst_, woChunkLast_) overlapping with current wi chunk,
+    // set by WReduceChunkToSum and consumed by ScatterSumToHo
+    uint16_t woChunkFirst_;
+    uint16_t woChunkLast_;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -275,7 +279,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
     }
 }
 
-// W-reduce one hi row's chunk to sumBuf. Iterates all wo; non-overlapping ones get 0.
+// W-reduce one hi row's chunk to sumBuf, clipped to overlapping wo range.
+// Stores [woChunkFirst_, woChunkLast_) for ScatterSumToHo.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunkToSum(int64_t rowOffset, int64_t wiBase,
                                                                                       int64_t wiLen)
@@ -301,7 +306,24 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
+        uint16_t woFirst = 0;
+        uint16_t woLast = woNum;
         for (uint16_t wo = 0; wo < woNum; wo++) {
+            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
+                woFirst = wo;
+                break;
+            }
+        }
+        for (uint16_t wo = woNum; wo > woFirst; wo--) {
+            if (wStartAddr[wo - 1] < chunkEnd) {
+                woLast = wo;
+                break;
+            }
+        }
+        woChunkFirst_ = woFirst;
+        woChunkLast_ = woLast;
+
+        for (uint16_t wo = woFirst; wo < woLast; wo++) {
             int32_t wStart = wStartAddr[wo];
             int32_t wEnd = wStart + wKerSizeAddr[wo];
             int32_t ovStart = wStart > chunkStart ? wStart : chunkStart;
@@ -332,6 +354,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
 }
 
 // Scatter sumBuf to one ho position in outBuf: outBuf[ho][wo] += sumBuf[wo].
+// Only iterates [woChunkFirst_, woChunkLast_) set by WReduceChunkToSum.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ScatterSumToHo(int64_t hoLocal)
 {
@@ -342,7 +365,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ScatterSumTo
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
-    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
+    uint16_t woFirst = woChunkFirst_;
+    uint16_t woLast = woChunkLast_;
 
     __VEC_SCOPE__
     {
@@ -350,7 +374,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ScatterSumTo
         MicroAPI::RegTensor<float> outReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        for (uint16_t wo = 0; wo < woNum; wo++) {
+        for (uint16_t wo = woFirst; wo < woLast; wo++) {
             uint32_t sumOffset = static_cast<uint32_t>(wo) * this->vlNum_;
             uint32_t outOffset = outBase + sumOffset;
 
