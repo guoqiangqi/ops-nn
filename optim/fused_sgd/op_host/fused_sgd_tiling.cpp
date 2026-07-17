@@ -181,22 +181,18 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t us
         std::string dtypeMsg = Ops::Base::ToString(paramsDtype) + ", " +
                                Ops::Base::ToString(gradsDtype);
         if(useMomentum_ == 0) {
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeName(), "params, grads", dtypeMsg.c_str(),
-                "params, grads should have the same dtype");
+            OP_LOGE(context->GetNodeName(), "params, grads should have the same dtype, but got %s", dtypeMsg.c_str());
         } else {
             dtypeMsg = dtypeMsg + " and " + Ops::Base::ToString(momentumDtype);
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeName(), "params, grads and momentum_buffer_list", dtypeMsg.c_str(),
-                "params, grads and momentum_buffer_list should have the same dtype");
+            OP_LOGE(context->GetNodeName(), "params, grads and momentum_buffer_list should have the same dtype, but got %s", dtypeMsg.c_str());
         }
         return ge::GRAPH_FAILED;
     }
 
     bool isInvalidType = (paramsDtype != ge::DT_FLOAT) && (paramsDtype != ge::DT_BF16) && (paramsDtype != ge::DT_FLOAT16);
     if (isInvalidType) {
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "params/grads/momentum_buffer_list",
-            Ops::Base::ToString(paramsDtype).c_str(), "float16, bfloat16 and float");
+        OP_LOGE(context->GetNodeName(), "params/grads/momentum_buffer_list dtype only support float16, bfloat16 and float, but got %s",
+            Ops::Base::ToString(paramsDtype).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -240,14 +236,10 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
             std::string shapesMsg = Ops::Base::ToString(paramsShape) + ", " +
                                     Ops::Base::ToString(gradsShape);
             if(useMomentum_ == 0) {
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context_->GetNodeName(), "params, grads", shapesMsg.c_str(),
-                    "params, grads should have the same shape");
+                OP_LOGE(context_->GetNodeName(), "params, grads should have the same shape, but got %s", shapesMsg.c_str());
             } else {
                 shapesMsg = shapesMsg + " and " + Ops::Base::ToString(momentumShape);
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context_->GetNodeName(), "params, grads and momentum_buffer_list", shapesMsg.c_str(),
-                    "params, grads and momentum_buffer_list should have the same shape");
+                OP_LOGE(context_->GetNodeName(), "params, grads and momentum_buffer_list should have the same shape, but got %s", shapesMsg.c_str());
             }
             return ge::GRAPH_FAILED;
         }
