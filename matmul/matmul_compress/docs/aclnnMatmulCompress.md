@@ -25,24 +25,24 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnMatmulCompressGetWorkspaceSize(
-  const aclTensor* x, 
-  const aclTensor* weight, 
-  const aclTensor* bias, 
-  const aclTensor* compressIndex, 
-  aclTensor*       out, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* x,
+  const aclTensor* weight,
+  const aclTensor* bias,
+  const aclTensor* compressIndex,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMatmulCompress(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -146,7 +146,7 @@ aclnnStatus aclnnMatmulCompress(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -216,7 +216,7 @@ aclnnStatus aclnnMatmulCompress(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)
 
 ## 约束说明
 
@@ -284,7 +284,7 @@ aclnnStatus aclnnMatmulCompress(
 2. 对数据进行预处理
 
     **原始权重通过msModelSlim压缩工具生成压缩后的x2、compressIndex以及compressInfo:**
-    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitee msit仓](https://gitee.com/ascend/msit/tree/master/msmodelslim)中msmodelslim/pytorch/weight_compression目录下的README.md。
+    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitcode msmodelslim仓](https://gitcode.com/Ascend/msmodelslim)中docs/zh/user_guide/traditional_quantization_v0目录下的foundation_model_compression.md中第5条,权重压缩基本使用流程。
 
     ```python
     from msmodelslim.pytorch.weight_compression import CompressConfig, Compressor
@@ -301,7 +301,7 @@ aclnnStatus aclnnMatmulCompress(
 
 3. 调用aclnn接口运算
 
-    示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+    示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
     ```Cpp
     #include <iostream>

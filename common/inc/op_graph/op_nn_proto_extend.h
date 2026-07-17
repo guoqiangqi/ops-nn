@@ -56,6 +56,125 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(AdaCast)
 
     /**
+     *@brief Updates '*var' according to the Adam algorithm..
+     *   lr_t := {learning_rate} * sqrt{1 - beta_2^t} / (1 - beta_1^t)
+     *   m_t := beta_1 * m_{t-1} + (1 - beta_1) * g
+     *   v_t := beta_2 * v_{t-1} + (1 - beta_2) * g * g
+     *   vhat_t := max{vhat_{t-1}, v_t}
+     *   variable := variable - lr_t * m_t / (sqrt{vhat_t} + epsilon)
+     *
+     *@par Inputs:
+     *Eleven inputs, including:
+     *@li var: A mutable tensor of type float32 (DT_FLOAT only). Should be from a
+     *    Variable().
+     *@li m: A mutable tensor. Has the same type as "var". Should be from a
+     *    Variable().
+     *@li v: A mutable tensor. Has the same type as "var". Should be from a
+     *    Variable().
+     *@li vhat: A mutable tensor. Has the same type as "var". Should be from a
+     *    Variable().
+     *@li beta1_power: A mutable tensor. Has the same type as "var". Should be from a
+     *    Variable().
+     *@li beta2_power: A mutable tensor. Has the same type as "var". Should be from a
+     *    Variable().
+     *@li lr: A tensor for the learning rate. Has the same type as "var". Should be
+     *    from a Variable().
+     *@li beta1: A mutable tensor. Has the same type as "var". Should be
+     *    from a Variable().
+     *@li beta2: A mutable tensor. Has the same type as "var". Should be
+     *    from a Variable().
+     *@li epsilon: A mutable tensor. Has the same type as "var". Should be
+     *    from a Variable().
+     *@li grad: A tensor for the gradient. Has the same type as "var". Should be
+     *    from a Variable().
+     *
+     *@par Attribute:
+     *one attribute, including:
+     *@li use_locking: An optional bool. Defaults to "False".
+     *    If "True", updating of the "var" tensor is protected by a lock;
+     *    otherwise the behavior is undefined, but may exhibit less contention.
+     *
+     *@par Outputs:
+     *four outputs, including:
+     *@li var: A mutable tensor. Has the same type as input "var".
+     *@li m: A mutable tensor. Has the same type as input "var"
+     *@li v: A mutable tensor. Has the same type as input "var"
+     *@li vhat: A mutable tensor. Has the same type as input "var"
+     *
+     *@attention Constraints:
+     * The input tensors must have the same shape.
+     *
+     *@par Third-party framework compatibility
+     * Compatible with the TensorFlow operator ResourceApplyKerasMomentum.
+     *
+     */
+    REG_OP(ApplyAdamWithAmsgradV2)
+    .INPUT(var, TensorType({DT_FLOAT}))
+    .INPUT(m, TensorType({DT_FLOAT}))
+    .INPUT(v, TensorType({DT_FLOAT}))
+    .INPUT(vhat, TensorType({DT_FLOAT}))
+    .INPUT(beta1_power, TensorType({DT_FLOAT}))
+    .INPUT(beta2_power, TensorType({DT_FLOAT}))
+    .INPUT(lr, TensorType({DT_FLOAT}))
+    .INPUT(beta1, TensorType({DT_FLOAT}))
+    .INPUT(beta2, TensorType({DT_FLOAT}))
+    .INPUT(epsilon, TensorType({DT_FLOAT}))
+    .INPUT(grad, TensorType({DT_FLOAT}))
+    .OUTPUT(var, TensorType({DT_FLOAT}))
+    .OUTPUT(m, TensorType({DT_FLOAT}))
+    .OUTPUT(v, TensorType({DT_FLOAT}))
+    .OUTPUT(vhat, TensorType({DT_FLOAT}))
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(ApplyAdamWithAmsgradV2)
+
+    /**
+    *@brief Updates "var" according to the AddSign update . \n
+
+    *@par Inputs:
+    *Seven inputs, including:
+    * @li var: A ND Tensor of type TensorType::NumberType().
+    * @li m: A ND Tensor of the same type as "var".
+    * @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li alpha: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li sign_decay: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li beta: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li grad: A Tensor of the same type as "var", for the gradient.
+    *     Support format: ND.
+    *     Support Dimension: 2D.
+
+    *@par Attributes:
+    *use_locking: An optional bool. Defaults to "False".
+    *     If "True", updating of the "var" and "m" tensors will be
+    *     protected by a lock; otherwise the behavior is undefined,
+    *     but may exhibit less contention . \n
+
+    *@par Outputs:
+    *var: A ND Tensor. Has the same type and shape with "var" . \n
+
+    *@par Third-party framework compatibility
+    * Compatible with the TensorFlow operator ApplyAddSign.
+    */
+    REG_OP(ApplyAddSign)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(m, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(alpha, TensorType::NumberType())
+    .INPUT(sign_decay, TensorType::NumberType())
+    .INPUT(beta, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(ApplyAddSign)
+
+    /**
      * @brief Anti quantizes the input . \n
      * @par Inputs:
      * x: A multi-dimensional tensor of type int8, specifying the input.
@@ -2291,6 +2410,33 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(IndexByTensor)
 
     /**
+     *@brief Computes gradients for SparseSegmentMean.
+
+     *@par Inputs:
+     *@li x: A Tensor. Must be one of the following types: float16, float, double, bfloat16.
+     gradient propagated to the SparseSegmentMean op.
+     *@li indices: A Tensor. Must be one of the following types: int32, int64.
+     indices passed to the corresponding SparseSegmentMean op.
+     *@li segment_ids: A Tensor. Must be one of the following types: int32, int64. segment_ids passed to the
+     corresponding SparseSegmentMean op.
+     *@li output_dim0: A Tensor of type int32. dimension 0 of "x" passed to
+     SparseSegmentMean op. \n
+
+     *@par Outputs:
+     *y:A Tensor. Has the same type as x. \n
+
+     *@par Third-party framework compatibility
+     *Compatible with tensorflow SparseSegmentMeanGrad operator.
+     */
+    REG_OP(SparseSegmentMeanGrad)
+    .INPUT(x, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(segment_ids, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(output_dim0, TensorType({DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
+
+    /**
     * @brief Gather slices from "params" according to "indices"."indices" must be
         an integer tensor of any dimension(usually 0-D or 1-D).
         Produces an output tensor with shape "indices.shape + params.shape[1:]" .
@@ -2746,33 +2892,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(SoftShrink)
 
     /**
-    * @brief Calculate the reversed outputs of the function "soft_shrink".
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
-    *     float16, float32, bfloat16. \n
-    * @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to
-    8D. \n
-
-    * @par Attributes:
-    * lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
-
-    * @par Outputs:
-    * output_y: A Tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D.
-    \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator SoftShrinkGrad. \n
-    */
-    REG_OP(SoftShrinkGrad)
-    .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(lambd, Float, 0.5)
-    .OP_END_FACTORY_REG(SoftShrinkGrad)
-
-    /**
      *@brief Operators for managing cache memory.
 
      *@par Inputs:
@@ -3153,32 +3272,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(keepdim, Bool, false)
     .ATTR(epsilon, Float, 1e-12f)
     .OP_END_FACTORY_REG(LpNormReduceV2)
-
-    /**
-    * @brief Computes LpNormUpdate.
-
-    * @par Inputs:
-    * x: A ND tensor of type float16, bfloat16, float32.
-    *
-    * @par Attributes:
-    * @li p: An optional int, "inf" or "-inf", default value is 2, p >= 0.
-    * @li epsilon: Float, default is 1e-12.
-
-    * @par Outputs:
-    * y: A ND tensor has the same shape and dtype as "x".
-
-    * @attention Constraints:
-    * This operator will be deprecated in the future. Replace it with LpNormUpdateV2 operator.
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator LpNormUpdate.
-    */
-    REG_OP(LpNormUpdate)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(p, Int, 2)
-    .ATTR(epsilon, Float, 1e-12f)
-    .OP_END_FACTORY_REG(LpNormUpdate)
 
     /**
     * @brief Computes LpNormUpdate.
@@ -5287,31 +5380,32 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(GEMM)
 
     /**
+    * @brief Concatenates a list of N tensors along the first dimension.
     * @par Inputs:
-    * Three inputs, including:
-    * @li x: An ND Tensor .
+    * @li x: A list of Tensors. Must be one of the following types:  int32,
+    * float16, float32. Tensors to be concatenated. All must have size 1 in
+    *  the first dimension and same shape. It's a dynamic input. \n
 
-    * Must be one of the following types: float
-    * @li indices: An ND Tensor . \n
-
-    * Must be one of the following types: int32
-    * @li updates: An ND Tensor .
-
-    * Must be one of the following types: float
+    * @par Attributes:
+    * @li equation: The subscripts for the Einstein summation. \n
+    * @li N: tensor size of input. \n
 
     * @par Outputs:
-    * y: A Tensor. Has the same type and format as input "x" . \n
+    * @li y: Sums the product of the elements of the input operands along
+    * dimensions specified
+    * using a notation based on the Einstein summation convention. \n
 
-    * @par Outputs:
-    * argmax: A Tensor. Has the same type and format as input "indices" . \n
+    * @attention Constraints:
+    * Input N must be Int. \n
+
+    * @par Third-party framework compatibility
+    * Compatible with Tensorflow 2.x einsum operator.
     */
-    REG_OP(ScatterMaxWithArgmax)
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .INPUT(indices, TensorType({DT_INT32}))
-    .INPUT(updates, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT}))
-    .OUTPUT(argmax, TensorType({DT_INT32}))
-    .OP_END_FACTORY_REG(ScatterMaxWithArgmax)
-
+    REG_OP(Einsum)
+    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .REQUIRED_ATTR(equation, String)
+    .REQUIRED_ATTR(N, Int)
+    .OP_END_FACTORY_REG(Einsum)
 } // namespace ge
 #endif

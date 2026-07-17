@@ -64,6 +64,24 @@ class BlockMmad<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU>,
             DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_GELU_ERF>,
             DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
@@ -122,6 +140,11 @@ public:
     bool enableL0cPingPong_{false};
     bool splitM_{false};
     uint64_t fullLoadMode_{0};
+#if __NPU_ARCH__ == 5102
+    uint8_t shiftValue_{42};
+    constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
+#endif
+    uint64_t quantScalar_{0};
 
     __aicore__ inline BlockMmad()
     {
@@ -158,7 +181,7 @@ public:
     __aicore__ inline void Init(const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0,
                                 bool isBias, uint64_t l1BufNum, bool l0cDB,
                                 const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam,
-                                bool isSplitSingleK = false)
+                                bool isSplitSingleK = false, uint8_t shiftValue = 42)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -175,6 +198,9 @@ public:
         isBias_ = isBias;
         l1BufNum_ = l1BufNum;
         enableL0cPingPong_ = l0cDB;
+#if __NPU_ARCH__ == 5102
+        shiftValue_ = shiftValue;
+#endif
         // init tensor
         if constexpr (FULL_LOAD_MODE_ == A_FULL_LOAD_MODE) {
             // A全载
@@ -200,6 +226,8 @@ public:
     }
 
     __aicore__ inline void SetDualParam(bool splitM) { splitM_ = splitM; }
+
+    __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
 
     // For FP32: L1 copy needs no modification
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
@@ -331,6 +359,9 @@ public:
         uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
         uint16_t bustLenth = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(bustLenth), 0, 0};
+#if __NPU_ARCH__ == 5102
+        biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+#endif
         // 当dstlocal位于C2时，C2中至少为fp32*16
         AscendC::DataCopy(biasBt, biasL1Local, biasParam);
     }
@@ -427,11 +458,12 @@ public:
         fixpipeParams.dstStride = n_;
         fixpipeParams.srcStride = CeilAlign(baseM, BLOCK_CUBE);
         fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
-        fixpipeParams.quantPre = QuantMode_t::DEQF16;
-        const float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
-        const uint64_t quantScalar = static_cast<const uint64_t>(
-            *reinterpret_cast<const int32_t*>(&FIX_VAL_RECIPROCAL));
-        fixpipeParams.deqScalar = quantScalar;
+        if constexpr (DispatchPolicy::enableQuant) {
+            fixpipeParams.quantPre = QuantMode_t::REQ8;
+            fixpipeParams.deqScalar = quantScalar_;
+        } else {
+            fixpipeParams.quantPre = QuantMode_t::DEQF16;
+        }
         fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
@@ -441,6 +473,9 @@ public:
         } else {
             fixpipeParams.reluEn = 0;
         }
+#if __NPU_ARCH__ == 5102
+        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+#endif
         AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, c1Local, fixpipeParams);
     }
 
@@ -1038,6 +1073,9 @@ private:
                                 uint64_t biasOffset, bool needBias)
     {
         mmadParams.cmatrixSource = needBias;
+#if __NPU_ARCH__ == 5102
+        mmadParams.fixShiftVal = shiftValue_;
+#endif
         if (needBias) {
             AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset],
                           mmadParams);

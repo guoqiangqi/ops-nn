@@ -158,6 +158,7 @@ public:
     {
         if (isHf32) {
             AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
     }
 
@@ -298,17 +299,19 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        bool isHf32 = bs.Gethf32Flag();
+        bool isHf32 = bs.GetHf32Flag();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
         }
+
         epilogueOp.Init(params.epilogueParams, Cmct::Gemm::CeilDiv(Get<0>(tileL0), AscendC::GetTaskRation()),
                         Get<1>(tileL0), problemShape_);
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
                                                                       bs.GetL1BuferNum_(), bs.GetL0cDB(),
                                                                       bs.GetNonContinuousParams(), bs.isSplitSingleK_);
+
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
                                                                          Get<MNK_K>(problemShape_));
