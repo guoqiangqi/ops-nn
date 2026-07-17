@@ -92,18 +92,12 @@ uint64_t RunConv2DTiling(const CheckLimitsParams& params)
                                                    std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
-    std::vector<int64_t> stridesVec = params.format == "NHWC" ?
-                                          std::vector<int64_t>{1, strideH,
-                                                               strideW, 1} :
-                                          std::vector<int64_t>{1, 1, strideH,
-                                                               strideW};
+    std::vector<int64_t> stridesVec = params.format == "NHWC" ? std::vector<int64_t>{1, strideH, strideW, 1} :
+                                                                std::vector<int64_t>{1, 1, strideH, strideW};
     std::vector<int64_t> padsVec = {static_cast<int64_t>(padu), static_cast<int64_t>(padd), static_cast<int64_t>(padl),
                                     static_cast<int64_t>(padr)};
-    std::vector<int64_t> dilationsVec = params.format == "NHWC" ?
-                                            std::vector<int64_t>{1, dilationH,
-                                                                 dilationW, 1} :
-                                            std::vector<int64_t>{1, 1, dilationH,
-                                                                 dilationW};
+    std::vector<int64_t> dilationsVec = params.format == "NHWC" ? std::vector<int64_t>{1, dilationH, dilationW, 1} :
+                                                                  std::vector<int64_t>{1, 1, dilationH, dilationW};
 
     std::string op_type = "Conv2DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
