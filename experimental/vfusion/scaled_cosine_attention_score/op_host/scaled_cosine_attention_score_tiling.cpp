@@ -1,10 +1,11 @@
-/*
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0.
- */
-
-/*! \file scaled_cosine_attention_score_tiling.cpp
- *  \brief Runtime tiling for the fused vector implementation.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <algorithm>
 #include <cmath>
@@ -133,8 +134,10 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, RuntimeParams& param
 ge::graphStatus ComputeAlignedHeadDim(gert::TilingContext* context, RuntimeParams& params)
 {
     const uint32_t inputBytes = TypeBytes(params.dtype);
-    OP_CHECK_IF(inputBytes == 0U,
-        OP_LOGE(context, "unsupported dtype for byte size calculation"), return ge::GRAPH_FAILED);
+    if (inputBytes == 0U) {
+        OP_LOGE(context, "unsupported dtype for byte size calculation");
+        return ge::GRAPH_FAILED;
+    }
     OP_CHECK_IF(params.headDim > std::numeric_limits<uint32_t>::max() / inputBytes,
         OP_LOGE(context, "headDim byte length exceeds DataCopy limit"), return ge::GRAPH_FAILED);
     params.alignedHeadDim = static_cast<uint32_t>(
