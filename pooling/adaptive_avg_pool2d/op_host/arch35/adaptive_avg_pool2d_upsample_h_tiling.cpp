@@ -31,7 +31,11 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     // UpsampleH handles H-upsampling with both W-downsampling and W-upsampling.
     // W↓: wo-outer W-reduction + H-scatter (AccumulateW / WReduceAndScatter).
     // W↑ (dual-upsampling): wi-outer W-scatter + H-scatter (AccumulateWUpsample).
+    // For W↑ with tiny wIn (<=2), SplitH handles better — UpsampleH's per-block overhead
+    // (ClearOutBuf, Transpose, CalAvgOneHo) dominates when input is trivially small.
     bool isHUpsampling = (input_.hOut > input_.hIn);
+    bool isWDownsampling = (input_.wOut <= input_.wIn);
+    bool isWUpWithEnoughInput = (input_.wOut > input_.wIn) && (input_.wIn > TILING_DOUBLE);
     bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isWOutValid = (input_.wOut > 1);
@@ -42,7 +46,8 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen;
     }
-    bool isCapable = isHUpsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough && ubFit;
+    bool isCapable = isHUpsampling && (isWDownsampling || isWUpWithEnoughInput) && isWSmall && isWOutBounded &&
+                     isWOutValid && isNcEnough && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
