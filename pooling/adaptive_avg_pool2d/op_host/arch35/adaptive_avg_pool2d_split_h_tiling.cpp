@@ -76,7 +76,7 @@ void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
     uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
     if (computeInfo_.xDtypeSize < sizeof(float)) {
         computeInfo_.resQue1Size = outTransAlign * vlNum * computeInfo_.xDtypeSize;
-        computeInfo_.resQue2Size = 0;
+        computeInfo_.resQue2Size = outTransAlign * vlNum * sizeof(float);
     } else {
         computeInfo_.resQue1Size = outTransAlign * vlNum * sizeof(float);
         computeInfo_.resQue2Size = 0;

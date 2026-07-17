@@ -85,7 +85,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
     } else {
-        uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
         uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
@@ -97,9 +96,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
 
         this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
         this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
-        if (this->tilingData_->resQue2Size > 0) {
-            this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
-        }
+        this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
         this->pipe_->InitBuffer(this->outBuf_, outBufSize);
         this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
@@ -378,15 +375,16 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
         this->resQue1_.EnQue(dstLocal);
     } else {
         uint64_t castLen = rowNumAlign * this->vlNum_;
-        LocalTensor<T> srcT = srcLocal.template ReinterpretCast<T>();
+        LocalTensor<T> castLocal = this->resQue2_.template AllocTensor<T>();
         if constexpr (IsSameType<T, half>::value) {
-            Cast(srcT, srcLocal, RoundMode::CAST_NONE, castLen);
+            Cast(castLocal, srcLocal, RoundMode::CAST_NONE, castLen);
         } else {
-            Cast(srcT, srcLocal, RoundMode::CAST_RINT, castLen);
+            Cast(castLocal, srcLocal, RoundMode::CAST_RINT, castLen);
         }
         LocalTensor<T> resLocal = this->resQue1_.template AllocTensor<T>();
-        this->TransposeB16(resLocal, srcT, rowNumAlign, this->vlNum_);
+        this->TransposeB16(resLocal, castLocal, rowNumAlign, this->vlNum_);
         this->resQue1_.EnQue(resLocal);
+        this->resQue2_.FreeTensor(castLocal);
     }
 }
 
