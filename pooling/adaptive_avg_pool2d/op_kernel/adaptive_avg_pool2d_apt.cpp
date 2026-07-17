@@ -20,6 +20,7 @@
 #include "arch35/adaptive_avg_pool2d_split_h.h"
 #include "arch35/adaptive_avg_pool2d_split_w.h"
 #include "arch35/adaptive_avg_pool2d_upsample_h.h"
+#include "arch35/adaptive_avg_pool2d_w_vector.h"
 #include "arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AdaptiveAvgPool2dOp;
@@ -76,6 +77,9 @@ __global__ __aicore__ void adaptive_avg_pool2d(GM_ADDR x, GM_ADDR y, GM_ADDR wor
     } else if constexpr (TEMPLATE_MODE == TPL_UPSAMPLE_H_KERNEL) {
         DISPATCH_SPLIT_KERNEL(AdaptivePool2dUpsampleHNamespace, AdaptiveAvgPool2dUpsampleH,
                               AdaptivePool2dUpsampleHTilingData);
+    } else if constexpr (TEMPLATE_MODE == TPL_W_VECTOR_KERNEL) {
+        DISPATCH_SPLIT_KERNEL(AdaptivePool2dWVectorNamespace, AdaptiveAvgPool2dWVector,
+                              AdaptivePool2dCommonSplitTilingData);
     } else {
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dBigKernelTilingData, tilingData, tiling);
         AdaptiveAvgPool2dBigKernel<DTYPE_X, BIG_KERNEL_COPY_MODE> op(tilingData, pipe);
