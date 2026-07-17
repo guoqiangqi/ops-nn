@@ -28,8 +28,7 @@ repos:
       - id: check-merge-conflict
       - id: detect-private-key
       - id: check-json
-        exclude: .*_runtime_kb\.json$|matmul/batchmatmulv3/|matmul/common/|matmul/fused_mat_mul/|matmul/mat_mul_v3/|matmul/transpose_batch_mat_mul/|matmul/transpose_quant_batch_mat_mul/|matmul/weight_quant_batch_matmul_v2|conv/common/|conv/conv2d_v2/|conv/conv3d_backprop_input_v2/|conv/extend_conv_transpose/op_host/|common/src/framework/
-
+        exclude: .*_runtime_kb\.json$
   # C++ 代码格式化检查
   - repo: https://gitcode.com/pre-commit-clang/mirrors-clang-format
     rev: v18.1.8
