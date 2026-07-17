@@ -222,11 +222,10 @@ public:
             KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!", ubElems, elemsPerBatch,
                        reserveElems);
         });
-        if (elemsPerBatch <= 0 || ubElems <= reserveElems) {
-            return 1;
+        if (elemsPerBatch <= 0 || ubElems <= reserveElems || elemsPerBatch + reserveElems > ubElems) {
+            return 0;
         }
-        int64_t batchChunk = (ubElems - reserveElems) / elemsPerBatch;
-        return batchChunk > 0 ? batchChunk : 1;
+        return (ubElems - reserveElems) / elemsPerBatch;
     }
 
     template <class BlockMmadOp_, class CTensor>
@@ -283,6 +282,11 @@ public:
         int64_t count = 0;
         bool enableCVSync = false;
         int64_t ubBatchChunk = GetFusionUbBatchChunk();
+        ASCENDC_ASSERT(ubBatchChunk > 0,
+                       { KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB batch chunk %ld!", ubBatchChunk); });
+        if (ubBatchChunk <= 0) {
+            return;
+        }
         AscendC::LocalTensor<CType> cLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto blockShape = bs.GetBlockShape(tileIdx);
