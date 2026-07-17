@@ -72,6 +72,8 @@ public:
         this->Attr("group_list_type").AttrType(OPTIONAL).Int(DEFAULT_GROUP_LIST_TYPE);
         this->Attr("dst_type_max").AttrType(OPTIONAL).Version(GROUPED_DYNAMIC_BLOCK_QUANT_VERSION_V2).Float(0.0);
 
+        this->AICore().LaunchWithZeroEleOutputTensors(true);
+
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
