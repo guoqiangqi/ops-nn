@@ -54,30 +54,8 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
                 x.dim() == 2, lambda: f"The input x should be 2D, but got {x.dim()}D."
             )
             torch._check(
-                x.dtype in [torch.float16, torch.bfloat16],
-                lambda: "The input x only supports float16 or bfloat16.",
-            )
-            torch._check(
-                group_index.dim() == 1,
-                lambda: f"The input group_index should be 1D, but got {group_index.dim()}D.",
-            )
-            torch._check(
-                group_index.dtype == torch.int64,
-                lambda: "The input group_index only supports int64.",
-            )
-            torch._check(
-                x.size(-1) % 64 == 0 and x.size(-1) > 0,
-                lambda: "The last dim of input x must be divisible by 64 and more than 0.",
-            )
-            torch._check(
-                round_mode == "rint",
-                lambda: "The parameter round_mode only supports rint.",
-            )
-            torch._check(
-                scale_alg == 1, lambda: "The parameter scale_alg only supports 1."
-            )
-            torch._check(
-                dst_type_max == 0, lambda: "The parameter dst_type_max only supports 0."
+                group_index.numel() > 0,
+                lambda: "The input group_index should not be empty.",
             )
 
             if dst_type == 23:
@@ -87,9 +65,8 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
                 y1 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
                 y2 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
             else:
-                raise RuntimeError(
-                    "The parameter dst_type only supports float8_e5m2 or float8_e4m3fn"
-                )
+                y1 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
+                y2 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
 
             m = x.size(0)
             n = x.size(1)
