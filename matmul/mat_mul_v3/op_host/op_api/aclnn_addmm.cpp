@@ -533,7 +533,9 @@ public:
         // 非inplace接口不能改变输入tensor，isMulsInplace=false
         const aclTensor* biasCastType = bias;
         if (enable16In32Out && bias->GetDataType() != DataType::DT_FLOAT) {
-            biasCastType = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            biasCastType = l0op::Contiguous(bias, executor);
+            CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            biasCastType = l0op::Cast(biasCastType, op::DataType::DT_FLOAT, executor);
             CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         const aclTensor* out1 = MulsProcess(biasCastType, beta, false, executor);
