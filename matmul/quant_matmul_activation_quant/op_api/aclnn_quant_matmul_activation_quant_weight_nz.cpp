@@ -687,7 +687,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    CHECK_RET(x2, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(x2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
     op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, transposeX2);
