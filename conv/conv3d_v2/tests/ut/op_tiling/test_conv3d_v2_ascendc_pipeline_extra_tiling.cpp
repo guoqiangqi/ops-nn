@@ -101,9 +101,8 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
         output = {{batch, cout, Do, ho, wo}, {batch, cout, Do, ho, wo}};
     }
 
-    std::vector<void*> input_shape_ref = params.hasBias ?
-        std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
-        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
+    std::vector<void*> input_shape_ref = params.hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
+                                                          std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
     std::vector<int64_t> stridesVec;
@@ -119,9 +118,8 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
         dilationsVec = {1, 1, static_cast<int64_t>(dilationD), static_cast<int64_t>(dilationH),
                         static_cast<int64_t>(dilationW)};
     }
-    std::vector<int64_t> padsVec = {static_cast<int64_t>(padh), static_cast<int64_t>(padt),
-                                    static_cast<int64_t>(padu), static_cast<int64_t>(padd),
-                                    static_cast<int64_t>(padl), static_cast<int64_t>(padr)};
+    std::vector<int64_t> padsVec = {static_cast<int64_t>(padh), static_cast<int64_t>(padt), static_cast<int64_t>(padu),
+                                    static_cast<int64_t>(padd), static_cast<int64_t>(padl), static_cast<int64_t>(padr)};
 
     std::string op_type = "Conv3DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);

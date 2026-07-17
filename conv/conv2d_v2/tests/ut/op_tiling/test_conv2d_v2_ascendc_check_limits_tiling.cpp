@@ -88,19 +88,22 @@ uint64_t RunConv2DTiling(const CheckLimitsParams& params)
         }
     }
 
-    std::vector<void*> input_shape_ref = hasBias ?
-        std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
-        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
+    std::vector<void*> input_shape_ref = hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
+                                                   std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
     std::vector<int64_t> stridesVec = params.format == "NHWC" ?
-        std::vector<int64_t>{1, strideH, strideW, 1} :
-        std::vector<int64_t>{1, 1, strideH, strideW};
-    std::vector<int64_t> padsVec = {static_cast<int64_t>(padu), static_cast<int64_t>(padd),
-                                    static_cast<int64_t>(padl), static_cast<int64_t>(padr)};
+                                          std::vector<int64_t>{1, strideH,
+                                                               strideW, 1} :
+                                          std::vector<int64_t>{1, 1, strideH,
+                                                               strideW};
+    std::vector<int64_t> padsVec = {static_cast<int64_t>(padu), static_cast<int64_t>(padd), static_cast<int64_t>(padl),
+                                    static_cast<int64_t>(padr)};
     std::vector<int64_t> dilationsVec = params.format == "NHWC" ?
-        std::vector<int64_t>{1, dilationH, dilationW, 1} :
-        std::vector<int64_t>{1, 1, dilationH, dilationW};
+                                            std::vector<int64_t>{1, dilationH,
+                                                                 dilationW, 1} :
+                                            std::vector<int64_t>{1, 1, dilationH,
+                                                                 dilationW};
 
     std::string op_type = "Conv2DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -201,16 +204,36 @@ protected:
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_load3d_stride_h_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"strideH_overflow", {1, 16, 128, 16}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {64, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"strideH_overflow",
+                                      {1, 16, 128, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {64, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_stride_w_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"strideW_overflow", {1, 16, 16, 128}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 64}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"strideW_overflow",
+                                      {1, 16, 16, 128},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 64},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -219,30 +242,70 @@ TEST_F(TestConv2dCheckLimits, check_load3d_stride_w_overflow_dma_fallback)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_load3d_pad_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"padTop_overflow", {1, 16, 16, 16}, {16, 16, 1, 1},
-                                      {256, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"padTop_overflow",
+                                      {1, 16, 16, 16},
+                                      {16, 16, 1, 1},
+                                      {256, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_pad_bottom_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"padBottom_overflow", {1, 16, 16, 16}, {16, 16, 1, 1},
-                                      {0, 256, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"padBottom_overflow",
+                                      {1, 16, 16, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 256, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_pad_left_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"padLeft_overflow", {1, 16, 16, 16}, {16, 16, 1, 1},
-                                      {0, 0, 256, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"padLeft_overflow",
+                                      {1, 16, 16, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 256, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_pad_right_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"padRight_overflow", {1, 16, 16, 16}, {16, 16, 1, 1},
-                                      {0, 0, 0, 256}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"padRight_overflow",
+                                      {1, 16, 16, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 256},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -251,16 +314,36 @@ TEST_F(TestConv2dCheckLimits, check_load3d_pad_right_overflow_dma_fallback)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_load3d_dilation_h_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"dilationH_overflow", {1, 16, 512, 16}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {256, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"dilationH_overflow",
+                                      {1, 16, 512, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {256, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_dilation_w_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"dilationW_overflow", {1, 16, 16, 512}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 256},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"dilationW_overflow",
+                                      {1, 16, 16, 512},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 256},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -269,16 +352,36 @@ TEST_F(TestConv2dCheckLimits, check_load3d_dilation_w_overflow_dma_fallback)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_load3d_kh_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"kh_overflow", {1, 16, 1024, 16}, {16, 16, 512, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"kh_overflow",
+                                      {1, 16, 1024, 16},
+                                      {16, 16, 512, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 TEST_F(TestConv2dCheckLimits, check_load3d_kw_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"kw_overflow", {1, 16, 16, 1024}, {16, 16, 1, 512},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"kw_overflow",
+                                      {1, 16, 16, 1024},
+                                      {16, 16, 1, 512},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -288,9 +391,19 @@ TEST_F(TestConv2dCheckLimits, check_load3d_kw_overflow_dma_fallback)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_instr_fixpipe_overflow_failed)
 {
-    RunConv2DTiling(CheckLimitsParams{"fixpipe_overflow", {1, 16, 65536, 65536}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 0, 1, "SPECIFIC", false, true, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"fixpipe_overflow",
+                                      {1, 16, 65536, 65536},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      0,
+                                      1,
+                                      "SPECIFIC",
+                                      false,
+                                      true,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -300,9 +413,19 @@ TEST_F(TestConv2dCheckLimits, check_instr_fixpipe_overflow_failed)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_instr_datacopy_overflow_failed)
 {
-    RunConv2DTiling(CheckLimitsParams{"datacopy_overflow", {1, 16, 1000000, 275000}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT, 0, 1, "SPECIFIC", false, true, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"datacopy_overflow",
+                                      {1, 16, 1000000, 275000},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT,
+                                      0,
+                                      1,
+                                      "SPECIFIC",
+                                      false,
+                                      true,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -311,9 +434,19 @@ TEST_F(TestConv2dCheckLimits, check_instr_datacopy_overflow_failed)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_l1_size_overflow_dma_fallback)
 {
-    RunConv2DTiling(CheckLimitsParams{"l1size_overflow", {1, 16, 1024, 16}, {16, 16, 511, 4},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", true, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"l1size_overflow",
+                                      {1, 16, 1024, 16},
+                                      {16, 16, 511, 4},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      true,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -322,9 +455,19 @@ TEST_F(TestConv2dCheckLimits, check_l1_size_overflow_dma_fallback)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_borderline_valid_no_dma)
 {
-    RunConv2DTiling(CheckLimitsParams{"borderline_valid", {1, 16, 256, 16}, {16, 16, 1, 1},
-                                      {255, 0, 0, 0}, {63, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", false, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"borderline_valid",
+                                      {1, 16, 256, 16},
+                                      {16, 16, 1, 1},
+                                      {255, 0, 0, 0},
+                                      {63, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      false,
+                                      false,
+                                      "NCHW"});
 }
 
 // ============================================================================
@@ -332,7 +475,17 @@ TEST_F(TestConv2dCheckLimits, check_borderline_valid_no_dma)
 // ============================================================================
 TEST_F(TestConv2dCheckLimits, check_normal_success_no_dma)
 {
-    RunConv2DTiling(CheckLimitsParams{"normal_success", {1, 16, 16, 16}, {16, 16, 1, 1},
-                                      {0, 0, 0, 0}, {1, 1}, {1, 1},
-                                      ge::DT_FLOAT16, 1, 1, "SPECIFIC", false, false, "NCHW"});
+    RunConv2DTiling(CheckLimitsParams{"normal_success",
+                                      {1, 16, 16, 16},
+                                      {16, 16, 1, 1},
+                                      {0, 0, 0, 0},
+                                      {1, 1},
+                                      {1, 1},
+                                      ge::DT_FLOAT16,
+                                      1,
+                                      1,
+                                      "SPECIFIC",
+                                      false,
+                                      false,
+                                      "NCHW"});
 }

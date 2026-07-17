@@ -60,31 +60,35 @@ void RunAttrsCheckTest(const AttrTestParams& params)
     int64_t strideH = params.strides[2], strideW = params.strides[3];
     int64_t dilationH = params.dilations[2], dilationW = params.dilations[3];
 
-    std::vector<void*> input_shape_ref = params.hasBias ?
-        std::vector<void*>{nullptr, nullptr, nullptr, nullptr} :
-        std::vector<void*>{nullptr, nullptr, nullptr, nullptr};
+    std::vector<void*> input_shape_ref = params.hasBias ? std::vector<void*>{nullptr, nullptr, nullptr, nullptr} :
+                                                          std::vector<void*>{nullptr, nullptr, nullptr, nullptr};
     gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
     gert::StorageShape weight = {{cout, ci_per_group, kH, kW}, {cout, ci_per_group, kH, kW}};
     gert::StorageShape bias = {{cout}, {cout}};
     gert::StorageShape output = {{batch, cout, hi, wi}, {batch, cout, hi, wi}};
 
-    ConvShape convShapeH = {static_cast<uint64_t>(hi), static_cast<uint64_t>(kH),
-                            static_cast<uint64_t>(params.pads[0]), static_cast<uint64_t>(params.pads[1]),
-                            static_cast<uint64_t>(dilationH), static_cast<uint64_t>(strideH > 0 ? strideH : 1)};
-    ConvShape convShapeW = {static_cast<uint64_t>(wi), static_cast<uint64_t>(kW),
-                            static_cast<uint64_t>(params.pads[2]), static_cast<uint64_t>(params.pads[3]),
-                            static_cast<uint64_t>(dilationW), static_cast<uint64_t>(strideW > 0 ? strideW : 1)};
+    ConvShape convShapeH = {static_cast<uint64_t>(hi),
+                            static_cast<uint64_t>(kH),
+                            static_cast<uint64_t>(params.pads[0]),
+                            static_cast<uint64_t>(params.pads[1]),
+                            static_cast<uint64_t>(dilationH),
+                            static_cast<uint64_t>(strideH > 0 ? strideH : 1)};
+    ConvShape convShapeW = {static_cast<uint64_t>(wi),
+                            static_cast<uint64_t>(kW),
+                            static_cast<uint64_t>(params.pads[2]),
+                            static_cast<uint64_t>(params.pads[3]),
+                            static_cast<uint64_t>(dilationW),
+                            static_cast<uint64_t>(strideW > 0 ? strideW : 1)};
     int64_t ho = InferOut(convShapeH);
     int64_t wo = InferOut(convShapeW);
     output = {{batch, cout, ho > 0 ? ho : 1, wo > 0 ? wo : 1}, {batch, cout, ho > 0 ? ho : 1, wo > 0 ? wo : 1}};
 
-    input_shape_ref = params.hasBias ?
-        std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
-        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
+    input_shape_ref = params.hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
+                                       std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
-    std::vector<int64_t> padsVec = {static_cast<int64_t>(params.pads[0]), static_cast<int64_t>(params.pads[1]),
-                                    static_cast<int64_t>(params.pads[2]), static_cast<int64_t>(params.pads[3])};
+    std::vector<int64_t> padsVec = {static_cast<int64_t>(params.pads[0]), static_cast<int64_t>(params.pads[1]), static_cast<int64_t>(params.pads[2]),
+                                    static_cast<int64_t>(params.pads[3])};
 
     std::string op_type = "Conv2DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
