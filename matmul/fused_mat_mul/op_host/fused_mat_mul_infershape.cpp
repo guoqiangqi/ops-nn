@@ -38,7 +38,7 @@ const std::vector<const char*> kAllSupportedOpTypes = {"",          "16cast32", 
 const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul", "quant", "relu_quant"};
 const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul", "quant", "relu_quant"};
 const std::vector<const char*> kQuantOpTypes = {"quant", "relu_quant"};
-const std::vector<const char*> kBroadcastBatchOpTypes = {"quant", "relu_quant"};
+const std::vector<const char*> kBroadcastBatchOpTypes = {"relu", "quant", "relu_quant"};
 
 bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*>& types)
 {
@@ -166,7 +166,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
                 OP_CHECK_IF(shape_a->GetDim(i) != shape_b->GetDim(i),
                             CUBE_INNER_ERR_REPORT(
                                 op_name,
-                                "relu or empty op type only supports no-broadcast batch shape, but a batch dim[%d] "
+                                "current fused op type only supports no-broadcast batch shape, but a batch dim[%d] "
                                 "is %ld, b batch dim[%d] is %ld",
                                 i, shape_a->GetDim(i), i, shape_b->GetDim(i)),
                             return ge::GRAPH_FAILED);

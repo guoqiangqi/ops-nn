@@ -319,9 +319,34 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
     return ge::GRAPH_SUCCESS;
 }
 
+bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
+{
+    const size_t aDimNum = aShape.GetDimNum();
+    const size_t bDimNum = bShape.GetDimNum();
+    if (aDimNum != bDimNum) {
+        return true;
+    }
+    for (size_t i = 0; i + NUM_TWO < aDimNum; ++i) {
+        if (aShape.GetDim(i) != bShape.GetDim(i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
                                 const MatmulV3CompileInfo& compileInfo)
 {
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const auto& aShape = context.GetInputShape(0)->GetOriginShape();
+    const auto& bShape = context.GetInputShape(1)->GetOriginShape();
+    if (opType == "relu" && npuArch != NpuArch::DAV_RESV && IsBatchBroadcast(aShape, bShape)) {
+        OP_LOGE(args.opName, "Relu with batch broadcast is only supported on DAV_RESV, but current npu arch is %d.",
+                static_cast<int32_t>(npuArch));
+        return ge::GRAPH_FAILED;
+    }
     if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
