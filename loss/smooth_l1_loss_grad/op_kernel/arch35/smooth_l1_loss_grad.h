@@ -34,7 +34,7 @@
  *   double buffer，bufferNum=8（(3+1)×2），无 FP32 中间 Buffer，workspace=0。
  *
  * 边界：空 Tensor → blockNum=0 守卫短路；核守卫 GetBlockIdx()>=blockNum 在 Kernel 入口
- *   （smooth_l1_loss_grad_arch35.cpp）直接 return，不进入 Init/Process。
+ *   （smooth_l1_loss_grad.cpp）直接 return，不进入 Init/Process。
  */
 
 #ifndef SMOOTH_L1_LOSS_GRAD_H
@@ -192,7 +192,7 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::Init(GM_ADDR predict, GM_ADDR 
         recipSigmaT_ = static_cast<T>(tilingData->recipSigma);
     }
 
-    // 核守卫已移至 Kernel 入口（smooth_l1_loss_grad_arch35.cpp）：
+    // 核守卫已移至 Kernel 入口（smooth_l1_loss_grad.cpp）：
     //   GetBlockIdx() >= blockNum 时直接 return，不进入 Init/Process。
     //   空 Tensor（blockNum=0）亦由该守卫短路（所有核均 >= 0）。
     int64_t blockIdx = AscendC::GetBlockIdx();
@@ -225,7 +225,7 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::Init(GM_ADDR predict, GM_ADDR 
 template <typename T>
 __aicore__ inline void KernelSmoothL1LossGrad<T>::Process()
 {
-    // 核守卫已移至 Kernel 入口（smooth_l1_loss_grad_arch35.cpp），
+    // 核守卫已移至 Kernel 入口（smooth_l1_loss_grad.cpp），
     //   冗余核（GetBlockIdx >= blockNum）不进入 Init/Process，此处无需重复检查。
 
     int64_t offset = 0;
@@ -279,7 +279,7 @@ __aicore__ inline void KernelSmoothL1LossGrad<T>::CopyIn(int64_t ubOffset, int64
 }
 
 // ---- Compute: RegBase VF 5 步链----
-//   fp16/fp32 直算路径（precision_reduce=false，对齐需求文档）
+//   fp16/fp32 直算路径（precision_reduce=false，原生精度直算）
 //   bf16 cast-compute 路径（升 fp32 → 5 步链 → 降回，backend 不支持 bf16 标量）
 template <typename T>
 __aicore__ inline void KernelSmoothL1LossGrad<T>::Compute(int64_t len, AscendC::LocalTensor<T>& predictLocal,

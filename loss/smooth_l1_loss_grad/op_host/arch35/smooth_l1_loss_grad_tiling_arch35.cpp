@@ -52,7 +52,7 @@ constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 每核 ≥ 4KB，单
 constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素对齐因子
 constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数（亦作 extraSize 预留）
 constexpr int64_t BUFFER_NUM = 8;                        // double buffer：(3 VECIN + 1 VECOUT) × 2
-constexpr float DEFAULT_SIGMA = 1.0f;                    // sigma 默认值（spec attributes[sigma]）
+constexpr float DEFAULT_SIGMA = 1.0f;                    // sigma 默认值
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -99,7 +99,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 return ge::GRAPH_FAILED);
 
     // === 三输入 shape/dtype 一致性校验 ===
-    // shape 一致性（spec broadcast.kind=none；不一致 → error_codes.shape_mismatch）
+    // shape 一致性校验（不支持广播）
     auto inputLabel = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLabel);
     OP_CHECK_IF(inputLabel->GetStorageShape() != inputPredict->GetStorageShape(),
@@ -111,7 +111,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_IF(inputDout->GetStorageShape() != inputPredict->GetStorageShape(),
                 OP_LOGE(context, "SmoothL1LossGrad: shape mismatch between predict and dout"), return ge::GRAPH_FAILED);
 
-    // dtype 一致性（spec dtype_policy.promotion=same_as_first_input）
+    // dtype 一致性校验
     auto labelDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelDesc);
     OP_CHECK_IF(labelDesc->GetDataType() != *dataType,
@@ -123,7 +123,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_IF(doutDesc->GetDataType() != *dataType,
                 OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and dout"), return ge::GRAPH_FAILED);
 
-    // 属性 sigma（Float，index 0，默认 1.0）—— spec machine_constraint σ > 0
+    // 属性 sigma（Float，index 0，默认 1.0）
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
@@ -132,7 +132,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         *sigma = DEFAULT_SIGMA;
     }
 
-    // sigma > 0 校验（spec machine_constraint: float_in_range, lower_exclusive=0.0）
+    // sigma > 0 校验
     OP_CHECK_IF(*sigma <= 0.0f, OP_LOGE(context, "SmoothL1LossGrad: sigma must be > 0, got %f", *sigma),
                 return ge::GRAPH_FAILED);
 

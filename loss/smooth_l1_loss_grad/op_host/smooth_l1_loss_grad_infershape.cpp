@@ -55,7 +55,7 @@ static ge::graphStatus InferShape4SmoothL1LossGrad(gert::InferShapeContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-// 类型推导：gradient.dtype = predict.dtype（无提升，dtype_policy.promotion=same_as_first_input）
+// 类型推导：gradient.dtype = predict.dtype（无类型提升）
 static ge::graphStatus InferDataType4SmoothL1LossGrad(gert::InferDataTypeContext* context)
 {
     const ge::DataType predictDtype = context->GetInputDataType(0);
