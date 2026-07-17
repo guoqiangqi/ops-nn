@@ -101,7 +101,7 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
 class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         logits = input_data.kwargs['logits'].npu()
-        p = input_data.kwargs['p'].to(torch.float32).npu()
+        p = input_data.kwargs['p'].npu()
         k = input_data.kwargs['k'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, k).cpu()
         return [], []
