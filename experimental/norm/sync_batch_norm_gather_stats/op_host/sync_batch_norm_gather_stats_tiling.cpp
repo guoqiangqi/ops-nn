@@ -850,6 +850,13 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoOpTiling()
     ubTail = cLen % cTileNum_;
     ubTail = (ubTail == 0) ? cTileNum_ : ubTail;
     blockFormer = (ubOuter + coreNum_ - 1) / coreNum_;
+    // On 910B, full-load is only useful while each core owns a single C tile. Once a core needs multiple tiles,
+    // keeping the whole N dimension resident shortens every contiguous C burst and repeats the matrix reduction.
+    // Reuse the fp32 C-first streaming path in that case: it trades N residency for one long C block per core,
+    // uses nFactor=1 to bypass matrix RA, and leaves single-loop/small-C full-load cases unchanged.
+    if (!socIs310P_ && dTypeSize == FLOAT_DTYPE_SIZE && blockFormer > 1) {
+        return DoNNotFullLoadTiling();
+    }
     blockTail = ubOuter % blockFormer;
     blockTail = (blockTail == 0) ? blockFormer : blockTail;
     blockNum = (ubOuter + blockFormer - 1) / blockFormer;
