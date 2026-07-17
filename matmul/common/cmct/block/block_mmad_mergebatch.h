@@ -27,14 +27,10 @@ template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class A
 class BlockMmad<
     DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
     AscendC::Std::enable_if_t<
-        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
-                                   DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
-                                   DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>,
-                                   DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>,
-                                   DispatchPolicy_>>> {
+        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_MUL>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -275,10 +271,11 @@ public:
                                     const AscendC::LocalTensor<float>& l0cLocal)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
+        uint64_t ubNAlign = CeilAlign(n_, AscendC::AuxGetC0Size<C_T>());
         fixpParams.mSize = m_;
-        fixpParams.nSize = alignedN_;
+        fixpParams.nSize = ubNAlign;
         fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
-        fixpParams.dstStride = alignedN_;
+        fixpParams.dstStride = ubNAlign;
         if constexpr (AscendC::IsSameType<C_T, half>::value) {
             fixpParams.quantPre = QuantMode_t::F322F16;
         } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
@@ -298,7 +295,7 @@ public:
             fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
                                             CeilAlign(m_, AscendC::BLOCK_CUBE);
         }
-        fixpParams.params.dstNdStride = m_ * alignedN_;
+        fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.subBlockId = 0;
         fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
@@ -346,26 +343,24 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
     }
 
-    __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cTensor,
-                                      AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-                                      uint64_t curBatchAL1)
+    __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cTensor, AscendC::GlobalTensor<A_T> aGlobal,
+                                      AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
         Run(cTensor, aGlobal, bGlobal, curBatchAL1);
     }
 
     template <typename Policy = DispatchPolicy,
               AscendC::Std::enable_if_t<!Policy::enableAdd && !Policy::enableMul, int> = 0>
-    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cTensor,
-                                      AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-                                      uint64_t curBatchAL1)
+    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cTensor, AscendC::GlobalTensor<A_T> aGlobal,
+                                      AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
         Run(cTensor, aGlobal, bGlobal, curBatchAL1);
     }
 
 private:
     template <typename CTensor>
-    __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
-                               AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
+    __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
+                               uint64_t curBatchAL1)
     {
         if (curBatchAL1 == 0) {
             return;
