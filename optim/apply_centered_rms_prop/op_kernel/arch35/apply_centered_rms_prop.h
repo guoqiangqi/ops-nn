@@ -341,16 +341,17 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
 {
     float oneMinusRho = 1.0f - rhoVal;
 
-    // mg_out = mg + (1 - rho) * (grad - mg)  [TF compute order]
-    AscendC::Sub(tmp1, gradF32, mgF32, n);
-    AscendC::Muls(tmp1, tmp1, oneMinusRho, n);
-    AscendC::Add(mgF32, mgF32, tmp1, n);
-
-    // ms_out = ms + (1 - rho) * (grad^2 - ms)
+    // ms_out = ms + (1 - rho) * (grad^2 - ms)  [incremental form, matches TF source;
+    // update order: ms -> mg -> denom -> mom -> var, same as TF ApplyCenteredRMSProp]
     AscendC::Mul(tmp1, gradF32, gradF32, n);
     AscendC::Sub(tmp1, tmp1, msF32, n);
     AscendC::Muls(tmp2, tmp1, oneMinusRho, n);
     AscendC::Add(msF32, msF32, tmp2, n);
+
+    // mg_out = mg + (1 - rho) * (grad - mg)
+    AscendC::Sub(tmp1, gradF32, mgF32, n);
+    AscendC::Muls(tmp1, tmp1, oneMinusRho, n);
+    AscendC::Add(mgF32, mgF32, tmp1, n);
 
     // variance = ms_out - mg_out^2 ; denom = sqrt(variance + epsilon)
     // No clamp: aligns with TensorFlow ApplyCenteredRMSProp semantics. When
@@ -360,11 +361,13 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
     AscendC::Adds(tmp2, tmp2, epsVal, n);
     AscendC::Sqrt(tmp1, tmp2, n);
 
-    // step = grad / denom ; mom_out = momentum * mom + lr * step
-    AscendC::Div(tmp2, gradF32, tmp1, n);
-    AscendC::Muls(momF32, momF32, momVal, n);
-    AscendC::Muls(tmp1, tmp2, lrVal, n);
-    AscendC::Add(momF32, momF32, tmp1, n);
+    // mom_out = momentum * mom + (lr * grad) / sqrt(denom)
+    // Grouping (lr*grad)/sqrt(denom) matches TF Eigen/CPU path and numpy golden
+    // (not (grad/sqrt(denom))*lr), avoiding a mul/div reassociation vs the reference.
+    AscendC::Muls(tmp2, gradF32, lrVal, n);    // tmp2 = lr * grad
+    AscendC::Div(tmp2, tmp2, tmp1, n);         // tmp2 = (lr * grad) / sqrt(denom)
+    AscendC::Muls(momF32, momF32, momVal, n);  // momF32 = momentum * mom
+    AscendC::Add(momF32, momF32, tmp2, n);     // momF32 += (lr * grad) / sqrt(denom)
 
     // var_out = var - mom_out
     AscendC::Sub(varF32, varF32, momF32, n);
