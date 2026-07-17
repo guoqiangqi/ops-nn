@@ -45,6 +45,8 @@ TILING_DATA_FIELD_DEF(int64_t, rAligned);     // x输入列数，R轴大小
 TILING_DATA_FIELD_DEF(int64_t, ubFactor);     // UB内一次循环处理的a_in_in
 TILING_DATA_FIELD_DEF(int64_t, aBlockFactor); // 单核处理的行数a_in
 TILING_DATA_FIELD_DEF(int64_t, rLoopCount);   // r / VL_Len
+TILING_DATA_FIELD_DEF(int64_t, foldTempRow0); // 一级折叠中间态的行内float数，0表示无需折叠
+TILING_DATA_FIELD_DEF(int64_t, foldTempRow1); // 二级折叠中间态的行内float数，0表示无需二级折叠
 END_TILING_DATA_DEF;
 
 // ar重计算

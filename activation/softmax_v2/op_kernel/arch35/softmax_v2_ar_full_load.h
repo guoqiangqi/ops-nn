@@ -30,7 +30,6 @@ using namespace AscendC;
 
 constexpr static uint32_t DOUBLE_BUFFER = 2;
 constexpr static uint32_t BLOCK_SIZE = 32; // 32B
-constexpr static uint32_t AR_FULL_LOAD_BINARY_TMP_BYTES = 512;
 
 template <typename T_in, typename T_out>
 class SoftmaxV2AR : public SoftmaxV2OpsBase {
@@ -45,9 +44,12 @@ private:
 
     __aicore__ inline void FirstNormCompute(int64_t ubA, __local_mem__ T_in* xInAddr,
                                             __local_mem__ float* xTmpLocalAddr);
+    __aicore__ inline int64_t FoldOnce(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                       const int64_t aSize, const int64_t rSize, const int64_t srcStride,
+                                       int64_t& dstStride);
     __aicore__ inline void SecondNormCompute(const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
-                                             const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize,
-                                             const int64_t rSize, const int64_t stride);
+                                             const LocalTensor<float>& foldTemp0, const LocalTensor<float>& foldTemp1,
+                                             const int64_t aSize, const int64_t rSize, const int64_t stride);
     __aicore__ inline void SecondNormComputePost(const LocalTensor<T_out>& dstTensor,
                                                  const LocalTensor<float>& srcTensor,
                                                  const LocalTensor<float>& oriSrcTensor, const int64_t aSize,
@@ -94,7 +96,9 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::Init(GM_ADDR x, GM_ADDR y, cons
     int64_t ubBufferSize = tl_->ubFactor * tl_->rAligned;
     pipe_->InitBuffer(this->xQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T_in));
     pipe_->InitBuffer(this->yQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T_out));
-    pipe_->InitBuffer(this->tmpLocalBuffer_, ubBufferSize * sizeof(float) + AR_FULL_LOAD_BINARY_TMP_BYTES);
+    // 折叠中间态按行存放，每行占 foldTempRow0/1 个float，故随r增长，不可用固定尺寸。
+    int64_t foldTempSize = tl_->ubFactor * (tl_->foldTempRow0 + tl_->foldTempRow1);
+    pipe_->InitBuffer(this->tmpLocalBuffer_, (ubBufferSize + foldTempSize) * sizeof(float));
 }
 
 template <typename T_in, typename T_out>
@@ -121,17 +125,19 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::ProcessUB(int64_t ubA, int64_t 
     xInUb = xQueue_.DeQue<T_in>();
 
     LocalTensor<float> tmpLocalTensor = tmpLocalBuffer_.AllocTensor<float>();
-    LocalTensor<float> binaryTmpLocalTensor = tmpLocalTensor[tl_->ubFactor * tl_->rAligned];
     LocalTensor<float> xTmpLocalTensor = tmpLocalTensor[0];
+    // 两级折叠的中间态各占一段，第二级仅在第一级结果仍超过 2*VL_FP32 时使用。
+    int64_t foldTemp0Offset = tl_->ubFactor * tl_->rAligned;
+    LocalTensor<float> foldTemp0 = tmpLocalTensor[foldTemp0Offset];
+    LocalTensor<float> foldTemp1 = tmpLocalTensor[foldTemp0Offset + tl_->ubFactor * tl_->foldTempRow0];
 
     __local_mem__ T_in* xInUbAddr = (__local_mem__ T_in*)xInUb.GetPhyAddr();
     __local_mem__ float* xTmpLocalAddr = (__local_mem__ float*)xTmpLocalTensor.GetPhyAddr();
-    __local_mem__ float* binaryTmpLocalAddr = (__local_mem__ float*)binaryTmpLocalTensor.GetPhyAddr();
 
     FirstNormCompute(ubA, xInUbAddr, xTmpLocalAddr);
     xQueue_.FreeTensor<T_in>(xInUb);
     LocalTensor<T_out> yInUb = yQueue_.AllocTensor<T_out>();
-    SecondNormCompute(yInUb, xTmpLocalTensor, binaryTmpLocalTensor, ubA, tl_->r, tl_->rAligned);
+    SecondNormCompute(yInUb, xTmpLocalTensor, foldTemp0, foldTemp1, ubA, tl_->r, tl_->rAligned);
     yQueue_.EnQue(yInUb);
 
     LocalTensor<T_out> yOutUb = yQueue_.DeQue<T_out>();
@@ -283,23 +289,15 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
     }
 }
 
+// 将每行 rSize 个float折叠一次：每次消费1~2个VL块、产出1个部分和，
+// 每行共产出 foldPoint 个float写入dstTensor（行距 dstStride）。返回 foldPoint。
 template <typename T_in, typename T_out>
-__aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTensor<T_out>& dstTensor,
-                                                                   const LocalTensor<float>& srcTensor,
-                                                                   const LocalTensor<float>& reduceSumTempTensor,
-                                                                   const int64_t aSize, const int64_t rSize,
-                                                                   const int64_t stride)
+__aicore__ inline int64_t SoftmaxV2AR<T_in, T_out>::FoldOnce(const LocalTensor<float>& dstTensor,
+                                                             const LocalTensor<float>& srcTensor, const int64_t aSize,
+                                                             const int64_t rSize, const int64_t srcStride,
+                                                             int64_t& dstStride)
 {
-    if (aSize <= 0) {
-        return;
-    }
-    if (rSize <= 0) {
-        return;
-    }
-    if (rSize <= CONST_TWO * VL_FP32) {
-        SecondNormComputePost(dstTensor, srcTensor, srcTensor, aSize, rSize, stride);
-        return;
-    }
+    const int64_t stride = srcStride;
 
     int64_t ceilVLCount = ops::CeilDiv(static_cast<int64_t>(rSize * sizeof(float)),
                                        static_cast<int64_t>(GetVRegSize()));
@@ -322,7 +320,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
     int64_t tailSrcBOffset = floorVLCount * VL_FP32;
     int64_t unFoldSrcOffset = (mainFoldLoopTimes + tailFoldLoopTimes) * VL_FP32;
 
-    __local_mem__ float* dst = (__local_mem__ float*)reduceSumTempTensor.GetPhyAddr();
+    __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
     __local_mem__ float* foldSrcA = (__local_mem__ float*)srcTensor.GetPhyAddr();
     __local_mem__ float* foldSrcB = (__local_mem__ float*)srcTensor.GetPhyAddr() + foldSrcBOffset;
     __local_mem__ float* tailSrcA = (__local_mem__ float*)srcTensor.GetPhyAddr() + tailSrcAOffset;
@@ -335,7 +333,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
         AscendC::MicroAPI::UnalignReg UReg;
 
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            dst = (__local_mem__ float*)reduceSumTempTensor.GetPhyAddr() + i * outerLoopDstStride;
+            dst = (__local_mem__ float*)dstTensor.GetPhyAddr() + i * outerLoopDstStride;
             for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
                 AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg, dReg;
                 DataCopy(aReg, (__local_mem__ float*)foldSrcA + i * outerLoopStride + j * innerLoopStride);
@@ -364,7 +362,42 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
             AscendC::MicroAPI::DataCopyUnAlignPost((__local_mem__ float*&)dst, UReg, 0);
         }
     }
-    SecondNormComputePost(dstTensor, reduceSumTempTensor, srcTensor, aSize, foldPoint, outerLoopDstStride);
+
+    dstStride = outerLoopDstStride;
+    return foldPoint;
+}
+
+// 折叠收敛到 2*VL_FP32 以内后交给 Post 收尾。单级折叠只能覆盖 r <= 4*VL_FP32^2（950上为16384），
+// 两级折叠可覆盖 r <= 8*VL_FP32^3，已远超UB容量，故实际约束回落到UB。
+template <typename T_in, typename T_out>
+__aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTensor<T_out>& dstTensor,
+                                                                   const LocalTensor<float>& srcTensor,
+                                                                   const LocalTensor<float>& foldTemp0,
+                                                                   const LocalTensor<float>& foldTemp1,
+                                                                   const int64_t aSize, const int64_t rSize,
+                                                                   const int64_t stride)
+{
+    if (aSize <= 0) {
+        return;
+    }
+    if (rSize <= 0) {
+        return;
+    }
+    if (rSize <= CONST_TWO * VL_FP32) {
+        SecondNormComputePost(dstTensor, srcTensor, srcTensor, aSize, rSize, stride);
+        return;
+    }
+
+    int64_t foldStride0 = 0;
+    int64_t foldCount0 = FoldOnce(foldTemp0, srcTensor, aSize, rSize, stride, foldStride0);
+    if (foldCount0 <= CONST_TWO * VL_FP32) {
+        SecondNormComputePost(dstTensor, foldTemp0, srcTensor, aSize, foldCount0, foldStride0);
+        return;
+    }
+
+    int64_t foldStride1 = 0;
+    int64_t foldCount1 = FoldOnce(foldTemp1, foldTemp0, aSize, foldCount0, foldStride0, foldStride1);
+    SecondNormComputePost(dstTensor, foldTemp1, srcTensor, aSize, foldCount1, foldStride1);
 }
 
 template <typename T_in, typename T_out>
