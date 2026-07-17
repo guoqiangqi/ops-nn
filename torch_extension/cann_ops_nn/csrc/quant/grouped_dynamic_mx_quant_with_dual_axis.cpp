@@ -55,8 +55,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     TORCH_CHECK(group_index.device().type() == at::kPrivateUse1, "group_index must be on NPU device");
 
     TORCH_CHECK(x.dim() == X_DIM_NUM, "The input x should be 2D, but got ", x.dim(), "D");
-    TORCH_CHECK(x.size(-1) % SPLIT_BLOCK_SIZE == 0 && x.size(-1) > 0,
-                "The last dim of input x must be divisible by 64 and more than 0, but got ", x.size(-1));
+    TORCH_CHECK(x.size(-2) > 0, "The first dim of input x must be > 0, but got ", x.size(-2));
+    TORCH_CHECK(x.size(-1) > 0 && x.size(-1) % SPLIT_BLOCK_SIZE == 0,
+                "The last dim of input x must be > 0 and divisible by 64, but got ", x.size(-1));
+    TORCH_CHECK(group_index.size(0) > 0, "group_index must not be empty, but got ", group_index.size(0));
 
     aclDataType y_acltype = GetAclDataTypeFromDstType(dst_type);
     at::ScalarType scalar_dtype = GetScalarTypeFromDstType(dst_type);
