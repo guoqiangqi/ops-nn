@@ -880,7 +880,8 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
     bool isSupportedOut = (isInt8 && isInt8Out) || (isFp8OrHif8 && isFp8OrHif8Out);
     bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
                              (inputParams_.bFormat == ge::FORMAT_ND || inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
-    bool isSupportedTranspose = inputParams_.transB;
+    // TT StreamK 支持四种转置形态。
+    bool isSupportedTranspose = true;
     // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
     // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
     // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
@@ -909,7 +910,9 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
 
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    if (!IsMxInput() && !IsPertensorStreamKInput()) {
+    bool isMxInput = IsMxInput();
+    bool isPertensorStreamKInput = IsPertensorStreamKInput();
+    if (!isMxInput && !isPertensorStreamKInput) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
         return false;
     }
@@ -935,6 +938,10 @@ bool QBMMV3StreamKTiling::IsCapable()
     if (!IsTensorapiCapable()) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
         return false;
+    }
+    if (isPertensorStreamKInput) {
+        OP_LOGD(inputParams_.opName, "QBMM TT per-tensor StreamK force enabled for precision validation.");
+        return true;
     }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
@@ -1071,12 +1078,12 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = 0U;
     OP_LOGD(inputParams_.opName,
             "QBMM StreamK SetTilingData: M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u "
-            "kL1=%u scaleKL1=%u usedCore=%u kAL1=%u kBL1=%u nBuffer=%u.",
+            "kL1=%u scaleKL1=%u usedCore=%u mCnt=%lu nCnt=%lu streamKCnt=%lu kAL1=%u kBL1=%u nBuffer=%u.",
             tilingData_.matmulTiling.m, tilingData_.matmulTiling.n, tilingData_.matmulTiling.k,
             tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK,
             tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1, tilingData_.matmulTiling.scaleKL1,
-            basicTiling_.usedCoreNum, tilingData_.matmulTiling.kAL1, tilingData_.matmulTiling.kBL1,
-            tilingData_.matmulTiling.nBufferNum);
+            basicTiling_.usedCoreNum, mCnt_, nCnt_, streamKCnt_, tilingData_.matmulTiling.kAL1,
+            tilingData_.matmulTiling.kBL1, tilingData_.matmulTiling.nBufferNum);
 }
 
 void QBMMV3StreamKTiling::SetStreamKQuantMode()

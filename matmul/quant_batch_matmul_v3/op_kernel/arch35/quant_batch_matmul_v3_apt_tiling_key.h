@@ -77,14 +77,32 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_MX_WITHOUT_BATCH_TILING_KEY false
 #endif
 
-#if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2) && defined(FORMAT_ND) && \
-    defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16)
-#define QBMMV3_IS_NON_MX_CUBE_ND_TPL                                                                   \
-    (!QBMMV3_IS_MX_DTYPE_TPL &&                                                                        \
-     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
-      ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
-     FORMAT_X2 == FORMAT_ND)
+#if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && \
+    defined(ORIG_DTYPE_Y) && defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) && \
+    defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) && \
+    defined(DT_FLOAT16) && defined(DT_HIFLOAT8) && defined(DT_FLOAT8_E4M3FN) && defined(DT_FLOAT8_E5M2)
+#define QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(dtype) \
+    ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2 || (dtype) == DT_HIFLOAT8)
+// WeightNZ checker 当前允许 int8 / hifloat8 / float8_e4m3fn / fp4；本轮 TT StreamK 覆盖前三类。
+#define QBMMV3_IS_PERTENSOR_STREAMK_NZ_INPUT_DTYPE_TPL(dtype) \
+    ((dtype) == DT_INT8 || QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(dtype))
+#define QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(dtype) ((dtype) == DT_FLOAT16 || (dtype) == DT_BF16)
+#define QBMMV3_IS_INT_SCALE_DTYPE_TPL(dtype) ((dtype) == DT_UINT64 || (dtype) == DT_INT64)
+#define QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL                                                              \
+    (((ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8) &&                                          \
+      (((QBMMV3_IS_INT_SCALE_DTYPE_TPL(ORIG_DTYPE_SCALE)) && QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(ORIG_DTYPE_Y)) || \
+       ((ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16) && ORIG_DTYPE_Y == DT_BF16))) ||      \
+     (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) && QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&  \
+      (QBMMV3_IS_INT_SCALE_DTYPE_TPL(ORIG_DTYPE_SCALE) || ORIG_DTYPE_SCALE == DT_FLOAT) &&                 \
+      (QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(ORIG_DTYPE_Y) || ORIG_DTYPE_Y == DT_FLOAT)))
+#define QBMMV3_IS_PERTENSOR_STREAMK_NZ_DTYPE_TPL \
+    (QBMMV3_IS_PERTENSOR_STREAMK_NZ_INPUT_DTYPE_TPL(ORIG_DTYPE_X1) && \
+     QBMMV3_IS_PERTENSOR_STREAMK_NZ_INPUT_DTYPE_TPL(ORIG_DTYPE_X2))
+#define QBMMV3_IS_NON_MX_CUBE_ND_TPL \
+    (!QBMMV3_IS_MX_DTYPE_TPL && QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL && FORMAT_X2 == FORMAT_ND)
 #else
+#define QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL false
+#define QBMMV3_IS_PERTENSOR_STREAMK_NZ_DTYPE_TPL false
 #define QBMMV3_IS_NON_MX_CUBE_ND_TPL false
 #endif
 
@@ -116,7 +134,9 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #endif
 
 #if defined(__CCE_AICORE__) && defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ)
-#define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL (!QBMMV3_IS_MX_DTYPE_TPL && FORMAT_X2 == FORMAT_FRACTAL_NZ)
+#define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL \
+    (!QBMMV3_IS_MX_DTYPE_TPL && QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL && \
+     QBMMV3_IS_PERTENSOR_STREAMK_NZ_DTYPE_TPL && FORMAT_X2 == FORMAT_FRACTAL_NZ)
 #else
 #define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL false
 #endif
@@ -187,8 +207,8 @@ ASCENDC_TPL_SEL(
                              TPL_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH,
                              TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
-    ASCENDC_TPL_ARGS_SEL( // kernel type {2, 3} * ATRANS {1} * BTRANS {0, 1}
-        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 1),
+    ASCENDC_TPL_ARGS_SEL( // kernel type {2, 3} * ATRANS {0, 1} * BTRANS {0, 1}
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BIASMODE, ASCENDC_TPL_UI_LIST, TPL_EXCLUDE_FROM_TEMPLATE), // Bias Mode 只有0
         ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_WITH_MMAPI,

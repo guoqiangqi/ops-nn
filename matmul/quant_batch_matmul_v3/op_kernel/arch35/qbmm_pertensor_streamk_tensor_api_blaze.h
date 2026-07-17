@@ -49,17 +49,18 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         static_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(tilingData);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData->matmulTiling;
     bool hasBias = matmulTiling.isBias != 0U;
-    bool biasInMmad = hasBias && quantBmmTilingData->params.biasDtype == DT_INT32 &&
-                      AscendC::IsSameType<BiasType, int32_t>::value;
-    // int32 bias 属于累加域，交给 MMAD 初始化/累加；float/bf16/fp16 bias 必须等 AIV vector 反量化后再加。
+    constexpr bool isIntScale = AscendC::IsSameType<X2ScaleType, uint64_t>::value ||
+                                AscendC::IsSameType<X2ScaleType, int64_t>::value;
+    constexpr bool isFp8Input = !AscendC::IsSameType<AType, int8_t>::value;
+    bool biasInMmad = hasBias &&
+                      ((quantBmmTilingData->params.biasDtype == DT_INT32 &&
+                        AscendC::IsSameType<BiasType, int32_t>::value) ||
+                       (isFp8Input && isIntScale && quantBmmTilingData->params.biasDtype == DT_FLOAT &&
+                        AscendC::IsSameType<BiasType, float>::value));
     GM_ADDR biasMmadGm = biasInMmad ? bias : nullptr;
     GM_ADDR biasEpilogueGm = (hasBias && !biasInMmad) ? bias : nullptr;
 
     uint64_t kernelKL1 = quantBmmTilingData->streamKTiling.kL1;
-    uint64_t maxKL1WithoutLongAccum = static_cast<uint64_t>(matmulTiling.baseK) * 2U;
-    if (kernelKL1 > maxKL1WithoutLongAccum) {
-        kernelKL1 = maxKL1WithoutLongAccum;
-    }
 
     Params params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData->params.batchC},

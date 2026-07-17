@@ -95,7 +95,8 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
                      inputParams_.aDtype == inputParams_.bDtype;
     bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
                    inputParams_.transA == 0 && isMixType && inputParams_.cDtype != ge::DT_INT32 &&
-                   inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
+                   inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
+                   !inputParams_.isPerTensor && !inputParams_.isDoubleScale;
     return capable;
 }
 

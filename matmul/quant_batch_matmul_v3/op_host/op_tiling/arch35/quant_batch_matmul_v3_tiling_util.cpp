@@ -230,7 +230,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
                              ((inputParams.aDtype == ge::DT_INT8 && inputParams.cDtype == ge::DT_BF16) ||
                               inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_HIFLOAT8) &&
                              inputParams.aDtype == inputParams.bDtype && inputParams.batchC == 1UL &&
-                             inputParams.cDtype != ge::DT_INT32;
+                             inputParams.cDtype != ge::DT_INT32 && !inputParams.isPerTensor;
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
