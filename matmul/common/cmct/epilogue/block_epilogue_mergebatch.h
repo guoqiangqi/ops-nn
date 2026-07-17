@@ -101,10 +101,11 @@ public:
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
         int64_t resultElems = resultRows * nAlign;
         int64_t stageElems = ubElems - resultElems;
-        if (stageElems <= 0) {
+        if (stageElems <= 0 || nAlign <= 0) {
             return 0;
         }
-        return AscendC::Std::min(stageElems / nAlign, static_cast<int64_t>(UINT16_MAX));
+        int64_t stageRows = stageElems / nAlign;
+        return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
 
     __aicore__ inline auto GetTensor() { return fusionUbLocal_; }

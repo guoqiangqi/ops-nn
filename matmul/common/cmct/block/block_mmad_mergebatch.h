@@ -233,15 +233,13 @@ public:
         }
     }
 
-    __aicore__ inline void Fixp2Out(const AscendC::GlobalTensor<C_T>& cGlobal,
-                                    const AscendC::LocalTensor<float>& l0cLocal)
+    __aicore__ inline void InitFixpCommonParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpParams,
+                                                uint64_t nSize)
     {
-        // mk场景,合并bm
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
         fixpParams.mSize = m_;
-        fixpParams.nSize = n_;
+        fixpParams.nSize = nSize;
         fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
-        fixpParams.dstStride = n_;
+        fixpParams.dstStride = nSize;
         if constexpr (AscendC::IsSameType<C_T, half>::value) {
             fixpParams.quantPre = QuantMode_t::F322F16;
         } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
@@ -261,6 +259,14 @@ public:
             fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
                                             CeilAlign(m_, AscendC::BLOCK_CUBE);
         }
+    }
+
+    __aicore__ inline void Fixp2Out(const AscendC::GlobalTensor<C_T>& cGlobal,
+                                    const AscendC::LocalTensor<float>& l0cLocal)
+    {
+        // mk场景,合并bm
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
+        InitFixpCommonParams(fixpParams, n_);
         fixpParams.params.dstNdStride = m_ * n_;
         fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = {AscendC::CO2Layout::ROW_MAJOR, true};
@@ -272,29 +278,7 @@ public:
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
         uint64_t ubNAlign = CeilAlign(n_, AscendC::AuxGetC0Size<C_T>());
-        fixpParams.mSize = m_;
-        fixpParams.nSize = ubNAlign;
-        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
-        fixpParams.dstStride = ubNAlign;
-        if constexpr (AscendC::IsSameType<C_T, half>::value) {
-            fixpParams.quantPre = QuantMode_t::F322F16;
-        } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-            fixpParams.quantPre = QuantMode_t::F322BF16;
-        }
-        if constexpr (DispatchPolicy::enableRelu) {
-            fixpParams.reluEn = true;
-        } else {
-            fixpParams.reluEn = false;
-        }
-        fixpParams.params.ndNum = curBatchAL1_;
-        fixpParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
-                                            CeilDiv(n_, AscendC::BLOCK_CUBE) +
-                                        m_;
-        if constexpr (AType::isTrans) {
-            fixpParams.srcStride = curBatchAL1_ * CeilAlign(m_, AscendC::BLOCK_CUBE);
-            fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
-                                            CeilAlign(m_, AscendC::BLOCK_CUBE);
-        }
+        InitFixpCommonParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.subBlockId = 0;
         fixpParams.dualDstCtl = 0;
