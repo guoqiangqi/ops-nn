@@ -634,8 +634,7 @@ public:
     // Fixpipe: copy L0C to UB of two aiv
     // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优), 需要Quant走两条Fixpipe兼容
     __aicore__ inline void DoubleCopyOut(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM,
-                                         uint64_t baseN, bool useContiguousStride = false,
-                                         uint64_t contiguousStride = 0)
+                                         uint64_t baseN)
     {
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
@@ -653,11 +652,9 @@ public:
                                       bool isEndSplitK = false)
     {
         if (fullLoadMode_ == A_FULL_LOAD_MODE) {
-            return DoAFullLoad<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, mOffset,
-                                           useContiguousStride, contiguousStride);
+            return DoAFullLoad<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, mOffset);
         } else if (isAllLoc2Ub) {
-            return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, useContiguousStride,
-                                   contiguousStride);
+            return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset);
         } else {
             return DoBFullLoadOrAswt<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile,
                                                  blkK, isFirstSplitK, isEndSplitK);
@@ -961,8 +958,7 @@ public:
     template <typename T, CubeFormat LayoutB>
     __aicore__ inline void DoAFullLoad(T cTensor, AscendC::GlobalTensor<A_T> aGlobal,
                                        AscendC::GlobalTensor<B_T> bGlobal, AscendC::GlobalTensor<Bias_T> biasGlobal,
-                                       TupleL1L0Shape tileShape, uint64_t mL1Offset, bool useContiguousStride = false,
-                                       uint64_t contiguousStride = 0)
+                                       TupleL1L0Shape tileShape, uint64_t mL1Offset)
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
