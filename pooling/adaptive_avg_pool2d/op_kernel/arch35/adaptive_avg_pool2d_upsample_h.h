@@ -56,8 +56,8 @@ private:
     __aicore__ inline void WReduceOneRow(int64_t rowOffset);
     __aicore__ inline void ScatterSumToHo(int64_t hoLocal);
     __aicore__ inline void WReduceAndScatter(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
-    __aicore__ inline void WUpsampleAndScatter(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
     __aicore__ inline void CalWiToWoInfo();
+    __aicore__ inline void CopyOutBufRow(int64_t srcHoLocal, int64_t dstHoLocal);
     __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
     __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
@@ -202,69 +202,6 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
     }
 }
 
-// Fused W-upsampling + H-scatter: for each wi, scatter to wo positions, then to multiple Ho.
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WUpsampleAndScatter(int64_t rowOffset,
-                                                                                           int64_t hoStart,
-                                                                                           int64_t hoCount)
-{
-    LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-    LocalTensor<int32_t> wiWoStartLocal = wiWoStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wiWoStartAddr = (__ubuf__ int32_t*)wiWoStartLocal.GetPhyAddr();
-    LocalTensor<int32_t> wiWoCountLocal = wiWoCountBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
-
-    uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
-    uint32_t rowBase = static_cast<uint32_t>(rowOffset);
-    uint16_t wiNum = static_cast<uint16_t>(this->tilingData_->wIn);
-    uint16_t hoCnt = static_cast<uint16_t>(hoCount);
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> outReg;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wi = 0; wi < wiNum; wi++) {
-            uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wi)) * this->vlNum_;
-            ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-
-            uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
-            uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
-            for (uint16_t j = 0; j < woCount; j++) {
-                uint32_t wo = woStart + static_cast<uint32_t>(j);
-                for (uint16_t h = 0; h < hoCnt; h++) {
-                    uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(h)) *
-                                             this->wOutAlign_ * this->vlNum_ +
-                                         wo * this->vlNum_;
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                    MicroAPI::Add(outReg, outReg, inputReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-                }
-            }
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                uint32_t inputOffset1 = inputOffset + vfLenFp32;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
-                for (uint16_t j = 0; j < woCount; j++) {
-                    uint32_t wo = woStart + static_cast<uint32_t>(j);
-                    for (uint16_t h = 0; h < hoCnt; h++) {
-                        uint32_t outOffset1 = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(h)) *
-                                                  this->wOutAlign_ * this->vlNum_ +
-                                              wo * this->vlNum_ + vfLenFp32;
-                        MicroAPI::DataCopy(outReg, outAddr + outOffset1);
-                        MicroAPI::Add(outReg, outReg, inputReg, preg);
-                        MicroAPI::DataCopy(outAddr + outOffset1, outReg, preg);
-                    }
-                }
-            }
-        }
-    }
-}
-
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWoInfo()
 {
@@ -320,6 +257,17 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWo
             }
         }
     }
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CopyOutBufRow(int64_t srcHoLocal,
+                                                                                     int64_t dstHoLocal)
+{
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
+    uint32_t rowElems = this->wOutAlign_ * this->vlNum_;
+    uint32_t srcOffset = static_cast<uint32_t>(srcHoLocal) * rowElems;
+    uint32_t dstOffset = static_cast<uint32_t>(dstHoLocal) * rowElems;
+    Add(outLocal[dstOffset], outLocal[dstOffset], outLocal[srcOffset], rowElems);
 }
 
 // W pre-reduction once per hi; result reused by all Ho that cover this hi.
@@ -579,7 +527,10 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
             }
             if (hoScatterCount > 1) {
                 if (isWUpsample_) {
-                    WUpsampleAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
+                    AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
+                    for (int64_t j = 1; j < hoScatterCount; j++) {
+                        CopyOutBufRow(hoScatterStart, hoScatterStart + j);
+                    }
                 } else {
                     WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
                 }
