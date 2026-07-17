@@ -10,8 +10,8 @@
 
 /* !
  * \file sync_batch_norm_gather_stats_kernel.h
- * \brief 910B(__CCE_AICORE__ == 220) 向量实现：ReduceSum<Pattern::RA> 归约 + fp32 中间计算 +
- *        DataCopyPad 搬运。910B 为主目标，按仓内惯例置于 op_kernel 顶层；310P 标量见 arch20/。
+ * \brief 910B(__CCE_AICORE__ == 220) 向量实现：通用 ReduceSum<Pattern::RA> 归约、fp32 大 C
+ *        单行直接累加 + fp32 中间计算 + DataCopyPad 搬运。910B 为主目标；310P 标量见 arch20/。
  *        apt 入口在非 200 分支 include 本头。GM 句柄、分核标量与 tiling 解析复用 kernel base。
  */
 
@@ -26,6 +26,7 @@ namespace SyncBatchNormGatherStats {
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t OUT_QUEUE_DEPTH = 4;
+constexpr uint32_t SAMPLE_COUNT_TILE_N = 256;
 
 template <typename T>
 __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)
@@ -153,7 +154,13 @@ private:
 
     __aicore__ inline void InitBuffers(uint64_t nTile, uint64_t cTile)
     {
-        const uint64_t nAlignCount = AlignUp<T>(nTile, BLOCK_BYTES / sizeof(CountT));
+        countFactor = nTile;
+        if constexpr (std::is_same<T, float>::value) {
+            if (nTile == 1) {
+                countFactor = Min(nTotal, static_cast<uint64_t>(SAMPLE_COUNT_TILE_N));
+            }
+        }
+        const uint64_t nAlignCount = AlignUp<T>(countFactor, BLOCK_BYTES / sizeof(CountT));
         const uint64_t cAlignT = AlignUp<T>(cTile, BLOCK_BYTES / sizeof(T));
         const uint64_t matrixTCount = nTile * cAlignT;
         const uint64_t matrixFp32Count = nTile * cAlignT;
@@ -187,8 +194,8 @@ private:
             }
             return countAll;
         }
-        for (uint64_t nOffset = 0; nOffset < nTotal; nOffset += nFactor) {
-            const uint64_t currentN = Min(nFactor, nTotal - nOffset);
+        for (uint64_t nOffset = 0; nOffset < nTotal; nOffset += countFactor) {
+            const uint64_t currentN = Min(countFactor, nTotal - nOffset);
             countAll += ReduceSampleCountChunk(nOffset, currentN);
         }
         return countAll;
@@ -259,6 +266,15 @@ private:
         squareSumQueue.EnQue(squareLocal);
         LocalTensor<T> sumIn = sumQueue.DeQue<T>();
         LocalTensor<T> squareIn = squareSumQueue.DeQue<T>();
+        if constexpr (std::is_same<T, float>::value) {
+            if (currentN == 1) {
+                Add(sumAcc, sumAcc, sumIn, static_cast<uint32_t>(currentCNum));
+                Add(squareAcc, squareAcc, squareIn, static_cast<uint32_t>(currentCNum));
+                sumQueue.FreeTensor(sumIn);
+                squareSumQueue.FreeTensor(squareIn);
+                return;
+            }
+        }
 
         LocalTensor<float> sumPart = tmp1Buf.Get<float>();
         LocalTensor<float> squarePart = tmp2Buf.Get<float>();
@@ -398,6 +414,7 @@ private:
 
 private:
     TPipe* pipe;
+    uint64_t countFactor = 0;
 
     TQue<QuePosition::VECIN, 1> sumQueue;
     TQue<QuePosition::VECIN, 1> squareSumQueue;

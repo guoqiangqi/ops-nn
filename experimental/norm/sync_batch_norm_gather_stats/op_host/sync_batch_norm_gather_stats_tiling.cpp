@@ -82,10 +82,11 @@ static constexpr int64_t UB_PER_C_CONST_B32 = 48;  // 2*4(running in) + 4*4(outQ
 static constexpr int64_t UB_PER_C_NTILE_B16 = 12;  // 上面两个队列(各 2B) + 两个 fp32 cast buf(各 4B)
 static constexpr int64_t UB_PER_C_CONST_B16 = 36;  // 2*2(running in) + 4*2(outQueue) + 6*4(fp32 暂存)
 static constexpr int64_t BLOCK_BYTE_SIZE = 32;
-// 大 C 场景（每核 C 需多轮 UB 循环）的 N 切分粒度与启用门槛。均由 910B 真机扫参得出，
-// 扫参数据见 SearchNNotFullLoadTiling 的注释。fp32 与 fp16 的最优点不同，不可合并。
-static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 16;
+// 大 C 场景（每核 C 需多轮 UB 循环）的 N 切分粒度与启用门槛。fp16 沿用 RA 路径的真机扫参点；
+// fp32 取 1 后由 kernel 的单行直接 Add 分支完全绕过 RA，对齐 910B legacy TBE 的 C-first streaming。
+static constexpr int64_t BIG_C_N_TILE_NUM_B32 = 1;
 static constexpr int64_t BIG_C_N_TILE_NUM_B16 = 32;
+static constexpr int64_t SAMPLE_COUNT_TILE_NUM_B32 = 256;
 // fp32 只要 C 需要多轮 UB 循环就受益；fp16 只有在轮数很多（C 真正大）时才受益，
 // 否则原来的 nTileNum=64 更优（实测 fp16/C=16384 为 3 轮，取 64；C=131072 为 22 轮，取 8）。
 static constexpr int64_t BIG_C_MIN_CLOOP_B32 = 2;
@@ -693,9 +694,8 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::SearchNNotFullLoadTiling(uint32_
     //     fp16 C=131072 N=1024   559     551    *526*     601
     // => fp32 仍取 16；fp16 的最优点从 8 移到 32。
     //
-    // 结论：fp32 取 16（大小 C 通吃，且优于原来的 64）；fp16 只有在 C 真正大到需要很多轮 UB
-    // 循环时才取 8，C 不够大时原来的 64 反而最优（cLoopMain_ 即每核 C 的 UB 循环轮数：
-    // fp16/C=131072 为 22 轮，fp16/C=16384 只有 3 轮）。
+    // 上述表只覆盖 nTileNum>=8 的通用 RA 路径。fp32 当前另走 nTileNum=1 专用分支：逐 N 行
+    // 直接 Add，既去掉 RA 又把连续 C block 扩到约 3~4K；fp16 仍按表中修正后最优点取 32。
     const int64_t bigCNTileNum = (dTypeSize == CONST_FOUR) ? BIG_C_N_TILE_NUM_B32 : BIG_C_N_TILE_NUM_B16;
     const int64_t minCLoopToApply =
         (dTypeSize == CONST_FOUR) ? BIG_C_MIN_CLOOP_B32 : BIG_C_MIN_CLOOP_B16;
@@ -752,7 +752,15 @@ bool SyncBatchNormGatherStatsTiling::TrySearchNTileNum(int64_t nTileNum, bool is
     //         sumCastBuf + squareSumCastBuf（fp32） 2 * nTileNum * 4 = 8 * nTileNum
     //         => 12*nTileNum + 2*2 + 4*2 + 24 = 12*nTileNum + 36
     // 分子：ubSize 减去 UBSIZE_RSV 与 sampleCountQueue(4*nAlign)，再留一个 blockSize_ 的安全余量。
-    const int64_t nAlignCount = Ops::Base::CeilDiv(nTileNum, static_cast<int64_t>(BLOCK_BYTE_SIZE / CONST_FOUR)) *
+    // fp32 大 C 的 nFactor=1 只约束 sum/square 数据通路；sample count 仍按较大块搬运，
+    // 避免 N=512 时退化为 512 次 4B DataCopyPad。kernel 的 InitBuffers/ReduceSampleCount
+    // 使用同一规则，UB 预算必须按 countTileNum 而非 nTileNum 扣除。
+    int64_t countTileNum = nTileNum;
+    if (dTypeSize == CONST_FOUR && nTileNum == CONST_ONE) {
+        countTileNum = std::min(nLen, SAMPLE_COUNT_TILE_NUM_B32);
+    }
+    const int64_t nAlignCount = Ops::Base::CeilDiv(countTileNum,
+                                                   static_cast<int64_t>(BLOCK_BYTE_SIZE / CONST_FOUR)) *
                                 (BLOCK_BYTE_SIZE / CONST_FOUR);
     const int64_t ubAvail = ubSize_ - UBSIZE_RSV - nAlignCount * CONST_FOUR - blockSize_;
     if (dTypeSize == CONST_FOUR) {
