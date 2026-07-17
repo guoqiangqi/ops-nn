@@ -375,23 +375,25 @@ __aicore__ inline void CalculateRunningMeanVarVF(__local_mem__ float* batchMeanI
 template <typename T_RUNNING_MEAN>
 __aicore__ inline void UpdateRunningMeanVarCommon(
     LocalTensor<float>& batchMeanTensor, LocalTensor<float>& batchRstdTensor,
-    TQue<QuePosition::VECIN, 1>& runningMeanInQueue, TQue<QuePosition::VECIN, 1>& runningVarInQueue,
-    TQue<QuePosition::VECOUT, 1>& runningMeanOutQueue, TQue<QuePosition::VECOUT, 1>& runningVarOutQueue,
+    TQue<QuePosition::VECIN, 1>& runningMeanVarInQueue, TQue<QuePosition::VECOUT, 1>& runningMeanVarOutQueue,
     GlobalTensor<T_RUNNING_MEAN>& runningMeanGm, GlobalTensor<T_RUNNING_MEAN>& runningVarGm,
     GlobalTensor<T_RUNNING_MEAN>& runningMeanOutGm, GlobalTensor<T_RUNNING_MEAN>& runningVarOutGm, int64_t gmOffset,
     uint32_t currentA, uint16_t aLoop, uint32_t vectorLen, float unbiasedEstimationCoeff, float momentum,
-    float momentumReverse)
+    float momentumReverse, int64_t runningHalf)
 {
-    LocalTensor<T_RUNNING_MEAN> runningMeanInTensor = runningMeanInQueue.AllocTensor<T_RUNNING_MEAN>();
-    LocalTensor<T_RUNNING_MEAN> runningVarInTensor = runningVarInQueue.AllocTensor<T_RUNNING_MEAN>();
+    // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que:一次 alloc,var 在 mean 之上按对齐偏移
+    LocalTensor<T_RUNNING_MEAN> runningMeanVarInTensor = runningMeanVarInQueue.AllocTensor<T_RUNNING_MEAN>();
+    LocalTensor<T_RUNNING_MEAN> runningMeanInTensor = runningMeanVarInTensor;
+    LocalTensor<T_RUNNING_MEAN> runningVarInTensor = runningMeanVarInTensor[runningHalf];
     CopyInRunningMeanVarPad(runningMeanInTensor, runningVarInTensor, runningMeanGm, runningVarGm, gmOffset, currentA);
-    runningMeanInQueue.EnQue(runningMeanInTensor);
-    runningVarInQueue.EnQue(runningVarInTensor);
-    runningMeanInTensor = runningMeanInQueue.template DeQue<T_RUNNING_MEAN>();
-    runningVarInTensor = runningVarInQueue.template DeQue<T_RUNNING_MEAN>();
+    runningMeanVarInQueue.EnQue(runningMeanVarInTensor);
+    runningMeanVarInTensor = runningMeanVarInQueue.template DeQue<T_RUNNING_MEAN>();
+    runningMeanInTensor = runningMeanVarInTensor;
+    runningVarInTensor = runningMeanVarInTensor[runningHalf];
 
-    LocalTensor<T_RUNNING_MEAN> runningMeanOutTensor = runningMeanOutQueue.AllocTensor<T_RUNNING_MEAN>();
-    LocalTensor<T_RUNNING_MEAN> runningVarOutTensor = runningVarOutQueue.AllocTensor<T_RUNNING_MEAN>();
+    LocalTensor<T_RUNNING_MEAN> runningMeanVarOutTensor = runningMeanVarOutQueue.AllocTensor<T_RUNNING_MEAN>();
+    LocalTensor<T_RUNNING_MEAN> runningMeanOutTensor = runningMeanVarOutTensor;
+    LocalTensor<T_RUNNING_MEAN> runningVarOutTensor = runningMeanVarOutTensor[runningHalf];
     __local_mem__ T_RUNNING_MEAN* runningMeanInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningMeanInTensor.GetPhyAddr();
     __local_mem__ T_RUNNING_MEAN* runningVarInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningVarInTensor.GetPhyAddr();
     __local_mem__ T_RUNNING_MEAN* runningMeanOutUbAddr = (__local_mem__ T_RUNNING_MEAN*)
@@ -404,16 +406,14 @@ __aicore__ inline void UpdateRunningMeanVarCommon(
                                               static_cast<uint16_t>(currentA), aLoop, vectorLen,
                                               unbiasedEstimationCoeff, momentum, momentumReverse);
 
-    runningMeanInQueue.FreeTensor(runningMeanInTensor);
-    runningVarInQueue.FreeTensor(runningVarInTensor);
-    runningMeanOutQueue.EnQue(runningMeanOutTensor);
-    runningVarOutQueue.EnQue(runningVarOutTensor);
-    runningMeanOutTensor = runningMeanOutQueue.template DeQue<T_RUNNING_MEAN>();
-    runningVarOutTensor = runningVarOutQueue.template DeQue<T_RUNNING_MEAN>();
+    runningMeanVarInQueue.FreeTensor(runningMeanVarInTensor);
+    runningMeanVarOutQueue.EnQue(runningMeanVarOutTensor);
+    runningMeanVarOutTensor = runningMeanVarOutQueue.template DeQue<T_RUNNING_MEAN>();
+    runningMeanOutTensor = runningMeanVarOutTensor;
+    runningVarOutTensor = runningMeanVarOutTensor[runningHalf];
     CopyOutRunningMeanVarPad(runningMeanOutTensor, runningVarOutTensor, runningMeanOutGm, runningVarOutGm, gmOffset,
                              currentA);
-    runningMeanOutQueue.FreeTensor(runningMeanOutTensor);
-    runningVarOutQueue.FreeTensor(runningVarOutTensor);
+    runningMeanVarOutQueue.FreeTensor(runningMeanVarOutTensor);
 }
 
 __aicore__ inline void CopyOutBatchMeanRstdPad(LocalTensor<float>& batchMeanInUb, LocalTensor<float>& batchRstdInUb,
