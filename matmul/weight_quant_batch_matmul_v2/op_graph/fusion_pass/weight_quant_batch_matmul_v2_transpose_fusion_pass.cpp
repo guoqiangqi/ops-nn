@@ -51,6 +51,7 @@
 #include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
 
 namespace ops {
+using namespace weight_quant;
 
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 static const char* kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
@@ -520,7 +521,7 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, ge::GNode& 
 
 ge::Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
-    if (!ops::IsTargetVersion()) {
+    if (!IsTargetVersion()) {
         return ge::GRAPH_NOT_CHANGED;
     }
     if (!CheckPlatForm()) {
@@ -564,9 +565,9 @@ ge::Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(ge::GraphPtr& graph,
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
 REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeFusionPass)
-    .Stage(ops::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
 REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeNZFusionPass)
-    .Stage(ops::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
 #endif
 
 } // namespace ops
