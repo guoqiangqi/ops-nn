@@ -24,24 +24,20 @@
  *   6) Sign tmpBuffer 大小由 Host 侧 GetSignMaxMinTmpSize 精算（kernel 仍保留兜底）
  *
  * 模板参数：
- *   - T_IN:      输入数据类型（float / half / bfloat16_t）
- *   - T_COMPUTE: 计算精度类型（fp32 → float；fp16/bf16 → float 升精度）
+ *   - T_IN:      输入数据类型（float / half）
+ *   - T_COMPUTE: 计算精度类型（fp32 → float；fp16 → float 升精度）
  *
  * Compute 流程：
- *   0. [fp16/bf16 only] var_fp32/m_fp32/grad_fp32 = Cast<float>(var/m/grad)  - CAST_NONE
+ *   0. [fp16 only] var_fp32/m_fp32/grad_fp32 = Cast<float>(var/m/grad)  - CAST_NONE
  *   1. betaM1 = 1.0 - beta
  *   2. m_new  = beta * m + (1 - beta) * grad        (Muls + Mul + Add)
  *   3. sign_grad = Sign(grad)                        + NaN-Patch
  *   4. sign_m    = Sign(m_new)                       + NaN-Patch
  *   5. sign_gm   = sign_grad * sign_m
  *   6. scale     = alpha + sign_decay * sign_gm
- *   7. update    = (scale * grad) * lr               ← L1_161 fp16/bf16 subnormal 顺序
+ *   7. update    = (scale * grad) * lr               ← L1_161 fp16 subnormal 顺序
  *   8. var_out_fp32 = var - update
- *   9. [fp16/bf16 only] var_out = Cast<T>(var_out_fp32) - CAST_RINT
- *
- * BF16 路径与 FP16 路径完全同构：均走 Cast<float> 升精度 → fp32 全公式 →
- * Cast<T,CAST_RINT> 回写。bf16 mantissa 7bit 比 fp16 mantissa 10bit 更短，
- * Step 7 `(scale*grad)*lr` 顺序对 bf16 同样有 subnormal 保护作用。
+ *   9. [fp16 only] var_out = Cast<T>(var_out_fp32) - CAST_RINT
  */
 
 #ifndef APPLY_ADD_SIGN_KERNEL_ARCH35_H
@@ -56,7 +52,7 @@ namespace NsApplyAddSign {
 
 using namespace AscendC;
 
-// 双缓冲：fp16 / fp32 / bf16 统一启用 BUF_NUM=2（post-acceptance 收敛后 fp16 也开启）
+// 双缓冲：fp16 / fp32 统一启用 BUF_NUM=2
 constexpr int32_t BUF_NUM = 2;
 
 template <typename T_IN, typename T_COMPUTE>
@@ -93,13 +89,13 @@ private:
 
     // VECCALC fp32 中间 Buffer（每个独立 TBuf，避免 calcBuf+GetWithOffset 在 fp16
     // 路径上的 NPU 507035 vec exception）。
-    //   - fp32 升精度副本（fp16/bf16 路径专用，fp32 路径空闲不占预算）
+    //   - fp32 升精度副本（fp16 路径专用，fp32 路径空闲不占预算）
     //     varF32Buf / mF32Buf / gradF32Buf
     //   - 标量 Duplicate broadcast
     //     lrBuf / alphaBuf / signDecayBuf / betaBuf
     //   - 中间计算
     //     betaM1Buf / mNewBuf / tmpBuf / signGradBuf / signMBuf / signGmBuf
-    //     scaleBuf / updateBuf / varOutF32Buf (fp16/bf16 only)
+    //     scaleBuf / updateBuf / varOutF32Buf (fp16 only)
     //   - 辅助
     //     signTmpBuf (Sign API) / nanMaskBuf (Compare 输出 / Select 输入)
     TBuf<TPosition::VECCALC> varF32Buf;
@@ -187,7 +183,7 @@ __aicore__ inline void ApplyAddSignKernel<T_IN, T_COMPUTE>::Init(GM_ADDR var, GM
     // VECOUT Queue（BUF_NUM=2 双缓冲）
     pipe.InitBuffer(varOutQueue, BUF_NUM, ubLength_ * sizeof(T_IN));
 
-    // 中间 fp32 buffer。fp16 / fp32 / bf16 同步分配——fp32 路径下 varF32Buf 等
+    // 中间 fp32 buffer。fp16 / fp32 同步分配——fp32 路径下 varF32Buf 等
     // 升精度副本不被使用，相当于 ~3 个 fp32 buffer 等价闲置容量（Tiling
     // SINGLE_BUF_TENSOR_COUNT=27 已按 fp32 视角保守预算覆盖该 case）。
     constexpr uint32_t COMPUTE_TYPE_SIZE = sizeof(T_COMPUTE);
@@ -284,38 +280,12 @@ __aicore__ inline void ApplyAddSignKernel<T_IN, T_COMPUTE>::Compute(int64_t curr
     LocalTensor<T_IN> signDecayLocalUb = signDecayQueue.DeQue<T_IN>();
     LocalTensor<T_IN> betaLocalUb = betaQueue.DeQue<T_IN>();
 
-    // 标量取值：
-    //   - fp32 / fp16：可以直接 GetValue + C++ scalar static_cast 到 float（half
-    //     有 C++ 隐式转换，fp32 无 cast）。
-    //   - bf16：BiSheng "not support bf16 type cast" 错误会阻止 C++ 标量层面
-    //     的 bfloat16_t → float 转换；必须改走 vector Cast API（每次 1 元素）。
-    //     这与 apply_adadelta BF16 标量加载方案一致。
-    T_COMPUTE lrVal;
-    T_COMPUTE alphaVal;
-    T_COMPUTE signDecayVal;
-    T_COMPUTE betaVal;
-    if constexpr (std::is_same_v<T_IN, bfloat16_t>) {
-        // 借用 lrBuf / alphaBuf / signDecayBuf / betaBuf 的前 1 元素做 1-elem Cast。
-        // 这些 buf 在后续 Duplicate 之前不会被使用，可安全复用。
-        LocalTensor<T_COMPUTE> lrTmp = lrBuf.template Get<T_COMPUTE>();
-        LocalTensor<T_COMPUTE> alphaTmp = alphaBuf.template Get<T_COMPUTE>();
-        LocalTensor<T_COMPUTE> sdTmp = signDecayBuf.template Get<T_COMPUTE>();
-        LocalTensor<T_COMPUTE> betaTmp = betaBuf.template Get<T_COMPUTE>();
-        Cast(lrTmp, lrLocalUb, AscendC::RoundMode::CAST_NONE, 1);
-        Cast(alphaTmp, alphaLocalUb, AscendC::RoundMode::CAST_NONE, 1);
-        Cast(sdTmp, signDecayLocalUb, AscendC::RoundMode::CAST_NONE, 1);
-        Cast(betaTmp, betaLocalUb, AscendC::RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_V>();
-        lrVal = lrTmp.GetValue(0);
-        alphaVal = alphaTmp.GetValue(0);
-        signDecayVal = sdTmp.GetValue(0);
-        betaVal = betaTmp.GetValue(0);
-    } else {
-        lrVal = static_cast<T_COMPUTE>(lrLocalUb.GetValue(0));
-        alphaVal = static_cast<T_COMPUTE>(alphaLocalUb.GetValue(0));
-        signDecayVal = static_cast<T_COMPUTE>(signDecayLocalUb.GetValue(0));
-        betaVal = static_cast<T_COMPUTE>(betaLocalUb.GetValue(0));
-    }
+    // 标量取值：fp32 / fp16 均可直接 GetValue + C++ scalar static_cast 到 float
+    // （half 有 C++ 隐式转换，fp32 无 cast）。
+    T_COMPUTE lrVal        = static_cast<T_COMPUTE>(lrLocalUb.GetValue(0));
+    T_COMPUTE alphaVal     = static_cast<T_COMPUTE>(alphaLocalUb.GetValue(0));
+    T_COMPUTE signDecayVal = static_cast<T_COMPUTE>(signDecayLocalUb.GetValue(0));
+    T_COMPUTE betaVal      = static_cast<T_COMPUTE>(betaLocalUb.GetValue(0));
 
     lrQueue.FreeTensor(lrLocalUb);
     alphaQueue.FreeTensor(alphaLocalUb);
@@ -327,7 +297,7 @@ __aicore__ inline void ApplyAddSignKernel<T_IN, T_COMPUTE>::Compute(int64_t curr
 
     // --- 计算视图 (T_COMPUTE / fp32) ---
     // fp32 路径：直接复用 VECIN 缓冲（T_IN==T_COMPUTE==float）
-    // fp16/bf16 路径：Cast<float> 升精度到独立 fp32 TBuf
+    // fp16 路径：Cast<float> 升精度到独立 fp32 TBuf
     LocalTensor<T_COMPUTE> varLocal;
     LocalTensor<T_COMPUTE> mLocal;
     LocalTensor<T_COMPUTE> gradLocal;
@@ -424,20 +394,18 @@ __aicore__ inline void ApplyAddSignKernel<T_IN, T_COMPUTE>::Compute(int64_t curr
     // ==========================================================
     // Step 7: update = lr * scale * grad
     //   乘法顺序按 dtype 分流：
-    //   - fp16 / bf16 (T_IN == half / bfloat16_t)：(scale * grad) * lr  ← L1_161 顺序
-    //     当 lr 接近 fp16/bf16 最小正常数时，先 lr*scale 会让中间值落入
+    //   - fp16 (T_IN == half)：(scale * grad) * lr  ← L1_161 顺序
+    //     当 lr 接近 fp16 最小正常数时，先 lr*scale 会让中间值落入
     //     subnormal 区，触发 CAST_RINT 1 ULP 差异。先 scale*grad 保持
     //     normal 量级，再乘 lr 让 subnormal 边界舍入序更稳定。
-    //     bf16 mantissa 7bit 较 fp16 (10bit) 更短，subnormal 边界更宽，
-    //     该重排同样有保护作用。
     //   - fp32 (T_IN == float)：(lr * scale) * grad  ← 原顺序，避免溢出
     //     fp32 路径下 sign_decay 可能取 ±MAX_FLOAT32 (≈3.4e38)，scale 同量级；
     //     先 scale*grad (grad~O(10)) 会产生 3.4e39 → +Inf 溢出。先 lr*scale
     //     (lr~MIN_NORMAL≈1e-38) 把量级压回 O(1) 再乘 grad 即可避免溢出。
     //     fp32 无 subnormal 精度差异（mantissa 23bit）。
     // ==========================================================
-    if constexpr (std::is_same_v<T_IN, half> || std::is_same_v<T_IN, bfloat16_t>) {
-        Mul(tmp, scale, gradLocal, currentNum); // scale * grad (fp16/bf16 normal)
+    if constexpr (std::is_same_v<T_IN, half>) {
+        Mul(tmp, scale, gradLocal, currentNum); // scale * grad (fp16 normal)
         Muls(update, tmp, lrVal, currentNum);   // * lr
     } else {
         Muls(tmp, scale, lrVal, currentNum);     // lr * scale (fp32 防溢出)
@@ -446,13 +414,13 @@ __aicore__ inline void ApplyAddSignKernel<T_IN, T_COMPUTE>::Compute(int64_t curr
 
     // ==========================================================
     // Step 8: var_out_fp32 = var - update
-    // Step 9: [fp16/bf16 only] Cast fp32 → fp16/bf16 with CAST_RINT
+    // Step 9: [fp16 only] Cast fp32 → fp16 with CAST_RINT
     // ==========================================================
     if constexpr (std::is_same_v<T_IN, T_COMPUTE>) {
         // fp32 路径：直接写到 varOutLocal
         Sub(varOutLocal, varLocal, update, currentNum);
     } else {
-        // fp16/bf16 路径：先算 fp32, 再 CAST_RINT 回 half / bfloat16_t
+        // fp16 路径：先算 fp32, 再 CAST_RINT 回 half
         LocalTensor<T_COMPUTE> varOutF32 = varOutF32Buf.template Get<T_COMPUTE>();
         Sub(varOutF32, varLocal, update, currentNum);
         Cast(varOutLocal, varOutF32, AscendC::RoundMode::CAST_RINT, currentNum);

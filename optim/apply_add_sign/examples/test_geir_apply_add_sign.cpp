@@ -71,8 +71,6 @@ uint32_t GetDataTypeSize(DataType dt)
         dilation = fourByte;
     } else if (dt == ge::DT_FLOAT16) {
         dilation = twoByte;
-    } else if (dt == ge::DT_BF16) {
-        dilation = twoByte;
     } else if (dt == ge::DT_INT16) {
         dilation = twoByte;
     } else if (dt == ge::DT_UINT16) {

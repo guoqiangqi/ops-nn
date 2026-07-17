@@ -16,22 +16,21 @@
  *
  * Schema:
  *   Inputs  (7): var, m, lr, alpha, sign_decay, beta, grad
- *     - var / m / grad: share var.shape, dtype in {FP16, FP32, BF16}
+ *     - var / m / grad: share var.shape, dtype in {FP16, FP32}
  *     - lr / alpha / sign_decay / beta: scalar tensors (shape == {1}), same dtype as var
  *   Outputs (1): var
  *   Attrs   (1): use_locking (optional bool, default false, semantic placeholder)
  *
- * TilingKey encoding (single param D_T_X via ASCENDC_TPL_SEL_PARAM):
- *   host: ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType))
+ * TilingKey encoding (def 驱动: GET_TPL_TILING_KEY(dType) + SetTilingKey):
+ *   host: dType = (DT_FLOAT ? FP32 : FP16); SetTilingKey(GET_TPL_TILING_KEY(dType))
  *   key = GE DataType enum value passed down:
  *     DT_FLOAT   (=0)  -> key 0    (apply_add_sign<float>)
  *     DT_FLOAT16 (=1)  -> key 1    (apply_add_sign<half>)
- *     DT_BF16    (=27) -> key 27   (apply_add_sign<bfloat16_t>)
  *
  * Tiling internals (covers post-acceptance helpers):
  *   - SetEmptyTensorTiling: dim0==0 fast path (BlockDim=1, ubFactor=blockFactor=1)
  *   - ComputeBlockAndUbSplit: multi-core 32B alignment + UB sizing
- *       fp32 bytesPerElem = 104, fp16/bf16 = 88
+ *       fp32 bytesPerElem = 104, fp16 = 88
  *       MIN_UB_FACTOR_BYTES = 32 (lower bound guard for crash repro)
  *   - ComputeSignTmpSize: GetSignMaxMinTmpSize integration (signTmpSize>=512)
  *
@@ -41,10 +40,7 @@
  *   T03  FP32 large shape (multi-core stress)
  *   T04  FP16 medium shape (verify ubFactor 88B/elem path)
  *   T05  FP16 small shape (lower bound for fp16)
- *   T06  BF16 medium shape (same path as fp16, verify BF16 dtype enum=27)
- *   T07  BF16 large shape (BF16 multi-core stress)
  *   T08  Empty tensor dim0=0 (SetEmptyTensorTiling path) -- FP32
- *   T09  Empty tensor dim0=0 -- BF16 (cover SetEmptyTensorTiling x BF16)
  *   T10  Scalar shape {1} (lowest non-empty bound)
  *   T11  m.shape mismatch -> FAILED
  *   T12  grad.shape mismatch -> FAILED
@@ -78,10 +74,11 @@ protected:
     static void TearDownTestCase() { std::cout << "TestApplyAddSignTiling TearDown" << std::endl; }
 };
 
-// TilingKey constants (raw GE DataType enum integer passed via ASCENDC_TPL_SEL_PARAM)
-static constexpr uint64_t TILING_KEY_FP32 = 0;  // ge::DT_FLOAT
-static constexpr uint64_t TILING_KEY_FP16 = 1;  // ge::DT_FLOAT16
-static constexpr uint64_t TILING_KEY_BF16 = 27; // ge::DT_BF16
+// TilingKey constants (def-driven: GET_TPL_TILING_KEY(dType) 单参编码即 dType 值本身)
+//   APPLY_ADD_SIGN_TPL_FP16 = 0 -> key 0
+//   APPLY_ADD_SIGN_TPL_FP32 = 1 -> key 1
+static constexpr uint64_t TILING_KEY_FP16 = 0;  // APPLY_ADD_SIGN_TPL_FP16
+static constexpr uint64_t TILING_KEY_FP32 = 1;  // APPLY_ADD_SIGN_TPL_FP32
 
 static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
                          map<string, string>& aicoreSpec, map<string, string>& intrinsics,
@@ -284,30 +281,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_fp16_small)
 }
 
 // =====================================================================
-// T06 BF16 medium shape (verify BF16 dtype enum=27 transparent passthrough)
-// =====================================================================
-TEST_F(TestApplyAddSignTiling, apply_add_sign_bf16_medium)
-{
-    auto result = DoApplyAddSignValidCase({64, 1024}, ge::DT_BF16, /*useLocking=*/false);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
-    EXPECT_EQ(result.dim0, 64L * 1024);
-    // BF16 shares the fp16/bf16 typeSize=2 path
-    EXPECT_GE(result.ubFactor, 16);
-}
-
-// =====================================================================
-// T07 BF16 large shape (BF16 multi-core stress, same code path as FP16)
-// =====================================================================
-TEST_F(TestApplyAddSignTiling, apply_add_sign_bf16_large)
-{
-    auto result = DoApplyAddSignValidCase({1024, 1024}, ge::DT_BF16, /*useLocking=*/false);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
-    EXPECT_EQ(result.dim0, 1024L * 1024);
-}
-
-// =====================================================================
 // T08 Empty Tensor (dim0 == 0) FP32 path.
 // Covers SetEmptyTensorTiling: BlockDim=1, blockFactor=ubFactor=1,
 // signTmpSize=256 (kernel-side bottom). TilingKey still set per dtype.
@@ -317,21 +290,6 @@ TEST_F(TestApplyAddSignTiling, apply_add_sign_empty_tensor_fp32)
     auto result = DoApplyAddSignValidCase({0}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, TILING_KEY_FP32);
-    EXPECT_EQ(result.dim0, 0);
-    EXPECT_EQ(result.blockFactor, 1);
-    EXPECT_EQ(result.ubFactor, 1);
-    EXPECT_EQ(result.signTmpSize, 256U);
-}
-
-// =====================================================================
-// T09 Empty Tensor (dim0 == 0) BF16 path.
-// Covers SetEmptyTensorTiling x BF16 (TilingKey still propagates DT_BF16=27).
-// =====================================================================
-TEST_F(TestApplyAddSignTiling, apply_add_sign_empty_tensor_bf16)
-{
-    auto result = DoApplyAddSignValidCase({0}, ge::DT_BF16, /*useLocking=*/false);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
     EXPECT_EQ(result.dim0, 0);
     EXPECT_EQ(result.blockFactor, 1);
     EXPECT_EQ(result.ubFactor, 1);

@@ -49,49 +49,49 @@
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
     <td>待更新的权重参数，对应公式中的var。Kernel内inplace 更新，GE IR单输出视图与输入var共享Device内存。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>m</td>
     <td>输入 (inplace 更新)</td>
     <td>梯度一阶矩动量，对应公式中的m。shape/dtype 必须与var一致；Kernel内显式写回输入GM地址。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>输入</td>
     <td>学习率，对应公式中的lr。shape={1} 的 1 元素scalar Tensor，dtype必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>alpha</td>
     <td>输入</td>
     <td>更新缩放系数，对应公式中的alpha。shape={1} 的1元素 scalar Tensor。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>sign_decay</td>
     <td>输入</td>
     <td>符号衰减系数，对应公式中的sign_decay。shape={1} 的 1 元素scalar Tensor。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta</td>
     <td>输入</td>
     <td>动量衰减系数，对应公式中的beta。shape={1} 的 1 元素scalar Tensor，取值范围 [0, 1]。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>grad</td>
     <td>输入</td>
     <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -105,7 +105,7 @@
     <td>var (output)</td>
     <td>输出</td>
     <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
 </tbody></table>

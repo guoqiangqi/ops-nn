@@ -22,10 +22,8 @@
  *   arch35 的 UB 容量、AIV 核数、UB Block 大小等硬件参数通过运行期接口
  *   GetCoreNumAiv() / GetCoreMemSize(UB) / GetUbBlockSize() 动态获取。
  *
- *  【BF16 同步】Host 侧 dtype 白名单接受 DT_FLOAT / DT_FLOAT16 / DT_BF16，
- *  TilingKey 通过 ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType))
- *  把 GE DataType 整数直接下发，BiSheng 编译期实例化对应 kernel
- *  (apply_add_sign<float / half / bfloat16_t>)。
+ *  Host 侧 dtype 白名单接受 DT_FLOAT / DT_FLOAT16；def 驱动：GET_TPL_TILING_KEY(dType)
+ *  + SetTilingKey 显式下发整数 TilingKey，kernel 入口用 DTYPE_VAR 实例化对应类型。
  *
  * Tiling 流程：
  *   1. 获取平台信息（ubSize, coreNum）
@@ -124,8 +122,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     *totalIdx = varShape.GetShapeSize();
 
-    // dtype 校验：支持 float16 / float32 / bfloat16
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    // dtype 校验：支持 float16 / float32
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
@@ -161,7 +159,9 @@ static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ApplyA
     tiling->ubFactor = 1;
     tiling->signTmpSize = 256U; // Kernel 兜底大小
     context->SetBlockDim(1);
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
+    // def 驱动：GE DataType 显式映射为整数模板参数 dType，经 GET_TPL_TILING_KEY 下发
+    uint64_t dType = (dataType == ge::DT_FLOAT) ? APPLY_ADD_SIGN_TPL_FP32 : APPLY_ADD_SIGN_TPL_FP16;
+    context->SetTilingKey(GET_TPL_TILING_KEY(dType));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -170,9 +170,9 @@ static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ApplyA
 //
 // UB 占用按 dtype 精确建模 (post-acceptance 收敛后 16 calc + 8 IO + 2 aux):
 //   IO 8 × ubF × ioTypeSize + Calc 16 × ubF × 4B + Aux 2 × ubF × 4B
-//   fp32: 104·ubF B; fp16/bf16: 88·ubF B
+//   fp32: 104·ubF B; fp16: 88·ubF B
 //
-// ubFactor 下限: MIN_UB_FACTOR_BYTES / ioTypeSize (fp32=8 / fp16+bf16=16),
+// ubFactor 下限: MIN_UB_FACTOR_BYTES / ioTypeSize (fp32=8 / fp16=16),
 // 且 ubFactor ≤ blockFactor (防止 DataCopyPad 越界)。
 // ============================================================================
 static ge::graphStatus ComputeBlockAndUbSplit(gert::TilingContext* context, ApplyAddSignTilingData* tiling,
@@ -194,7 +194,7 @@ static ge::graphStatus ComputeBlockAndUbSplit(gert::TilingContext* context, Appl
                            NUM_AUX_BUFFERS_EQUIV * CALC_TYPE_SIZE;
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
 
-    int64_t minUbFactor = MIN_UB_FACTOR_BYTES / ioTypeSize; // fp32=8, fp16/bf16=16
+    int64_t minUbFactor = MIN_UB_FACTOR_BYTES / ioTypeSize; // fp32=8, fp16=16
     if (tiling->ubFactor < minUbFactor) {
         tiling->ubFactor = minUbFactor;
     }
@@ -212,8 +212,8 @@ static ge::graphStatus ComputeBlockAndUbSplit(gert::TilingContext* context, Appl
 static void ComputeSignTmpSize(ApplyAddSignTilingData* tiling, ge::DataType dataType)
 {
     ge::Shape signSrcShape({tiling->ubFactor});
-    // Sign 在 kernel 内是对 fp32 中间 buffer 调用 (fp16/bf16 路径均已升精度);
-    // GetSignMaxMinTmpSize 按 IO typeSize 上界传入即可 (fp16=2 / bf16=2 / fp32=4)。
+    // Sign 在 kernel 内是对 fp32 中间 buffer 调用 (fp16 路径已升精度);
+    // GetSignMaxMinTmpSize 按 IO typeSize 上界传入即可 (fp16=2 / fp32=4)。
     uint32_t signTypeSize = (dataType == ge::DT_FLOAT) ? 4U : 2U;
     uint32_t signMaxVal = 0;
     uint32_t signMinVal = 0;
@@ -226,10 +226,10 @@ static void ComputeSignTmpSize(ApplyAddSignTilingData* tiling, ge::DataType data
 // ApplyAddSignTilingFunc: Tiling 分发入口
 //   1. 获取平台/shape/dtype/workspace; 2. 初始化 TilingData;
 //   3. 空 Tensor 快速返回; 4. 多核+UB 切分; 5. Sign tmp 精算;
-//   6. 设 BlockDim; 7. 选 TilingKey (透传 GE DataType 到 ASCENDC_TPL_SEL_PARAM)。
+//   6. 设 BlockDim; 7. 选 TilingKey (def 驱动 GET_TPL_TILING_KEY(dType) + SetTilingKey)。
 //
-// 【BF16 同步】下发整数即 GE DataType 枚举值, BiSheng 编译期把对应 kernel
-// 实例化为 apply_add_sign<float / half / bfloat16_t>。
+// 下发整数即 GE DataType 枚举值, BiSheng 编译期把对应 kernel
+// 实例化为 apply_add_sign<float / half>。
 // ============================================================================
 static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
 {
@@ -265,7 +265,9 @@ static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
     ComputeSignTmpSize(tiling, dataType);
 
     context->SetBlockDim(usedCoreNum);
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
+    // def 驱动：GE DataType 显式映射为整数模板参数 dType，经 GET_TPL_TILING_KEY 下发
+    uint64_t dType = (dataType == ge::DT_FLOAT) ? APPLY_ADD_SIGN_TPL_FP32 : APPLY_ADD_SIGN_TPL_FP16;
+    context->SetTilingKey(GET_TPL_TILING_KEY(dType));
     return ge::GRAPH_SUCCESS;
 }
 
