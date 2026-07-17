@@ -190,14 +190,12 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ProcessQueryRow(uint64_t queryRow)
+    // 加载 query 行、算出 inv_q，并把 per-head logit scale（clamp 后 exp）写进 scalar。
+    // 返回的 queryFloat / scalar 供后续每个 key tile 复用。
+    __aicore__ inline void LoadAndNormalizeQuery(uint64_t queryOffset, uint32_t head,
+                                                 LocalTensor<float>& queryFloat,
+                                                 LocalTensor<float>& scalar)
     {
-        const uint64_t bh = queryRow / seqLen_;
-        const uint32_t head = static_cast<uint32_t>(bh % heads_);
-        const uint64_t queryOffset = queryRow * headDim_;
-        const uint64_t keyHeadOffset = bh * seqLen_ * headDim_;
-        const uint64_t outputRowOffset = queryRow * seqLen_;
-
         LocalTensor<T> queryLocal = queryQueue_.AllocTensor<T>();
         CopyOneInputRow(queryLocal, queryGm_[queryOffset]);
         queryQueue_.EnQue(queryLocal);
@@ -205,11 +203,10 @@ private:
 
         queryLocal = queryQueue_.DeQue<T>();
         LocalTensor<float> scaleLocal = scaleQueue_.DeQue<float>();
-        LocalTensor<float> queryFloat = queryFloatBuf_.Get<float>();
+        queryFloat = queryFloatBuf_.Get<float>();
         LocalTensor<float> tmp0 = tmp0Buf_.Get<float>();
-        LocalTensor<float> tmp1 = tmp1Buf_.Get<float>();
         LocalTensor<float> work = reduceWorkBuf_.Get<float>();
-        LocalTensor<float> scalar = scalarBuf_.Get<float>();
+        scalar = scalarBuf_.Get<float>();
 
         Convert<T>::ToFloat(queryFloat, queryLocal, alignedHeadDim_);
         PipeBarrier<PIPE_V>();
@@ -220,54 +217,81 @@ private:
         Exp(scalar[LOGIT_SCALE], scalar[SCALE_CLAMPED], 1);
         PipeBarrier<PIPE_V>();
 
+        scaleQueue_.FreeTensor(scaleLocal);
+        queryQueue_.FreeTensor(queryLocal);
+    }
+
+    // 处理一个 key tile：加载、逐行算余弦分数、写回 GM。
+    __aicore__ inline void ProcessKeyTile(const LocalTensor<float>& queryFloat,
+                                          LocalTensor<float> scalar,
+                                          uint64_t keyHeadOffset, uint64_t outputRowOffset,
+                                          uint32_t keyStart, uint32_t rows)
+    {
+        LocalTensor<float> tmp0 = tmp0Buf_.Get<float>();
+        LocalTensor<float> tmp1 = tmp1Buf_.Get<float>();
+        LocalTensor<float> work = reduceWorkBuf_.Get<float>();
+
+        LocalTensor<T> keyLocal = keyQueue_.AllocTensor<T>();
+        CopyKeyTile(keyLocal,
+                    keyGm_[keyHeadOffset + static_cast<uint64_t>(keyStart) * headDim_],
+                    rows);
+        keyQueue_.EnQue(keyLocal);
+        keyLocal = keyQueue_.DeQue<T>();
+
+        LocalTensor<float> keyFloat = keyFloatBuf_.Get<float>();
+        LocalTensor<float> outputFloat = outputFloatBuf_.Get<float>();
+        Convert<T>::ToFloat(keyFloat, keyLocal, rows * alignedHeadDim_);
+        PipeBarrier<PIPE_V>();
+
+        for (uint32_t j = 0; j < rows; ++j) {
+            LocalTensor<float> keyRow = keyFloat[j * alignedHeadDim_];
+            ComputeInverseNorm(keyRow, tmp0, work, scalar,
+                               K_SUM, K_SUM_EPS, K_NORM, K_INV_NORM);
+            Mul(tmp1, queryFloat, keyRow, alignedHeadDim_);
+            PipeBarrier<PIPE_V>();
+            ReduceSum<float>(scalar[DOT_SUM], tmp1, work, alignedHeadDim_);
+            PipeBarrier<PIPE_V>();
+            Mul(scalar[SCORE], scalar[DOT_SUM], scalar[Q_INV_NORM], 1);
+            PipeBarrier<PIPE_V>();
+            Mul(scalar[SCORE], scalar[SCORE], scalar[K_INV_NORM], 1);
+            PipeBarrier<PIPE_V>();
+            Mul(scalar[SCORE], scalar[SCORE], scalar[LOGIT_SCALE], 1);
+            PipeBarrier<PIPE_V>();
+            // 向量写完 scalar[SCORE] 后, 标量单元才能安全 GetValue (V->S);
+            // SetValue 写入 outputFloat 后, 下一轮/后续向量读它前需 S->V。
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
+            outputFloat.SetValue(j, scalar.GetValue(SCORE));
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        }
+
+        LocalTensor<T> outputLocal = outputQueue_.AllocTensor<T>();
+        Convert<T>::FromFloat(outputLocal, outputFloat, rows);
+        outputQueue_.EnQue(outputLocal);
+        outputLocal = outputQueue_.DeQue<T>();
+        CopyOutput(outputRowOffset + keyStart, outputLocal, rows);
+        outputQueue_.FreeTensor(outputLocal);
+        keyQueue_.FreeTensor(keyLocal);
+    }
+
+    __aicore__ inline void ProcessQueryRow(uint64_t queryRow)
+    {
+        const uint64_t bh = queryRow / seqLen_;
+        const uint32_t head = static_cast<uint32_t>(bh % heads_);
+        const uint64_t queryOffset = queryRow * headDim_;
+        const uint64_t keyHeadOffset = bh * seqLen_ * headDim_;
+        const uint64_t outputRowOffset = queryRow * seqLen_;
+
+        LocalTensor<float> queryFloat;
+        LocalTensor<float> scalar;
+        LoadAndNormalizeQuery(queryOffset, head, queryFloat, scalar);
+
         for (uint32_t keyStart = 0; keyStart < seqLen_; keyStart += keyTileRows_) {
             const uint32_t rows = keyStart + keyTileRows_ <= seqLen_
                                       ? keyTileRows_ : seqLen_ - keyStart;
-            LocalTensor<T> keyLocal = keyQueue_.AllocTensor<T>();
-            CopyKeyTile(keyLocal,
-                        keyGm_[keyHeadOffset + static_cast<uint64_t>(keyStart) * headDim_],
-                        rows);
-            keyQueue_.EnQue(keyLocal);
-            keyLocal = keyQueue_.DeQue<T>();
-
-            LocalTensor<float> keyFloat = keyFloatBuf_.Get<float>();
-            LocalTensor<float> outputFloat = outputFloatBuf_.Get<float>();
-            Convert<T>::ToFloat(keyFloat, keyLocal, rows * alignedHeadDim_);
-            PipeBarrier<PIPE_V>();
-            for (uint32_t j = 0; j < rows; ++j) {
-                LocalTensor<float> keyRow = keyFloat[j * alignedHeadDim_];
-                ComputeInverseNorm(keyRow, tmp0, work, scalar,
-                                   K_SUM, K_SUM_EPS, K_NORM, K_INV_NORM);
-                Mul(tmp1, queryFloat, keyRow, alignedHeadDim_);
-                PipeBarrier<PIPE_V>();
-                ReduceSum<float>(scalar[DOT_SUM], tmp1, work, alignedHeadDim_);
-                PipeBarrier<PIPE_V>();
-                Mul(scalar[SCORE], scalar[DOT_SUM], scalar[Q_INV_NORM], 1);
-                PipeBarrier<PIPE_V>();
-                Mul(scalar[SCORE], scalar[SCORE], scalar[K_INV_NORM], 1);
-                PipeBarrier<PIPE_V>();
-                Mul(scalar[SCORE], scalar[SCORE], scalar[LOGIT_SCALE], 1);
-                PipeBarrier<PIPE_V>();
-                // 向量写完 scalar[SCORE] 后, 标量单元才能安全 GetValue (V->S);
-                // SetValue 写入 outputFloat 后, 下一轮/后续向量读它前需 S->V。
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                outputFloat.SetValue(j, scalar.GetValue(SCORE));
-                SetFlag<HardEvent::S_V>(EVENT_ID0);
-                WaitFlag<HardEvent::S_V>(EVENT_ID0);
-            }
-
-            LocalTensor<T> outputLocal = outputQueue_.AllocTensor<T>();
-            Convert<T>::FromFloat(outputLocal, outputFloat, rows);
-            outputQueue_.EnQue(outputLocal);
-            outputLocal = outputQueue_.DeQue<T>();
-            CopyOutput(outputRowOffset + keyStart, outputLocal, rows);
-            outputQueue_.FreeTensor(outputLocal);
-            keyQueue_.FreeTensor(keyLocal);
+            ProcessKeyTile(queryFloat, scalar, keyHeadOffset, outputRowOffset, keyStart, rows);
         }
-
-        scaleQueue_.FreeTensor(scaleLocal);
-        queryQueue_.FreeTensor(queryLocal);
     }
 
 private:

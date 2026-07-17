@@ -29,6 +29,9 @@ constexpr uint64_t SCALAR_WORK_BYTES = 12U * ALIGN_BYTES;
 
 uint64_t AlignUp(uint64_t value, uint64_t alignment)
 {
+    if (alignment == 0U) {
+        return value;
+    }
     return (value + alignment - 1U) / alignment * alignment;
 }
 
@@ -82,20 +85,10 @@ struct RuntimeParams {
     ge::DataType dtype = ge::DT_UNDEFINED;
 };
 
-ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
-                                   platform_ascendc::PlatformAscendC& platform,
-                                   RuntimeParams& params)
+ge::graphStatus ValidateShapesAndDtype(gert::TilingContext* context, const gert::Shape& query,
+                                       const gert::Shape& key, const gert::Shape& scale,
+                                       RuntimeParams& params)
 {
-    const auto queryShape = context->GetInputShape(IN_QUERY);
-    OP_CHECK_NULL_WITH_CONTEXT(context, queryShape);
-    const auto keyShape = context->GetInputShape(IN_KEY);
-    OP_CHECK_NULL_WITH_CONTEXT(context, keyShape);
-    const auto scaleShape = context->GetInputShape(IN_SCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
-
-    const auto& query = queryShape->GetStorageShape();
-    const auto& key = keyShape->GetStorageShape();
-    const auto& scale = scaleShape->GetStorageShape();
     OP_CHECK_IF(query.GetDimNum() != 4 || key.GetDimNum() != 4,
         OP_LOGE(context, "query/key rank must be 4"), return ge::GRAPH_FAILED);
     for (size_t i = 0; i < 4; ++i) {
@@ -115,6 +108,15 @@ ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
         OP_LOGE(context, "query/key dtype must match and scale must be float32"),
         return ge::GRAPH_FAILED);
 
+    params.batch = static_cast<uint32_t>(query.GetDim(0));
+    params.heads = static_cast<uint32_t>(query.GetDim(1));
+    params.seqLen = static_cast<uint32_t>(query.GetDim(2));
+    params.headDim = static_cast<uint32_t>(query.GetDim(3));
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ValidateAttrs(gert::TilingContext* context, RuntimeParams& params)
+{
     const auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* clampMax = attrs->GetAttrPointer<float>(ATTR_CLAMP_MAX);
@@ -123,20 +125,27 @@ ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
                     !std::isfinite(*eps) || *eps <= 0.0F,
         OP_LOGE(context, "clamp_max must be finite and eps must be finite and positive"),
         return ge::GRAPH_FAILED);
-
-    params.batch = static_cast<uint32_t>(query.GetDim(0));
-    params.heads = static_cast<uint32_t>(query.GetDim(1));
-    params.seqLen = static_cast<uint32_t>(query.GetDim(2));
-    params.headDim = static_cast<uint32_t>(query.GetDim(3));
     params.clampMax = *clampMax;
     params.eps = *eps;
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus ComputeAlignedHeadDim(gert::TilingContext* context, RuntimeParams& params)
+{
     const uint32_t inputBytes = TypeBytes(params.dtype);
+    OP_CHECK_IF(inputBytes == 0U,
+        OP_LOGE(context, "unsupported dtype for byte size calculation"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(params.headDim > std::numeric_limits<uint32_t>::max() / inputBytes,
         OP_LOGE(context, "headDim byte length exceeds DataCopy limit"), return ge::GRAPH_FAILED);
     params.alignedHeadDim = static_cast<uint32_t>(
         AlignUp(static_cast<uint64_t>(params.headDim) * inputBytes, ALIGN_BYTES) / inputBytes);
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus ComputeTotalRows(gert::TilingContext* context, RuntimeParams& params)
+{
+    OP_CHECK_IF(params.heads == 0 || params.seqLen == 0,
+        OP_LOGE(context, "heads/seqLen must be positive"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(params.batch > std::numeric_limits<uint64_t>::max() / params.heads ||
                     static_cast<uint64_t>(params.batch) * params.heads >
                         std::numeric_limits<uint64_t>::max() / params.seqLen,
@@ -144,9 +153,18 @@ ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
     params.totalQueryRows = static_cast<uint64_t>(params.batch) * params.heads * params.seqLen;
     OP_CHECK_IF(params.totalQueryRows > std::numeric_limits<uint64_t>::max() / params.seqLen,
         OP_LOGE(context, "output element count overflows uint64"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus ComputeUbTiling(gert::TilingContext* context,
+                                platform_ascendc::PlatformAscendC& platform,
+                                RuntimeParams& params)
+{
     uint64_t ubBytes = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    OP_CHECK_IF(ubBytes == 0, OP_LOGE(context, "UB size is zero"), return ge::GRAPH_FAILED);
+
+    const uint32_t inputBytes = TypeBytes(params.dtype);
     const uint64_t budget = ubBytes * 4U / 5U;
     // Fixed: typed q, q-fp32, tmp0, tmp1, reduction work and scalar/scale state.
     const uint64_t fixedBytes = AlignUp(params.alignedHeadDim * inputBytes, ALIGN_BYTES) +
@@ -156,7 +174,7 @@ ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
     const uint64_t perKeyRow = AlignUp(params.alignedHeadDim * inputBytes, ALIGN_BYTES) +
                                AlignUp(params.alignedHeadDim * sizeof(float), ALIGN_BYTES) +
                                sizeof(float) + inputBytes;
-    OP_CHECK_IF(ubBytes == 0 || budget <= fixedBytes + perKeyRow,
+    OP_CHECK_IF(budget <= fixedBytes + perKeyRow,
         OP_LOGE(context, "UB size %lu is insufficient", ubBytes), return ge::GRAPH_FAILED);
     params.keyTileRows = static_cast<uint32_t>(std::min<uint64_t>(
         std::min<uint64_t>((budget - fixedBytes) / perKeyRow, MAX_KEY_TILE_ROWS), params.seqLen));
@@ -167,6 +185,34 @@ ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "AIV core num is zero"), return ge::GRAPH_FAILED);
     params.usedCoreNum = static_cast<uint32_t>(
         std::min<uint64_t>(params.totalQueryRows, coreNum));
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ParseRuntimeParams(gert::TilingContext* context,
+                                   platform_ascendc::PlatformAscendC& platform,
+                                   RuntimeParams& params)
+{
+    const auto queryShape = context->GetInputShape(IN_QUERY);
+    OP_CHECK_NULL_WITH_CONTEXT(context, queryShape);
+    const auto keyShape = context->GetInputShape(IN_KEY);
+    OP_CHECK_NULL_WITH_CONTEXT(context, keyShape);
+    const auto scaleShape = context->GetInputShape(IN_SCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
+
+    const auto& query = queryShape->GetStorageShape();
+    const auto& key = keyShape->GetStorageShape();
+    const auto& scale = scaleShape->GetStorageShape();
+
+    OP_CHECK_IF(ValidateShapesAndDtype(context, query, key, scale, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "shape/dtype validation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateAttrs(context, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "attribute validation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeAlignedHeadDim(context, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "aligned head dim computation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeTotalRows(context, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "total query row computation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeUbTiling(context, platform, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "UB tiling computation failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 }  // namespace
