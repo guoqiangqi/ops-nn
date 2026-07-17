@@ -16,12 +16,9 @@ namespace cann_ops_nn {
 namespace quant {
 namespace {
 constexpr int64_t X_DIM_NUM = 2;
-constexpr int64_t GROUP_INDEX_DIM_NUM = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t SPLIT_BLOCK_SIZE = 64;
 constexpr int64_t RINT_ROUND_MODE = 0;
-constexpr int64_t DEFAULT_SCALE_ALG = 1;
-constexpr double DEFAULT_DST_TYPE_MAX = 0.0;
 constexpr int64_t DST_TYPE_FP8_E5M2 = 23;
 constexpr int64_t DST_TYPE_FP8_E4M3FN = 24;
 
@@ -33,7 +30,7 @@ static aclDataType GetAclDataTypeFromDstType(int64_t dst_type)
         case DST_TYPE_FP8_E4M3FN:
             return ACL_FLOAT8_E4M3FN;
         default:
-            TORCH_CHECK(false, "dst_type only supports 23 (float8_e5m2) or 24 (float8_e4m3fn)");
+            return static_cast<aclDataType>(dst_type);
     }
 }
 
@@ -45,7 +42,7 @@ static at::ScalarType GetScalarTypeFromDstType(int64_t dst_type)
         case DST_TYPE_FP8_E4M3FN:
             return at::ScalarType::Float8_e4m3fn;
         default:
-            TORCH_CHECK(false, "dst_type only supports 23 (float8_e5m2) or 24 (float8_e4m3fn)");
+            return static_cast<at::ScalarType>(dst_type);
     }
 }
 } // namespace
@@ -54,9 +51,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     const at::Tensor& x, const at::Tensor& group_index, c10::string_view round_mode, int64_t scale_alg,
     int64_t dst_type, double dst_type_max)
 {
-    TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
-    TORCH_CHECK(group_index.device().type() == at::kPrivateUse1, "group_index must be on NPU device");
-
     TORCH_CHECK(x.dim() == X_DIM_NUM, "The input x should be 2D, but got ", x.dim(), "D");
     TORCH_CHECK(x.size(-2) > 0, "The first dim of input x must be > 0, but got ", x.size(-2));
     TORCH_CHECK(x.size(-1) > 0 && x.size(-1) % SPLIT_BLOCK_SIZE == 0,
