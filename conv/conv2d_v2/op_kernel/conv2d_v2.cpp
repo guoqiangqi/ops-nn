@@ -165,6 +165,6 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             groupConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
         }
     }
-
 #endif
+
 }

@@ -158,7 +158,9 @@ int64_t InferOutFor3D(ConvShape convShape)
         return 0;
     }
     return (convShape.inputV + convShape.padone + convShape.padtwo - convShape.dilationV * (convShape.kernelV - 1) -
-            1) / convShape.strideV + 1;
+            1) /
+               convShape.strideV +
+           1;
 }
 } // namespace
 
@@ -173,9 +175,15 @@ protected:
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_load3d_stride_overflow_fail)
 {
-    RunConv3dLimitsTest({"stride_overflow", {1, 16, 8, 128, 16}, {16, 16, 1, 1, 1},
-                         {0, 0, 0, 0, 0, 0}, {1, 64, 1}, {1, 1, 1},
-                         DT_FLOAT16, 1, true});
+    RunConv3dLimitsTest({"stride_overflow",
+                         {1, 16, 8, 128, 16},
+                         {16, 16, 1, 1, 1},
+                         {0, 0, 0, 0, 0, 0},
+                         {1, 64, 1},
+                         {1, 1, 1},
+                         DT_FLOAT16,
+                         1,
+                         true});
 }
 
 // ============================================================================
@@ -183,9 +191,15 @@ TEST_F(TestConv3dCheckLimits, check_load3d_stride_overflow_fail)
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_load3d_dilation_overflow_fail)
 {
-    RunConv3dLimitsTest({"dilation_overflow", {1, 16, 8, 512, 16}, {16, 16, 1, 1, 1},
-                         {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 256, 1},
-                         DT_FLOAT16, 1, true});
+    RunConv3dLimitsTest({"dilation_overflow",
+                         {1, 16, 8, 512, 16},
+                         {16, 16, 1, 1, 1},
+                         {0, 0, 0, 0, 0, 0},
+                         {1, 1, 1},
+                         {1, 256, 1},
+                         DT_FLOAT16,
+                         1,
+                         true});
 }
 
 // ============================================================================
@@ -193,9 +207,15 @@ TEST_F(TestConv3dCheckLimits, check_load3d_dilation_overflow_fail)
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_load3d_pad_overflow_fail)
 {
-    RunConv3dLimitsTest({"pad_overflow", {1, 16, 8, 16, 16}, {16, 16, 1, 1, 1},
-                         {0, 0, 256, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                         DT_FLOAT16, 1, true});
+    RunConv3dLimitsTest({"pad_overflow",
+                         {1, 16, 8, 16, 16},
+                         {16, 16, 1, 1, 1},
+                         {0, 0, 256, 0, 0, 0},
+                         {1, 1, 1},
+                         {1, 1, 1},
+                         DT_FLOAT16,
+                         1,
+                         true});
 }
 
 // ============================================================================
@@ -203,9 +223,15 @@ TEST_F(TestConv3dCheckLimits, check_load3d_pad_overflow_fail)
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_load3d_weight_kh_overflow_fail)
 {
-    RunConv3dLimitsTest({"weight_kh_overflow", {1, 16, 4, 1024, 16}, {16, 16, 1, 512, 1},
-                         {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                         DT_FLOAT16, 1, true});
+    RunConv3dLimitsTest({"weight_kh_overflow",
+                         {1, 16, 4, 1024, 16},
+                         {16, 16, 1, 512, 1},
+                         {0, 0, 0, 0, 0, 0},
+                         {1, 1, 1},
+                         {1, 1, 1},
+                         DT_FLOAT16,
+                         1,
+                         true});
 }
 
 // ============================================================================
@@ -215,9 +241,15 @@ TEST_F(TestConv3dCheckLimits, check_load3d_weight_kh_overflow_fail)
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_load3d_weight_posk_overflow_fail)
 {
-    RunConv3dLimitsTest({"weight_posk_overflow", {1, 16, 4, 512, 16}, {16, 16, 1, 256, 17},
-                         {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                         DT_FLOAT, 1, true});
+    RunConv3dLimitsTest({"weight_posk_overflow",
+                         {1, 16, 4, 512, 16},
+                         {16, 16, 1, 256, 17},
+                         {0, 0, 0, 0, 0, 0},
+                         {1, 1, 1},
+                         {1, 1, 1},
+                         DT_FLOAT,
+                         1,
+                         true});
 }
 
 // ============================================================================
@@ -225,7 +257,13 @@ TEST_F(TestConv3dCheckLimits, check_load3d_weight_posk_overflow_fail)
 // ============================================================================
 TEST_F(TestConv3dCheckLimits, check_normal_valid_success)
 {
-    RunConv3dLimitsTest({"normal_valid", {1, 16, 8, 16, 16}, {16, 16, 1, 1, 1},
-                         {0, 0, 0, 0, 0, 0}, {1, 1, 1}, {1, 1, 1},
-                         DT_FLOAT16, 1, false});
+    RunConv3dLimitsTest({"normal_valid",
+                         {1, 16, 8, 16, 16},
+                         {16, 16, 1, 1, 1},
+                         {0, 0, 0, 0, 0, 0},
+                         {1, 1, 1},
+                         {1, 1, 1},
+                         DT_FLOAT16,
+                         1,
+                         false});
 }
