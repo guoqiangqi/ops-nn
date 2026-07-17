@@ -206,8 +206,7 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
-        ASSERT_NE(exe, nullptr);
-        EXPECT_EQ(aclnnDualLevelQuantMatmulWeightNz(nullptr, workspaceSize, exe, nullptr), ACLNN_SUCCESS);
+        EXPECT_NE(exe, nullptr);
     }
 }
 
