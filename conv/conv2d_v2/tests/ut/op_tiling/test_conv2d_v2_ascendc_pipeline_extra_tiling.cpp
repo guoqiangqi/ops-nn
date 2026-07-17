@@ -184,9 +184,18 @@ protected:
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, group_conv_depthwise_success)
 {
-    RunPipelineTest({"group_dw", {1, 8, 16, 16}, {8, 1, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     8, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"group_dw",
+                     {1, 8, 16, 16},
+                     {8, 1, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     8,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -194,9 +203,18 @@ TEST_F(TestConv2dPipelineExtra, group_conv_depthwise_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, group_conv_2groups_success)
 {
-    RunPipelineTest({"group_2g", {1, 32, 32, 32}, {64, 16, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     2, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"group_2g",
+                     {1, 32, 32, 32},
+                     {64, 16, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     2,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -204,9 +222,18 @@ TEST_F(TestConv2dPipelineExtra, group_conv_2groups_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, group_conv_with_pad_stride_success)
 {
-    RunPipelineTest({"group_pad_stride", {1, 16, 28, 28}, {32, 4, 3, 3},
-                     {1, 1, 1, 1}, {2, 2}, {1, 1},
-                     4, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"group_pad_stride",
+                     {1, 16, 28, 28},
+                     {32, 4, 3, 3},
+                     {1, 1, 1, 1},
+                     {2, 2},
+                     {1, 1},
+                     4,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -214,9 +241,18 @@ TEST_F(TestConv2dPipelineExtra, group_conv_with_pad_stride_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, nhwc_basic_success)
 {
-    RunPipelineTest({"nhwc_basic", {1, 16, 32, 64}, {32, 16, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NHWC", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"nhwc_basic",
+                     {1, 16, 32, 64},
+                     {32, 16, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NHWC",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -224,9 +260,18 @@ TEST_F(TestConv2dPipelineExtra, nhwc_basic_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, nhwc_group_conv_success)
 {
-    RunPipelineTest({"nhwc_group", {1, 16, 16, 32}, {16, 4, 3, 3},
-                     {1, 1, 1, 1}, {2, 2}, {1, 1},
-                     4, "SPECIFIC", "NHWC", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"nhwc_group",
+                     {1, 16, 16, 32},
+                     {16, 4, 3, 3},
+                     {1, 1, 1, 1},
+                     {2, 2},
+                     {1, 1},
+                     4,
+                     "SPECIFIC",
+                     "NHWC",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -234,9 +279,18 @@ TEST_F(TestConv2dPipelineExtra, nhwc_group_conv_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, float32_basic_success)
 {
-    RunPipelineTest({"fp32_basic", {1, 16, 16, 16}, {32, 16, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT, true, false});
+    RunPipelineTest({"fp32_basic",
+                     {1, 16, 16, 16},
+                     {32, 16, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -244,9 +298,18 @@ TEST_F(TestConv2dPipelineExtra, float32_basic_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, same_pad_large_kernel_success)
 {
-    RunPipelineTest({"same_largek", {1, 16, 56, 56}, {32, 16, 7, 7},
-                     {0, 0, 0, 0}, {2, 2}, {1, 1},
-                     1, "SAME", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"same_largek",
+                     {1, 16, 56, 56},
+                     {32, 16, 7, 7},
+                     {0, 0, 0, 0},
+                     {2, 2},
+                     {1, 1},
+                     1,
+                     "SAME",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -254,9 +317,18 @@ TEST_F(TestConv2dPipelineExtra, same_pad_large_kernel_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, valid_pad_success)
 {
-    RunPipelineTest({"valid_pad", {1, 16, 32, 32}, {16, 16, 3, 3},
-                     {0, 0, 0, 0}, {1, 1}, {1, 1},
-                     1, "VALID", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"valid_pad",
+                     {1, 16, 32, 32},
+                     {16, 16, 3, 3},
+                     {0, 0, 0, 0},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "VALID",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -264,9 +336,18 @@ TEST_F(TestConv2dPipelineExtra, valid_pad_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, dilated_conv_success)
 {
-    RunPipelineTest({"dilated", {1, 16, 32, 32}, {32, 16, 3, 3},
-                     {2, 2, 2, 2}, {1, 1}, {2, 2},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"dilated",
+                     {1, 16, 32, 32},
+                     {32, 16, 3, 3},
+                     {2, 2, 2, 2},
+                     {1, 1},
+                     {2, 2},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -274,9 +355,18 @@ TEST_F(TestConv2dPipelineExtra, dilated_conv_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, batch_2_success)
 {
-    RunPipelineTest({"batch2", {2, 16, 28, 28}, {32, 16, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"batch2",
+                     {2, 16, 28, 28},
+                     {32, 16, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -284,9 +374,18 @@ TEST_F(TestConv2dPipelineExtra, batch_2_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, batch_group_success)
 {
-    RunPipelineTest({"batch_group", {4, 32, 14, 14}, {64, 8, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     4, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"batch_group",
+                     {4, 32, 14, 14},
+                     {64, 8, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     4,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -294,9 +393,18 @@ TEST_F(TestConv2dPipelineExtra, batch_group_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, batch_8_success)
 {
-    RunPipelineTest({"batch8", {8, 16, 16, 16}, {16, 16, 1, 1},
-                     {0, 0, 0, 0}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, false, false});
+    RunPipelineTest({"batch8",
+                     {8, 16, 16, 16},
+                     {16, 16, 1, 1},
+                     {0, 0, 0, 0},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     false,
+                     false});
 }
 
 // ============================================================================
@@ -304,9 +412,18 @@ TEST_F(TestConv2dPipelineExtra, batch_8_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, stride2_with_pad_success)
 {
-    RunPipelineTest({"stride2_pad", {1, 3, 224, 224}, {64, 3, 7, 7},
-                     {3, 3, 3, 3}, {2, 2}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"stride2_pad",
+                     {1, 3, 224, 224},
+                     {64, 3, 7, 7},
+                     {3, 3, 3, 3},
+                     {2, 2},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -314,9 +431,18 @@ TEST_F(TestConv2dPipelineExtra, stride2_with_pad_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, pointwise_success)
 {
-    RunPipelineTest({"pointwise", {1, 128, 28, 28}, {256, 128, 1, 1},
-                     {0, 0, 0, 0}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, false, false});
+    RunPipelineTest({"pointwise",
+                     {1, 128, 28, 28},
+                     {256, 128, 1, 1},
+                     {0, 0, 0, 0},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     false,
+                     false});
 }
 
 // ============================================================================
@@ -324,9 +450,18 @@ TEST_F(TestConv2dPipelineExtra, pointwise_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, small_input_large_kernel_success)
 {
-    RunPipelineTest({"small_largek", {1, 64, 7, 7}, {128, 64, 5, 5},
-                     {0, 0, 0, 0}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"small_largek",
+                     {1, 64, 7, 7},
+                     {128, 64, 5, 5},
+                     {0, 0, 0, 0},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -334,9 +469,18 @@ TEST_F(TestConv2dPipelineExtra, small_input_large_kernel_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, asymmetric_pad_success)
 {
-    RunPipelineTest({"asym_pad", {1, 16, 16, 16}, {16, 16, 3, 3},
-                     {2, 1, 1, 2}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"asym_pad",
+                     {1, 16, 16, 16},
+                     {16, 16, 3, 3},
+                     {2, 1, 1, 2},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
 
 // ============================================================================
@@ -344,9 +488,18 @@ TEST_F(TestConv2dPipelineExtra, asymmetric_pad_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, nhwc_no_bias_success)
 {
-    RunPipelineTest({"nhwc_nobias", {1, 32, 14, 64}, {64, 32, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     1, "SPECIFIC", "NHWC", ge::DT_FLOAT16, false, false});
+    RunPipelineTest({"nhwc_nobias",
+                     {1, 32, 14, 64},
+                     {64, 32, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     1,
+                     "SPECIFIC",
+                     "NHWC",
+                     ge::DT_FLOAT16,
+                     false,
+                     false});
 }
 
 // ============================================================================
@@ -354,7 +507,16 @@ TEST_F(TestConv2dPipelineExtra, nhwc_no_bias_success)
 // ============================================================================
 TEST_F(TestConv2dPipelineExtra, depthwise_separable_success)
 {
-    RunPipelineTest({"dw_sep", {1, 32, 56, 56}, {32, 1, 3, 3},
-                     {1, 1, 1, 1}, {1, 1}, {1, 1},
-                     32, "SPECIFIC", "NCHW", ge::DT_FLOAT16, true, false});
+    RunPipelineTest({"dw_sep",
+                     {1, 32, 56, 56},
+                     {32, 1, 3, 3},
+                     {1, 1, 1, 1},
+                     {1, 1},
+                     {1, 1},
+                     32,
+                     "SPECIFIC",
+                     "NCHW",
+                     ge::DT_FLOAT16,
+                     true,
+                     false});
 }
