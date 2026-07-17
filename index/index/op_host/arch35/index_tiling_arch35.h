@@ -32,6 +32,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
 
     // customized functions
     ge::graphStatus GetParamsShapeInfo();

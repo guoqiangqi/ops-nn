@@ -33,6 +33,7 @@ struct calcParams {
     uint64_t indexList_[8];
     T shift_[3];
     T m_[3];
+    uint64_t workspaceGmAddr_{0};
 };
 
 namespace Index {
@@ -78,10 +79,99 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {};
 
 // index assignment function
+constexpr uint32_t WS_DB_BUFFER = 1;
+constexpr uint32_t WS_UB_FACTOR = 2048;
+constexpr int64_t WS_LEAST_DEAL_SIZE = 512;
+constexpr uint32_t WS_VL_B32 = 256;
+
+static constexpr MicroAPI::CastTrait wsCastTraitB16ToB32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+                                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+
+template <typename T>
+__aicore__ inline void WsCopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, int64_t dataLen)
+{
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPadExtParams<T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0)};
+    DataCopyPad(dstTensor, srcTensor, copyParams, padParams);
+}
+
+template <typename T>
+__aicore__ inline void WsCopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, int64_t dataLen)
+{
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPad(dstTensor, srcTensor, copyParams);
+}
+
+template <typename T, typename CAST_T>
+__simd_vf__ inline void WsCastToInt32Vf(__ubuf__ T* srcAddr, __ubuf__ CAST_T* dstAddr, uint16_t loopTimes,
+                                        uint32_t dataLen)
+{
+    MicroAPI::RegTensor<T> srcValue;
+    MicroAPI::RegTensor<CAST_T> dstValue;
+    MicroAPI::MaskReg preg;
+    uint32_t sregMask = dataLen;
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        auto srcReg = MicroAPI::CreateAddrReg<T>(j, static_cast<uint16_t>(WS_VL_B32));
+        auto dstReg = MicroAPI::CreateAddrReg<CAST_T>(j, static_cast<uint16_t>(WS_VL_B32));
+        preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
+        if constexpr (is_same<int16_t, T>::value) {
+            MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(srcValue, srcAddr, srcReg);
+        } else {
+            MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
+        }
+        MicroAPI::Cast<CAST_T, T, wsCastTraitB16ToB32>(dstValue, srcValue, preg);
+        MicroAPI::DataCopy<CAST_T, MicroAPI::StoreDist::DIST_NORM>(dstAddr, dstValue, dstReg, preg);
+    }
+}
+
+template <typename T, typename CAST_T>
+__aicore__ inline void WsCastToInt32(LocalTensor<CAST_T>& dstLocal, LocalTensor<T>& srcLocal, uint32_t dataLen)
+{
+    __local_mem__ T* srcAddr = (__local_mem__ T*)srcLocal.GetPhyAddr();
+    __local_mem__ CAST_T* dstAddr = (__local_mem__ CAST_T*)dstLocal.GetPhyAddr();
+    uint16_t loopTimes = (dataLen + WS_VL_B32 - 1) / WS_VL_B32;
+    WsCastToInt32Vf<T, CAST_T>(srcAddr, dstAddr, loopTimes, dataLen);
+}
+
+template <typename T, typename CAST_T>
+__simd_vf__ inline void WsCastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ T* dstAddr, uint16_t loopTimes,
+                                         uint32_t dataLen)
+{
+    MicroAPI::RegTensor<CAST_T> srcValue;
+    MicroAPI::MaskReg preg;
+    uint32_t sregMask = dataLen;
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        auto srcReg = MicroAPI::CreateAddrReg<CAST_T>(j, static_cast<uint16_t>(WS_VL_B32));
+        auto dstReg = MicroAPI::CreateAddrReg<T>(j, static_cast<uint16_t>(WS_VL_B32));
+        preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
+        MicroAPI::DataCopy<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
+        if constexpr (is_same<int16_t, T>::value) {
+            MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
+                                                                     dstReg, preg);
+        } else {
+            MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
+                                                                      dstReg, preg);
+        }
+    }
+}
+
+template <typename T, typename CAST_T>
+__aicore__ inline void WsCastToOrigin(LocalTensor<T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen)
+{
+    __local_mem__ CAST_T* srcAddr = (__local_mem__ CAST_T*)srcLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)dstLocal.GetPhyAddr();
+    uint16_t loopTimes = (dataLen + WS_VL_B32 - 1) / WS_VL_B32;
+    WsCastToOriginVf<T, CAST_T>(srcAddr, dstAddr, loopTimes, dataLen);
+}
+
 template <typename T, typename T2>
 struct IndexAssign {
-    __simt_callee__ __aicore__ inline IndexAssign() {}
-    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, T2 i, T2 idx)
+    __simt_callee__ __aicore__ inline IndexAssign()
+    {}
+    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, T2 i, T2 idx,
+                                                       uint64_t workspaceAddr)
     {
         output[i] = input[idx];
     }
@@ -90,23 +180,30 @@ struct IndexAssign {
 // indexPut assignment function
 template <typename T>
 struct IndexPutAssign {
-    __simt_callee__ __aicore__ inline IndexPutAssign() {}
-    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx)
+    __simt_callee__ __aicore__ inline IndexPutAssign()
+    {}
+    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx,
+                                                       uint64_t workspaceAddr)
     {
         output[idx] = input[i];
     }
 };
 
 // indexPut add function for accumulate mode
-template <typename T>
+template <typename T, bool CAST_INT32 = false>
 struct IndexPutAdd {
-    __simt_callee__ __aicore__ inline IndexPutAdd() {}
-    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx)
+    __simt_callee__ __aicore__ inline IndexPutAdd()
+    {}
+    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx,
+                                                       uint64_t workspaceAddr)
     {
         if constexpr (is_same<bool, T>::value) {
             if (input[i]) {
                 output[idx] = true;
             }
+        } else if constexpr (CAST_INT32 && is_same<int16_t, T>::value) {
+            asc_atomic_add(reinterpret_cast<__gm__ int32_t*>(workspaceAddr) + idx,
+                           static_cast<int32_t>(input[i]));
         } else {
             asc_atomic_add(output + idx, input[i]);
         }
@@ -174,7 +271,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
             inputIndex += curIdx * localIndexedDimStride[j];
         }
         inputIndex += thirdLoopIdx;
-        F()(outputGm_, inputXGm_, i, inputIndex);
+        F()(outputGm_, inputXGm_, i, inputIndex, calcParamsPtr_->workspaceGmAddr_);
     }
 }
 
@@ -242,17 +339,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
             inputIndex += current_loop_idx * localNonIndexedStride[k];
             remLength = remLength - current_loop_idx * localFusedNonIndexedStride[k];
         }
-        F()(outputGm_, inputXGm_, i, inputIndex);
+        F()(outputGm_, inputXGm_, i, inputIndex, calcParamsPtr_->workspaceGmAddr_);
     }
 }
 
-template <typename T, typename F, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32 = false>
 class KernelIndex {
 public:
     __aicore__ inline KernelIndex(){};
-    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
-                                GM_ADDR indices, IndexSimtTilingData tilingData, GM_ADDR value = nullptr);
+    __aicore__ inline void Init(
+        GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+        IndexSimtTilingData tilingData, GM_ADDR value = nullptr, GM_ADDR workspace = nullptr);
     __aicore__ inline void ComputeStrides(IndexSimtTilingData tilingData);
+    __aicore__ inline void CopyVarToWsPerLoop(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CopyWsToVarPerLoop(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CopyVarToWs();
+    __aicore__ inline void CopyWsToVar();
 
     __aicore__ inline void Process();
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
@@ -295,10 +397,19 @@ private:
     bool isIndexPut_{false};
     bool accumulateMode_{false};
     __ubuf__ calcParams<T2>* calcParamsPtr_;
+
+    AscendC::GlobalTensor<int32_t> wsGm_;
+    TQue<QuePosition::VECIN, WS_DB_BUFFER> wsVarQue_;
+    TQue<QuePosition::VECIN, WS_DB_BUFFER> wsCastQue_;
+    int64_t wsNormBlockData_{0};
+    int64_t wsUsedCoreNum_{0};
+    int64_t wsLoopNum_{0};
+    int64_t wsTailLoopLength_{0};
+    bool needWorkspace_{false};
 };
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline __gm__ P* KernelIndex<T, F, P, T2>::GetInputTensorAddr(uint16_t index)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline __gm__ P* KernelIndex<T, F, P, T2, CAST_INT32>::GetInputTensorAddr(uint16_t index)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(inTensorPtr_);
     uint64_t tensorPtrOffset = *dataAddr; // The offset of the data address from the first address.
@@ -307,8 +418,8 @@ __aicore__ inline __gm__ P* KernelIndex<T, F, P, T2>::GetInputTensorAddr(uint16_
     return reinterpret_cast<__gm__ P*>(*(tensorPtr + index));
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndex<T, F, P, T2>::ComputeStrides(IndexSimtTilingData tilingData)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::ComputeStrides(IndexSimtTilingData tilingData)
 {
     // cpmpute different kinds of strides
     uint64_t currentStride = 1;
@@ -351,10 +462,11 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::ComputeStrides(IndexSimtTilingD
     }
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes,
-                                                      GM_ADDR indexedStrides, GM_ADDR indices,
-                                                      IndexSimtTilingData tilingData, GM_ADDR value)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::Init(
+    GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+    IndexSimtTilingData tilingData, GM_ADDR value,
+    GM_ADDR workspace)
 {
     if (value != nullptr) {
         isIndexPut_ = true;
@@ -407,12 +519,121 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     calcParamsPtr_->m_[INDEX_ZERO] = m1_;
     calcParamsPtr_->m_[INDEX_ONE] = m2_;
     calcParamsPtr_->m_[INDEX_TWO] = m3_;
+
+    if constexpr (CAST_INT32) {
+        needWorkspace_ = isIndexPut_ && accumulateMode_ && (workspace != nullptr);
+        if (needWorkspace_) {
+            wsGm_.SetGlobalBuffer((__gm__ int32_t*)workspace, inputLength_);
+            calcParamsPtr_->workspaceGmAddr_ = (uint64_t)wsGm_.GetPhyAddr();
+            int64_t totalData = static_cast<int64_t>(inputLength_);
+            wsNormBlockData_ = (totalData + static_cast<int64_t>(blockNums_) - 1) /
+                               static_cast<int64_t>(blockNums_);
+            int64_t minDealNum = WS_LEAST_DEAL_SIZE / sizeof(T);
+            wsNormBlockData_ = wsNormBlockData_ > minDealNum ? wsNormBlockData_ : minDealNum;
+            wsUsedCoreNum_ = (totalData + wsNormBlockData_ - 1) / wsNormBlockData_;
+            int64_t tailBlockData = totalData - (wsUsedCoreNum_ - 1) * wsNormBlockData_;
+            int64_t curCoreData = static_cast<int64_t>(blockId_) != (wsUsedCoreNum_ - 1)
+                                  ? wsNormBlockData_ : tailBlockData;
+            wsLoopNum_ = curCoreData / WS_UB_FACTOR;
+            wsTailLoopLength_ = curCoreData - wsLoopNum_ * WS_UB_FACTOR;
+            pipe.InitBuffer(wsVarQue_, WS_DB_BUFFER, WS_UB_FACTOR * sizeof(T));
+            pipe.InitBuffer(wsCastQue_, WS_DB_BUFFER, WS_UB_FACTOR * sizeof(int32_t));
+        }
+    }
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndex<T, F, P, T2>::Process()
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::CopyVarToWsPerLoop(int64_t offset, int64_t dataLen)
+{
+    LocalTensor<T> xLocal = wsVarQue_.template AllocTensor<T>();
+    WsCopyIn<T>(xLocal, outputGm_[offset], dataLen);
+    wsVarQue_.EnQue(xLocal);
+
+    event_t eventMte3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMte3toV);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3toV);
+
+    LocalTensor<T> yLocal = wsVarQue_.template DeQue<T>();
+    LocalTensor<int32_t> castDst = wsCastQue_.template AllocTensor<int32_t>();
+    WsCastToInt32<T, int32_t>(castDst, yLocal, static_cast<uint32_t>(dataLen));
+    wsCastQue_.EnQue(castDst);
+
+    event_t eventVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+
+    LocalTensor<int32_t> dstLocal = wsCastQue_.template DeQue<int32_t>();
+    WsCopyOut<int32_t>(wsGm_[offset], dstLocal, dataLen);
+    wsVarQue_.FreeTensor(yLocal);
+    wsCastQue_.FreeTensor(dstLocal);
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::CopyWsToVarPerLoop(int64_t offset, int64_t dataLen)
+{
+    LocalTensor<int32_t> xLocal = wsCastQue_.template AllocTensor<int32_t>();
+    WsCopyIn<int32_t>(xLocal, wsGm_[offset], dataLen);
+    wsCastQue_.EnQue(xLocal);
+
+    event_t eventMte3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMte3toV);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3toV);
+
+    LocalTensor<int32_t> yLocal = wsCastQue_.template DeQue<int32_t>();
+    LocalTensor<T> castDst = wsVarQue_.template AllocTensor<T>();
+    WsCastToOrigin<T, int32_t>(castDst, yLocal, static_cast<uint32_t>(dataLen));
+    wsVarQue_.EnQue(castDst);
+
+    event_t eventVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+
+    LocalTensor<T> dstLocal = wsVarQue_.template DeQue<T>();
+    WsCopyOut<T>(outputGm_[offset], dstLocal, dataLen);
+    wsCastQue_.FreeTensor(yLocal);
+    wsVarQue_.FreeTensor(dstLocal);
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::CopyVarToWs()
+{
+    int64_t blockOffset = static_cast<int64_t>(blockId_) * wsNormBlockData_;
+    for (int64_t idx = 0; idx < wsLoopNum_; idx++) {
+        int64_t offset = blockOffset + idx * WS_UB_FACTOR;
+        CopyVarToWsPerLoop(offset, WS_UB_FACTOR);
+    }
+    if (wsTailLoopLength_ > 0) {
+        int64_t offset = blockOffset + wsLoopNum_ * WS_UB_FACTOR;
+        CopyVarToWsPerLoop(offset, wsTailLoopLength_);
+    }
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::CopyWsToVar()
+{
+    int64_t blockOffset = static_cast<int64_t>(blockId_) * wsNormBlockData_;
+    for (int64_t idx = 0; idx < wsLoopNum_; idx++) {
+        int64_t offset = blockOffset + idx * WS_UB_FACTOR;
+        CopyWsToVarPerLoop(offset, WS_UB_FACTOR);
+    }
+    if (wsTailLoopLength_ > 0) {
+        int64_t offset = blockOffset + wsLoopNum_ * WS_UB_FACTOR;
+        CopyWsToVarPerLoop(offset, wsTailLoopLength_);
+    }
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndex<T, F, P, T2, CAST_INT32>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
+    if constexpr (CAST_INT32) {
+        if (needWorkspace_) {
+            if (static_cast<int64_t>(blockId_) < wsUsedCoreNum_) {
+                CopyVarToWs();
+            }
+            SyncAll();
+        }
+    }
     if (indexContinue_) {
         if (indexedDimNum_ == DIM_NUMS_ONE) {
             if (isSmallIndexSize) {
@@ -613,6 +834,14 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
             asc_vf_call<SimtComputeNonContinue<T, F, P, DIM_NUMS_FIVE, DIM_NUMS_ONE, T2, THREAD_DIM>>(
                 dim3{THREAD_DIM}, blockId_, outputLength_, blockNums_, innerLoopLength_, m3_, shift3_,
                 (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
+        }
+    }
+    if constexpr (CAST_INT32) {
+        if (needWorkspace_) {
+            SyncAll();
+            if (static_cast<int64_t>(blockId_) < wsUsedCoreNum_) {
+                CopyWsToVar();
+            }
         }
     }
 }

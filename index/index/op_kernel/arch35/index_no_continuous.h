@@ -40,6 +40,7 @@ struct noConcalcParams {
     uint64_t valueViewStride_[8] = {0, 0, 0, 0};
     bool isIndexPut_{false};
     int32_t valueDimNum_{0};
+    uint64_t workspaceGmAddr_{0};
 };
 
 namespace Index {
@@ -110,17 +111,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
                 index += valueFactor * calcParamsPtr_->valueStride_[j];
             }
         }
-        F()(outputGm_, inputXGm_, index, inputIndex);
+        F()(outputGm_, inputXGm_, index, inputIndex, calcParamsPtr_->workspaceGmAddr_);
     }
 }
 
-template <typename T, typename F, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32 = false>
 class KernelIndexNoContiguous {
 public:
     __aicore__ inline KernelIndexNoContiguous(){};
-    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
-                                GM_ADDR indices, IndexNonContinuousTilingData tilingData, GM_ADDR value = nullptr);
+    __aicore__ inline void Init(
+        GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+        IndexNonContinuousTilingData tilingData, GM_ADDR value = nullptr,
+        GM_ADDR workspace = nullptr);
     __aicore__ inline void ComputeParameter(IndexNonContinuousTilingData tilingData);
+    __aicore__ inline void CopyVarToWsPerLoop(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CopyWsToVarPerLoop(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CopyVarToWs();
+    __aicore__ inline void CopyWsToVar();
 
     __aicore__ inline void Process();
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
@@ -145,18 +152,30 @@ private:
     uint32_t indexContinue_{1};
     uint32_t indexedSizesNum_{0};
     bool isIndexPut_{false};
+    bool accumulateMode_{false};
+    uint64_t inputLength_{1};
 
-    __ubuf__ noConcalcParams<T2>* calcParamsPtr_;
+    __ubuf__ noConcalcParams<T2> *calcParamsPtr_;
+
+    AscendC::GlobalTensor<int32_t> wsGm_;
+    TQue<QuePosition::VECIN, 1> wsVarQue_;
+    TQue<QuePosition::VECIN, 1> wsCastQue_;
+    int64_t wsNormBlockData_{0};
+    int64_t wsUsedCoreNum_{0};
+    int64_t wsLoopNum_{0};
+    int64_t wsTailLoopLength_{0};
+    bool needWorkspace_{false};
 };
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes,
-                                                                  GM_ADDR indexedStrides, GM_ADDR indices,
-                                                                  IndexNonContinuousTilingData tilingData,
-                                                                  GM_ADDR value)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::Init(
+    GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+    IndexNonContinuousTilingData tilingData, GM_ADDR value,
+    GM_ADDR workspace)
 {
     if (value != nullptr) {
         isIndexPut_ = true;
+        accumulateMode_ = tilingData.accumulateMode;
         inputXGm_.SetGlobalBuffer((__gm__ T*)(value));
         outputGm_.SetGlobalBuffer((__gm__ T*)(output));
     } else {
@@ -171,6 +190,7 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(GM_ADDR output
     calcParamsPtr_->isIndexPut_ = false;
     inTensorPtr_ = indices;
     outputLength_ = tilingData.outputLength;
+    inputLength_ = tilingData.inputLength;
     indexedDimNum_ = tilingData.indexedDimNum;
     inputDimNum_ = tilingData.inputDimNum;
     indexedNum_ = tilingData.indexSize;
@@ -183,10 +203,31 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(GM_ADDR output
     for (size_t i = 0; i < indexedNum_; ++i) {
         calcParamsPtr_->indexList_[i] = (uint64_t)GetInputTensorAddr(i);
     }
+
+    if constexpr (CAST_INT32) {
+        needWorkspace_ = isIndexPut_ && accumulateMode_ && (workspace != nullptr);
+        if (needWorkspace_) {
+            wsGm_.SetGlobalBuffer((__gm__ int32_t*)workspace, inputLength_);
+            calcParamsPtr_->workspaceGmAddr_ = (uint64_t)wsGm_.GetPhyAddr();
+            int64_t totalData = static_cast<int64_t>(inputLength_);
+            wsNormBlockData_ = (totalData + static_cast<int64_t>(blockNums_) - 1) /
+                               static_cast<int64_t>(blockNums_);
+            int64_t minDealNum = 512 / sizeof(T);
+            wsNormBlockData_ = wsNormBlockData_ > minDealNum ? wsNormBlockData_ : minDealNum;
+            wsUsedCoreNum_ = (totalData + wsNormBlockData_ - 1) / wsNormBlockData_;
+            int64_t tailBlockData = totalData - (wsUsedCoreNum_ - 1) * wsNormBlockData_;
+            int64_t curCoreData = static_cast<int64_t>(blockId_) != (wsUsedCoreNum_ - 1)
+                                  ? wsNormBlockData_ : tailBlockData;
+            wsLoopNum_ = curCoreData / 2048;
+            wsTailLoopLength_ = curCoreData - wsLoopNum_ * 2048;
+            pipe.InitBuffer(wsVarQue_, 1, 2048 * sizeof(T));
+            pipe.InitBuffer(wsCastQue_, 1, 2048 * sizeof(int32_t));
+        }
+    }
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeParameter(IndexNonContinuousTilingData tilingData)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::ComputeParameter(IndexNonContinuousTilingData tilingData)
 {
     T2 m;
     T2 shift;
@@ -265,8 +306,8 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeParameter(In
     }
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline __gm__ P* KernelIndexNoContiguous<T, F, P, T2>::GetInputTensorAddr(uint16_t index)
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline __gm__ P* KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::GetInputTensorAddr(uint16_t index)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(inTensorPtr_);
     uint64_t tensorPtrOffset = *dataAddr; // The offset of the data address from the first address.
@@ -275,12 +316,99 @@ __aicore__ inline __gm__ P* KernelIndexNoContiguous<T, F, P, T2>::GetInputTensor
     return reinterpret_cast<__gm__ P*>(*(tensorPtr + index));
 }
 
-template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Process()
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::CopyVarToWsPerLoop(int64_t offset, int64_t dataLen)
+{
+    LocalTensor<T> xLocal = wsVarQue_.template AllocTensor<T>();
+    WsCopyIn<T>(xLocal, outputGm_[offset], dataLen);
+    wsVarQue_.EnQue(xLocal);
+
+    event_t eventMte3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMte3toV);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3toV);
+
+    LocalTensor<T> yLocal = wsVarQue_.template DeQue<T>();
+    LocalTensor<int32_t> castDst = wsCastQue_.template AllocTensor<int32_t>();
+    WsCastToInt32<T, int32_t>(castDst, yLocal, static_cast<uint32_t>(dataLen));
+    wsCastQue_.EnQue(castDst);
+
+    event_t eventVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+
+    LocalTensor<int32_t> dstLocal = wsCastQue_.template DeQue<int32_t>();
+    WsCopyOut<int32_t>(wsGm_[offset], dstLocal, dataLen);
+    wsVarQue_.FreeTensor(yLocal);
+    wsCastQue_.FreeTensor(dstLocal);
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::CopyWsToVarPerLoop(int64_t offset, int64_t dataLen)
+{
+    LocalTensor<int32_t> xLocal = wsCastQue_.template AllocTensor<int32_t>();
+    WsCopyIn<int32_t>(xLocal, wsGm_[offset], dataLen);
+    wsCastQue_.EnQue(xLocal);
+
+    event_t eventMte3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMte3toV);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3toV);
+
+    LocalTensor<int32_t> yLocal = wsCastQue_.template DeQue<int32_t>();
+    LocalTensor<T> castDst = wsVarQue_.template AllocTensor<T>();
+    WsCastToOrigin<T, int32_t>(castDst, yLocal, static_cast<uint32_t>(dataLen));
+    wsVarQue_.EnQue(castDst);
+
+    event_t eventVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVtoMTE3);
+
+    LocalTensor<T> dstLocal = wsVarQue_.template DeQue<T>();
+    WsCopyOut<T>(outputGm_[offset], dstLocal, dataLen);
+    wsCastQue_.FreeTensor(yLocal);
+    wsVarQue_.FreeTensor(dstLocal);
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::CopyVarToWs()
+{
+    int64_t blockOffset = static_cast<int64_t>(blockId_) * wsNormBlockData_;
+    for (int64_t idx = 0; idx < wsLoopNum_; idx++) {
+        int64_t offset = blockOffset + idx * 2048;
+        CopyVarToWsPerLoop(offset, 2048);
+    }
+    if (wsTailLoopLength_ > 0) {
+        int64_t offset = blockOffset + wsLoopNum_ * 2048;
+        CopyVarToWsPerLoop(offset, wsTailLoopLength_);
+    }
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::CopyWsToVar()
+{
+    int64_t blockOffset = static_cast<int64_t>(blockId_) * wsNormBlockData_;
+    for (int64_t idx = 0; idx < wsLoopNum_; idx++) {
+        int64_t offset = blockOffset + idx * 2048;
+        CopyWsToVarPerLoop(offset, 2048);
+    }
+    if (wsTailLoopLength_ > 0) {
+        int64_t offset = blockOffset + wsLoopNum_ * 2048;
+        CopyWsToVarPerLoop(offset, wsTailLoopLength_);
+    }
+}
+
+template <typename T, typename F, typename P, typename T2, bool CAST_INT32>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2, CAST_INT32>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
-    if (indexedNum_ == NOCON_COUNT_NUMS_ONE && indexedDimNum_ == NOCON_DIM_NUMS_ONE &&
-        inputDimNum_ == NOCON_DIM_NUMS_ONE) {
+    if constexpr (CAST_INT32) {
+        if (needWorkspace_) {
+            if (static_cast<int64_t>(blockId_) < wsUsedCoreNum_) {
+                CopyVarToWs();
+            }
+            SyncAll();
+        }
+    }
+    if (indexedNum_ == NOCON_COUNT_NUMS_ONE && indexedDimNum_ == NOCON_DIM_NUMS_ONE && inputDimNum_ == NOCON_DIM_NUMS_ONE) {
         asc_vf_call<SimtComputeNoContinuous<T, F, P, NOCON_COUNT_NUMS_ONE, NOCON_DIM_NUMS_ONE, NOCON_DIM_NUMS_ONE, T2>>(
             dim3{NONCON_THREAD_DIM}, blockId_, outputLength_, blockNums_, firstIndexedDim_,
             (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
@@ -513,6 +641,14 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Process()
             SimtComputeNoContinuous<T, F, P, NOCON_COUNT_NUMS_FOUR, NOCON_DIM_NUMS_FOUR, NOCON_DIM_NUMS_FOUR, T2>>(
             dim3{NONCON_THREAD_DIM}, blockId_, outputLength_, blockNums_, firstIndexedDim_,
             (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
+    }
+    if constexpr (CAST_INT32) {
+        if (needWorkspace_) {
+            SyncAll();
+            if (static_cast<int64_t>(blockId_) < wsUsedCoreNum_) {
+                CopyWsToVar();
+            }
+        }
     }
 }
 

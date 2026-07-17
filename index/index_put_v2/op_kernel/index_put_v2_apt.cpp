@@ -80,8 +80,9 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
-        Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        constexpr bool needCast = std::is_same<DTYPE_X, int16_t>::value;
+        Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X, needCast>, DTYPE_INDICES, indexOffsetType, needCast> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value, userWS);
         op.Process();
         // ---------------- Non-contiguous ---------------
     } else if constexpr (IS_NOCON && !IS_ACCUMULATE && !std::is_same<DTYPE_X, int4>::value) {
@@ -98,8 +99,9 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexNonContinuousTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
-        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        constexpr bool needCast = std::is_same<DTYPE_X, int16_t>::value;
+        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X, needCast>, DTYPE_INDICES, indexOffsetType, needCast> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value, userWS);
         op.Process();
         // ---------------- SIMD -------------------------
     } else if constexpr (IS_SIMD && !IS_ACCUMULATE) {

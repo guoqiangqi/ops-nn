@@ -39,6 +39,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     struct TensorMeta {
         std::vector<int64_t> shape;
         std::vector<int64_t> stride;

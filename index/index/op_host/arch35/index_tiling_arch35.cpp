@@ -194,6 +194,23 @@ uint64_t IndexSimtTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength);
 }
 
+ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
+{
+    size_t* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
+    // todo check 为什么这里不加上Int16的判断？ 
+    if (isIndexPut_ && accumulateMode_) {
+        auto firstInput = context_->GetInputDesc(0);
+        if (firstInput != nullptr && firstInput->GetDataType() == ge::DT_INT16) {
+            int64_t varWsSize = static_cast<int64_t>(inputLength_) * sizeof(int32_t);
+            varWsSize = (varWsSize + 511) / 512 * 512;
+            workspace[0] += static_cast<size_t>(varWsSize);
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus IndexSimtTiling::PostTiling()
 {
     uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
