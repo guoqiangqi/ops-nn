@@ -1199,21 +1199,10 @@ private:
         // 1) 准备待排索引：srcIndexGlobalUser(uint32) -> idxValGlobal(float)（只读 srcIndexGlobalUser，不改动）
         PrepareIdxForSort(rowId, copyCnt);
 
-        // 将待排长度 pad 到 S_PART_MIN_LEN(1024) 整数倍，消除 SortAll 的尾段路径，
-        // 使排序输入结构与已验证的 guessK 全排序路径（均匀 1024 分段）完全一致。
-        // padding 区填哨兵 rowLen（大于任何真实列索引），降序排序后聚在最前，扫描时跳过。
-        uint32_t paddedCnt = Align(copyCnt, S_PART_MIN_LEN);
-        if (paddedCnt > copyCnt) {
-            uint32_t padGap = paddedCnt - copyCnt;
-            LocalTensor<float> sentinelBuf = buf2.Get<float>();
-            Duplicate(sentinelBuf, static_cast<float>(static_cast<int32_t>(this->rowLen)), Align(padGap, EIGHT));
-            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
-            DataCopyPad(idxValGlobal[startIndex + copyCnt], sentinelBuf,
-                        {1, (uint32_t)(padGap * sizeof(float)), 0, 0, 0});
-            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-        }
-
         // 2) 复用 SortAll 对索引做降序排序，结果就地写回 idxValGlobal。
+        //    不做 padding：直接以 copyCnt 走 guessK 已验证的尾段路径（eightKPartTail 处理不足 1024 的尾段），
+        //    使 SortAll 各 region（sortPart/sortAll/idxVal/idxPos）写入范围 ≤ copyCnt ≤ rowLen，
+        //    绝不溢出 1×count 的 scratch（rowLen 非 1024 整数倍时 Align 会超出 rowLen 而踩内存）。
         //    绕开 softmax(inputIsLogits=false) 与 cumsum 截断(topp 设极大值)，
         //    GM 参数全部重定向到专用 scratch，不触碰采样要用的 logitsGlobalUser/srcIndexGlobalUser。
         TOPKPParams sp = this->params; // 局部副本，避免污染 this->params（后续行的 guessK 路径仍需原值）
@@ -1224,18 +1213,18 @@ private:
         sp.topp = 1e30f;
         sp.tensor0 = buf0.Get<float>();
         sp.tensor1 = buf5.Get<float>();
-        sp.eightKPartNum = paddedCnt / S_PART_MIN_LEN;
-        sp.eightKPartTail = 0;
-        sp.eightKPartTailPad = 0;
+        sp.eightKPartNum = SafeCeil(copyCnt, S_PART_MIN_LEN);
+        sp.eightKPartTail = copyCnt % S_PART_MIN_LEN;
+        sp.eightKPartTailPad = SafeCeil(sp.eightKPartTail, THIRTY_TWO) * THIRTY_TWO;
         sp.sortOnly = true;
         sortOp.SortAll(sp, idxValGlobal, sortPartGlobalUser, sortAllGlobalUser, idxPosGlobal);
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
 
         // 3) 扫描降序排序后的索引，识别连续段并整段搬运。
-        //    跳过哨兵(idx >= rowLen)；降序连续: curIdx == prevIdx - 1；segStart 跟踪段的低端列索引。
+        //    无 padding，直接扫 copyCnt 个真实索引；降序连续: curIdx == prevIdx - 1；segStart 跟踪段的低端列索引。
         LocalTensor<float> idxChunk = buf1.Get<float>();
         uint32_t maxNum = GM_COPY_PER_FLOAT_MAX;
-        uint32_t remain = paddedCnt;
+        uint32_t remain = copyCnt;
         uint32_t off = 0;
         int32_t segStart = 0;
         uint32_t segLen = 0;
@@ -1248,9 +1237,6 @@ private:
             SetWaitFlag<HardEvent::MTE2_S>(HardEvent::MTE2_S);
             for (uint32_t i = 0; i < curLen; i++) {
                 int32_t curIdx = static_cast<int32_t>(static_cast<int64_t>(idxChunk.GetValue(i)));
-                if (curIdx >= static_cast<int32_t>(this->rowLen)) {
-                    continue; // 哨兵，跳过
-                }
                 if (first) {
                     segStart = curIdx;
                     segLen = 1;
