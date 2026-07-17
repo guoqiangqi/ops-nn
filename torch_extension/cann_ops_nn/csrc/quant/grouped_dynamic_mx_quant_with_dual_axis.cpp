@@ -16,9 +16,12 @@ namespace cann_ops_nn {
 namespace quant {
 namespace {
 constexpr int64_t X_DIM_NUM = 2;
+constexpr int64_t GROUP_INDEX_DIM_NUM = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t SPLIT_BLOCK_SIZE = 64;
 constexpr int64_t RINT_ROUND_MODE = 0;
+constexpr int64_t DEFAULT_SCALE_ALG = 1;
+constexpr double DEFAULT_DST_TYPE_MAX = 0.0;
 constexpr int64_t DST_TYPE_FP8_E5M2 = 23;
 constexpr int64_t DST_TYPE_FP8_E4M3FN = 24;
 
