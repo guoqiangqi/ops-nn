@@ -41,21 +41,17 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = 
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFromSocVersion()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201: {
-            return ASCEND910B_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_3510: {
-            return ASCEND950_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_1001: {
-            return ASCEND910_DTYPE_SUPPORT_LIST;
-        }
-        default: {
-            return ASCEND910_DTYPE_SUPPORT_LIST;
-        }
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+        return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
+    if (socVersion == SocVersion::ASCEND910_95) {
+        return ASCEND950_DTYPE_SUPPORT_LIST;
+    }
+    if (socVersion == SocVersion::ASCEND910) {
+        return ASCEND910_DTYPE_SUPPORT_LIST;
+    }
+    return ASCEND910_DTYPE_SUPPORT_LIST;
 }
 
 static bool CheckNotNull(
@@ -162,9 +158,9 @@ static void CheckIsFirstStep(bool isFirstStep)
 }
 
 static bool CheckAttr(
-    const aclTensorList *momentumBufferListOptionalRef, 
-    float weightDecay, float momentum, float lr, 
-    float dampening, bool nesterov) 
+    const aclTensorList *momentumBufferListOptionalRef,
+    float weightDecay, float momentum, float lr,
+    float dampening, bool nesterov)
 {
     if (weightDecay < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightDecay[%f] shoule be greater or equal than 0", weightDecay);
@@ -197,12 +193,12 @@ static bool CheckAttr(
 static bool CheckShape(
     const aclTensorList *paramsRef,
     const aclTensorList *gradsRef,
-    const aclTensorList *momentumBufferListOptionalRef) 
+    const aclTensorList *momentumBufferListOptionalRef)
 {
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
         op::Shape expectShape = (*paramsRef)[i]->GetViewShape();
-        if((*gradsRef)[i]->GetViewShape() != expectShape || 
-            (momentumBufferListOptionalRef != nullptr && 
+        if((*gradsRef)[i]->GetViewShape() != expectShape ||
+            (momentumBufferListOptionalRef != nullptr &&
             (*momentumBufferListOptionalRef)[i]->GetViewShape() != expectShape)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
             return false;
@@ -229,7 +225,7 @@ const aclTensor* FlattenDims(const aclTensor* tensor, aclOpExecutor* executor)
 {
     op::Shape shapeTensor = tensor->GetViewShape();
     int64_t dimNum = shapeTensor.GetDimNum();
-    
+
     op::Shape newShape;
     int64_t catdimSize = 1;
     for (int64_t i = 0; i < dimNum; i++) {
