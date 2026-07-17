@@ -67,11 +67,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     if (!this->coreActive_)
         return;
 
-    // Per-group cout: each core handles groupsPerCore groups.
-    uint32_t effectiveGroupsPar = (this->tiling_->singleCoreGroupOpt != 0) ?
-                                      this->tiling_->singleCoreGroupOpt : this->tiling_->groups;
+    // Per-group cout: each core handles singleGroups_ groups (tail-aware from InitCommon).
     uint32_t groupCoutPar = this->tiling_->cout / this->tiling_->groups;
-    uint32_t groupsPerCorePar = effectiveGroupsPar / this->tiling_->groupDim;
+    uint32_t groupsPerCorePar = this->isGroupOpt_ ? this->ogPerCore_ : this->singleGroups_;
     coutAligned_ = AlignB(groupsPerCorePar * groupCoutPar, GN0);
 
     n1Total_ = coutAligned_ / GN0;
@@ -113,12 +111,13 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     uint32_t effectiveGroupsPb = (this->tiling_->singleCoreGroupOpt != 0) ?
                                      this->tiling_->singleCoreGroupOpt : this->tiling_->groups;
     if (effectiveGroupsPb > 1) {
-        uint32_t gpc = effectiveGroupsPb / this->tiling_->groupDim;
+        // Use tail-aware counts from InitCommon (via base class).
+        uint32_t realCnt = this->isGroupOpt_ ? this->ogPerCore_ : this->singleGroups_;
         uint32_t gCin = this->tiling_->cin / this->tiling_->groups;
-        uint32_t caBlk = AlignB(gpc * gCin, this->GK0);
-        uint32_t paddedCin = (this->tiling_->groupDim - 1) * gpc * gCin + caBlk;
+        uint32_t caBlk = AlignB(realCnt * gCin, this->GK0);
+        uint32_t paddedCin = (this->tiling_->groupDim - 1) * realCnt * gCin + caBlk;
         uint64_t hwIn = static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
-        uint64_t groupFmapCinOff = static_cast<uint64_t>(this->groupIdx_) * gpc * gCin;
+        uint64_t groupFmapCinOff = static_cast<uint64_t>(this->groupIdx_) * realCnt * gCin;
         uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * paddedCin * hwIn;
         fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
                                 this->cinAligned_ * hwIn);
