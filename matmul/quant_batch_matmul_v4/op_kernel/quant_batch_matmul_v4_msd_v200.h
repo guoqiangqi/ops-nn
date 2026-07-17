@@ -557,16 +557,33 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* Debug: verify x1 ZZ fractal data in L1 for group 0, core 0.
              * ZZ fractal: 16 rows × 64 int4b_t per fractal (32B/row, 512B/fractal).
              * m0 = row 0 (high nibble), m1 = row 1 (low nibble).
-             * Fractal f starts at element f * mRound * colElem (= f * 1024). */
+             * Fractal f starts at element f * mRound * colElem (= f * 1024).
+             * Sync: WaitFlag<MTE2_MTE1> only syncs MTE2→MTE1, NOT MTE2→scalar.
+             * On 310P scalar is synchronous with V only, so add MTE2_V sync
+             * so GetValue (on scalar) sees the MTE2 write. */
             if (loopK == 0 && coreIdx_ == 0) {
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
                 for (uint32_t f = 0; f < 2 && f < kFracCount; f++) {
                     uint32_t base = f * mRound * colElem;
-                    printf("V200:KG0 x1L1(ZZ) frac=%u m0[0:16]:", f);
+                    uint32_t gmColOff = f * colElem;
+                    /* Print GM source for comparison */
+                    printf("V200:KG0 GM m0 col%u[0:16]:", f);
+                    for (uint32_t i = 0; i < 16; i++) {
+                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBase + 0 * kSize_ + gmColOff + i)));
+                    }
+                    printf("\n");
+                    printf("V200:KG0 L1 frac%u m0[0:16]:", f);
                     for (uint32_t i = 0; i < 16; i++) {
                         printf(" %d", static_cast<int>(x1L1.GetValue(base + i)));
                     }
                     printf("\n");
-                    printf("V200:KG0 x1L1(ZZ) frac=%u m1[0:16]:", f);
+                    printf("V200:KG0 GM m1 col%u[0:16]:", f);
+                    for (uint32_t i = 0; i < 16; i++) {
+                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBase + 1 * kSize_ + gmColOff + i)));
+                    }
+                    printf("\n");
+                    printf("V200:KG0 L1 frac%u m1[0:16]:", f);
                     for (uint32_t i = 0; i < 16; i++) {
                         printf(" %d", static_cast<int>(x1L1.GetValue(base + colElem + i)));
                     }
