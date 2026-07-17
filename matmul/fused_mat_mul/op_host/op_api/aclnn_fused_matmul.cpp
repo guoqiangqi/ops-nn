@@ -47,8 +47,8 @@ static constexpr size_t DIM_LEN_MAX_RELU = 6;
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
 // Remove an op type from this list when x1/x2 batch-axis broadcast is supported for that type.
-static const std::vector<const char*> kBatchBroadcastUnsupportedOpTypes = {
-    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"};
+static const std::vector<const char*> kBatchBroadcastUnsupportedOpTypes = {"",         "16cast32",  "add", "mul",
+                                                                           "gelu_erf", "gelu_tanh", "relu"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
@@ -186,34 +186,17 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* x2, const aclTe
     return true;
 }
 
-static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, const aclTensor* y)
+static bool CheckNoBroadcastBatchShape(
+    const aclTensor* x, const aclTensor* x2, const aclTensor* y, const char* fusedOpType)
 {
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
+    bool checkX1X2BatchShape = IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes);
+    bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
     for (size_t i = 0; i < batchDimNum; ++i) {
-        if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "relu or empty op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
-                    "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
-                    i, xShape[i], i, x2Shape[i], i, yShape[i]);
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool CheckX1X2BatchShape(const aclTensor* x, const aclTensor* x2, const char* fusedOpType)
-{
-    if (!IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
-        return true;
-    }
-    const auto& xShape = x->GetViewShape();
-    const auto& x2Shape = x2->GetViewShape();
-    size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
-    for (size_t i = 0; i < batchDimNum; ++i) {
-        if (xShape[i] != x2Shape[i]) {
+        if (checkX1X2BatchShape && xShape[i] != x2Shape[i]) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "aclnnFusedMatmul", "x1, x2",
                 FormatString("%s, %s", op::ToString(xShape).GetString(), op::ToString(x2Shape).GetString()).c_str(),
@@ -222,6 +205,13 @@ static bool CheckX1X2BatchShape(const aclTensor* x, const aclTensor* x2, const c
                     "support batch-axis broadcast",
                     fusedOpType)
                     .c_str());
+            return false;
+        }
+        if (isReluOrEmpty && xShape[i] != yShape[i]) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "relu or empty op type only supports no-broadcast output batch shape, but x batch dim[%zu] is "
+                    "%ld, y batch dim[%zu] is %ld.",
+                    i, xShape[i], i, yShape[i]);
             return false;
         }
     }
@@ -304,8 +294,6 @@ static inline bool CheckShape(
         return false;
     }
 
-    CHECK_RET(CheckX1X2BatchShape(x, x2, fusedOpType), false);
-
     // check dimensions of x and y must be same
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -314,9 +302,7 @@ static inline bool CheckShape(
         return false;
     }
 
-    if (isReluOrEmpty) {
-        CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y), false);
-    }
+    CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y, fusedOpType), false);
     if (isGelu) {
         CHECK_RET(CheckGeluBatchShape(x), false);
     }

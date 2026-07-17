@@ -478,13 +478,20 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
         return ge::GRAPH_FAILED;
     }
 
+    const bool batch3Mismatch = batchInfo.batchA3 != batchInfo.batchB3;
+    const bool batch2Mismatch = batchInfo.batchA2 != batchInfo.batchB2;
+    const bool batch1Mismatch = batchInfo.batchA1 != batchInfo.batchB1;
+    const bool batch0Mismatch = batchInfo.batchA0 != batchInfo.batchB0;
+    const bool batchAxisMismatch =
+        aDims != bDims || batch3Mismatch || batch2Mismatch || batch1Mismatch || batch0Mismatch;
+    const bool batch3Invalid = batch3Mismatch && batchInfo.batchA3 != 1UL && batchInfo.batchB3 != 1UL;
+    const bool batch2Invalid = batch2Mismatch && batchInfo.batchA2 != 1UL && batchInfo.batchB2 != 1UL;
+    const bool batch1Invalid = batch1Mismatch && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
+    const bool batch0Invalid = batch0Mismatch && batchInfo.batchA0 != 1UL && batchInfo.batchB0 != 1UL;
+
     auto attrs = context.GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    const bool batchAxisMismatch = aDims != bDims || batchInfo.batchA3 != batchInfo.batchB3 ||
-                                   batchInfo.batchA2 != batchInfo.batchB2 ||
-                                   batchInfo.batchA1 != batchInfo.batchB1 ||
-                                   batchInfo.batchA0 != batchInfo.batchB0;
     if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && batchAxisMismatch) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
@@ -498,14 +505,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
         return ge::GRAPH_FAILED;
     }
 
-    // when BatchB == 1, adjust M = batchA * M, batchA = 1
-    MergeBatchAndMAxis(args, batchInfo); // check if batch merge to M
-
     // Check if batch info is valid, if batch is M broadcast to N, return failed.
-    bool batch3Invalid = batchInfo.batchA3 != batchInfo.batchB3 && batchInfo.batchA3 != 1UL && batchInfo.batchB3 != 1UL;
-    bool batch2Invalid = batchInfo.batchA2 != batchInfo.batchB2 && batchInfo.batchA2 != 1UL && batchInfo.batchB2 != 1UL;
-    bool batch1Invalid = batchInfo.batchA1 != batchInfo.batchB1 && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
-    bool batch0Invalid = batchInfo.batchA0 != batchInfo.batchB0 && batchInfo.batchA0 != 1UL && batchInfo.batchB0 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",
@@ -518,6 +518,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
                 .c_str());
         return ge::GRAPH_FAILED;
     }
+    // when BatchB == 1, adjust M = batchA * M, batchA = 1
+    MergeBatchAndMAxis(args, batchInfo); // check if batch merge to M
+
     OP_TILING_CHECK((GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
