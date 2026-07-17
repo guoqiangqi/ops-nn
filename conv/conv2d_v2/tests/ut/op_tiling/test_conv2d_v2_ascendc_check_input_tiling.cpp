@@ -33,10 +33,8 @@ using namespace ut_util;
 using namespace conv_tiling_utils;
 
 namespace {
-void RunInputCheckTest(const std::string& caseName,
-                       const std::vector<int64_t>& fmShape,
-                       const std::vector<int64_t>& weightShape,
-                       ge::DataType dtype, bool hasBias, bool expectFail)
+void RunInputCheckTest(const std::string& caseName, const std::vector<int64_t>& fmShape,
+                       const std::vector<int64_t>& weightShape, ge::DataType dtype, bool hasBias, bool expectFail)
 {
     int64_t batch = fmShape[0], cin = fmShape[1], hi = fmShape[2], wi = fmShape[3];
     int64_t cout = weightShape[0], ci_per_group = weightShape[1], kH = weightShape[2], kW = weightShape[3];
@@ -51,9 +49,8 @@ void RunInputCheckTest(const std::string& caseName,
     wo = InferOut(convShapeW);
     gert::StorageShape output = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
 
-    std::vector<void*> input_shape_ref = hasBias ?
-        std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
-        std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
+    std::vector<void*> input_shape_ref = hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :
+                                                   std::vector<void*>{&featuremap, &weight, nullptr, nullptr};
     std::vector<void*> output_shapes_ref = {&output};
 
     std::string op_type = "Conv2DV2";
