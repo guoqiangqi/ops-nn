@@ -32,10 +32,11 @@ constexpr uint32_t ATTR_INDEX_TRANSPOSE_X1 = 0;
 constexpr uint32_t ATTR_INDEX_TRANSPOSE_X2 = 1;
 constexpr uint32_t ATTR_INDEX_GROUP_SIZE = 2;
 constexpr uint32_t ATTR_INDEX_ACTIVATION_TYPE = 3;
-constexpr uint32_t ATTR_INDEX_QUANT_MODE = 4;
-constexpr uint32_t ATTR_INDEX_ROUND_MODE = 5;
-constexpr uint32_t ATTR_INDEX_SCALE_ALG = 6;
-constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 7;
+constexpr uint32_t ATTR_INDEX_Y_DTYPE = 4;
+constexpr uint32_t ATTR_INDEX_QUANT_MODE = 5;
+constexpr uint32_t ATTR_INDEX_ROUND_MODE = 6;
+constexpr uint32_t ATTR_INDEX_SCALE_ALG = 7;
+constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 8;
 
 constexpr uint32_t ATTR_INDEX_NUMBERS = 8;
 
