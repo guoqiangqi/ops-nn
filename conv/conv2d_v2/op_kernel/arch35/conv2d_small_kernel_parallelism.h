@@ -72,8 +72,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                                                     isNHWCout, IsHwMode>::Init(const Conv2DTilingData& tiling)
 {
     this->InitCommon(tiling);
-    if (!this->coreActive_)
+    if (!this->coreActive_) {
         return;
+    }
 
     if constexpr (IsHwMode) {
         // HW-mode: fmap W range from this core's Wo range (base InitCommon sets orgWin_ = win).
@@ -94,9 +95,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         } else {
             this->wiLoadStart_ = wiStart - this->tiling_->padLeft;
         }
-        uint32_t winVal = static_cast<uint32_t>(this->tiling_->win);
-        if (wiEnd >= winVal + this->tiling_->padLeft) {
-            this->padRightL1_ = wiEnd - (winVal + this->tiling_->padLeft) + 1;
+        if (wiEnd >= static_cast<uint32_t>(this->tiling_->win) + this->tiling_->padLeft) {
+            this->padRightL1_ = wiEnd - (static_cast<uint32_t>(this->tiling_->win) + this->tiling_->padLeft) + 1;
             this->curWiLoadL1_ -= this->padRightL1_;
         }
         this->orgWin_ = this->curWiLoadL1_;
@@ -131,8 +131,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     uint32_t maxHiL1 = maxHoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) +
                        this->tiling_->padTop + 1;
     uint32_t hinFull = static_cast<uint32_t>(this->tiling_->hin) + this->tiling_->padTop + this->tiling_->padBottom;
-    if (maxHiL1 > hinFull)
+    if (maxHiL1 > hinFull) {
         maxHiL1 = hinFull;
+    }
 
     al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * cinL1_;
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapType);
@@ -183,8 +184,6 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     uint32_t hiStart = hoStart * this->tiling_->strideH;
     uint32_t hiEnd = hoEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1);
-    uint32_t hinVal = static_cast<uint32_t>(this->tiling_->hin);
-
     if (hiStart < this->tiling_->padTop) {
         padTop = this->tiling_->padTop - hiStart;
         hiLoadOff = 0;
@@ -195,7 +194,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     uint32_t needHi = hoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) + padTop +
                       1;
-    uint32_t maxGmRows = hinVal - hiLoadOff;
+    uint32_t maxGmRows = static_cast<uint32_t>(this->tiling_->hin) - hiLoadOff;
     curHi = (needHi < maxGmRows) ? needHi : maxGmRows;
     padBottom = 0;
 }
@@ -238,9 +237,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         wiLoadOff = wiStart - this->tiling_->padLeft;
     }
 
-    uint32_t winVal = static_cast<uint32_t>(this->tiling_->win);
-    if (wiEnd >= winVal + this->tiling_->padLeft) {
-        padRight = wiEnd - (winVal + this->tiling_->padLeft) + 1;
+    if (wiEnd >= static_cast<uint32_t>(this->tiling_->win) + this->tiling_->padLeft) {
+        padRight = wiEnd - (static_cast<uint32_t>(this->tiling_->win) + this->tiling_->padLeft) + 1;
         curWi -= padRight;
     }
 }
@@ -482,17 +480,18 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
     if constexpr (IsHwMode) {
         // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
-        uint32_t woutVal = static_cast<uint32_t>(this->tiling_->wout);
-        bool needMultiDn = (this->actualWo_ < woutVal);
+        bool needMultiDn = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
         bool firstChunk = true;
         for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
             uint32_t curHo = this->hoL0_;
-            if (hoOff + curHo > this->actualHo_)
+            if (hoOff + curHo > this->actualHo_) {
                 curHo = this->actualHo_ - hoOff;
+            }
             for (uint32_t woOff = 0; woOff < this->actualWo_; woOff += this->woL0_) {
                 uint32_t curWo = this->woL0_;
-                if (woOff + curWo > this->actualWo_)
+                if (woOff + curWo > this->actualWo_) {
                     curWo = this->actualWo_ - woOff;
+                }
                 uint32_t curM = curHo * curWo;
                 uint32_t curMAlign = AlignB(curM, GM0);
 
@@ -547,8 +546,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
                     uint32_t kl0Start = kOff / kL0;
                     uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
-                    if (kl0End > kL0Iters)
+                    if (kl0End > kL0Iters) {
                         kl0End = kL0Iters;
+                    }
 
                     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
                     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
@@ -556,8 +556,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                     for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
                         uint32_t kOffInner = kl0 * kL0;
                         uint32_t curKInner = kL0;
-                        if (kOffInner + curKInner > kOff + curKL1)
+                        if (kOffInner + curKInner > kOff + curKL1) {
                             curKInner = kOff + curKL1 - kOffInner;
+                        }
 
                         uint32_t lbuf = kl0 % 2;
                         event_t lev = static_cast<event_t>(lbuf);
@@ -594,10 +595,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                 WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
                 firstChunk = false;
 
-                uint32_t outOff = (this->hoIdxStart_ + hoOff) * woutVal + this->woIdxStart_ + woOff;
+                uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
+                                  this->woIdxStart_ + woOff;
                 uint32_t fpMSize = needMultiDn ? curWo : curM;
                 uint32_t fpDnNum = needMultiDn ? curHo : 1;
-                uint32_t fpDstDnStride = needMultiDn ? woutVal : static_cast<uint32_t>(hwOut);
+                uint32_t fpDstDnStride = needMultiDn ? static_cast<uint32_t>(this->tiling_->wout) :
+                                                       static_cast<uint32_t>(hwOut);
                 if constexpr (isNHWCout) {
                     this->template DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
                         y, cl0, outOff, fpMSize, curMAlign, this->actualCo_, fpDnNum, fpDstDnStride);
@@ -618,8 +621,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     } else {
         for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
             uint32_t curM = this->hoL0_;
-            if (mOff + curM > this->actualM_)
+            if (mOff + curM > this->actualM_) {
                 curM = this->actualM_ - mOff;
+            }
 
             uint32_t curHi, padTop, padBottom, hiLoadOff;
             CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
@@ -680,8 +684,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                 for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
                     uint32_t kOffInner = kl0 * kL0;
                     uint32_t curKInner = kL0;
-                    if (kOffInner + curKInner > kOff + curKL1)
+                    if (kOffInner + curKInner > kOff + curKL1) {
                         curKInner = kOff + curKL1 - kOffInner;
+                    }
 
                     uint32_t lbuf = kl0 % 2; // 2 pingpong
                     event_t lev = static_cast<event_t>(lbuf);
