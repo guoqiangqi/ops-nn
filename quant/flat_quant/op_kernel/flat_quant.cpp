@@ -21,6 +21,20 @@
 
 using namespace FlatQuantNS;
 
+#define INVOKE_FLAT_QUANT_IMPL(Ttype)                                                    \
+    do {                                                                                 \
+        if ASCEND_IS_AIV {                                                               \
+            FlatQuantVecOne<Ttype> op;                                                   \
+            op.Init(kronecker_p1, group_list, out, quant_scale, workspace, &tilingData); \
+            op.Process();                                                                \
+        }                                                                                \
+        if ASCEND_IS_AIC {                                                               \
+            FlatQuantCubeOne<Ttype> op;                                                  \
+            op.Init(x, kronecker_p2, group_list, workspace, &tilingData);                \
+            op.Process();                                                                \
+        }                                                                                \
+    } while (0)
+
 extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2,
                                                  GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale,
                                                  GM_ADDR workspace, GM_ADDR tiling)
@@ -71,15 +85,6 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
         op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(5)) {
-        if ASCEND_IS_AIV {
-            FlatQuantVecOne<DTYPE_X> op;
-            op.Init(kronecker_p1, group_list, out, quant_scale, workspace, &tilingData);
-            op.Process();
-        }
-        if ASCEND_IS_AIC {
-            FlatQuantCubeOne<DTYPE_X> op;
-            op.Init(x, kronecker_p2, group_list, workspace, &tilingData);
-            op.Process();
-        }
+        INVOKE_FLAT_QUANT_IMPL(DTYPE_X);
     }
 }

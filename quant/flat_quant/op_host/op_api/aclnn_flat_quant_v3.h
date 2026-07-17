@@ -35,7 +35,7 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND，数据类型支持INT64。
  * @param [in] clipRatio: Host侧的double型参数，用于控制量化的裁剪比例，输入数据范围为(0, 1]，默认值为1。
  * @param [in] dstTypeMax: Host侧的double型参数，用于控制目标数据类型的最大值，输入值只能是0或6-12之间的数。
- * @param [in] groupListType: Host侧的double型参数，代表groupListOptional输入的分组方式，取值范围0-2。
+ * @param [in] groupListType: Host侧的int64_t参数，代表groupListOptional输入的分组方式，取值范围0-2。
  * @param [out] out: Device侧的aclTensor，支持非连续的Tensor，数据格式支持ND，数据类型支持INT4，INT32。
  * 类型为INT32时，shape的最后一维是入参`x`最后一维的1/8，其余维度和x一致；类型为INT4时，shape与入参`x`一致。
  * @param [out] quantScale: Device侧的aclTensor，shape为[K]，K与x中K维一致。
@@ -56,7 +56,7 @@ ACLNN_API aclnnStatus aclnnFlatQuantV3GetWorkspaceSize(const aclTensor* x, const
  * 算子功能：为矩阵x依次进行两次小矩阵乘法，然后针对矩阵乘的结果进行量化处理。
  *
  * @param [in] workspace: 在Device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在Device侧申请的workspace大小。由第一段接口aclnnFlatQuantGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在Device侧申请的workspace大小。由第一段接口aclnnFlatQuantV3GetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: 指定执行任务的Stream。
  * @return aclnnStatus: 返回状态码。

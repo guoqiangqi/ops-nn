@@ -385,7 +385,7 @@ aclnnStatus aclnnFlatQuantV3(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnFlatQuantV2GetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnFlatQuantV3GetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>

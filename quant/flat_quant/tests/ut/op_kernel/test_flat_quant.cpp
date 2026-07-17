@@ -377,6 +377,7 @@ TEST_F(flat_quant_test, test_case_float16_6)
     AscendC::GmFree((void*)(x));
     AscendC::GmFree((void*)(kronecker_p1));
     AscendC::GmFree((void*)(kronecker_p2));
+    AscendC::GmFree((void*)(group_list));
     AscendC::GmFree((void*)(out));
     AscendC::GmFree((void*)(quant_scale));
     AscendC::GmFree((void*)workspace);

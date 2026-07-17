@@ -30,17 +30,18 @@ public:
         shape.N = tilingData->N;
         shape.K = tilingData->K;
         clipRatio = tilingData->clipRatio;
+
+        p1GM.SetGlobalBuffer((__gm__ T*)p1mtx_);
         groupListGM.SetGlobalBuffer((__gm__ int64_t*)groupList_);
+        outGM.SetGlobalBuffer((__gm__ int4b_t*)out_);
+        qscaleGM.SetGlobalBuffer((__gm__ float*)qscale_);
+        outnzGM.SetGlobalBuffer((__gm__ T*)workspace_);
+
         if (tilingData->groupNum > 0) {
             shape.K = GetQuantK(groupListGM, tilingData->groupNum, tilingData->groupListType, tilingData->K);
             zeroK = tilingData->K - shape.K;
         }
         tiling();
-
-        p1GM.SetGlobalBuffer((__gm__ T*)p1mtx_);
-        outGM.SetGlobalBuffer((__gm__ int4b_t*)out_);
-        qscaleGM.SetGlobalBuffer((__gm__ float*)qscale_);
-        outnzGM.SetGlobalBuffer((__gm__ T*)workspace_);
 
         pipe.InitBuffer(bufQueue, ONE_UB_SIZE);
         xTensor = bufQueue.Get<float>();

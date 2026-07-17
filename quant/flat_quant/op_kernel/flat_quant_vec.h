@@ -29,19 +29,20 @@ public:
         shape.N = tilingData->N;
         shape.K = tilingData->K;
         clipRatio = tilingData->clipRatio;
-        groupListGM.SetGlobalBuffer((__gm__ int64_t*)groupList_);
-        if (tilingData->groupNum > 0) {
-            shape.K = GetQuantK(groupListGM, tilingData->groupNum, tilingData->groupListType, tilingData->K);
-            zeroK = tilingData->K - shape.K;
-        }
-        tiling();
 
         p1GM.SetGlobalBuffer((__gm__ T*)p1mtx_);
+        groupListGM.SetGlobalBuffer((__gm__ int64_t*)groupList_);
         outGM.SetGlobalBuffer((__gm__ int4b_t*)out_);
         qscaleGM.SetGlobalBuffer((__gm__ float*)qscale_);
         outnzGM.SetGlobalBuffer((__gm__ half*)workspace_);
         doubleP1GM.SetGlobalBuffer(
             (__gm__ T*)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N * sizeof(T)));
+
+        if (tilingData->groupNum > 0) {
+            shape.K = GetQuantK(groupListGM, tilingData->groupNum, tilingData->groupListType, tilingData->K);
+            zeroK = tilingData->K - shape.K;
+        }
+        tiling();
 
         pipe.InitBuffer(bufQueue, UB_SIZE);
         xTensor = bufQueue.Get<T>();
@@ -110,16 +111,15 @@ public:
                 scaleK = endK;
             }
         }
-        ProcessZeroK();
+        if (zeroStartK < zeroEndK) {
+            ProcessZeroK();
+        }
         in_empty.release();
         out_empty.release();
     }
 
     aifunc void ProcessZeroK()
     {
-        if (zeroStartK >= zeroEndK) {
-            return;
-        }
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         Duplicate<float>(xTensor.template ReinterpretCast<float>(), (float)0, DATA_COUNT);

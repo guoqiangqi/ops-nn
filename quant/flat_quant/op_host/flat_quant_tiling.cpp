@@ -74,8 +74,9 @@ public:
 
 private:
     bool ValidateAll();
-    bool CheckShapes();
+    bool CheckShapes() const;
     bool CheckClipRatio() const;
+    bool CheckGroupList();
     bool CheckDstDtype(ge::DataType outDtype) const;
     bool CheckDstTypeMax(ge::DataType outDtype) const;
     void GetKernelMode(int64_t aivNum);
@@ -350,7 +351,7 @@ ge::graphStatus FlatQuantTiling::GetTCubeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool FlatQuantTiling::CheckShapes()
+bool FlatQuantTiling::CheckShapes() const
 {
     OP_CHECK_IF(xShape_.GetDimNum() != DIM_THREE,
                 OP_LOGE(tilingContext_->GetNodeName(), "x shape dims must be 3, got %zu.", xShape_.GetDimNum()),
@@ -361,28 +362,6 @@ bool FlatQuantTiling::CheckShapes()
     OP_CHECK_IF(hasP2_ && p2Shape_.GetDimNum() != DIM_TWO,
                 OP_LOGE(tilingContext_->GetNodeName(), "p2 shape dims must be 2, got %zu.", p2Shape_.GetDimNum()),
                 return false);
-    groupNum_ = 0;
-    auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_2201 && hasGroupList_) {
-        OP_CHECK_IF(*groupListType_ < 0 || *groupListType_ > GROUP_LIST_SPARSE_TYPE,
-                    OP_LOGE(tilingContext_->GetNodeName(), "group_list_type must be one of [0, 1, 2], got %ld.",
-                            *groupListType_),
-                    return false);
-        OP_CHECK_IF(
-            *groupListType_ == GROUP_LIST_SPARSE_TYPE && (groupListShape_.GetDimNum() != GROUP_LIST_SPARSE_DIM ||
-                                                          groupListShape_.GetDim(INDEX_ONE) != GROUP_LIST_SPARSE_DIM),
-            OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G, 2] when group_list_type is 2."),
-            return false);
-        OP_CHECK_IF(
-            *groupListType_ != GROUP_LIST_SPARSE_TYPE && groupListShape_.GetDimNum() != GROUP_LIST_DENSE_DIM,
-            OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G] when group_list_type is 0 or 1."),
-            return false);
-        groupNum_ = groupListShape_.GetDim(INDEX_ZERO);
-        OP_CHECK_IF(groupNum_ > MAX_GROUP_LIST_SIZE,
-                    OP_LOGE(tilingContext_->GetNodeName(), "group_list dim0[%ld] should be less than or equal to 1024.",
-                            groupNum_),
-                    return false);
-    }
 
     int64_t K = xShape_.GetDim(INDEX_ZERO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
@@ -415,6 +394,38 @@ bool FlatQuantTiling::CheckClipRatio() const
     return true;
 }
 
+bool FlatQuantTiling::CheckGroupList()
+{
+    groupNum_ = 0;
+    auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
+    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+        OP_CHECK_IF(hasGroupList_ == true,
+                    OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr.."),
+                    return false);
+    }
+    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_2201 && hasGroupList_) {
+        OP_CHECK_IF(*groupListType_ < 0 || *groupListType_ > GROUP_LIST_SPARSE_TYPE,
+                    OP_LOGE(tilingContext_->GetNodeName(), "group_list_type must be one of [0, 1, 2], got %ld.",
+                            *groupListType_),
+                    return false);
+        OP_CHECK_IF(
+            *groupListType_ == GROUP_LIST_SPARSE_TYPE && (groupListShape_.GetDimNum() != GROUP_LIST_SPARSE_DIM ||
+                                                          groupListShape_.GetDim(INDEX_ONE) != GROUP_LIST_SPARSE_DIM),
+            OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G, 2] when group_list_type is 2."),
+            return false);
+        OP_CHECK_IF(
+            *groupListType_ != GROUP_LIST_SPARSE_TYPE && groupListShape_.GetDimNum() != GROUP_LIST_DENSE_DIM,
+            OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G] when group_list_type is 0 or 1."),
+            return false);
+        groupNum_ = groupListShape_.GetDim(INDEX_ZERO);
+        OP_CHECK_IF(groupNum_ > MAX_GROUP_LIST_SIZE,
+                    OP_LOGE(tilingContext_->GetNodeName(), "group_list dim0[%ld] should be less than or equal to 1024.",
+                            groupNum_),
+                    return false);
+    }
+    return true;
+}
+
 bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype) const
 {
     if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
@@ -442,6 +453,9 @@ bool FlatQuantTiling::ValidateAll()
         return false;
     }
     if (!CheckClipRatio()) {
+        return false;
+    }
+    if (!CheckGroupList()) {
         return false;
     }
     auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
@@ -489,8 +503,8 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
 
     OP_LOGI("FlatQuant", "parse compile info success soc:%d, aicNum:%ld, aivNum:%ld",
             static_cast<int>(ascendcPlatform.GetSocVersion()), compileInfo->aicNum, compileInfo->aivNum);
-    OP_CHECK_IF(compileInfo->aicNum <= 0,
-                OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo->aicNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
+                return ge::GRAPH_FAILED);
     if (compileInfo->npuArch == NpuArch::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
                     OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),

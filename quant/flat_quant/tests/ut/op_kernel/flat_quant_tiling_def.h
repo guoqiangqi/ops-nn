@@ -23,18 +23,19 @@
 #pragma pack(1)
 
 struct FlatQuantTilingData {
+    uint8_t dataType = 0;
     uint8_t hasP2 = 1;
     int64_t K = 0;
     int64_t M = 0;
     int64_t N = 0;
     int64_t iterBatch = 0;
-    int64_t groupNum = 0;
-    int64_t groupListType = 0;
     float clipRatio = 1.0f;
     float dstTypeMax = 0.0f;
     float invDstTypeMax = 0.0f;
     TCubeTiling matmulTilingL;
     TCubeTiling matmulTilingR;
+    int64_t groupNum = 0;
+    int64_t groupListType = 0;
 };
 
 #pragma pack()
