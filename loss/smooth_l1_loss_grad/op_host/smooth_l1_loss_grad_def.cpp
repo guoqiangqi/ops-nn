@@ -59,7 +59,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false); // fp16 native 计算（对齐需求文档 precision_reduce=false）
+            .PrecisionReduceFlag(false); // fp16 原生精度直算，不降精度
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
