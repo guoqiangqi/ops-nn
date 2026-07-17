@@ -308,12 +308,12 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTens
     if (x1 == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1", "null",
                                               "x1 can not be null");
-        return ACLNN_ERR_PARAM_INVALID;
+        return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (x2 == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2", "null",
                                               "x2 can not be null");
-        return ACLNN_ERR_PARAM_INVALID;
+        return ACLNN_ERR_PARAM_NULLPTR;
     }
 
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
@@ -656,8 +656,8 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale, const aclTensor* biasOptional,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
-    const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
+    bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, const char* quantMode, const char* roundMode, 
+    int64_t scaleAlg, double dstTypeMax, aclTensor* y, aclTensor* yScale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto y_dtype =x1->GetDataType();
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1ScaleOptional, x2Scale, biasOptional, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
@@ -665,7 +665,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
-            x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg,
+            x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
@@ -687,7 +687,9 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    CHECK_RET(x2, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
+
+    CHECK_RET(x2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
     op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, transposeX2);

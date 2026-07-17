@@ -29,9 +29,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1ScaleOptional, const aclTensor *x2Scale, const aclTensor *biasOptional, aclTensor *yOut, aclTensor *yScaleOut,
+    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1ScaleOptional, const aclTensor *x2Scale, const aclTensor *biasOptional,
     bool transposeX1, bool transposeX2, int64_t groupSize, const char *activationType, const char* quantMode, const char *roundMode,
-    int64_t scaleAlg, double dstTypeMax, uint64_t *workspaceSize, aclOpExecutor **executor);
+    int64_t scaleAlg, double dstTypeMax, aclTensor *yOut, aclTensor *yScaleOut, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 /**
  * @brief aclnnQuantMatmulActivatiionQuant的第二段接口，用于执行计算。
