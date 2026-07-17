@@ -19,7 +19,7 @@
 constexpr uint64_t SPLIT_C_KERNEL_W_LINE = 32;
 constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
-constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 200;
+constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 
 namespace optiling {
