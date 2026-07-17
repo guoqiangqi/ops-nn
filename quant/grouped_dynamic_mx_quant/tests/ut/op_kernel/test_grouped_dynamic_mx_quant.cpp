@@ -40,6 +40,7 @@ TEST_F(grouped_dynamic_mx_quant_test, test_case_bf16_fp8_e5m2_scale_alg_0)
     int64_t colNum = 256;
     int64_t groupNum = 2;
     int64_t blockSize = 32;
+    float invDstTypeMax = (1 / 57344)f;
 
     size_t inputXSize = rowNum * colNum * sizeof(bfloat16_t);
     size_t outputY = rowNum * colNum * sizeof(uint8_t);
@@ -66,18 +67,15 @@ TEST_F(grouped_dynamic_mx_quant_test, test_case_bf16_fp8_e5m2_scale_alg_0)
     groupIndex[1] = 128;
 
     tilingDatafromBin->totalCoreNum = 64;
-    tilingDatafromBin->usedCoreNum = 2;
-    tilingDatafromBin->blockFactor = 1;
-    tilingDatafromBin->tailBlockFactor = 1;
-    tilingDatafromBin->uo = 1;
-    tilingDatafromBin->maxUbCol = 64;
-    tilingDatafromBin->ubFactor = colNum;
-    tilingDatafromBin->tailUbFactor = colNum;
-    tilingDatafromBin->blockSize = blockSize;
-    tilingDatafromBin->scaleAlg = 0;
-    tilingDatafromBin->preAxisSize = rowNum;
-    tilingDatafromBin->postAxisSize = colNum;
-    tilingDatafromBin->dstTypeMax = 0.0f;
+    tilingDatafromBin->usedCoreNum = 64;
+    tilingDatafromBin->rowSize = colNum;
+    tilingDatafromBin->colSize = rowNum;
+    tilingDatafromBin->blockRowSize = 64;
+    tilingDatafromBin->blockColSize = 128;
+    tilingDatafromBin->blockRowTailSize = 128;
+    tilingDatafromBin->groupNum = groupNum;
+    tilingDatafromBin->tilingKey = 256;
+    tilingDatafromBin->invDstTypeMax = invDstTypeMax;
 
     ICPU_SET_TILING_KEY(1);
 
