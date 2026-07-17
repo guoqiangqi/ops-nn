@@ -45,12 +45,12 @@ public:
 
 private:
     __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst);
-    __aicore__ inline void AccumulateRowsToHoWUpsample(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd,
-                                                       bool isFirst);
+    __aicore__ inline void AccumulateRowsToHoWUpsample(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd);
     __aicore__ inline void AccumulateRowsToHoWUpsampleKW1(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd,
                                                           bool isFirst);
     __aicore__ inline void CalAvgOneHoKW1(int64_t kernelH, int64_t hoLocal);
     __aicore__ inline void CalAvgOneHoSkipUnit(int64_t kernelH, int64_t hoLocal);
+    __aicore__ inline void ClearOutBuf();
     __aicore__ inline void CalWiToWoInfo();
     __aicore__ inline void TransOut(int64_t hoNum);
     __aicore__ inline void CopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
@@ -165,10 +165,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalWiToWoInf
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoWUpsample(int64_t hoLocal,
                                                                                                 int64_t rowLoStart,
-                                                                                                int64_t rowLoEnd,
-                                                                                                bool isFirst)
+                                                                                                int64_t rowLoEnd)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -204,31 +204,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 
             uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
             uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
-
-            if (isFirst) {
-                bool hasOverlap = (wi > 0) && (woStart < static_cast<uint32_t>(wiWoStartAddr[wi - 1]) +
-                                                             static_cast<uint32_t>(wiWoCountAddr[wi - 1]));
-                uint16_t jStart = 0;
-                if (hasOverlap) {
-                    uint32_t sumOffset = outBase + woStart * this->vlNum_;
-                    MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                    MicroAPI::Add(outReg, outReg, sumReg, preg);
-                    MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                    jStart = 1;
-                }
-                for (uint16_t j = jStart; j < woCount; j++) {
-                    uint32_t wo = woStart + static_cast<uint32_t>(j);
-                    uint32_t sumOffset = outBase + wo * this->vlNum_;
-                    MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
-                }
-            } else {
-                for (uint16_t j = 0; j < woCount; j++) {
-                    uint32_t wo = woStart + static_cast<uint32_t>(j);
-                    uint32_t sumOffset = outBase + wo * this->vlNum_;
-                    MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                    MicroAPI::Add(outReg, outReg, sumReg, preg);
-                    MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                }
+            for (uint16_t j = 0; j < woCount; j++) {
+                uint32_t wo = woStart + static_cast<uint32_t>(j);
+                uint32_t sumOffset = outBase + wo * this->vlNum_;
+                MicroAPI::DataCopy(outReg, outAddr + sumOffset);
+                MicroAPI::Add(outReg, outReg, sumReg, preg);
+                MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
             }
 
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
@@ -240,30 +221,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
-                if (isFirst) {
-                    bool hasOverlap = (wi > 0) && (woStart < static_cast<uint32_t>(wiWoStartAddr[wi - 1]) +
-                                                                 static_cast<uint32_t>(wiWoCountAddr[wi - 1]));
-                    uint16_t jStart = 0;
-                    if (hasOverlap) {
-                        uint32_t sumOffset = outBase + woStart * this->vlNum_ + vfLenFp32;
-                        MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                        MicroAPI::Add(outReg, outReg, sumReg, preg);
-                        MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                        jStart = 1;
-                    }
-                    for (uint16_t j = jStart; j < woCount; j++) {
-                        uint32_t wo = woStart + static_cast<uint32_t>(j);
-                        uint32_t sumOffset = outBase + wo * this->vlNum_ + vfLenFp32;
-                        MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
-                    }
-                } else {
-                    for (uint16_t j = 0; j < woCount; j++) {
-                        uint32_t wo = woStart + static_cast<uint32_t>(j);
-                        uint32_t sumOffset = outBase + wo * this->vlNum_ + vfLenFp32;
-                        MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                        MicroAPI::Add(outReg, outReg, sumReg, preg);
-                        MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                    }
+                for (uint16_t j = 0; j < woCount; j++) {
+                    uint32_t wo = woStart + static_cast<uint32_t>(j);
+                    uint32_t sumOffset = outBase + wo * this->vlNum_ + vfLenFp32;
+                    MicroAPI::DataCopy(outReg, outAddr + sumOffset);
+                    MicroAPI::Add(outReg, outReg, sumReg, preg);
+                    MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
                 }
             }
         }
@@ -524,6 +487,30 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHoK
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ClearOutBuf()
+{
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
+    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+
+    uint32_t totalCount = static_cast<uint32_t>(this->tilingData_->hoFactor) *
+                          static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
+    uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
+    uint16_t loopSize = ops::CeilDiv(totalCount, vfLenFp32);
+    uint32_t remaining = totalCount;
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<float> zeroReg;
+        MicroAPI::Duplicate(zeroReg, 0.0f);
+        for (uint16_t i = 0; i < loopSize; i++) {
+            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
+            MicroAPI::DataCopy(outAddr, zeroReg, offset, mask);
+        }
+    }
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CalAvgOneHoSkipUnit(int64_t kernelH,
                                                                                         int64_t hoLocal)
 {
@@ -581,6 +568,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
 
+    if (!isKW1) {
+        ClearOutBuf();
+    }
+
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
 
@@ -616,7 +607,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
             if (isKW1) {
                 AccumulateRowsToHoWUpsampleKW1(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd, isFirst);
             } else if (wOut > wIn) {
-                AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd, isFirst);
+                AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
             } else {
                 AccumulateRowsToHo(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd, isFirst);
             }
