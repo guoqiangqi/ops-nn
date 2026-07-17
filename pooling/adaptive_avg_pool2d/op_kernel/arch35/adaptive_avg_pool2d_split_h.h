@@ -96,9 +96,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
 
         this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
         this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
-        if (this->tilingData_->resQue2Size > 0) {
-            this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
-        }
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
         this->pipe_->InitBuffer(this->outBuf_, outBufSize);
         this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
@@ -377,16 +374,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
         this->resQue1_.EnQue(dstLocal);
     } else {
         uint64_t castLen = rowNumAlign * this->vlNum_;
-        LocalTensor<T> castLocal = this->resQue2_.template AllocTensor<T>();
+        LocalTensor<T> srcT = srcLocal.template ReinterpretCast<T>();
         if constexpr (IsSameType<T, half>::value) {
-            Cast(castLocal, srcLocal, RoundMode::CAST_NONE, castLen);
+            Cast(srcT, srcLocal, RoundMode::CAST_NONE, castLen);
         } else {
-            Cast(castLocal, srcLocal, RoundMode::CAST_RINT, castLen);
+            Cast(srcT, srcLocal, RoundMode::CAST_RINT, castLen);
         }
         LocalTensor<T> resLocal = this->resQue1_.template AllocTensor<T>();
-        this->TransposeB16(resLocal, castLocal, rowNumAlign, this->vlNum_);
+        this->TransposeB16(resLocal, srcT, rowNumAlign, this->vlNum_);
         this->resQue1_.EnQue(resLocal);
-        this->resQue2_.FreeTensor(castLocal);
     }
 }
 
