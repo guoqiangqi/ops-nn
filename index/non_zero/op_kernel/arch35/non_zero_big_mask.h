@@ -73,6 +73,16 @@ public:
     __aicore__ inline void ProcessBase(CLS_NAME* objPtr);
 
 protected:
+    static constexpr int32_t ADD_UB_BANK_OFFSET_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_PADDING_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_B32_OFFSET = ADD_UB_BANK_OFFSET_BYTES / sizeof(int32_t);
+    static constexpr int32_t ADD_UB_BANK_B64_OFFSET = ADD_UB_BANK_OFFSET_BYTES / sizeof(int64_t);
+    static constexpr int32_t INT64_SUB_BANK_OFFSET_BYTES = 16;
+    static constexpr int32_t INT64_SUB_BANK_B32_OFFSET = INT64_SUB_BANK_OFFSET_BYTES / sizeof(int32_t);
+    static constexpr int32_t IN_QUEUE_BANK_PADDING_BYTES = 32;
+    static constexpr int32_t OUT_QUEUE_BANK_PADDING_BYTES = 32;
+    static constexpr int32_t OUT_QUEUE_BANK_OFFSET_B32 = OUT_QUEUE_BANK_PADDING_BYTES / sizeof(int32_t);
+
     __aicore__ inline void ComputeOutputBaseFunc(__local_mem__ uint32_t* srcPtr, __local_mem__ uint32_t* dstPtr,
                                                  __local_mem__ uint32_t* dstLastPtr, MaskReg& preg, AddrReg& vagReg,
                                                  RegTensor<uint32_t>& srcReg, RegTensor<uint32_t>& subReg,
@@ -146,6 +156,8 @@ protected:
     int64_t blkProcessNum_ = 0;
     int64_t blockOffset_ = 0;
     int32_t processSize_ = 1;
+    int32_t outputOffset_ = 0;
+    int32_t int64ScratchOffset_ = 0;
     uint32_t repeatElmB32_ = GetVRegSize() / sizeof(int32_t);
     uint32_t repeatElmB64_ = GetVRegSize() / sizeof(int64_t);
     uint32_t repeatElmB16_ = GetVRegSize() / sizeof(uint16_t);
@@ -178,10 +190,21 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::InitBase(GM_ADDR x, GM_ADDR y, GM
 
     int32_t xInputSize = processSize_ * sizeof(T1);                                  // inputx 需要的ub大小
     int32_t yOutputSize = processSize_ * (sizeof(int32_t) + shapeDim_ * sizeof(T2)); // 输出所需的ub大小
+    outputOffset_ = processSize_;
+    if constexpr (IsSameType<T2, int64_t>::value) {
+        int64ScratchOffset_ = processSize_ * (shapeDim_ + 1) + INT64_SUB_BANK_B32_OFFSET;
+        if (shapeDim_ == 1) {
+            outputOffset_ += OUT_QUEUE_BANK_OFFSET_B32;
+        }
+        yOutputSize += OUT_QUEUE_BANK_PADDING_BYTES;
+    } else if (shapeDim_ > 1) {
+        outputOffset_ += OUT_QUEUE_BANK_OFFSET_B32;
+        yOutputSize += OUT_QUEUE_BANK_PADDING_BYTES;
+    }
 
-    pipe.InitBuffer(inQueX_, BUFFER_NUM, xInputSize);
+    pipe.InitBuffer(inQueX_, BUFFER_NUM, xInputSize + IN_QUEUE_BANK_PADDING_BYTES);
     pipe.InitBuffer(outQueY_, BUFFER_NUM, yOutputSize);
-    pipe.InitBuffer(addUb, REDUCE_UB_SIZE);
+    pipe.InitBuffer(addUb, REDUCE_UB_SIZE + ADD_UB_BANK_PADDING_BYTES);
     pipe.InitBuffer(multipDimUb, MULTIP_UB_SIZE);
 }
 
@@ -227,7 +250,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CalcNonZeroNumPerCore()
     int32_t loopOutter = CeilDivision(loopInner, repeatElmB32_);
     int32_t tailLoop = loopInner - (loopOutter - 1) * repeatElmB32_;
 
-    LocalTensor<int32_t> addUbSize = addUb.Get<int32_t>();
+    LocalTensor<int32_t> addUbSize = addUb.Get<int32_t>()[ADD_UB_BANK_B32_OFFSET];
     // 外层循环，非尾循环
     for (int32_t idxOutter = 0; idxOutter < loopOutter - 1; idxOutter++) {
         for (int32_t idxInner = 0; idxInner < repeatElmB32_; idxInner++) { // 每次处理processSize_
@@ -264,7 +287,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CalcNonZeroNumPerCoreB64()
     int32_t loopOutter = CeilDivision(loopInner, repeatElmB64_);
     int32_t tailLoop = loopInner - (loopOutter - 1) * repeatElmB64_;
 
-    LocalTensor<int64_t> addUbSize = addUb.Get<int64_t>();
+    LocalTensor<int64_t> addUbSize = addUb.Get<int64_t>()[ADD_UB_BANK_B64_OFFSET];
     // 外层循环，非尾循环
     for (int32_t idxOutter = 0; idxOutter < loopOutter - 1; idxOutter++) {
         for (int32_t idxInner = 0; idxInner < repeatElmB64_; idxInner++) { // 每次处理processSize_
@@ -307,7 +330,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SetMultipDim()
 template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::GetAllNumAndOffset()
 {
-    LocalTensor<int32_t> addUbSize = addUb.Get<int32_t>();
+    LocalTensor<int32_t> addUbSize = addUb.Get<int32_t>()[ADD_UB_BANK_B32_OFFSET];
     copyParams_.blockCount = 1;
     copyParams_.blockLen = tiling_->realCoreNum * OFFSET_NUM_128;
     copyParams_.srcStride = 0;
@@ -331,7 +354,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::GetAllNumAndOffset()
 template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::GetAllNumAndOffsetB64()
 {
-    LocalTensor<int64_t> addUbSize = addUb.Get<int64_t>();
+    LocalTensor<int64_t> addUbSize = addUb.Get<int64_t>()[ADD_UB_BANK_B64_OFFSET];
     copyParams_.blockCount = 1;
     copyParams_.blockLen = tiling_->realCoreNum * OFFSET_NUM_128;
     copyParams_.srcStride = 0;
@@ -355,7 +378,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::GetAllNumAndOffsetB64()
 template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::ProcessOutputShape()
 {
-    LocalTensor<int32_t> outShapeUb = addUb.Get<int32_t>();
+    LocalTensor<int32_t> outShapeUb = addUb.Get<int32_t>()[ADD_UB_BANK_B32_OFFSET];
     LocalTensor<uint64_t> castOutShape = outShapeUb.ReinterpretCast<uint64_t>();
     if (tiling_->needTranspose) {
         castOutShape.SetValue(0, NON_ZERO_OUTSHAPE_DIM);
@@ -612,9 +635,9 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutputAndTrans(LocalTensor
     auto srcPtr = (__local_mem__ uint32_t*)yUb.GetPhyAddr();
     __local_mem__ uint32_t* dstPtr = nullptr;
     if constexpr (IsSameType<T2, int64_t>::value) {
-        dstPtr = (__local_mem__ uint32_t*)yUb[processSize_ * (shapeDim_ + 1)].GetPhyAddr();
+        dstPtr = (__local_mem__ uint32_t*)yUb[int64ScratchOffset_].GetPhyAddr();
     } else {
-        dstPtr = (__local_mem__ uint32_t*)yUb[processSize_].GetPhyAddr();
+        dstPtr = (__local_mem__ uint32_t*)yUb[outputOffset_].GetPhyAddr();
     }
 
     if (shapeDim_ == 2) {
@@ -625,7 +648,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutputAndTrans(LocalTensor
         TransOutput(srcPtr, dstPtr);
     }
 
-    CastOutput(yUb, processSize_ * (shapeDim_ + 1), arNum_ * shapeDim_, 1);
+    CastOutput(yUb, int64ScratchOffset_, arNum_ * shapeDim_, 1);
     outQueY_.EnQue(yUb);
 }
 
@@ -839,7 +862,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CopyOutWithTrans()
     if constexpr (IsSameType<T2, int64_t>::value) {
         offset *= 2;
     }
-    DataCopyPad(yGm_[offset], yUb[processSize_], copyOutIndiceParams);
+    DataCopyPad(yGm_[offset], yUb[outputOffset_], copyOutIndiceParams);
 }
 
 template <typename T1, typename T2>
@@ -871,9 +894,9 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutput(LocalTensor<int32_t
     auto srcPtr = (__local_mem__ uint32_t*)yUb.GetPhyAddr();
     __local_mem__ uint32_t* dstPtr = nullptr;
     if constexpr (IsSameType<T2, int64_t>::value) {
-        dstPtr = (__local_mem__ uint32_t*)yUb[processSize_ * (shapeDim_ + 1)].GetPhyAddr();
+        dstPtr = (__local_mem__ uint32_t*)yUb[int64ScratchOffset_].GetPhyAddr();
     } else {
-        dstPtr = (__local_mem__ uint32_t*)yUb[processSize_].GetPhyAddr();
+        dstPtr = (__local_mem__ uint32_t*)yUb[outputOffset_].GetPhyAddr();
     }
 
     __VEC_SCOPE__
@@ -910,7 +933,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutput(LocalTensor<int32_t
             DataCopy(dstPtr + processSize_ * (shapeDim_ - 1) + i * repeatElmB32_, subReg, preg);
         }
     }
-    CastOutput(yUb, processSize_ * (shapeDim_ + 1), arNum_, shapeDim_);
+    CastOutput(yUb, int64ScratchOffset_, arNum_, shapeDim_);
     outQueY_.EnQue(yUb);
 }
 
@@ -929,7 +952,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CopyOut()
     if constexpr (IsSameType<T2, int64_t>::value) {
         offset *= 2;
     }
-    DataCopyPad(yGm_[offset], yUb[processSize_], copyOutIndiceParams);
+    DataCopyPad(yGm_[offset], yUb[outputOffset_], copyOutIndiceParams);
 }
 
 template <typename T1, typename T2>
@@ -946,7 +969,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CopyOutDim1(LocalTensor<int32_t>&
     copyOutIndiceParams.dstStride = (allNum_ - arNum_) * sizeof(T2);
 
     if constexpr (IsSameType<T2, int64_t>::value) {
-        DataCopyPad(yGm_[(gmOffset_ + arOffset_) * 2], yUbOut[processSize_], copyOutIndiceParams);
+        DataCopyPad(yGm_[(gmOffset_ + arOffset_) * 2], yUbOut[outputOffset_], copyOutIndiceParams);
     } else {
         DataCopyPad(yGm_[gmOffset_ + arOffset_], yUbOut, copyOutIndiceParams);
     }
@@ -962,7 +985,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::CastOutput(LocalTensor<int32_t>& 
         uint16_t tail = num % repeatElmB64_ * 2;
         tail = tail == 0 ? repeatElmB64_ * 2 : tail;
         auto srcPtr = (__local_mem__ int32_t*)yUb[srcOffset].GetPhyAddr();
-        auto dstPtr = (__local_mem__ int32_t*)yUb[processSize_].GetPhyAddr();
+        auto dstPtr = (__local_mem__ int32_t*)yUb[outputOffset_].GetPhyAddr();
         uint16_t srcOffsetJ = processSize_;
         uint16_t dstOffsetJ = processSize_ * 2;
         uint16_t srcOffsetI = repeatElmB64_;

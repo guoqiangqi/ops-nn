@@ -32,6 +32,10 @@ public:
     __aicore__ inline NonZeroFullLoadBase(){};
 
 protected:
+    static constexpr int32_t ADD_UB_BANK_OFFSET_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_PADDING_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_B32_OFFSET = ADD_UB_BANK_OFFSET_BYTES / sizeof(int32_t);
+
     const NonZeroTilingData* tilingData_;
     TPipe pipe;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> inQueX_;
@@ -121,7 +125,7 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::InitBase(GM_ADDR
     tilingData_ = tilingData;
 
     pipe.InitBuffer(inQueX_, BUFFER_NUM, tilingData_->xInputSize);
-    pipe.InitBuffer(addUb_, ADD_UB_SIZE);
+    pipe.InitBuffer(addUb_, ADD_UB_SIZE + ADD_UB_BANK_PADDING_BYTES);
     pipe.InitBuffer(maskUb_, tilingData_->maskSize);
 }
 
@@ -1049,7 +1053,7 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputeBefore(ui
 template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::BaseProcess()
 {
-    LocalTensor<uint32_t> addUbSize = addUb_.template Get<uint32_t>();
+    LocalTensor<uint32_t> addUbSize = addUb_.template Get<uint32_t>()[ADD_UB_BANK_B32_OFFSET];
     LocalTensor<uint32_t> maskUbSize = maskUb_.template Get<uint32_t>();
     VfCleanUb(addUbSize);
     CopyInBefore(tilingData_->loopNumPerCore, tilingData_->ubFactorNum, tilingData_->loopTailPerCore, addUbSize,

@@ -59,9 +59,9 @@ __aicore__ inline void NonZeroBigMaskDim4<T1, T2>::ComputeOutput(LocalTensor<int
     __ubuf__ uint32_t* dstLastPtr = nullptr;
 
     if constexpr (IsSameType<T2, int64_t>::value) {
-        dstPtr0 = (__ubuf__ uint32_t*)yUb[this->processSize_ * (this->shapeDim_ + 1)].GetPhyAddr();
+        dstPtr0 = (__ubuf__ uint32_t*)yUb[this->int64ScratchOffset_].GetPhyAddr();
     } else {
-        dstPtr0 = (__ubuf__ uint32_t*)yUb[this->processSize_].GetPhyAddr();
+        dstPtr0 = (__ubuf__ uint32_t*)yUb[this->outputOffset_].GetPhyAddr();
     }
 
     dstPtr1 = dstPtr0 + this->processSize_;
@@ -110,7 +110,7 @@ __aicore__ inline void NonZeroBigMaskDim4<T1, T2>::ComputeOutput(LocalTensor<int
         }
         mem_bar(VST_VLD);
     }
-    this->CastOutput(yUb, this->processSize_ * (this->shapeDim_ + 1), this->arNum_, this->shapeDim_);
+    this->CastOutput(yUb, this->int64ScratchOffset_, this->arNum_, this->shapeDim_);
     this->outQueY_.EnQue(yUb);
 }
 
