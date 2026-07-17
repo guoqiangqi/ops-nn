@@ -500,6 +500,18 @@ ge::graphStatus IndexNonContinuousTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
+    size_t* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
+    if (isIndexPut_ && isAccumulate && xDtype_ == ge::DT_INT16) {
+        int64_t varWsSize = static_cast<int64_t>(inputLength_) * sizeof(int32_t);
+        varWsSize = (varWsSize + 511) / 512 * 512;
+        workspace[0] += static_cast<size_t>(varWsSize);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexNonContinuousTiling, 0);
 REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexNonContinuousTiling, 0);
 } // namespace optiling

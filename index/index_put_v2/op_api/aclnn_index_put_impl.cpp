@@ -180,8 +180,8 @@ static bool IsAiCPUSupportCheckIndicesArch3510(const aclTensor* selfRef, const F
         }
     }
     // self为double/int16类型时走aicpu分支
-    if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
-        OP_LOGD("IndexPutV2 not support int16 or float64");
+    if (selfRef->GetDataType() == op::DataType::DT_DOUBLE) {
+        OP_LOGD("IndexPutV2 not support int16");
         return true;
     }
     // tiling失败走aicpu逻辑
@@ -298,10 +298,10 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
         return true;
     }
 
-    if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
-        OP_LOGD("IndexPutV2 not support int16 or float64");
-        return true;
-    }
+  if (selfRef->GetDataType() == op::DataType::DT_DOUBLE) {
+    OP_LOGD("IndexPutV2 not support float64");
+    return true;
+  }
 
     // tiling失败走aicpu逻辑
     if (!IndexPutV2IndicesNumsLimit(indices)) {

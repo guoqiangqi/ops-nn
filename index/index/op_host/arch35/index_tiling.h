@@ -85,7 +85,8 @@ protected:
             xDType = DTYPE_SIZE_B64;
         } else if (paramsDtype == ge::DT_INT32 || paramsDtype == ge::DT_FLOAT) {
             xDType = DTYPE_SIZE_B32;
-        } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16) {
+            // todo check 这里是在做什么？ xDType用来干什么的
+        } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16 || paramsDtype == ge::DT_INT16) {
             xDType = DTYPE_SIZE_B16;
         } else if (paramsDtype == ge::DT_INT8 || paramsDtype == ge::DT_BOOL || paramsDtype == ge::DT_UINT8) {
             xDType = DTYPE_SIZE_B8;
