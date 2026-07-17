@@ -66,40 +66,15 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
-{
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
-    if (computeInfo_.xDtypeSize < sizeof(float)) {
-        computeInfo_.resQue1Size = outTransAlign * vlNum * computeInfo_.xDtypeSize;
-        computeInfo_.resQue2Size = 0;
-    } else {
-        computeInfo_.resQue1Size = outTransAlign * vlNum * sizeof(float);
-        computeInfo_.resQue2Size = 0;
-    }
-}
+void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
 
 bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-    uint64_t outRowAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
-    uint64_t outBufSize = outRowAlign * vlNum * sizeof(float);
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
     uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    uint64_t total = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size + transBufSize +
-                     outBufSize + wBufSize + wiBufSize;
-    return total <= computeInfo_.availableUbSize;
+    return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
@@ -108,11 +83,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     StandardUbOptimization(computeInfo_, meetUb);
-
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE && computeInfo_.hoFactor <= 1) {
-        TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-        OptimizeHoFactorForCores(computeInfo_);
-    }
 
     if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
         uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
