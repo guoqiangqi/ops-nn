@@ -36,6 +36,7 @@ class KernelSoftmaxCrossEntropyWithLogits {
     // for every input dtype (feat is cast to float first), so an fp32-scale eps is correct.
     static constexpr float DENOM_EPS = 1e-12f;
     static constexpr uint32_t ALIGN_ELxF32 = 8;           // 32B / sizeof(float)
+    static constexpr uint32_t ALIGN_ELxT = 32 / sizeof(T);
     static constexpr uint32_t SMALL_UB_BUDGET = 184 * 1024;
 
 public:
@@ -72,8 +73,9 @@ public:
         backpropGm.SetGlobalBuffer((__gm__ T *)backprop + (uint64_t)this->rowOffset * this->colCount,
                                    (uint64_t)this->localRows * this->colCount);
 
-        this->alignedCol = ((this->colCount + ALIGN_ELxF32 - 1) / ALIGN_ELxF32) * ALIGN_ELxF32;
-        this->alignedTile = ((this->colTileLen + ALIGN_ELxF32 - 1) / ALIGN_ELxF32) * ALIGN_ELxF32;
+        const uint32_t rowAlign = ALIGN_ELxT > ALIGN_ELxF32 ? ALIGN_ELxT : ALIGN_ELxF32;
+        this->alignedCol = ((this->colCount + rowAlign - 1) / rowAlign) * rowAlign;
+        this->alignedTile = ((this->colTileLen + rowAlign - 1) / rowAlign) * rowAlign;
         const uint32_t alignedCol = this->alignedCol;
         const uint32_t alignedTile = this->alignedTile;
         const uint32_t alignedChunk = ((this->lossChunk + ALIGN_ELxF32 - 1) / ALIGN_ELxF32) * ALIGN_ELxF32;
@@ -193,7 +195,7 @@ private:
         AscendC::DataCopyPadExtParams<T> featPad{false, 0, 0, 0};
         // Zero-fill the label's per-row tail [C, ac) so the loss reduction over ac
         // columns isn't corrupted by garbage padding (tiny/unaligned C). rightPadding
-        // is in elements (<=255); alignedCol-colCount < 8 always, so it fits.
+        // is in elements (<=255); alignedCol-colCount is below one 32B T block.
         const uint8_t rpad = static_cast<uint8_t>(this->alignedCol - this->colCount);
         AscendC::DataCopyPadExtParams<T> labelPad{true, 0, rpad, static_cast<T>(0)};
         AscendC::DataCopyPad(featRaw, featuresGm[(uint64_t)startRow * this->colCount], params, featPad);
@@ -382,8 +384,8 @@ private:
         inP.blockLen = static_cast<uint32_t>(C * sizeof(T));
         inP.srcStride = 0;
         inP.dstStride = static_cast<uint32_t>((ac - C) * sizeof(T) / 32);
-        AscendC::DataCopyPadExtParams<T> fp{false, 0, 0, 0};
         const uint8_t rpad = static_cast<uint8_t>(ac - C);
+        AscendC::DataCopyPadExtParams<T> fp{true, 0, rpad, static_cast<T>(0)};
         AscendC::DataCopyPadExtParams<T> lp{true, 0, rpad, static_cast<T>(0)};
         AscendC::DataCopyPad(featRaw, featuresGm[(uint64_t)startRow * C], inP, fp);
         AscendC::DataCopyPad(labelRaw, labelsGm[(uint64_t)startRow * C], inP, lp);
@@ -414,10 +416,12 @@ private:
             const uint32_t rows = (this->localRows - done) < R ? (this->localRows - done) : R;
             const uint32_t shp[2] = {rows, ac};
             const uint32_t nextStart = done + rows;
-            if (nextStart < this->localRows) {
+            if constexpr (IS_FP32) {
+              if (nextStart < this->localRows) {
                 const uint32_t nextRows = (this->localRows - nextStart) < R ? (this->localRows - nextStart) : R;
                 MedLoad(nextStart, nextRows, half ^ 1u);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>((half ^ 1u) == 0 ? EVENT_ID0 : EVENT_ID1);
+              }
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(half == 0 ? EVENT_ID0 : EVENT_ID1);
 
@@ -550,6 +554,13 @@ private:
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID2);
 
             done += rows;
+            if constexpr (!IS_FP32) {
+              if (done < this->localRows) {
+                const uint32_t nextRows = (this->localRows - done) < R ? (this->localRows - done) : R;
+                MedLoad(done, nextRows, half ^ 1u);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>((half ^ 1u) == 0 ? EVENT_ID0 : EVENT_ID1);
+              }
+            }
             half ^= 1u;
             if (!accumLoss) {
                 FlushLoss(lossLocal, done - rows, rows);
@@ -801,12 +812,232 @@ private:
     SoftMaxTiling lsTiling;
 };
 
+class KernelSmallCFp16RowWise {
+    static constexpr float DENOM_EPS = 1e-12f;
+    static constexpr uint32_t ALIGN_F32 = 8;
+
+public:
+    __aicore__ inline void Init(GM_ADDR features, GM_ADDR labels, GM_ADDR loss, GM_ADDR backprop,
+        const SoftmaxCrossEntropyWithLogitsTilingData &t)
+    {
+        colCount = t.colCount;
+        rowsPerGroup = t.rowWiseRowsPerGroup;
+        maxRowsPerCore = t.rowWiseMaxRowsPerCore;
+        reduceTmpBytes = t.rowWiseReduceTmpMax;
+        const uint32_t blockIdx = AscendC::GetBlockIdx();
+        localRows = t.rowWiseBaseRowsPerCore + (blockIdx < t.rowWiseExtraCoreCount ? 1u : 0u);
+        rowOffset = blockIdx * t.rowWiseBaseRowsPerCore +
+            (blockIdx < t.rowWiseExtraCoreCount ? blockIdx : t.rowWiseExtraCoreCount);
+
+        featuresGm.SetGlobalBuffer((__gm__ half *)features + static_cast<uint64_t>(rowOffset) * colCount,
+            static_cast<uint64_t>(localRows) * colCount);
+        labelsGm.SetGlobalBuffer((__gm__ half *)labels + static_cast<uint64_t>(rowOffset) * colCount,
+            static_cast<uint64_t>(localRows) * colCount);
+        lossGm.SetGlobalBuffer((__gm__ half *)loss + rowOffset, localRows);
+        backpropGm.SetGlobalBuffer((__gm__ half *)backprop + static_cast<uint64_t>(rowOffset) * colCount,
+            static_cast<uint64_t>(localRows) * colCount);
+
+        const uint32_t groupElements = rowsPerGroup * colCount;
+        const uint32_t rowVec64 = ((rowsPerGroup + 63u) / 64u) * 64u;
+        const uint32_t lossRows8 = ((maxRowsPerCore + ALIGN_F32 - 1u) / ALIGN_F32) * ALIGN_F32;
+        pipe.InitBuffer(featureRawBuf, groupElements * sizeof(half));
+        pipe.InitBuffer(labelRawBuf, 2u * groupElements * sizeof(half));
+        pipe.InitBuffer(featureFloatBuf, groupElements * sizeof(float));
+        pipe.InitBuffer(workFloatBuf, groupElements * sizeof(float));
+        pipe.InitBuffer(backpropRawBuf, groupElements * sizeof(half));
+        pipe.InitBuffer(reduceTmpBuf, reduceTmpBytes);
+        pipe.InitBuffer(maxStageBuf, 2u * rowVec64 * sizeof(float));
+        pipe.InitBuffer(sumStageBuf, 2u * rowVec64 * sizeof(float));
+        pipe.InitBuffer(crossStageBuf, 2u * rowVec64 * sizeof(float));
+        pipe.InitBuffer(bcastBuf, rowsPerGroup * ALIGN_F32 * sizeof(float));
+        pipe.InitBuffer(lossFloatBuf, lossRows8 * sizeof(float));
+        pipe.InitBuffer(lossHalfBuf, lossRows8 * sizeof(half));
+    }
+
+    __aicore__ inline void Process()
+    {
+        AscendC::LocalTensor<half> featureRaw = featureRawBuf.Get<half>();
+        AscendC::LocalTensor<half> backpropRaw = backpropRawBuf.Get<half>();
+        AscendC::LocalTensor<float> featureFloat = featureFloatBuf.Get<float>();
+        AscendC::LocalTensor<float> workFloat = workFloatBuf.Get<float>();
+        AscendC::LocalTensor<uint8_t> reduceTmp = reduceTmpBuf.Get<uint8_t>();
+        AscendC::LocalTensor<float> maxVec = maxStageBuf.Get<float>();
+        AscendC::LocalTensor<float> lnVec = maxVec[((rowsPerGroup + 63u) / 64u) * 64u];
+        AscendC::LocalTensor<float> sumVec = sumStageBuf.Get<float>();
+        AscendC::LocalTensor<float> invVec = sumVec[((rowsPerGroup + 63u) / 64u) * 64u];
+        AscendC::LocalTensor<float> dotVec = crossStageBuf.Get<float>();
+        AscendC::LocalTensor<float> labelSumVec = dotVec[((rowsPerGroup + 63u) / 64u) * 64u];
+        AscendC::LocalTensor<float> bcast = bcastBuf.Get<float>();
+        AscendC::LocalTensor<float> lossFloat = lossFloatBuf.Get<float>();
+
+        const uint32_t groupElements = rowsPerGroup * colCount;
+        uint32_t done = 0;
+        uint32_t groupIndex = 0;
+        while (done < localRows) {
+            const uint32_t rows = (localRows - done) < rowsPerGroup ? (localRows - done) : rowsPerGroup;
+            const uint32_t elements = rows * colCount;
+            const uint32_t labelSlot = groupIndex & 1u;
+            AscendC::LocalTensor<half> labelRaw = labelRawBuf.Get<half>()[labelSlot * groupElements];
+            const uint32_t shape[2] = {rows, colCount};
+            AscendC::DataCopyExtParams inputParams{static_cast<uint16_t>(rows),
+                static_cast<uint32_t>(colCount * sizeof(half)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<half> padParams{false, 0, 0, static_cast<half>(0)};
+            if (groupIndex > 0u) {
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
+            }
+            if (groupIndex >= 2u) {
+                if (labelSlot == 0u) {
+                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                } else {
+                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID1);
+                }
+            }
+            AscendC::DataCopyPad(featureRaw, featuresGm[static_cast<uint64_t>(done) * colCount], inputParams,
+                padParams);
+            AscendC::DataCopyPad(labelRaw, labelsGm[static_cast<uint64_t>(done) * colCount], inputParams,
+                padParams);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID3);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID3);
+
+            AscendC::Cast(featureFloat, featureRaw, AscendC::RoundMode::CAST_NONE, elements);
+            AscendC::Cast(workFloat, labelRaw, AscendC::RoundMode::CAST_NONE, elements);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(labelSumVec, workFloat, reduceTmp,
+                shape, true);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(workFloat, workFloat, featureFloat, elements);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(dotVec, workFloat, reduceTmp, shape,
+                true);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::ReduceMax<float, AscendC::Pattern::Reduce::AR, false>(maxVec, featureFloat, reduceTmp, shape,
+                true);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Brcb(bcast, maxVec, static_cast<uint8_t>((rows + ALIGN_F32 - 1u) / ALIGN_F32), {1, 8});
+            AscendC::PipeBarrier<PIPE_V>();
+            RowBroadcastSub(featureFloat, bcast, rows);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Exp(featureFloat, featureFloat, elements);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(sumVec, featureFloat, reduceTmp, shape,
+                true);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Maxs(sumVec, sumVec, DENOM_EPS, rows);
+            AscendC::Duplicate(invVec, 1.0f, rows);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Div(invVec, invVec, sumVec, rows);
+            AscendC::Ln(lnVec, sumVec, rows);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(maxVec, maxVec, lnVec, rows);
+            AscendC::Mul(maxVec, maxVec, labelSumVec, rows);
+            AscendC::Sub(lossFloat[done], maxVec, dotVec, rows);
+            AscendC::Brcb(bcast, invVec, static_cast<uint8_t>((rows + ALIGN_F32 - 1u) / ALIGN_F32), {1, 8});
+            AscendC::PipeBarrier<PIPE_V>();
+            RowBroadcastMul(featureFloat, bcast, rows);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Cast(backpropRaw, featureFloat, AscendC::RoundMode::CAST_RINT, elements);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Sub(backpropRaw, backpropRaw, labelRaw, elements);
+            AscendC::PipeBarrier<PIPE_V>();
+            if (labelSlot == 0u) {
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+            } else {
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID1);
+            }
+
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+            AscendC::DataCopyExtParams outputParams{static_cast<uint16_t>(rows),
+                static_cast<uint32_t>(colCount * sizeof(half)), 0, 0, 0};
+            AscendC::DataCopyPad(backpropGm[static_cast<uint64_t>(done) * colCount], backpropRaw, outputParams);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+            done += rows;
+            ++groupIndex;
+        }
+
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        if (groupIndex > 1u) {
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID1);
+        }
+
+        AscendC::LocalTensor<half> lossHalf = lossHalfBuf.Get<half>();
+        AscendC::Cast(lossHalf, lossFloat, AscendC::RoundMode::CAST_RINT, localRows);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+        AscendC::DataCopyExtParams lossParams{1, static_cast<uint32_t>(localRows * sizeof(half)), 0, 0, 0};
+        AscendC::DataCopyPad(lossGm, lossHalf, lossParams);
+    }
+
+private:
+    __aicore__ inline void RowBroadcastSub(AscendC::LocalTensor<float> &data,
+        AscendC::LocalTensor<float> &bcast, uint32_t rows)
+    {
+        AscendC::SetMaskCount();
+        AscendC::SetVectorMask<float, AscendC::MaskMode::COUNTER>(0, colCount);
+        for (uint32_t row = 0; row < rows; ++row) {
+            AscendC::Sub<float, false>(data[row * colCount], data[row * colCount], bcast[row * ALIGN_F32],
+                AscendC::MASK_PLACEHOLDER, 1,
+                {1, 1, 0, AscendC::DEFAULT_REPEAT_STRIDE, AscendC::DEFAULT_REPEAT_STRIDE, 0});
+        }
+        AscendC::SetMaskNorm();
+        AscendC::ResetMask();
+    }
+
+    __aicore__ inline void RowBroadcastMul(AscendC::LocalTensor<float> &data,
+        AscendC::LocalTensor<float> &bcast, uint32_t rows)
+    {
+        AscendC::SetMaskCount();
+        AscendC::SetVectorMask<float, AscendC::MaskMode::COUNTER>(0, colCount);
+        for (uint32_t row = 0; row < rows; ++row) {
+            AscendC::Mul<float, false>(data[row * colCount], data[row * colCount], bcast[row * ALIGN_F32],
+                AscendC::MASK_PLACEHOLDER, 1,
+                {1, 1, 0, AscendC::DEFAULT_REPEAT_STRIDE, AscendC::DEFAULT_REPEAT_STRIDE, 0});
+        }
+        AscendC::SetMaskNorm();
+        AscendC::ResetMask();
+    }
+
+    AscendC::TPipe pipe;
+    AscendC::TBuf<AscendC::TPosition::VECIN> featureRawBuf;
+    AscendC::TBuf<AscendC::TPosition::VECIN> labelRawBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> featureFloatBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> workFloatBuf;
+    AscendC::TBuf<AscendC::TPosition::VECOUT> backpropRawBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> reduceTmpBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> maxStageBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> sumStageBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> crossStageBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> bcastBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> lossFloatBuf;
+    AscendC::TBuf<AscendC::TPosition::VECOUT> lossHalfBuf;
+    AscendC::GlobalTensor<half> featuresGm;
+    AscendC::GlobalTensor<half> labelsGm;
+    AscendC::GlobalTensor<half> lossGm;
+    AscendC::GlobalTensor<half> backpropGm;
+    uint32_t colCount;
+    uint32_t rowsPerGroup;
+    uint32_t maxRowsPerCore;
+    uint32_t reduceTmpBytes;
+    uint32_t localRows;
+    uint32_t rowOffset;
+};
+
 extern "C" __global__ __aicore__ void softmax_cross_entropy_with_logits(
     GM_ADDR features, GM_ADDR labels, GM_ADDR loss, GM_ADDR backprop,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tiling_data, tiling);
-    KernelSoftmaxCrossEntropyWithLogits<DTYPE_FEATURES> op;
-    op.Init(features, labels, loss, backprop, tiling_data);
-    op.Process();
+    if (TILING_KEY_IS(1)) {
+        KernelSmallCFp16RowWise op;
+        op.Init(features, labels, loss, backprop, tiling_data);
+        op.Process();
+    } else if (TILING_KEY_IS(0)) {
+        KernelSoftmaxCrossEntropyWithLogits<DTYPE_FEATURES> op;
+        op.Init(features, labels, loss, backprop, tiling_data);
+        op.Process();
+    }
 }

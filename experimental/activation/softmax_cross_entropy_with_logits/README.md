@@ -1,5 +1,12 @@
 # SoftmaxCrossEntropyWithLogits
 
+## 0717 检视版本状态
+
+- 当前正式 kernel 源码 SHA256：`c290253353f7f71ce34832efd8db50794ea418184239a773195aa72d1fa05ee2`。
+- 基于官方 100-case 规格完成精度回归：100/100 case、200/200 输出通过，NaN=0、Inf=0。
+- 性能要求为 `built-in/custom >= 0.95`；重点复测后仍有 4 个 case 未达标：`Test_017`、`Test_029`、`Test_040`、`Test_100`。
+- 完整检视结论和数据口径见 `review/REVIEW_STATUS.md`。
+
 ## 算子描述
 
 `SoftmaxCrossEntropyWithLogits` 计算 softmax 交叉熵代价，与 TensorFlow 的 `SoftmaxCrossEntropyWithLogits` 及昇腾内置 TBE 算子语义一致。规约轴为最后一维（类别轴 C），对 features 先做减最大值的数值稳定处理。

@@ -21,6 +21,7 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
 #include "tiling/tiling_api.h"
 #include "tiling/activation/softmax_tiling.h"   // SoftMaxTiling + SoftMaxTilingFunc (host)
 #include "lib/reduce/reduce_tiling.h"           // GetReduceSumMaxMinTmpSize (medMode AR shTmp)
@@ -41,6 +42,14 @@ BEGIN_TILING_DATA_DEF(SoftmaxCrossEntropyWithLogitsTilingData)
   TILING_DATA_FIELD_DEF(uint32_t, lsWorkspace);     // bytes of UB tmp for SoftMax api
   TILING_DATA_FIELD_DEF(uint32_t, medMode);         // 1 = medium-C manual-softmax single-buffer big-R path
   TILING_DATA_FIELD_DEF_STRUCT(SoftMaxTiling, lsTiling);  // SoftMax api tiling for [rowsPerBlock, C]
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseRowsPerGroup);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseBaseRowsPerCore);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseExtraCoreCount);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseMaxRowsPerCore);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseReduceTmpMin);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseReduceTmpMax);
+  TILING_DATA_FIELD_DEF(uint32_t, rowWiseUbRequiredBytes);
+  TILING_DATA_FIELD_DEF(uint32_t, gradUsesLabelSum);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SoftmaxCrossEntropyWithLogits, SoftmaxCrossEntropyWithLogitsTilingData)
