@@ -36,13 +36,9 @@ constexpr int64_t SCALE_AXIS_UNIT = BLOCK_SIZE * SCALE_PAIR;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr float ZERO_FLOAT = 0.0f;
 
-static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
-    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
-static bool IsUnknownDim(int64_t dim)
-{
-    return dim == UNKNOWN_DIM;
-}
+static bool IsUnknownDim(int64_t dim) { return dim == UNKNOWN_DIM; }
 
 static graphStatus ValidateAttrs(gert::InferShapeContext* context)
 {
@@ -51,33 +47,28 @@ static graphStatus ValidateAttrs(gert::InferShapeContext* context)
 
     const int64_t* roundMode = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundMode);
-    OP_CHECK_IF(*roundMode != 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode",
-            std::to_string(*roundMode), "should be 0(rint)"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*roundMode != 0, OP_LOGE(context, "round_mode should be 0(rint), but got %ld.", *roundMode),
+                return ge::GRAPH_FAILED);
 
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
-    OP_CHECK_IF(*scaleAlg != 1,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg",
-            std::to_string(*scaleAlg), "should be 1"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*scaleAlg != 1, OP_LOGE(context, "scale_alg should be 1, but got %ld.", *scaleAlg),
+                return ge::GRAPH_FAILED);
 
     const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
-    OP_CHECK_IF(std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), outDtype) ==
-                    Y_SUPPORT_DTYPE_SET.end(),
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dst_dtype",
-            ge::TypeUtils::DataTypeToSerialString(outDtype), "should be FLOAT8_E4M3FN or FLOAT8_E5M2"),
+    OP_CHECK_IF(
+        std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), outDtype) == Y_SUPPORT_DTYPE_SET.end(),
+        OP_LOGE(context, "dst_dtype should be FLOAT8_E4M3FN or FLOAT8_E5M2, but got %s.",
+                ge::TypeUtils::DataTypeToSerialString(outDtype).c_str()),
         return ge::GRAPH_FAILED);
 
     const float* maxDtypeValue = attrsPtr->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxDtypeValue);
     OP_CHECK_IF(*maxDtypeValue != ZERO_FLOAT,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "max_dtype_value",
-            std::to_string(*maxDtypeValue), "should be 0.0"),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "max_dtype_value should be 0.0, but got %f.", *maxDtypeValue),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -112,26 +103,21 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
     }
 
     const int64_t xDimNum = xShape->GetDimNum();
-    OP_CHECK_IF(xDimNum != 2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
-            std::to_string(xDimNum), "should be 2"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum != 2, OP_LOGE(context, "x rank should be 2, but got %ld.", xDimNum), return ge::GRAPH_FAILED);
     const int64_t groupDimNum = groupIndexShape->GetDimNum();
-    OP_CHECK_IF(groupDimNum != 1,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_index",
-            std::to_string(groupDimNum), "should be 1"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(groupDimNum != 1, OP_LOGE(context, "group_index rank should be 1, but got %ld.", groupDimNum),
+                return ge::GRAPH_FAILED);
 
     const int64_t m = xShape->GetDim(0);
     const int64_t n = xShape->GetDim(1);
     const int64_t groupNum = groupIndexShape->GetDim(0);
     OP_CHECK_IF(groupNum == 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "group_index",
-            Ops::Base::ToString(*groupIndexShape), "should not be empty"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
-            Ops::Base::ToString(*xShape), "x.shape[1] should be 64 aligned"),
+                OP_LOGE(context, "group_index shape should not be empty, but got %s.",
+                        Ops::Base::ToString(*groupIndexShape).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
+        OP_LOGE(context, "x.shape[1] should be 64 aligned, but got x shape %s.", Ops::Base::ToString(*xShape).c_str()),
         return ge::GRAPH_FAILED);
 
     *y1Shape = *xShape;
@@ -143,8 +129,8 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
     scale1Shape->SetDim(2, SCALE_PAIR);
 
     scale2Shape->SetDimNum(3);
-    const int64_t scale2Row =
-        (IsUnknownDim(m) || IsUnknownDim(groupNum)) ? UNKNOWN_DIM : (m / SCALE_AXIS_UNIT + groupNum);
+    const int64_t scale2Row = (IsUnknownDim(m) || IsUnknownDim(groupNum)) ? UNKNOWN_DIM :
+                                                                            (m / SCALE_AXIS_UNIT + groupNum);
     scale2Shape->SetDim(0, scale2Row);
     scale2Shape->SetDim(1, n);
     scale2Shape->SetDim(2, SCALE_PAIR);

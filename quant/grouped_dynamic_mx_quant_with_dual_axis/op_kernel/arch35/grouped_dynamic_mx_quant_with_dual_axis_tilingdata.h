@@ -17,9 +17,9 @@ struct GroupedDynamicMxQuantWithDualAxisTilingData {
     int64_t m{0};
     int64_t n{0};
     int64_t groupNum{0};
-    int64_t rowBlockSize{64};
-    int64_t colBlockSize{256};
-    int64_t colBlocks{0};
+    int64_t rowBlockSize{0};
+    int64_t colBlockSize{0};
+    int64_t colBlocksNum{0};
     int64_t scale1ColPairs{0};
     int64_t scaleAlg{1};
     int64_t dstDtype{0};
