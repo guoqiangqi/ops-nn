@@ -219,8 +219,8 @@ public:
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
         int64_t reserveElems = nAlign;
         ASCENDC_ASSERT(elemsPerBatch + reserveElems <= ubElems, {
-            KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!", ubElems,
-                       elemsPerBatch, reserveElems);
+            KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!", ubElems, elemsPerBatch,
+                       reserveElems);
         });
         if (elemsPerBatch <= 0 || ubElems <= reserveElems) {
             return 1;
@@ -231,7 +231,7 @@ public:
 
     template <class BlockMmadOp_, class BlockEpilogueOp_>
     __aicore__ inline void RunTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, BlockSchedulerOp& bs,
-        int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+                                    int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
     {
         constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
         int64_t count = 0;
@@ -256,14 +256,16 @@ public:
                         if (enableCVSync) {
                             int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
-                            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+                            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId +
+                                                                                      FLAG_ID_MAX);
                         }
                         blockMmadOp(cLocal, aGlobal_[offsetAChunk], bGlobal_[offsetBChunk], curBatch);
                         enableCVSync = true;
                         count++;
                         int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
                         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
-                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
+                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId +
+                                                                                 FLAG_ID_MAX);
                     }
                     if ASCEND_IS_AIV {
                         count++;

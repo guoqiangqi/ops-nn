@@ -52,8 +52,8 @@ public:
     };
 
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
-    AscendC::LocalTensor<DataTypeIn> fusionUbLocal_{
-        AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
+    AscendC::LocalTensor<DataTypeIn> fusionUbLocal_{AscendC::TPosition::VECIN, 0,
+                                                    AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
     FusionOp fusionOp_;
     uint64_t m_{0};
     uint64_t n_{0};
@@ -74,17 +74,17 @@ public:
         return {0, batchRows * static_cast<int64_t>(m_)};
     }
 
-    __aicore__ inline void ApplyAndCopyOut(
-        AscendC::LocalTensor<DataTypeIn> yLocal, AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount,
-        int64_t curRows, int64_t curOffset, uint32_t dstStride)
+    __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
+                                           AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount, int64_t curRows,
+                                           int64_t curOffset, uint32_t dstStride)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
         fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
-        AscendC::DataCopyExtParams outParams{
-            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
+        AscendC::DataCopyExtParams outParams{static_cast<uint16_t>(curRows),
+                                             static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
         AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], yLocal, outParams);
     }
 
@@ -107,10 +107,7 @@ public:
         return AscendC::Std::min(stageElems / nAlign, static_cast<int64_t>(UINT16_MAX));
     }
 
-    __aicore__ inline auto GetTensor()
-    {
-        return fusionUbLocal_;
-    }
+    __aicore__ inline auto GetTensor() { return fusionUbLocal_; }
 
     __aicore__ inline void RunFromUb(int64_t offsetC, int64_t batchRows)
     {
@@ -143,7 +140,6 @@ public:
             ApplyAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }
     }
-
 };
 
 } // namespace Block
