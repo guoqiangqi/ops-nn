@@ -1,0 +1,620 @@
+[INFO] Initializing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[WARNING] repo `https://gitcode.com/pre-commit/pre-commit-hooks` uses deprecated stage names (commit, push) which will be removed in a future version.  Hint: often `pre-commit autoupdate --repo https://gitcode.com/pre-commit/pre-commit-hooks` will fix this.  if it does not -- consider reporting an issue to that repo.
+[INFO] Initializing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Initializing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Installing environment for https://gitcode.com/pre-commit/pre-commit-hooks.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/pre-commit-clang/mirrors-clang-format.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/ru/ruff-pre-commit.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+[INFO] Installing environment for https://gitcode.com/gh_mirrors/co/codespell.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+trim trailing whitespace.................................................Passed
+fix end of files.........................................................Passed
+check yaml...........................................(no files to check)Skipped
+check for added large files..............................................Passed
+check for merge conflicts................................................Passed
+detect private key.......................................................Passed
+check json...........................................(no files to check)Skipped
+clang-format.............................................................Failed
+- hook id: clang-format
+- files were modified by this hook
+
+Formatting [1/4] activation/leaky_relu/framework/leaky_relu_tf_plugin.cpp
+Formatting [2/4] norm/layer_norm/framework/layer_norm_tf_plugin.cpp
+Formatting [3/4] activation/softmax_cross_entropy_with_logits/framework/softmax_cross_entropy_with_logits_tf_plugin.cpp
+Formatting [4/4] pooling/max_pool_with_argmax/framework/max_pool_with_argmax_tf_plugin.cpp
+Formatting [1/4] pooling/max_pool3d_grad/framework/max_pool3d_grad_tf_plugin.cpp
+Formatting [2/4] activation/elu/framework/elu_tf_plugin.cpp
+Formatting [3/4] quant/ascend_dequant/framework/ascend_dequant_tf_plugin.cpp
+Formatting [4/4] quant/fake_quant_with_min_max_vars_per_channel_gradient/framework/fake_quant_with_min_max_vars_per_channel_gradient_tf_plugin.cpp
+Formatting [1/4] activation/leaky_relu_grad/framework/leaky_relu_grad_tf_plugin.cpp
+Formatting [2/4] norm/instance_norm/framework/instance_norm_tf_plugin.cpp
+Formatting [3/4] activation/log_softmax_v2/framework/log_softmax_v2_tf_plugin.cpp
+Formatting [4/4] index/concat_offset/framework/concat_offset_tf_plugin.cpp
+Formatting [1/4] norm/layer_norm_grad/framework/layer_norm_grad_tf_plugin.cpp
+Formatting [2/4] quant/ascend_quant/framework/ascend_quant_tf_plugin.cpp
+Formatting [3/4] activation/softmax_grad/framework/softmax_grad_tf_plugin.cpp
+Formatting [4/4] activation/softmax_v2/framework/softmax_v2_tf_plugin.cpp
+Formatting [1/1] quant/fake_quant_with_min_max_vars_per_channel/framework/fake_quant_with_min_max_vars_per_channel_tf_plugin.cpp
+
+ruff check...........................................(no files to check)Skipped
+ruff format..........................................(no files to check)Skipped
+codespell................................................................Passed
+OAT Compliance Check.....................................................Passed
+- hook id: oat-check
+- duration: 1.66s
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[OAT] oat-py installed successfully.
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_2T35cpfc
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_2T35cpfc/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_2T35cpfc
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_2T35cpfc/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_2T35cpfc
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_2T35cpfc/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_2T35cpfc
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 4 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (4 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_2T35cpfc/oat_reports/result.txt
+
+[OAT] oat-py not found. Installing oat-py>=1.0.1 ...
+[OAT] oat-py installed successfully.
+[OAT] Another OAT scan instance is running. Waiting...
+[OAT] Previous instance did not complete. Proceeding with scan...
+[OAT] Running OAT scan (Python Edition) ??INCREMENTAL MODE
+[OAT] Project: j_2T35cpfc
+[OAT] Mode: staged files ??scanning only currently staged files
+[OAT] Checking 1 staged file(s)...
+
+[OAT] Running compliance scan...
+
+[OAT] [OK] All checks passed (1 file(s) checked).
+[OAT] Summary: cat /opt/cloud/agent_1766032928246_LITMu/workspace/j_2T35cpfc/oat_reports/result.txt
+
+All changes made by hooks:
+diff --git a/activation/leaky_relu/framework/leaky_relu_tf_plugin.cpp b/activation/leaky_relu/framework/leaky_relu_tf_plugin.cpp
+index f64ea016..ce9fd42c 100644
+--- a/activation/leaky_relu/framework/leaky_relu_tf_plugin.cpp
++++ b/activation/leaky_relu/framework/leaky_relu_tf_plugin.cpp
+@@ -17,18 +17,19 @@
+ 
+ namespace domi {
+ // TensorFlow LeakyRelu uses attribute `alpha`, while the GE op expects `negative_slope`.
+-static Status ParseParamsLeakyRelu(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  float alpha = 0.0f;
+-  if (op.GetAttr("alpha", alpha) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "get attr alpha failed.");
+-    return FAILED;
+-  }
+-  (void)op.SetAttr("negative_slope", alpha);
+-  return SUCCESS;
++static Status ParseParamsLeakyRelu(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    float alpha = 0.0f;
++    if (op.GetAttr("alpha", alpha) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "get attr alpha failed.");
++        return FAILED;
++    }
++    (void)op.SetAttr("negative_slope", alpha);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("LeakyRelu")
+diff --git a/activation/leaky_relu_grad/framework/leaky_relu_grad_tf_plugin.cpp b/activation/leaky_relu_grad/framework/leaky_relu_grad_tf_plugin.cpp
+index 6a79650e..af2dba05 100644
+--- a/activation/leaky_relu_grad/framework/leaky_relu_grad_tf_plugin.cpp
++++ b/activation/leaky_relu_grad/framework/leaky_relu_grad_tf_plugin.cpp
+@@ -17,18 +17,19 @@
+ 
+ namespace domi {
+ // TensorFlow LeakyReluGrad uses attribute `alpha`, while the GE op expects `negative_slope`.
+-static Status ParseParamsLeakyReluGrad(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  float alpha = 0.0f;
+-  if (op.GetAttr("alpha", alpha) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "get attr alpha failed.");
+-    return FAILED;
+-  }
+-  (void)op.SetAttr("negative_slope", alpha);
+-  return SUCCESS;
++static Status ParseParamsLeakyReluGrad(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    float alpha = 0.0f;
++    if (op.GetAttr("alpha", alpha) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "get attr alpha failed.");
++        return FAILED;
++    }
++    (void)op.SetAttr("negative_slope", alpha);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("LeakyReluGrad")
+diff --git a/activation/log_softmax_v2/framework/log_softmax_v2_tf_plugin.cpp b/activation/log_softmax_v2/framework/log_softmax_v2_tf_plugin.cpp
+index b658b758..59da19b7 100644
+--- a/activation/log_softmax_v2/framework/log_softmax_v2_tf_plugin.cpp
++++ b/activation/log_softmax_v2/framework/log_softmax_v2_tf_plugin.cpp
+@@ -17,17 +17,18 @@
+ 
+ namespace domi {
+ // TensorFlow LogSoftmax uses attribute `axis`, while the GE op expects `axes`.
+-static Status ParseParamsLogSoftmaxV2(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  std::vector<int64_t> axis = {-1};
+-  if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
+-    OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
+-  }
+-  (void)op.SetAttr("axes", axis);
+-  return SUCCESS;
++static Status ParseParamsLogSoftmaxV2(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    std::vector<int64_t> axis = {-1};
++    if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
++        OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
++    }
++    (void)op.SetAttr("axes", axis);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("LogSoftmaxV2")
+diff --git a/activation/softmax_grad/framework/softmax_grad_tf_plugin.cpp b/activation/softmax_grad/framework/softmax_grad_tf_plugin.cpp
+index c770ed42..c965ff5b 100644
+--- a/activation/softmax_grad/framework/softmax_grad_tf_plugin.cpp
++++ b/activation/softmax_grad/framework/softmax_grad_tf_plugin.cpp
+@@ -17,17 +17,18 @@
+ 
+ namespace domi {
+ // TensorFlow SoftmaxGrad uses attribute `axis`, while the GE op expects `axes`.
+-static Status ParseParamsSoftmaxGrad(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  std::vector<int64_t> axis = {-1};
+-  if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
+-    OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
+-  }
+-  (void)op.SetAttr("axes", axis);
+-  return SUCCESS;
++static Status ParseParamsSoftmaxGrad(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    std::vector<int64_t> axis = {-1};
++    if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
++        OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
++    }
++    (void)op.SetAttr("axes", axis);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("SoftmaxGrad")
+diff --git a/activation/softmax_v2/framework/softmax_v2_tf_plugin.cpp b/activation/softmax_v2/framework/softmax_v2_tf_plugin.cpp
+index 10c52034..365dfdb3 100644
+--- a/activation/softmax_v2/framework/softmax_v2_tf_plugin.cpp
++++ b/activation/softmax_v2/framework/softmax_v2_tf_plugin.cpp
+@@ -17,17 +17,18 @@
+ 
+ namespace domi {
+ // TensorFlow Softmax uses attribute `axis`, while the GE op expects `axes`.
+-static Status ParseParamsSoftmaxV2(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  std::vector<int64_t> axis = {-1};
+-  if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
+-    OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
+-  }
+-  (void)op.SetAttr("axes", axis);
+-  return SUCCESS;
++static Status ParseParamsSoftmaxV2(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    std::vector<int64_t> axis = {-1};
++    if (op.GetAttr("axis", axis) != ge::GRAPH_SUCCESS) {
++        OP_LOGW(GetOpName(op).c_str(), "get attr axis failed, use default [-1].");
++    }
++    (void)op.SetAttr("axes", axis);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("SoftmaxV2")
+diff --git a/index/concat_offset/framework/concat_offset_tf_plugin.cpp b/index/concat_offset/framework/concat_offset_tf_plugin.cpp
+index 571e1c5a..36f30d90 100644
+--- a/index/concat_offset/framework/concat_offset_tf_plugin.cpp
++++ b/index/concat_offset/framework/concat_offset_tf_plugin.cpp
+@@ -17,15 +17,16 @@
+ 
+ namespace domi {
+ // TensorFlow ConcatOffset has dynamic number of inputs/outputs; use AutoMappingFnDynamic to map them.
+-static Status ParseParamsConcatOffset(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  std::map<std::string, std::pair<std::string, std::string>> value;
+-  value["in"] = std::make_pair<std::string, std::string>("x", "N");
+-  value["out"] = std::make_pair<std::string, std::string>("y", "N");
+-  if (AutoMappingFnDynamic(op_src, op, value) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  return SUCCESS;
++static Status ParseParamsConcatOffset(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    std::map<std::string, std::pair<std::string, std::string>> value;
++    value["in"] = std::make_pair<std::string, std::string>("x", "N");
++    value["out"] = std::make_pair<std::string, std::string>("y", "N");
++    if (AutoMappingFnDynamic(op_src, op, value) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("ConcatOffset")
+diff --git a/pooling/max_pool3d_grad/framework/max_pool3d_grad_tf_plugin.cpp b/pooling/max_pool3d_grad/framework/max_pool3d_grad_tf_plugin.cpp
+index c23e2c4d..64062206 100644
+--- a/pooling/max_pool3d_grad/framework/max_pool3d_grad_tf_plugin.cpp
++++ b/pooling/max_pool3d_grad/framework/max_pool3d_grad_tf_plugin.cpp
+@@ -17,15 +17,16 @@
+ 
+ namespace domi {
+ // TensorFlow MaxPool3DGrad: auto mapping plus default pads attr to bypass GE required attr check.
+-static Status ParseParamsMaxPool3DGrad(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  // Escape GE require attr [pads] check here
+-  std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};
+-  (void)op.SetAttr("pads", pad_list);
+-  return SUCCESS;
++static Status ParseParamsMaxPool3DGrad(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    // Escape GE require attr [pads] check here
++    std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};
++    (void)op.SetAttr("pads", pad_list);
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("MaxPool3DGrad")
+diff --git a/pooling/max_pool_with_argmax/framework/max_pool_with_argmax_tf_plugin.cpp b/pooling/max_pool_with_argmax/framework/max_pool_with_argmax_tf_plugin.cpp
+index a4af016f..baab57e6 100644
+--- a/pooling/max_pool_with_argmax/framework/max_pool_with_argmax_tf_plugin.cpp
++++ b/pooling/max_pool_with_argmax/framework/max_pool_with_argmax_tf_plugin.cpp
+@@ -17,35 +17,36 @@
+ 
+ namespace domi {
+ // TensorFlow MaxPoolWithArgmax: convert Targmax dtype attr to int, and set NHWC format on input/output.
+-static Status ParseParamsMaxPoolWithArgmax(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  ge::DataType targmax;
+-  if (op.GetAttr("Targmax", targmax) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "get attr Targmax failed.");
+-    return FAILED;
+-  }
+-  (void)op.SetAttr("Targmax", static_cast<int64_t>(targmax));
++static Status ParseParamsMaxPoolWithArgmax(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    ge::DataType targmax;
++    if (op.GetAttr("Targmax", targmax) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "get attr Targmax failed.");
++        return FAILED;
++    }
++    (void)op.SetAttr("Targmax", static_cast<int64_t>(targmax));
+ 
+-  auto tensor_in = op.GetInputDesc(0);
+-  tensor_in.SetOriginFormat(ge::FORMAT_NHWC);
+-  tensor_in.SetFormat(ge::FORMAT_NHWC);
+-  if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_in) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
+-    return FAILED;
+-  }
+-  for (uint32_t i = 0; i < op.GetOutputsSize(); i++) {
+-    auto tensor = op.GetOutputDesc(i);
+-    tensor.SetOriginFormat(ge::FORMAT_NHWC);
+-    tensor.SetFormat(ge::FORMAT_NHWC);
+-    if (op.UpdateOutputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
+-      OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
+-      return FAILED;
++    auto tensor_in = op.GetInputDesc(0);
++    tensor_in.SetOriginFormat(ge::FORMAT_NHWC);
++    tensor_in.SetFormat(ge::FORMAT_NHWC);
++    if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_in) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
++        return FAILED;
++    }
++    for (uint32_t i = 0; i < op.GetOutputsSize(); i++) {
++        auto tensor = op.GetOutputDesc(i);
++        tensor.SetOriginFormat(ge::FORMAT_NHWC);
++        tensor.SetFormat(ge::FORMAT_NHWC);
++        if (op.UpdateOutputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
++            OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
++            return FAILED;
++        }
+     }
+-  }
+-  return SUCCESS;
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("MaxPoolWithArgmax")
+diff --git a/quant/ascend_dequant/framework/ascend_dequant_tf_plugin.cpp b/quant/ascend_dequant/framework/ascend_dequant_tf_plugin.cpp
+index f1f755d3..78e0f1b3 100644
+--- a/quant/ascend_dequant/framework/ascend_dequant_tf_plugin.cpp
++++ b/quant/ascend_dequant/framework/ascend_dequant_tf_plugin.cpp
+@@ -17,13 +17,14 @@
+ 
+ namespace domi {
+ // TensorFlow AscendDequant maps directly with auto mapping; only tags the op with `tf_tag="tf"`.
+-static Status ParseParamsAscendDequant(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  (void)op.SetAttr("tf_tag", "tf");
+-  return SUCCESS;
++static Status ParseParamsAscendDequant(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    (void)op.SetAttr("tf_tag", "tf");
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("AscendDequant")
+diff --git a/quant/ascend_quant/framework/ascend_quant_tf_plugin.cpp b/quant/ascend_quant/framework/ascend_quant_tf_plugin.cpp
+index fd86f8d6..38cb3486 100644
+--- a/quant/ascend_quant/framework/ascend_quant_tf_plugin.cpp
++++ b/quant/ascend_quant/framework/ascend_quant_tf_plugin.cpp
+@@ -19,23 +19,24 @@
+ namespace domi {
+ // TensorFlow AscendQuant uses string attribute `dst_type` (e.g. "INT4"/"INT16"),
+ // while the GE op expects int dtype. Also tags the op with `tf_tag="tf"`.
+-static Status ParseParamsAscendQuant(const google::protobuf::Message* op_src, ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  std::string dst_type_str;
+-  int dst_type = ge::DT_INT8;
+-  if (op.GetAttr("dst_type", dst_type_str) == ge::GRAPH_SUCCESS) {
+-    if (dst_type_str == "INT4") {
+-      dst_type = ge::DT_INT4;
+-    } else if (dst_type_str == "INT16") {
+-      dst_type = ge::DT_INT16;
++static Status ParseParamsAscendQuant(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
+     }
+-  }
+-  (void)op.SetAttr("dst_type", dst_type);
+-  (void)op.SetAttr("tf_tag", "tf");
+-  return SUCCESS;
++    std::string dst_type_str;
++    int dst_type = ge::DT_INT8;
++    if (op.GetAttr("dst_type", dst_type_str) == ge::GRAPH_SUCCESS) {
++        if (dst_type_str == "INT4") {
++            dst_type = ge::DT_INT4;
++        } else if (dst_type_str == "INT16") {
++            dst_type = ge::DT_INT16;
++        }
++    }
++    (void)op.SetAttr("dst_type", dst_type);
++    (void)op.SetAttr("tf_tag", "tf");
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("AscendQuant")
+diff --git a/quant/fake_quant_with_min_max_vars_per_channel/framework/fake_quant_with_min_max_vars_per_channel_tf_plugin.cpp b/quant/fake_quant_with_min_max_vars_per_channel/framework/fake_quant_with_min_max_vars_per_channel_tf_plugin.cpp
+index 48c72f44..5aca1753 100644
+--- a/quant/fake_quant_with_min_max_vars_per_channel/framework/fake_quant_with_min_max_vars_per_channel_tf_plugin.cpp
++++ b/quant/fake_quant_with_min_max_vars_per_channel/framework/fake_quant_with_min_max_vars_per_channel_tf_plugin.cpp
+@@ -17,27 +17,27 @@
+ 
+ namespace domi {
+ // TensorFlow FakeQuantWithMinMaxVarsPerChannel: auto mapping plus NHWC format setup on input/output.
+-static Status ParseParamsFakeQuantWithMinMaxVarsPerChannel(const google::protobuf::Message* op_src,
+-                                                           ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  auto tensor_in = op.GetInputDesc(0);
+-  tensor_in.SetOriginFormat(ge::FORMAT_NHWC);
+-  tensor_in.SetFormat(ge::FORMAT_NHWC);
+-  if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_in) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
+-    return FAILED;
+-  }
+-  auto tensor_out = op.GetOutputDesc(0);
+-  tensor_out.SetOriginFormat(ge::FORMAT_NHWC);
+-  tensor_out.SetFormat(ge::FORMAT_NHWC);
+-  if (op.UpdateOutputDesc(static_cast<uint32_t>(0), tensor_out) != ge::GRAPH_SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
+-    return FAILED;
+-  }
+-  return SUCCESS;
++static Status ParseParamsFakeQuantWithMinMaxVarsPerChannel(const google::protobuf::Message* op_src, ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
++    }
++    auto tensor_in = op.GetInputDesc(0);
++    tensor_in.SetOriginFormat(ge::FORMAT_NHWC);
++    tensor_in.SetFormat(ge::FORMAT_NHWC);
++    if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_in) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
++        return FAILED;
++    }
++    auto tensor_out = op.GetOutputDesc(0);
++    tensor_out.SetOriginFormat(ge::FORMAT_NHWC);
++    tensor_out.SetFormat(ge::FORMAT_NHWC);
++    if (op.UpdateOutputDesc(static_cast<uint32_t>(0), tensor_out) != ge::GRAPH_SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
++        return FAILED;
++    }
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("FakeQuantWithMinMaxVarsPerChannel")
+diff --git a/quant/fake_quant_with_min_max_vars_per_channel_gradient/framework/fake_quant_with_min_max_vars_per_channel_gradient_tf_plugin.cpp b/quant/fake_quant_with_min_max_vars_per_channel_gradient/framework/fake_quant_with_min_max_vars_per_channel_gradient_tf_plugin.cpp
+index 9bcc4f50..b65a03d2 100644
+--- a/quant/fake_quant_with_min_max_vars_per_channel_gradient/framework/fake_quant_with_min_max_vars_per_channel_gradient_tf_plugin.cpp
++++ b/quant/fake_quant_with_min_max_vars_per_channel_gradient/framework/fake_quant_with_min_max_vars_per_channel_gradient_tf_plugin.cpp
+@@ -18,30 +18,31 @@
+ namespace domi {
+ // TensorFlow FakeQuantWithMinMaxVarsPerChannelGradient: auto mapping plus NHWC format setup on inputs/output.
+ static Status ParseParamsFakeQuantWithMinMaxVarsPerChannelGradient(const google::protobuf::Message* op_src,
+-                                                                   ge::Operator& op) {
+-  if (AutoMappingFn(op_src, op) != SUCCESS) {
+-    OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
+-    return FAILED;
+-  }
+-  for (size_t i = 0; i < op.GetInputsSize(); i++) {
+-    auto tensor = op.GetInputDesc(i);
+-    tensor.SetOriginFormat(ge::FORMAT_NHWC);
+-    tensor.SetFormat(ge::FORMAT_NHWC);
+-    if (op.UpdateInputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
+-      OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
+-      return FAILED;
++                                                                   ge::Operator& op)
++{
++    if (AutoMappingFn(op_src, op) != SUCCESS) {
++        OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
++        return FAILED;
+     }
+-  }
+-  for (size_t i = 0; i < op.GetOutputsSize(); i++) {
+-    auto tensor = op.GetOutputDesc(i);
+-    tensor.SetOriginFormat(ge::FORMAT_NHWC);
+-    tensor.SetFormat(ge::FORMAT_NHWC);
+-    if (op.UpdateOutputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
+-      OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
+-      return FAILED;
++    for (size_t i = 0; i < op.GetInputsSize(); i++) {
++        auto tensor = op.GetInputDesc(i);
++        tensor.SetOriginFormat(ge::FORMAT_NHWC);
++        tensor.SetFormat(ge::FORMAT_NHWC);
++        if (op.UpdateInputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
++            OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
++            return FAILED;
++        }
+     }
+-  }
+-  return SUCCESS;
++    for (size_t i = 0; i < op.GetOutputsSize(); i++) {
++        auto tensor = op.GetOutputDesc(i);
++        tensor.SetOriginFormat(ge::FORMAT_NHWC);
++        tensor.SetFormat(ge::FORMAT_NHWC);
++        if (op.UpdateOutputDesc(i, tensor) != ge::GRAPH_SUCCESS) {
++            OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
++            return FAILED;
++        }
++    }
++    return SUCCESS;
+ }
+ 
+ REGISTER_CUSTOM_OP("FakeQuantWithMinMaxVarsPerChannelGradient")
+===================================
+OAT Scan Result Summary
+===================================
+Scan Time: 2026-07-20 10:30:27
+Project: j_2T35cpfc
+Files Checked: 1
+
+-----------------------------------
+Invalid File Type Total Count: 0
+
+-----------------------------------
+License Header Invalid Total Count: 0
+===================================
