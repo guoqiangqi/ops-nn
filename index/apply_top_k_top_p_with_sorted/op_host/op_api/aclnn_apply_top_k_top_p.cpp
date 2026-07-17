@@ -138,12 +138,12 @@ static aclnnStatus CheckParams(const aclTensor* logits, const aclTensor* p, cons
 }
 } // namespace
 
-aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
+aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(
     const aclTensor* logits, const aclTensor* p, const aclTensor* k, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
-  L2_DFX_PHASE_1(aclnnMyApplyTopKTopP, DFX_IN(logits, p, k), DFX_OUT(out));
+  L2_DFX_PHASE_1(aclnnApplyTopKTopP, DFX_IN(logits, p, k), DFX_OUT(out));
   // 固定写法，创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -200,9 +200,9 @@ aclnnStatus aclnnMyApplyTopKTopPGetWorkspaceSize(
   return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnMyApplyTopKTopP(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnApplyTopKTopP(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-   L2_DFX_PHASE_2(aclnnMyApplyTopKTopP);
+   L2_DFX_PHASE_2(aclnnApplyTopKTopP);
   // 固定写法，调用框架能力，完成计算
   return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

@@ -39,7 +39,7 @@ protected:
         auto k = TensorDesc(kDims, kDtype, kFormat).ValueRange(kRange[0], kRange[1]);
         auto out = TensorDesc(outDims, outDtype, outFormat);
 
-        auto ut = OP_API_UT(aclnnMyApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
+        auto ut = OP_API_UT(aclnnApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
         uint64_t workspaceSize = 0;
         aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
         EXPECT_EQ(getWorkspaceResult, expectedStatus);
@@ -171,7 +171,7 @@ TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_logits_nullptr)
     auto k_desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(1, 10);
     auto output_desc = TensorDesc({4, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnMyApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
+    auto ut = OP_API_UT(aclnnApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -186,7 +186,7 @@ TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_p_nullptr)
     auto k_desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
     auto output_desc = TensorDesc({4, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnMyApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
+    auto ut = OP_API_UT(aclnnApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -201,7 +201,7 @@ TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_k_nullptr)
     auto k_desc = nullptr;
     auto output_desc = TensorDesc({4, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnMyApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
+    auto ut = OP_API_UT(aclnnApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -216,7 +216,7 @@ TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_output_nullptr)
     auto k_desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
     auto output_desc = nullptr;
 
-    auto ut = OP_API_UT(aclnnMyApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
+    auto ut = OP_API_UT(aclnnApplyTopKTopP, INPUT(logits_desc, p_desc, k_desc), OUTPUT(output_desc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);

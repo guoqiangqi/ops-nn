@@ -1,6 +1,6 @@
 [
   {
-    "id": 0, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 0, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -16,7 +16,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 1, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 1, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -32,7 +32,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 2, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 2, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -48,7 +48,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 3, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 3, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -64,7 +64,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 4, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 4, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -80,7 +80,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 5, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 5, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -96,7 +96,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 6, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 6, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -112,7 +112,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 7, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 7, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -128,7 +128,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 8, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 8, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -144,7 +144,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 9, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 9, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
@@ -160,7 +160,7 @@
     "uuid": null, "downloaded": false, "is_boundary": false, "xrun_cs_name": null, "xrun_data": null
   },
   {
-    "id": 10, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnMyApplyTopKTopP",
+    "id": 10, "default_seed": null, "name": "test_apply_top_k_top_p", "aclnn_name": "aclnnApplyTopKTopP",
     "triton_name": null, "kernel_name": null, "version": "v2.1", "expected_error_msg": null,
     "api": "pytorch", "api_type": "function_aclnn_apply_top_k_top_p", "aclnn_api_type": "function_aclnn_apply_top_k_top_p_npu",
     "triton_api_type": "triton_function", "fusion_api_type": "fusion_function", "fusion_mode": null,
