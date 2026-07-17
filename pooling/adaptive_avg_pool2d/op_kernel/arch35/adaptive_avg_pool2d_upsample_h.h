@@ -527,9 +527,17 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
             }
             if (hoScatterCount > 1) {
                 if (isWUpsample_) {
-                    AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
-                    for (int64_t j = 1; j < hoScatterCount; j++) {
-                        CopyOutBufRow(hoScatterStart, hoScatterStart + j);
+                    int64_t hoG0 = hoGlobalStart + hoScatterStart;
+                    int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
+                    if (kH0 == 1) {
+                        AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
+                        for (int64_t j = 1; j < hoScatterCount; j++) {
+                            CopyOutBufRow(hoScatterStart, hoScatterStart + j);
+                        }
+                    } else {
+                        for (int64_t j = 0; j < hoScatterCount; j++) {
+                            AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart + j);
+                        }
                     }
                 } else {
                     WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
