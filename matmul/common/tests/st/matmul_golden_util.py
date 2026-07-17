@@ -584,6 +584,20 @@ def nz_2d_to_nd(weight_2d, dtype_str):
 # ============================================================================
 
 
+def write_back(dst, src):
+    """将 src 数据 in-place 写回 dst（torch.Tensor 用 copy_，numpy 用 copyto）。
+
+    用于 customize_inputs 场景：框架不捕获返回值时，需要将新生成的数据
+    写回原始 tensor/array，使修改对后续 NPU 执行可见。
+    """
+    import torch
+
+    if isinstance(dst, torch.Tensor):
+        dst.copy_(torch.from_numpy(src).to(dst.dtype))
+    else:
+        np.copyto(dst, src.astype(dst.dtype))
+
+
 def change_antiquant_dtype(antiquant_offset, x_dtype, input_data_range=None):
     """将 antiquant_offset 转换为与 x 相同的 dtype，按范围重新生成整数值。"""
     if antiquant_offset.dtype == x_dtype:

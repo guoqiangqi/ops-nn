@@ -141,6 +141,56 @@ def _unpack_packed_weight(np_args, weight_dtype_str, transpose_weight):
             np_args[1] = np.swapaxes(np_args[1], -2, -1)
 
 
+def _aclnn_customize_inputs(
+    x,
+    weight,
+    antiquantScale,
+    antiquantOffsetOptional,
+    quantScaleOptional,
+    quantOffsetOptional,
+    biasOptional,
+    antiquantGroupSize=None,
+    **kwargs,
+):
+    """ACLNN customize_inputs：学习 kernel golden 的 4 项输入数据替换，in-place 写回。
+
+    ACLNN 路径框架不捕获 customize_inputs 返回值，必须 in-place 修改。
+    """
+    input_ranges = kwargs.get("input_ranges", None)
+    testcase_name = kwargs.get("testcase_name", "unknown")
+    output_dtypes = kwargs.get("output_dtypes", ["float16"])
+
+    if antiquantScale is not None:
+        sanitized = _util.sanitize_e8m0_scale(
+            antiquantScale, 2, input_ranges, testcase_name
+        )
+        if sanitized is not antiquantScale:
+            _util.write_back(antiquantScale, sanitized)
+
+    if antiquantOffsetOptional is not None:
+        offset_range = _util.get_input_range(input_ranges, 3)
+        new_offset = _util.change_antiquant_dtype(
+            antiquantOffsetOptional, x.dtype, offset_range
+        )
+        if new_offset is not antiquantOffsetOptional:
+            _util.write_back(antiquantOffsetOptional, new_offset)
+
+    if antiquantScale is not None and hasattr(antiquantScale, "dtype"):
+        dtype_name = str(antiquantScale.dtype)
+        if dtype_name in ("uint64", "int64"):
+            target_dtype = antiquantScale.dtype
+            new_scale = _util.antiquant_scale_generate(
+                antiquantScale, input_ranges, testcase_name
+            )
+            if target_dtype.name == "int64":
+                new_scale = new_scale.astype(target_dtype)
+            _util.write_back(antiquantScale, new_scale)
+
+    if output_dtypes[0] == "int8" and quantScaleOptional is not None:
+        new_qs = _util.quant_scale_generate(quantScaleOptional.shape)
+        _util.write_back(quantScaleOptional, new_qs)
+
+
 class AclnnWeightQuantBatchMatmulV2TestSpec:
     """ACLNN golden for V2/Nz: antiquantGroupSize 后直接是 y。"""
 
@@ -168,6 +218,30 @@ class AclnnWeightQuantBatchMatmulV2TestSpec:
             antiquantGroupSize,
             y,
             kwargs,
+        )
+
+    def customize_inputs(
+        x,
+        weight,
+        antiquantScale,
+        antiquantOffsetOptional,
+        quantScaleOptional,
+        quantOffsetOptional,
+        biasOptional,
+        antiquantGroupSize=None,
+        y=None,
+        **kwargs,
+    ):
+        _aclnn_customize_inputs(
+            x,
+            weight,
+            antiquantScale,
+            antiquantOffsetOptional,
+            quantScaleOptional,
+            quantOffsetOptional,
+            biasOptional,
+            antiquantGroupSize,
+            **kwargs,
         )
 
 
@@ -199,6 +273,31 @@ class AclnnWeightQuantBatchMatmulV3TestSpec:
             antiquantGroupSize,
             y,
             kwargs,
+        )
+
+    def customize_inputs(
+        x,
+        weight,
+        antiquantScale,
+        antiquantOffsetOptional,
+        quantScaleOptional,
+        quantOffsetOptional,
+        biasOptional,
+        antiquantGroupSize=None,
+        innerPrecise=None,
+        y=None,
+        **kwargs,
+    ):
+        _aclnn_customize_inputs(
+            x,
+            weight,
+            antiquantScale,
+            antiquantOffsetOptional,
+            quantScaleOptional,
+            quantOffsetOptional,
+            biasOptional,
+            antiquantGroupSize,
+            **kwargs,
         )
 
 
