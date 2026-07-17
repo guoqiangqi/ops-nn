@@ -706,18 +706,18 @@ static bool AdvancedAntiquantParamsCheck(const aclTensor* x, const aclTensor* we
            CheckMicroScalingCondition(weight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize);
 }
 
-static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(const aclTensor* weight, const aclTensor* antiquantScale,
-                                                        const aclTensor* quantScaleOptional,
-                                                        const aclTensor* quantOffsetOptional, bool transposeWeight)
+static bool AdvancedQuantParamsNullCheckForWeightNz(const aclTensor* weight, const aclTensor* antiquantScale,
+                                                    const aclTensor* quantScaleOptional,
+                                                    const aclTensor* quantOffsetOptional, bool transposeWeight)
 {
-    if ((weight->GetDataType() != DataType::DT_INT4) || (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
+    if (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
         return true;
     }
 
     if ((quantScaleOptional != nullptr) || (quantOffsetOptional != nullptr)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            kOpName, "weight, y", "int4 FRACTAL_NZ, int8",
-            "When the dtype of weight is INT4 and the format of weight is FRACTAL_NZ, the dtype of y can not be INT8");
+            kOpName, "weight, y", "FRACTAL_NZ, int8",
+            "When the format of weight is FRACTAL_NZ, the dtype of y can not be INT8");
         return false;
     }
 
@@ -1658,8 +1658,8 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
                                                biasOptional);
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
-    advanceCheckRes = AdvancedQuantParamsNullCheckForWeightInt4Nz(
-        tensorWeight, antiquantScale, tensorQuantScaleOptional, quantOffsetOptional, transposeWeight);
+    advanceCheckRes = AdvancedQuantParamsNullCheckForWeightNz(tensorWeight, antiquantScale, tensorQuantScaleOptional,
+                                                              quantOffsetOptional, transposeWeight);
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
     advanceCheckRes = AdvancedParamsCheck(x, tensorWeight, antiquantScale, antiquantGroupSize, transposeWeight);
