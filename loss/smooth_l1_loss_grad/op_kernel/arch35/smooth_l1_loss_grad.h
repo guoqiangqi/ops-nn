@@ -43,7 +43,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "smooth_l1_loss_grad_tiling_data.h"
-#include "smooth_l1_loss_grad_tiling_key.h"
 
 namespace NsSmoothL1LossGrad {
 
