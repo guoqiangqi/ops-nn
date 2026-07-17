@@ -13,7 +13,7 @@
  * \brief SeluGrad 算子 Tiling 实现
  */
 
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -37,6 +37,13 @@ constexpr uint64_t SMALL_BYTES_PER_CORE = 8U * 1024U;
 constexpr uint64_t LARGE_BYTES_PER_CORE = 32U * 1024U;
 constexpr int64_t SMALL_CORE_LIMIT = 8;
 constexpr int64_t GM_ALIGN_BYTES = 512;
+
+struct SeluGradCompileInfo {};
+
+static ge::graphStatus TilingParseForSeluGrad([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
 
 static int64_t GetRawTypeSize(ge::DataType dataType)
 {
@@ -215,13 +222,6 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(GET_TPL_TILING_KEY(scheduleMode));
     return ge::GRAPH_SUCCESS;
 }
-
-static ge::graphStatus TilingParseForSeluGrad([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-struct SeluGradCompileInfo {};
 
 IMPL_OP_OPTILING(SeluGrad).Tiling(SeluGradTilingFunc).TilingParse<SeluGradCompileInfo>(TilingParseForSeluGrad);
 
