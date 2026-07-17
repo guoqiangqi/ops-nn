@@ -28,7 +28,7 @@ def do_golden(x, kronecker_p1, kronecker_p2):
     quant_scale = x2.max(dim=-1, keepdim=True)[0].to(dtype=torch.float)/7
     return quant_scale
 
-def gen_data_and_golden(x_shape_str, kronecker_p1_shape_str, kronecker_p2_shape_str, d_type="float16"):
+def gen_data_and_golden(x_shape_str, kronecker_p1_shape_str, kronecker_p2_shape_str, group_list_shape_str, d_type="float16"):
     d_type_dict = {
         "float16": np.float16,
     }
@@ -45,10 +45,12 @@ def gen_data_and_golden(x_shape_str, kronecker_p1_shape_str, kronecker_p2_shape_
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
     tem_kronecker_p1 = np.random.random(np.prod(kronecker_p1_shape)).reshape(kronecker_p1_shape).astype(np_type)
     tem_kronecker_p2 = np.random.random(np.prod(kronecker_p2_shape)).reshape(kronecker_p2_shape).astype(np_type)
+    tem_group_list = np.array([1], dtype=np.int64)
 
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
     kronecker_p1_tensor = torch.tensor(tem_kronecker_p1, dtype=torch_type)
     kronecker_p2_tensor = torch.tensor(tem_kronecker_p2, dtype=torch_type)
+    group_list = None if group_list_shape_str == '(0)' else torch.tensor(tem_group_list, dtype=torch.int64)
 
     quant_scale = do_golden(x_tensor.to(torch.float), kronecker_p1_tensor.to(torch.float), kronecker_p2_tensor.to(torch.float))
 
@@ -57,13 +59,15 @@ def gen_data_and_golden(x_shape_str, kronecker_p1_shape_str, kronecker_p2_shape_
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_flat_quant.bin")
     tem_kronecker_p1.tofile(f"{d_type}_input_kronecker_p1_flat_quant.bin")
     tem_kronecker_p2.tofile(f"{d_type}_input_kronecker_p2_flat_quant.bin")
+    if group_list is not None:
+        tem_group_list.tofile(f"{d_type}_input_group_list_flat_quant.bin")
 
     tmp_quant_scale_golden.tofile(f"{d_type}_golden_quant_scale_flat_quant.bin")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
-        print("Param num must be 5, actually is ", len(sys.argv))
+    if len(sys.argv) != 6:
+        print("Param num must be 6, actually is ", len(sys.argv))
         exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
+    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
