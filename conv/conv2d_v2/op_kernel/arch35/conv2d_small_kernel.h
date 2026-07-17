@@ -44,7 +44,8 @@ __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
-          bool isNHWCin = false, bool isNHWCout = false, ConvFormat WeightFmt = ConvFormat::FRACTAL_Z, bool IsHwMode = false>
+          bool isNHWCin = false, bool isNHWCout = false, ConvFormat WeightFmt = ConvFormat::FRACTAL_Z,
+          bool IsHwMode = false>
 class Conv2dSmallKernel {
 public:
     using FmapT = FmapType;
@@ -143,8 +144,8 @@ protected:
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::InitCommon(
-    const Conv2DTilingData& tiling)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::InitCommon(const Conv2DTilingData& tiling)
 {
     tiling_ = &tiling;
 
@@ -251,12 +252,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::Init(
-    const Conv2DTilingData& tiling)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::Init(const Conv2DTilingData& tiling)
 {
     InitCommon(tiling);
-    if (!coreActive_)
+    if (!coreActive_) {
         return;
+    }
 
     if constexpr (IsHwMode) {
         // HW-mode: fmap H range from this core's Ho range.
@@ -360,8 +362,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::LoadFmapL1(
-    GM_ADDR x)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadFmapL1(GM_ADDR x)
 {
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
 
@@ -469,8 +471,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::LoadWeightL1(
-    GM_ADDR filter)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadWeightL1(GM_ADDR filter)
 {
     uint32_t n1Total = AlignB(tiling_->cout, GN0) / GN0;
     GlobalTensor<WeightT> filterGm;
@@ -525,7 +527,7 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::LoadBiasScaleL1(GM_ADDR bias,
-                                                                              const ExtendParams* extendParams)
+                                                                               const ExtendParams* extendParams)
 {
     uint32_t bsOff = nIdx_ * tiling_->singleCoreCo;
     GlobalTensor<BiasT> biasGm;
@@ -579,7 +581,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::LoadBiasToBT()
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadBiasToBT()
 {
     constexpr uint32_t BT_ALIGN = 64;
     uint32_t btElemNum = AlignB(tiling_->singleCoreCo * sizeof(L0cT), BT_ALIGN) / sizeof(L0cT);
@@ -592,9 +595,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void
-Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt,
-                  IsHwMode>::SetupLoad3DBase()
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::SetupLoad3DBase()
 {
     uint8_t padList[PAD_LIST_NUM] = {
         static_cast<uint8_t>(IsHwMode ? padLeftL1_ : static_cast<int32_t>(tiling_->padLeft)),
@@ -629,8 +631,10 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::DoLoadAL0(
-    LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0, uint32_t kOff, uint32_t curK)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::DoLoadAL0(LocalTensor<FmapT>& al1,
+                                                                         LocalTensor<FmapT>& al0, uint32_t kOff,
+                                                                         uint32_t curK)
 {
     uint64_t posK = kOff;
     uint64_t xm = static_cast<uint64_t>(curK) | (posK << POSK_OFFSET) | load3dXmTmp_;
@@ -642,8 +646,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::DoLoadBL0(
-    LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff, uint32_t curK)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::DoLoadBL0(LocalTensor<WeightT>& bl0,
+                                                                         LocalTensor<WeightT>& bl1, uint32_t kOff,
+                                                                         uint32_t curK)
 {
     uint32_t kStep = CeilDiv(curK, GK0);
     uint32_t mStep = n1PerCore_;
@@ -661,8 +667,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 template <typename OutputT, uint64_t FixpipeIdx>
-__aicore__ inline QuantMode_t
-Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::GetQuantPreInt32()
+__aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                                WeightFmt, IsHwMode>::GetQuantPreInt32()
 {
     // l0c (int32) -> ddr(fp16/int8) — for NPU_ARCH 5102
     if constexpr (AscendC::IsSameType<OutputT, half>::value) {
@@ -688,8 +694,8 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 template <typename OutputT, uint64_t FixpipeIdx>
-__aicore__ inline QuantMode_t
-Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::GetQuantPreFp32()
+__aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                                WeightFmt, IsHwMode>::GetQuantPreFp32()
 {
     // l0c (float) -> ddr(fp16/bf16/fp32) — for IsWeightND (NCHW weight)
     if constexpr (AscendC::IsSameType<OutputT, float>::value) {
@@ -705,9 +711,9 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 template <typename OutputT, uint64_t FixpipeIdx, const FixpipeConfig& config, const FixpipeConfig& configFp>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::DoCopyOut(GM_ADDR yAddr, LocalTensor<L0cT>& cl0,
-                                                                        uint32_t outOffset, uint32_t curM,
-                                                                        uint32_t curMAlign, uint32_t actualCo,
-                                                                        uint32_t fpDnNum, uint32_t fpDstDnStride)
+                                                                         uint32_t outOffset, uint32_t curM,
+                                                                         uint32_t curMAlign, uint32_t actualCo,
+                                                                         uint32_t fpDnNum, uint32_t fpDstDnStride)
 {
     constexpr bool IsOutput0 = (FixpipeIdx == 0);
     uint8_t reluMode;
@@ -806,8 +812,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt, IsHwMode>::Process(
-    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
+                                                                       GM_ADDR y, const ExtendParams* extendParams)
 {
     if (!coreActive_ || actualCo_ == 0)
         return;
@@ -911,8 +918,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 uint32_t fpDnNum = needMultiDn ? curHo : 1;
                 uint32_t fpDstDnStride = needMultiDn ? woutVal : static_cast<uint32_t>(hwOut);
                 if constexpr (isNHWCout) {
-                    DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                        y, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
+                    DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign,
+                                                                                     actualCo_, fpDnNum, fpDstDnStride);
                     if (tiling_->dualOutput) {
                         DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
                             extendParams->y1, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
