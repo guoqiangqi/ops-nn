@@ -36,7 +36,17 @@ bool AdaptiveAvgPool2dWVectorTiling::IsCapable()
     bool isWDown = input_.wOut <= input_.wIn;                    // W 下采样
     bool isLargeW = input_.wIn > 1024U;                          // W 大 -> 沿 W 利用率高
     bool isSmallKH = computeInfo_.kernelHMax <= 2U;              // H 上采样/小核, H 方向近免费
-    bool isCapable = isSmallC && isWDown && isLargeW && isSmallKH && IsMeetUbSize();
+    if (!(isSmallC && isWDown && isLargeW && isSmallKH)) {
+        OP_LOGI(context_->GetNodeName(),
+                "AdaptiveAvgPool2dWVectorTiling IsCapable: cIn=%lu wIn=%lu wOut=%lu kHMax=%lu -> false (shape)",
+                input_.cIn, input_.wIn, input_.wOut, computeInfo_.kernelHMax);
+        return false;
+    }
+    // 沿 W 不切 W, inputQue=ncFactor*hiNum*wInAlign. vfLen(128) 起点 ncFactor 会让 inputQue 爆 UB,
+    // 所以 IsCapable 用最小 ncFactor=1 探 UB 可行性; DoOpTiling 再二分搜最大 ncFactor.
+    computeInfo_.hoFactor = 1U;
+    computeInfo_.ncFactor = 1U;
+    bool isCapable = IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dWVectorTiling IsCapable: cIn=%lu wIn=%lu wOut=%lu kHMax=%lu kWMax=%lu -> %s",
             input_.cIn, input_.wIn, input_.wOut, computeInfo_.kernelHMax, computeInfo_.kernelWMax,
@@ -48,24 +58,28 @@ bool AdaptiveAvgPool2dWVectorTiling::IsCapable()
 void AdaptiveAvgPool2dWVectorTiling::CalUbSplitSize()
 {
     uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    // rowWAlign: outBuf/rowSum/wStart/wKerSize 行宽, 按 fp32 VReg lane 对齐 (与 kernel rowWAlign_ 一致,
+    // 供向量分段读写 wOut>64 的情形).
+    uint64_t vfLenFp32 = Ops::Base::GetVRegSize(context_) / sizeof(float);
+    uint64_t rowWAlign = Ops::Base::CeilAlign(input_.wOut, vfLenFp32);
     uint64_t hiNum = computeInfo_.hoFactor * computeInfo_.kernelHMax + 1U; // worst-case input hi rows
     // inputQue: [ncFactor, hiNum, wInAlign] along-W contiguous, dtype T
     computeInfo_.inputQueSize = computeInfo_.ncFactor * hiNum * wInAlign * computeInfo_.xDtypeSize;
-    // outQue: fp16 output [hoFactor, wOutAlign]
-    computeInfo_.resQue1Size = computeInfo_.hoFactor * wOutAlign * computeInfo_.xDtypeSize;
-    // outBuf: fp32 accumulator [hoFactor, wOutAlign]
-    computeInfo_.resQue2Size = computeInfo_.hoFactor * wOutAlign * sizeof(float);
+    // outQue: fp16 output [hoFactor, rowWAlign]
+    computeInfo_.resQue1Size = computeInfo_.hoFactor * rowWAlign * computeInfo_.xDtypeSize;
+    // outBuf: fp32 accumulator [hoFactor, rowWAlign]
+    computeInfo_.resQue2Size = computeInfo_.hoFactor * rowWAlign * sizeof(float);
 }
 
 bool AdaptiveAvgPool2dWVectorTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-    uint64_t rowSumSize = Ops::Base::CeilAlign(wOutAlign * sizeof(float), dataBlock);
+    uint64_t vfLenFp32 = Ops::Base::GetVRegSize(context_) / sizeof(float);
+    uint64_t rowWAlign = Ops::Base::CeilAlign(input_.wOut, vfLenFp32);
+    uint64_t rowSumSize = Ops::Base::CeilAlign(rowWAlign * sizeof(float), dataBlock);
     uint64_t hBufSize = Ops::Base::CeilAlign(computeInfo_.hoFactor * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    uint64_t wBufSize = Ops::Base::CeilAlign(rowWAlign * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
     uint64_t occupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size + rowSumSize +
                       hBufSize + wBufSize;
     return occupy <= computeInfo_.availableUbSize;

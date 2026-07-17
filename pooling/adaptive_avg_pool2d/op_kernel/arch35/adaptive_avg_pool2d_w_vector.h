@@ -99,6 +99,7 @@ private:
     uint32_t ubAlignNum_ = 0;
     uint32_t wInAlign_ = 0;
     uint32_t wOutAlign_ = 0;
+    uint32_t rowWAlign_ = 0; // outBuf/rowSum/wStart/wKerSize 行宽, 按 fp32 VReg(64)对齐, 供向量分段读写
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -112,6 +113,8 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::Init(GM_ADD
     ubAlignNum_ = UB_BLOCK_SIZE / sizeof(T);
     wInAlign_ = ops::CeilAlign(static_cast<uint32_t>(tilingData_->wIn), ubAlignNum_);
     wOutAlign_ = ops::CeilAlign(static_cast<uint32_t>(tilingData_->wOut), ubAlignNum_);
+    // outBuf/rowSum/wStart/wKerSize 行宽: 按 fp32 VReg(64)对齐, 供向量分段读写 (wOut>64 时多段).
+    rowWAlign_ = ops::CeilAlign(wOutAlign_, VEC_LEN_F32);
 
     int64_t curHandleBlockNum = tilingData_->blockFactor;
     if (GetBlockIdx() == tilingData_->useCoreNum - 1) {
@@ -125,15 +128,15 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::Init(GM_ADD
 
     pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
     pipe_->InitBuffer(outQue_, 1, tilingData_->resQue1Size);
-    uint64_t rowSumSize = ops::CeilAlign(static_cast<uint64_t>(wOutAlign_) * sizeof(float),
+    uint64_t rowSumSize = ops::CeilAlign(static_cast<uint64_t>(rowWAlign_) * sizeof(float),
                                          static_cast<uint64_t>(UB_BLOCK_SIZE));
     pipe_->InitBuffer(rowSumBuf_, rowSumSize);
-    pipe_->InitBuffer(outBuf_, tilingData_->resQue2Size);
+    pipe_->InitBuffer(outBuf_, tilingData_->resQue2Size); // tiling 按 rowWAlign 核算
     uint64_t hoBufSize = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hoFactor) * sizeof(int32_t),
                                         static_cast<uint64_t>(UB_BLOCK_SIZE));
     pipe_->InitBuffer(hStartBuf_, hoBufSize);
     pipe_->InitBuffer(hKerBuf_, hoBufSize);
-    uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(tilingData_->wOut) * sizeof(int32_t),
+    uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(rowWAlign_) * sizeof(int32_t),
                                        static_cast<uint64_t>(UB_BLOCK_SIZE));
     pipe_->InitBuffer(wStartBuf_, wBufSize);
     pipe_->InitBuffer(wKerSizeBuf_, wBufSize);
@@ -167,11 +170,17 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::CalWKernelI
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
     int64_t wIn = tilingData_->wIn;
     int64_t wOut = tilingData_->wOut;
-    for (int64_t wo = 0; wo < wOut; wo++) {
-        int64_t s = (wo * wIn) / wOut;
-        int64_t e = ops::Ceil((wo + 1) * wIn, wOut);
-        wStartAddr[wo] = static_cast<int32_t>(s);
-        wKerSizeAddr[wo] = static_cast<int32_t>(e - s);
+    for (int64_t wo = 0; wo < static_cast<int64_t>(rowWAlign_); wo++) {
+        if (wo < wOut) {
+            int64_t s = (wo * wIn) / wOut;
+            int64_t e = ops::Ceil((wo + 1) * wIn, wOut);
+            wStartAddr[wo] = static_cast<int32_t>(s);
+            wKerSizeAddr[wo] = static_cast<int32_t>(e - s);
+        } else {
+            // padding 区: wKerSize=1 防 CalAvg 向量分段读到 0 divisor (padding 不输出, 仅防 div0).
+            wStartAddr[wo] = 0;
+            wKerSizeAddr[wo] = 1;
+        }
     }
 }
 
@@ -185,8 +194,12 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::CopyInputRo
     // 每个nc内部 hiNum 行连续(GM里hIn行中取hiStart起hiNum行, 行间stride=wIn, blockLen=wIn => srcStride=0).
     // nc 之间跨 inHW. ncNum 小(C方向), 逐 nc 搬.
     for (int64_t n = 0; n < ncNum; n++) {
+        // blockCount=hiNum 行; blockLen=wIn(GM行宽); srcStride=0(GM连续行); dstStride 补齐到 wInAlign(UB行宽).
+        // dstStride>0 保证 UB 行距=wInAlign(32B对齐), 否则 hiNum>1 时行错位且 Load 基址非对齐.
         DataCopyExtParams p = {static_cast<uint16_t>(hiNum), static_cast<uint32_t>(tilingData_->wIn * sizeof(T)),
-                               static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                               static_cast<uint32_t>(0),
+                               static_cast<uint32_t>((wInAlign_ - static_cast<uint32_t>(tilingData_->wIn)) * sizeof(T)),
+                               static_cast<uint32_t>(0)};
         int64_t off = ncBase * inHW_ + n * inHW_ + hiStart * tilingData_->wIn;
         DataCopyPad(xLocal[n * hiNum * wInAlign_], xGm_[off], p, padParams);
     }
@@ -198,14 +211,19 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::ClearOutBuf
 {
     LocalTensor<float> outLocal = outBuf_.template Get<float>();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-    uint32_t total = static_cast<uint32_t>(hoNum) * wOutAlign_;
+    uint32_t total = static_cast<uint32_t>(hoNum) * rowWAlign_;
+    uint16_t loopSize = ops::CeilDiv(total, VEC_LEN_F32);
+    uint32_t remaining = total;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> zeroReg;
         MicroAPI::Duplicate(zeroReg, 0.0f);
-        for (uint32_t i = 0; i < total; i += VEC_LEN_F32) {
-            MicroAPI::MaskReg m = MicroAPI::UpdateMask<float>(total - i);
-            MicroAPI::DataCopy(outAddr + i, zeroReg, m);
+        for (uint16_t i = 0; i < loopSize; i++) {
+            uint32_t curLen = remaining > VEC_LEN_F32 ? VEC_LEN_F32 : remaining;
+            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(curLen);
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, VEC_LEN_F32);
+            MicroAPI::DataCopy(outAddr, zeroReg, offset, mask);
+            remaining -= curLen;
         }
     }
 }
@@ -221,25 +239,28 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::PoolRowOnW(
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
     int64_t wOut = tilingData_->wOut;
 
+    uint32_t one = 1U;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> winReg;
         MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::MaskReg maskOne = MicroAPI::UpdateMask<float>(1U);
-        for (int64_t wo = 0; wo < wOut; wo++) {
+        MicroAPI::MaskReg maskOne = MicroAPI::UpdateMask<float>(one); // lane0
+        for (uint16_t wo = 0; wo < static_cast<uint16_t>(wOut); wo++) {
             int32_t kW = wKerSizeAddr[wo];
             uint32_t cnt = static_cast<uint32_t>(kW > static_cast<int32_t>(VEC_LEN_F32) ? VEC_LEN_F32 : kW);
             MicroAPI::MaskReg maskKW = MicroAPI::UpdateMask<float>(cnt);
             // 沿W连续Load kW个(fp16->fp32), 从 rowAddr+wStart.
             ops::LoadOneTensorForDtypeT<T>(rowAddr, winReg, maskKW, static_cast<uint32_t>(wStartAddr[wo]));
-            MicroAPI::ReduceSum(sumReg, winReg, maskKW); // 标量和(lane0)
-            MicroAPI::DataCopy(rowSumAddr + wo, sumReg, maskOne);
+            MicroAPI::ReduceSum(sumReg, winReg, maskKW); // 标量和落 lane0
+            // mem<-reg 单元素: 固定基址 rowSumAddr + AddrReg offset(wo) + mask(lane0), 避免指针算术非对齐.
+            MicroAPI::AddrReg dstOff = MicroAPI::CreateAddrReg<float>(wo, 1U);
+            MicroAPI::DataCopy(rowSumAddr, sumReg, dstOff, maskOne);
         }
     }
 }
 
-// AccumulateHo: 把 rowSum[wo] 向量Add到所有覆盖 hiAbs 的 outBuf[ho][wo].
-// ho 的H窗口[hStart,hEnd); 若 hiAbs 在内, outBuf[ho][wo]+=rowSum[wo] (沿wo向量加, 长wOutAlign).
+// AccumulateHo: 标量累加 rowSum[wo] 到所有覆盖 hiAbs 的 outBuf[ho][wo].
+// ho 的 H 窗口 [hStart,hEnd); 若 hiAbs 在内, outBuf[ho][wo]+=rowSum[wo] (标量逐 wo, 覆盖 wOut>64).
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::AccumulateHo(int64_t hiAbs, int64_t hoGlobalStart,
                                                                                   int64_t hoNum,
@@ -249,21 +270,28 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::AccumulateH
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
     int64_t hIn = tilingData_->hIn;
     int64_t hOut = tilingData_->hOut;
+    uint16_t segs = ops::CeilDiv(rowWAlign_, VEC_LEN_F32);
 
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::RegTensor<float> accReg;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-        for (int64_t ho = 0; ho < hoNum; ho++) {
-            int64_t hoGlobal = hoGlobalStart + ho;
+        for (uint16_t ho = 0; ho < static_cast<uint16_t>(hoNum); ho++) {
+            int64_t hoGlobal = hoGlobalStart + static_cast<int64_t>(ho);
             int64_t hStart = (hoGlobal * hIn) / hOut;
             int64_t hEnd = ops::Ceil((hoGlobal + 1) * hIn, hOut);
             if (hiAbs >= hStart && hiAbs < hEnd) {
-                MicroAPI::DataCopy(accReg, outAddr + ho * wOutAlign_, maskAll);
-                MicroAPI::DataCopy(sumReg, rowSumAddr, maskAll);
-                MicroAPI::Add(accReg, accReg, sumReg, maskAll);
-                MicroAPI::DataCopy(outAddr + ho * wOutAlign_, accReg, maskAll);
+                // 沿 wo 分段(每段 VEC_LEN_F32), rowWAlign 已按 64 对齐 -> 指针 32B 对齐安全.
+                // 全 V 域 (ClearOutBuf/PoolRowOnW/AccumulateHo/CalAvg 都在 V), 无需跨域同步.
+                uint32_t baseOff = static_cast<uint32_t>(ho) * rowWAlign_;
+                for (uint16_t s = 0; s < segs; s++) {
+                    uint32_t segOff = static_cast<uint32_t>(s) * VEC_LEN_F32;
+                    MicroAPI::DataCopy(accReg, outAddr + baseOff + segOff);
+                    MicroAPI::DataCopy(sumReg, rowSumAddr + segOff);
+                    MicroAPI::Add(accReg, accReg, sumReg, maskAll);
+                    MicroAPI::DataCopy(outAddr + baseOff + segOff, accReg, maskAll);
+                }
             }
         }
     }
@@ -283,22 +311,28 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::CalAvgAndSt
     int64_t wOut = tilingData_->wOut;
     int64_t hoGlobalStart = hoIdx * tilingData_->hoFactor;
 
+    // 向量分段 Div: outBuf[ho][seg] /= (kernelH * wKerSize[seg]). 全 V 域 (AccumulateHo 也在 V), 无需跨域同步.
+    uint16_t segs = ops::CeilDiv(rowWAlign_, VEC_LEN_F32);
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::RegTensor<float> avgReg;
+        MicroAPI::RegTensor<float> outReg;
+        MicroAPI::RegTensor<int32_t> kerReg;
         MicroAPI::RegTensor<float> divisorReg;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-        for (int64_t ho = 0; ho < hoNum; ho++) {
-            int64_t hoGlobal = hoGlobalStart + ho;
+        MicroAPI::MaskReg maskI32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+        for (uint16_t ho = 0; ho < static_cast<uint16_t>(hoNum); ho++) {
+            int64_t hoGlobal = hoGlobalStart + static_cast<int64_t>(ho);
             int64_t hStart = (hoGlobal * hIn) / hOut;
             int64_t kernelH = ops::Ceil((hoGlobal + 1) * hIn, hOut) - hStart;
-            for (int64_t wo = 0; wo < wOut; wo++) {
-                int32_t totalKer = static_cast<int32_t>(kernelH * wKerSizeAddr[wo]);
-                MicroAPI::Duplicate(divisorReg, static_cast<float>(totalKer));
-                MicroAPI::DataCopy(sumReg, outAddr + ho * wOutAlign_ + wo, MicroAPI::UpdateMask<float>(1U));
-                MicroAPI::Div(avgReg, sumReg, divisorReg, MicroAPI::UpdateMask<float>(1U));
-                MicroAPI::DataCopy(outAddr + ho * wOutAlign_ + wo, avgReg, MicroAPI::UpdateMask<float>(1U));
+            uint32_t baseOff = static_cast<uint32_t>(ho) * rowWAlign_;
+            for (uint16_t s = 0; s < segs; s++) {
+                uint32_t segOff = static_cast<uint32_t>(s) * VEC_LEN_F32;
+                MicroAPI::DataCopy(outReg, outAddr + baseOff + segOff);
+                MicroAPI::DataCopy(kerReg, wKerSizeAddr + segOff);
+                MicroAPI::Cast<float, int32_t, wvCastTraitI32F32>(divisorReg, kerReg, maskI32);
+                MicroAPI::Muls(divisorReg, divisorReg, static_cast<float>(kernelH), maskAll);
+                MicroAPI::Div(outReg, outReg, divisorReg, maskAll);
+                MicroAPI::DataCopy(outAddr + baseOff + segOff, outReg, maskAll);
             }
         }
     }
@@ -306,11 +340,11 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::CalAvgAndSt
     // cast fp32 -> T, EnQue outQue
     LocalTensor<T> outT = outQue_.template AllocTensor<T>();
     if constexpr (IsSameType<T, half>::value) {
-        Cast(outT, outLocal, RoundMode::CAST_NONE, hoNum * wOutAlign_);
+        Cast(outT, outLocal, RoundMode::CAST_NONE, hoNum * rowWAlign_);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        Cast(outT, outLocal, RoundMode::CAST_RINT, hoNum * wOutAlign_);
+        Cast(outT, outLocal, RoundMode::CAST_RINT, hoNum * rowWAlign_);
     } else {
-        Cast(outT, outLocal, RoundMode::CAST_NONE, hoNum * wOutAlign_);
+        Cast(outT, outLocal, RoundMode::CAST_NONE, hoNum * rowWAlign_);
     }
     outQue_.template EnQue(outT);
     LocalTensor<T> res = outQue_.template DeQue<T>();
@@ -321,7 +355,7 @@ __aicore__ inline void AdaptiveAvgPool2dWVector<T, ID_T, NC_FACTOR>::CalAvgAndSt
     for (int64_t ho = 0; ho < hoNum; ho++) {
         int64_t hoGlobal = hoGlobalStart + ho;
         int64_t yOff = ncBase * outHW_ + hoGlobal * tilingData_->wOut;
-        DataCopyPad(yGm_[yOff], res[ho * wOutAlign_], valueParams, padParams);
+        DataCopyPad(yGm_[yOff], res[ho * rowWAlign_], valueParams, padParams);
     }
     outQue_.template FreeTensor(res);
 }
