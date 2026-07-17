@@ -13,11 +13,11 @@
 
 ## 功能说明
 
-- 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为gelu（包括gelu_tanh和gelu_erf），量化模式为MX [量化模式](../../../docs/zh/context/量化介绍.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
+- 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为gelu（包括gelu_tanh和gelu_erf），量化模式为MX [量化模式](../../../docs/zh/context/量化介绍.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），本接口在其他接口的基础上融合了gelu激活及动态MX量化，提高硬件计算效率。
 
 - 计算公式：
 
-  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Ascend 350</term>：
+  - <term>Ascend 950PR/Ascend 950DT</term>：
 
     支持MX[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
 
@@ -26,7 +26,7 @@
     <summary><strong>QuantMatmul MX量化模式</strong></summary>
 
       $$
-      out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
+      matmulOut[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
       $$
 
       其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。仅MX量化模式下包含bias。
@@ -40,13 +40,13 @@
       - gelu_tanh(高性能近似)：
 
         $$
-        out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+        activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
         $$
 
       - gelu_erf：
 
         $$
-        out=GELU(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
+        activationOut=GELU(matmulOut)=0.5 * matmulOut * (1 + erf(matmulOut / \sqrt{2}))
         $$
 
     </details>
@@ -56,15 +56,15 @@
     <summary><strong>动态量化计算公式</strong></summary>
 
       - 场景1，当scaleAlg为0时：
-        - 将输入x在axis维度上按k = blocksize个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
+        - 将输入activationOut在尾轴上按$k=32$个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\},\space k = 32$
 
         $$
         shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
         mxscale = 2^{shared\_exp}\\
-        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
         $$
 
-        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的尾轴上的分组组成输出yScaleOut。
 
         - emax: 对应数据类型的最大正则数的指数位。
 
@@ -76,7 +76,7 @@
             |  FLOAT8_E5M2  |  15  |
 
       - 场景2，当scaleAlg为1时，只涉及FP8类型：
-        - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+        - 将输入activationOut在尾轴上按$k = 32$个数分组，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
         - 找到该块中数值的最大绝对值:
 
           $$
@@ -268,8 +268,9 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>
           <ul>
             <li>不支持空Tensor。</li>
-            <li>shape在axis轴上为y对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0。</li>
-            <li>当axis为非尾轴时，yScale输出需要对每两行数据进行交织处理。</li>
+            <li>shape在尾轴轴上为y对应轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li>
+            <li>yScale输出需要对每两行数据进行交织处理。</li>
+            <li>shape和矩阵乘计算结果一致，(batch, m, n/32, 2)，batch可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0</td>
@@ -437,16 +438,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       <tr>
         <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="4">161002</td>
-        <td>x1、x2、bias、x1Scale、x2Scale或y的数据类型和数据格式不在支持的范围之内。</td>
+        <td>x1、x2、biasOptional、x1ScaleOptional、x2Scale、yOut或yScaleOut的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x1Scale、x2Scale或y的shape不满足校验条件。</td>
+        <td>x1、x2、biasOptional、x1ScaleOptional、x2Scale、yOut或yScaleOut的shape不满足校验条件。</td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x1Scale、x2Scale或y是空tensor。</td>
-      </tr>
-      <tr>
-        <td>传入的groupSize不满足校验条件。</td>
+        <td>x1、x2、biasOptional、x1ScaleOptional、x2Scale、yOut或yScaleOut是空tensor。</td>
       </tr>
     </tbody></table>
 
