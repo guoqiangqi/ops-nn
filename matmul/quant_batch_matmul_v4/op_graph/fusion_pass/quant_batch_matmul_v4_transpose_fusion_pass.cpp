@@ -69,6 +69,7 @@
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
 namespace ops {
+using namespace weight_quant;
 static const char* kFusedOpType = "QuantBatchMatmulV4TransposeFusionPass";
 constexpr int64_t kX1 = 0;
 constexpr int64_t kX2 = 1;
@@ -445,7 +446,7 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, ge::GNode& 
 
 ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
-    if (!ops::IsTargetVersion()) {
+    if (!IsTargetVersion()) {
         return ge::GRAPH_NOT_CHANGED;
     }
     if (graph == nullptr || !graph->IsValid()) {
@@ -486,7 +487,7 @@ ge::Status QuantBatchMatmulV4TransposeFusionPass::Run(ge::GraphPtr& graph, ge::C
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
 REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass)
-    .Stage(ops::IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
 #endif
 
 } // namespace ops

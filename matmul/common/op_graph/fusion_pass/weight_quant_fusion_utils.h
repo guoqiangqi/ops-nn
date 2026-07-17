@@ -29,6 +29,7 @@ public:
 } // namespace ge
 
 namespace ops {
+namespace weight_quant {
 
 inline bool IsTargetVersion()
 {
@@ -83,6 +84,7 @@ inline bool FlipTransposeAttr(const char* logTag, ge::GNode& n, const char* attr
     return true;
 }
 
+} // namespace weight_quant
 } // namespace ops
 
 #endif // NN_WEIGHT_QUANT_FUSION_UTILS_H
