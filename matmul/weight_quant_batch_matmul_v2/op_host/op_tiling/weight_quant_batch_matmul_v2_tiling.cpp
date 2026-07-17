@@ -305,7 +305,6 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     if (opName_ == nullptr || opName_[0] == '\0') {
         opName_ = DEFAULT_OP_NAME;
     }
-    auto attrs = context_->GetAttrs();
     if (attrs != nullptr && attrs->GetAttrNum() > ENABLE_UNCACHE_INDEX) {
         auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
         if (enableUncacheAttr != nullptr) {
