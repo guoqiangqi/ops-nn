@@ -192,7 +192,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
 
-    for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+    for (uint32_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
         for (uint32_t hkWkIndex = 0; hkWkIndex < srcStride; hkWkIndex++) {
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
