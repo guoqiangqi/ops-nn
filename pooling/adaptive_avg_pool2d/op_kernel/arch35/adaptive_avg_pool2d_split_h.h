@@ -96,7 +96,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
 
         this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
         this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
-        this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
+        if (this->tilingData_->resQue2Size > 0) {
+            this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
+        }
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
         this->pipe_->InitBuffer(this->outBuf_, outBufSize);
         this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
