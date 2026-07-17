@@ -301,7 +301,7 @@
     {"name":"ChamferDistanceGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"IndexPutWithSort", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync" : true},
     {"name":"IndexPutWithSortV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
-    {"name":"MultiScaleDeformableAttentionGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
+    {"name":"MultiScaleDeformableAttentionGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"MultiScaleDeformableAttnFunction", "compute_units": ["ascend910","ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"DeformableConv2d", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"DiagV2", "compute_units": ["ascend910_93", "ascend910b", "ascend910", "ascend310p"], "auto_sync" : true},
