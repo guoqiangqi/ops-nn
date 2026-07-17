@@ -1,0 +1,217 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <torch/extension.h>
+#include "aclnnop/aclnn_quant_matmul_activation_quant_weight_nz.h"
+#include "../common/aclnn_common.h"
+namespace {
+constexpr int64_t ALIGN_NUM = 2;
+constexpr int64_t BLOCK_SIZE = 32;
+constexpr int64_t DEFAULT_SCALE_ALG = 0;
+static const size_t OFFSET_32_BITS = 32;
+static const size_t OFFSET_16_BITS = 16;
+static const uint64_t GROUP_MAX = 65535UL;
+static const size_t GROUP_DIM = 3;
+
+int64_t CeilDiv(int64_t value, int64_t factor)
+{
+    int64_t value_num = 0;
+    if (factor == 0) {
+        return value_num;
+    }
+    if (value % factor == 0) {
+        value_num = value / factor;
+    } else {
+        value_num = value / factor + 1;
+    }
+
+    return value_num;
+}
+
+static std::unordered_map<const aclDataType, const at::ScalarType>
+    ACL_TYPE_TO_SCALAR_TYPE_MAP = {{ACL_DT_UNDEFINED, at::ScalarType::Undefined},
+                                   {ACL_FLOAT, at::ScalarType::Float},
+                                   {ACL_FLOAT16, at::ScalarType::Half},
+                                   {ACL_INT8, at::ScalarType::Char},
+                                   {ACL_INT32, at::ScalarType::Int},
+                                   {ACL_UINT8, at::ScalarType::Byte},
+                                   {ACL_INT16, at::ScalarType::Short},
+                                   {ACL_UINT16, at::ScalarType::UInt16},
+                                   {ACL_UINT32, at::ScalarType::UInt32},
+                                   {ACL_INT64, at::ScalarType::Long},
+                                   {ACL_UINT64, at::ScalarType::UInt64},
+                                   {ACL_DOUBLE, at::ScalarType::Double},
+                                   {ACL_BOOL, at::ScalarType::Bool},
+                                   {ACL_STRING, at::ScalarType::Undefined},
+                                   {ACL_COMPLEX64, at::ScalarType::ComplexFloat},
+                                   {ACL_COMPLEX128, at::ScalarType::ComplexDouble},
+                                   {ACL_BF16, at::ScalarType::BFloat16},
+                                   {ACL_INT4, at::ScalarType::Undefined},
+                                   {ACL_UINT1, at::ScalarType::Undefined},
+                                   {ACL_COMPLEX32, at::ScalarType::ComplexHalf},
+                                   {ACL_HIFLOAT8, at::ScalarType::Byte},
+                                   {ACL_FLOAT8_E5M2, at::ScalarType::Float8_e5m2},
+                                   {ACL_FLOAT8_E4M3FN, at::ScalarType::Float8_e4m3fn},
+                                   {ACL_FLOAT8_E8M0, at::ScalarType::Float8_e8m0fnu},
+                                   {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
+                                   {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
+                                //   {ACL_FLOAT4_E2M1, at::ScalarType::Float4_e2m1fn_x2},
+                                   {ACL_FLOAT4_E2M1, at::ScalarType::Byte},
+                                   {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
+
+at::ScalarType convert_to_scalar_type(const aclDataType data_type)
+{
+    auto iter = ACL_TYPE_TO_SCALAR_TYPE_MAP.find(data_type);
+    if (iter == ACL_TYPE_TO_SCALAR_TYPE_MAP.end()) {
+        TORCH_CHECK(false,
+            std::string("aclDataType:") + std::to_string(data_type) + " has not been supported");
+    }
+
+    return iter->second;
+}
+
+int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
+{
+    int64_t groups = 0;
+    if (group_size_list.empty()) {
+        return groups;
+    }
+    size_t group_dim = group_size_list.size();
+    TORCH_CHECK(group_dim == GROUP_DIM, "group_sizes only support input with three elements, but got ", group_dim);
+    int64_t group_m = static_cast<int64_t>(group_size_list[0]);
+    int64_t group_n = static_cast<int64_t>(group_size_list[1]);
+    int64_t group_k = static_cast<int64_t>(group_size_list[2]);
+    bool invalid_group_param = ((group_m <= GROUP_MAX && group_m >= 0) && (group_n <= GROUP_MAX && group_n >= 0) &&
+                                (group_k <= GROUP_MAX && group_k >= 0));
+    TORCH_CHECK(invalid_group_param, "group param value must conform to range [0, 65535]");
+    groups = static_cast<int64_t>((static_cast<uint64_t>(group_m) << OFFSET_32_BITS) +
+                                  (static_cast<uint64_t>(group_n) << OFFSET_16_BITS) + static_cast<uint64_t>(group_k));
+    return groups;
+}
+}
+
+
+namespace cann_ops_nn {
+namespace matmul {
+
+std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
+    const at::Tensor& x1,
+    const at::Tensor& x2,
+    const c10::optional<at::Tensor>& bias,
+    const c10::optional<at::Tensor>& x1_scale,
+    const c10::optional<at::Tensor>& x2_scale,
+    c10::optional<int64_t> x1_dtype,
+    c10::optional<int64_t> x2_dtype,
+    c10::optional<int64_t> x1scale_dtype,
+    c10::optional<int64_t> x2scale_dtype,
+    c10::optional<bool> transpose_x1,
+    c10::optional<bool> transpose_x2,
+    c10::optional<std::vector<int64_t>>& group_sizes,
+    c10::string_view activation_type,
+    c10::optional<int64_t> y_dtype,
+    c10::string_view quant_mode,
+    c10::string_view round_mode,
+    c10::optional<int64_t> scale_alg,
+    double dst_type_max)
+{
+    auto x1_dim_num = x1.dim();
+    auto x2_dim_num = x2.dim();
+    auto m = x1.size(x1_dim_num - 2);
+    auto k = x1.size(x1_dim_num - 1);
+    auto n = x2.size(x2_dim_num - 1);
+
+    c10::SmallVector<int64_t, op_infer::SIZE> output_size;
+    for (int64_t i = 0; i < x1_dim_num - 2; i++) {
+        output_size.push_back(x1.size(i));
+    }
+    output_size.push_back(m);
+    output_size.push_back(n);
+
+    c10::SmallVector<int64_t, op_infer::SIZE> scale_size = op_infer::array_to_small_vector(output_size);
+    int64_t axis_change = output_size.size() - 1;
+    int64_t dim_size = CeilDiv(scale_size[axis_change], BLOCK_SIZE);
+    dim_size = (dim_size + ALIGN_NUM - 1) / ALIGN_NUM;
+    scale_size[axis_change] = dim_size;
+    scale_size.emplace_back(ALIGN_NUM);
+
+    aclDataType output_acltype;
+    int64_t y_dtype_val = y_dtype.value_or(0);
+    bool special_output_type = false;
+
+    constexpr int64_t DTYPE_FLOAT4_E2M1 = 30;
+    constexpr int64_t DTYPE_FLOAT4_E1M2 = 31;
+
+    if (y_dtype_val == DTYPE_FLOAT4_E2M1 || y_dtype_val == DTYPE_FLOAT4_E1M2) {
+        special_output_type = true;
+    }
+
+    at::Tensor output;
+    if (special_output_type) {
+        int64_t last_dim_val = output_size[output_size.size() - 1];
+        TORCH_CHECK(last_dim_val % 2 == 0,
+                    "The last dim output shape must be divisible by 2 if "
+                    "output dtype is FLOAT4_E2M1 or FLOAT4_E1M2");
+        output_size[output_size.size() - 1] = last_dim_val / 2;
+        output = at::empty(output_size, at::TensorOptions().dtype(c10::ScalarType::Byte).device(at::kPrivateUse1));
+        output_acltype = GetAclDataType(y_dtype_val);
+    } else {
+        output_acltype = GetAclDataType(y_dtype_val);
+        at::ScalarType scalar_dtype = convert_to_scalar_type(output_acltype);
+        output = at::empty(output_size, at::TensorOptions().dtype(scalar_dtype).device(at::kPrivateUse1));
+    }
+
+    at::Tensor scale = at::empty(scale_size, at::TensorOptions().dtype(c10::ScalarType::Byte).device(at::kPrivateUse1));
+
+    TensorWrapper output_wrapper = {output, output_acltype};
+    TensorWrapper scale_wrapper = {scale, aclDataType::ACL_FLOAT8_E8M0};
+    TensorWrapper x1_wrapper = {x1, x1_dtype.has_value() ? GetAclDataType(x1_dtype.value())
+                                                         : ConvertToAclDataType(x1.scalar_type())};
+    TensorWrapper x2_wrapper = {x2, x2_dtype.has_value() ? GetAclDataType(x2_dtype.value())
+                                                         : ConvertToAclDataType(x2.scalar_type())};
+
+    const at::Tensor& bias_real = bias.value_or(at::Tensor());
+    const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
+    const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
+
+    TensorWrapper x1_scale_wrapper = {x1_scale_real, x1scale_dtype.has_value() ? GetAclDataType(x1scale_dtype.value())
+                                                                               : ConvertToAclDataType(x1_scale_real.scalar_type())};
+    TensorWrapper x2_scale_wrapper = {x2_scale_real, x2scale_dtype.has_value() ? GetAclDataType(x2scale_dtype.value())
+                                                                               : ConvertToAclDataType(x2_scale_real.scalar_type())};
+
+    bool transposeX1 = transpose_x1.value_or(false);
+    bool transposeX2 = transpose_x2.value_or(false);
+    int64_t scale_alg_optional = scale_alg.has_value() ? scale_alg.value() : DEFAULT_SCALE_ALG;
+
+    at::IntArrayRef group_size_ref = group_sizes.has_value() ? at::IntArrayRef(group_sizes.value())
+                                                              : at::IntArrayRef{};
+    int64_t group_size = check_and_get_group_size(group_size_ref);
+    TORCH_CHECK(group_size != -1, "Invalid group_sizes.");
+
+    char *activation_type_ptr = const_cast<char *>(activation_type.data());
+    char *quant_mode_ptr = const_cast<char *>(quant_mode.data());
+    char *round_mode_ptr = const_cast<char *>(round_mode.data());
+
+    ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz,
+              x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper,
+              bias_real, output_wrapper, scale_wrapper, transposeX1, transposeX2,
+              group_size, activation_type_ptr, output_acltype, quant_mode_ptr, round_mode_ptr,
+              scale_alg_optional, dst_type_max);
+
+    return std::make_tuple(output, scale);
+}
+} // namespace matmul
+} // namespace cann_ops_nn
+
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
+{
+    m.def("quant_matmul_activation_quant", &cann_ops_nn::matmul::quant_matmul_activation_quant,
+          "QuantMatmulActivationQuant on NPU");
+}
