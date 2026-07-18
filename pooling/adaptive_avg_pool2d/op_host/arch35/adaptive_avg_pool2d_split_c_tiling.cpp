@@ -81,12 +81,21 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
+void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize()
+{
+    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
+    if (computeInfo_.xDtypeSize == sizeof(float)) {
+        computeInfo_.resQue2Size = 0;
+    }
+}
 
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
+    return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
