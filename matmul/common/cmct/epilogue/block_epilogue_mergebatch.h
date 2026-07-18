@@ -68,10 +68,15 @@ public:
 
     __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
-        if ((AscendC::GetSubBlockIdx() & 0x1) != 0) {
+        int64_t rowCountAll = batchRows * static_cast<int64_t>(m_);
+        int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
+        if (taskRation <= 0) {
             return {0, 0};
         }
-        return {0, batchRows * static_cast<int64_t>(m_)};
+        int64_t rowsPerSubBlock = CeilDiv(rowCountAll, taskRation);
+        int64_t rowBegin = rowsPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
+        int64_t rowCount = rowCountAll > rowBegin ? AscendC::Std::min(rowsPerSubBlock, rowCountAll - rowBegin) : 0;
+        return {rowBegin, rowCount};
     }
 
     __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
@@ -101,10 +106,11 @@ public:
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
         int64_t resultElems = resultRows * nAlign;
         int64_t stageElems = ubElems - resultElems;
-        if (stageElems <= 0 || nAlign <= 0) {
+        int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
+        if (stageElems <= 0 || nAlign <= 0 || taskRation <= 0) {
             return 0;
         }
-        int64_t stageRows = Cmct::Gemm::FloorDiv(stageElems, nAlign);
+        int64_t stageRows = Cmct::Gemm::FloorDiv(stageElems, nAlign * taskRation);
         return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
 
@@ -127,7 +133,8 @@ public:
             return;
         }
 
-        AscendC::LocalTensor<DataTypeIn> x3Local = fusionUbLocal_[rowCountAll * nAlign];
+        int64_t x3Offset = rowCountAll * nAlign + static_cast<int64_t>(AscendC::GetSubBlockIdx()) * stageRows * nAlign;
+        AscendC::LocalTensor<DataTypeIn> x3Local = fusionUbLocal_[x3Offset];
         uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeIn) / UB_ALIGN_SIZE);
         int64_t offset = offsetC + range.rowBegin * n_;
         for (int64_t rowOffset = 0; rowOffset < range.rowCount; rowOffset += stageRows) {
