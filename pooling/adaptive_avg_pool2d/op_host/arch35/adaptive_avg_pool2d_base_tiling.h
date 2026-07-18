@@ -291,40 +291,85 @@ protected:
     }
 
     template <typename ComputeT, typename MeetUbFunc>
-    void SearchSplitCHoFirstStrategy(ComputeT& ci, MeetUbFunc meetUb)
+    void SearchSplitCHoWInTradeoff(ComputeT& ci, MeetUbFunc meetUb)
     {
         uint64_t origHiFactor = ci.hiFactor;
         uint64_t origHoFactor = ci.hoFactor;
         uint64_t origWInFactor = ci.wInFactor;
-        uint64_t origScore = EstimateSplitCDmaScore(ci);
+        uint64_t bestScore = EstimateSplitCDmaScore(ci);
+        uint64_t bestHoFactor = origHoFactor;
+        uint64_t bestWInFactor = origWInFactor;
+        uint64_t bestHiFactor = origHiFactor;
 
         ci.hiFactor = 1;
-        ci.wInFactor = 1;
-        ci.hoFactor = input_.hOut;
-        if (!meetUb()) {
-            uint64_t left = 1;
+        uint64_t maxViableHo = 1;
+        {
+            ci.wInFactor = 1;
+            uint64_t left = TILING_DOUBLE;
             uint64_t right = input_.hOut;
-            uint64_t best = 1;
             while (left <= right) {
                 uint64_t mid = left + (right - left) / TILING_DOUBLE;
                 ci.hoFactor = mid;
                 if (meetUb()) {
-                    best = mid;
+                    maxViableHo = mid;
                     left = mid + 1;
                 } else {
                     right = mid - 1;
                 }
             }
-            ci.hoFactor = best;
         }
-        if (ci.hoFactor > 1) {
+        for (uint64_t ho = TILING_DOUBLE; ho <= maxViableHo; ho++) {
+            ci.hoFactor = ho;
+            ci.wInFactor = 1;
             BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
-            if (EstimateSplitCDmaScore(ci) < origScore) {
+            uint64_t score = EstimateSplitCDmaScore(ci);
+            if (score < bestScore) {
+                bestScore = score;
+                bestHoFactor = ho;
+                bestWInFactor = ci.wInFactor;
+                bestHiFactor = 1;
+            }
+        }
+        ci.hiFactor = bestHiFactor;
+        ci.hoFactor = bestHoFactor;
+        ci.wInFactor = bestWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void RefineSplitCHiFactor(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        if (ci.hiFactor >= ci.kernelHMax) {
+            return;
+        }
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        uint64_t bestHi = origHiFactor;
+        {
+            uint64_t left = origHiFactor + 1;
+            uint64_t right = ci.kernelHMax;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hiFactor = mid;
+                if (meetUb()) {
+                    bestHi = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        if (bestHi > origHiFactor) {
+            ci.hiFactor = bestHi;
+            if (!meetUb()) {
+                BinarySearchMaxWInFactor(ci, origWInFactor, meetUb);
+            }
+            if (meetUb() && EstimateSplitCDmaScore(ci) < origScore) {
                 return;
             }
         }
         ci.hiFactor = origHiFactor;
-        ci.hoFactor = origHoFactor;
         ci.wInFactor = origWInFactor;
     }
 
@@ -345,7 +390,8 @@ protected:
         BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
         SearchSplitCHiFactorStrategy(ci, meetUb);
-        SearchSplitCHoFirstStrategy(ci, meetUb);
+        SearchSplitCHoWInTradeoff(ci, meetUb);
+        RefineSplitCHiFactor(ci, meetUb);
 
         uint64_t halfScore = EstimateSplitCDmaScore(ci) * ncOuterRatio;
         if (halfScore >= origScore) {

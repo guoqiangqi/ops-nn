@@ -102,7 +102,8 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     SearchSplitCHiFactorStrategy(computeInfo_, meetUb);
-    SearchSplitCHoFirstStrategy(computeInfo_, meetUb);
+    SearchSplitCHoWInTradeoff(computeInfo_, meetUb);
+    RefineSplitCHiFactor(computeInfo_, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
