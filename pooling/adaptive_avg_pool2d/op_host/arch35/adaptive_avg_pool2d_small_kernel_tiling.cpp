@@ -51,8 +51,7 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // H-upsampling + W-downsampling: SmallKernel reloads input for every output pixel,
     // while SplitC streams input rows once and scatters to all covering ho positions.
     // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
-    constexpr uint64_t H_UP_W_DOWN_WIN_LIMIT = 1024;
-    bool isHUpWDown = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn && input_.wIn <= H_UP_W_DOWN_WIN_LIMIT);
+    bool isHUpWDown = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
