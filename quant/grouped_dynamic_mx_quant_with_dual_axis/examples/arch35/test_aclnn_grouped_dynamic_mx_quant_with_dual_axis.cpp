@@ -130,9 +130,9 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::vector<uint8_t> mxscale2OutHostData(GetShapeSize(mxscale2OutShape), 0);
 
     // attributes
-    int64_t roundMode = 0;        // rint
-    int64_t scaleAlg = 1;         // cuBLAS
-    int64_t dstDtype = 36;        // FLOAT8_E4M3FN
+    int64_t roundMode = 0; // rint
+    int64_t scaleAlg = 1;  // cuBLAS
+    int64_t dstDtype = 36; // FLOAT8_E4M3FN
     double maxDtypeValue = 0.0;
 
     void* xDeviceAddr = nullptr;
@@ -156,7 +156,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // create groupIndex (INT64)
-    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
+    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64,
+                          &groupIndex);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupIndexTensorPtr(groupIndex, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> groupIndexDeviceAddrPtr(groupIndexDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -168,7 +169,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // create mxscale1Out (FLOAT8_E8M0)
-    ret = CreateAclTensor(mxscale1OutHostData, mxscale1OutShape, &mxscale1OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale1Out);
+    ret = CreateAclTensor(mxscale1OutHostData, mxscale1OutShape, &mxscale1OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                          &mxscale1Out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscale1OutTensorPtr(mxscale1Out, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> mxscale1OutDeviceAddrPtr(mxscale1OutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -180,7 +182,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // create mxscale2Out (FLOAT8_E8M0)
-    ret = CreateAclTensor(mxscale2OutHostData, mxscale2OutShape, &mxscale2OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale2Out);
+    ret = CreateAclTensor(mxscale2OutHostData, mxscale2OutShape, &mxscale2OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                          &mxscale2Out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscale2OutTensorPtr(mxscale2Out, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> mxscale2OutDeviceAddrPtr(mxscale2OutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -188,9 +191,9 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     // first-stage API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
-        x, groupIndex, roundMode, scaleAlg, dstDtype, maxDtypeValue,
-        y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
+    ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, roundMode, scaleAlg, dstDtype,
+                                                                 maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out,
+                                                                 &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // allocate workspace
@@ -213,7 +216,4 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     return ACL_SUCCESS;
 }
 
-int main()
-{
-    return aclnnGroupedDynamicMxQuantWithDualAxisTest(0);
-}
+int main() { return aclnnGroupedDynamicMxQuantWithDualAxisTest(0); }
