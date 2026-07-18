@@ -26,8 +26,6 @@
  *        all covering ho positions in outBuf — no sumBuf round-trip needed.
  *
  *        Does NOT allocate sumBuf_ (passes allocSumBuf=false to InitBuffers).
- *        Uses per-ho TransOut/CopyOut (TransOutOneHo/CopyOutOneHo) so resQue1
- *        only needs space for 1 ho row, freeing UB for larger wInFactor.
  *
  *        Hides base CopyInputBatch/TransInputBatch with wi-chunk versions
  *        (different signatures: wiBase/wiLen/wChunkAlign parameters).
@@ -65,8 +63,6 @@ private:
                                                  int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void WReduceChunkAndScatter(int64_t rowOffset, int64_t wiBase, int64_t wiLen,
                                                   int64_t hoScatterStart, int64_t hoScatterCount);
-    __aicore__ inline void TransOutOneHo(int64_t hoLocal);
-    __aicore__ inline void CopyOutOneHo(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
     // Uses wInFactor (chunk width) alignment, not full wIn
@@ -365,68 +361,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
     }
 }
 
-// TransOutOneHo: transpose one ho row from outBuf to resQue1
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::TransOutOneHo(int64_t hoLocal)
-{
-    uint64_t rowNumAlign = ops::CeilAlign(static_cast<uint64_t>(this->wOutAlign_),
-                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-
-    LocalTensor<float> srcLocal = this->outBuf_.template Get<float>();
-    uint32_t srcOffset = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
-    LocalTensor<float> dstLocal = this->resQue1_.template AllocTensor<float>();
-    this->template TransposeB32<float>(dstLocal, srcLocal[srcOffset], static_cast<uint32_t>(rowNumAlign), this->vlNum_);
-    this->resQue1_.EnQue(dstLocal);
-}
-
-// CopyOutOneHo: copy one ho row from resQue1 to GM
-template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CopyOutOneHo(int64_t ncIdx, int64_t ncNum,
-                                                                                 int64_t hoGlobal)
-{
-    uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(this->wOutAlign_),
-                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
-    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
-
-    LocalTensor<float> resOutLocal = this->resQue1_.template DeQue<float>();
-
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = 1;
-    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = 0;
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = ncNum;
-    loopModeParams.loop2Size = 1;
-    loopModeParams.loop1SrcStride = hwOutStride * sizeof(T);
-    loopModeParams.loop2SrcStride = 0;
-    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
-    loopModeParams.loop2DstStride = 0;
-
-    if constexpr (IsSameType<T, float>::value) {
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        int64_t yOff = ncBase * this->outHW_ + hoGlobal * this->tilingData_->wOut;
-        DataCopyPad(this->yGm_[yOff], resOutLocal, valueParams);
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    } else {
-        LocalTensor<T> castOutLocal = this->resQue2_.template AllocTensor<T>();
-        if constexpr (IsSameType<T, half>::value) {
-            Cast(castOutLocal, resOutLocal, RoundMode::CAST_NONE, ncNum * hwOutStride);
-        } else {
-            Cast(castOutLocal, resOutLocal, RoundMode::CAST_RINT, ncNum * hwOutStride);
-        }
-        this->resQue2_.EnQue(castOutLocal);
-        castOutLocal = this->resQue2_.template DeQue<T>();
-        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-        int64_t yOff = ncBase * this->outHW_ + hoGlobal * this->tilingData_->wOut;
-        DataCopyPad(this->yGm_[yOff], castOutLocal, valueParams);
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-        this->resQue2_.FreeTensor(castOutLocal);
-    }
-    this->resQue1_.FreeTensor(resOutLocal);
-}
-
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
 {
@@ -509,10 +443,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
-    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-        TransOutOneHo(hoLocal);
-        CopyOutOneHo(ncIdx, ncNum, hoGlobalStart + hoLocal);
-    }
+    this->TransOut(hoNum);
+    this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
