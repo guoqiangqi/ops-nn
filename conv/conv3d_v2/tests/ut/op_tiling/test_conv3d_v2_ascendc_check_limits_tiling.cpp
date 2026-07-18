@@ -21,8 +21,11 @@
 #include <vector>
 #include "log/log.h"
 #include "array_ops.h"
-#include "ut_op_util.h"
-#include "kernel_run_context_facker.h"
+#include "tests/ut/common/ut_op_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_parse_context.h"
+#include "tests/ut/common/kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "conv/conv3d_v2/op_host/op_tiling/conv3d_base_tiling.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_utils.h"
