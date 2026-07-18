@@ -72,6 +72,10 @@ protected:
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
     __aicore__ inline void LoadBiasToBT();
     __aicore__ inline void SetupLoad3DBase();
+    __aicore__ inline void ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd);
+    __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
+                                              LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
+                                              uint32_t kL0MaxIter);
     __aicore__ inline void DoLoadAL0(LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0, uint32_t kOff, uint32_t curK);
     __aicore__ inline void DoLoadBL0(LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff,
                                      uint32_t curK);
@@ -248,6 +252,94 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd)
+{
+    uint32_t hiTotal = hiEnd - hiStart + 1;
+
+    padTopL1_ = 0;
+    padBottomL1_ = 0;
+    curHiLoadL1_ = hiTotal;
+    hiLoadStart_ = hiStart;
+
+    if (hiStart < tiling_->padTop) {
+        padTopL1_ = tiling_->padTop - hiStart;
+        curHiLoadL1_ -= padTopL1_;
+        hiLoadStart_ = 0;
+    } else {
+        hiLoadStart_ = hiStart - tiling_->padTop;
+    }
+
+    if (hiEnd >= static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) {
+        padBottomL1_ = hiEnd - (static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) + 1;
+        curHiLoadL1_ -= padBottomL1_;
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::MmadAccumulateTile(LocalTensor<FmapT>& al1,
+                                                                                  LocalTensor<WeightT>& bl1,
+                                                                                  LocalTensor<L0cT>& cl0,
+                                                                                  uint32_t curMAlign, uint32_t mmadN,
+                                                                                  uint32_t kL0MaxIter)
+{
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+    SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#else
+    SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#endif
+
+    MmadParams mp;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if constexpr (AscendC::IsSameType<FmapType, half>::value) {
+        mp.fixShiftVal = tiling_->fixedShiftValue;
+    }
+#endif
+    mp.m = curMAlign;
+    mp.n = mmadN;
+    mp.cmatrixInitVal = !(tiling_->hasBias);
+    mp.cmatrixSource = (tiling_->hasBias != 0);
+
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
+    for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
+        uint32_t kOff = kl0Iter * tiling_->kL0;
+        uint32_t curK = tiling_->kL0;
+        if (kOff + curK > kTotal_) {
+            curK = kTotal_ - kOff;
+        }
+        uint32_t buf = kl0Iter & 1;
+        event_t ev = static_cast<event_t>(buf);
+
+        LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(ev);
+
+        DoLoadAL0(al1, al0, kOff, curK);
+        DoLoadBL0(bl0, bl1, kOff, curK);
+        SetFlag<HardEvent::MTE1_M>(ev);
+        WaitFlag<HardEvent::MTE1_M>(ev);
+
+        mp.k = curK;
+        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+
+        Mmad(cl0, al0, bl0, mp);
+
+        mp.cmatrixInitVal = false;
+        mp.cmatrixSource = false;
+        SetFlag<HardEvent::M_MTE1>(ev);
+    }
+
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::Init(const Conv2DTilingData& tiling)
 {
     InitCommon(tiling);
@@ -261,23 +353,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t hoEnd = hoIdxStart_ + actualHo_ - 1;
         uint32_t hiStart = hoStart * tiling_->strideH;
         uint32_t hiEnd = hoEnd * tiling_->strideH + tiling_->dilationH * (tiling_->kh - 1);
-        uint32_t hiTotal = hiEnd - hiStart + 1;
-
-        padTopL1_ = 0;
-        padBottomL1_ = 0;
-        curHiLoadL1_ = hiTotal;
-        hiLoadStart_ = hiStart;
-        if (hiStart < tiling_->padTop) {
-            padTopL1_ = tiling_->padTop - hiStart;
-            curHiLoadL1_ -= padTopL1_;
-            hiLoadStart_ = 0;
-        } else {
-            hiLoadStart_ = hiStart - tiling_->padTop;
-        }
-        if (hiEnd >= static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) {
-            padBottomL1_ = hiEnd - (static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) + 1;
-            curHiLoadL1_ -= padBottomL1_;
-        }
+        ComputeHiPadRange(hiStart, hiEnd);
 
         // HW-mode: fmap W range from this core's Wo range.
         uint32_t woStart = woIdxStart_;
@@ -308,25 +384,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t hoEnd = (mIdxStart_ + actualM_ - 1) / static_cast<uint32_t>(tiling_->wout);
         uint32_t hiStart = hoStart * tiling_->strideH;
         uint32_t hiEnd = hoEnd * tiling_->strideH + tiling_->dilationH * (tiling_->kh - 1);
-        uint32_t hiTotal = hiEnd - hiStart + 1;
-
-        padTopL1_ = 0;
-        padBottomL1_ = 0;
-        curHiLoadL1_ = hiTotal;
-        hiLoadStart_ = hiStart;
-
-        if (hiStart < tiling_->padTop) {
-            padTopL1_ = tiling_->padTop - hiStart;
-            curHiLoadL1_ -= padTopL1_;
-            hiLoadStart_ = 0;
-        } else {
-            hiLoadStart_ = hiStart - tiling_->padTop;
-        }
-
-        if (hiEnd >= static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) {
-            padBottomL1_ = hiEnd - (static_cast<uint32_t>(tiling_->hin) + tiling_->padTop) + 1;
-            curHiLoadL1_ -= padBottomL1_;
-        }
+        ComputeHiPadRange(hiStart, hiEnd);
     }
 
     // L1 layout (512KB unified): [fmap | weight | bias | (scale)]
@@ -853,59 +911,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
                 load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                                ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-                SetLoadDataRepeatWithStride(
-                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#else
-                SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#endif
 
                 LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-                MmadParams mp;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                if constexpr (AscendC::IsSameType<FmapType, half>::value) {
-                    mp.fixShiftVal = tiling_->fixedShiftValue;
-                }
-#endif
-                mp.m = curMAlign;
-                mp.n = mmadN;
-                mp.cmatrixInitVal = !(tiling_->hasBias);
-                mp.cmatrixSource = (tiling_->hasBias != 0);
-
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-                for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-                    uint32_t kOff = kl0Iter * tiling_->kL0;
-                    uint32_t curK = tiling_->kL0;
-                    if (kOff + curK > kTotal_) {
-                        curK = kTotal_ - kOff;
-                    }
-                    uint32_t buf = kl0Iter & 1;
-                    event_t ev = static_cast<event_t>(buf);
-
-                    LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-                    LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-                    WaitFlag<HardEvent::M_MTE1>(ev);
-
-                    DoLoadAL0(al1, al0, kOff, curK);
-                    DoLoadBL0(bl0, bl1, kOff, curK);
-                    SetFlag<HardEvent::MTE1_M>(ev);
-                    WaitFlag<HardEvent::MTE1_M>(ev);
-
-                    mp.k = curK;
-                    mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-
-                    Mmad(cl0, al0, bl0, mp);
-
-                    mp.cmatrixInitVal = false;
-                    mp.cmatrixSource = false;
-                    SetFlag<HardEvent::M_MTE1>(ev);
-                }
-
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+                MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
 
                 uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
                 uint32_t fpMSize = needRowSplit ? curWo : curM;
@@ -941,55 +949,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
             load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#else
-            SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#endif
 
             LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-
-            MmadParams mp;
-            mp.m = curMAlign;
-            mp.n = mmadN;
-            mp.cmatrixInitVal = !(tiling_->hasBias);
-            mp.cmatrixSource = (tiling_->hasBias != 0);
-
-            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-            for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-                uint32_t kOff = kl0Iter * tiling_->kL0;
-                uint32_t curK = tiling_->kL0;
-                if (kOff + curK > kTotal_) {
-                    curK = kTotal_ - kOff;
-                }
-                uint32_t buf = kl0Iter & 1;
-                event_t ev = static_cast<event_t>(buf);
-
-                LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-                LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-                WaitFlag<HardEvent::M_MTE1>(ev);
-
-                DoLoadAL0(al1, al0, kOff, curK);
-                DoLoadBL0(bl0, bl1, kOff, curK);
-                SetFlag<HardEvent::MTE1_M>(ev);
-                WaitFlag<HardEvent::MTE1_M>(ev);
-
-                mp.k = curK;
-                mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-
-                Mmad(cl0, al0, bl0, mp);
-
-                mp.cmatrixInitVal = false;
-                mp.cmatrixSource = false;
-
-                SetFlag<HardEvent::M_MTE1>(ev);
-            }
-
-            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
 
             if constexpr (isNHWCout) {
                 DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(

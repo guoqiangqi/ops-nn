@@ -54,6 +54,12 @@ private:
                                                uint32_t padBottom, uint32_t woOff, int32_t padLeft, int32_t padRight,
                                                uint32_t curWi);
     __aicore__ inline uint32_t CalcKL0();
+    __aicore__ inline void PrepareCinBlock(uint32_t kl1, uint32_t kernelHxW, uint32_t& cinOff, uint32_t& curCin,
+                                           uint32_t& curCinOri, uint32_t& kOff, uint32_t& curKL1, uint32_t& kl1Buf,
+                                           event_t& kl1Ev);
+    __aicore__ inline void RunKL0Loop(LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1Full,
+                                      LocalTensor<L0cT>& cl0, MmadParams& mp, uint32_t kOff, uint32_t curKL1,
+                                      uint32_t kl1, uint32_t kL0, uint32_t kL0Iters);
 
     uint32_t n1Total_;
     uint32_t coutAligned_;
@@ -432,6 +438,84 @@ __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, bi
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                             IsHwMode>::PrepareCinBlock(uint32_t kl1, uint32_t kernelHxW, uint32_t& cinOff,
+                                                        uint32_t& curCin, uint32_t& curCinOri, uint32_t& kOff,
+                                                        uint32_t& curKL1, uint32_t& kl1Buf, event_t& kl1Ev)
+{
+    cinOff = kl1 * cinL1_;
+    curCinOri = cinL1_;
+    curCin = cinL1_;
+    if (cinOff + curCin > this->tiling_->singleCoreCi) {
+        curCin = this->cinAligned_ - cinOff;
+        curCinOri = this->tiling_->singleCoreCi - cinOff;
+    }
+
+    kOff = cinOff * kernelHxW;
+    curKL1 = curCin * kernelHxW;
+
+    kl1Buf = kl1 % 2; // 2 pingpong
+    kl1Ev = (kl1Buf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout, IsHwMode>::RunKL0Loop(LocalTensor<FmapType>& al1,
+                                                                                     LocalTensor<weightType>& bl1Full,
+                                                                                     LocalTensor<L0cT>& cl0,
+                                                                                     MmadParams& mp, uint32_t kOff,
+                                                                                     uint32_t curKL1, uint32_t kl1,
+                                                                                     uint32_t kL0, uint32_t kL0Iters)
+{
+    uint32_t kl0Start = kOff / kL0;
+    uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
+    if (kl0End > kL0Iters) {
+        kl0End = kL0Iters;
+    }
+
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
+    for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
+        uint32_t kOffInner = kl0 * kL0;
+        uint32_t curKInner = kL0;
+        if (kOffInner + curKInner > kOff + curKL1) {
+            curKInner = kOff + curKL1 - kOffInner;
+        }
+
+        uint32_t lbuf = kl0 % 2; // 2 pingpong
+        event_t lev = static_cast<event_t>(lbuf);
+
+        LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(lev);
+
+        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInner);
+        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
+        SetFlag<HardEvent::MTE1_M>(lev);
+        WaitFlag<HardEvent::MTE1_M>(lev);
+
+        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
+        mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.k = curKInner;
+
+        Mmad(cl0, al0, bl0, mp);
+
+        mp.cmatrixInitVal = false;
+        mp.cmatrixSource = false;
+
+        SetFlag<HardEvent::M_MTE1>(lev);
+    }
+
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                     isNHWCout, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter,
                                                                                   GM_ADDR bias, GM_ADDR y,
@@ -516,18 +600,14 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 
                 for (uint32_t kl1 = 0; kl1 < cinL1Blocks_; kl1++) {
-                    uint32_t cinOff = kl1 * cinL1_;
-                    uint32_t curCinOri = cinL1_;
-                    uint32_t curCin = cinL1_;
-                    if (cinOff + curCin > this->tiling_->singleCoreCi) {
-                        curCin = this->cinAligned_ - cinOff;
-                        curCinOri = this->tiling_->singleCoreCi - cinOff;
-                    }
-
-                    uint32_t kOff = cinOff * kernelHxW;
-                    uint32_t curKL1 = curCin * kernelHxW;
-                    uint32_t kl1Buf = kl1 % 2;
-                    event_t kl1Ev = (kl1Buf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+                    uint32_t cinOff;
+                    uint32_t curCin;
+                    uint32_t curCinOri;
+                    uint32_t kOff;
+                    uint32_t curKL1;
+                    uint32_t kl1Buf;
+                    event_t kl1Ev;
+                    PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
 
                     WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
 
@@ -546,49 +626,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                     uint32_t al1BufOff = kl1Buf * al1BufBytes_;
                     LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
 
-                    uint32_t kl0Start = kOff / kL0;
-                    uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
-                    if (kl0End > kL0Iters) {
-                        kl0End = kL0Iters;
-                    }
-
-                    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-                    for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
-                        uint32_t kOffInner = kl0 * kL0;
-                        uint32_t curKInner = kL0;
-                        if (kOffInner + curKInner > kOff + curKL1) {
-                            curKInner = kOff + curKL1 - kOffInner;
-                        }
-
-                        uint32_t lbuf = kl0 % 2;
-                        event_t lev = static_cast<event_t>(lbuf);
-
-                        LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-                        LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-                        WaitFlag<HardEvent::M_MTE1>(lev);
-
-                        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInner);
-                        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
-                        SetFlag<HardEvent::MTE1_M>(lev);
-                        WaitFlag<HardEvent::MTE1_M>(lev);
-
-                        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
-                        mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                        mp.k = curKInner;
-
-                        Mmad(cl0, al0, bl0, mp);
-
-                        mp.cmatrixInitVal = false;
-                        mp.cmatrixSource = false;
-
-                        SetFlag<HardEvent::M_MTE1>(lev);
-                    }
-
-                    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+                    RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
 
                     SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
                 }
@@ -643,20 +681,14 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
             SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 
             for (uint32_t kl1 = 0; kl1 < cinL1Blocks_; kl1++) {
-                uint32_t cinOff = kl1 * cinL1_;
-                uint32_t curCinOri = cinL1_;
-                uint32_t curCin = cinL1_;
-
-                if (cinOff + curCin > this->tiling_->singleCoreCi) {
-                    curCin = this->cinAligned_ - cinOff;
-                    curCinOri = this->tiling_->singleCoreCi - cinOff;
-                }
-
-                uint32_t kOff = cinOff * kernelHxW;
-                uint32_t curKL1 = curCin * kernelHxW;
-
-                uint32_t kl1Buf = kl1 % 2; // 2 pingpong
-                event_t kl1Ev = (kl1Buf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+                uint32_t cinOff;
+                uint32_t curCin;
+                uint32_t curCinOri;
+                uint32_t kOff;
+                uint32_t curKL1;
+                uint32_t kl1Buf;
+                event_t kl1Ev;
+                PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
 
                 WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
 
@@ -674,49 +706,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                 uint32_t al1BufOff = kl1Buf * al1BufBytes_;
                 LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
 
-                uint32_t kl0Start = kOff / kL0;
-                uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
-                if (kl0End > kL0Iters) {
-                    kl0End = kL0Iters;
-                }
-
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-                for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
-                    uint32_t kOffInner = kl0 * kL0;
-                    uint32_t curKInner = kL0;
-                    if (kOffInner + curKInner > kOff + curKL1) {
-                        curKInner = kOff + curKL1 - kOffInner;
-                    }
-
-                    uint32_t lbuf = kl0 % 2; // 2 pingpong
-                    event_t lev = static_cast<event_t>(lbuf);
-
-                    LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-                    LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-                    WaitFlag<HardEvent::M_MTE1>(lev);
-
-                    this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInner);
-                    this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
-                    SetFlag<HardEvent::MTE1_M>(lev);
-                    WaitFlag<HardEvent::MTE1_M>(lev);
-
-                    bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
-                    mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                    mp.k = curKInner;
-
-                    Mmad(cl0, al0, bl0, mp);
-
-                    mp.cmatrixInitVal = false;
-                    mp.cmatrixSource = false;
-
-                    SetFlag<HardEvent::M_MTE1>(lev);
-                }
-
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+                RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
 
                 SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
             }
