@@ -448,7 +448,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                             curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
-            skipCond |= isFP32 && curCubeBoundParam > runInfo.cubeBoundEdge &&
+            skipCond |= isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
                         (curBaseM < FP32_MIN_BASE_BLOCK || curBaseN < FP32_MIN_BASE_BLOCK);
             if (skipCond) {
                 continue;
