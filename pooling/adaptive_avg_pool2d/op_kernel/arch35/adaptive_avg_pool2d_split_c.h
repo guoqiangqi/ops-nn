@@ -337,7 +337,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
             }
 
-            for (int64_t j = 0; j < hoScatterCount; j++) {
+            for (uint16_t j = 0; j < static_cast<uint16_t>(hoScatterCount); j++) {
                 uint32_t outOffset = static_cast<uint32_t>(hoScatterStart + j) * this->wOutAlign_ * this->vlNum_ +
                                      static_cast<uint32_t>(wo) * this->vlNum_;
                 MicroAPI::DataCopy(outReg, outAddr + outOffset);
@@ -353,7 +353,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
 
-                for (int64_t j = 0; j < hoScatterCount; j++) {
+                for (uint16_t j = 0; j < static_cast<uint16_t>(hoScatterCount); j++) {
                     uint32_t outOffsetC = static_cast<uint32_t>(hoScatterStart + j) * this->wOutAlign_ * this->vlNum_ +
                                           static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
                     MicroAPI::DataCopy(outReg, outAddr + outOffsetC);
