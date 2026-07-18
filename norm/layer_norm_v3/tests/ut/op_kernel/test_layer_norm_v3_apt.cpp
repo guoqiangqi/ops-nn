@@ -183,6 +183,7 @@ TEST_F(layer_norm_v3_test, test_two_pass_perf_float32)
     tilingDatafromBin->epsilon = 1e-5;
     tilingDatafromBin->nullptrGamma = 0;
     tilingDatafromBin->nullptrBeta = 0;
+    tilingDatafromBin->binaryTmpSize = 0; // rAlign=64<=2*VL, 走LessThanVL分支, 不用tmpUb
     ExcuteTestCase(xShape, gammaShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
