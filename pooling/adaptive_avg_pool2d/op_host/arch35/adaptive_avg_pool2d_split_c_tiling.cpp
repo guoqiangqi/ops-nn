@@ -58,12 +58,25 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
+void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize()
+{
+    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
+    // SplitC uses per-ho TransOut: resQue1/resQue2 only need space for 1 ho row
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t perHoOutTransAlign = Ops::Base::CeilAlign(wOutAlign, TILING_TRANS_ADDR_LEN);
+    computeInfo_.resQue1Size = perHoOutTransAlign * computeInfo_.ncFactor * sizeof(float);
+    computeInfo_.resQue2Size = (computeInfo_.xDtypeSize < sizeof(float)) ? computeInfo_.resQue1Size : 0;
+}
 
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    // SplitC never uses sumBuf: H-upsample uses fused WReduceChunkAndScatter (register),
+    // H-downsample uses AccumulateWBatchedReg (directly into outBuf).
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSize = wOutAlign * computeInfo_.ncFactor * sizeof(float);
+    return (occupy - sumBufSize) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
