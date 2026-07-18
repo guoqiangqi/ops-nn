@@ -50,10 +50,12 @@ protected:
     
     bool IsMxQuant() const;
     
-    bool CheckParamsForMxQuant(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const;
+    bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
+                               const gert::Shape& x2ScaleShape) const;
     bool CheckShapeValid(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
-    bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
+    bool ValidateQuantParams(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
+                            const gert::Shape& scaleShape);
     uint64_t GetBatchCoreCnt() const override;
     void SetQuantParams(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
@@ -123,10 +125,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
-    const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape)
+    const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape)
 {
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
-        return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
+        return CheckParamsForMxQuant(x1Shape, x1ScaleShape, scaleShape);
     }
     return true;
 }
@@ -382,32 +384,67 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
-    const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const
+    const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const
 {
+    // scale 由固定 3 维（M/K/2 或 K/N/2）加上与 x1 一致的 batch 维度组成
+    auto x1DimNum = x1Shape.GetDimNum();
+    size_t x1BatchDimNum = (x1DimNum > LAST_SECOND_DIM_INDEX) ? (x1DimNum - LAST_SECOND_DIM_INDEX) : 0;
+    size_t expectedScaleDimNum = static_cast<size_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
+
     auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
     auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
     OP_CHECK_IF(
-        x1ScaleDimNum != MX_X1_SCALE_DIM,
+        x1ScaleDimNum != expectedScaleDimNum,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
-            "when the quant mode is mx, the shape dim of x1Scale must be 3"),
+            FormatString("when the quant mode is mx, the shape dim of x1Scale must be %zu "
+                         "(batch dim of x1 %zu + fixed dim %u)", expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM).c_str()),
         return false);
     OP_CHECK_IF(
-        x2ScaleDimNum != MX_X2_SCALE_DIM,
+        x2ScaleDimNum != expectedScaleDimNum,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
-            "when the quant mode is mx, the shape dim of x2Scale must be 3"),
+            FormatString("when the quant mode is mx, the shape dim of x2Scale must be %zu "
+                         "(batch dim of x1 %zu + fixed dim %u)", expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM).c_str()),
         return false);
-    auto x2ScaleNDim =
-        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(0) : x2ScaleShape.GetDim(1));
-    auto x2ScaleKDim =
-        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(1) : x2ScaleShape.GetDim(0));
+
+    // batch 维度值逐一校验，与 x1 保持一致
+    for (size_t i = 0; i < x1BatchDimNum; ++i) {
+        auto x1BatchDim = static_cast<int64_t>(x1Shape.GetDim(i));
+        auto x1ScaleBatchDim = static_cast<int64_t>(x1ScaleShape.GetDim(i));
+        auto x2ScaleBatchDim = static_cast<int64_t>(x2ScaleShape.GetDim(i));
+        OP_CHECK_IF(
+            x1ScaleBatchDim != x1BatchDim,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                this->inputParams_.opName, "dimIndex, x1Batch, x1ScaleBatch",
+                FormatString("%zu, %ld, %ld", i, x1BatchDim, x1ScaleBatchDim).c_str(),
+                "when the quant mode is mx, the batch dimension of x1Scale must be equal to that of x1"),
+            return false);
+        OP_CHECK_IF(
+            x2ScaleBatchDim != x1BatchDim,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                this->inputParams_.opName, "dimIndex, x1Batch, x2ScaleBatch",
+                FormatString("%zu, %ld, %ld", i, x1BatchDim, x2ScaleBatchDim).c_str(),
+                "when the quant mode is mx, the batch dimension of x2Scale must be equal to that of x1"),
+            return false);
+    }
+
+    // M/K/N 与 lastDim 用倒数位置取，以跳过 batch 前缀
+    // x1Scale 固定尾部 3 维: [mOrK, kOrM, 2]; x2Scale 固定尾部 3 维: [kOrN, nOrK, 2]
     auto x1ScaleMDim =
-        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(1) : x1ScaleShape.GetDim(0));
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 2) :
+                                                          x1ScaleShape.GetDim(x1ScaleDimNum - 3));
     auto x1ScaleKDim =
-        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(0) : x1ScaleShape.GetDim(1));
-    auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(MX_X1_SCALE_DIM - 1));
-    auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(MX_X2_SCALE_DIM - 1));
+        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 3) :
+                                                          x1ScaleShape.GetDim(x1ScaleDimNum - 2));
+    auto x2ScaleNDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 3) :
+                                                          x2ScaleShape.GetDim(x2ScaleDimNum - 2));
+    auto x2ScaleKDim =
+        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 2) :
+                                                          x2ScaleShape.GetDim(x2ScaleDimNum - 3));
+    auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(x1ScaleDimNum - 1));
+    auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(x2ScaleDimNum - 1));
     auto expectedKDimValue = ops::CeilDiv(this->inputParams_.kSize, MXFP_BASEK_FACTOR);
     OP_CHECK_IF(
         x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
@@ -483,7 +520,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                     return false);
 
     // 验证量化参数
-    if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1ScaleShape, scaleShape) ||
+    if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1Shape, x1ScaleShape, scaleShape) ||
         !CheckShapeValid(x1Shape, x2Shape)) {
         return false;
     }
