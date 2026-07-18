@@ -161,7 +161,10 @@ public:
 
 using AdaptivePool2dSplitHTilingData = AdaptivePool2dCommonSplitTilingData;
 using AdaptivePool2dSplitWTilingData = AdaptivePool2dCommonSplitTilingData;
-using AdaptivePool2dUpsampleHTilingData = AdaptivePool2dCommonSplitTilingData;
+class AdaptivePool2dUpsampleHTilingData : public AdaptivePool2dCommonSplitTilingData {
+public:
+    int64_t wInFactor = 1;
+};
 
 class AdaptivePool2dSplitCTilingData : public AdaptivePool2dCommonSplitTilingData {
 public:
