@@ -33,6 +33,7 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/quant_matmul_activation_quant_compile_info.h"
+#include "../../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "ut_string_utils.h"
 
 using namespace ut_str;
@@ -81,6 +82,7 @@ struct QuantMatmulActivationQuantTilingParam {
     int64_t scaleAlg = 0;
     float dstTypeMax = 6.0f;
     bool expectResult = true;
+    int64_t expectTilingKey = -1;
 };
 
 struct QuantMatmulActivationQuantTilingCsvLoadResult {
@@ -102,7 +104,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
 
     std::string line;
     bool skipHeader = true;
-    constexpr size_t kExpectedCols = 26UL;
+    constexpr size_t kExpectedCols = 27UL;
     size_t lineNo = 0UL;
     while (std::getline(csvData, line)) {
         ++lineNo;
@@ -158,6 +160,8 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
             param.scaleAlg = stoll(Trim(cols[idx++]));
             param.dstTypeMax = static_cast<float>(std::stod(Trim(cols[idx++])));
             param.expectResult = (strcasecmp(Trim(cols[idx++]).c_str(), "true") == 0);
+            std::string tilingKeyStr = Trim(cols[idx++]);
+            param.expectTilingKey = tilingKeyStr.empty() ? -1 : stoll(tilingKeyStr);
             result.params.push_back(param);
         } catch (const std::exception& e) {
             result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath + ": " +
@@ -180,6 +184,59 @@ static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult(
 static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
 {
     return GetParamsLoadResult().params;
+}
+
+static void DumpTilingData(gert::TilingContext* tilingContext, const std::string& caseName)
+{
+    const auto* tilingData = static_cast<const QMMAQ::QuantMatmulActivationQuantTilingData*>(
+        tilingContext->GetRawTilingData()->GetData());
+    uint64_t tilingKey = tilingContext->GetTilingKey();
+
+    std::cout << "===== TilingData [caseName=" << caseName << "] =====" << std::endl;
+    std::cout << "tilingKey: " << tilingKey << std::endl;
+    std::cout << "--- params ---" << std::endl;
+    std::cout << "  batchA=" << tilingData->params.batchA << " batchB=" << tilingData->params.batchB
+              << " batchC=" << tilingData->params.batchC << std::endl;
+    std::cout << "  batchA1=" << tilingData->params.batchA1 << " batchA2=" << tilingData->params.batchA2
+              << " batchA3=" << tilingData->params.batchA3 << " batchA4=" << tilingData->params.batchA4 << std::endl;
+    std::cout << "  batchB1=" << tilingData->params.batchB1 << " batchB2=" << tilingData->params.batchB2
+              << " batchB3=" << tilingData->params.batchB3 << " batchB4=" << tilingData->params.batchB4 << std::endl;
+    std::cout << "  batchC1=" << tilingData->params.batchC1 << " batchC2=" << tilingData->params.batchC2
+              << " batchC3=" << tilingData->params.batchC3 << " batchC4=" << tilingData->params.batchC4 << std::endl;
+    std::cout << "  x1QuantMode=" << tilingData->params.x1QuantMode
+              << " x2QuantMode=" << tilingData->params.x2QuantMode << std::endl;
+    std::cout << "  biasThreeDim=" << tilingData->params.biasThreeDim
+              << " biasDtype=" << tilingData->params.biasDtype << std::endl;
+    std::cout << "  groupSizeM=" << tilingData->params.groupSizeM
+              << " groupSizeN=" << tilingData->params.groupSizeN
+              << " groupSizeK=" << tilingData->params.groupSizeK << std::endl;
+    std::cout << "--- matmulTiling ---" << std::endl;
+    std::cout << "  m=" << tilingData->matmulTiling.m << " n=" << tilingData->matmulTiling.n
+              << " k=" << tilingData->matmulTiling.k << std::endl;
+    std::cout << "  baseM=" << tilingData->matmulTiling.baseM
+              << " baseN=" << tilingData->matmulTiling.baseN
+              << " baseK=" << tilingData->matmulTiling.baseK << std::endl;
+    std::cout << "  scaleKL1=" << tilingData->matmulTiling.scaleKL1
+              << " stepKa=" << tilingData->matmulTiling.stepKa
+              << " stepKb=" << tilingData->matmulTiling.stepKb << std::endl;
+    std::cout << "  scaleFactorA=" << tilingData->matmulTiling.scaleFactorA
+              << " scaleFactorB=" << tilingData->matmulTiling.scaleFactorB << std::endl;
+    std::cout << "  nBufferNum=" << static_cast<int>(tilingData->matmulTiling.nBufferNum)
+              << " isBias=" << static_cast<int>(tilingData->matmulTiling.isBias)
+              << " dbL0C=" << static_cast<int>(tilingData->matmulTiling.dbL0C) << std::endl;
+    std::cout << "--- adaptiveSlidingWin ---" << std::endl;
+    std::cout << "  mTailTile=" << tilingData->adaptiveSlidingWin.mTailTile
+              << " nTailTile=" << tilingData->adaptiveSlidingWin.nTailTile << std::endl;
+    std::cout << "  mBaseTailSplitCnt=" << tilingData->adaptiveSlidingWin.mBaseTailSplitCnt
+              << " nBaseTailSplitCnt=" << tilingData->adaptiveSlidingWin.nBaseTailSplitCnt << std::endl;
+    std::cout << "  mTailMain=" << tilingData->adaptiveSlidingWin.mTailMain
+              << " nTailMain=" << tilingData->adaptiveSlidingWin.nTailMain << std::endl;
+    std::cout << "--- activationQuant ---" << std::endl;
+    std::cout << "  activationType=" << static_cast<int>(tilingData->activationType)
+              << " scaleAlg=" << static_cast<int>(tilingData->scaleAlg)
+              << " roundMode=" << static_cast<int>(tilingData->roundMode)
+              << " dstTypeMax=" << tilingData->dstTypeMax << std::endl;
+    std::cout << "============================================" << std::endl;
 }
 
 static void SetupTilingParse(const string& opType, const string& compileInfoStr,
@@ -314,6 +371,14 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     if (param.expectResult) {
         EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
             << "caseName=" << param.caseName;
+        DumpTilingData(tilingContext, param.caseName);
+        if (param.expectTilingKey >= 0) {
+            uint64_t actualTilingKey = tilingContext->GetTilingKey();
+            EXPECT_EQ(static_cast<int64_t>(actualTilingKey), param.expectTilingKey)
+                << "caseName=" << param.caseName
+                << " tilingKey mismatch, expected=" << param.expectTilingKey
+                << " actual=" << actualTilingKey;
+        }
     } else {
         EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED)
             << "caseName=" << param.caseName;
