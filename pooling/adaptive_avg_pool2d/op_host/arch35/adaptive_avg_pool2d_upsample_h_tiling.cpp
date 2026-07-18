@@ -16,7 +16,6 @@
 #include <cstdint>
 #include "adaptive_avg_pool2d_upsample_h_tiling.h"
 
-constexpr uint64_t UPSAMPLE_H_WIN_THRESHOLD = 512;
 constexpr uint64_t UPSAMPLE_H_MAX_WOUT = 512;
 constexpr uint64_t UPSAMPLE_H_SMALL_KERNEL_LIMIT = 128;
 
@@ -28,21 +27,18 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         return false;
     }
 
-    // UpsampleH handles H-upsampling with both W-downsampling and W-upsampling.
-    // W↓: wo-outer W-reduction + H-scatter (AccumulateW / WReduceAndScatter).
-    // W↑ (dual-upsampling): wi-outer W-scatter + H-scatter (AccumulateWUpsample).
     bool isHUpsampling = (input_.hOut > input_.hIn);
-    bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
+    bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool ubFit = IsMeetUbSize();
     if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen;
     }
-    bool isCapable = isHUpsampling && isWSmall && isWOutBounded && isWOutValid && isNcEnough && ubFit;
+    bool isCapable = isHUpsampling && isWOutBounded && isWOutValid && isNcEnough && !isWUpTinyInput && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
