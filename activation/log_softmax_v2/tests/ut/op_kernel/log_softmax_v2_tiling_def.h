@@ -43,6 +43,7 @@ struct SoftmaxV2ARTilingData {
     int64_t ubFactor;
     int64_t aBlockFactor;
     int64_t rLoopCount;
+    int64_t binaryTmpSize;
 };
 
 struct SoftmaxV2ArRecomputeTilingData {

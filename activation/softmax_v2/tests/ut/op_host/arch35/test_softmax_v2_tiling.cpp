@@ -131,7 +131,7 @@ TEST_F(SoftmaxV2Tiling, softmax_v2_float32_ar_base)
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    ASSERT_EQ(tilingData->GetDataSize(), 48);
+    ASSERT_EQ(tilingData->GetDataSize(), 56);
     dlog_setlevel(0, 3, 0);
 }
 
@@ -219,6 +219,6 @@ TEST_F(SoftmaxV2Tiling, softmax_v2_bfloat16_ar_base)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    ASSERT_EQ(tilingData->GetDataSize(), 48);
+    ASSERT_EQ(tilingData->GetDataSize(), 56);
     dlog_setlevel(0, 3, 0);
 }

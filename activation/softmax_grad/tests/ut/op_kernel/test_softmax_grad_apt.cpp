@@ -131,6 +131,7 @@ TEST_F(softmax_grad_test, test_ar_float32)
     tilingDatafromBin->ubFactor = 64;
     tilingDatafromBin->aBlockFactor = 64;
     tilingDatafromBin->rLoopCount = 1;
+    tilingDatafromBin->binaryTmpSize = 2048;
 
     ExcuteTestCase(shape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
