@@ -386,8 +386,10 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                         indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_)*eachCoreAfterAxisCount_, ubBlock) +
                         indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES)*eachCoreAfterAxisCount_, ubBlock) +
                         GetSortTmpSize(sortTmpType, indicesFactor_, false));
-            if (indicesFactor_ > indicesAxis_) {
-                indicesFactor_ = indicesAxis_;
+            if (restSize >= 0) {
+                if (indicesFactor_ > indicesAxis_) {
+                    indicesFactor_ = indicesAxis_;
+                }
                 break;
             }
             --indicesFactor_;
