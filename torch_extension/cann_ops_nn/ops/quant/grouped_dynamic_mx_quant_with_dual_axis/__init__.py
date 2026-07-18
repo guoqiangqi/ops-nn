@@ -8,8 +8,18 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import sys
+
+
 __all__ = ["npu_grouped_dynamic_mx_quant_with_dual_axis"]
 
-from .grouped_dynamic_mx_quant_with_dual_axis import (
-    npu_grouped_dynamic_mx_quant_with_dual_axis,
+_MODULE_NAME = "grouped_dynamic_mx_quant_with_dual_axis"
+_impl = sys.modules.get(_MODULE_NAME)
+if _impl is None:
+    from . import grouped_dynamic_mx_quant_with_dual_axis as _impl
+
+npu_grouped_dynamic_mx_quant_with_dual_axis = (
+    _impl.npu_grouped_dynamic_mx_quant_with_dual_axis
 )
+
+del _impl

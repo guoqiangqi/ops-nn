@@ -106,3 +106,8 @@ def npu_grouped_dynamic_mx_quant_with_dual_axis(
     return op_module_quant.npu_grouped_dynamic_mx_quant_with_dual_axis(
         x, group_index, round_mode, scale_alg, dst_type, dst_type_max
     )
+
+
+# The package-wide operator discovery looks up an attribute matching the
+# operator directory name. Keep the public npu_* API while exposing that alias.
+grouped_dynamic_mx_quant_with_dual_axis = npu_grouped_dynamic_mx_quant_with_dual_axis
