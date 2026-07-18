@@ -88,6 +88,14 @@ public:
         AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], yLocal, outParams);
     }
 
+    __aicore__ inline int64_t FloorDiv(int64_t a, int64_t b) const
+    {
+        if (b == 0) {
+            return a;
+        }
+        return a / b;
+    }
+
     __aicore__ inline int64_t GetStageRowsFromUb(int64_t resultRows, int64_t& nAlign) const
     {
         int64_t alignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<DataTypeIn>());
@@ -104,7 +112,7 @@ public:
         if (stageElems <= 0 || nAlign <= 0) {
             return 0;
         }
-        int64_t stageRows = stageElems / nAlign;
+        int64_t stageRows = FloorDiv(stageElems, nAlign);
         return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
 
