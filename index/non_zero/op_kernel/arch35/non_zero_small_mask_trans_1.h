@@ -105,7 +105,8 @@ template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroSmallMask1<T1, T2, TILING_KEY>::ProcessPreCore(int32_t loopNum, int32_t tailNum,
                                                                              int32_t loopNumOut, int32_t loopTail)
 {
-    LocalTensor<uint32_t> addUbSize = this->addUb.template Get<uint32_t>();
+    LocalTensor<uint32_t> addUbSize =
+        this->addUb.template Get<uint32_t>()[this->ADD_UB_BANK_B32_OFFSET];
     LocalTensor<uint32_t> maskUbSize = this->maskUb.template Get<uint32_t>();
     this->VfCleanUb(addUbSize);
     this->CopyInBefore(loopNum, this->tilingData_->ubFactorNum, tailNum, addUbSize, maskUbSize);

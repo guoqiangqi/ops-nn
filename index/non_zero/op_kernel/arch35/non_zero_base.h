@@ -59,6 +59,10 @@ public:
     __aicore__ inline NonZeroBase(){};
 
 protected:
+    static constexpr int32_t ADD_UB_BANK_OFFSET_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_PADDING_BYTES = 32;
+    static constexpr int32_t ADD_UB_BANK_B32_OFFSET = ADD_UB_BANK_OFFSET_BYTES / sizeof(int32_t);
+
     const NonZeroTilingData* tilingData_;
     TPipe pipe;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> inQueX_;
@@ -231,7 +235,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::InitBase(GM_ADDR x, GM_A
     workspaceGm_.SetGlobalBuffer((__gm__ uint32_t*)workspace, ALL_CORE_NUM);
     tilingData_ = tilingData;
     pipe.InitBuffer(inQueX_, 2, tilingData_->xInputSize);
-    pipe.InitBuffer(addUb, ADD_UB_SIZE);
+    pipe.InitBuffer(addUb, ADD_UB_SIZE + ADD_UB_BANK_PADDING_BYTES);
     pipe.InitBuffer(maskUb, tilingData_->maskSize);
 }
 
@@ -2022,7 +2026,7 @@ template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::BaseProcess()
 {
     if (blockIdx_ == tilingData_->realCoreNum - 1) {
-        LocalTensor<uint32_t> addUbSize = addUb.template Get<uint32_t>();
+        LocalTensor<uint32_t> addUbSize = addUb.template Get<uint32_t>()[ADD_UB_BANK_B32_OFFSET];
         LocalTensor<uint32_t> maskUbSize = maskUb.template Get<uint32_t>();
         VfCleanUb(addUbSize);
         CopyInBefore(tilingData_->loopNumTailCore, tilingData_->ubFactorNum, tilingData_->loopTailTailCore, addUbSize,
@@ -2036,7 +2040,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::BaseProcess()
             ComputeBefore(loopGm, tilingData_->loopNumTo, tilingData_->loopTailTo, maskUbSize);
         }
     } else {
-        LocalTensor<uint32_t> addUbSize = addUb.template Get<uint32_t>();
+        LocalTensor<uint32_t> addUbSize = addUb.template Get<uint32_t>()[ADD_UB_BANK_B32_OFFSET];
         LocalTensor<uint32_t> maskUbSize = maskUb.template Get<uint32_t>();
         VfCleanUb(addUbSize);
         CopyInBefore(tilingData_->loopNumPerCore, tilingData_->ubFactorNum, tilingData_->loopTailPerCore, addUbSize,
