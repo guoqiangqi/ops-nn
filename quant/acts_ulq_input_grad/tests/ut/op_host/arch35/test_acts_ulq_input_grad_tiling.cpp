@@ -84,13 +84,11 @@ class ActsUlqInputGradTilingTest : public testing::Test {};
 // K1: y_grad=fp16, mask=bool，shape [128]
 TEST_F(ActsUlqInputGradTilingTest, k1_fp16_bool_1d_128)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=128; elemBits=(2*2+2*1)*8=48; coreNum=CeilDiv(128*48,32768)=1
     // blockFormer=CeilAlign(128,512)=512; blockNum=1; ubFormer(K1)=20992
     // ubLoopFmr=1, ubTailFmr=512; blockTail=128, ubLoopTail=1, ubTailTail=128
@@ -100,13 +98,11 @@ TEST_F(ActsUlqInputGradTilingTest, k1_fp16_bool_1d_128)
 // K2: y_grad=fp16, mask=fp16，shape [4,8]
 TEST_F(ActsUlqInputGradTilingTest, k2_fp16_fp16_2d_4x8)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
-          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
-          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
-        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+                                {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=32; elemBits=(4+4)*8=64; coreNum=1; blockFormer=512; blockNum=1
     // ubFormer(K2)=15872; ubLoopFmr=1,ubTailFmr=512; blockTail=32,ubLoopTail=1,ubTailTail=32
     ExpectTilingFields(ctx, 32, 1, 512, 1, 15872, 1, 512, 1, 32);
@@ -115,13 +111,11 @@ TEST_F(ActsUlqInputGradTilingTest, k2_fp16_fp16_2d_4x8)
 // K3: y_grad=fp32, mask=bool，shape [32,3,5,5]
 TEST_F(ActsUlqInputGradTilingTest, k3_fp32_bool_4d_32x3x5x5)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
-          {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_BOOL, FORMAT_ND},
-          {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
+                                  {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_BOOL, FORMAT_ND},
+                                  {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_BOOL, FORMAT_ND}}},
+                                {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=2400; elemBits=(2*4+2*1)*8=80; coreNum=CeilDiv(2400*80,32768)=6
     // blockFormer=CeilAlign(CeilDiv(2400,6)=400,512)=512; blockNum=CeilDiv(2400,512)=5
     // ubFormer(K3)=12544; ubLoopFmr=1,ubTailFmr=512
@@ -132,13 +126,11 @@ TEST_F(ActsUlqInputGradTilingTest, k3_fp32_bool_4d_32x3x5x5)
 // K4: y_grad=fp32, mask=fp32，shape [32,3,5,5]
 TEST_F(ActsUlqInputGradTilingTest, k4_fp32_fp32_4d_32x3x5x5)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
-          {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
-          {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}},
-        {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
+                                  {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND},
+                                  {{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}},
+                                {{{{{32, 3, 5, 5}, {32, 3, 5, 5}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=2400; elemBits=(8+8)*8=128; coreNum=CeilDiv(2400*128,32768)=10
     // blockFormer=CeilAlign(CeilDiv(2400,10)=240,512)=512; blockNum=5
     // ubFormer(K4)=7936; ubLoopFmr=1,ubTailFmr=512; blockTail=352,ubLoopTail=1,ubTailTail=352
@@ -150,13 +142,11 @@ TEST_F(ActsUlqInputGradTilingTest, k4_fp32_fp32_4d_32x3x5x5)
 // K4 大 shape [4096,1024]，打满 64 核 + 每块 9 次 UB 循环
 TEST_F(ActsUlqInputGradTilingTest, k4_multicore_ub_multiloop)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND},
-          {{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND},
-          {{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND}}},
-        {{{{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND},
+                                  {{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND},
+                                  {{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND}}},
+                                {{{{{4096, 1024}, {4096, 1024}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=4194304; elemBits=128; coreNum=CeilDiv(4194304*128,32768)=16384 → 截断 64
     // blockFormer=CeilAlign(CeilDiv(4194304,64)=65536,512)=65536; blockNum=64
     // ubFormer(K4)=7936; ubLoopFmr=CeilDiv(65536,7936)=9; ubTailFmr=65536-8*7936=2048
@@ -167,13 +157,11 @@ TEST_F(ActsUlqInputGradTilingTest, k4_multicore_ub_multiloop)
 // K4 多核 + 首尾块大小不等（blockFormer != blockTail）
 TEST_F(ActsUlqInputGradTilingTest, k4_multicore_former_tail_diff)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{100000}, {100000}}, DT_FLOAT, FORMAT_ND},
-          {{{100000}, {100000}}, DT_FLOAT, FORMAT_ND},
-          {{{100000}, {100000}}, DT_FLOAT, FORMAT_ND}}},
-        {{{{{100000}, {100000}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{100000}, {100000}}, DT_FLOAT, FORMAT_ND},
+                                  {{{100000}, {100000}}, DT_FLOAT, FORMAT_ND},
+                                  {{{100000}, {100000}}, DT_FLOAT, FORMAT_ND}}},
+                                {{{{{100000}, {100000}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=100000; elemBits=128; coreNum=CeilDiv(100000*128,32768)=391 → 截断 64
     // blockFormer=CeilAlign(CeilDiv(100000,64)=1563,512)=2048; blockNum=CeilDiv(100000,2048)=49
     // ubFormer(K4)=7936; ubLoopFmr=1,ubTailFmr=2048
@@ -186,12 +174,8 @@ TEST_F(ActsUlqInputGradTilingTest, k4_multicore_former_tail_diff)
 TEST_F(ActsUlqInputGradTilingTest, scalar_rank0_ensure_not_scalar)
 {
     gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{}, {}}, DT_FLOAT16, FORMAT_ND},
-          {{{}, {}}, DT_BOOL, FORMAT_ND},
-          {{{}, {}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{}, {}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+        kOpType, {{{{{}, {}}, DT_FLOAT16, FORMAT_ND}, {{{}, {}}, DT_BOOL, FORMAT_ND}, {{{}, {}}, DT_BOOL, FORMAT_ND}}},
+        {{{{{}, {}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     // 标量 [] → {1}: totalIdx=1; elemBits=48; coreNum=1; blockFormer=512; blockNum=1
     // ubFormer(K1)=20992; ubLoopFmr=1,ubTailFmr=512; blockTail=1,ubLoopTail=1,ubTailTail=1
     ExpectTilingFields(ctx, 1, 1, 512, 1, 20992, 1, 512, 1, 1);
@@ -201,13 +185,11 @@ TEST_F(ActsUlqInputGradTilingTest, scalar_rank0_ensure_not_scalar)
 
 TEST_F(ActsUlqInputGradTilingTest, empty_tensor_shortcut)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND},
-          {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND},
-          {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}},
-        {{{{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND},
+                                  {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND},
+                                  {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}},
+                                {{{{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     // totalIdx=0 → 短路：SetBlockDim(1)，TilingData 全 0（memset），SUCCESS
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(ctx, info));
@@ -225,77 +207,65 @@ TEST_F(ActsUlqInputGradTilingTest, empty_tensor_shortcut)
 // 三输入 shape 不一致
 TEST_F(ActsUlqInputGradTilingTest, err_shape_mismatch)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{64}, {64}}, DT_BOOL, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{64}, {64}}, DT_BOOL, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
 
 // 混合浮点非法组合：y_grad=fp16, mask=fp32（v2.0 已移除）
 TEST_F(ActsUlqInputGradTilingTest, err_mixed_float_combo)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{128}, {128}}, DT_FLOAT, FORMAT_ND},
-          {{{128}, {128}}, DT_FLOAT, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{128}, {128}}, DT_FLOAT, FORMAT_ND},
+                                  {{{128}, {128}}, DT_FLOAT, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
 
 // 两 mask dtype 不一致：min=bool, max=fp16
 TEST_F(ActsUlqInputGradTilingTest, err_two_masks_dtype_mismatch)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
-          {{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+                                  {{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
 
 // y_grad dtype 非法：int32
 TEST_F(ActsUlqInputGradTilingTest, err_ygrad_dtype_unsupported)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_INT32, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_INT32, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_INT32, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_INT32, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
 
 // mask dtype 非法：int32（两 mask 一致但不在 bool/fp16/fp32 支持集）
 TEST_F(ActsUlqInputGradTilingTest, err_mask_dtype_unsupported)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{128}, {128}}, DT_INT32, FORMAT_ND},
-          {{{128}, {128}}, DT_INT32, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{128}, {128}}, DT_INT32, FORMAT_ND},
+                                  {{{128}, {128}}, DT_INT32, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
 
 // x_grad dtype 与 y_grad 不一致
 TEST_F(ActsUlqInputGradTilingTest, err_xgrad_dtype_mismatch)
 {
-    gert::TilingContextPara ctx(
-        kOpType,
-        {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
-          {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
-        {{{{{128}, {128}}, DT_FLOAT, FORMAT_ND}}},
-        &g_compileInfoStub);
+    gert::TilingContextPara ctx(kOpType,
+                                {{{{{128}, {128}}, DT_FLOAT16, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+                                  {{{128}, {128}}, DT_BOOL, FORMAT_ND}}},
+                                {{{{{128}, {128}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
     ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }

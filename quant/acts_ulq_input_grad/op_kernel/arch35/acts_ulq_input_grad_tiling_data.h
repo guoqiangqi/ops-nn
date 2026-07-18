@@ -26,14 +26,14 @@
 #define _ACTS_ULQ_INPUT_GRAD_TILING_DATA_H_
 
 struct ActsULQInputGradTilingData {
-    int64_t dim0 = 0;                  // 元素总数量（三输入/输出全维度相乘，shape 完全一致）
-    int32_t coreNum = 0;               // 实际使用核数（运行时动态查询）
-    int64_t blockFormer = 0;           // 每核基础元素数（对齐 512 元素）
-    int64_t blockNum = 0;              // 虚拟 block 数量
-    int64_t ubFormer = 0;              // 每个 UB 块基础元素数（256B 对齐）
-    int64_t ubLoopOfFormerBlock = 0;   // 首 block 的 UB 循环次数
-    int64_t ubTailOfFormerBlock = 0;   // 首 block 的 UB 尾部元素数
-    int64_t ubLoopOfTailBlock = 0;     // 尾 block 的 UB 循环次数
-    int64_t ubTailOfTailBlock = 0;     // 尾 block 的 UB 尾部元素数
+    int64_t dim0 = 0;                // 元素总数量（三输入/输出全维度相乘，shape 完全一致）
+    int32_t coreNum = 0;             // 实际使用核数（运行时动态查询）
+    int64_t blockFormer = 0;         // 每核基础元素数（对齐 512 元素）
+    int64_t blockNum = 0;            // 虚拟 block 数量
+    int64_t ubFormer = 0;            // 每个 UB 块基础元素数（256B 对齐）
+    int64_t ubLoopOfFormerBlock = 0; // 首 block 的 UB 循环次数
+    int64_t ubTailOfFormerBlock = 0; // 首 block 的 UB 尾部元素数
+    int64_t ubLoopOfTailBlock = 0;   // 尾 block 的 UB 循环次数
+    int64_t ubTailOfTailBlock = 0;   // 尾 block 的 UB 尾部元素数
 };
 #endif

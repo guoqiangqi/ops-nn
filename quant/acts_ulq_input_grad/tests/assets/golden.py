@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+#
 """
 ActsULQInputGrad TTK **kernel** 级插件（Golden + Input）。
 
@@ -25,6 +34,7 @@ dtype 语义（对齐 kernel 实际计算 acts_ulq_input_grad.h：纯 Reg::Mul�
 Input 插件：将浮点掩码 snap 到严格 {0,1}（阈值 0.5），bool 掩码天然 {0,1}；
 y_grad 原样保留（保留 input_data_ranges 注入的 inf/nan）。
 """
+
 import numpy as np
 import torch
 
@@ -54,7 +64,7 @@ def acts_ulq_input_grad_golden(y_grad, clamp_min_mask, clamp_max_mask, **kwargs)
 
     # 纯 IEEE 门控乘法（torch 小算子拼接），fp16/fp32 一致，无饱和：
     signal = mn.to(torch.float32) * mx.to(torch.float32)
-    x_grad = yg.to(torch.float32) * signal   # inf*0=nan 自然按 IEEE 传播
+    x_grad = yg.to(torch.float32) * signal  # inf*0=nan 自然按 IEEE 传播
 
     return x_grad.cpu().numpy().astype(out_dtype, copy=False)
 
@@ -67,6 +77,7 @@ def acts_ulq_input_grad_input(y_grad, clamp_min_mask, clamp_max_mask, **kwargs):
     - 掩码：snap 到严格 {0,1}（阈值 0.5）。范围 (0,0)→全 0、(1,1)→全 1、
             (0,1)→随机 {0,1}；bool 掩码天然 {0,1}，阈值化幂等。
     """
+
     def to_binary(mask):
         b = (mask.astype(np.float32) > 0.5).astype(mask.dtype, copy=False)
         return b
@@ -126,8 +137,9 @@ def _selfcheck():
     mx = np.array([0.9, 0.1, 0.8, 0.4], dtype=np.float16)
     yg = np.ones(4, dtype=np.float16)
     _, b_mn, b_mx = acts_ulq_input_grad_input(yg, mn, mx)
-    m = set(np.unique(b_mn).tolist()) <= {0.0, 1.0} and \
-        set(np.unique(b_mx).tolist()) <= {0.0, 1.0}
+    m = set(np.unique(b_mn).tolist()) <= {0.0, 1.0} and set(
+        np.unique(b_mx).tolist()
+    ) <= {0.0, 1.0}
     print(f"[{'PASS' if m else 'FAIL'}] Input snap {{0,1}}: mn={b_mn}, mx={b_mx}")
     ok &= m
 
@@ -149,4 +161,5 @@ def _selfcheck():
 
 if __name__ == "__main__":
     import sys
+
     sys.exit(0 if _selfcheck() else 1)

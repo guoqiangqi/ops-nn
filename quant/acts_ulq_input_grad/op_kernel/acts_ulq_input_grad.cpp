@@ -28,9 +28,8 @@
 #include "arch35/acts_ulq_input_grad.h"
 
 template <int BUFFER_MODE>
-__global__ __aicore__ void acts_ulq_input_grad(
-    GM_ADDR y_grad, GM_ADDR clamp_min_mask, GM_ADDR clamp_max_mask,
-    GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void acts_ulq_input_grad(GM_ADDR y_grad, GM_ADDR clamp_min_mask, GM_ADDR clamp_max_mask,
+                                               GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ActsULQInputGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(ActsULQInputGradTilingData, tilingData, tiling);
