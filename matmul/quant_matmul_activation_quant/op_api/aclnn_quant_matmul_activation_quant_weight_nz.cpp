@@ -429,8 +429,8 @@ static aclnnStatus CheckExpectedShapes(
     int64_t x1DimNum = x1View.GetDimNum();
     int64_t x2DimNum = x2View.GetDimNum();
 
-    // 维度下限校验
-    if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X2_DIM) {
+    // 维度下限校验：x1/x2 此处均为 viewShape（ND 逻辑维度），下限与 x1 一致
+    if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X1_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
             "unsupported dim combination: x1DimNum=%ld, x2DimNum=%ld", x1DimNum, x2DimNum);
         return ACLNN_ERR_PARAM_INVALID;
