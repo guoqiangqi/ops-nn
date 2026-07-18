@@ -72,6 +72,10 @@ void RunPipelineTest(const PipelineTestParams& params)
     ConvShape convShapeW = {static_cast<uint64_t>(wi), static_cast<uint64_t>(kW), padl, padr, dilationW, strideW};
     int64_t ho = InferOut(convShapeH);
     int64_t wo = InferOut(convShapeW);
+    if (params.padMode == "SAME" || params.padMode == "SAME_UPPER" || params.padMode == "SAME_LOWER") {
+        ho = (hi + strideH - 1) / strideH;
+        wo = (wi + strideW - 1) / strideW;
+    }
 
     if (params.format == "NHWC") {
         fmapFormat = ge::FORMAT_NHWC;

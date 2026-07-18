@@ -81,6 +81,10 @@ void RunAttrsCheckTest(const AttrTestParams& params)
                             static_cast<uint64_t>(strideW > 0 ? strideW : 1)};
     int64_t ho = InferOut(convShapeH);
     int64_t wo = InferOut(convShapeW);
+    if (params.padMode == "SAME" || params.padMode == "SAME_UPPER" || params.padMode == "SAME_LOWER") {
+        ho = (hi + strideH - 1) / strideH;
+        wo = (wi + strideW - 1) / strideW;
+    }
     output = {{batch, cout, ho > 0 ? ho : 1, wo > 0 ? wo : 1}, {batch, cout, ho > 0 ? ho : 1, wo > 0 ? wo : 1}};
 
     input_shape_ref = params.hasBias ? std::vector<void*>{&featuremap, &weight, &bias, nullptr} :

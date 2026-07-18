@@ -34,6 +34,8 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+constexpr uint64_t NUM_4 = 4;
+
 namespace {
 struct Conv3dPipelineParams {
     string caseName;
@@ -79,9 +81,9 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
     uint32_t dilationD = params.dilations[0], dilationH = params.dilations[1], dilationW = params.dilations[2];
 
     int64_t cout = params.weightShape[0];
-    int64_t kd = params.weightShape[1];
-    int64_t kh = params.weightShape[2];
-    int64_t kw = params.weightShape[3];
+    int64_t kd = params.weightShape[2];
+    int64_t kh = params.weightShape[3];
+    int64_t kw = params.weightShape[4];
     int64_t batch = params.fmShape[0];
     int64_t cin = params.fmShape[1];
     int64_t di = params.fmShape[2];
@@ -99,6 +101,11 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
     int64_t Do = InferOut3D(convShapeDo);
     int64_t ho = InferOut3D(convShapeHo);
     int64_t wo = InferOut3D(convShapeWo);
+    if (params.padMode == "SAME" || params.padMode == "SAME_UPPER" || params.padMode == "SAME_LOWER") {
+        Do = (di + strideD - 1) / strideD;
+        ho = (hi + strideH - 1) / strideH;
+        wo = (wi + strideW - 1) / strideW;
+    }
 
     gert::StorageShape featuremap;
     gert::StorageShape weight;
@@ -162,7 +169,7 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
+                      .NodeIoNum(NUM_4, 1)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shapes_ref)

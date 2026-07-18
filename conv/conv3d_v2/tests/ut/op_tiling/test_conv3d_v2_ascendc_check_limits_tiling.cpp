@@ -34,6 +34,8 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+constexpr uint64_t NUM_4 = 4;
+
 namespace {
 struct Conv3dLimitsParams {
     string caseName;
@@ -67,9 +69,9 @@ void RunConv3dLimitsTest(const Conv3dLimitsParams& params)
     uint32_t dilationD = params.dilations[0], dilationH = params.dilations[1], dilationW = params.dilations[2];
 
     int64_t cout = params.weightShape[0];
-    int64_t kd = params.weightShape[1];
-    int64_t kh = params.weightShape[2];
-    int64_t kw = params.weightShape[3];
+    int64_t kd = params.weightShape[2];
+    int64_t kh = params.weightShape[3];
+    int64_t kw = params.weightShape[4];
     int64_t batch = params.fmShape[0];
     int64_t cin = params.fmShape[1];
     int64_t di = params.fmShape[2];
@@ -126,7 +128,7 @@ void RunConv3dLimitsTest(const Conv3dLimitsParams& params)
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
+                      .NodeIoNum(NUM_4, 1)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shapes_ref)

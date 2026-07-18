@@ -49,14 +49,14 @@ struct CheckLimitsParams {
     std::string format;
 };
 
-uint64_t RunConv2DTiling(const CheckLimitsParams& params)
+void RunConv2DTiling(const CheckLimitsParams& params)
 {
     bool hasBias = params.isHasBias == 1;
     uint32_t padu = params.pads[0], padd = params.pads[1], padl = params.pads[2], padr = params.pads[3];
     uint32_t strideH = params.strides[0], strideW = params.strides[1];
     uint32_t dilationH = params.dilations[0], dilationW = params.dilations[1];
 
-    int64_t cout = params.weightShape[0], kH = params.weightShape[1], kW = params.weightShape[2];
+    int64_t cout = params.weightShape[0], kH = params.weightShape[2], kW = params.weightShape[3];
     int64_t batch = params.fmShape[0], cin = params.fmShape[1], hi = params.fmShape[2], wi = params.fmShape[3];
 
     ge::Format fmapFormat = ge::FORMAT_NCHW;
@@ -163,12 +163,12 @@ uint64_t RunConv2DTiling(const CheckLimitsParams& params)
 
     if (params.isErrorCaseFlag) {
         EXPECT_EQ(ret, ge::GRAPH_FAILED) << "Case " << params.caseName << " expected FAILED but got SUCCESS";
-        return 0;
+        return;
     }
 
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS) << "Case " << params.caseName << " expected SUCCESS but got FAILED";
     if (ret != ge::GRAPH_SUCCESS) {
-        return 0;
+        return;
     }
 
     uint64_t tilingKey = tiling_context->GetTilingKey();
@@ -179,8 +179,6 @@ uint64_t RunConv2DTiling(const CheckLimitsParams& params)
     } else {
         EXPECT_FALSE(dma_flag) << "Case " << params.caseName << " expected no DMA flag but it was set";
     }
-
-    return tilingKey;
 }
 } // namespace
 
