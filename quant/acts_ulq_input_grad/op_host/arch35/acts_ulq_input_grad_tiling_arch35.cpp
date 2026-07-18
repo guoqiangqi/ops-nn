@@ -71,9 +71,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取 shape / dtype，并做三输入 shape 一致 + dtype 组合校验（DESIGN.md §3.4 校验）
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx, ge::DataType* yGradDtype,
-                                         ge::DataType* maskDtype)
+// 三输入 + 输出 shape 完全一致校验（无广播，spec shape_mismatch），输出元素总数
+static ge::graphStatus GetShapeAndCheck(gert::TilingContext* context, int64_t* totalIdx)
 {
     auto inYGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inYGrad);
@@ -88,7 +87,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outXGrad);
     auto shapeXGrad = EnsureNotScalar(outXGrad->GetStorageShape());
 
-    // shape 校验：三输入与输出 shape 完全一致（无广播，spec shape_mismatch）
     OP_CHECK_IF(shapeYGrad.GetShapeSize() != shapeMinMask.GetShapeSize() ||
                     shapeYGrad.GetShapeSize() != shapeMaxMask.GetShapeSize() ||
                     shapeYGrad.GetShapeSize() != shapeXGrad.GetShapeSize(),
@@ -100,8 +98,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 return ge::GRAPH_FAILED);
 
     *totalIdx = shapeYGrad.GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
 
-    // dtype 校验（v2.0 4 组：(fp16,bool)(fp16,fp16)(fp32,bool)(fp32,fp32)）
+// dtype 组合校验（v2.0 4 组：(fp16,bool)(fp16,fp16)(fp32,bool)(fp32,fp32)），输出 y_grad / mask dtype
+static ge::graphStatus CheckDtypeCombination(gert::TilingContext* context, ge::DataType* yGradDtype,
+                                             ge::DataType* maskDtype)
+{
     auto yGradDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yGradDesc);
     auto minMaskDesc = context->GetInputDesc(1);
@@ -149,6 +152,17 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     return ge::GRAPH_SUCCESS;
 }
 
+// 获取 shape / dtype，并做三输入 shape 一致 + dtype 组合校验（DESIGN.md §3.4 校验）
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx, ge::DataType* yGradDtype,
+                                         ge::DataType* maskDtype)
+{
+    OP_CHECK_IF(GetShapeAndCheck(context, totalIdx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAndCheck error"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtypeCombination(context, yGradDtype, maskDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckDtypeCombination error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // 即使 workspace=0 也必须声明 slot，否则运行时不分配 workspace 指针
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
@@ -158,48 +172,11 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
+// 多核切分 + UB 双切分核心计算（totalIdx>0 已保证），填充 TilingData 并设 BlockDim
+static ge::graphStatus CalcTilingData(gert::TilingContext* context, ActsULQInputGradTilingData* tiling,
+                                      int64_t totalIdx, uint64_t ubSize, int64_t availableCoreNum, int64_t yGradBytes,
+                                      int64_t maskBytes)
 {
-    // 1、平台信息
-    uint64_t ubSize = 0;
-    int64_t availableCoreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    // 2、shape / dtype
-    int64_t totalIdx;
-    ge::DataType yGradDtype;
-    ge::DataType maskDtype;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &yGradDtype, &maskDtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3、workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
-
-    // 4、TilingData 清零
-    ActsULQInputGradTilingData* tiling = context->GetTilingData<ActsULQInputGradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ActsULQInputGradTilingData), 0, sizeof(ActsULQInputGradTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    // dtype 字节宽（bool 以 1B 计；fp16=2B、fp32=4B）
-    int64_t yGradBytes = static_cast<int64_t>(ge::GetSizeByDataType(yGradDtype));
-    int64_t maskBytes = static_cast<int64_t>(ge::GetSizeByDataType(maskDtype));
-
-    // 空 Tensor 短路（dim0=0），避免除零 / 非法搬运（spec §5.3）
-    // TilingKey 仅 BUFFER_MODE 维度（dtype 由 def 驱动的 DTYPE_* 宏承担）。
-    if (totalIdx == 0) {
-        // ubFormer 必须设为正数：kernel Process 计算 loopCount=(blockLength_+ubFormer_-1)/ubFormer_，
-        // 若 ubFormer_=0（memset 清零）则除零崩溃。设 ubFormer=1 时 blockLength_=0 → loopCount=0，
-        // 循环不执行，安全返回（kernel 侧另有 blockLength_==0 提前返回双保险）。
-        tiling->dim0 = 0;
-        tiling->ubFormer = 1;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, 0); // BUFFER_MODE=0（空 Tensor 无实际计算）
-        return ge::GRAPH_SUCCESS;
-    }
-
     tiling->dim0 = totalIdx;
 
     // 多核切分：求和口径每元素 GM 读写总足迹（y_grad 读 + 两 mask 读 + x_grad 写）
@@ -237,8 +214,56 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     tiling->ubTailOfTailBlock = blockTail - (tiling->ubLoopOfTailBlock - 1) * tiling->ubFormer;
 
     context->SetBlockDim(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 5、TilingKey（模板参数选择，禁止 TILING_KEY_IS 宏）
+static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
+{
+    // 1、平台信息
+    uint64_t ubSize = 0;
+    int64_t availableCoreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    // 2、shape / dtype
+    int64_t totalIdx;
+    ge::DataType yGradDtype;
+    ge::DataType maskDtype;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &yGradDtype, &maskDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    // 3、workspace
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
+
+    // 4、TilingData 清零
+    ActsULQInputGradTilingData* tiling = context->GetTilingData<ActsULQInputGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(ActsULQInputGradTilingData), 0, sizeof(ActsULQInputGradTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // 空 Tensor 短路（dim0=0），避免除零 / 非法搬运（spec §5.3）
+    // TilingKey 仅 BUFFER_MODE 维度（dtype 由 def 驱动的 DTYPE_* 宏承担）。
+    if (totalIdx == 0) {
+        // ubFormer 必须设为正数：kernel Process 计算 loopCount=(blockLength_+ubFormer_-1)/ubFormer_，
+        // 若 ubFormer_=0（memset 清零）则除零崩溃。设 ubFormer=1 时 blockLength_=0 → loopCount=0，
+        // 循环不执行，安全返回（kernel 侧另有 blockLength_==0 提前返回双保险）。
+        tiling->dim0 = 0;
+        tiling->ubFormer = 1;
+        context->SetBlockDim(1);
+        ASCENDC_TPL_SEL_PARAM(context, 0); // BUFFER_MODE=0（空 Tensor 无实际计算）
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 5、多核 / UB 切分核心计算
+    // dtype 字节宽（bool 以 1B 计；fp16=2B、fp32=4B）
+    int64_t yGradBytes = static_cast<int64_t>(ge::GetSizeByDataType(yGradDtype));
+    int64_t maskBytes = static_cast<int64_t>(ge::GetSizeByDataType(maskDtype));
+    OP_CHECK_IF(
+        CalcTilingData(context, tiling, totalIdx, ubSize, availableCoreNum, yGradBytes, maskBytes) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CalcTilingData error"), return ge::GRAPH_FAILED);
+
+    // 6、TilingKey（模板参数选择，禁止 TILING_KEY_IS 宏）
     // 参数顺序与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致：仅 BUFFER_MODE
     // （dtype 维度由 def 驱动的 DTYPE_* 宏承担，tiling_key 不再编码 dtype）。
     uint32_t bufferMode = 1; // 双缓冲流水
