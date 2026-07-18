@@ -82,12 +82,12 @@ protected:
     }
 
     // wBufSize alignment varies by strategy; wInAlignForTrans is wInFactorAlign_ for SplitC.
-    // allocSumBuf: SplitC passes false (fused WReduce+Scatter keeps intermediate in register).
-    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans, bool allocSumBuf = true)
+    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans)
     {
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hiFactor) * wInAlignForTrans,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t transBufSize = transRowAlign * vlNum_ * sizeof(T);
+        uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
         uint64_t outRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hoFactor) * wOutAlign_,
                                               static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
@@ -97,10 +97,7 @@ protected:
             pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
         }
         pipe_->InitBuffer(transBuf_, transBufSize);
-        if (allocSumBuf) {
-            uint64_t sumBufSize = static_cast<uint64_t>(wOutAlign_) * vlNum_ * sizeof(float);
-            pipe_->InitBuffer(sumBuf_, sumBufSize);
-        }
+        pipe_->InitBuffer(sumBuf_, sumBufSize);
         pipe_->InitBuffer(outBuf_, outBufSize);
         pipe_->InitBuffer(wStartBuf_, wBufSize);
         pipe_->InitBuffer(wKerSizeBuf_, wBufSize);
