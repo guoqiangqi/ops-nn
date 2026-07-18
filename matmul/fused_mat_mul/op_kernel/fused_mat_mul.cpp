@@ -84,20 +84,20 @@ using L0TileShape = AscendC::Shape<_256, _256, _64>;
 enum class FusionOpType : uint8_t { ADD, MUL, GELU, GELU_ERF };
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
-    do {                                                                                 \
-        GET_TILING_DATA(tilingData, tilingGM);                                           \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
-        TPipe pipe;                                                                      \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
-        op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);             \
-        if constexpr (OPTYPE == F_OPTYPE_QUANT || OPTYPE == F_OPTYPE_RELU_QUANT) {       \
-            op.SetQuantScalar(LoadQuantScalarFromGm(x3GM));                              \
-        }                                                                                \
-        op.Process();                                                                    \
+#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                   \
+    do {                                                                                    \
+        GET_TILING_DATA(tilingData, tilingGM);                                              \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;    \
+        TPipe pipe;                                                                         \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;      \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;      \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                       \
+        op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);                \
+        if constexpr (OPTYPE == F_OPTYPE_QUANT || OPTYPE == F_OPTYPE_RELU_QUANT) {          \
+            op.SetQuantScalar(AdjustQuantScalarForFixedPoint(LoadQuantScalarFromGm(x3GM))); \
+        }                                                                                   \
+        op.Process();                                                                       \
     } while (0)
 
 __aicore__ inline constexpr MatmulConfig GetCfgRelu()

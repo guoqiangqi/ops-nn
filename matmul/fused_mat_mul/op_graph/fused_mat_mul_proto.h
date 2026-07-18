@@ -29,7 +29,7 @@ namespace ge {
  * @li bias: An optional tensor. 1D. Must be one of the following types: float16, bfloat16, float32.
  * bfloat16 is only supported in Ascend 950 AI processor. For "quant" and "relu_quant", bias only supports float16.
  * @li x3: An Optional tensor. For "add" and "mul", x3 is the fused matrix input. For "quant" and "relu_quant",
- * x3 must be a uint64 tensor with shape [1], carrying hardware encoded deqScalar.
+ * x3 must be a uint64 tensor with shape [1], carrying the encoded logical quantization parameter.
  *
  * @par Attributes:
  * @li transpose_x1: A bool. If True, changes the shape of "x1" from [M, K] to

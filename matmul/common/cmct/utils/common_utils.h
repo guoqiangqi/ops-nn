@@ -66,6 +66,9 @@ constexpr static uint64_t OP_TYPE_RELU = 5UL;
 constexpr static uint64_t OP_TYPE_QUANT = 7UL;
 constexpr static uint64_t OP_TYPE_RELU_QUANT = 8UL;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
+constexpr uint64_t QUANT_PARAM_LOW_32_MASK = 0xFFFFFFFFULL;
+constexpr uint32_t FIXPIPE_SCALE_MASK = 0xFFFFE000U;
+constexpr float FIXED_POINT_SCALE_RECIPROCAL = 1.0F / (1 << 16);
 struct MatmulShape {
     int64_t m;
     int64_t n;
@@ -76,6 +79,16 @@ struct MatmulShape {
 __aicore__ inline uint64_t LoadQuantScalarFromGm(GM_ADDR x3GmAddr)
 {
     return *reinterpret_cast<__gm__ uint64_t*>(x3GmAddr);
+}
+
+__aicore__ inline uint64_t AdjustQuantScalarForFixedPoint(uint64_t quantScalar)
+{
+    // Keep the encoded offset/control bits and compensate only the FP32 scale stored in the low 32 bits.
+    uint32_t scaleBits = static_cast<uint32_t>(quantScalar);
+    float scale = *reinterpret_cast<float*>(&scaleBits);
+    scale *= FIXED_POINT_SCALE_RECIPROCAL;
+    const uint32_t adjustedScaleBits = *reinterpret_cast<uint32_t*>(&scale) & FIXPIPE_SCALE_MASK;
+    return (quantScalar & ~QUANT_PARAM_LOW_32_MASK) | static_cast<uint64_t>(adjustedScaleBits);
 }
 
 __host_aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
