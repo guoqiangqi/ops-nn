@@ -318,6 +318,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
 
     // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBiasShape(bias), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入的数据类型是否在支持的数据类型之内
     CHECK_RET(CheckDtypeValid(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
@@ -539,7 +540,6 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = mat2Shape[mat2DimNum - 1];
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
-            CHECK_RET(CheckBiasShape(bias), nullptr);
             return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
         }
     }
