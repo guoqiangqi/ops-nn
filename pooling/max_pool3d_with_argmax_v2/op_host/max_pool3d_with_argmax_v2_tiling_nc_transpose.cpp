@@ -541,7 +541,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoUBTiling()
                                       "wInner=%ld, hInner=%ld, dInner=%ld, ncInner=%ld",
                                       splitData_.wOutputInner, splitData_.hOutputInner, splitData_.dOutputInner,
                                       splitData_.ncInner),
-                return );
+                return);
     DoBufferCalculate();
 
     splitData_.wOutputOuter = Ops::Base::CeilDiv(baseData_.wOutput, splitData_.wOutputInner);
@@ -617,7 +617,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
                                       "NcTranspose: outer values must be positive, "
                                       "dOuter=%ld, hOuter=%ld, wOuter=%ld",
                                       splitData_.dOutputOuter, splitData_.hOutputOuter, splitData_.wOutputOuter),
-                return );
+                return);
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::DoOpTiling()
