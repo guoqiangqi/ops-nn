@@ -95,6 +95,42 @@ protected:
     }
 };
 
+// 辅助函数：安全分配 GM 内存，失败时自动清理已分配资源
+static bool SafeGmAlloc(uint8_t** ptr, size_t size, std::vector<uint8_t*>& allocated)
+{
+    *ptr = (uint8_t*)AscendC::GmAlloc(size);
+    if (*ptr == nullptr) {
+        std::cerr << "ERROR: GmAlloc failed for size " << size << std::endl;
+        // 清理已分配资源
+        for (auto p : allocated) {
+            if (p != nullptr) {
+                AscendC::GmFree((void*)p);
+            }
+        }
+        allocated.clear();
+        return false;
+    }
+    allocated.push_back(*ptr);
+    return true;
+}
+
+// 辅助函数：读取文件并检查返回值
+static bool ReadFileWithCheck(const std::string& filePath, size_t expectedSize, void* buffer, size_t bufferSize)
+{
+    if (buffer == nullptr) {
+        std::cerr << "ERROR: buffer is null for file: " << filePath << std::endl;
+        return false;
+    }
+
+    size_t readSize = ReadFile(filePath, expectedSize, buffer, bufferSize);
+    if (readSize != expectedSize) {
+        std::cerr << "ERROR: ReadFile failed for " << filePath << ", expected " << expectedSize << " bytes, got "
+                  << readSize << std::endl;
+        return false;
+    }
+    return true;
+}
+
 // 单个 dtype 用例：dtype=gen_data/compare 的类型串，tilingKey=1/2/3，elemSize=元素字节数(fp16/bf16=2, fp32=4)。
 // 每次 RunGenData 会先 rm -rf *.bin，故三种 dtype 的 bin 不会互相干扰。
 static void RunOneCase(const std::string& dtype, uint64_t tilingKey, uint32_t elemSize)
@@ -115,36 +151,67 @@ static void RunOneCase(const std::string& dtype, uint64_t tilingKey, uint32_t el
     size_t wFileSize = totalW * elemSize;
     size_t bFileSize = static_cast<size_t>(numLayers) * hidden * biasElemSize;
     size_t yFileSize = static_cast<size_t>(M) * hidden * elemSize;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
-    uint8_t* weights = (uint8_t*)AscendC::GmAlloc(wFileSize);
-    uint8_t* biases = (uint8_t*)AscendC::GmAlloc(bFileSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
-
-    uint32_t blockDim = 1;
-    // workspace = 系统区(Matmul) + 2 块中间缓冲 [M*hidden]（按元素字节数）
     size_t workspaceFileSize = SYS_WORKSPACE + 2UL * M * hidden * elemSize;
     size_t tilingDataSize = sizeof(FusedPatchMlpTilingData);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    ReadFile(dir + "/" + dtype + "_x_fused_patch_mlp.bin", xFileSize, x, xFileSize);
-    ReadFile(dir + "/" + dtype + "_weights_fused_patch_mlp.bin", wFileSize, weights, wFileSize);
-    ReadFile(dir + "/" + dtype + "_biases_fused_patch_mlp.bin", bFileSize, biases, bFileSize);
+    std::vector<uint8_t*> allocated;
+    uint8_t* x = nullptr;
+    uint8_t* weights = nullptr;
+    uint8_t* biases = nullptr;
+    uint8_t* y = nullptr;
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = nullptr;
+
+    // 使用安全分配函数分配所有 GM 内存
+    bool allocSuccess = true;
+    allocSuccess = allocSuccess && SafeGmAlloc(&x, xFileSize, allocated);
+    allocSuccess = allocSuccess && SafeGmAlloc(&weights, wFileSize, allocated);
+    allocSuccess = allocSuccess && SafeGmAlloc(&biases, bFileSize, allocated);
+    allocSuccess = allocSuccess && SafeGmAlloc(&y, yFileSize, allocated);
+    allocSuccess = allocSuccess && SafeGmAlloc(&workspace, workspaceFileSize, allocated);
+    allocSuccess = allocSuccess && SafeGmAlloc(&tiling, tilingDataSize, allocated);
+
+    if (!allocSuccess) {
+        FAIL() << "GmAlloc failed for dtype: " << dtype;
+        return;
+    }
+
+    // 读取输入文件，检查返回值
+    bool readSuccess = true;
+    readSuccess = readSuccess &&
+                  ReadFileWithCheck(dir + "/" + dtype + "_x_fused_patch_mlp.bin", xFileSize, x, xFileSize);
+    readSuccess = readSuccess &&
+                  ReadFileWithCheck(dir + "/" + dtype + "_weights_fused_patch_mlp.bin", wFileSize, weights, wFileSize);
+    readSuccess = readSuccess &&
+                  ReadFileWithCheck(dir + "/" + dtype + "_biases_fused_patch_mlp.bin", bFileSize, biases, bFileSize);
+
+    if (!readSuccess) {
+        std::cerr << "ERROR: Failed to read input data files for dtype: " << dtype << std::endl;
+        // 清理已分配资源
+        for (auto p : allocated) {
+            if (p != nullptr) {
+                AscendC::GmFree((void*)p);
+            }
+        }
+        FAIL() << "ReadFile failed for dtype: " << dtype;
+        return;
+    }
 
     FusedPatchMlpTilingData* tilingData = reinterpret_cast<FusedPatchMlpTilingData*>(tiling);
     GenerateTiling(M, hidden, patch, numLayers, elemSize, *tilingData);
 
+    uint32_t blockDim = 1;
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(fused_patch_mlp, blockDim, x, weights, biases, y, workspace, (uint8_t*)tilingData);
     WriteFile(dir + "/" + dtype + "_output_fused_patch_mlp.bin", y, yFileSize);
 
-    AscendC::GmFree((void*)x);
-    AscendC::GmFree((void*)weights);
-    AscendC::GmFree((void*)biases);
-    AscendC::GmFree((void*)y);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    // 释放所有分配的内存
+    for (auto p : allocated) {
+        if (p != nullptr) {
+            AscendC::GmFree((void*)p);
+        }
+    }
+
     kernel_ut::RunCompareData(dir, {"'" + dtype + "'"});
 }
 

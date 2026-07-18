@@ -21,10 +21,9 @@
 
 namespace optiling {
 
-// 与 op_kernel（fused_patch_mlp.h 的 SYS_WORKSPACE）保持一致：预留给 Matmul 的系统 workspace
-constexpr uint64_t SYS_WORKSPACE = 16UL * 1024 * 1024; // 16MB
-constexpr uint64_t INTER_BUF_NUM = 2UL;                // ws0/ws1 两块中间缓冲交替使用
-// tiling key 与 op_kernel 入口一致：1=fp16, 2=bf16, 3=fp32
+// 与 op_kernel（fused_patch_mlp.h 的 SYS_WORKSPACE）保持一致
+constexpr uint64_t SYS_WORKSPACE = 16UL * 1024 * 1024;
+constexpr uint64_t INTER_BUF_NUM = 2UL;
 constexpr uint64_t TILING_KEY_FP16 = 1UL;
 constexpr uint64_t TILING_KEY_BF16 = 2UL;
 constexpr uint64_t TILING_KEY_FP32 = 3UL;
@@ -32,7 +31,6 @@ constexpr size_t IDX_X = 0;
 constexpr size_t IDX_BIASES = 2;
 constexpr size_t ATTR_NUM_LAYERS = 0;
 
-// 用 matmul tiling API 生成一套 TCubeTiling：C[M, hidden] = A[M, K] @ B[K, hidden] + bias
 static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& ascendcPlatform, uint32_t coreNum, uint32_t m,
                                      uint32_t hidden, uint32_t k, matmul_tiling::DataType mmDtype,
                                      matmul_tiling::DataType biasDtype, TCubeTiling& out, const char* opName)
@@ -54,9 +52,6 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& ascendcP
     return ge::GRAPH_SUCCESS;
 }
 
-// 将输入 dtype 映射为 tiling key / matmul dtype / bias matmul dtype / 元素字节数。
-// biasDtype：bf16 的 bias 表(C2)是 fp32 且不支持 bf16->float 搬运，故 bf16 的 bias 用 FLOAT；fp16 用 half；fp32 用
-// float。
 static bool ResolveDtype(ge::DataType xDtype, uint64_t& tilingKey, matmul_tiling::DataType& mmDtype,
                          matmul_tiling::DataType& biasDtype, uint64_t& dtypeSize)
 {
@@ -81,54 +76,111 @@ static bool ResolveDtype(ge::DataType xDtype, uint64_t& tilingKey, matmul_tiling
     return true;
 }
 
-static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
+static ge::graphStatus ParseInputShapes(gert::TilingContext* context, int64_t& numLayers, int64_t& totalN,
+                                        int64_t& patch, int64_t& hidden)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do FusedPatchMlpTilingFunc");
-
-    // 1. 平台信息
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint32_t aicNum = ascendcPlatform.GetCoreNumAic();
-    OP_CHECK_IF(aicNum == 0, OP_LOGE(context->GetNodeName(), "aicNum is zero."), return ge::GRAPH_FAILED);
-
-    // 2. 输入 shape 与属性
     auto xShape = context->GetInputShape(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto biasesShape = context->GetInputShape(IDX_BIASES);
     OP_CHECK_NULL_WITH_CONTEXT(context, biasesShape);
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+
     const int64_t* numLayersPtr = attrs->GetInt(ATTR_NUM_LAYERS);
     OP_CHECK_NULL_WITH_CONTEXT(context, numLayersPtr);
-
-    const int64_t numLayers = *numLayersPtr;
-    OP_CHECK_IF(numLayers <= 0,
-                OP_LOGE(context->GetNodeName(), "num_layers must be greater than 0, got %ld.", numLayers),
+    numLayers = *numLayersPtr;
+    OP_CHECK_IF(numLayers <= 0, OP_LOGE(context->GetNodeName(), "num_layers must be > 0, got %ld.", numLayers),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape& x = xShape->GetStorageShape();
     const size_t xDimNum = x.GetDimNum();
-    OP_CHECK_IF(xDimNum < 2, OP_LOGE(context->GetNodeName(), "x dim num must be no less than 2, got %zu.", xDimNum),
+    OP_CHECK_IF(xDimNum < 2, OP_LOGE(context->GetNodeName(), "x dim num must be >= 2, got %zu.", xDimNum),
                 return ge::GRAPH_FAILED);
 
-    // 前置维度展平为行数 M，最后一维为 patch_size
-    const int64_t patch = x.GetDim(xDimNum - 1);
-    int64_t totalN = 1;
+    patch = x.GetDim(xDimNum - 1);
+    totalN = 1;
     for (size_t i = 0; i + 1 < xDimNum; i++) {
         totalN *= x.GetDim(i);
     }
-    // hidden_size = biases_length / num_layers
+
     const int64_t biasesLen = biasesShape->GetStorageShape().GetShapeSize();
-    const int64_t hidden = biasesLen / numLayers;
-    OP_CHECK_IF(patch <= 0 || totalN <= 0 || hidden <= 0,
-                OP_LOGE(context->GetNodeName(), "invalid shape: totalN=%ld patch=%ld hidden=%ld num_layers=%ld.",
-                        totalN, patch, hidden, numLayers),
-                return ge::GRAPH_FAILED);
+    // 校验 biasesLen 必须能被 numLayers 整除
+    if (biasesLen % numLayers != 0) {
+        OP_LOGE(context->GetNodeName(), "biases_len(%ld) must be divisible by num_layers(%ld), got remainder %ld.",
+                biasesLen, numLayers, biasesLen % numLayers);
+        return ge::GRAPH_FAILED;
+    }
+    hidden = biasesLen / numLayers;
+
+    OP_CHECK_IF(
+        patch <= 0 || totalN <= 0 || hidden <= 0,
+        OP_LOGE(context->GetNodeName(), "invalid shape: totalN=%ld patch=%ld hidden=%ld.", totalN, patch, hidden),
+        return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GenerateMatmulTilings(gert::TilingContext* context,
+                                             platform_ascendc::PlatformAscendC& ascendcPlatform, uint32_t aicNum,
+                                             uint32_t m, uint32_t hiddenU, uint32_t patchU, uint32_t numLayers,
+                                             matmul_tiling::DataType mmDtype, matmul_tiling::DataType biasDtype,
+                                             FusedPatchMlpTilingData& tiling)
+{
+    tiling.set_totalN(m);
+    tiling.set_inFeatures(patchU);
+    tiling.set_hiddenSize(hiddenU);
+    tiling.set_numLayers(numLayers);
+
+    OP_CHECK_IF(GenCubeTiling(ascendcPlatform, aicNum, m, hiddenU, patchU, mmDtype, biasDtype, tiling.mm0Tiling,
+                              context->GetNodeName()) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "gen mm0Tiling failed."), return ge::GRAPH_FAILED);
+
+    const uint32_t kH = (numLayers >= 2) ? hiddenU : patchU;
+    OP_CHECK_IF(GenCubeTiling(ascendcPlatform, aicNum, m, hiddenU, kH, mmDtype, biasDtype, tiling.mmHTiling,
+                              context->GetNodeName()) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "gen mmHTiling failed."), return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// ★★★ 修改点：tiling 参数改为非 const 引用 ★★★
+static ge::graphStatus SetTilingResult(gert::TilingContext* context,
+                                       FusedPatchMlpTilingData& tiling, // 改为非 const，允许调用 SaveToBuffer()
+                                       uint64_t tilingKey, uint32_t aicNum, uint32_t m, uint32_t hiddenU,
+                                       uint64_t dtypeSize)
+{
+    context->SetBlockDim(aicNum);
+    context->SetScheduleMode(1);
+    context->SetTilingKey(tilingKey);
+
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = static_cast<size_t>(SYS_WORKSPACE +
+                                              INTER_BUF_NUM * static_cast<uint64_t>(m) * hiddenU * dtypeSize);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do FusedPatchMlpTilingFunc");
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t aicNum = ascendcPlatform.GetCoreNumAic();
+    OP_CHECK_IF(aicNum == 0, OP_LOGE(context->GetNodeName(), "aicNum is zero."), return ge::GRAPH_FAILED);
+
+    int64_t numLayers = 0, totalN = 0, patch = 0, hidden = 0;
+    // ★★★ 修改点：补全 OP_CHECK_IF 的 3 个参数 ★★★
+    OP_CHECK_IF(ParseInputShapes(context, numLayers, totalN, patch, hidden) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "ParseInputShapes failed."), return ge::GRAPH_FAILED);
 
     const uint32_t m = static_cast<uint32_t>(totalN);
     const uint32_t patchU = static_cast<uint32_t>(patch);
     const uint32_t hiddenU = static_cast<uint32_t>(hidden);
 
-    // 解析输入 dtype：决定 tiling key / matmul dtype / 元素字节数（x/weights/biases/y 同 dtype）
     auto xDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     uint64_t tilingKey = TILING_KEY_FP16;
@@ -136,38 +188,18 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     matmul_tiling::DataType biasDtype = matmul_tiling::DataType::DT_FLOAT16;
     uint64_t dtypeSize = 2UL;
     OP_CHECK_IF(!ResolveDtype(xDesc->GetDataType(), tilingKey, mmDtype, biasDtype, dtypeSize),
-                OP_LOGE(context->GetNodeName(), "unsupported x dtype, only FLOAT16/FLOAT/BF16 are supported."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "unsupported x dtype."), return ge::GRAPH_FAILED);
 
-    // 3. 生成两套 Cube tiling：首层 K=patch，后续层 K=hidden（单层时后续层不会被用到，退化为 K=patch）
     FusedPatchMlpTilingData tiling;
-    tiling.set_totalN(m);
-    tiling.set_inFeatures(patchU);
-    tiling.set_hiddenSize(hiddenU);
-    tiling.set_numLayers(static_cast<uint32_t>(numLayers));
+    // ★★★ 修改点：补全 OP_CHECK_IF 的 3 个参数 ★★★
+    OP_CHECK_IF(
+        GenerateMatmulTilings(context, ascendcPlatform, aicNum, m, hiddenU, patchU, static_cast<uint32_t>(numLayers),
+                              mmDtype, biasDtype, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "GenerateMatmulTilings failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GenCubeTiling(ascendcPlatform, aicNum, m, hiddenU, patchU, mmDtype, biasDtype, tiling.mm0Tiling,
-                              context->GetNodeName()) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "gen mm0Tiling failed."), return ge::GRAPH_FAILED);
-    const uint32_t kH = (numLayers >= 2) ? hiddenU : patchU;
-    OP_CHECK_IF(GenCubeTiling(ascendcPlatform, aicNum, m, hiddenU, kH, mmDtype, biasDtype, tiling.mmHTiling,
-                              context->GetNodeName()) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "gen mmHTiling failed."), return ge::GRAPH_FAILED);
-
-    // 4. block dim / tiling key
-    context->SetBlockDim(aicNum);
-    context->SetScheduleMode(1);
-    context->SetTilingKey(tilingKey);
-
-    // 5. 写回 tiling data
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
-
-    // 6. workspace：系统区(Matmul) + 两块中间缓冲 [M*hidden]（按输入 dtype 的字节数）
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(SYS_WORKSPACE +
-                                              INTER_BUF_NUM * static_cast<uint64_t>(m) * hiddenU * dtypeSize);
+    // ★★★ 修改点：补全 OP_CHECK_IF 的 3 个参数 ★★★
+    OP_CHECK_IF(SetTilingResult(context, tiling, tilingKey, aicNum, m, hiddenU, dtypeSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "SetTilingResult failed."), return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "End FusedPatchMlpTilingFunc: M=%u patch=%u hidden=%u numLayers=%ld aicNum=%u", m,
             patchU, hiddenU, numLayers, aicNum);

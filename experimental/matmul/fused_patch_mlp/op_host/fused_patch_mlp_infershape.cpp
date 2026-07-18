@@ -52,6 +52,12 @@ static ge::graphStatus InferShape4FusedPatchMlp(gert::InferShapeContext* context
 
     // biases 一维，长度为 num_layers * hidden_size
     const int64_t biasesLen = biasesShape->GetShapeSize();
+    // 校验 biasesLen 是否能被 numLayers 整除
+    if (biasesLen % numLayers != 0) {
+        OP_LOGE(context->GetNodeName(), "biases_len(%ld) must be divisible by num_layers(%ld), but got remainder %ld.",
+                biasesLen, numLayers, biasesLen % numLayers);
+        return ge::GRAPH_FAILED;
+    }
     const int64_t hiddenSize = biasesLen / numLayers;
     OP_CHECK_IF(
         hiddenSize <= 0,

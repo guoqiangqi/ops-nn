@@ -25,25 +25,25 @@ namespace ge {
     * Linear layers to hidden_size, applying GELU between layers. \n
 
     * @par Inputs:
-    * @li x: A tensor of type float16, shape support 2D ~ 8D. The last dimension is patch_size and all
-    * leading dimensions are flattened into the patch-row count. The format must be ND.
-    * @li weights: A 1D tensor of type float16 holding all layers' weights flattened
+    * @li x: A tensor of type float16/float32/bf16, shape support 2D ~ 8D. The last dimension is patch_size
+    * and all leading dimensions are flattened into the patch-row count. The format must be ND.
+    * @li weights: A 1D tensor of type float16/float32/bf16 holding all layers' weights flattened
     * (transposed, row-major), format ND.
-    * @li biases: A 1D tensor of type float16 holding all layers' biases flattened, shape
-    * [num_layers * hidden_size], format ND.
+    * @li biases: A 1D tensor of type float16/float32/bf16(bf16 only when x is bf16) holding all layers'
+    * biases flattened, shape [num_layers * hidden_size], format ND. When x is BF16, biases must be FLOAT.
 
     * @par Attributes:
     * num_layers: A required int. The number of Linear layers in the MLP.
 
     * @par Outputs:
-    * y: A tensor of type float16, same leading dimensions as "x" with the last dimension replaced by
-    * hidden_size, format ND. \n
+    * y: A tensor of type float16/float32/bf16, same leading dimensions as "x" with the last dimension
+    * replaced by hidden_size, format ND. \n
     */
 REG_OP(FusedPatchMlp)
-    .INPUT(x, TensorType({DT_FLOAT16}))
-    .INPUT(weights, TensorType({DT_FLOAT16}))
-    .INPUT(biases, TensorType({DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(weights, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(biases, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16})) // bf16 时实际运行时需为 FLOAT
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .REQUIRED_ATTR(num_layers, Int)
     .OP_END_FACTORY_REG(FusedPatchMlp)
 } // namespace ge

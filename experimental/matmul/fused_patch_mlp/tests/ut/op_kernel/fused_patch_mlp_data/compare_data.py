@@ -24,7 +24,7 @@ def unpack_bf16(u16):
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
-    is_bf16 = (d_type == "bfloat16")
+    is_bf16 = d_type == "bfloat16"
     if d_type == "float16":
         np_dtype = np.float16
         precision = 1 / 100
@@ -32,8 +32,8 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         np_dtype = np.float32
         precision = 1 / 10000
     elif is_bf16:
-        np_dtype = np.uint16          # bf16 以 uint16 位存储，读入后解包为 float32
-        precision = 4 / 100           # bf16 尾数仅 8 位，放宽容差
+        np_dtype = np.uint16  # bf16 以 uint16 位存储，读入后解包为 float32
+        precision = 4 / 100  # bf16 尾数仅 8 位，放宽容差
     else:
         np_dtype = np.float32
         precision = 1 / 100
@@ -46,7 +46,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             tmp_out = unpack_bf16(tmp_out)
             tmp_gold = unpack_bf16(tmp_gold)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, precision, True)
-        diff_idx = np.where(diff_res != True)[0]
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -67,11 +67,15 @@ def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
     # 没有产出文件 / 数量不匹配 视为失败，避免“空比较”被误判为通过
     if not golden_file_lists or not output_file_lists:
-        print(f"FAILED! missing bin: golden={golden_file_lists}, output={output_file_lists}")
+        print(
+            f"FAILED! missing bin: golden={golden_file_lists}, output={output_file_lists}"
+        )
         return False
     if len(golden_file_lists) != len(output_file_lists):
-        print(f"FAILED! count mismatch: golden={len(golden_file_lists)}, "
-              f"output={len(output_file_lists)}")
+        print(
+            f"FAILED! count mismatch: golden={len(golden_file_lists)}, "
+            f"output={len(output_file_lists)}"
+        )
         return False
     return compare_data(golden_file_lists, output_file_lists, d_type)
 
