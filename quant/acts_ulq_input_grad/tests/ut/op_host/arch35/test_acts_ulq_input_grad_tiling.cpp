@@ -190,7 +190,9 @@ TEST_F(ActsUlqInputGradTilingTest, empty_tensor_shortcut)
                                   {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND},
                                   {{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}},
                                 {{{{{2, 0}, {2, 0}}, DT_FLOAT, FORMAT_ND}}}, &g_compileInfoStub);
-    // totalIdx=0 → 短路：SetBlockDim(1)，TilingData 全 0（memset），SUCCESS
+    // totalIdx=0 → 短路：SetBlockDim(1)，TilingData 除 ubFormer 外全 0（memset），SUCCESS。
+    // ubFormer 显式设为 1（非 0）：kernel Process 计算 loopCount=(blockLength_+ubFormer_-1)/ubFormer_，
+    // 若 ubFormer_=0 会除零崩溃；设 1 时 blockLength_=0 → loopCount=0，循环不执行，安全返回。
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(ctx, info));
     const auto* td = reinterpret_cast<const ActsULQInputGradTilingData*>(info.tilingData.get());
@@ -198,7 +200,7 @@ TEST_F(ActsUlqInputGradTilingTest, empty_tensor_shortcut)
     EXPECT_EQ(td->coreNum, 0);
     EXPECT_EQ(td->blockFormer, 0);
     EXPECT_EQ(td->blockNum, 0);
-    EXPECT_EQ(td->ubFormer, 0);
+    EXPECT_EQ(td->ubFormer, 1); // 防除零：空 Tensor 短路显式设 ubFormer=1
     EXPECT_EQ(info.blockNum, 1u);
 }
 
