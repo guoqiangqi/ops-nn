@@ -440,7 +440,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN = std::min(
             maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM /
-                                          (PreCheckFullLoad(compileInfo, args, runInfo) ? DB_OFF_SIZE : 1),
+                                          (PreCheckFullLoad(compileInfo, args, runInfo) ? DB_SIZE : 1),
                                       baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
