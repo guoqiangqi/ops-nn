@@ -67,33 +67,26 @@ using namespace AscendC;
 // trait 常量与 SDK 参考算子 load_store_utils.h（ops_cv）一致。
 // ---------------------------------------------------------------------------
 // int8→half / half→fp32 升精度（无舍入，CAST_NONE）。
-static constexpr AscendC::Reg::CastTrait g_castTraitUp = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_NONE
-};
+static constexpr AscendC::Reg::CastTrait g_castTraitUp = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_NONE};
 // fp32→half 下转（就近舍入 CAST_RINT，与 SDK castTraitB322B16 一致）。
 static constexpr AscendC::Reg::CastTrait g_castTraitDown = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT
-};
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 // --------- VF 计算面：单块门控乘法，按 dtype 组合静态选择 load/cast/store ---------
 
 // K2 专用：全 half 直算（免 cast，路径最短，与迭代一骨架/穿刺一致）。
-__simd_vf__ inline void GateMulHalfVF(
-    __ubuf__ half* dstAddr, __ubuf__ half* yGradAddr,
-    __ubuf__ half* minMaskAddr, __ubuf__ half* maxMaskAddr,
-    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void GateMulHalfVF(__ubuf__ half* dstAddr, __ubuf__ half* yGradAddr, __ubuf__ half* minMaskAddr,
+                                      __ubuf__ half* maxMaskAddr, uint32_t count, uint32_t oneRepeatSize,
+                                      uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<half> yReg, minReg, maxReg, signalReg, dstReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::Reg::UpdateMask<half>(count);
-        AscendC::Reg::LoadAlign(yReg,   yGradAddr   + i * oneRepeatSize);
+        AscendC::Reg::LoadAlign(yReg, yGradAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(minReg, minMaskAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(maxReg, maxMaskAddr + i * oneRepeatSize);
         AscendC::Reg::Mul(signalReg, minReg, maxReg, mask);
@@ -108,10 +101,9 @@ __simd_vf__ inline void GateMulHalfVF(
 // v2.0 覆盖 K1(fp16+bool) / K3(fp32+bool) / K4(fp32+fp32)（K2 fp16+fp16 走 GateMulHalfVF）。
 // 模板泛型保留 MT==half 分支以自证通用性，但 v2.0 4 组不再实例化该分支（混合浮点已移除）。
 template <typename T, typename MT>
-__simd_vf__ inline void GateMulF32VF(
-    __ubuf__ T* dstAddr, __ubuf__ T* yGradAddr,
-    __ubuf__ MT* minMaskAddr, __ubuf__ MT* maxMaskAddr,
-    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void GateMulF32VF(__ubuf__ T* dstAddr, __ubuf__ T* yGradAddr, __ubuf__ MT* minMaskAddr,
+                                     __ubuf__ MT* maxMaskAddr, uint32_t count, uint32_t oneRepeatSize,
+                                     uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> yF, minF, maxF, signalF, dstF;
     AscendC::Reg::MaskReg mask;
@@ -123,7 +115,7 @@ __simd_vf__ inline void GateMulF32VF(
         // ---- 载入 y_grad → fp32 寄存器 ----
         if constexpr (std::is_same_v<T, float>) {
             AscendC::Reg::LoadAlign(yF, yGradAddr + off);
-        } else {  // half
+        } else { // half
             AscendC::Reg::RegTensor<half> yH;
             AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                 yH, reinterpret_cast<__ubuf__ half*>(yGradAddr) + off);
@@ -142,9 +134,9 @@ __simd_vf__ inline void GateMulF32VF(
                 maxH, reinterpret_cast<__ubuf__ half*>(maxMaskAddr) + off);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(minF, minH, mask);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(maxF, maxH, mask);
-        } else {  // int8_t (bool) → half → fp32（两步，穿刺 K4 实证）
+        } else { // int8_t (bool) → half → fp32（两步，穿刺 K4 实证）
             AscendC::Reg::RegTensor<int8_t> minI8, maxI8;
-            AscendC::Reg::RegTensor<half>   minH, maxH;
+            AscendC::Reg::RegTensor<half> minH, maxH;
             AscendC::Reg::LoadAlign<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
                 minI8, reinterpret_cast<__ubuf__ int8_t*>(minMaskAddr) + off);
             AscendC::Reg::LoadAlign<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
@@ -156,13 +148,13 @@ __simd_vf__ inline void GateMulF32VF(
         }
 
         // ---- 门控乘法（fp32 域） ----
-        AscendC::Reg::Mul(signalF, minF, maxF, mask);   // signal = min * max
-        AscendC::Reg::Mul(dstF, yF, signalF, mask);     // x_grad = y_grad * signal
+        AscendC::Reg::Mul(signalF, minF, maxF, mask); // signal = min * max
+        AscendC::Reg::Mul(dstF, yF, signalF, mask);   // x_grad = y_grad * signal
 
         // ---- 写回 x_grad ----
         if constexpr (std::is_same_v<T, float>) {
             AscendC::Reg::StoreAlign(dstAddr + off, dstF, mask);
-        } else {  // fp32 → half → PACK 存回
+        } else { // fp32 → half → PACK 存回
             AscendC::Reg::RegTensor<half> dstH;
             AscendC::Reg::Cast<half, float, g_castTraitDown>(dstH, dstF, mask);
             AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(
@@ -180,8 +172,8 @@ class ActsULQInputGrad {
 public:
     __aicore__ inline ActsULQInputGrad(){};
 
-    __aicore__ inline void Init(GM_ADDR yGrad, GM_ADDR clampMinMask, GM_ADDR clampMaxMask,
-                                GM_ADDR xGrad, const ActsULQInputGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR yGrad, GM_ADDR clampMinMask, GM_ADDR clampMaxMask, GM_ADDR xGrad,
+                                const ActsULQInputGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -201,14 +193,14 @@ private:
     GlobalTensor<MT> maxMaskGM;
     GlobalTensor<T> xGradGM;
 
-    int64_t blockLength_ = 0;   // 本核实际处理元素数
-    int64_t ubFormer_ = 0;      // 每个 UB 块基础元素数
+    int64_t blockLength_ = 0; // 本核实际处理元素数
+    int64_t ubFormer_ = 0;    // 每个 UB 块基础元素数
 };
 
 template <typename T, typename MT, int BUFFER_MODE>
-__aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Init(
-    GM_ADDR yGrad, GM_ADDR clampMinMask, GM_ADDR clampMaxMask, GM_ADDR xGrad,
-    const ActsULQInputGradTilingData* tilingData)
+__aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Init(GM_ADDR yGrad, GM_ADDR clampMinMask,
+                                                                  GM_ADDR clampMaxMask, GM_ADDR xGrad,
+                                                                  const ActsULQInputGradTilingData* tilingData)
 {
     // 本核 GM 偏移（按 blockFormer 均分；尾块 blockLength_ 可能小于 blockFormer）
     int64_t blockOffset = tilingData->blockFormer * AscendC::GetBlockIdx();
@@ -248,12 +240,9 @@ __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::CopyIn(int64_t prog
     maskParams.dstStride = 0;
     maskParams.rsv = 0;
 
-    AscendC::DataCopyPad(yGradLocal, yGradGM[progress * ubFormer_], yGradParams,
-                         {false, 0, 0, static_cast<T>(0)});
-    AscendC::DataCopyPad(minMaskLocal, minMaskGM[progress * ubFormer_], maskParams,
-                         {false, 0, 0, static_cast<MT>(0)});
-    AscendC::DataCopyPad(maxMaskLocal, maxMaskGM[progress * ubFormer_], maskParams,
-                         {false, 0, 0, static_cast<MT>(0)});
+    AscendC::DataCopyPad(yGradLocal, yGradGM[progress * ubFormer_], yGradParams, {false, 0, 0, static_cast<T>(0)});
+    AscendC::DataCopyPad(minMaskLocal, minMaskGM[progress * ubFormer_], maskParams, {false, 0, 0, static_cast<MT>(0)});
+    AscendC::DataCopyPad(maxMaskLocal, maxMaskGM[progress * ubFormer_], maskParams, {false, 0, 0, static_cast<MT>(0)});
 
     inQueueYGrad.EnQue(yGradLocal);
     inQueueMinMask.EnQue(minMaskLocal);
@@ -272,22 +261,17 @@ __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Compute(int64_t cur
         // K2：全 half 直算，loop 由 half VL 驱动。
         constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(half);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(currentNum), oneRepeatSize);
-        asc_vf_call<GateMulHalfVF>(
-            (__ubuf__ half*)xGradLocal.GetPhyAddr(),
-            (__ubuf__ half*)yGradLocal.GetPhyAddr(),
-            (__ubuf__ half*)minMaskLocal.GetPhyAddr(),
-            (__ubuf__ half*)maxMaskLocal.GetPhyAddr(),
-            static_cast<uint32_t>(currentNum), oneRepeatSize, repeatTimes);
+        asc_vf_call<GateMulHalfVF>((__ubuf__ half*)xGradLocal.GetPhyAddr(), (__ubuf__ half*)yGradLocal.GetPhyAddr(),
+                                   (__ubuf__ half*)minMaskLocal.GetPhyAddr(), (__ubuf__ half*)maxMaskLocal.GetPhyAddr(),
+                                   static_cast<uint32_t>(currentNum), oneRepeatSize, repeatTimes);
     } else {
         // K1/K3/K4：fp32 域统一计算，loop 由 fp32 VL 驱动。
         constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
         uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(currentNum), oneRepeatSize);
-        asc_vf_call<GateMulF32VF<T, MT>>(
-            (__ubuf__ T*)xGradLocal.GetPhyAddr(),
-            (__ubuf__ T*)yGradLocal.GetPhyAddr(),
-            (__ubuf__ MT*)minMaskLocal.GetPhyAddr(),
-            (__ubuf__ MT*)maxMaskLocal.GetPhyAddr(),
-            static_cast<uint32_t>(currentNum), oneRepeatSize, repeatTimes);
+        asc_vf_call<GateMulF32VF<T, MT>>((__ubuf__ T*)xGradLocal.GetPhyAddr(), (__ubuf__ T*)yGradLocal.GetPhyAddr(),
+                                         (__ubuf__ MT*)minMaskLocal.GetPhyAddr(),
+                                         (__ubuf__ MT*)maxMaskLocal.GetPhyAddr(), static_cast<uint32_t>(currentNum),
+                                         oneRepeatSize, repeatTimes);
     }
 
     outQueueXGrad.template EnQue<T>(xGradLocal);
