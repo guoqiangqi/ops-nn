@@ -291,7 +291,7 @@ protected:
         uint64_t bestCost = EstimateHUpsamplePerCoreCost(ci, origHoFactor, origWInFactor);
 
         uint64_t maxTry = std::min(input_.hOut, static_cast<uint64_t>(8));
-        uint64_t ncTrials = TILING_DOUBLE;
+        uint64_t ncTrials = (ci.xDtypeSize < sizeof(float)) ? TILING_DOUBLE : 1;
         for (uint64_t ncIdx = 0; ncIdx < ncTrials; ncIdx++) {
             ci.ncFactor = (ncIdx == 0) ? ci.vfLen : ci.vfLen / TILING_DOUBLE;
             for (uint64_t tryHo = 2; tryHo <= maxTry; tryHo++) {
