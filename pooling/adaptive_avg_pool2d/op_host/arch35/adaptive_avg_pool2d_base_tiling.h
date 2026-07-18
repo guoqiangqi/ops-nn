@@ -291,6 +291,44 @@ protected:
     }
 
     template <typename ComputeT, typename MeetUbFunc>
+    void TryGrowHiFactorAtFixedHo(ComputeT& ci, MeetUbFunc meetUb, uint64_t maxWIn)
+    {
+        if (ci.hiFactor >= ci.kernelHMax) {
+            return;
+        }
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        uint64_t bestHi = origHiFactor;
+        {
+            uint64_t left = origHiFactor + 1;
+            uint64_t right = ci.kernelHMax;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hiFactor = mid;
+                if (meetUb()) {
+                    bestHi = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        if (bestHi > origHiFactor) {
+            ci.hiFactor = bestHi;
+            if (!meetUb()) {
+                BinarySearchMaxWInFactor(ci, maxWIn, meetUb);
+            }
+            if (meetUb() && EstimateSplitCDmaScore(ci) < origScore) {
+                return;
+            }
+        }
+        ci.hiFactor = origHiFactor;
+        ci.wInFactor = origWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
     void SearchSplitCHoWInTradeoff(ComputeT& ci, MeetUbFunc meetUb)
     {
         uint64_t origHiFactor = ci.hiFactor;
@@ -320,14 +358,18 @@ protected:
         }
         for (uint64_t ho = TILING_DOUBLE; ho <= maxViableHo; ho++) {
             ci.hoFactor = ho;
+            ci.hiFactor = 1;
             ci.wInFactor = 1;
             BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            if (ho < input_.hOut) {
+                TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
+            }
             uint64_t score = EstimateSplitCDmaScore(ci);
             if (score < bestScore) {
                 bestScore = score;
                 bestHoFactor = ho;
                 bestWInFactor = ci.wInFactor;
-                bestHiFactor = 1;
+                bestHiFactor = ci.hiFactor;
             }
         }
         ci.hiFactor = bestHiFactor;
@@ -338,39 +380,10 @@ protected:
     template <typename ComputeT, typename MeetUbFunc>
     void RefineSplitCHiFactor(ComputeT& ci, MeetUbFunc meetUb)
     {
-        if (ci.hiFactor >= ci.kernelHMax) {
+        if (ci.hiFactor >= ci.kernelHMax || ci.hoFactor >= input_.hOut) {
             return;
         }
-        uint64_t origHiFactor = ci.hiFactor;
-        uint64_t origWInFactor = ci.wInFactor;
-        uint64_t origScore = EstimateSplitCDmaScore(ci);
-
-        uint64_t bestHi = origHiFactor;
-        {
-            uint64_t left = origHiFactor + 1;
-            uint64_t right = ci.kernelHMax;
-            while (left <= right) {
-                uint64_t mid = left + (right - left) / TILING_DOUBLE;
-                ci.hiFactor = mid;
-                if (meetUb()) {
-                    bestHi = mid;
-                    left = mid + 1;
-                } else {
-                    right = mid - 1;
-                }
-            }
-        }
-        if (bestHi > origHiFactor) {
-            ci.hiFactor = bestHi;
-            if (!meetUb()) {
-                BinarySearchMaxWInFactor(ci, origWInFactor, meetUb);
-            }
-            if (meetUb() && EstimateSplitCDmaScore(ci) < origScore) {
-                return;
-            }
-        }
-        ci.hiFactor = origHiFactor;
-        ci.wInFactor = origWInFactor;
+        TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
     }
 
     template <typename ComputeT, typename MeetUbFunc>
