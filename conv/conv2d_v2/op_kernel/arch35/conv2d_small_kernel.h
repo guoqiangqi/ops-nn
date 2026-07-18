@@ -68,6 +68,8 @@ protected:
     static constexpr uint32_t L0C_ELEMS = L0C_SIZE / sizeof(L0cT);
     __aicore__ inline void InitCommon(const Conv2DTilingData& tiling);
     __aicore__ inline void LoadFmapL1(GM_ADDR x);
+    __aicore__ inline void LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x);
+    __aicore__ inline void LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadWeightL1(GM_ADDR filter);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
     __aicore__ inline void LoadBiasToBT();
@@ -76,6 +78,15 @@ protected:
     __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
                                               uint32_t kL0MaxIter);
+    __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
+                                         uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
+                                         uint32_t fpDstDnStride);
+    __aicore__ inline void ProcessHwMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
+                                         uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
+                                         const ExtendParams* extendParams);
+    __aicore__ inline void ProcessMMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
+                                        uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
+                                        const ExtendParams* extendParams);
     __aicore__ inline void DoLoadAL0(LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0, uint32_t kOff, uint32_t curK);
     __aicore__ inline void DoLoadBL0(LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff,
                                      uint32_t curK);
@@ -284,12 +295,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                   uint32_t curMAlign, uint32_t mmadN,
                                                                                   uint32_t kL0MaxIter)
 {
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#else
-    SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#endif
-
     MmadParams mp;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if constexpr (AscendC::IsSameType<FmapType, half>::value) {
@@ -412,103 +417,119 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x)
+{
+    // HW-mode: W-window loading, support NCHW/NHWC input
+    GlobalTensor<FmapT> fmapGm;
+    if constexpr (isNHWCin) {
+        // NHWC input: [N,H,W,C]
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
+
+        Nd2NzParams p;
+        if (curWiLoadL1_ == static_cast<uint32_t>(tiling_->win)) {
+            // Full-width: single Nd
+            p.ndNum = 1;
+            p.nValue = curHiLoadL1_ * orgWin_;
+            p.srcNdMatrixStride = 0;
+            p.dstNzMatrixStride = 0;
+        } else {
+            // W-window: one Nd per loaded H row
+            p.ndNum = curHiLoadL1_;
+            p.nValue = curWiLoadL1_;
+            p.srcNdMatrixStride = static_cast<uint32_t>(tiling_->win * tiling_->cin);
+            p.dstNzMatrixStride = curWiLoadL1_ * GK0;
+        }
+        p.dValue = static_cast<uint32_t>(tiling_->cin);
+        p.srcDValue = static_cast<uint32_t>(tiling_->cin);
+        p.dstNzNStride = 1;
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+
+        uint64_t gmOff = static_cast<uint64_t>(hiLoadStart_) * tiling_->win * tiling_->cin +
+                         wiLoadStart_ * tiling_->cin;
+        DataCopy(al1, fmapGm[gmOff], p);
+    } else {
+        // NCHW input: [N,C,H,W]
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
+
+        Dn2NzParams p;
+        if (curWiLoadL1_ == static_cast<uint32_t>(tiling_->win)) {
+            // Full-width rows: single contiguous Dn.
+            p.dnNum = 1;
+            p.nValue = curHiLoadL1_ * orgWin_;
+            p.srcDnMatrixStride = 0;
+            p.dstNzMatrixStride = 0;
+        } else {
+            // W-window: one Dn per loaded H row, stride win in GM.
+            p.dnNum = curHiLoadL1_;
+            p.nValue = curWiLoadL1_;
+            p.srcDnMatrixStride = static_cast<uint32_t>(tiling_->win);
+            p.dstNzMatrixStride = curWiLoadL1_ * GK0;
+        }
+        p.dValue = static_cast<uint32_t>(tiling_->cin);
+        p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+        p.dstNzNStride = 1;
+
+        uint64_t gmOff = static_cast<uint64_t>(hiLoadStart_) * tiling_->win + wiLoadStart_;
+        DataCopy(al1, fmapGm[gmOff], p);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x)
+{
+    // M-mode: full-width loading, support NCHW/NHWC input
+    GlobalTensor<FmapT> fmapGm;
+    if constexpr (isNHWCin) {
+        // NHWC input: [N,H,W,C], use Nd2NzParams
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
+                               static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin);
+
+        Nd2NzParams p;
+        p.ndNum = 1;
+        p.nValue = curHiLoadL1_ * orgWin_;
+        p.dValue = static_cast<uint32_t>(tiling_->cin);
+        p.srcDValue = static_cast<uint32_t>(tiling_->cin);
+        p.dstNzNStride = 1;
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+
+        DataCopy(al1, fmapGm, p);
+    } else {
+        // NCHW input: [N,C,H,W], use Dn2NzParams
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
+                               static_cast<uint64_t>(hiLoadStart_) * orgWin_);
+
+        Dn2NzParams p;
+        p.dnNum = 1;
+        p.nValue = curHiLoadL1_ * orgWin_;
+        p.dValue = static_cast<uint32_t>(tiling_->cin);
+        p.srcDnMatrixStride = 0;
+        p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
+        p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
+        p.dstNzNStride = 1;
+        p.dstNzMatrixStride = 0;
+
+        DataCopy(al1, fmapGm, p);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::LoadFmapL1(GM_ADDR x)
 {
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
 
     if constexpr (IsHwMode) {
-        // HW-mode: W-window loading, support NCHW/NHWC input
-        GlobalTensor<FmapT> fmapGm;
-        if constexpr (isNHWCin) {
-            // NHWC input: [N,H,W,C]
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
-            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
-
-            Nd2NzParams p;
-            if (curWiLoadL1_ == static_cast<uint32_t>(tiling_->win)) {
-                // Full-width: single Nd
-                p.ndNum = 1;
-                p.nValue = curHiLoadL1_ * orgWin_;
-                p.srcNdMatrixStride = 0;
-                p.dstNzMatrixStride = 0;
-            } else {
-                // W-window: one Nd per loaded H row
-                p.ndNum = curHiLoadL1_;
-                p.nValue = curWiLoadL1_;
-                p.srcNdMatrixStride = static_cast<uint32_t>(tiling_->win * tiling_->cin);
-                p.dstNzMatrixStride = curWiLoadL1_ * GK0;
-            }
-            p.dValue = static_cast<uint32_t>(tiling_->cin);
-            p.srcDValue = static_cast<uint32_t>(tiling_->cin);
-            p.dstNzNStride = 1;
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-
-            uint64_t gmOff = static_cast<uint64_t>(hiLoadStart_) * tiling_->win * tiling_->cin +
-                             wiLoadStart_ * tiling_->cin;
-            DataCopy(al1, fmapGm[gmOff], p);
-        } else {
-            // NCHW input: [N,C,H,W]
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
-            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
-
-            Dn2NzParams p;
-            if (curWiLoadL1_ == static_cast<uint32_t>(tiling_->win)) {
-                // Full-width rows: single contiguous Dn.
-                p.dnNum = 1;
-                p.nValue = curHiLoadL1_ * orgWin_;
-                p.srcDnMatrixStride = 0;
-                p.dstNzMatrixStride = 0;
-            } else {
-                // W-window: one Dn per loaded H row, stride win in GM.
-                p.dnNum = curHiLoadL1_;
-                p.nValue = curWiLoadL1_;
-                p.srcDnMatrixStride = static_cast<uint32_t>(tiling_->win);
-                p.dstNzMatrixStride = curWiLoadL1_ * GK0;
-            }
-            p.dValue = static_cast<uint32_t>(tiling_->cin);
-            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-            p.dstNzNStride = 1;
-
-            uint64_t gmOff = static_cast<uint64_t>(hiLoadStart_) * tiling_->win + wiLoadStart_;
-            DataCopy(al1, fmapGm[gmOff], p);
-        }
+        LoadFmapL1HwMode(al1, x);
     } else {
-        // M-mode: full-width loading, support NCHW/NHWC input
-        GlobalTensor<FmapT> fmapGm;
-        if constexpr (isNHWCin) {
-            // NHWC input: [N,H,W,C], use Nd2NzParams
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
-            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
-                                   static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin);
-
-            Nd2NzParams p;
-            p.ndNum = 1;
-            p.nValue = curHiLoadL1_ * orgWin_;
-            p.dValue = static_cast<uint32_t>(tiling_->cin);
-            p.srcDValue = static_cast<uint32_t>(tiling_->cin);
-            p.dstNzNStride = 1;
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-
-            DataCopy(al1, fmapGm, p);
-        } else {
-            // NCHW input: [N,C,H,W], use Dn2NzParams
-            uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
-            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
-                                   static_cast<uint64_t>(hiLoadStart_) * orgWin_);
-
-            Dn2NzParams p;
-            p.dnNum = 1;
-            p.nValue = curHiLoadL1_ * orgWin_;
-            p.dValue = static_cast<uint32_t>(tiling_->cin);
-            p.srcDnMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
-            p.dstNzC0Stride = curHiLoadL1_ * orgWin_;
-            p.dstNzNStride = 1;
-            p.dstNzMatrixStride = 0;
-
-            DataCopy(al1, fmapGm, p);
-        }
+        LoadFmapL1MMode(al1, x);
     }
 }
 
@@ -862,6 +883,109 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
+                                                                             const ExtendParams* extendParams,
+                                                                             uint32_t outOff, uint32_t fpMSize,
+                                                                             uint32_t curMAlign, uint32_t fpDnNum,
+                                                                             uint32_t fpDstDnStride)
+{
+    if constexpr (isNHWCout) {
+        DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign, actualCo_,
+                                                                         fpDnNum, fpDstDnStride);
+        if (tiling_->dualOutput) {
+            DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
+        }
+    } else {
+        DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign,
+                                                                               actualCo_, fpDnNum, fpDstDnStride);
+        if (tiling_->dualOutput) {
+            DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
+        }
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessHwMode(LocalTensor<FmapT>& al1,
+                                                                             LocalTensor<WeightT>& bl1, uint32_t mmadN,
+                                                                             uint32_t kL0MaxIter, uint64_t hwOut,
+                                                                             GM_ADDR y,
+                                                                             const ExtendParams* extendParams)
+{
+    // Stage 3 (HW-mode): Ho/Wo-chunk loop -> K-loop -> Fixpipe.
+    bool needRowSplit = (actualWo_ < static_cast<uint32_t>(tiling_->wout));
+    for (uint32_t hoOff = 0; hoOff < actualHo_; hoOff += hoL0_) {
+        uint32_t curHo = hoL0_;
+        if (hoOff + curHo > actualHo_) {
+            curHo = actualHo_ - hoOff;
+        }
+        for (uint32_t woOff = 0; woOff < actualWo_; woOff += woL0_) {
+            uint32_t curWo = woL0_;
+            if (woOff + curWo > actualWo_) {
+                curWo = actualWo_ - woOff;
+            }
+            uint32_t curM = curHo * curWo;
+            uint32_t curMAlign = AlignB(curM, GM0);
+            uint32_t posM = hoOff * static_cast<uint32_t>(tiling_->wout) + woOff;
+
+            load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                           ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#else
+            SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#endif
+
+            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
+
+            uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
+            uint32_t fpMSize = needRowSplit ? curWo : curM;
+            uint32_t fpDnNum = needRowSplit ? curHo : 1;
+            uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(tiling_->wout) : static_cast<uint32_t>(hwOut);
+            CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
+        }
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessMMode(LocalTensor<FmapT>& al1,
+                                                                            LocalTensor<WeightT>& bl1, uint32_t mmadN,
+                                                                            uint32_t kL0MaxIter, uint64_t hwOut,
+                                                                            GM_ADDR y, const ExtendParams* extendParams)
+{
+    // Stage 3 (M-mode): M-loop -> K-loop -> Fixpipe.
+    for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
+        uint32_t curM = hoL0_;
+        if (mOff + curM > actualM_) {
+            curM = actualM_ - mOff;
+        }
+        uint32_t curMAlign = AlignB(curM, GM0);
+        uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+
+        load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                       ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+        SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#else
+        SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#endif
+
+        LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+        MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
+
+        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                                        GM_ADDR y, const ExtendParams* extendParams)
 {
@@ -893,84 +1017,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t mmadN = AlignB(actualCo_, GN0);
 
     if constexpr (IsHwMode) {
-        // Stage 3 (HW-mode): Ho/Wo-chunk loop -> K-loop -> Fixpipe.
-        bool needRowSplit = (actualWo_ < static_cast<uint32_t>(tiling_->wout));
-        for (uint32_t hoOff = 0; hoOff < actualHo_; hoOff += hoL0_) {
-            uint32_t curHo = hoL0_;
-            if (hoOff + curHo > actualHo_) {
-                curHo = actualHo_ - hoOff;
-            }
-            for (uint32_t woOff = 0; woOff < actualWo_; woOff += woL0_) {
-                uint32_t curWo = woL0_;
-                if (woOff + curWo > actualWo_) {
-                    curWo = actualWo_ - woOff;
-                }
-                uint32_t curM = curHo * curWo;
-                uint32_t curMAlign = AlignB(curM, GM0);
-                uint32_t posM = hoOff * static_cast<uint32_t>(tiling_->wout) + woOff;
-
-                load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                               ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-
-                LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-                MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
-
-                uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
-                uint32_t fpMSize = needRowSplit ? curWo : curM;
-                uint32_t fpDnNum = needRowSplit ? curHo : 1;
-                uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(tiling_->wout) :
-                                                        static_cast<uint32_t>(hwOut);
-                if constexpr (isNHWCout) {
-                    DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign,
-                                                                                     actualCo_, fpDnNum, fpDstDnStride);
-                    if (tiling_->dualOutput) {
-                        DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                            extendParams->y1, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
-                    }
-                } else {
-                    DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                        y, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
-                    if (tiling_->dualOutput) {
-                        DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                            extendParams->y1, cl0, outOff, fpMSize, curMAlign, actualCo_, fpDnNum, fpDstDnStride);
-                    }
-                }
-            }
-        }
+        ProcessHwMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams);
     } else {
-        // Stage 3 (M-mode): M-loop -> K-loop -> Fixpipe.
-        for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
-            uint32_t curM = hoL0_;
-            if (mOff + curM > actualM_) {
-                curM = actualM_ - mOff;
-            }
-            uint32_t curMAlign = AlignB(curM, GM0);
-            uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
-
-            load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                           ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-
-            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
-
-            if constexpr (isNHWCout) {
-                DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                    y, cl0, mIdxStart_ + mOff, curM, curMAlign, actualCo_, 1, static_cast<uint32_t>(hwOut));
-                if (tiling_->dualOutput) {
-                    DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                        extendParams->y1, cl0, mIdxStart_ + mOff, curM, curMAlign, actualCo_, 1,
-                        static_cast<uint32_t>(hwOut));
-                }
-            } else {
-                DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                    y, cl0, mIdxStart_ + mOff, curM, curMAlign, actualCo_, 1, static_cast<uint32_t>(hwOut));
-                if (tiling_->dualOutput) {
-                    DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                        extendParams->y1, cl0, mIdxStart_ + mOff, curM, curMAlign, actualCo_, 1,
-                        static_cast<uint32_t>(hwOut));
-                }
-            }
-        }
+        ProcessMMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams);
     }
 }
 #endif
