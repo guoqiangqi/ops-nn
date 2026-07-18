@@ -210,15 +210,14 @@ public:
 
     __aicore__ inline int64_t GetFusionUbBatchChunk() const
     {
-        int64_t alignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<CType>());
-        if (alignUnit <= 0 || m_ == 0 || n_ == 0) {
+        if (m_ == 0 || n_ == 0) {
             return 1;
         }
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         if (taskRation <= 0) {
             return 0;
         }
-        int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(alignUnit));
+        int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
         int64_t reserveElems = nAlign * taskRation;

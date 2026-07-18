@@ -95,11 +95,7 @@ public:
 
     __aicore__ inline int64_t GetStageRowsFromUb(int64_t resultRows, int64_t& nAlign) const
     {
-        int64_t alignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<DataTypeIn>());
-        if (alignUnit <= 0) {
-            return 0;
-        }
-        nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(alignUnit));
+        nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         if (nAlign <= 0 || resultRows <= 0) {
             return 0;
         }

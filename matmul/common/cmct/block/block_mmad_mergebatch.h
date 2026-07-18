@@ -283,7 +283,7 @@ public:
                                     const AscendC::LocalTensor<float>& l0cLocal)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
-        uint64_t ubNAlign = CeilAlign(n_, AscendC::AuxGetC0Size<C_T>());
+        uint64_t ubNAlign = CeilAlign(n_, AscendC::BLOCK_CUBE);
         InitFixpCommonParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.dualDstCtl = 0;
