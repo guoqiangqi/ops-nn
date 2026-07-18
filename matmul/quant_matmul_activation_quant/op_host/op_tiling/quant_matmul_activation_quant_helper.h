@@ -368,10 +368,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(
             "the shape dim of x1 must be in the range of 2 to 6, and the shape dim of x2 must be in the range of 4 to 8"),
         return false);
     
-    auto x2KDimValue =
-        static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(1) : x2Shape.GetDim(0));
-    auto x1KDimValue =
-        static_cast<uint64_t>(this->inputParams_.transA ? x1Shape.GetDim(0) : x1Shape.GetDim(1));
+    // K 维取最后两维中的对应位置，以跳过 batch 前缀（与 InitMatmulSize 保持一致）
+    auto x2KDimValue = static_cast<uint64_t>(
+        this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
+                                    x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX));
+    auto x1KDimValue = static_cast<uint64_t>(
+        this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
+                                    x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX));
     OP_CHECK_IF(
         x1KDimValue != x2KDimValue,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
