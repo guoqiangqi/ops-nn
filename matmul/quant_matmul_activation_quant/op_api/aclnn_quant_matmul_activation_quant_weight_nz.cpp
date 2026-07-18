@@ -85,20 +85,27 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
 
 static aclnnStatus IsMxQuantDim(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
+    // scale 由固定 3 维（M/K/2 或 K/N/2）加上与 x1 一致的 batch 维度组成
+    int64_t x1DimNum = static_cast<int64_t>(params.x1->GetViewShape().GetDimNum());
+    int64_t x1BatchDimNum = std::max<int64_t>(x1DimNum - static_cast<int64_t>(MX_X1_DIM), 0);
+    int64_t expectedScaleDimNum = static_cast<int64_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
+
     auto x1ScaleDimNum = params.x1Scale->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
-    if (x2ScaleDimNum != MX_X2_SCALE_DIM) {
+    if (static_cast<int64_t>(x2ScaleDimNum) != expectedScaleDimNum) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2Scale",
             FormatString("%zuD", x2ScaleDimNum).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of x2Scale must be %zu", MX_X2_SCALE_DIM).c_str());
+            FormatString("when the quantization mode is mx, the shape dim of x2Scale must be %ld "
+                         "(batch dim of x1 %ld + fixed dim %zu)", expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (x1ScaleDimNum != MX_X1_SCALE_DIM) {
+    if (static_cast<int64_t>(x1ScaleDimNum) != expectedScaleDimNum) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
             FormatString("%zuD", x1ScaleDimNum).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of x1Scale must be %zu", MX_X1_SCALE_DIM).c_str());
+            FormatString("when the quantization mode is mx, the shape dim of x1Scale must be %ld "
+                         "(batch dim of x1 %ld + fixed dim %zu)", expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     
@@ -353,8 +360,8 @@ static aclnnStatus CheckMxScaleLastDim(const QBMMActivationQuant::QuantMatmulAct
         return ACLNN_SUCCESS;
     }
 
-    auto scale1LastDimValue = params.x1Scale->GetViewShape().GetDim(MX_X1_SCALE_DIM - 1);
-    auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
+    auto scale1LastDimValue = params.x1Scale->GetViewShape().GetDim(params.x1Scale->GetViewShape().GetDimNum() - 1);
+    auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(params.x2Scale->GetViewShape().GetDimNum() - 1);
     if (scale1LastDimValue != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
@@ -384,12 +391,34 @@ static void GetExpectedScaleShape(
         return;
     }
 
-    x1ScaleExpectShape = params.transposeX1 ?
-        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.mDim, MXFP_MULTI_BASE_SIZE} :
-        op::Shape{shapeInfo.mDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
-    x2ScaleExpectShape = params.transposeX2 ?
-        op::Shape{shapeInfo.nDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
-        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.nDim, MXFP_MULTI_BASE_SIZE};
+    // batch 维度与 x1 保持一致
+    const auto& x1View = params.x1->GetViewShape();
+    int64_t x1DimNum = static_cast<int64_t>(x1View.GetDimNum());
+    int64_t x1BatchDimNum = std::max<int64_t>(x1DimNum - static_cast<int64_t>(MX_X1_DIM), 0);
+
+    x1ScaleExpectShape = op::Shape();
+    x2ScaleExpectShape = op::Shape();
+    for (int64_t i = 0; i < x1BatchDimNum; ++i) {
+        x1ScaleExpectShape.AppendDim(x1View.GetDim(i));
+        x2ScaleExpectShape.AppendDim(x1View.GetDim(i));
+    }
+    if (params.transposeX1) {
+        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x1ScaleExpectShape.AppendDim(shapeInfo.mDim);
+    } else {
+        x1ScaleExpectShape.AppendDim(shapeInfo.mDim);
+        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+    }
+    x1ScaleExpectShape.AppendDim(MXFP_MULTI_BASE_SIZE);
+
+    if (params.transposeX2) {
+        x2ScaleExpectShape.AppendDim(shapeInfo.nDim);
+        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+    } else {
+        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x2ScaleExpectShape.AppendDim(shapeInfo.nDim);
+    }
+    x2ScaleExpectShape.AppendDim(MXFP_MULTI_BASE_SIZE);
 }
 
 static aclnnStatus CheckExpectedShapes(
