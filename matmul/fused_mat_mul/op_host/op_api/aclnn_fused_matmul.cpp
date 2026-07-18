@@ -255,6 +255,19 @@ static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
     return true;
 }
 
+static bool CheckBiasShape(const aclTensor* bias)
+{
+    if (bias == nullptr) {
+        return true;
+    }
+    size_t biasDimNum = bias->GetViewShape().GetDimNum();
+    if (biasDimNum != 1 && biasDimNum != DIM_LEN_MIN) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dim of bias cannot be larger than 2");
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckShape(
     const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
@@ -531,6 +544,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = mat2Shape[mat2DimNum - 1];
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
+            CHECK_RET(CheckBiasShape(bias), nullptr);
             return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
         }
     }
