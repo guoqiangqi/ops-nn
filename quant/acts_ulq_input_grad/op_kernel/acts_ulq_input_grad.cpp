@@ -18,22 +18,24 @@
  *
  * 核函数参数顺序（固定）：3 输入 + 1 输出 + workspace + tiling。
  *
+ * dtype 由 def 驱动：构建系统按 def 的 DataType profile 生成 DTYPE_<输入名大写> 宏
+ *   （DTYPE_Y_GRAD / DTYPE_CLAMP_MIN_MASK），在入口处实例化 op 类的 T / MT 模板实参。
+ *
  * 模板参数（与 acts_ulq_input_grad_tiling_key.h 的 ASCENDC_TPL_ARGS_DECL 对应）：
- *   - D_T_YGRAD:  y_grad / x_grad dtype
- *   - D_T_MASK:   两 clamp 掩码 dtype
  *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  */
 
 #include "arch35/acts_ulq_input_grad.h"
 
-template <typename D_T_YGRAD, typename D_T_MASK, int BUFFER_MODE>
+template <int BUFFER_MODE>
 __global__ __aicore__ void acts_ulq_input_grad(
     GM_ADDR y_grad, GM_ADDR clamp_min_mask, GM_ADDR clamp_max_mask,
     GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ActsULQInputGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(ActsULQInputGradTilingData, tilingData, tiling);
-    NsActsULQInputGrad::ActsULQInputGrad<D_T_YGRAD, D_T_MASK, BUFFER_MODE> op;
+    // dtype 由 def 驱动：DTYPE_Y_GRAD=y_grad/x_grad dtype（T），DTYPE_CLAMP_MIN_MASK=mask dtype（MT）
+    NsActsULQInputGrad::ActsULQInputGrad<DTYPE_Y_GRAD, DTYPE_CLAMP_MIN_MASK, BUFFER_MODE> op;
     op.Init(y_grad, clamp_min_mask, clamp_max_mask, x_grad, &tilingData);
     op.Process();
 }

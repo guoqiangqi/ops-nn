@@ -14,8 +14,8 @@
  * \file acts_ulq_input_grad_tiling_data.h
  * \brief TilingData 结构体定义（DESIGN.md §3.3，1D 展平多核 + UB 双切分）
  *
- * ✅ 使用标准 C++ struct 定义 TilingData
- * ❌ 禁止使用废弃的 BEGIN_TILING_DATA_DEF 宏
+ * 使用标准 C++ struct 定义 TilingData
+ * 禁止使用废弃的 BEGIN_TILING_DATA_DEF 宏
  *
  * 9 字段与 DESIGN.md §3.3 表格一一对应：
  *   dim0 / coreNum / blockFormer / blockNum / ubFormer /

@@ -198,17 +198,11 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     int64_t yGradBytes = static_cast<int64_t>(ge::GetSizeByDataType(yGradDtype));
     int64_t maskBytes = static_cast<int64_t>(ge::GetSizeByDataType(maskDtype));
 
-    // TilingKey 模板 D_T_MASK 的 bool 分支以 C_DT_BOOL 声明（算子 def 采用
-    // trans_bool_to_s8=False，binary 实例化以 DT_BOOL 为准）。故 SEL_PARAM 直接传入运行时
-    // maskDtype（DT_BOOL / DT_FLOAT16 / DT_FLOAT），不再归一化为 DT_INT8（否则 bool 变体
-    // 模板实参无法推断，kernel .o 生成失败 → FATBIN 链接报错）。
-    ge::DataType maskKeyDtype = maskDtype;
-
     // 空 Tensor 短路（dim0=0），避免除零 / 非法搬运（spec §5.3）
+    // TilingKey 仅 BUFFER_MODE 维度（dtype 由 def 驱动的 DTYPE_* 宏承担）。
     if (totalIdx == 0) {
         context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(yGradDtype),
-                              static_cast<uint32_t>(maskKeyDtype), 0);
+        ASCENDC_TPL_SEL_PARAM(context, 0);  // BUFFER_MODE=0（空 Tensor 无实际计算）
         return ge::GRAPH_SUCCESS;
     }
 
@@ -255,12 +249,10 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 
     // 5、TilingKey（模板参数选择，禁止 TILING_KEY_IS 宏）
-    // 参数顺序与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致：D_T_YGRAD, D_T_MASK, BUFFER_MODE
-    // maskKeyDtype 直接传运行时 maskDtype（DT_BOOL / DT_FLOAT16 / DT_FLOAT），不归一化为
-    // DT_INT8（bool 分支模板声明为 C_DT_BOOL，def 采用 trans_bool_to_s8=False）。
+    // 参数顺序与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致：仅 BUFFER_MODE
+    // （dtype 维度由 def 驱动的 DTYPE_* 宏承担，tiling_key 不再编码 dtype）。
     uint32_t bufferMode = 1;  // 双缓冲流水
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(yGradDtype),
-                          static_cast<uint32_t>(maskKeyDtype), bufferMode);
+    ASCENDC_TPL_SEL_PARAM(context, bufferMode);
     return ge::GRAPH_SUCCESS;
 }
 

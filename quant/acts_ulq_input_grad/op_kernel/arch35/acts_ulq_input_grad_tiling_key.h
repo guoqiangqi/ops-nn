@@ -14,27 +14,27 @@
  * \file acts_ulq_input_grad_tiling_key.h
  * \brief TilingKey 模板参数定义（DESIGN.md §3.2 / §3.4）
  *
- * ✅ 使用 ASCENDC_TPL_ARGS_DECL 模板编程 + ASCENDC_TPL_SEL_PARAM 静态分发
- * ❌ 禁止使用废弃的 TILING_KEY_IS 宏
+ * 使用 ASCENDC_TPL_ARGS_DECL 模板编程 + ASCENDC_TPL_SEL_PARAM 静态分发
+ * 禁止使用废弃的 TILING_KEY_IS 宏
  *
- * 模板参数（映射到 kernel 入口 acts_ulq_input_grad<D_T_YGRAD, D_T_MASK, BUFFER_MODE>）：
- *   - D_T_YGRAD:  y_grad / x_grad 数据类型（TPL_INPUT(0)）：float16 / float32
- *   - D_T_MASK:   两 clamp 掩码数据类型（TPL_INPUT(1)），与 y_grad dtype 相互独立：
- *                 bool / float16 / float32
+ * 模板参数（映射到 kernel 入口 acts_ulq_input_grad<BUFFER_MODE>）：
  *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  *
+ * dtype 说明：dtype 维度由 def 驱动（构建系统按 def 的 DataType profile 生成
+ *   DTYPE_Y_GRAD / DTYPE_CLAMP_MIN_MASK 宏），kernel 入口用这些宏实例化 op 类的
+ *   T / MT 模板实参。因此 tiling_key **不再编码 dtype 维度**（无 DATATYPE_DECL），
+ *   只保留 BUFFER_MODE。
+ *
  * ============================================================================
- * 全 4 dtype 组合（K1-K4，一一对应 spec.yaml v2.0 dtype_policy.supported_combinations）：
+ * 全 4 dtype 组合（K1-K4，由 def 的 DataType 列表驱动，一一对应
+ * spec.yaml v2.0 dtype_policy.supported_combinations）：
  *   K1: yGrad=fp16, mask=bool         K2: yGrad=fp16, mask=fp16
  *   K3: yGrad=fp32, mask=bool         K4: yGrad=fp32, mask=fp32
  * v2.0：移除 v1.0 的混合浮点组合（原 fp16+mask fp32、原 fp32+mask fp16）；
  *       mask 浮点须与 y_grad 同 dtype，或为 bool。
  * ============================================================================
  * 说明：算子 def / 生成框架采用 trans_bool_to_s8=False（不把 bool 归一化为 int8），
- *       故 mask 的 bool 分支模板 D_T_MASK 取 C_DT_BOOL（对应 C++ 类型 bool，1B），
- *       与 def 的 DT_BOOL 及 binary 编译实例化对齐（否则 D_T_YGRAD 模板实参无法推断，
- *       bool 变体 kernel .o 生成失败 → FATBIN 链接报错）。Host Tiling 直接把 DT_BOOL
- *       传入 SEL_PARAM，不再归一化为 DT_INT8。Kernel 内 bool(1B) reinterpret 为 int8_t*
+ *       Host Tiling 直接把 DT_BOOL 传入。Kernel 内 bool(1B) reinterpret 为 int8_t*
  *       后走 DIST_UNPACK4_B8 加载 + 两步 cast（穿刺 K4 实证，bool/int8 对 {0,1} 位相同）。
  */
 
@@ -43,35 +43,13 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
+// dtype 由 def 驱动，tiling_key 仅编码 BUFFER_MODE 维度
 ASCENDC_TPL_ARGS_DECL(ActsULQInputGrad,
-    ASCENDC_TPL_DATATYPE_DECL(D_T_YGRAD, C_DT_FLOAT16, C_DT_FLOAT, ASCENDC_TPL_INPUT(0)),
-    ASCENDC_TPL_DATATYPE_DECL(D_T_MASK, C_DT_BOOL, C_DT_FLOAT16, C_DT_FLOAT, ASCENDC_TPL_INPUT(1)),
     ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1)
 );
 
 ASCENDC_TPL_SEL(
-    // K1: y_grad=fp16, mask=bool
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_YGRAD, C_DT_FLOAT16),
-        ASCENDC_TPL_DATATYPE_SEL(D_T_MASK, C_DT_BOOL),
-        ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
-    ),
-    // K2: y_grad=fp16, mask=fp16（直算，免 cast）
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_YGRAD, C_DT_FLOAT16),
-        ASCENDC_TPL_DATATYPE_SEL(D_T_MASK, C_DT_FLOAT16),
-        ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
-    ),
-    // K3: y_grad=fp32, mask=bool（两步 cast，穿刺实证）
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_YGRAD, C_DT_FLOAT),
-        ASCENDC_TPL_DATATYPE_SEL(D_T_MASK, C_DT_BOOL),
-        ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
-    ),
-    // K4: y_grad=fp32, mask=fp32（直算，免 cast，穿刺 UB 最坏）
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T_YGRAD, C_DT_FLOAT),
-        ASCENDC_TPL_DATATYPE_SEL(D_T_MASK, C_DT_FLOAT),
         ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)
     ),
 );

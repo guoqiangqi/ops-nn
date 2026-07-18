@@ -39,7 +39,7 @@
 #include "ge_ir_build.h"
 #include "array_ops.h"
 
-#include "../op_graph/acts_ulq_input_grad_proto.h"
+#include "../../op_graph/acts_ulq_input_grad_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
