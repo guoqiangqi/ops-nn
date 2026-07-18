@@ -61,7 +61,10 @@ constexpr uint32_t SORT_PER_MAX = 1024;
 constexpr uint32_t V_NUM_MAX = 1048576;
 constexpr uint32_t MRG_QUE_PER_NUM = 4;
 constexpr uint32_t MRG_QUE_SORT_0_NUM = 4;
-constexpr uint32_t MRG_QUE_SORT_1_NUM = 6;
+// workspace region 系数：原 6 份（logitsGlobalUser 1 + sortPart 2 + sortAll 2 + srcIndex 1）。
+// CopyOutLogitsOptimized 连续段回填需额外复用 SortAll 排升序索引：新增 2 份专用 scratch
+// （idxVal 存 cast+取负的待排索引兼升序结果输出，idxPos 存伴随位置输出丢弃），故 6 -> 8。
+constexpr uint32_t MRG_QUE_SORT_1_NUM = 8;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t NONE_SAMPLE = 0;
 constexpr uint32_t Q_SAMPLE = 1;
