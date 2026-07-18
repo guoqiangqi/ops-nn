@@ -286,10 +286,12 @@ public:
         uint64_t ubNAlign = CeilAlign(n_, AscendC::AuxGetC0Size<C_T>());
         InitFixpCommonParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
-        fixpParams.subBlockId = 0;
         fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
-        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
+        for (uint64_t subBlockId = 0; subBlockId < AscendC::GetTaskRation(); ++subBlockId) {
+            fixpParams.subBlockId = subBlockId;
+            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
+        }
     }
 
     __aicore__ inline void ProcessL0(const AscendC::LocalTensor<B_T>& al1Local,
