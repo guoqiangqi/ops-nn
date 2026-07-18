@@ -16,6 +16,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 
+#include <algorithm>
 #include <array>
 #include <sstream>
 #include "log/log.h"
@@ -251,18 +252,105 @@ protected:
         }
     }
 
+    template <typename ComputeT>
+    uint64_t EstimateSplitCDmaScore(const ComputeT& ci) const
+    {
+        uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        uint64_t hiBatches = Ops::Base::CeilDiv(ci.kernelHMax, std::max(ci.hiFactor, uint64_t{1}));
+        uint64_t wChunks = Ops::Base::CeilDiv(input_.wIn, std::max(ci.wInFactor, uint64_t{1}));
+        return hoOuter * hiBatches * wChunks;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHiFactorStrategy(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        ci.hiFactor = ci.kernelHMax;
+        ci.hoFactor = 1;
+        ci.wInFactor = 1;
+        while (ci.hiFactor > 1 && !meetUb()) {
+            ci.hiFactor--;
+        }
+        if (ci.hiFactor > 1) {
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+            if (EstimateSplitCDmaScore(ci) >= origScore) {
+                ci.hiFactor = origHiFactor;
+                ci.hoFactor = origHoFactor;
+                ci.wInFactor = origWInFactor;
+            }
+        } else {
+            ci.hiFactor = origHiFactor;
+            ci.hoFactor = origHoFactor;
+            ci.wInFactor = origWInFactor;
+        }
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHoFirstStrategy(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        ci.hiFactor = 1;
+        ci.wInFactor = 1;
+        ci.hoFactor = input_.hOut;
+        if (!meetUb()) {
+            uint64_t left = 1;
+            uint64_t right = input_.hOut;
+            uint64_t best = 1;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hoFactor = mid;
+                if (meetUb()) {
+                    best = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+            ci.hoFactor = best;
+        }
+        if (ci.hoFactor > 1) {
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            if (EstimateSplitCDmaScore(ci) < origScore) {
+                return;
+            }
+        }
+        ci.hiFactor = origHiFactor;
+        ci.hoFactor = origHoFactor;
+        ci.wInFactor = origWInFactor;
+    }
+
     template <typename ComputeT, typename MeetUbFunc>
     void TryHalfNcFactorSplitC(ComputeT& ci, MeetUbFunc meetUb)
     {
         uint64_t origNcFactor = ci.ncFactor;
+        uint64_t origHiFactor = ci.hiFactor;
         uint64_t origHoFactor = ci.hoFactor;
         uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+        uint64_t ncOuterRatio = TILING_DOUBLE;
+
         ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+
+        ci.hiFactor = 1;
         ci.hoFactor = 1;
         BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
-        if (ci.hoFactor <= origHoFactor) {
+        SearchSplitCHiFactorStrategy(ci, meetUb);
+        SearchSplitCHoFirstStrategy(ci, meetUb);
+
+        uint64_t halfScore = EstimateSplitCDmaScore(ci) * ncOuterRatio;
+        if (halfScore >= origScore) {
             ci.ncFactor = origNcFactor;
+            ci.hiFactor = origHiFactor;
             ci.hoFactor = origHoFactor;
             ci.wInFactor = origWInFactor;
         }
