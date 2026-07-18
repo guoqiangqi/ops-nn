@@ -39,6 +39,17 @@
  *   Step2: update           = sqrt(accum_update + eps) / sqrt(accum_new + eps) * grad
  *   Step3: var_new          = var - lr * update
  *   Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
+ *
+ * FTZ (flush-to-zero) 对齐 TF 竞品：
+ *   TF CPU 在 fp32 计算域将次正规数（|x| < FLT_MIN = 1.17549435e-38）flush 成 0，
+ *   NPU 默认按 IEEE 保留次正规数。为使 NPU 输出与 TF 竞品一致，在三输出
+ *   （var/accum/accum_update）的【最终 fp32 结果】写回 GM 前，对每个元素施加 FTZ：
+ *       |x| < FLT_MIN  ->  +0
+ *   fp32 路径对 v_out/a_out/au_out(float) 施加；fp16 路径对 Cast-down 前的
+ *   vF/aF/auF(fp32) 施加（与 TF「fp32 域 flush 后再 cast」语义一致）。
+ *   FTZ 保证 NaN / Inf 不被误刷：使用 CMPMODE::LT 检测次正规，NaN/Inf 与 FLT_MIN
+ *   比较结果均为 false（mask 位=0），走「保留」分支，原值（含 NaN/Inf 位模式）透传。
+ *   ⚠️ 此改动使 V2 偏离 V1 的 IEEE 次正规保留行为，属对齐 TF 竞品的业务决策。
  */
 #ifndef INPLACE_APPLY_ADADELTA_H
 #define INPLACE_APPLY_ADADELTA_H
@@ -59,6 +70,15 @@ class InplaceApplyAdadelta {
     // Number of float elements per 32B UB block (8 elements for fp32).
     // Used for the 1-element scalar Tensor DataCopyPad alignment.
     static constexpr int32_t SCALAR_ALIGN_ELEMS = 8;
+    // FTZ threshold: smallest positive fp32 NORMAL number (FLT_MIN). Any finite
+    // value with |x| < FLT_MIN is a subnormal and is flushed to +0 to match TF.
+    static constexpr float FTZ_FLT_MIN = 1.17549435e-38f;
+    // CompareScalar requires the element count to occupy a 256B-aligned span.
+    // For fp32 that is 64 elements (256 / 4). We round the per-loop element
+    // count up to this granularity before running the FTZ vector ops; the
+    // padded lanes stay within the UB buffer (ubFactor is aligned to 64 in
+    // Tiling) and are never copied out to GM.
+    static constexpr int32_t FTZ_ALIGN_ELEMS = 64;
 
 public:
     __aicore__ inline InplaceApplyAdadelta() {}
@@ -74,6 +94,11 @@ private:
     __aicore__ inline void CopyIn(int64_t progress, int64_t current_num);
     __aicore__ inline void Compute(int64_t current_num);
     __aicore__ inline void CopyOut(int64_t progress, int64_t current_num);
+    // In-place FTZ on a fp32 result tensor. See ApplyFtz definition for the
+    // NaN/Inf-safe subnormal flush algorithm. tmpAbs / tmpZero are fp32
+    // scratch tensors (>= aligned_num elements); they are clobbered.
+    __aicore__ inline void ApplyFtz(const LocalTensor<float>& x, const LocalTensor<float>& tmpAbs,
+                                    const LocalTensor<float>& tmpZero, int64_t current_num);
 
 private:
     TPipe pipe;
@@ -100,6 +125,10 @@ private:
     // Each scalar (lr / rho / epsilon) needs at most 1 UB block to land
     // safely; we use a single fp32-typed TBuf shared via offset.
     TBuf<QuePosition::VECCALC> scalar_buf;
+
+    // FTZ mask buffer: holds the uint8 bit-mask produced by CompareScalar
+    // (1 bit per fp32 element, so ubFactor/8 bytes, rounded to a UB block).
+    TBuf<QuePosition::VECCALC> ftz_mask_buf;
 
     GlobalTensor<T> var_gm, accum_gm, accum_update_gm, grad_gm;
     // V2: three explicit output GM views (each aliased to its input GM by the
@@ -242,6 +271,11 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, G
     // slot holds exactly one fp32 scalar value after the read.
     pipe.InitBuffer(scalar_buf, 3 * SCALAR_ALIGN_ELEMS * sizeof(float));
 
+    // FTZ mask scratch: 1 bit per fp32 element. ub_length_ is aligned to 64 in
+    // Tiling, so ub_length_/8 bytes is a whole number of 32B blocks. Allocate
+    // ub_length_ bytes as a safe over-estimate (still tiny vs the fp32 buffers).
+    pipe.InitBuffer(ftz_mask_buf, ub_length_ * sizeof(uint8_t));
+
     // Read lr/rho/epsilon from their 1-element GM Tensors into fp32 scalars.
     // Every core executes this (not just block 0) so each core has its own
     // local copies of the three values for the per-core Process() loop.
@@ -272,6 +306,40 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
     in_que_accum.EnQue(a);
     in_que_accum_update.EnQue(au);
     in_que_grad.EnQue(g);
+}
+
+// In-place flush-to-zero on a fp32 result tensor `x`, matching TF's subnormal
+// handling. For each element: if it is a finite subnormal (|x| < FLT_MIN) set
+// it to +0, otherwise keep the original value unchanged.
+//
+// Algorithm (NaN/Inf-safe):
+//   1. tmpAbs = |x|                                   (Abs)
+//   2. mask   = (|x| < FLT_MIN) ? 1 : 0  per element  (CompareScalar, CMPMODE::LT)
+//        - subnormal  -> |x| < FLT_MIN == true  -> bit 1
+//        - normal     -> false                  -> bit 0
+//        - NaN / Inf  -> comparison is false     -> bit 0   (NOT flushed)
+//   3. tmpZero = +0.0                                 (Duplicate)
+//   4. x = Select(mask ? tmpZero : x)                 (Select mode2, tensor-tensor)
+//        bit 1 -> src0 (zeros), bit 0 -> src1 (original x)
+//
+// CompareScalar requires the element count to span a 256B-aligned region, so
+// we round up to FTZ_ALIGN_ELEMS (64 fp32). ubFactor is aligned to 64 in
+// Tiling, so the padded lanes are inside the UB buffers and never reach GM.
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const LocalTensor<float>& x,
+                                                                      const LocalTensor<float>& tmpAbs,
+                                                                      const LocalTensor<float>& tmpZero,
+                                                                      int64_t current_num)
+{
+    int64_t aligned_num = ((current_num + FTZ_ALIGN_ELEMS - 1) / FTZ_ALIGN_ELEMS) * FTZ_ALIGN_ELEMS;
+    LocalTensor<uint8_t> mask = ftz_mask_buf.Get<uint8_t>();
+
+    Abs(tmpAbs, x, static_cast<int32_t>(aligned_num));
+    CompareScalar(mask, tmpAbs, FTZ_FLT_MIN, CMPMODE::LT, static_cast<uint32_t>(aligned_num));
+    Duplicate(tmpZero, 0.0f, static_cast<int32_t>(aligned_num));
+    // Select mode2 (VSEL_TENSOR_TENSOR_MODE): bit 1 -> src0 (zeros) for
+    // subnormals, bit 0 -> src1 (original x) for normal / NaN / Inf.
+    Select(x, mask, tmpZero, x, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
 }
 
 template <typename T, int BUFFER_MODE>
@@ -325,6 +393,13 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
         Muls(auF, auF, rho_, current_num);
         Add(auF, auF, tmp2, current_num);
 
+        // FTZ on the final fp32 results (before Cast down to fp16), matching
+        // TF which flushes subnormals in the fp32 compute domain. tmp1/tmp2
+        // are free after Step4 and reused as FTZ scratch.
+        ApplyFtz(vF, tmp1, tmp2, current_num);
+        ApplyFtz(aF, tmp1, tmp2, current_num);
+        ApplyFtz(auF, tmp1, tmp2, current_num);
+
         Cast(v_out, vF, RoundMode::CAST_RINT, current_num);
         Cast(a_out, aF, RoundMode::CAST_RINT, current_num);
         Cast(au_out, auF, RoundMode::CAST_RINT, current_num);
@@ -354,6 +429,13 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
         Muls(tmp2, tmp2, one_minus_rho_, current_num);
         Muls(au_out, au, rho_, current_num);
         Add(au_out, au_out, tmp2, current_num);
+
+        // FTZ on the final fp32 results (T == float), matching TF which
+        // flushes subnormals in the fp32 compute domain. tmp1/tmp2 are free
+        // after Step4 and reused as FTZ scratch.
+        ApplyFtz(v_out, tmp1, tmp2, current_num);
+        ApplyFtz(a_out, tmp1, tmp2, current_num);
+        ApplyFtz(au_out, tmp1, tmp2, current_num);
     }
 
     in_que_var.FreeTensor(v);

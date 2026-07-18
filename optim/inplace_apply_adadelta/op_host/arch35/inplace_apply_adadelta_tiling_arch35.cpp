@@ -49,6 +49,19 @@ using Ops::Base::GetUbBlockSize;
 
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
+// ubFactor element alignment. FTZ uses CompareScalar, which requires the
+// element count to span a 256B-aligned region (64 fp32 elements). Aligning
+// ubFactor to 64 guarantees the kernel's round-up (CeilAlign(current_num, 64))
+// never exceeds the allocated UB buffers. 64 elems is also a multiple of the
+// 32B UB block, so DataCopyPad tiling stays valid.
+constexpr int64_t UB_FACTOR_ALIGN = 64;
+
+// UB reserved for the AscendC Select tensor-tensor/tensor-scalar modes, which
+// need an 8KB internal scratch region on this architecture (see Select API
+// "预留8K的Unified Buffer空间"). We subtract it from the usable UB so the FTZ
+// Select never collides with the tensor buffers.
+constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
+
 // UB tensor slot count per TilingKey (see DESIGN.md 3.9/3.10).
 //
 // Per-element UB byte cost (in fp32-equivalent slots; 1 slot == 4 B == sizeof(float)):
@@ -57,15 +70,18 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 //   FP16 single buffer: 7 TQue (half, 2B) x 1 + 6 TBuf (fp32, 4B) = 38 B/elem => ceil(38/4)=10 slots
 //   FP16 double buffer: 7 TQue (half, 2B) x 2 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
 //
+// FTZ adds one uint8 mask TBuf (1 B/elem == 0.25 slot). We add a full +1 slot
+// per TilingKey as a safe over-estimate to cover it.
+//
 // Note: this slot estimate is conservative (includes 4 input + 3 output queues).
 // The 3 scalar Tensor inputs (lr/rho/eps) are 1-element, so their UB footprint
 // is negligible; we keep the numbers as a safe over-estimate.
 static int64_t GetTensorSlots(ge::DataType dataType, uint64_t bufferMode)
 {
     if (dataType == ge::DT_FLOAT) {
-        return bufferMode ? 16 : 9;
+        return bufferMode ? 17 : 10;
     } else {
-        return bufferMode ? 13 : 10;
+        return bufferMode ? 14 : 11;
     }
 }
 
@@ -104,7 +120,12 @@ static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType
     bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t slots = GetTensorSlots(dataType, bufferMode);
     constexpr int64_t elemBytes = 4; // Internal computation in fp32
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / elemBytes, slots), ubBlockSize);
+    // Reserve 8KB for the FTZ Select scratch before splitting the UB budget.
+    int64_t usableUb = static_cast<int64_t>(ubSize) - FTZ_SELECT_RESERVE_BYTES;
+    // ubFactor aligned to 64 elems (>= ubBlockSize) so the FTZ 256B-aligned
+    // round-up never exceeds the allocated buffers.
+    int64_t align = (ubBlockSize > UB_FACTOR_ALIGN) ? ubBlockSize : UB_FACTOR_ALIGN;
+    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / elemBytes, slots), align);
     return usedCoreNum;
 }
 
