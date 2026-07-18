@@ -59,7 +59,6 @@ namespace NsActsULQInputGrad {
 
 using namespace AscendC;
 
-#if __NPU_ARCH__ >= 3510
 // ---------------------------------------------------------------------------
 // CastTrait（file-scope static constexpr，穿刺 K4 实证：trait 为 const CastTrait&
 // 非类型模板实参，须静态链接；VF 内局部 constexpr 会编译报错）。
@@ -171,7 +170,6 @@ __simd_vf__ inline void GateMulF32VF(
         }
     }
 }
-#endif  // __NPU_ARCH__ >= 3510
 
 template <typename T, typename MT, int BUFFER_MODE>
 class ActsULQInputGrad {
@@ -270,7 +268,6 @@ __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Compute(int64_t cur
     AscendC::LocalTensor<MT> maxMaskLocal = inQueueMaxMask.template DeQue<MT>();
     AscendC::LocalTensor<T> xGradLocal = outQueueXGrad.template AllocTensor<T>();
 
-#if __NPU_ARCH__ >= 3510
     if constexpr (DIRECT_HALF) {
         // K2：全 half 直算，loop 由 half VL 驱动。
         constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(half);
@@ -292,7 +289,6 @@ __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Compute(int64_t cur
             (__ubuf__ MT*)maxMaskLocal.GetPhyAddr(),
             static_cast<uint32_t>(currentNum), oneRepeatSize, repeatTimes);
     }
-#endif
 
     outQueueXGrad.template EnQue<T>(xGradLocal);
     inQueueYGrad.FreeTensor(yGradLocal);
@@ -317,6 +313,10 @@ __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::CopyOut(int64_t pro
 template <typename T, typename MT, int BUFFER_MODE>
 __aicore__ inline void ActsULQInputGrad<T, MT, BUFFER_MODE>::Process()
 {
+    // 空 Tensor / 本核无数据：提前返回，避免 ubFormer_ 为 0 时除零（与 tiling 空 Tensor 短路双保险）
+    if (blockLength_ == 0 || ubFormer_ == 0) {
+        return;
+    }
     int64_t loopCount = (blockLength_ + ubFormer_ - 1) / ubFormer_;
     for (int64_t i = 0; i < loopCount; i++) {
         int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubFormer_ * i) : ubFormer_;

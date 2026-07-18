@@ -211,6 +211,9 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(build_options);
     if (session == nullptr) {
         printf("%s - ERROR - [GEIR]: Create session failed\n", GetTime().c_str());
+        delete[] yGrad_host;
+        delete[] minMask_host;
+        delete[] maxMask_host;
         return FAILED;
     }
 
@@ -221,6 +224,9 @@ int main(int argc, char* argv[])
         printf("%s - ERROR - [GEIR]: AddGraph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
+        delete[] yGrad_host;
+        delete[] minMask_host;
+        delete[] maxMask_host;
         return FAILED;
     }
     printf("%s - INFO - [GEIR]: AddGraph success\n", GetTime().c_str());
@@ -231,6 +237,9 @@ int main(int argc, char* argv[])
         printf("%s - ERROR - [GEIR]: Run graph failed with error code: %d\n", GetTime().c_str(), ret);
         delete session;
         GEFinalize();
+        delete[] yGrad_host;
+        delete[] minMask_host;
+        delete[] maxMask_host;
         return FAILED;
     }
     printf("%s - INFO - [GEIR]: Run graph success\n", GetTime().c_str());

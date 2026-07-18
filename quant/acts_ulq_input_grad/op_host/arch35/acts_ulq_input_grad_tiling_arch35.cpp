@@ -201,6 +201,11 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     // 空 Tensor 短路（dim0=0），避免除零 / 非法搬运（spec §5.3）
     // TilingKey 仅 BUFFER_MODE 维度（dtype 由 def 驱动的 DTYPE_* 宏承担）。
     if (totalIdx == 0) {
+        // ubFormer 必须设为正数：kernel Process 计算 loopCount=(blockLength_+ubFormer_-1)/ubFormer_，
+        // 若 ubFormer_=0（memset 清零）则除零崩溃。设 ubFormer=1 时 blockLength_=0 → loopCount=0，
+        // 循环不执行，安全返回（kernel 侧另有 blockLength_==0 提前返回双保险）。
+        tiling->dim0 = 0;
+        tiling->ubFormer = 1;
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, 0);  // BUFFER_MODE=0（空 Tensor 无实际计算）
         return ge::GRAPH_SUCCESS;
