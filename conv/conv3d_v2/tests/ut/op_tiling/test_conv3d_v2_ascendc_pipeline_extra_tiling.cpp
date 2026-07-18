@@ -34,6 +34,8 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+uint64_t NUM_4 = 4;
+
 namespace {
 struct Conv3dPipelineParams {
     string caseName;
@@ -162,7 +164,7 @@ void RunConv3dPipelineTest(const Conv3dPipelineParams& params)
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
+                      .NodeIoNum(NUM_4, 1)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shapes_ref)
