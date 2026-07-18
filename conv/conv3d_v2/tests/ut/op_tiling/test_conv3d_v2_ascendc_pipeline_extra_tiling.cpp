@@ -47,6 +47,15 @@ struct Conv3dPipelineParams {
     bool expectFail;
 };
 
+struct ConvShape {
+    uint64_t inputV;
+    uint64_t kernelV;
+    uint64_t padone;
+    uint64_t padtwo;
+    uint64_t dilationV;
+    uint64_t strideV;
+};
+
 int64_t InferOut3D(ConvShape convShape)
 {
     if (convShape.strideV == 0) {

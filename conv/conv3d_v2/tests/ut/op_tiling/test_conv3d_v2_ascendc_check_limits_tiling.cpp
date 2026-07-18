@@ -44,6 +44,17 @@ struct Conv3dLimitsParams {
     bool isErrorCaseFlag;
 };
 
+struct ConvShape {
+    uint64_t inputV;
+    uint64_t kernelV;
+    uint64_t padone;
+    uint64_t padtwo;
+    uint64_t dilationV;
+    uint64_t strideV;
+};
+
+int64_t InferOutFor3D(ConvShape convShape);
+
 void RunConv3dLimitsTest(const Conv3dLimitsParams& params)
 {
     uint32_t padh = params.pads[0], padt = params.pads[1];
