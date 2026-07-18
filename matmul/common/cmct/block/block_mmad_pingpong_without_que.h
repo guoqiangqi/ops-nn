@@ -460,7 +460,7 @@ public:
         fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
         if constexpr (DispatchPolicy::enableQuant) {
             fixpipeParams.quantPre = QuantMode_t::REQ8;
-            fixpipeParams.deqScalar = quantScalar_;
+            fixpipeParams.deqScalar = AdjustQuantScalarForFixedPoint(quantScalar_);
         } else {
             fixpipeParams.quantPre = QuantMode_t::DEQF16;
             const float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
