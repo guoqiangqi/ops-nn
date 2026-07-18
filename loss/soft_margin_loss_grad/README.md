@@ -46,28 +46,28 @@
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>网络正向前一层的预测值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>网络正向前一层的预测值。数据类型需要与target、grad_output一致。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>target</td>
       <td>输入</td>
-      <td>样本的标签值。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。</td>
+      <td>样本的标签值。数据类型需要与self、grad_output一致；shape可以broadcast到self、grad_output广播后的shape。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_output</td>
       <td>输入</td>
-      <td>网络反向传播前一步的梯度值。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。</td>
+      <td>网络反向传播前一步的梯度值。数据类型需要与self、target一致；shape可以broadcast到self、target广播后的shape。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>存储梯度计算结果，shape为self、target、grad_output广播后的shape。</td>
+      <td>存储梯度计算结果，数据类型与输入一致，shape为self、target、grad_output广播后的shape。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -82,7 +82,9 @@
 
 ## 约束说明
 
-无。
+- self、target、grad_output三个输入的数据类型必须相同，不支持数据类型broadcast（promotion）。三者需同为FLOAT16、FLOAT32或BFLOAT16。
+- 支持shape broadcast：target、grad_output的shape可broadcast到三者广播后的输出shape，输出shape为三者broadcast的结果。
+- 输出out的数据类型与输入保持一致。
 
 ## 调用说明
 
