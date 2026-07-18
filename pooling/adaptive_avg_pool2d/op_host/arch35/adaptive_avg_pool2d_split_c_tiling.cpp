@@ -63,7 +63,11 @@ void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(comp
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    // SplitC does not use sumBuf: WReduceChunkAndScatter keeps intermediate in register
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSize = wOutAlign * computeInfo_.ncFactor * sizeof(float);
+    return (occupy - sumBufSize) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
