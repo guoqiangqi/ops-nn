@@ -93,7 +93,7 @@ int main()
     aclTensor* out = nullptr;
     aclTensor* istarget = nullptr;
     std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5};
-    std::vector<int32_t> targetHostData = {0, 1, 2, 3, 4, 5};
+    std::vector<int32_t> targetHostData = {0, 1, -1, 2, -1, -1};
     std::vector<float> outHostData(2, 0);
     std::vector<float> istargetHostData(6, 0);
     int64_t reduction = 0;

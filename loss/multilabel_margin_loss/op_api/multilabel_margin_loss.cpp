@@ -27,7 +27,8 @@ const std::tuple<aclTensor*, aclTensor*> MultilabelMarginLoss(const aclTensor* s
     // 固定写法，创建OpExecutor
     auto out = executor->AllocTensor(shape, self->GetDataType(), self->GetStorageFormat());
     CHECK_RET(out != nullptr, (std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr)));
-    auto isTarget = executor->AllocTensor(target->GetViewShape(), DataType::DT_INT32, target->GetStorageFormat());
+    // aclnn 路径 is_target 跟随 self dtype(torch 契约 is_target==self),kernel 按 self dtype 直接产出,免 Cast。
+    auto isTarget = executor->AllocTensor(target->GetViewShape(), self->GetDataType(), self->GetStorageFormat());
     CHECK_RET(isTarget != nullptr, (std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr)));
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MultilabelMarginLoss, OP_INPUT(self, target), OP_ATTR(reduction),
                                            OP_OUTPUT(out, isTarget));
