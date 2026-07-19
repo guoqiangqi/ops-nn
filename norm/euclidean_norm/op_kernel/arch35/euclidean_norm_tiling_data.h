@@ -71,6 +71,13 @@ struct EuclideanNormTilingData {
 
     // ─── group 模板 ───
     int64_t rGroupCnt = 0; // Phase 1 分组数 = Phase 2 workspace R 维大小
+
+    // ─── fast-RARA 模板（路径 B：7 轴 tail-A，内块 [R,A,R,A]，无 workspace）───
+    // 命中：fp32 + 7 轴 ARARARA(tail-A)；内块=末4轴 RARA，保留(A0,A1)规约(R0,R1)。
+    //   输出多、单输出规约小 → 每核独占若干 slab，无需两段式。
+    int64_t fastInnerStart = 0;  // 内块起始轴下标（= 3）
+    int64_t raraSlabCnt = 0;     // slab 数 = ∏(内块外的 A 轴 size)
+    int64_t raraChunkR0 = 0;     // 内块最外 R 轴(R0=轴3)分块大小（沿 R0 分块，累加）
 };
 
 #endif // OPS_NORM_EUCLIDEAN_NORM_TILING_DATA_H_
