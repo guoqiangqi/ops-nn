@@ -116,7 +116,7 @@ static ApplyAddSignTilingResult DoApplyAddSignTilingCase(
     const std::initializer_list<int64_t>& signDecayShape, const std::initializer_list<int64_t>& betaShape,
     const std::initializer_list<int64_t>& gradShape, ge::DataType tensorDtype, ge::Format inputFormat, bool useLocking)
 {
-    ApplyAddSignTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0, 0};
+    ApplyAddSignTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0};
 
     // init platform
     fe::PlatFormInfos platFormInfo;
