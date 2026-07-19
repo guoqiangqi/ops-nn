@@ -27,13 +27,12 @@ using namespace AscendC;
 template <typename T1, typename T2>
 class GroupNormSiluQuantSplitReduce {
 public:
-    static constexpr int64_t TILE = 4096;  // 每次搬运/计算的元素数
+    static constexpr int64_t TILE = 4096; // 每次搬运/计算的元素数
 
     __aicore__ inline GroupNormSiluQuantSplitReduce(){};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR quantScale, GM_ADDR silu, GM_ADDR mean,
-                                GM_ADDR rstd, GM_ADDR workspace,
-                                const GroupNormSiluQuantRegbaseTilingData* tilingData)
+                                GM_ADDR rstd, GM_ADDR workspace, const GroupNormSiluQuantRegbaseTilingData* tilingData)
     {
         tiling = tilingData;
         blockIdx = GetBlockIdx();
@@ -74,8 +73,14 @@ public:
                                          GM_ADDR mean, GM_ADDR rstd, GM_ADDR workspace)
     {
         xGm.SetGlobalBuffer((__gm__ T1*)x);
-        if (gamma != nullptr) { hasGamma = true; gammaGm.SetGlobalBuffer((__gm__ T2*)gamma); }
-        if (beta != nullptr) { hasBeta = true; betaGm.SetGlobalBuffer((__gm__ T2*)beta); }
+        if (gamma != nullptr) {
+            hasGamma = true;
+            gammaGm.SetGlobalBuffer((__gm__ T2*)gamma);
+        }
+        if (beta != nullptr) {
+            hasBeta = true;
+            betaGm.SetGlobalBuffer((__gm__ T2*)beta);
+        }
         quantScaleGm.SetGlobalBuffer((__gm__ float*)quantScale);
         siluGm.SetGlobalBuffer((__gm__ int8_t*)silu);
         if constexpr (sizeof(T2) == sizeof(float)) {
@@ -96,7 +101,7 @@ public:
         pipe.InitBuffer(fbuf, TILE * sizeof(float));
         pipe.InitBuffer(rbuf, TILE * sizeof(float));
         pipe.InitBuffer(wbuf, TILE * sizeof(float));
-        pipe.InitBuffer(reduf, 32 * sizeof(float));  // acc: [0]=sum [8]=sumsq [16]=tmp, 需 >=24 floats
+        pipe.InitBuffer(reduf, 32 * sizeof(float)); // acc: [0]=sum [8]=sumsq [16]=tmp, 需 >=24 floats
         pipe.InitBuffer(partBuf, BLOCK_SIZE);
         pipe.InitBuffer(combBuf, RoundUp<float>(coresPerGroup * 2) * sizeof(float) + BLOCK_SIZE);
         pipe.InitBuffer(gRawBuf, chanAlign * sizeof(T2));
@@ -139,7 +144,7 @@ public:
     // Pass1: 本核 myElem 个连续元素求 sum, sumsq(向量内累加,末尾一次 V->S), partial 写 workspace[blockIdx*2]。
     __aicore__ inline void DoPass1PartialReduce(event_t evV2S, event_t evS2M3)
     {
-        LocalTensor<float> acc = reduf.Get<float>();  // [0]=sum, [8]=sumsq, [16]=ReduceSum 结果暂存
+        LocalTensor<float> acc = reduf.Get<float>(); // [0]=sum, [8]=sumsq, [16]=ReduceSum 结果暂存
         LocalTensor<float> wk = wbuf.Get<float>();
         Duplicate(acc, 0.0f, 24);
         PipeBarrier<PIPE_V>();
@@ -205,13 +210,13 @@ public:
         // 正确舍入下逐位吻合;不用 Rsqrt(float 误差~2e-4 超万分之一, 见接口约束)。
         event_t evV2Ssq = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         LocalTensor<float> sbuf = rbuf.Get<float>();
-        LocalTensor<float> onev = wbuf.Get<float>();  // reduce 后空闲, 作被除数 1.0
+        LocalTensor<float> onev = wbuf.Get<float>(); // reduce 后空闲, 作被除数 1.0
         Duplicate(sbuf, var + eps, 64);
         Duplicate(onev, 1.0f, 64);
         PipeBarrier<PIPE_V>();
         Sqrt(sbuf, sbuf, 64);
         PipeBarrier<PIPE_V>();
-        Div(onev, onev, sbuf, 64);  // onev = 1/sqrt(var+eps)
+        Div(onev, onev, sbuf, 64); // onev = 1/sqrt(var+eps)
         SetFlag<HardEvent::V_S>(evV2Ssq);
         WaitFlag<HardEvent::V_S>(evV2Ssq);
         rstd = onev.GetValue(0);
@@ -298,7 +303,8 @@ public:
             PipeBarrier<PIPE_V>();
             // 量化收尾 fp32->int16(CAST_RINT)->fp16->int8(高精度idiom, 抄 dynamic_block_quant)。
             // 先 fp32->int16 把值正确舍入成整数(对齐 golden round(out/scale) 的 fp32 舍入),
-            // 再 int16->fp16->int8 全精确(|y|<=127 的整数在 fp16 精确表示)。勿走 fp32->fp16->int8(大值fp16分辨率翻边界)。
+            // 再 int16->fp16->int8 全精确(|y|<=127 的整数在 fp16 精确表示)。勿走
+            // fp32->fp16->int8(大值fp16分辨率翻边界)。
             LocalTensor<int16_t> yi16 = fbuf.Get<int16_t>();
             Cast(yi16, yf, RoundMode::CAST_RINT, cur);
             PipeBarrier<PIPE_V>();
@@ -345,18 +351,18 @@ private:
     TPipe pipe;
     TQue<TPosition::VECIN, 2> inQue;
     TQue<TPosition::VECOUT, 2> outQue;
-    TBuf<> fbuf;      // Pass1 xf / Pass2 中间
-    TBuf<> rbuf;      // Pass1 sq / Pass2 yf / rstd 计算 sbuf
-    TBuf<> wbuf;      // ReduceSum sharedTmpBuffer
-    TBuf<> reduf;     // 归约累加 acc([0]=sum [8]=sumsq [16]=tmp)
-    TBuf<> partBuf;   // partial(sum,sumsq)写 workspace 暂存
-    TBuf<> combBuf;   // combine 读回本组全部 partial
-    TBuf<> gRawBuf;   // gamma 原始(T2)
-    TBuf<> bRawBuf;   // beta 原始(T2)
-    TBuf<> gFBuf;     // gamma float
-    TBuf<> bFBuf;     // beta float
-    TBuf<> mrFBuf;    // mean/rstd float 暂存(ProcessMeanAndRstd)
-    TBuf<> mrOBuf;    // mean/rstd T1 输出暂存
+    TBuf<> fbuf;    // Pass1 xf / Pass2 中间
+    TBuf<> rbuf;    // Pass1 sq / Pass2 yf / rstd 计算 sbuf
+    TBuf<> wbuf;    // ReduceSum sharedTmpBuffer
+    TBuf<> reduf;   // 归约累加 acc([0]=sum [8]=sumsq [16]=tmp)
+    TBuf<> partBuf; // partial(sum,sumsq)写 workspace 暂存
+    TBuf<> combBuf; // combine 读回本组全部 partial
+    TBuf<> gRawBuf; // gamma 原始(T2)
+    TBuf<> bRawBuf; // beta 原始(T2)
+    TBuf<> gFBuf;   // gamma float
+    TBuf<> bFBuf;   // beta float
+    TBuf<> mrFBuf;  // mean/rstd float 暂存(ProcessMeanAndRstd)
+    TBuf<> mrOBuf;  // mean/rstd T1 输出暂存
 
     GlobalTensor<T1> xGm;
     GlobalTensor<T2> gammaGm;

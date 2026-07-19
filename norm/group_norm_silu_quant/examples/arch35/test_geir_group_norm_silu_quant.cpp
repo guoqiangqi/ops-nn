@@ -92,9 +92,9 @@ int32_t GenInputData(const vector<int64_t>& shape, Tensor& tensor, TensorDesc& t
 
 struct GroupNormSiluQuantCase {
     const char* name;
-    DataType xDtype;      // float16 / bfloat16
+    DataType xDtype; // float16 / bfloat16
     int64_t numGroups;
-    bool perChannel;      // quantScale: false -> {1}, true -> {C}
+    bool perChannel; // quantScale: false -> {1}, true -> {C}
     bool activateSilu;
 };
 
@@ -235,7 +235,7 @@ int RunGroupNormSiluQuantCase(const GroupNormSiluQuantCase& tc)
     delete session;
     return SUCCESS;
 }
-}  // namespace
+} // namespace
 
 int main(int argc, char* argv[])
 {

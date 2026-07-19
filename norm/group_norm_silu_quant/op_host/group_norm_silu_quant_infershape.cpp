@@ -74,4 +74,4 @@ static graphStatus GroupNormSiluQuantInferDataType(gert::InferDataTypeContext* c
 IMPL_OP_INFERSHAPE(GroupNormSiluQuant)
     .InferShape(GroupNormSiluQuantInferShape)
     .InferDataType(GroupNormSiluQuantInferDataType);
-}  // namespace ops
+} // namespace ops

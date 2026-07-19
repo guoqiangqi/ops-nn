@@ -56,6 +56,6 @@ REG_OP(GroupNormSiluQuant)
     .ATTR(activate_silu, Bool, true)
     .OP_END_FACTORY_REG(GroupNormSiluQuant)
 
-}  // namespace ge
+} // namespace ge
 
-#endif  // NORM_GROUP_NORM_SILU_QUANT_PROTO_H_
+#endif // NORM_GROUP_NORM_SILU_QUANT_PROTO_H_

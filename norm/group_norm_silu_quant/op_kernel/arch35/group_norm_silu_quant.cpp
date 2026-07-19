@@ -52,19 +52,19 @@ extern "C" __global__ __aicore__ void group_norm_silu_quant(GM_ADDR x, GM_ADDR g
     GET_TILING_DATA_WITH_STRUCT(GroupNormSiluQuantRegbaseTilingData, tilingDataIn, tiling);
     const GroupNormSiluQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(TILINGKEY_R_PARTIAL_LOAD)) {
-        GroupNormSiluQuant::GroupNormSiluQuantRPartialLoad<DTYPE_X, DTYPE_X> op;
+        GroupNormSiluQuant::GroupNormSiluQuantRPartialLoad<DTYPE_X, DTYPE_X, false> op;
         op.Init(x, gamma, beta, quantScale, yOut, meanOut, rstdOut, userWS, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_R_FULL_LOAD)) {
-        GroupNormSiluQuant::GroupNormSiluQuantRFullLoad<DTYPE_X, DTYPE_X> op;
+        GroupNormSiluQuant::GroupNormSiluQuantRFullLoad<DTYPE_X, DTYPE_X, false> op;
         op.Init(x, gamma, beta, quantScale, yOut, meanOut, rstdOut, userWS, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_R_PARTIAL_LOAD_GENERALIZED)) {
-        GroupNormSiluQuant::GroupNormSiluQuantRPartialLoadGeneralized<DTYPE_X, DTYPE_X> op;
+        GroupNormSiluQuant::GroupNormSiluQuantRPartialLoad<DTYPE_X, DTYPE_X, true> op;
         op.Init(x, gamma, beta, quantScale, yOut, meanOut, rstdOut, userWS, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_R_FULL_LOAD_GENERALIZED)) {
-        GroupNormSiluQuant::GroupNormSiluQuantRFullLoadGeneralized<DTYPE_X, DTYPE_X> op;
+        GroupNormSiluQuant::GroupNormSiluQuantRFullLoad<DTYPE_X, DTYPE_X, true> op;
         op.Init(x, gamma, beta, quantScale, yOut, meanOut, rstdOut, userWS, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_R_SPLIT_REDUCE)) {

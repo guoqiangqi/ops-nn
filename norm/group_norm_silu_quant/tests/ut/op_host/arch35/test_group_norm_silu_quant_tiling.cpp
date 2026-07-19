@@ -69,11 +69,12 @@ static gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 // its graphStatus. On GRAPH_SUCCESS, tilingKey is filled with the produced tiling key.
 // gamma/beta/quantScale shapes and dtypes are passed explicitly so the negative legality tests can
 // feed mismatched values.
-static ge::graphStatus RunGnsqArch35TilingShapes(
-    const std::vector<int64_t>& xDims, const std::vector<int64_t>& gammaDims,
-    const std::vector<int64_t>& betaDims, const std::vector<int64_t>& quantScaleDims, int64_t numGroups,
-    ge::DataType xDt, ge::DataType gammaDt, ge::DataType betaDt, bool activateSilu, uint64_t ubSize,
-    int64_t& tilingKey)
+static ge::graphStatus RunGnsqArch35TilingShapes(const std::vector<int64_t>& xDims,
+                                                 const std::vector<int64_t>& gammaDims,
+                                                 const std::vector<int64_t>& betaDims,
+                                                 const std::vector<int64_t>& quantScaleDims, int64_t numGroups,
+                                                 ge::DataType xDt, ge::DataType gammaDt, ge::DataType betaDt,
+                                                 bool activateSilu, uint64_t ubSize, int64_t& tilingKey)
 {
     std::string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -185,7 +186,7 @@ static ge::graphStatus RunGnsqArch35(const std::vector<int64_t>& xDims, int64_t 
     return RunGnsqArch35TilingShapes(xDims, {channel}, {channel}, quantScaleDims, numGroups, dt, dt, dt, activateSilu,
                                      UB_SIZE_256K, tilingKey);
 }
-}  // namespace
+} // namespace
 
 // ---------- 正向: 各 dtype x quant 模式 x silu 都产出合法 regbase key ----------
 TEST_F(GroupNormSiluQuantTilingArch35, arch35_fp16_perchannel_silu)

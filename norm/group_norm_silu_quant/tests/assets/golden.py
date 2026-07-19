@@ -33,6 +33,7 @@ Canonical IO order (group_norm_silu_quant_def.cpp):
 
 TTK passes input arrays positionally in CSV input_shapes order; attributes + output_dtypes via **kwargs.
 """
+
 import numpy as np
 
 try:
@@ -46,29 +47,31 @@ def _f32(a):
 
 
 def _cast_back(arr_f32, target):
-    if target == 'bfloat16':
-        return arr_f32.astype(_bf16) if _bf16 is not None else arr_f32.astype(np.float32)
+    if target == "bfloat16":
+        return (
+            arr_f32.astype(_bf16) if _bf16 is not None else arr_f32.astype(np.float32)
+        )
     return arr_f32.astype(target)
 
 
 def _attr(kwargs, name, default):
     v = kwargs.get(name)
     if v is None:
-        attrs = kwargs.get('attributes')
+        attrs = kwargs.get("attributes")
         if isinstance(attrs, dict):
             v = attrs.get(name)
     return default if v is None else v
 
 
 def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
-    num_groups = int(_attr(kwargs, 'num_groups', 1))
-    eps = float(_attr(kwargs, 'eps', 1e-5))
-    silu = _attr(kwargs, 'activate_silu', True)
+    num_groups = int(_attr(kwargs, "num_groups", 1))
+    eps = float(_attr(kwargs, "eps", 1e-5))
+    silu = _attr(kwargs, "activate_silu", True)
     if isinstance(silu, str):
-        silu = silu.strip().lower() in ('1', 'true', 'yes')
+        silu = silu.strip().lower() in ("1", "true", "yes")
     silu = bool(silu)
 
-    output_dtypes = kwargs.get('output_dtypes')
+    output_dtypes = kwargs.get("output_dtypes")
 
     def _od(i, default):
         if output_dtypes and i < len(output_dtypes):
@@ -88,21 +91,21 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
     gf = _f32(gamma).reshape(1, C, 1)
     bf = _f32(beta).reshape(1, C, 1)
 
-    xg = xf.reshape(N, G, -1)                       # (N, G, elemNum)
-    mean = xg.mean(axis=-1, keepdims=True)          # (N, G, 1)
-    var = xg.var(axis=-1, ddof=0, keepdims=True)    # population variance
-    rstd = 1.0 / np.sqrt(var + eps)                 # (N, G, 1)
+    xg = xf.reshape(N, G, -1)  # (N, G, elemNum)
+    mean = xg.mean(axis=-1, keepdims=True)  # (N, G, 1)
+    var = xg.var(axis=-1, ddof=0, keepdims=True)  # population variance
+    rstd = 1.0 / np.sqrt(var + eps)  # (N, G, 1)
 
-    gn = ((xg - mean) * rstd).reshape(N, C, HW)     # normalized
-    out = gn * gf + bf                              # affine (N, C, HW)
+    gn = ((xg - mean) * rstd).reshape(N, C, HW)  # normalized
+    out = gn * gf + bf  # affine (N, C, HW)
     if silu:
         out = out * (1.0 / (1.0 + np.exp(-out)))
 
     qs = _f32(quant_scale).reshape(-1)
     if qs.size == C:
-        scale = qs.reshape(1, C, 1)                 # per-channel
+        scale = qs.reshape(1, C, 1)  # per-channel
     else:
-        scale = np.float32(qs[0])                   # per-tensor
+        scale = np.float32(qs[0])  # per-tensor
     q = np.clip(np.round(out / scale), -128.0, 127.0)
     y_i8 = q.astype(np.int8).reshape(np.asarray(x).shape)
 
@@ -111,8 +114,4 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
     return [y_i8, mean_out, rstd_out]
 
 
-__golden__ = {
-    "kernel": {
-        "group_norm_silu_quant": "__golden_group_norm_silu_quant"
-    }
-}
+__golden__ = {"kernel": {"group_norm_silu_quant": "__golden_group_norm_silu_quant"}}

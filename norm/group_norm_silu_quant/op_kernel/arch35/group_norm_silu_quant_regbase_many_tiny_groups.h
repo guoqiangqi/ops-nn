@@ -41,39 +41,41 @@ public:
     static constexpr int64_t GROUPS_PER_TILE = 64;
     // hwNum<=32 => padElems<=AlignUp(32*4,32)/4=32(fp32) 或 AlignUp(32*2,32)/2=32(bf16/half), 故 MAX_PAD=32。
     static constexpr int64_t MAX_PAD = 32;
-    static constexpr int64_t TILE_CAP = GROUPS_PER_TILE * MAX_PAD;  // 2048: 每 tile fp32 元素容量
+    static constexpr int64_t TILE_CAP = GROUPS_PER_TILE * MAX_PAD; // 2048: 每 tile fp32 元素容量
 
     __aicore__ inline GroupNormSiluQuantManyTinyGroups(){};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR quantScale, GM_ADDR silu, GM_ADDR mean,
-                                GM_ADDR rstd, GM_ADDR workspace,
-                                const GroupNormSiluQuantRegbaseTilingData* tilingData)
+                                GM_ADDR rstd, GM_ADDR workspace, const GroupNormSiluQuantRegbaseTilingData* tilingData)
     {
-        (void)workspace;  // 本调度单遍完成, 不用 workspace(无跨核归约)
+        (void)workspace; // 本调度单遍完成, 不用 workspace(无跨核归约)
         tiling = tilingData;
         blockIdx = GetBlockIdx();
-        numGroups = tiling->numGroups;
-        hwNum = tiling->hwNum;
         shapeC = tiling->shapeC;
         shapeD = tiling->shapeD;
+        numGroups = tiling->numGroups;
+        hwNum = tiling->hwNum;
         shapeQuantScale = tiling->shapeQuantScale;
         perChannelScale = (shapeQuantScale != 1);
-        eps = tiling->epsilon;
         activateSilu = (tiling->activateSilu != 0);
+        eps = tiling->epsilon;
         realCoreNum = tiling->realCoreNum;
         numPerCore = tiling->numPerCore;
         numLastCore = tiling->numLastCore;
 
-        // shapeD==1 => elemNum==hwNum, 每组 hwNum 个元素。1/N = 1/hwNum(与 golden numRec 逐位一致: 同一整数的 fp32 倒数)。
+        // shapeD==1 => elemNum==hwNum, 每组 hwNum 个元素。1/N = 1/hwNum(与 golden numRec 逐位一致: 同一整数的 fp32
+        // 倒数)。
         invCnt = 1.0f / static_cast<float>(hwNum);
         // 统一组内行跨距 padElems(元素数): 取 RoundUp(hwNum,32)。hwNum<=32(host 守卫)=> padElems 恒为 32。
         // 选 32 的倍数的关键: (1) fp32 归约 srcRepStride=padElems/8 为整数; (2) int8 落盘每组行按 32B 对齐
         //   (CopySilu2Gm 的 DataCopyPad 以 32B 块粒度从 UB 读, 非 32B 行会跨组错位/越界, 见 base.h 注释)。
-        // fp32 与 int8 用同一 element index(contiguous Cast 保持下标)=> fp32 行 =padElems*4B, int8 行 =padElems*1B, 均 32B 对齐。
-        padElems = ((hwNum + (BLOCK_SIZE - 1)) / BLOCK_SIZE) * BLOCK_SIZE;  // = 32
-        srcRepStride = static_cast<int32_t>(padElems / (BLOCK_SIZE / sizeof(float)));  // padElems*4/32 = padElems/8 = 4
+        // fp32 与 int8 用同一 element index(contiguous Cast 保持下标)=> fp32 行 =padElems*4B, int8 行 =padElems*1B, 均
+        // 32B 对齐。
+        padElems = ((hwNum + (BLOCK_SIZE - 1)) / BLOCK_SIZE) * BLOCK_SIZE;            // = 32
+        srcRepStride = static_cast<int32_t>(padElems / (BLOCK_SIZE / sizeof(float))); // padElems*4/32 = padElems/8 = 4
         // 载入时把 T1 每组行强制对齐到 padElems 个元素: DataCopyPad 的 dstStride 令
-        //   actDstStride = AlignUp(dstStride*32 + hwNum*sizeof(T1), 32) = dstStride*32 + baseBytes 恰 = padElems*sizeof(T1)。
+        //   actDstStride = AlignUp(dstStride*32 + hwNum*sizeof(T1), 32) = dstStride*32 + baseBytes 恰 =
+        //   padElems*sizeof(T1)。
         int64_t baseBytes = ((hwNum * static_cast<int64_t>(sizeof(T1)) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
         loadDstStride = static_cast<uint32_t>((padElems * static_cast<int64_t>(sizeof(T1)) - baseBytes) / BLOCK_SIZE);
 
@@ -85,17 +87,23 @@ public:
                                          GM_ADDR mean, GM_ADDR rstd)
     {
         xGm.SetGlobalBuffer((__gm__ T1*)x);
-        if (gamma != nullptr) { hasGamma = true; gammaGm.SetGlobalBuffer((__gm__ T2*)gamma); }
-        if (beta != nullptr) { hasBeta = true; betaGm.SetGlobalBuffer((__gm__ T2*)beta); }
         quantScaleGm.SetGlobalBuffer((__gm__ float*)quantScale);
         siluGm.SetGlobalBuffer((__gm__ int8_t*)silu);
+        if (beta != nullptr) {
+            hasBeta = true;
+            betaGm.SetGlobalBuffer((__gm__ T2*)beta);
+        }
+        if (gamma != nullptr) {
+            hasGamma = true;
+            gammaGm.SetGlobalBuffer((__gm__ T2*)gamma);
+        }
         // mean/rstd 输出 dtype 跟随 split_reduce 同约定: T2==fp32 走 float 输出, 否则走 T1(half/bf16)输出。
         if constexpr (sizeof(T2) == sizeof(float)) {
-            meanT2Gm.SetGlobalBuffer((__gm__ T2*)mean);
             rstdT2Gm.SetGlobalBuffer((__gm__ T2*)rstd);
+            meanT2Gm.SetGlobalBuffer((__gm__ T2*)mean);
         } else {
-            meanGm.SetGlobalBuffer((__gm__ T1*)mean);
             rstdGm.SetGlobalBuffer((__gm__ T1*)rstd);
+            meanGm.SetGlobalBuffer((__gm__ T1*)mean);
         }
     }
 
@@ -106,11 +114,11 @@ public:
         // 故归约的 src(xf/sq)与 dst(sum/sqSum)各多留 1 个 VL_FP32 余量, 避免越过 buffer 末尾读/写。
         pipe.InitBuffer(inQue, 2, TILE_CAP * sizeof(T1));
         pipe.InitBuffer(outQue, 2, TILE_CAP * sizeof(int8_t));
-        pipe.InitBuffer(xfBuf, (TILE_CAP + VL_FP32) * sizeof(float));   // x(fp32); 归约后原地做 normalize
-        pipe.InitBuffer(sqBuf, (TILE_CAP + VL_FP32) * sizeof(float));   // x^2 / sigmoid 暂存 / int16 量化中转(复用)
-        pipe.InitBuffer(aExpBuf, TILE_CAP * sizeof(float));   // 广播后的 A(=rstd*gamma) / invqs / fp16 量化中转(复用)
-        pipe.InitBuffer(bExpBuf, TILE_CAP * sizeof(float));   // 广播后的 Bb(=beta-mean*A)
-        pipe.InitBuffer(brcbBuf, B * 8 * sizeof(float));      // Brcb 输出([B][8] 块)
+        pipe.InitBuffer(xfBuf, (TILE_CAP + VL_FP32) * sizeof(float)); // x(fp32); 归约后原地做 normalize
+        pipe.InitBuffer(sqBuf, (TILE_CAP + VL_FP32) * sizeof(float)); // x^2 / sigmoid 暂存 / int16 量化中转(复用)
+        pipe.InitBuffer(aExpBuf, TILE_CAP * sizeof(float)); // 广播后的 A(=rstd*gamma) / invqs / fp16 量化中转(复用)
+        pipe.InitBuffer(bExpBuf, TILE_CAP * sizeof(float)); // 广播后的 Bb(=beta-mean*A)
+        pipe.InitBuffer(brcbBuf, B * 8 * sizeof(float));    // Brcb 输出([B][8] 块)
         // per-group 标量(B 宽 fp32); 归约 dst 多留 VL_FP32 余量
         pipe.InitBuffer(sumBuf, (B + VL_FP32) * sizeof(float));
         pipe.InitBuffer(sqSumBuf, (B + VL_FP32) * sizeof(float));
@@ -166,7 +174,7 @@ private:
     // 一批 curB 个连续组(channel 连续 [cBase, cBase+curB), 无回绕)。
     __aicore__ inline void ProcessTile(int64_t gTile, int64_t curB, int64_t cBase)
     {
-        const int32_t n = static_cast<int32_t>(curB * padElems);  // 本 tile 参与向量计算的元素数(含 gap)
+        const int32_t n = static_cast<int32_t>(curB * padElems); // 本 tile 参与向量计算的元素数(含 gap)
         CopyInTile(gTile, curB, n);
         ComputeMeanRstdTile(curB, n);
         float invqsScalar = 1.0f;
@@ -195,7 +203,7 @@ private:
         DataCopyExtParams cp{static_cast<uint16_t>(curB), static_cast<uint32_t>(hwNum * sizeof(T1)), 0,
                              static_cast<int64_t>(loadDstStride), 0};
         DataCopyPadExtParams<T1> pad{false, 0, 0, 0};
-        DataCopyPad(xin, xGm[gTile * hwNum], cp, pad);  // group 实例 g_global 在 x 上偏移 g_global*hwNum(连续)
+        DataCopyPad(xin, xGm[gTile * hwNum], cp, pad); // group 实例 g_global 在 x 上偏移 g_global*hwNum(连续)
         inQue.EnQue(xin);
         xin = inQue.DeQue<T1>();
         Cast(xf, xin, RoundMode::CAST_NONE, n);
@@ -221,26 +229,27 @@ private:
         PipeBarrier<PIPE_V>();
         WholeReduceSum(sumT, xf, static_cast<int32_t>(hwNum), cb, 1, 1, srcRepStride);
         PipeBarrier<PIPE_V>();
-        Muls(meanT, sumT, invCnt, cb);                 // mean = sum / hwNum
+        Muls(meanT, sumT, invCnt, cb); // mean = sum / hwNum
         PipeBarrier<PIPE_V>();
         // ---- Pass2: var = Σ(x-mean)²/hwNum(两遍法)。避免 E[x²]-mean² 对低方差组(hw 小)的 catastrophic
         //      cancellation(会致 rstd 偏差且放大微抖成偶现), 对齐 golden np.var 的两遍算法。 ----
-        BroadcastGroups(aExp, meanT, curB);            // meanExp[g*padElems+j] = mean[g]
-        Sub(sq, xf, aExp, n);                          // x - mean(gap: 0-mean, 归约 mask=hwNum 屏蔽 gap)
+        BroadcastGroups(aExp, meanT, curB); // meanExp[g*padElems+j] = mean[g]
+        Sub(sq, xf, aExp, n);               // x - mean(gap: 0-mean, 归约 mask=hwNum 屏蔽 gap)
         PipeBarrier<PIPE_V>();
-        Mul(sq, sq, sq, n);                            // (x-mean)²
+        Mul(sq, sq, sq, n); // (x-mean)²
         PipeBarrier<PIPE_V>();
-        Duplicate(sq[n], 0.0f, static_cast<int32_t>(VL_FP32));  // 清归约过读 slack(sqBuf 复用为 int16 量化, slack 残留可能 NaN)
+        Duplicate(sq[n], 0.0f,
+                  static_cast<int32_t>(VL_FP32)); // 清归约过读 slack(sqBuf 复用为 int16 量化, slack 残留可能 NaN)
         PipeBarrier<PIPE_V>();
         WholeReduceSum(sqSumT, sq, static_cast<int32_t>(hwNum), cb, 1, 1, srcRepStride);
         PipeBarrier<PIPE_V>();
-        Muls(tmp, sqSumT, invCnt, cb);                 // var = M2 / hwNum
+        Muls(tmp, sqSumT, invCnt, cb); // var = M2 / hwNum
         PipeBarrier<PIPE_V>();
-        Adds(tmp, tmp, eps, cb);                       // var + eps
+        Adds(tmp, tmp, eps, cb); // var + eps
         PipeBarrier<PIPE_V>();
-        Sqrt(tmp, tmp, cb);                            // sqrt(var+eps)
+        Sqrt(tmp, tmp, cb); // sqrt(var+eps)
         PipeBarrier<PIPE_V>();
-        Div(rstdT, one, tmp, cb);                      // rstd = 1/sqrt(var+eps)
+        Div(rstdT, one, tmp, cb); // rstd = 1/sqrt(var+eps)
         PipeBarrier<PIPE_V>();
     }
 
@@ -298,15 +307,15 @@ private:
         if (hasGamma) {
             Mul(aVec, rstdT, gammaT, cb);
         } else {
-            Adds(aVec, rstdT, 0.0f, cb);  // A = rstd
+            Adds(aVec, rstdT, 0.0f, cb); // A = rstd
         }
         PipeBarrier<PIPE_V>();
-        Mul(tmp, meanT, aVec, cb);        // mean*A
+        Mul(tmp, meanT, aVec, cb); // mean*A
         PipeBarrier<PIPE_V>();
         if (hasBeta) {
-            Sub(bVec, betaT, tmp, cb);    // Bb = beta - mean*A
+            Sub(bVec, betaT, tmp, cb); // Bb = beta - mean*A
         } else {
-            Muls(bVec, tmp, -1.0f, cb);   // Bb = -mean*A
+            Muls(bVec, tmp, -1.0f, cb); // Bb = -mean*A
         }
         PipeBarrier<PIPE_V>();
     }
@@ -325,23 +334,23 @@ private:
         LocalTensor<float> bExp = bExpBuf.Get<float>();
         BroadcastGroups(aExp, aVec, curB);
         BroadcastGroups(bExp, bVec, curB);
-        Mul(xf, xf, aExp, n);             // x * A[g]
+        Mul(xf, xf, aExp, n); // x * A[g]
         PipeBarrier<PIPE_V>();
-        Add(xf, xf, bExp, n);             // + Bb[g]  => 归一化后(pre-silu)
+        Add(xf, xf, bExp, n); // + Bb[g]  => 归一化后(pre-silu)
         PipeBarrier<PIPE_V>();
         // ---- silu ----
         if (activateSilu) {
             Sigmoid(sq, xf, n);
             PipeBarrier<PIPE_V>();
-            Mul(xf, xf, sq, n);           // y = x * sigmoid(x)
+            Mul(xf, xf, sq, n); // y = x * sigmoid(x)
             PipeBarrier<PIPE_V>();
         }
         // ---- 量化 y/quantScale ----
         if (perChannelScale) {
-            LocalTensor<float> qsInv = tmpBuf.Get<float>();  // 复用 tmp(B 宽)存 invqs
+            LocalTensor<float> qsInv = tmpBuf.Get<float>(); // 复用 tmp(B 宽)存 invqs
             Div(qsInv, one, qsRaw, cb);
             PipeBarrier<PIPE_V>();
-            BroadcastGroups(aExp, qsInv, curB);              // 复用 aExp 存广播后的 invqs
+            BroadcastGroups(aExp, qsInv, curB); // 复用 aExp 存广播后的 invqs
             Mul(xf, xf, aExp, n);
             PipeBarrier<PIPE_V>();
         } else {
@@ -371,7 +380,8 @@ private:
         Cast(yo, yh, RoundMode::CAST_RINT, n);
         outQue.EnQue(yo);
         yo = outQue.DeQue<int8_t>();
-        // 逐组连续落盘: UB 组行按 padElems(int8 字节)对齐, GM 上 hwNum 连续; CopySilu2Gm 在 padElems!=hwNum 时逐行拷贝。
+        // 逐组连续落盘: UB 组行按 padElems(int8 字节)对齐, GM 上 hwNum 连续; CopySilu2Gm 在 padElems!=hwNum
+        // 时逐行拷贝。
         CopySilu2Gm<int8_t>(siluGm[gTile * hwNum], yo, static_cast<uint16_t>(curB), static_cast<uint32_t>(hwNum),
                             static_cast<uint32_t>(padElems));
         outQue.FreeTensor(yo);
@@ -383,11 +393,11 @@ private:
     {
         LocalTensor<float> brc = brcbBuf.Get<float>();
         uint8_t rep = static_cast<uint8_t>((curB + 7) / 8);
-        Brcb(brc, src, rep, {1, 8});  // brc[g*8 + l] = src[g]  (PIPE_V 写 brc)
+        Brcb(brc, src, rep, {1, 8}); // brc[g*8 + l] = src[g]  (PIPE_V 写 brc)
         // V->MTE2: 保证 Brcb 写完 brc, 再让 UB->UB DataCopy(MTE2)读; 否则 DataCopy 读到未写完的 brc(偶现整组标量错)。
         SetFlag<HardEvent::V_MTE2>(evV2M2);
         WaitFlag<HardEvent::V_MTE2>(evV2M2);
-        uint16_t m = static_cast<uint16_t>(padElems / 8);  // 每组占 m 个 32B 块
+        uint16_t m = static_cast<uint16_t>(padElems / 8); // 每组占 m 个 32B 块
         for (uint16_t b = 0; b < m; b++) {
             // 每次拷 curB 个块(每块 1*32B=8 fp32): dst 块位置 g*m + b(dstStride=m-1), src 块位置 g(srcStride=0)。
             DataCopy(dst[b * 8], brc, DataCopyParams{static_cast<uint16_t>(curB), 1, 0, static_cast<uint16_t>(m - 1)});
@@ -406,8 +416,7 @@ private:
             // float 输出: DataCopyPad(MTE3) 直接读 UB fp32, 需 V->MTE3
             SetFlag<HardEvent::V_MTE3>(evV2M3);
             WaitFlag<HardEvent::V_MTE3>(evV2M3);
-            CopyMeanAndRstd2Gm<float>(meanT2Gm[gTile], rstdT2Gm[gTile], meanT, rstdT, 1,
-                                      static_cast<uint32_t>(curB));
+            CopyMeanAndRstd2Gm<float>(meanT2Gm[gTile], rstdT2Gm[gTile], meanT, rstdT, 1, static_cast<uint32_t>(curB));
             // 串行化这次 mean/rstd 落盘: 下一 tile 会用 V 覆写同一 meanBuf/rstdBuf, 需等本次 MTE3 读完(MTE3->V)。
             SetFlag<HardEvent::MTE3_V>(evM3V);
             WaitFlag<HardEvent::MTE3_V>(evM3V);
@@ -419,8 +428,8 @@ private:
             LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
             LocalTensor<T1> meanO = meanOutBuf.Get<T1>();
             LocalTensor<T1> rstdO = rstdOutBuf.Get<T1>();
-            ProcessMeanAndRstd<T1>(meanLocal, meanO, meanGm, rstdLocal, rstdO, rstdGm,
-                                   static_cast<uint64_t>(gTile), static_cast<uint32_t>(curB));
+            ProcessMeanAndRstd<T1>(meanLocal, meanO, meanGm, rstdLocal, rstdO, rstdGm, static_cast<uint64_t>(gTile),
+                                   static_cast<uint32_t>(curB));
             // 串行化: 下一 tile 会 V 覆写 meanOutBuf/rstdOutBuf, 需等本次内部 MTE3 落盘读完(MTE3->V)。
             SetFlag<HardEvent::MTE3_V>(evM3V);
             WaitFlag<HardEvent::MTE3_V>(evM3V);
@@ -452,14 +461,14 @@ private:
     TBuf<> rstdOutBuf;
 
     GlobalTensor<T1> xGm;
-    GlobalTensor<T2> gammaGm;
-    GlobalTensor<T2> betaGm;
-    GlobalTensor<float> quantScaleGm;
-    GlobalTensor<int8_t> siluGm;
     GlobalTensor<T1> meanGm;
+    GlobalTensor<T2> gammaGm;
     GlobalTensor<T1> rstdGm;
+    GlobalTensor<T2> betaGm;
     GlobalTensor<T2> meanT2Gm;
+    GlobalTensor<float> quantScaleGm;
     GlobalTensor<T2> rstdT2Gm;
+    GlobalTensor<int8_t> siluGm;
 
     const GroupNormSiluQuantRegbaseTilingData* tiling;
     int64_t blockIdx;
@@ -483,8 +492,8 @@ private:
     event_t evM2V;
     event_t evV2M3;
     event_t evM3V;
-    event_t evV2M2;   // Brcb(V) -> 广播 DataCopy(MTE2) 的 V->MTE2 同步
-    event_t evM2V2;   // 广播 DataCopy(MTE2) -> 消费 Mul(V) 的 MTE2->V 同步
+    event_t evV2M2; // Brcb(V) -> 广播 DataCopy(MTE2) 的 V->MTE2 同步
+    event_t evM2V2; // 广播 DataCopy(MTE2) -> 消费 Mul(V) 的 MTE2->V 同步
 };
 
 } // namespace GroupNormSiluQuant

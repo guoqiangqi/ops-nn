@@ -37,22 +37,27 @@ TILING_DATA_FIELD_DEF(int64_t, shapeN);
 TILING_DATA_FIELD_DEF(int64_t, shapeC);
 TILING_DATA_FIELD_DEF(int64_t, shapeD);
 TILING_DATA_FIELD_DEF(int64_t, shapeQuantScale);
+// 多核切分
 TILING_DATA_FIELD_DEF(int64_t, realCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, numPerCore);
 TILING_DATA_FIELD_DEF(int64_t, numLastCore);
+// 主循环/分块
 TILING_DATA_FIELD_DEF(int64_t, processSize);
 TILING_DATA_FIELD_DEF(int64_t, loopNum);
 TILING_DATA_FIELD_DEF(int64_t, loopTail);
 TILING_DATA_FIELD_DEF(int64_t, innerLoopNum);
 TILING_DATA_FIELD_DEF(int64_t, innerLoopTail);
+// tilingKey 与算法参数
 TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(int64_t, activateSilu);
 TILING_DATA_FIELD_DEF(int64_t, parallelN);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
+// 二分累加参数
 TILING_DATA_FIELD_DEF(int64_t, dichotomyAddPower);
 TILING_DATA_FIELD_DEF(int64_t, dichotomyAddK);
 TILING_DATA_FIELD_DEF(int64_t, dichotomyAddLastNum);
+// 归约/分组参数
 TILING_DATA_FIELD_DEF(int64_t, powerOfTwoForReduce);
 TILING_DATA_FIELD_DEF(int64_t, coresPerGroup);
 TILING_DATA_FIELD_DEF(float, groupInvCnt);
@@ -81,8 +86,8 @@ enum class GroupNormSiluQuantRegbaseTilingKey : int64_t {
     TILINGKEY_R_FULL_LOAD = 1110,
     TILINGKEY_R_PARTIAL_LOAD_GENERALIZED = 1120,
     TILINGKEY_R_FULL_LOAD_GENERALIZED = 1130,
-    TILINGKEY_R_SPLIT_REDUCE = 1140,  // 少组+大reduce:按shapeD通道把单组切到多核,两阶段跨核Welford
-    TILINGKEY_MANY_TINY_GROUPS = 1150  // 多小组+tiny reduce:把"组"放到向量lane,一条VF批量算多组,摊薄per-group开销
+    TILINGKEY_R_SPLIT_REDUCE = 1140, // 少组+大reduce:按shapeD通道把单组切到多核,两阶段跨核Welford
+    TILINGKEY_MANY_TINY_GROUPS = 1150 // 多小组+tiny reduce:把"组"放到向量lane,一条VF批量算多组,摊薄per-group开销
 };
 } // namespace optiling
 

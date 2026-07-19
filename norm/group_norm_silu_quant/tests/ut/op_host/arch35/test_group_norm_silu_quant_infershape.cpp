@@ -33,7 +33,7 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape& s)
     }
     return v;
 }
-}  // namespace
+} // namespace
 
 class GroupNormSiluQuantInferShapeTest : public testing::Test {
 protected:

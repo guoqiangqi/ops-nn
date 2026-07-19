@@ -42,14 +42,14 @@ static const float DEFAULT_EPS = 1e-5;
 static const bool DEFAULT_ACTIVATESILU = true;
 static const uint64_t NDDMA_MAX_SIZE = 32; // 可根据实际测试结果更改此值
 
-inline static int64_t CeilDiv(int64_t value, int64_t factor)
+inline static int64_t CeilDiv(int64_t dividendVal, int64_t divisorVal)
 {
-    if (factor == 0) {
-        return value;
-    } else if (value % factor == 0) {
-        return value / factor;
+    if (divisorVal == 0) {
+        return dividendVal;
+    } else if (dividendVal % divisorVal == 0) {
+        return dividendVal / divisorVal;
     } else {
-        return value / factor + 1;
+        return dividendVal / divisorVal + 1;
     }
 }
 
@@ -69,8 +69,7 @@ inline static uint64_t CalcQuantScaleUbSize(uint64_t shapeQuantScale, uint64_t b
     return RoundUp(static_cast<uint64_t>(shapeQuantScale) * FLOAT32_BYTES, blockSize);
 }
 
-static ge::graphStatus CheckGammaParam(const gert::TilingContext* context, const ge::DataType& xDtype,
-                                       uint64_t channel)
+static ge::graphStatus CheckGammaParam(const gert::TilingContext* context, const ge::DataType& xDtype, uint64_t channel)
 {
     auto gammaShapePtr = context->GetOptionalInputShape(INPUT_IDX_GAMMA);
     auto gammaDtypePtr = context->GetOptionalInputDesc(INPUT_IDX_GAMMA);
@@ -91,12 +90,11 @@ static ge::graphStatus CheckGammaParam(const gert::TilingContext* context, const
                 return ge::GRAPH_FAILED);
     auto gammaDtype = gammaDtypePtr->GetDataType();
     OP_CHECK_IF((gammaDtype != xDtype),
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "x, gamma",
-                    (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
-                     ge::TypeUtils::DataTypeToSerialString(gammaDtype))
-                        .c_str(),
-                    "The dtype of gamma must be the same as x"),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, gamma",
+                                                       (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                                                        ge::TypeUtils::DataTypeToSerialString(gammaDtype))
+                                                           .c_str(),
+                                                       "The dtype of gamma must be the same as x"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -107,22 +105,21 @@ static ge::graphStatus CheckBetaParam(const gert::TilingContext* context, const 
     auto betaDtypePtr = context->GetOptionalInputDesc(INPUT_IDX_BETA);
     auto betaShape = betaShapePtr->GetStorageShape();
     uint64_t betaSizes = betaShape.GetDim(DIM_0);
-    OP_CHECK_IF((betaShape.GetDimNum() != 1 || betaSizes != channel),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "beta", Ops::Base::ToString(betaShape).c_str(),
-                    ("Beta dimension should be one, and the shape of beta must be "
-                     "the same as channel(dim[1] of input x), got beta size = " +
-                     std::to_string(betaSizes) + ", channel = " + std::to_string(channel))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (betaShape.GetDimNum() != 1 || betaSizes != channel),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "beta", Ops::Base::ToString(betaShape).c_str(),
+                                              ("Beta dimension should be one, and the shape of beta must be "
+                                               "the same as channel(dim[1] of input x), got beta size = " +
+                                               std::to_string(betaSizes) + ", channel = " + std::to_string(channel))
+                                                  .c_str()),
+        return ge::GRAPH_FAILED);
     auto betaDtype = betaDtypePtr->GetDataType();
     OP_CHECK_IF((betaDtype != xDtype),
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "x, beta",
-                    (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
-                     ge::TypeUtils::DataTypeToSerialString(betaDtype))
-                        .c_str(),
-                    "The dtype of beta must be the same as x"),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, beta",
+                                                       (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                                                        ge::TypeUtils::DataTypeToSerialString(betaDtype))
+                                                           .c_str(),
+                                                       "The dtype of beta must be the same as x"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -316,15 +313,17 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext* context,
 static uint64_t CalcFoldQuantScaleUbSize(const gert::TilingContext* context,
                                          GroupNormSiluQuantRegbaseTilingData& tilingData, uint32_t blockSize)
 {
-    // fold(hwNum<=NDDMA)+per-channel 时 quantScale 按 fold 布局复制成 numGroups*elemNumAlign(同 gamma); 否则 per-channel 只需 shapeC。
-    // 大 channel(shapeC>MAX_CHANNEL_SIZE)走 R_PARTIAL_LOAD_GENERALIZED, kernel 按 shapeC 逐通道读、不 fold; 故大 channel 不 fold。
+    // fold(hwNum<=NDDMA)+per-channel 时 quantScale 按 fold 布局复制成 numGroups*elemNumAlign(同 gamma); 否则
+    // per-channel 只需 shapeC。 大 channel(shapeC>MAX_CHANNEL_SIZE)走 R_PARTIAL_LOAD_GENERALIZED, kernel 按 shapeC
+    // 逐通道读、不 fold; 故大 channel 不 fold。
     bool couldFold = (tilingData.get_hwNum() <= static_cast<int64_t>(NDDMA_MAX_SIZE)) &&
                      (static_cast<uint64_t>(tilingData.get_shapeC()) <= MAX_CHANNEL_SIZE);
     // fold 布局的 quantScale 仅 per-channel 需要; per-tensor 只广播 1 个标量。
     bool perChannelScale = (tilingData.get_shapeQuantScale() != 1);
     if (couldFold && perChannelScale) {
-        // 必须与 kernel 侧一致:CopyQuantScale2UBByNDDMA 以 elemNumAlign=RoundUp<x_dtype>(elemNum)(fp16/bf16 下为 16)为每组
-        // dst stride 复制 quantScale。此前误用 blockSize/FLOAT32_BYTES(=8), elemNum 非 16 倍数时少预留一半 → VEC_ERROR。
+        // 必须与 kernel 侧一致:CopyQuantScale2UBByNDDMA 以 elemNumAlign=RoundUp<x_dtype>(elemNum)(fp16/bf16 下为
+        // 16)为每组 dst stride 复制 quantScale。此前误用 blockSize/FLOAT32_BYTES(=8), elemNum 非 16 倍数时少预留一半 →
+        // VEC_ERROR。
         uint64_t xDtypeSizeForQs = ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType());
         uint64_t qsBlockElem = (xDtypeSizeForQs == 0) ? (blockSize / FLOAT32_BYTES) : (blockSize / xDtypeSizeForQs);
         uint64_t eleNumAlign = RoundUp(tilingData.get_elemNum(), qsBlockElem);
@@ -336,11 +335,15 @@ static uint64_t CalcFoldQuantScaleUbSize(const gert::TilingContext* context,
 
 // 尝试走 R_FULL_LOAD(1110): 直接全载, 或用 move_align 搬 gamma/beta 后再试。设 key 成功则返回 true。逐行原样保留。
 static bool TrySetFullLoad(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData,
-                          bool& isReduceFullLoad, uint64_t& maxReduceCount, uint64_t ubRemain, uint64_t& otherUbSize,
-                          uint64_t gammaUbSize, uint64_t betaUbSize, uint64_t gammaNewUbSize, uint64_t betaNewUbSize,
-                          uint64_t reduceCount, bool hasOptional, uint64_t xDtypeSize)
+                           bool& isReduceFullLoad, uint64_t& maxReduceCount, uint64_t ubRemain, uint64_t& otherUbSize,
+                           uint64_t gammaUbSize, uint64_t betaUbSize, uint64_t gammaNewUbSize, uint64_t betaNewUbSize,
+                           uint64_t reduceCount, bool hasOptional, uint64_t xDtypeSize)
 {
-    // 大 channel(shapeC>MAX_CHANNEL) + 小 hwNum(<=NDDMA) 时不能走 R_FULL_LOAD(1110): 其 kernel isFold 会 fold 复制 → 越界 VEC_ERROR。
+    if (xDtypeSize == 0) {
+        return false;
+    }
+    // 大 channel(shapeC>MAX_CHANNEL) + 小 hwNum(<=NDDMA) 时不能走 R_FULL_LOAD(1110): 其 kernel isFold 会 fold 复制 →
+    // 越界 VEC_ERROR。
     bool foldMismatch = (static_cast<uint64_t>(tilingData.get_shapeC()) > MAX_CHANNEL_SIZE) &&
                         (tilingData.get_hwNum() <= static_cast<int64_t>(NDDMA_MAX_SIZE));
     if (maxReduceCount > reduceCount && !foldMismatch) {
@@ -367,22 +370,23 @@ static bool TrySetFullLoad(const gert::TilingContext* context, GroupNormSiluQuan
 // R 轴过大无法全载的最终回落: 大 channel+有 gamma/beta 走 R_PARTIAL_LOAD_GENERALIZED(1120), 否则 R_PARTIAL_LOAD(1100)。
 // 逐行原样保留。
 static void SetPartialFallback(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData,
-                              bool& isReduceFullLoad, uint64_t& ubRemain, uint64_t gammaUbSize, uint64_t betaUbSize,
-                              uint64_t meanUbSize, uint64_t rstdUbSize, uint64_t meanUbExtraSize,
-                              uint64_t rstdUbExtraSize, uint64_t quantScaleUbSize, uint64_t ubSize, uint32_t blockSize,
-                              bool isLargeChannel, bool hasOptional)
+                               bool& isReduceFullLoad, uint64_t& ubRemain, uint64_t gammaUbSize, uint64_t betaUbSize,
+                               uint64_t meanUbSize, uint64_t rstdUbSize, uint64_t meanUbExtraSize,
+                               uint64_t rstdUbExtraSize, uint64_t quantScaleUbSize, uint64_t ubSize, uint32_t blockSize,
+                               bool isLargeChannel, bool hasOptional)
 {
     isReduceFullLoad = false;
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + rstdUbExtraSize;
     if (isLargeChannel && hasOptional) {
         ubRemain = ubSize - meanAndRstdSize - quantScaleUbSize;
-        int64_t tilingKey =
-            static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD_GENERALIZED);
+        int64_t tilingKey = static_cast<int64_t>(
+            GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD_GENERALIZED);
         tilingData.set_tilingKey(tilingKey);
     } else {
         gammaUbSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_GAMMA, 0, false);
         betaUbSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_BETA, 0, false);
-        // R_PARTIAL_LOAD(1100)不 fold, per-channel quantScale 只需 shapeC; 沿用 fold 预留会致下溢 → VEC_ERROR。故按非 fold 重算。
+        // R_PARTIAL_LOAD(1100)不 fold, per-channel quantScale 只需 shapeC; 沿用 fold 预留会致下溢 → VEC_ERROR。故按非
+        // fold 重算。
         quantScaleUbSize = CalcQuantScaleUbSize(tilingData.get_shapeQuantScale(), blockSize);
         ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize - quantScaleUbSize;
         int64_t tilingKey = static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD);
@@ -390,16 +394,21 @@ static void SetPartialFallback(const gert::TilingContext* context, GroupNormSilu
     }
 }
 
-// 全载失败后的回落: 尝试大 channel 全载泛化(1130), 否则落 R_PARTIAL_LOAD_GENERALIZED(1120)/R_PARTIAL_LOAD(1100)。逐行原样保留。
+// 全载失败后的回落: 尝试大 channel 全载泛化(1130), 否则落
+// R_PARTIAL_LOAD_GENERALIZED(1120)/R_PARTIAL_LOAD(1100)。逐行原样保留。
 static void SetGeneralizedOrPartial(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData,
-                                   bool& isReduceFullLoad, uint64_t& maxReduceCount, uint64_t& ubRemain,
-                                   uint64_t gammaUbSize, uint64_t betaUbSize, uint64_t meanUbSize, uint64_t rstdUbSize,
-                                   uint64_t meanUbExtraSize, uint64_t rstdUbExtraSize, uint64_t outDtypeSize,
-                                   uint64_t dichotomyAddExtraSize, uint64_t reduceCount, bool hasOptional,
-                                   uint64_t xDtypeSize, uint64_t ubSize, uint32_t blockSize)
+                                    bool& isReduceFullLoad, uint64_t& maxReduceCount, uint64_t& ubRemain,
+                                    uint64_t gammaUbSize, uint64_t betaUbSize, uint64_t meanUbSize, uint64_t rstdUbSize,
+                                    uint64_t meanUbExtraSize, uint64_t rstdUbExtraSize, uint64_t outDtypeSize,
+                                    uint64_t dichotomyAddExtraSize, uint64_t reduceCount, bool hasOptional,
+                                    uint64_t xDtypeSize, uint64_t ubSize, uint32_t blockSize)
 {
+    if (xDtypeSize == 0) {
+        return;
+    }
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
-    // 1110(唯一会 fold 的 key)的全载检查已在上面完成。后续 1130/1120/1100 均不 fold, per-channel quantScale 只需 shapeC。
+    // 1110(唯一会 fold 的 key)的全载检查已在上面完成。后续 1130/1120/1100 均不 fold, per-channel quantScale 只需
+    // shapeC。
     uint64_t quantScaleUbSize = CalcQuantScaleUbSize(tilingData.get_shapeQuantScale(), blockSize);
     uint64_t otherUbSize = gammaUbSize + betaUbSize + meanUbSize + rstdUbSize + quantScaleUbSize;
     if (outDtypeSize != FLOAT32_BYTES) {
@@ -422,8 +431,8 @@ static void SetGeneralizedOrPartial(const gert::TilingContext* context, GroupNor
             isReduceFullLoad = true;
             maxReduceCount = newMaxReduceCount;
             ubRemain = newUbRemain;
-            int64_t tilingKey =
-                static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_FULL_LOAD_GENERALIZED);
+            int64_t tilingKey = static_cast<int64_t>(
+                GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_FULL_LOAD_GENERALIZED);
             tilingData.set_tilingKey(tilingKey);
             return;
         }
@@ -435,7 +444,8 @@ static void SetGeneralizedOrPartial(const gert::TilingContext* context, GroupNor
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 }
 
-// 基础 otherUbSize(gamma/beta/mean/rstd/quantScale) + 非 fp32 输出时的 mean/rstd 额外 UB。输出 extras 与 outDtypeSize。逐行原样保留。
+// 基础 otherUbSize(gamma/beta/mean/rstd/quantScale) + 非 fp32 输出时的 mean/rstd 额外 UB。输出 extras 与
+// outDtypeSize。逐行原样保留。
 static uint64_t AccumulateBaseOtherUb(const gert::TilingContext* context,
                                       GroupNormSiluQuantRegbaseTilingData& tilingData, uint64_t gammaUbSize,
                                       uint64_t betaUbSize, uint64_t meanUbSize, uint64_t rstdUbSize,
@@ -622,7 +632,8 @@ static void SetUbTiling4WelfordPerf(const gert::TilingContext* context, GroupNor
 {
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
     uint32_t blockSize = compileInfo->blockSizePlatform;
-    // Align 路(r_partial_load)按 VL_FP32 粒度读 reduce 轴,行/块对齐必须按 VL_FP32(非 block),否则 kernel 过读越界(VEC_ERROR)。
+    // Align 路(r_partial_load)按 VL_FP32 粒度读 reduce 轴,行/块对齐必须按 VL_FP32(非 block),否则 kernel
+    // 过读越界(VEC_ERROR)。
     uint32_t reduceAlign = compileInfo->vectorLength / FLOAT32_BYTES;
     SetWelfordParallelN(context, xDtypeSize, ubRemain, tilingData);
     uint64_t loopNum = 0;
@@ -667,6 +678,9 @@ static uint64_t SolveWelfordGeneralizedCount(const gert::TilingContext* context,
                                              uint32_t xDtypeSize, uint64_t hwNumAlign, uint64_t maxReduceCount,
                                              uint64_t& gammaRealSize, uint64_t& betaRealSize)
 {
+    if (xDtypeSize == 0 || hwNumAlign == 0) {
+        return 0;
+    }
     uint64_t count = maxReduceCount / hwNumAlign;
     gammaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_GAMMA, count);
     betaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_BETA, count);
@@ -680,16 +694,20 @@ static uint64_t SolveWelfordGeneralizedCount(const gert::TilingContext* context,
     return count;
 }
 
-// kernel 对 quantScale 按 per-range 常驻 rows(=processSize/hwNumAlign)个 fp32; 上游只按 shapeQuantScale 预留, 不足时按实际
-// 用量补足差额(否则 dichotomyAddLocal 与 meanTensor 同地址、mean 输出被覆盖)。逐行原样保留。
+// kernel 对 quantScale 按 per-range 常驻 rows(=processSize/hwNumAlign)个 fp32; 上游只按 shapeQuantScale 预留,
+// 不足时按实际 用量补足差额(否则 dichotomyAddLocal 与 meanTensor 同地址、mean 输出被覆盖)。逐行原样保留。
 static void AdjustUbForQuantScale(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData,
                                   uint32_t& ubRemain, uint64_t processSize, uint64_t hwNumAlign, uint32_t blockSize)
 {
+    if (hwNumAlign == 0) {
+        return;
+    }
     uint64_t rowsForQuant = processSize / hwNumAlign;
-    uint64_t quantScaleKernelSize =
-        (rowsForQuant == 0) ? blockSize : RoundUp(rowsForQuant * FLOAT32_BYTES, static_cast<uint64_t>(blockSize));
-    uint64_t quantScaleReserved =
-        CalcQuantScaleUbSize(tilingData.get_shapeQuantScale(), static_cast<uint64_t>(blockSize));
+    uint64_t quantScaleKernelSize = (rowsForQuant == 0) ?
+                                        blockSize :
+                                        RoundUp(rowsForQuant * FLOAT32_BYTES, static_cast<uint64_t>(blockSize));
+    uint64_t quantScaleReserved = CalcQuantScaleUbSize(tilingData.get_shapeQuantScale(),
+                                                       static_cast<uint64_t>(blockSize));
     if (quantScaleKernelSize > quantScaleReserved) {
         uint64_t quantScaleExtra = quantScaleKernelSize - quantScaleReserved;
         ubRemain = ubRemain > quantScaleExtra ? ubRemain - quantScaleExtra : 0;
@@ -705,6 +723,9 @@ static void ComputeWelfordGeneralizedLoop(const gert::TilingContext* context,
                                           uint64_t& loopTail, uint64_t& processSize, uint64_t& innerLoopNum,
                                           uint64_t& innerLoopTail)
 {
+    if (xDtypeSize == 0 || hwNumAlign == 0) {
+        return;
+    }
     if (count >= 1) {
         loopNum = CeilDiv(tilingData.get_shapeD(), count);
         loopTail = (tilingData.get_shapeD() - (loopNum - 1) * count) * hwNumAlign;
@@ -729,51 +750,57 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context,
                                            GroupNormSiluQuantRegbaseTilingData& tilingData, uint32_t ubRemain,
                                            uint32_t xDtypeSize)
 {
+    if (xDtypeSize == 0) {
+        return;
+    }
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
     uint32_t blockSize = compileInfo->blockSizePlatform;
     // 本函数被 R_PARTIAL_LOAD_GENERALIZED(Align 路)与 R_FULL_LOAD(_GENERALIZED)(UnAlign 路)共用。
-    // Align 路按 VL_FP32 粒度读 reduce 轴,行/块对齐必须按 VL_FP32,否则 kernel 过读越界(VEC_ERROR);UnAlign 路维持 block 对齐。
+    // Align 路按 VL_FP32 粒度读 reduce 轴,行/块对齐必须按 VL_FP32,否则 kernel 过读越界(VEC_ERROR);UnAlign 路维持 block
+    // 对齐。
     int64_t curTilingKey = tilingData.get_tilingKey();
-    bool isPartialGeneralized =
-        (curTilingKey ==
-         static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD_GENERALIZED));
-    uint32_t reduceAlign = isPartialGeneralized ? (compileInfo->vectorLength / FLOAT32_BYTES) : (blockSize / xDtypeSize);
-    uint64_t loopNum = 0;
-    uint64_t loopTail = 0;
-    uint64_t processSize = 0;
-    uint64_t innerLoopNum = 0;
-    uint64_t innerLoopTail = 0;
-    uint64_t hwNum = tilingData.get_hwNum();
+    bool isPartialGeneralized = (curTilingKey ==
+                                 static_cast<int64_t>(
+                                     GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD_GENERALIZED));
+    uint32_t reduceAlign = isPartialGeneralized ? (compileInfo->vectorLength / FLOAT32_BYTES) :
+                                                  (blockSize / xDtypeSize);
+    uint64_t loopNumG = 0;
+    uint64_t loopTailG = 0;
+    uint64_t processSizeG = 0;
+    uint64_t innerLoopNumG = 0;
+    uint64_t innerLoopTailG = 0;
+    uint64_t hwNumG = tilingData.get_hwNum();
     if (xDtypeSize == 0) {
         OP_LOGE(context, "Division by zero!");
         return;
     }
-    uint64_t hwNumAlign = RoundUp(hwNum, reduceAlign);
+    uint64_t hwNumAlignG = RoundUp(hwNumG, reduceAlign);
     uint64_t maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
-    if (hwNumAlign == 0) {
+    if (hwNumAlignG == 0) {
         OP_LOGE(context, "Division by zero!");
         return;
     }
     uint64_t gammaRealSize = 0;
     uint64_t betaRealSize = 0;
-    uint64_t count = SolveWelfordGeneralizedCount(context, tilingData, ubRemain, xDtypeSize, hwNumAlign, maxReduceCount,
-                                                  gammaRealSize, betaRealSize);
-    ComputeWelfordGeneralizedLoop(context, tilingData, ubRemain, xDtypeSize, reduceAlign, hwNum, hwNumAlign, count,
-                                  gammaRealSize, betaRealSize, maxReduceCount, loopNum, loopTail, processSize,
-                                  innerLoopNum, innerLoopTail);
-    AdjustUbForQuantScale(context, tilingData, ubRemain, processSize, hwNumAlign, blockSize);
+    uint64_t count = SolveWelfordGeneralizedCount(context, tilingData, ubRemain, xDtypeSize, hwNumAlignG,
+                                                  maxReduceCount, gammaRealSize, betaRealSize);
+    ComputeWelfordGeneralizedLoop(context, tilingData, ubRemain, xDtypeSize, reduceAlign, hwNumG, hwNumAlignG, count,
+                                  gammaRealSize, betaRealSize, maxReduceCount, loopNumG, loopTailG, processSizeG,
+                                  innerLoopNumG, innerLoopTailG);
+    AdjustUbForQuantScale(context, tilingData, ubRemain, processSizeG, hwNumAlignG, blockSize);
     SetWelfordParallelN(context, xDtypeSize, ubRemain, tilingData);
-    tilingData.set_loopNum(loopNum);
-    tilingData.set_loopTail(loopTail);
-    tilingData.set_processSize(processSize);
-    tilingData.set_innerLoopNum(innerLoopNum);
-    tilingData.set_innerLoopTail(innerLoopTail);
+    tilingData.set_loopNum(loopNumG);
+    tilingData.set_loopTail(loopTailG);
+    tilingData.set_processSize(processSizeG);
+    tilingData.set_innerLoopNum(innerLoopNumG);
+    tilingData.set_innerLoopTail(innerLoopTailG);
 }
 
 static void SetUbTiling4Welford(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData,
                                 uint64_t maxReduceCount, uint64_t ubRemain, uint32_t xDtypeSize)
 {
-    if (tilingData.get_tilingKey() == static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD)) {
+    if (tilingData.get_tilingKey() ==
+        static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_PARTIAL_LOAD)) {
         return SetUbTiling4WelfordPerf(context, tilingData, maxReduceCount, ubRemain, xDtypeSize);
     }
     return SetUbTiling4WelfordGeneralized(context, tilingData, ubRemain, xDtypeSize);
@@ -855,7 +882,7 @@ static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluQuan
     tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() -
                                tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
     tilingData.set_shapeN(shapeN);
-    tilingData.set_coresPerGroup(1);  // 默认非 split-reduce; split-reduce 分支会覆盖
+    tilingData.set_coresPerGroup(1); // 默认非 split-reduce; split-reduce 分支会覆盖
     tilingData.set_groupInvCnt(1.0f);
     uint64_t xShapeSize = xShape.GetShapeSize();
     if (xShapeSize == 0) {
@@ -870,24 +897,24 @@ static uint64_t MaybeSetSplitReduce(const gert::TilingContext* context, GroupNor
 {
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
     uint64_t totalCore = compileInfo->totalCoreNum;
-    int64_t aAxis = tilingData.get_shapeN() * tilingData.get_numGroups();  // N*num_groups
+    int64_t aAxis = tilingData.get_shapeN() * tilingData.get_numGroups(); // N*num_groups
     int64_t shapeD = tilingData.get_shapeD();
     int64_t elemNum = tilingData.get_elemNum();
     // 触发条件:A轴欠并行 + 每组 reduce 足够大(单核会很慢) + 通道可切
-    const int64_t SPLIT_MIN_ELEM = 65536;  // 单组元素数阈值,小于此单核已够快,不切
+    const int64_t SPLIT_MIN_ELEM = 65536; // 单组元素数阈值,小于此单核已够快,不切
     if (aAxis <= 0 || (uint64_t)aAxis >= totalCore || shapeD < 2 || elemNum < SPLIT_MIN_ELEM) {
         return 0;
     }
     int64_t coresPerGroup = static_cast<int64_t>(totalCore) / aAxis;
     if (coresPerGroup > shapeD) {
-        coresPerGroup = shapeD;  // 不能超过通道数
+        coresPerGroup = shapeD; // 不能超过通道数
     }
     if (coresPerGroup < 2) {
         return 0;
     }
     tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_SPLIT_REDUCE));
     tilingData.set_coresPerGroup(coresPerGroup);
-    tilingData.set_groupInvCnt(1.0f / static_cast<float>(elemNum));  // 1/(shapeD*hwNum)
+    tilingData.set_groupInvCnt(1.0f / static_cast<float>(elemNum)); // 1/(shapeD*hwNum)
     tilingData.set_realCoreNum(aAxis * coresPerGroup);
     tilingData.set_ubSize(compileInfo->ubSizePlatForm);
     // userWorkspace: 每核 2 个 float(sum,sumsq),按 32B 对齐
@@ -897,32 +924,33 @@ static uint64_t MaybeSetSplitReduce(const gert::TilingContext* context, GroupNor
 
 // 多小组 + tiny reduce:把"组"放到向量 lane,一条 VF 批量算多组,摊薄 per-group 固定开销。
 // 与 split_reduce 互斥(它要 A 轴欠并行 + 大 reduce;这里要 A 轴已满并行 + 极小 reduce)。
-// v1 仅接管最高价值的清晰子集:shapeD==1(每组 1 通道→gamma/beta/quantScale per-group)+ hwNum 小 + 大通道(当前走慢的 1130)。
+// v1 仅接管最高价值的清晰子集:shapeD==1(每组 1 通道→gamma/beta/quantScale per-group)+ hwNum 小 + 大通道(当前走慢的
+// 1130)。
 static bool MaybeSetManyTinyGroups(const gert::TilingContext* context, GroupNormSiluQuantRegbaseTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
     uint64_t totalCore = compileInfo->totalCoreNum;
-    int64_t aAxis = tilingData.get_shapeN() * tilingData.get_numGroups();  // N*num_groups
+    int64_t aAxis = tilingData.get_shapeN() * tilingData.get_numGroups(); // N*num_groups
     int64_t shapeD = tilingData.get_shapeD();
     int64_t hwNum = tilingData.get_hwNum();
     int64_t elemNum = tilingData.get_elemNum();
-    const int64_t TINY_MAX_ELEM = 32;  // 每组元素数上限(超过则 per-group 开销不再主导,原路更划算)
+    const int64_t TINY_MAX_ELEM = 32; // 每组元素数上限(超过则 per-group 开销不再主导,原路更划算)
     // 守卫:A 轴已能填满核(多组)+ 每组 1 通道 + reduce 极小 + 大通道(现走 generalized 慢路)
     if (aAxis <= 0 || (uint64_t)aAxis < totalCore || shapeD != 1 || hwNum <= 0 || elemNum > TINY_MAX_ELEM) {
         return false;
     }
     if ((uint64_t)tilingData.get_shapeC() <= MAX_CHANNEL_SIZE) {
-        return false;  // 小通道本就 fold 批量,不慢,不接管
+        return false; // 小通道本就 fold 批量,不慢,不接管
     }
     tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_MANY_TINY_GROUPS));
-    tilingData.set_groupInvCnt(1.0f / static_cast<float>(elemNum));  // 1/hwNum(shapeD==1)
+    tilingData.set_groupInvCnt(1.0f / static_cast<float>(elemNum)); // 1/hwNum(shapeD==1)
     tilingData.set_ubSize(compileInfo->ubSizePlatForm);
     // realCoreNum/numPerCore/numLastCore 沿用 SetBlockTiling 按 A 轴切好的值(每核一段连续组),无需 workspace
     return true;
 }
 
 inline static ge::graphStatus GroupNormSiluQuantSetTilingData(gert::TilingContext* context,
-                                                         GroupNormSiluQuantRegbaseTilingData& tilingData)
+                                                              GroupNormSiluQuantRegbaseTilingData& tilingData)
 {
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
@@ -964,9 +992,9 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
     // ub tiling
     size_t sysWorkspaceSize = RESERVED_WORKSPACE_SIZE;
     SetTilingForRegbase(context, tilingData);
-    uint64_t splitUserWs = MaybeSetSplitReduce(context, tilingData);  // 可能覆盖为 split-reduce(1140)
+    uint64_t splitUserWs = MaybeSetSplitReduce(context, tilingData); // 可能覆盖为 split-reduce(1140)
     if (splitUserWs == 0) {
-        MaybeSetManyTinyGroups(context, tilingData);  // 可能覆盖为 many-tiny-groups(1150),与 split 互斥,无 workspace
+        MaybeSetManyTinyGroups(context, tilingData); // 可能覆盖为 many-tiny-groups(1150),与 split 互斥,无 workspace
     }
     OP_CHECK_IF(GroupNormSiluQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),

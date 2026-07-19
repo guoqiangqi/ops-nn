@@ -10,7 +10,8 @@
 
 /*!
  * \file group_norm_silu_quant_regbase_empty_tensor.h
- * \brief GroupNormSiluQuant arch35 空张量场景(reduce 轴为空/无 x 数据): 无归一化/silu/量化, 仅按 N*numGroups 写出 mean/rstd。
+ * \brief GroupNormSiluQuant arch35 空张量场景(reduce 轴为空/无 x 数据): 无归一化/silu/量化, 仅按 N*numGroups 写出
+ * mean/rstd。
  */
 
 #ifndef GROUP_NORM_SILU_QUANT_REGBASE_EMPTY_
