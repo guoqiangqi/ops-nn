@@ -99,6 +99,15 @@ private:
     // scratch tensors (>= aligned_num elements); they are clobbered.
     __aicore__ inline void ApplyFtz(const LocalTensor<float>& x, const LocalTensor<float>& tmpAbs,
                                     const LocalTensor<float>& tmpZero, int64_t current_num);
+    // FP16 compute path: Cast up -> 4-step Adadelta -> FTZ -> Cast down.
+    // fp32_*_buf workspace is accessed directly via this->.
+    __aicore__ inline void ComputeStepsFp16(LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g,
+                                            LocalTensor<T>& v_out, LocalTensor<T>& a_out, LocalTensor<T>& au_out,
+                                            LocalTensor<float>& tmp1, LocalTensor<float>& tmp2, int64_t current_num);
+    // FP32 compute path: operate directly on input/output tensors (T == float).
+    __aicore__ inline void ComputeStepsFp32(LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g,
+                                            LocalTensor<T>& v_out, LocalTensor<T>& a_out, LocalTensor<T>& au_out,
+                                            LocalTensor<float>& tmp1, LocalTensor<float>& tmp2, int64_t current_num);
 
 private:
     TPipe pipe;
@@ -157,7 +166,7 @@ private:
 // disjoint offset so the three reads do not collide.
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::load_scalars_from_gm(GM_ADDR lrAddr, GM_ADDR rhoAddr,
-                                                                             GM_ADDR epsAddr)
+                                                                                  GM_ADDR epsAddr)
 {
     // Cast the GM pointers to GlobalTensor<T> (one element each).
     lr_gm.SetGlobalBuffer((__gm__ T*)lrAddr, 1);
@@ -224,10 +233,10 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::load_scalars_from_g
 
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR accum_update,
-                                                             GM_ADDR lrAddr, GM_ADDR rhoAddr, GM_ADDR epsilonAddr,
-                                                             GM_ADDR grad, GM_ADDR var_out, GM_ADDR accum_out,
-                                                             GM_ADDR accum_update_out,
-                                                             const InplaceApplyAdadeltaTilingData* tiling_data)
+                                                                  GM_ADDR lrAddr, GM_ADDR rhoAddr, GM_ADDR epsilonAddr,
+                                                                  GM_ADDR grad, GM_ADDR var_out, GM_ADDR accum_out,
+                                                                  GM_ADDR accum_update_out,
+                                                                  const InplaceApplyAdadeltaTilingData* tiling_data)
 {
     // Compute per-core element range
     int64_t remain = tiling_data->totalNum - tiling_data->blockFactor * GetBlockIdx();
@@ -358,84 +367,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
     LocalTensor<float> tmp2 = tmp_buf2.Get<float>();
 
     if constexpr (IS_FP16) {
-        // FP16 path: Cast up to fp32 -> compute -> Cast down to fp16
-        LocalTensor<float> vF = fp32_var_buf.Get<float>();
-        LocalTensor<float> aF = fp32_accum_buf.Get<float>();
-        LocalTensor<float> auF = fp32_accum_update_buf.Get<float>();
-        LocalTensor<float> gF = fp32_grad_buf.Get<float>();
-
-        Cast(vF, v, RoundMode::CAST_NONE, current_num);
-        Cast(aF, a, RoundMode::CAST_NONE, current_num);
-        Cast(auF, au, RoundMode::CAST_NONE, current_num);
-        Cast(gF, g, RoundMode::CAST_NONE, current_num);
-
-        // Step1: accum_new = accum * rho + grad^2 * (1 - rho)
-        Mul(tmp1, gF, gF, current_num);
-        Muls(tmp1, tmp1, one_minus_rho_, current_num);
-        Muls(aF, aF, rho_, current_num);
-        Add(aF, aF, tmp1, current_num);
-
-        // Step2: update = sqrt(au_old + eps) / sqrt(accum_new + eps) * grad
-        Adds(tmp1, auF, eps_, current_num);
-        Sqrt(tmp1, tmp1, current_num);
-        Adds(tmp2, aF, eps_, current_num);
-        Sqrt(tmp2, tmp2, current_num);
-        Div(tmp1, tmp1, tmp2, current_num);
-        Mul(tmp1, tmp1, gF, current_num);
-
-        // Step3: var_new = var - lr * update
-        Muls(tmp2, tmp1, lr_, current_num);
-        Sub(vF, vF, tmp2, current_num);
-
-        // Step4: accum_update_new = au_old * rho + update^2 * (1 - rho)
-        Mul(tmp2, tmp1, tmp1, current_num);
-        Muls(tmp2, tmp2, one_minus_rho_, current_num);
-        Muls(auF, auF, rho_, current_num);
-        Add(auF, auF, tmp2, current_num);
-
-        // FTZ on the final fp32 results (before Cast down to fp16), matching
-        // TF which flushes subnormals in the fp32 compute domain. tmp1/tmp2
-        // are free after Step4 and reused as FTZ scratch.
-        ApplyFtz(vF, tmp1, tmp2, current_num);
-        ApplyFtz(aF, tmp1, tmp2, current_num);
-        ApplyFtz(auF, tmp1, tmp2, current_num);
-
-        Cast(v_out, vF, RoundMode::CAST_RINT, current_num);
-        Cast(a_out, aF, RoundMode::CAST_RINT, current_num);
-        Cast(au_out, auF, RoundMode::CAST_RINT, current_num);
+        ComputeStepsFp16(v, a, au, g, v_out, a_out, au_out, tmp1, tmp2, current_num);
     } else {
-        // FP32 path: T == float; operate directly on inputs / outputs.
-
-        // Step1: accum_new = rho * accum + (1-rho) * grad^2
-        Mul(tmp1, g, g, current_num);
-        Muls(tmp1, tmp1, one_minus_rho_, current_num);
-        Muls(a_out, a, rho_, current_num);
-        Add(a_out, a_out, tmp1, current_num);
-
-        // Step2: update = sqrt(accum_update + eps) / sqrt(accum_new + eps) * grad
-        Adds(tmp1, au, eps_, current_num);
-        Sqrt(tmp1, tmp1, current_num);
-        Adds(tmp2, a_out, eps_, current_num);
-        Sqrt(tmp2, tmp2, current_num);
-        Div(tmp1, tmp1, tmp2, current_num);
-        Mul(tmp1, tmp1, g, current_num);
-
-        // Step3: var_new = var - lr * update
-        Muls(tmp2, tmp1, lr_, current_num);
-        Sub(v_out, v, tmp2, current_num);
-
-        // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
-        Mul(tmp2, tmp1, tmp1, current_num);
-        Muls(tmp2, tmp2, one_minus_rho_, current_num);
-        Muls(au_out, au, rho_, current_num);
-        Add(au_out, au_out, tmp2, current_num);
-
-        // FTZ on the final fp32 results (T == float), matching TF which
-        // flushes subnormals in the fp32 compute domain. tmp1/tmp2 are free
-        // after Step4 and reused as FTZ scratch.
-        ApplyFtz(v_out, tmp1, tmp2, current_num);
-        ApplyFtz(a_out, tmp1, tmp2, current_num);
-        ApplyFtz(au_out, tmp1, tmp2, current_num);
+        ComputeStepsFp32(v, a, au, g, v_out, a_out, au_out, tmp1, tmp2, current_num);
     }
 
     in_que_var.FreeTensor(v);
@@ -446,6 +380,98 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
     out_que_var.EnQue(v_out);
     out_que_accum.EnQue(a_out);
     out_que_accum_update.EnQue(au_out);
+}
+
+// FP16 path: Cast up to fp32 -> 4-step Adadelta -> FTZ -> Cast down to fp16.
+// fp32_*_buf workspace tensors are accessed directly from this->; tmp1/tmp2
+// are the shared intermediate scratch tensors allocated in Compute().
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp16(
+    LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g, LocalTensor<T>& v_out,
+    LocalTensor<T>& a_out, LocalTensor<T>& au_out, LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
+    int64_t current_num)
+{
+    LocalTensor<float> vF = fp32_var_buf.Get<float>();
+    LocalTensor<float> aF = fp32_accum_buf.Get<float>();
+    LocalTensor<float> auF = fp32_accum_update_buf.Get<float>();
+    LocalTensor<float> gF = fp32_grad_buf.Get<float>();
+
+    Cast(vF, v, RoundMode::CAST_NONE, current_num);
+    Cast(aF, a, RoundMode::CAST_NONE, current_num);
+    Cast(auF, au, RoundMode::CAST_NONE, current_num);
+    Cast(gF, g, RoundMode::CAST_NONE, current_num);
+
+    // Step1: accum_new = accum * rho + grad^2 * (1 - rho)
+    Mul(tmp1, gF, gF, current_num);
+    Muls(tmp1, tmp1, one_minus_rho_, current_num);
+    Muls(aF, aF, rho_, current_num);
+    Add(aF, aF, tmp1, current_num);
+
+    // Step2: update = sqrt(au_old + eps) / sqrt(accum_new + eps) * grad
+    Adds(tmp1, auF, eps_, current_num);
+    Sqrt(tmp1, tmp1, current_num);
+    Adds(tmp2, aF, eps_, current_num);
+    Sqrt(tmp2, tmp2, current_num);
+    Div(tmp1, tmp1, tmp2, current_num);
+    Mul(tmp1, tmp1, gF, current_num);
+
+    // Step3: var_new = var - lr * update
+    Muls(tmp2, tmp1, lr_, current_num);
+    Sub(vF, vF, tmp2, current_num);
+
+    // Step4: accum_update_new = au_old * rho + update^2 * (1 - rho)
+    Mul(tmp2, tmp1, tmp1, current_num);
+    Muls(tmp2, tmp2, one_minus_rho_, current_num);
+    Muls(auF, auF, rho_, current_num);
+    Add(auF, auF, tmp2, current_num);
+
+    // FTZ before Cast down: flush subnormals in fp32 domain to match TF.
+    // tmp1/tmp2 are free after Step4 and reused as FTZ scratch.
+    ApplyFtz(vF, tmp1, tmp2, current_num);
+    ApplyFtz(aF, tmp1, tmp2, current_num);
+    ApplyFtz(auF, tmp1, tmp2, current_num);
+
+    Cast(v_out, vF, RoundMode::CAST_RINT, current_num);
+    Cast(a_out, aF, RoundMode::CAST_RINT, current_num);
+    Cast(au_out, auF, RoundMode::CAST_RINT, current_num);
+}
+
+// FP32 path: T == float; operate directly on input/output tensors.
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
+    LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g, LocalTensor<T>& v_out,
+    LocalTensor<T>& a_out, LocalTensor<T>& au_out, LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
+    int64_t current_num)
+{
+    // Step1: accum_new = rho * accum + (1-rho) * grad^2
+    Mul(tmp1, g, g, current_num);
+    Muls(tmp1, tmp1, one_minus_rho_, current_num);
+    Muls(a_out, a, rho_, current_num);
+    Add(a_out, a_out, tmp1, current_num);
+
+    // Step2: update = sqrt(accum_update + eps) / sqrt(accum_new + eps) * grad
+    Adds(tmp1, au, eps_, current_num);
+    Sqrt(tmp1, tmp1, current_num);
+    Adds(tmp2, a_out, eps_, current_num);
+    Sqrt(tmp2, tmp2, current_num);
+    Div(tmp1, tmp1, tmp2, current_num);
+    Mul(tmp1, tmp1, g, current_num);
+
+    // Step3: var_new = var - lr * update
+    Muls(tmp2, tmp1, lr_, current_num);
+    Sub(v_out, v, tmp2, current_num);
+
+    // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
+    Mul(tmp2, tmp1, tmp1, current_num);
+    Muls(tmp2, tmp2, one_minus_rho_, current_num);
+    Muls(au_out, au, rho_, current_num);
+    Add(au_out, au_out, tmp2, current_num);
+
+    // FTZ on the final fp32 results, matching TF subnormal handling.
+    // tmp1/tmp2 are free after Step4 and reused as FTZ scratch.
+    ApplyFtz(v_out, tmp1, tmp2, current_num);
+    ApplyFtz(a_out, tmp1, tmp2, current_num);
+    ApplyFtz(au_out, tmp1, tmp2, current_num);
 }
 
 template <typename T, int BUFFER_MODE>
