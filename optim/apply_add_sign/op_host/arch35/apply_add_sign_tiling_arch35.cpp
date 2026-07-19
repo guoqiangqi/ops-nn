@@ -153,7 +153,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 //   Kernel Process 通过 dim0==0 提前 return,不会触碰 buffer 但需要其合法分配。
 // ============================================================================
 static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ApplyAddSignTilingData* tiling,
-                                            [[maybe_unused]] ge::DataType dataType)
+                                            ge::DataType dataType)
 {
     tiling->blockFactor = 1;
     tiling->ubFactor = 1;
