@@ -27,7 +27,10 @@ constexpr int32_t RED_NONE = 0;
 constexpr int32_t RED_MEAN = 1;
 constexpr int32_t RED_SUM = 2;
 
-template <typename T>
+// T = x/self dtype(float/half/bf16);IsTgtT = is_target 输出 dtype。
+// is_target 是 target 派生的 0/1 掩码,与 self 无关:GE 图路径为 int32(对齐 A2),
+// aclnn 路径为 float(免 int32->float Cast)。int32/float 同 4 字节,buffer 尺寸不变。
+template <typename T, typename IsTgtT>
 class KernelMultilabelMarginLoss {
 private:
     TPipe pipe;
@@ -41,8 +44,11 @@ private:
 
     TBuf<TPosition::VECCALC> xRowBuf;
     TBuf<TPosition::VECCALC> isPosBuf;
-    TBuf<TPosition::VECCALC> reduceBuf;
-    TBuf<TPosition::VECCALC> workBuf;
+    TBuf<TPosition::VECCALC> reduceBuf;  // accVec: per-row accumulator over target labels (float)
+    TBuf<TPosition::VECCALC> workBuf;    // ReduceSum work buffer
+    TBuf<TPosition::VECCALC> tmpBuf;     // per-label margin scratch (float)
+    TBuf<TPosition::VECCALC> maskBuf;    // non-target select mask (uint8 bitmask)
+    TBuf<TPosition::VECCALC> posMaskBuf; // margin>0 select mask (uint8 bitmask); strict >0 excludes nan (torch z>0)
     TBuf<TPosition::VECCALC> outCastBuf;
     TBuf<TPosition::VECCALC> rowLossBuf;   // this core's row losses (float), staged before atomic add
     TBuf<TPosition::VECCALC> gatherBuf;    // core 0: full float workspace read-back (<= N floats)
@@ -51,7 +57,7 @@ private:
     GlobalTensor<T> inputGm;
     GlobalTensor<int32_t> targetGm;
     GlobalTensor<T> outputGm;
-    GlobalTensor<int32_t> isTargetGm;
+    GlobalTensor<IsTgtT> isTargetGm;
     GlobalTensor<float> workspaceGm;
 
     uint32_t N;
@@ -158,7 +164,7 @@ private:
         inputGm.SetGlobalBuffer((__gm__ T*)input, nc);
         targetGm.SetGlobalBuffer((__gm__ int32_t*)target, nc);
         outputGm.SetGlobalBuffer((__gm__ T*)y, outputElems);
-        isTargetGm.SetGlobalBuffer((__gm__ int32_t*)isTarget, nc);
+        isTargetGm.SetGlobalBuffer((__gm__ IsTgtT*)isTarget, nc);
         // Float accumulation workspace: N slots for reduction=none (per-row loss), else 1 (scalar).
         uint64_t wsElems = (reduction == RED_NONE) ? static_cast<uint64_t>(N) : 1ULL;
         if (wsElems == 0ULL) {
@@ -181,7 +187,7 @@ private:
         pipe.InitBuffer(inputQueue, 1, inputRowBytes);
         pipe.InitBuffer(targetQueue, 1, intRowBytes);
         pipe.InitBuffer(partialsInQueue, 1, partialsBytes);
-        pipe.InitBuffer(isTargetOutQueue, 1, intRowBytes);
+        pipe.InitBuffer(isTargetOutQueue, 1, RowBytes<IsTgtT>());
         pipe.InitBuffer(workspaceOutQueue, 1, scalarBytes);
         pipe.InitBuffer(outputQueue, 1, scalarBytes);
 
@@ -189,6 +195,9 @@ private:
         pipe.InitBuffer(isPosBuf, fRowBytes);
         pipe.InitBuffer(reduceBuf, fRowBytes);
         pipe.InitBuffer(workBuf, fRowBytes);
+        pipe.InitBuffer(tmpBuf, fRowBytes);
+        pipe.InitBuffer(maskBuf, fRowBytes);
+        pipe.InitBuffer(posMaskBuf, fRowBytes);
         pipe.InitBuffer(outCastBuf, scalarBytes);
 
         // This core stages its (basePerCore+1) row losses before one atomic add to the workspace.
@@ -272,8 +281,8 @@ private:
                                       LocalTensor<float>& isPos)
     {
         Duplicate(isPos, 0.0f, cnt);
-        LocalTensor<int32_t> isTargetLocal = isTargetOutQueue.AllocTensor<int32_t>();
-        Duplicate(isTargetLocal, static_cast<int32_t>(0), cnt);
+        LocalTensor<IsTgtT> isTargetLocal = isTargetOutQueue.AllocTensor<IsTgtT>();
+        Duplicate(isTargetLocal, static_cast<IsTgtT>(0), cnt);
 
         // V->S: scalar GetValue/SetValue below depends on Duplicate to isPos.
         PipeBarrier<HardEvent::V_S>();
@@ -287,48 +296,67 @@ private:
             if (tt < 0 || static_cast<uint32_t>(tt) >= cnt)
                 continue;
             isPos.SetValue(static_cast<uint32_t>(tt), 1.0f);
-            isTargetLocal.SetValue(static_cast<uint32_t>(tt), static_cast<int32_t>(1));
+            isTargetLocal.SetValue(static_cast<uint32_t>(tt), static_cast<IsTgtT>(1));
         }
 
         // CopyOut is_target row to GM (every reduction mode).
         isTargetOutQueue.EnQue(isTargetLocal);
-        LocalTensor<int32_t> isTargetDeq = isTargetOutQueue.DeQue<int32_t>();
+        LocalTensor<IsTgtT> isTargetDeq = isTargetOutQueue.DeQue<IsTgtT>();
         uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
-        DataCopyExtParams cpIsTgt{1, static_cast<uint32_t>(cnt * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams cpIsTgt{1, static_cast<uint32_t>(cnt * sizeof(IsTgtT)), 0, 0, 0};
         DataCopyPad(isTargetGm[rowOff], isTargetDeq, cpIsTgt);
         isTargetOutQueue.FreeTensor(isTargetDeq);
     }
 
-    // Sum over each valid target label position t: sum_{k: not pos} max(0, 1 - xRow[label] + xRow[k]).
-    // Scalar inner loop over k gated by is_pos (only non-target classes contribute), matching PyTorch
-    // MultiLabelMarginLoss. Doing it per-element (instead of clipped*neg_mask) avoids inf*0 = NaN when
-    // an input element is +/-inf at a target position, so +inf/nan inputs match torch's IEEE result.
+    // Row loss = sum_{k in target labels} sum_{i not in target} max(0, 1 - x[k] + x[i]), matching PyTorch
+    // MultiLabelMarginLoss. Outer scalar loop over valid target labels (data-dependent length, -1 sentinel
+    // break, out-of-range guard); inner work fully VECTORISED over all C classes:
+    //   margin[i] = relu((1 - x[k]) + x[i])   via Adds + CompareScalar(>0) + Select (strict >0 = torch z>0, nan-safe)
+    //   drop target positions (i in T) with Select on the non-target mask, NOT a multiply by (1 - isPos):
+    //     x[i] = +/-inf at a target position would give inf*0 = NaN and corrupt the sum; Select replaces
+    //     the value (no arithmetic), so target slots become an exact 0 and non-target inf/nan propagate
+    //     as torch's IEEE result.
+    // Accumulate each label's masked margins into accVec, then one ReduceSum per row (sum_k sum_i == sum_i sum_k).
     __aicore__ inline float AccumulateRowLoss(uint32_t cnt, LocalTensor<float>& xRow, LocalTensor<int32_t>& tgtIn,
                                               LocalTensor<float>& isPos)
     {
-        // Walk target positions with -1 sentinel break; guard out-of-range labels.
-        float rowLoss = 0.0f;
+        if (cnt == 0u) {
+            return 0.0f;
+        }
+        LocalTensor<float> accVec = reduceBuf.Get<float>();
+        LocalTensor<float> tmp = tmpBuf.Get<float>();
+        LocalTensor<uint8_t> notTMask = maskBuf.Get<uint8_t>();
+        LocalTensor<uint8_t> posMask = posMaskBuf.Get<uint8_t>();
+        LocalTensor<float> work = workBuf.Get<float>();
+        LocalTensor<float> red = outCastBuf.Get<float>();
+
+        // Non-target mask: true where isPos < 0.5 (i.e. isPos == 0, a non-label class).
+        CompareScalar(notTMask, isPos, 0.5f, CMPMODE::LT, cnt);
+        Duplicate(accVec, 0.0f, cnt);
+        // V->S: reading x[k] as a scalar below depends on the Cast producing xRow.
+        PipeBarrier<HardEvent::V_S>();
+
         for (uint32_t t = 0; t < cnt; t++) {
             int32_t tt = tgtIn.GetValue(t);
             if (tt == -1)
                 break;
             if (tt < 0 || static_cast<uint32_t>(tt) >= cnt)
                 continue;
-            float xj = xRow.GetValue(static_cast<uint32_t>(tt));
-            for (uint32_t k = 0; k < cnt; k++) {
-                if (isPos.GetValue(k) != 0.0f)
-                    continue; // skip target classes
-                float pairLoss = (1.0f - xj) + xRow.GetValue(k);
-                // Accumulate max(0, pairLoss). Reject NaN via integer bit pattern (exponent all
-                // ones + non-zero mantissa) instead of float compare, which the AICore scalar unit
-                // / -O3 may not treat per-IEEE. torch keeps such pairs (e.g. (1-inf)+inf) out of sum.
-                uint32_t bits = *reinterpret_cast<uint32_t*>(&pairLoss);
-                bool isNan = ((bits & 0x7F800000u) == 0x7F800000u) && ((bits & 0x007FFFFFu) != 0u);
-                if (!isNan && pairLoss > 0.0f)
-                    rowLoss += pairLoss;
-            }
+            float xk = xRow.GetValue(static_cast<uint32_t>(tt));
+            Adds(tmp, xRow, 1.0f - xk, cnt);
+            // relu via strict >0 select (NOT Maxs): matches torch's `if (z > 0) sum += z`, which drops
+            // z <= 0 AND nan (nan > 0 is false). Maxs(0, nan) would propagate nan and diverge from torch;
+            // for finite margins strict >0 is identical to max(0, .). +inf keeps inf, -inf/nan -> 0.
+            CompareScalar(posMask, tmp, 0.0f, CMPMODE::GT, cnt);
+            Select(tmp, posMask, tmp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, cnt);
+            // drop target positions (i in T); Select (not multiply) so a target-position inf never taints.
+            Select(tmp, notTMask, tmp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, cnt);
+            Add(accVec, accVec, tmp, cnt);
         }
-        return rowLoss;
+
+        ReduceSum(red, accVec, work, cnt);
+        PipeBarrier<HardEvent::V_S>();
+        return red.GetValue(0);
     }
 
     __aicore__ inline float ProcessRow(uint32_t row)

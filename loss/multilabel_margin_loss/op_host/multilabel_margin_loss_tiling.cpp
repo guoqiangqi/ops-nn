@@ -53,9 +53,48 @@ static int32_t ParseReductionAttr(gert::TilingContext* context)
     return REDUCTION_INVALID;
 }
 
+// Tiling 是独立入口:单算子直测不经过 aclnn/GE 的 CheckDtypeValid,dtype 守护必须在此独立再做一遍。
+// 契约(对齐 def 6 combo):x/y ∈ {FLOAT,FLOAT16,BF16} 且 y==x;target=INT32;
+// is_target 双约定 = {INT32(GE 图路径) 或 ==x(aclnn 路径)}——其余(如 x=fp32、is_target=fp16)一律拒。
+static ge::graphStatus CheckDtypeValid(gert::TilingContext* context)
+{
+    auto xDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    auto targetDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetDesc);
+    auto yDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+    auto isTargetDesc = context->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, isTargetDesc);
+
+    ge::DataType xDtype = xDesc->GetDataType();
+    if (xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) {
+        OP_LOGE(context->GetNodeName(), "x dtype must be FLOAT/FLOAT16/BFLOAT16.");
+        return ge::GRAPH_FAILED;
+    }
+    if (yDesc->GetDataType() != xDtype) {
+        OP_LOGE(context->GetNodeName(), "y dtype must equal x dtype.");
+        return ge::GRAPH_FAILED;
+    }
+    if (targetDesc->GetDataType() != ge::DT_INT32) {
+        OP_LOGE(context->GetNodeName(), "target dtype must be INT32.");
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType isTgtDtype = isTargetDesc->GetDataType();
+    if (isTgtDtype != ge::DT_INT32 && isTgtDtype != xDtype) {
+        OP_LOGE(context->GetNodeName(), "is_target dtype must be INT32 (GE graph) or equal to x dtype (aclnn).");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* context)
 {
     MultilabelMarginLossTilingData tiling;
+
+    if (CheckDtypeValid(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     const gert::StorageShape* x1_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
