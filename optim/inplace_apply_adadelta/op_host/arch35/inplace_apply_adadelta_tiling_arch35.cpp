@@ -112,8 +112,8 @@ static int32_t ParseUseLocking(gert::TilingContext* context)
     return (*useLockingPtr) ? 1 : 0;
 }
 
-static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
-                            int64_t ubBlockSize, uint64_t& bufferMode)
+static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType dataType, uint64_t ubSize,
+                            int64_t coreNum, int64_t ubBlockSize, uint64_t& bufferMode)
 {
     tiling->blockFactor = CeilAlign(CeilDiv(tiling->totalNum, coreNum), ubBlockSize);
     int64_t usedCoreNum = CeilDiv(tiling->totalNum, tiling->blockFactor);
