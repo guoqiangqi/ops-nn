@@ -1,0 +1,46 @@
+[
+  {
+    "id": 0,
+    "name": "torch_nonzero_with_value",
+    "aclnn_name": "NonZeroWithValue",
+    "api_type": "torch_nonzero_with_value",
+    "standard": {"acc": {"single_bm": {"type": "binary_equal"}}, "perf": "not_key"},
+    "attrs": {"transpose": true, "dtype": 3},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [4, 8], "range_values": [-5, 5], "align_32B": null, "outlier_values": null}
+    ]
+  },
+  {
+    "id": 1,
+    "name": "torch_nonzero_with_value",
+    "aclnn_name": "NonZeroWithValue",
+    "api_type": "torch_nonzero_with_value",
+    "standard": {"acc": {"single_bm": {"type": "binary_equal"}}, "perf": "not_key"},
+    "attrs": {"transpose": true, "dtype": 3},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [17, 17], "range_values": [-5, 5], "align_32B": null, "outlier_values": null}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "torch_nonzero_with_value",
+    "aclnn_name": "NonZeroWithValue",
+    "api_type": "torch_nonzero_with_value",
+    "standard": {"acc": {"single_bm": {"type": "binary_equal"}}, "perf": "not_key"},
+    "attrs": {"transpose": true, "dtype": 3},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [1024, 1024], "range_values": [-1, 1], "align_32B": null, "outlier_values": null}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "torch_nonzero_with_value",
+    "aclnn_name": "NonZeroWithValue",
+    "api_type": "torch_nonzero_with_value",
+    "standard": {"acc": {"single_bm": {"type": "binary_equal"}}, "perf": "not_key"},
+    "attrs": {"transpose": true, "dtype": 3},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [7, 13], "range_values": [-3, 3], "align_32B": null, "outlier_values": null}
+    ]
+  }
+]
