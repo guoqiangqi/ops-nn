@@ -731,7 +731,8 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
     endif()
 
     ## find kernel file
-    file(GLOB KernelFile "${PROJECT_SOURCE_DIR}/*/${opName}/op_kernel_aicpu/${opName}_aicpu.cpp")
+    file(GLOB KernelFile "${PROJECT_SOURCE_DIR}/*/${opName}/op_kernel_aicpu/*.cpp")
+    list(FILTER KernelFile EXCLUDE REGEX ".*_aicpu_def\\.cpp$")
 
     ## add object: ${opName}_cases_obj
     file(GLOB OPKERNEL_CASES_SRC ${UT_DIR}/tests/ut/op_kernel_aicpu/test_${opName}*.cpp)
