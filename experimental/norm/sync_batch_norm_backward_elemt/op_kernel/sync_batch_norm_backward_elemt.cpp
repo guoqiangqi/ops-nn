@@ -16,15 +16,17 @@
 #include "sync_batch_norm_backward_elemt.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void sync_batch_norm_backward_elemt(
-    GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
-    GM_ADDR mean_dy_xmu, GM_ADDR grad_input, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void sync_batch_norm_backward_elemt(GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean,
+                                                          GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
+                                                          GM_ADDR mean_dy_xmu, GM_ADDR grad_input, GM_ADDR workspace,
+                                                          GM_ADDR tiling)
 {
     // AscendC::printf("sync_batch_norm_backward_elemt \n");
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(SyncBatchNormBackwardElemtTilingData);
     GET_TILING_DATA_WITH_STRUCT(SyncBatchNormBackwardElemtTilingData, tilingData, tiling);
-    NsSyncBatchNormBackwardElemt::KernelSyncBatchNormBackwardElemt<DTYPE_GRAD_OUTPUT, DTYPE_MEAN> op; // 算子kernel实例获取
+    NsSyncBatchNormBackwardElemt::KernelSyncBatchNormBackwardElemt<DTYPE_GRAD_OUTPUT, DTYPE_MEAN>
+        op; // 算子kernel实例获取
     op.Init(grad_output, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, grad_input, &tilingData);
     op.Process();
 }

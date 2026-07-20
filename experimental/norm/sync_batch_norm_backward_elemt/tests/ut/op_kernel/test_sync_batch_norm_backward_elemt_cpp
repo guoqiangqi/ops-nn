@@ -85,7 +85,7 @@ TEST_F(sync_batch_norm_backward_elemt_test, test_case_001)
     auto KernelSyncBatchNormBackwardElemt = [](GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
     GM_ADDR mean_dy_xmu, GM_ADDR grad_input, GM_ADDR workspace, GM_ADDR tiling) {
         ::sync_batch_norm_backward_elemt<0>(grad_output, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, grad_input, workspace, tiling);
-    };    
+    };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

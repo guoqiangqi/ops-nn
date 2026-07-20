@@ -29,24 +29,15 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 
-
-
-
 using namespace std;
 using namespace ge;
 using namespace ut_util;
 
 class SyncBatchNormBackwardElemtTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemtTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SyncBatchNormBackwardElemtTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemtTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SyncBatchNormBackwardElemtTiling TearDown" << std::endl; }
 };
 
 struct SyncBatchNormBackwardElemtCompileInfo {
@@ -66,9 +57,8 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void InitPlatForm(
-    fe::PlatFormInfos& platform_info, map<string, string>& soc_infos, map<string, string>& aicore_spec,
-    map<string, string>& intrinsics)
+static void InitPlatForm(fe::PlatFormInfos& platform_info, map<string, string>& soc_infos,
+                         map<string, string>& aicore_spec, map<string, string>& intrinsics)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -102,7 +92,7 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                             "CORE_NUM": 40, "socVersion": "Ascend910B"}
                             })";
-    
+
     // gert::StorageShape x_shape = {{4, 2, 10240}, {4, 2, 10240}};
     // gert::StorageShape scale_shape = {{10240}, {10240}};
     // gert::StorageShape offset_shape = {{10240}, {10240}};
@@ -112,11 +102,11 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     gert::StorageShape inputShape = {{1, 2, 4}, {1, 2, 4}};
     gert::StorageShape meanShape = {{1, 2, 4}, {1, 2, 4}};
     gert::StorageShape invstdShape = {{1, 2, 4}, {1, 2, 4}};
-    
+
     gert::StorageShape weightShape = {{1, 2, 4}, {1, 2, 4}};
     gert::StorageShape meanDyShape = {{1, 2, 4}, {1, 2, 4}};
     gert::StorageShape meanDyXmuShape = {{1, 2, 4}, {1, 2, 4}};
-       
+
     SyncBatchNormBackwardElemtCompileInfo compile_info;
     std::string op_type("SyncBatchNormBackwardElemt");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -124,19 +114,19 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(7, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(7, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -157,7 +147,7 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     //                   .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
     //                   .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
     //                   .NodeAttrs({
-    //                       {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(27)}, 
+    //                       {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(27)},
     //                       {"sqrt_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}
     //                   })
     //                   .TilingData(param.get())
@@ -169,15 +159,11 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     // holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     // holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     // holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    // holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    // tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
+    // holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+    // intrinsics); tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-
 }
-
-
-
 
 // class SyncBatchNormBackwardElemtTilingTest : public testing::Test
 // {
@@ -193,9 +179,6 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 //     }
 // };
 
-
-
-
 // void SyncBatchNormBackwardElemtTilingRun(
 //     gert::StorageShape grad_output_shape_in, gert::StorageShape mean_shape_in, ge::DataType grad_input_type,
 //     ge::DataType mean_type, ge::graphStatus expectRes, uint64_t expectTilingKey)
@@ -210,11 +193,11 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 //     gert::StorageShape grad_input_shape = grad_output_shape_in;
 
 //     string compile_info_string = R"({
-//         "_pattern":"ElemWise", 
+//         "_pattern":"ElemWise",
 //         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-//                                     "Intrinsic_fix_pipe_l0c2out": false, 
-//                                     "Intrinsic_data_move_l12ub": true, 
-//                                     "Intrinsic_data_move_l0c2ub": true, 
+//                                     "Intrinsic_fix_pipe_l0c2out": false,
+//                                     "Intrinsic_data_move_l12ub": true,
+//                                     "Intrinsic_data_move_l0c2ub": true,
 //                                     "Intrinsic_data_move_out2l1_nd2nz": false,
 //                                     "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
 //                                     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
@@ -249,7 +232,8 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 //     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
 //     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
 //     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec",
+//     aicore_spec);
 //     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 //     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
 //         "AICoreintrinsicDtypeMap", intrinsics);
@@ -286,7 +270,8 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 //     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
 //     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
 //     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+//     intrinsics);
 
 //     EXPECT_EQ(tiling_func(tiling_context), expectRes);
 //     if (expectRes == ge::GRAPH_SUCCESS) {
@@ -309,7 +294,8 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 // {
 //     gert::StorageShape grad_output_shape = {{1000}, {1000}};
 //     gert::StorageShape mean_shape = {{1000}, {1000}};
-//     SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_BF16, ge::DT_BF16, ge::GRAPH_SUCCESS, 0);
+//     SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_BF16, ge::DT_BF16, ge::GRAPH_SUCCESS,
+//     0);
 // }
 
 // TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend910b_fp32)
@@ -332,7 +318,8 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
 // {
 //     gert::StorageShape grad_output_shape = {{2046}, {2046}};
 //     gert::StorageShape mean_shape = {{2048}, {2048}};
-//     SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+//     SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED,
+//     0);
 // }
 
 // TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend910b_dtype_not_equal)

@@ -30,22 +30,20 @@ class KernelSyncBatchNormBackwardElemt {
 public:
     __aicore__ inline KernelSyncBatchNormBackwardElemt(){};
 
-    __aicore__ inline void Init(
-        GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
-        GM_ADDR mean_dy_xmu, GM_ADDR grad_input, const SyncBatchNormBackwardElemtTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight,
+                                GM_ADDR mean_dy, GM_ADDR mean_dy_xmu, GM_ADDR grad_input,
+                                const SyncBatchNormBackwardElemtTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-    __aicore__ inline void CalculateFp(
-        AscendC::LocalTensor<float> &gradInput, 
-        AscendC::LocalTensor<float> &gradOut, AscendC::LocalTensor<float> &saveInput, 
-        AscendC::LocalTensor<float> &mean, AscendC::LocalTensor<float> &invstd, AscendC::LocalTensor<float> &weight, 
-        AscendC::LocalTensor<float> &meanDy, AscendC::LocalTensor<float> &meanDyXmu, 
-        uint32_t length
-        );
+    __aicore__ inline void CalculateFp(AscendC::LocalTensor<float>& gradInput, AscendC::LocalTensor<float>& gradOut,
+                                       AscendC::LocalTensor<float>& saveInput, AscendC::LocalTensor<float>& mean,
+                                       AscendC::LocalTensor<float>& invstd, AscendC::LocalTensor<float>& weight,
+                                       AscendC::LocalTensor<float>& meanDy, AscendC::LocalTensor<float>& meanDyXmu,
+                                       uint32_t length);
 
 private:
     TPipe pipe;
@@ -68,7 +66,6 @@ private:
     LocalTensor<float> tTmp;
     LocalTensor<float> uTmp;
 
-
     uint64_t coreDataNum = 0;
     uint64_t tileNum = 0;
     uint64_t tileDataNum = 0;
@@ -82,8 +79,8 @@ private:
 
 template <typename T, typename T1>
 __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Init(
-        GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
-        GM_ADDR mean_dy_xmu, GM_ADDR grad_input, const SyncBatchNormBackwardElemtTilingData* tilingData)
+    GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
+    GM_ADDR mean_dy_xmu, GM_ADDR grad_input, const SyncBatchNormBackwardElemtTilingData* tilingData)
 {
     // AscendC::printf("KernelSyncBatchNormBackwardElemt Init!\n");
     // ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
@@ -98,18 +95,19 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Init(
         this->coreDataNum = tilingData->smallCoreDataNum;
         this->tileNum = tilingData->finalSmallTileNum;
         this->tailDataNum = tilingData->smallTailDataNum;
-        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
+                             (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
     }
 
     // AscendC::printf("this->coreDataNum = %d\n", this->coreDataNum);
     // AscendC::printf("this->tileNum = %d\n", this->tileNum);
     // AscendC::printf("this->tileDataNum = %d\n", this->tileDataNum);
     // AscendC::printf("this->tailDataNum = %d\n", this->tailDataNum);
-    
+
     this->bufferNum = 1;
     if (static_cast<int32_t>(tilingData->usedDb) == 1) {
         this->bufferNum = 2;
-    }  
+    }
     // // AscendC::printf("this->bufferNum = %d\n", this->bufferNum);
     grad_outputGm.SetGlobalBuffer((__gm__ T*)grad_output + globalBufferIndex, this->coreDataNum);
     save_inputGm.SetGlobalBuffer((__gm__ T*)save_input + globalBufferIndex, this->coreDataNum);
@@ -121,20 +119,17 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Init(
     mean_dy_xmuGm.SetGlobalBuffer((__gm__ T1*)mean_dy_xmu + globalBufferIndex, this->coreDataNum);
 
     grad_inputGm.SetGlobalBuffer((__gm__ T*)grad_input + globalBufferIndex, this->coreDataNum);
-    
 
     pipe.InitBuffer(inQueueIN, this->bufferNum, 2 * this->tileDataNum * sizeof(T));
     pipe.InitBuffer(inQueueIN1, this->bufferNum, 5 * this->tileDataNum * sizeof(T1));
     pipe.InitBuffer(outQueueOUT, this->bufferNum, this->tileDataNum * sizeof(T));
 
-    if constexpr ((AscendC::Std::is_same<T, bfloat16_t>::value) && (AscendC::Std::is_same<T1, bfloat16_t>::value))
-    {  
+    if constexpr ((AscendC::Std::is_same<T, bfloat16_t>::value) && (AscendC::Std::is_same<T1, bfloat16_t>::value)) {
         pipe.InitBuffer(t_tmpBuf, 3 * this->tileDataNum * sizeof(float));
         pipe.InitBuffer(u_tmpBuf, 5 * this->tileDataNum * sizeof(float));
-    } else if constexpr ((AscendC::Std::is_same<T, half>::value) && (AscendC::Std::is_same<T1, float>::value))
-    {
+    } else if constexpr ((AscendC::Std::is_same<T, half>::value) && (AscendC::Std::is_same<T1, float>::value)) {
         pipe.InitBuffer(t_tmpBuf, 3 * this->tileDataNum * sizeof(float));
-    } 
+    }
 }
 
 template <typename T, typename T1>
@@ -142,7 +137,7 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::CopyIn(int32_t p
 {
     AscendC::LocalTensor<T> inLocal = inQueueIN.AllocTensor<T>();
     AscendC::LocalTensor<T1> in1Local = inQueueIN1.AllocTensor<T1>();
-    
+
     AscendC::DataCopy(inLocal, grad_outputGm[progress * this->tileDataNum], this->processDataNum);
     AscendC::DataCopy(inLocal[this->tileDataNum], save_inputGm[progress * this->tileDataNum], this->processDataNum);
 
@@ -150,7 +145,8 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::CopyIn(int32_t p
     AscendC::DataCopy(in1Local[this->tileDataNum], invstdGm[progress * this->tileDataNum], this->processDataNum);
     AscendC::DataCopy(in1Local[2 * this->tileDataNum], weightGm[progress * this->tileDataNum], this->processDataNum);
     AscendC::DataCopy(in1Local[3 * this->tileDataNum], mean_dyGm[progress * this->tileDataNum], this->processDataNum);
-    AscendC::DataCopy(in1Local[4 * this->tileDataNum], mean_dy_xmuGm[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(in1Local[4 * this->tileDataNum], mean_dy_xmuGm[progress * this->tileDataNum],
+                      this->processDataNum);
 
     inQueueIN.EnQue(inLocal);
     inQueueIN1.EnQue(in1Local);
@@ -174,8 +170,8 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
 
     LocalTensor<T> outLocal = outQueueOUT.AllocTensor<T>();
 
-    if constexpr ((AscendC::Std::is_same<T, half>::value && AscendC::Std::is_same<T1, half>::value) || (AscendC::Std::is_same<T, float>::value && AscendC::Std::is_same<T1, float>::value))
-    {// 直接计算
+    if constexpr ((AscendC::Std::is_same<T, half>::value && AscendC::Std::is_same<T1, half>::value) ||
+                  (AscendC::Std::is_same<T, float>::value && AscendC::Std::is_same<T1, float>::value)) { // 直接计算
         LocalTensor<T> gradOut = inLocal;
         LocalTensor<T> saveInput = inLocal[this->tileDataNum];
 
@@ -184,7 +180,7 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
         LocalTensor<T> weight = in1Local[2 * this->tileDataNum];
         LocalTensor<T> meanDy = in1Local[3 * this->tileDataNum];
         LocalTensor<T> meanDyXmu = in1Local[4 * this->tileDataNum];
-        
+
         // gradInput = ({gradOut} - {meanDy}) - ((input - mean) * (invstd^{2} *   {meanDyXmu})) * invstd * weight
         AscendC::Sub(outLocal, gradOut, meanDy, this->processDataNum);
         AscendC::Sub(saveInput, saveInput, mean, this->processDataNum);
@@ -193,9 +189,9 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
         AscendC::Mul(saveInput, saveInput, mean, this->processDataNum);
         AscendC::Sub(outLocal, outLocal, saveInput, this->processDataNum);
         AscendC::Mul(outLocal, outLocal, invstd, this->processDataNum);
-        AscendC::Mul(outLocal, outLocal, weight, this->processDataNum);        
-    } else if constexpr ((AscendC::Std::is_same<T, bfloat16_t>::value) && (AscendC::Std::is_same<T1, bfloat16_t>::value))
-    {
+        AscendC::Mul(outLocal, outLocal, weight, this->processDataNum);
+    } else if constexpr ((AscendC::Std::is_same<T, bfloat16_t>::value) &&
+                         (AscendC::Std::is_same<T1, bfloat16_t>::value)) {
         this->tTmp = t_tmpBuf.Get<float>();
         AscendC::Cast(this->tTmp, inLocal, AscendC::RoundMode::CAST_NONE, 2 * this->tileDataNum);
         this->uTmp = u_tmpBuf.Get<float>();
@@ -209,18 +205,14 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
         auto param3 = this->uTmp[2 * this->tileDataNum];
         auto param4 = this->uTmp[3 * this->tileDataNum];
         auto param5 = this->uTmp[4 * this->tileDataNum];
-        
-        CalculateFp(gradInputRef, inputRef1, inputRef2,
-                    param1, param2, param3, 
-                    param4, param5, 
-                    this->processDataNum);
-        AscendC::Cast(outLocal, this->tTmp[2 * this->tileDataNum], AscendC::RoundMode::CAST_RINT, this->processDataNum);           
-        
-    } else if constexpr ((AscendC::Std::is_same<T, half>::value) && (AscendC::Std::is_same<T1, float>::value))
-    {
+
+        CalculateFp(gradInputRef, inputRef1, inputRef2, param1, param2, param3, param4, param5, this->processDataNum);
+        AscendC::Cast(outLocal, this->tTmp[2 * this->tileDataNum], AscendC::RoundMode::CAST_RINT, this->processDataNum);
+
+    } else if constexpr ((AscendC::Std::is_same<T, half>::value) && (AscendC::Std::is_same<T1, float>::value)) {
         this->tTmp = t_tmpBuf.Get<float>();
         AscendC::Cast(this->tTmp, inLocal, AscendC::RoundMode::CAST_NONE, 2 * this->tileDataNum);
-        
+
         auto gradInputRef = this->tTmp[2 * this->tileDataNum];
         auto inputRef1 = this->tTmp;
         auto inputRef2 = this->tTmp[this->tileDataNum];
@@ -229,12 +221,9 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
         auto param2 = in1Local[this->tileDataNum];
         auto param3 = in1Local[2 * this->tileDataNum];
         auto param4 = in1Local[3 * this->tileDataNum];
-        auto param5 = in1Local[4 * this->tileDataNum];    
-        CalculateFp(gradInputRef, inputRef1, inputRef2,
-                    param1, param2, param3, 
-                    param4, param5, 
-                    this->processDataNum);
-        AscendC::Cast(outLocal, this->tTmp[2 * this->tileDataNum], AscendC::RoundMode::CAST_RINT, this->processDataNum);            
+        auto param5 = in1Local[4 * this->tileDataNum];
+        CalculateFp(gradInputRef, inputRef1, inputRef2, param1, param2, param3, param4, param5, this->processDataNum);
+        AscendC::Cast(outLocal, this->tTmp[2 * this->tileDataNum], AscendC::RoundMode::CAST_RINT, this->processDataNum);
     }
 
     outQueueOUT.EnQue(outLocal);
@@ -244,12 +233,10 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Compute(int32_t 
 
 template <typename T, typename T1>
 __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::CalculateFp(
-    AscendC::LocalTensor<float> &gradInput, 
-    AscendC::LocalTensor<float> &gradOut, AscendC::LocalTensor<float> &saveInput, 
-    AscendC::LocalTensor<float> &mean, AscendC::LocalTensor<float> &invstd, AscendC::LocalTensor<float> &weight, 
-    AscendC::LocalTensor<float> &meanDy, AscendC::LocalTensor<float> &meanDyXmu, 
-    uint32_t length
-    )
+    AscendC::LocalTensor<float>& gradInput, AscendC::LocalTensor<float>& gradOut,
+    AscendC::LocalTensor<float>& saveInput, AscendC::LocalTensor<float>& mean, AscendC::LocalTensor<float>& invstd,
+    AscendC::LocalTensor<float>& weight, AscendC::LocalTensor<float>& meanDy, AscendC::LocalTensor<float>& meanDyXmu,
+    uint32_t length)
 {
     // gradInput = ({gradOut} - {meanDy}) - ((input - mean) * (invstd^{2} *   {meanDyXmu})) * invstd * weight
     AscendC::Sub(gradInput, gradOut, meanDy, length);
@@ -260,9 +247,7 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::CalculateFp(
     AscendC::Sub(gradInput, gradInput, saveInput, length);
     AscendC::Mul(gradInput, gradInput, invstd, length);
     AscendC::Mul(gradInput, gradInput, weight, length);
-    
 }
-
 
 template <typename T, typename T1>
 __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Process()

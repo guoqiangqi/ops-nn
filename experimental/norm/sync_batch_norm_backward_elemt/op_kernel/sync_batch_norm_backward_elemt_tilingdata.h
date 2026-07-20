@@ -24,7 +24,7 @@ struct SyncBatchNormBackwardElemtTilingData {
     uint64_t tileDataNum;
     uint64_t smallTailDataNum;
     uint64_t bigTailDataNum;
-    uint64_t tailBlockNum; 
-    uint32_t usedDb; 
+    uint64_t tailBlockNum;
+    uint32_t usedDb;
 };
 #endif // SYNC_BATCH_NORM_BACKWARD_ELEMT_TILINGDATA_H

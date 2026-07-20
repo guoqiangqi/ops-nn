@@ -17,7 +17,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
-#include "op_host/tiling_util.h"    //tiling_base<8.5.0>; op_host<9.0.0>
+#include "op_host/tiling_util.h"               //tiling_base<8.5.0>; op_host<9.0.0>
 #include "op_host/tiling_templates_registry.h" //tiling_base<8.5.0>; op_host<9.0.0>
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
@@ -81,10 +81,11 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLength, int64_t realCoreNum, SyncBatchNormBackwardElemtTilingData* tiling, gert::TilingContext* context)
+static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLength, int64_t realCoreNum,
+                                            SyncBatchNormBackwardElemtTilingData* tiling, gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    
+
     uint64_t elemsPerGmBlock = (GM_ALIGN / typeLength);
     uint64_t inputLengthAlgin512 = (inputNum + elemsPerGmBlock - 1) / elemsPerGmBlock * elemsPerGmBlock;
 
@@ -97,10 +98,10 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
     auto input1Desc = context->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, input1Desc);
     ge::DataType t1_Dtype = input1Desc->GetDataType();
-    
+
     // t_Dtype = context->GetInputDesc(0)->GetDataType();
     // t1_Dtype = context->GetInputDesc(2)->GetDataType();
-    
+
     if (t_Dtype == ge::DT_FLOAT16 && t1_Dtype == ge::DT_FLOAT16) {
         // float16 + float16
         max_tileDataNum = 6144;
@@ -178,7 +179,7 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
     std::cout << "coreNum: " << coreNum << std::endl;
     std::cout << "bufferNum: " << bufferNum << std::endl;
     std::cout << "usedDb: " << usedDb << std::endl;
-    
+
     std::cout << "smallCoreDataNum: " << smallCoreDataNum << std::endl;
     std::cout << "bigCoreDataNum: " << bigCoreDataNum << std::endl;
     std::cout << "finalBigTileNum: " << finalBigTileNum << std::endl;
@@ -193,7 +194,7 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
     std::cout << "rightPaddingElemNums: " << tailBlockNum << std::endl;
     std::cout << "lastCalcLength: " << tailBlockNum << std::endl;
 
-    context->SetBlockDim(coreNum);    
+    context->SetBlockDim(coreNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -220,13 +221,13 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     auto meanInput = context->GetInputShape(MEAN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, meanInput);
     auto investdInput = context->GetInputShape(INVSTD_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, investdInput);    
+    OP_CHECK_NULL_WITH_CONTEXT(context, investdInput);
     auto weightInput = context->GetInputShape(WEIGHT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, weightInput); 
+    OP_CHECK_NULL_WITH_CONTEXT(context, weightInput);
     auto meandyInput = context->GetInputShape(MEAN_DY_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, meandyInput); 
+    OP_CHECK_NULL_WITH_CONTEXT(context, meandyInput);
     auto meandyxmuInput = context->GetInputShape(MEAN_DY_XMU_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, meandyxmuInput);         
+    OP_CHECK_NULL_WITH_CONTEXT(context, meandyxmuInput);
 
     const gert::Shape& xInputShape = xInput->GetStorageShape();
     const gert::Shape& meanInputShape = meanInput->GetStorageShape();
@@ -235,19 +236,17 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     const gert::Shape& meandyInputShape = meandyInput->GetStorageShape();
     const gert::Shape& meandyxmuInputShape = meandyxmuInput->GetStorageShape();
 
-    std::cout << " xInputShape.GetDimNum(): " <<  xInputShape.GetDimNum() << std::endl;
-    std::cout << " meanInputShape.GetDimNum(): " <<  meanInputShape.GetDimNum() << std::endl;
-    std::cout << " investdInputShape.GetDimNum(): " <<  investdInputShape.GetDimNum() << std::endl;
-    std::cout << " weightInputShape.GetDimNum(): " <<  weightInputShape.GetDimNum() << std::endl;
-    std::cout << " meandyInputShape.GetDimNum(): " <<  meandyInputShape.GetDimNum() << std::endl;
-    std::cout << " meandyxmuInputShape.GetDimNum(): " <<  meandyxmuInputShape.GetDimNum() << std::endl;
-
+    std::cout << " xInputShape.GetDimNum(): " << xInputShape.GetDimNum() << std::endl;
+    std::cout << " meanInputShape.GetDimNum(): " << meanInputShape.GetDimNum() << std::endl;
+    std::cout << " investdInputShape.GetDimNum(): " << investdInputShape.GetDimNum() << std::endl;
+    std::cout << " weightInputShape.GetDimNum(): " << weightInputShape.GetDimNum() << std::endl;
+    std::cout << " meandyInputShape.GetDimNum(): " << meandyInputShape.GetDimNum() << std::endl;
+    std::cout << " meandyxmuInputShape.GetDimNum(): " << meandyxmuInputShape.GetDimNum() << std::endl;
 
     CalcAndSetTilingData(inputNum, typeLength, realCoreNum, tiling, context);
 
     ret = GetWorkspaceSize(context);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     uint64_t tilingKey = 0;
     tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
@@ -255,7 +254,6 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     std::cout << "tilingKey: " << tilingKey << std::endl;
     return ge::GRAPH_SUCCESS;
 }
-
 
 // // ------------------------------------
 
@@ -339,7 +337,7 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
 
 //     OP_CHECK_IF(
 //         this->gradOutputDtype != this->outputDtype,
-//         OP_LOGE(tilingContext, "input dtype[%s] and output dtype[%s] is diff, check failed", 
+//         OP_LOGE(tilingContext, "input dtype[%s] and output dtype[%s] is diff, check failed",
 //             ge::TypeUtils::DataTypeToSerialString(this->gradOutputDtype).c_str(),
 //             ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
 //         return ge::GRAPH_FAILED);
@@ -370,7 +368,8 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
 //     } else if (this->outputDtype == ge::DT_FLOAT) {
 //         res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<float, float>::OpDag>(tiling->baseTiling);
 //     } else if (this->outputDtype == ge::DT_BF16) {
-//         res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<bfloat16_t, bfloat16_t>::OpDag>(tiling->baseTiling);
+//         res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<bfloat16_t,
+//         bfloat16_t>::OpDag>(tiling->baseTiling);
 //     } else {
 //         OP_LOGE(tilingContext, "Data type check failed. Input grad dtype[%s] not support",
 //             ge::TypeUtils::DataTypeToSerialString(this->gradOutputDtype).c_str());
@@ -398,11 +397,12 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
 // }
 // // ------------------------------------
 
-ge::graphStatus TilingPrepareForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext *context){
+ge::graphStatus TilingPrepareForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext* context)
+{
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SyncBatchNormBackwardElemt).
-    Tiling(TilingForSyncBatchNormBackwardElemt).
-    TilingParse<SyncBatchNormBackwardElemtCompileInfo>(TilingPrepareForSyncBatchNormBackwardElemt);
+IMPL_OP_OPTILING(SyncBatchNormBackwardElemt)
+    .Tiling(TilingForSyncBatchNormBackwardElemt)
+    .TilingParse<SyncBatchNormBackwardElemtCompileInfo>(TilingPrepareForSyncBatchNormBackwardElemt);
 } // namespace optiling

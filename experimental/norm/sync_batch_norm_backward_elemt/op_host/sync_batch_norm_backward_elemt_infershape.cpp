@@ -28,7 +28,7 @@ static ge::graphStatus InferShapeSyncBatchNormBackwardElemt(gert::InferShapeCont
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    *yShape = *xShape;  
+    *yShape = *xShape;
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeSyncBatchNormBackwardElemt");
     return GRAPH_SUCCESS;

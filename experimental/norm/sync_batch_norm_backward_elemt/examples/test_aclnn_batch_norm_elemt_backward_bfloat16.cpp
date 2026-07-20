@@ -28,13 +28,12 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
+// bfloat16
 
-//bfloat16
+using bfloat16 = uint16_t; // ✅ 2 字节
 
-using bfloat16 = uint16_t;   // ✅ 2 字节
-
-
-bfloat16 float32_to_bfloat16(float f) {
+bfloat16 float32_to_bfloat16(float f)
+{
     uint32_t x;
     std::memcpy(&x, &f, sizeof(f));
 
@@ -42,8 +41,8 @@ bfloat16 float32_to_bfloat16(float f) {
     return static_cast<bfloat16>(x >> 16);
 }
 
-
-float bfloat16_to_float32(bfloat16 bf) {
+float bfloat16_to_float32(bfloat16 bf)
+{
     uint32_t x = static_cast<uint32_t>(bf) << 16;
     float f;
     std::memcpy(&f, &x, sizeof(f));
@@ -72,9 +71,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请Device侧内存
@@ -92,9 +90,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -148,61 +145,60 @@ int main()
 
     std::vector<bfloat16> gradOutHostData;
     gradOutHostData.reserve(gradOutHostData_fp.size());
-    
+
     for (float f : gradOutHostData_fp) {
         gradOutHostData.push_back(float32_to_bfloat16(f));
     }
 
     std::vector<bfloat16> inputHostData;
     inputHostData.reserve(inputHostData_fp.size());
-    
+
     for (float f : inputHostData_fp) {
         inputHostData.push_back(float32_to_bfloat16(f));
     }
 
     std::vector<bfloat16> meanHostData;
     meanHostData.reserve(meanHostData_fp.size());
-    
+
     for (float f : meanHostData_fp) {
         meanHostData.push_back(float32_to_bfloat16(f));
     }
-    
+
     std::vector<bfloat16> invstdHostData;
     invstdHostData.reserve(invstdHostData_fp.size());
-    
+
     for (float f : invstdHostData_fp) {
         invstdHostData.push_back(float32_to_bfloat16(f));
-    }    
+    }
 
     std::vector<bfloat16> weightHostData;
     weightHostData.reserve(weightHostData_fp.size());
-    
+
     for (float f : weightHostData_fp) {
         weightHostData.push_back(float32_to_bfloat16(f));
-    }  
+    }
 
     std::vector<bfloat16> sumDyHostData;
     sumDyHostData.reserve(sumDyHostData_fp.size());
-    
+
     for (float f : sumDyHostData_fp) {
         sumDyHostData.push_back(float32_to_bfloat16(f));
-    }  
+    }
 
     std::vector<bfloat16> sumDyXmuHostData;
     sumDyXmuHostData.reserve(sumDyXmuHostData_fp.size());
-    
+
     for (float f : sumDyXmuHostData_fp) {
         sumDyXmuHostData.push_back(float32_to_bfloat16(f));
-    }      
+    }
 
     std::vector<bfloat16> gradInputHostData;
     gradInputHostData.reserve(gradInputHostData_fp.size());
-    
+
     for (float f : gradInputHostData_fp) {
         gradInputHostData.push_back(float32_to_bfloat16(f));
-    }    
+    }
 
-    
     // 创建gradOut aclTensor
     ret = CreateAclTensor(gradOutHostData, gradOutShape, &gradOutDeviceAddr, aclDataType::ACL_BF16, &gradOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -237,8 +233,8 @@ int main()
     // aclnnBatchNormElemtBackward接口调用示例
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnBatchNormElemtBackward第一段接口
-    ret = aclnnBatchNormElemtBackwardGetWorkspaceSize(
-        gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput, &workspaceSize, &executor);
+    ret = aclnnBatchNormElemtBackwardGetWorkspaceSize(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter,
+                                                      gradInput, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchNormElemtBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -258,18 +254,17 @@ int main()
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(gradInputShape);
     std::vector<bfloat16> resultData(size, 0);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), gradInputDeviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), gradInputDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
 
     std::vector<float> resultData_fp;
     resultData_fp.reserve(resultData.size());
-    
+
     for (bfloat16 f : resultData) {
         resultData_fp.push_back(bfloat16_to_float32(f));
     }
-    
+
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData_fp[i]);
     }
