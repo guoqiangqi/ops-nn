@@ -64,7 +64,7 @@
         P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
         $$
 
-        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的尾轴上的分组组成输出yScaleOut。
+        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按尾轴上的分组输出yScaleOut。
 
         - emax: 对应数据类型的最大正则数的指数位。
 
@@ -76,7 +76,7 @@
             |  FLOAT8_E5M2  |  15  |
 
       - 场景2，当scaleAlg为1时，只涉及FP8类型：
-        - 将输入activationOut在尾轴上按$k = 32$个数分组，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
+        - 将输入activationOut在尾轴上按$k = 32$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
         - 找到该块中数值的最大绝对值:
 
           $$
