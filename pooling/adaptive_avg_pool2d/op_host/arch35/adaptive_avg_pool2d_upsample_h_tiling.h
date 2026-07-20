@@ -16,10 +16,30 @@
 #ifndef ADAPTIVE_AVG_POOL2D_UPSAMPLE_H_TILING_H
 #define ADAPTIVE_AVG_POOL2D_UPSAMPLE_H_TILING_H
 
+#include <functional>
 #include "adaptive_avg_pool2d_base_tiling.h"
 #include "../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 
 namespace optiling {
-DECLARE_SPLIT_TILING_CLASS(AdaptiveAvgPool2dUpsampleHTiling, CommonComputeInfo)
+
+class AdaptiveAvgPool2dUpsampleHTiling : public AdaptivePool2dBaseTiling {
+public:
+    explicit AdaptiveAvgPool2dUpsampleHTiling(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context) {}
+    ~AdaptiveAvgPool2dUpsampleHTiling() override {}
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    bool IsMeetUbSize();
+    void CalUbSplitSize();
+    ge::graphStatus SetTilingData();
+    void PrintTilingData() const;
+    uint64_t EstimateDmaBatches(uint64_t hoFactor, uint64_t hiFactor, bool canReuse) const;
+    void TryInputReuse(CommonComputeInfo& ci, std::function<bool()> meetUb);
+    CommonComputeInfo computeInfo_;
+};
+
 } // namespace optiling
 #endif // ADAPTIVE_AVG_POOL2D_UPSAMPLE_H_TILING_H

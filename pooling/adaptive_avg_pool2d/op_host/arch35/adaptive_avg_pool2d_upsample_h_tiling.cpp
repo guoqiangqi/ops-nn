@@ -83,6 +83,76 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
     return total <= computeInfo_.availableUbSize;
 }
 
+uint64_t AdaptiveAvgPool2dUpsampleHTiling::EstimateDmaBatches(uint64_t hoFactor, uint64_t hiFactor, bool canReuse) const
+{
+    uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, hoFactor);
+    if (canReuse) {
+        return Ops::Base::CeilDiv(input_.hIn, hiFactor);
+    }
+    uint64_t total = 0;
+    for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
+        uint64_t hoStart = hoIdx * hoFactor;
+        uint64_t hoEnd = std::min(hoStart + hoFactor, input_.hOut);
+        uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+        uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+        total += Ops::Base::CeilDiv(hiMax - hiMin, hiFactor);
+    }
+    return total;
+}
+
+void AdaptiveAvgPool2dUpsampleHTiling::TryInputReuse(CommonComputeInfo& ci, std::function<bool()> meetUb)
+{
+    if (ci.hiFactor >= input_.hIn) {
+        return;
+    }
+
+    uint64_t origNcF = ci.ncFactor;
+    uint64_t origHiF = ci.hiFactor;
+    uint64_t origHoF = ci.hoFactor;
+
+    uint64_t origDmaPerNc = EstimateDmaBatches(origHoF, origHiF, false);
+
+    uint64_t bestNcF = origNcF;
+    uint64_t bestHiF = origHiF;
+    uint64_t bestHoF = origHoF;
+    uint64_t bestDmaPerNc = origDmaPerNc;
+
+    uint64_t ncTrials[] = {ci.vfLen, ci.vfLen / TILING_DOUBLE};
+    uint64_t trialCount = TILING_DOUBLE;
+
+    for (uint64_t t = 0; t < trialCount; t++) {
+        ci.ncFactor = ncTrials[t];
+        ci.hiFactor = input_.hIn;
+        ci.hoFactor = 1;
+        if (!meetUb()) {
+            continue;
+        }
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+        uint64_t reuseHoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        if (reuseHoOuter < TILING_DOUBLE) {
+            continue;
+        }
+        uint64_t reuseDma = EstimateDmaBatches(ci.hoFactor, ci.hiFactor, true);
+        if (reuseDma < bestDmaPerNc) {
+            bestDmaPerNc = reuseDma;
+            bestNcF = ci.ncFactor;
+            bestHiF = ci.hiFactor;
+            bestHoF = ci.hoFactor;
+        }
+    }
+
+    ci.ncFactor = bestNcF;
+    ci.hiFactor = bestHiF;
+    ci.hoFactor = bestHoF;
+
+    if (bestHiF >= input_.hIn) {
+        OP_LOGI(context_->GetNodeName(),
+                "UpsampleH InputReuse: enabled hiFactor=%lu >= hIn=%lu, ncFactor=%lu, hoFactor=%lu, "
+                "origDma=%lu, reuseDma=%lu",
+                bestHiF, input_.hIn, bestNcF, bestHoF, origDmaPerNc, bestDmaPerNc);
+    }
+}
+
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling DoOpTiling start.");
@@ -109,6 +179,8 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
             computeInfo_.hoFactor = origHoFactor;
         }
     }
+
+    TryInputReuse(computeInfo_, meetUb);
 
     CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1 &&
