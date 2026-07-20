@@ -332,6 +332,7 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/extend_conv_transpose_def.cpp
+      - ops/ops-nn/conv/common/op_graph/
 activation-c@ops-nn:
   src:
     release:
