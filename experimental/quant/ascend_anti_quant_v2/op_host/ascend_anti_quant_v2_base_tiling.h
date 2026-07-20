@@ -24,7 +24,7 @@
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
-#include "op_host/tiling_base.h"  // op_host
+#include "op_host/tiling_base.h" // op_host
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h" //op_host
 #include "../op_kernel/arch22/ascend_anti_quant_v2_tilingdata.h"
@@ -39,14 +39,14 @@ struct AscendAntiQuantV2CompileInfo {
 
 class AscendAntiQuantV2Base {
 public:
-    explicit AscendAntiQuantV2Base(gert::TilingContext* context) : context_(context){};
+    explicit AscendAntiQuantV2Base(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendAntiQuantV2Tiling();
 
 protected:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus GetOpParam();
-    ge::graphStatus CheckInputValid(
-        const gert::Shape& input1, const gert::Shape& input2, const std::string& param) const;
+    ge::graphStatus CheckInputValid(const gert::Shape& input1, const gert::Shape& input2,
+                                    const std::string& param) const;
     ge::graphStatus CheckOutputValid(const gert::Shape& input, const gert::Shape& output) const;
     ge::graphStatus CheckAttrs(const gert::Shape& xShape);
     ge::graphStatus WriteTilingData();

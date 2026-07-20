@@ -25,10 +25,7 @@ using namespace AscendC;
  * \brief Type mapping helper
  */
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2Base {
@@ -36,10 +33,10 @@ public:
     __aicore__ inline AscendAntiQuantV2Base(){};
 
 protected:
-    __aicore__ inline void GetXInCopyParams(
-        int64_t dim1, int64_t baseLen, int64_t xN, int64_t xLen, DataCopyExtParams& copyParams);
-    __aicore__ inline void GetOutCopyParams(
-        int64_t dim1, int64_t baseLen, int64_t yN, int64_t yLen, DataCopyExtParams& copyParams);
+    __aicore__ inline void GetXInCopyParams(int64_t dim1, int64_t baseLen, int64_t xN, int64_t xLen,
+                                            DataCopyExtParams& copyParams);
+    __aicore__ inline void GetOutCopyParams(int64_t dim1, int64_t baseLen, int64_t yN, int64_t yLen,
+                                            DataCopyExtParams& copyParams);
     __aicore__ inline int64_t CeilAlign(int64_t i, int64_t align);
 
 protected:
@@ -59,8 +56,9 @@ __aicore__ inline int64_t AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CeilAli
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetOutCopyParams(
-    int64_t dim1, int64_t baseLen, int64_t yN, int64_t yLen, DataCopyExtParams& copyParams)
+__aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetOutCopyParams(int64_t dim1, int64_t baseLen,
+                                                                                       int64_t yN, int64_t yLen,
+                                                                                       DataCopyExtParams& copyParams)
 {
     copyParams.blockCount = yN;
     copyParams.blockLen = yLen * sizeof(U);
@@ -78,8 +76,9 @@ __aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetOutCopy
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetXInCopyParams(
-    int64_t dim1, int64_t baseLen, int64_t xN, int64_t xLen, DataCopyExtParams& copyParams)
+__aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetXInCopyParams(int64_t dim1, int64_t baseLen,
+                                                                                       int64_t xN, int64_t xLen,
+                                                                                       DataCopyExtParams& copyParams)
 {
     int64_t xLenReal = xLen;
     if constexpr (IsSameType<T, int4b_t>::value) {
@@ -103,7 +102,8 @@ __aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetXInCopy
     } else {
         copyParams.dstStride = 0;
     }
-    // printf("copyParams.blockLen = %d, copyParams.blockCount = %d, copyParams.srcStride = %d, copyParams.dstStride = %d", copyParams.blockLen, copyParams.blockCount, copyParams.srcStride, copyParams.dstStride);
+    // printf("copyParams.blockLen = %d, copyParams.blockCount = %d, copyParams.srcStride = %d, copyParams.dstStride =
+    // %d", copyParams.blockLen, copyParams.blockCount, copyParams.srcStride, copyParams.dstStride);
 }
 
 } // namespace AscendAntiQuantV2

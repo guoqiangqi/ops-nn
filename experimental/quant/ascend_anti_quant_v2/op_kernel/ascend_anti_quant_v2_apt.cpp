@@ -27,8 +27,8 @@ using namespace AscendAntiQuantV2;
 using namespace AscendAntiQuantV2Op;
 
 template <uint64_t perMode, uint64_t zeroPointsType, uint64_t sqrtMode>
-__global__ __aicore__ void ascend_anti_quant_v2(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void ascend_anti_quant_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, GM_ADDR workspace,
+                                                GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     AscendC::TPipe pipe;
@@ -40,7 +40,8 @@ __global__ __aicore__ void ascend_anti_quant_v2(
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         } else {
-            AscendAntiQuantV2PerTensorNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            AscendAntiQuantV2PerTensorNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(
+                &tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         }
@@ -52,18 +53,18 @@ __global__ __aicore__ void ascend_anti_quant_v2(
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         } else {
-            AscendAntiQuantV2PerChannelNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            AscendAntiQuantV2PerChannelNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(
+                &tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         }
-    } 
-    else if constexpr (perMode == TPL_PER_CHANNEL_NDDMA) {
+    } else if constexpr (perMode == TPL_PER_CHANNEL_NDDMA) {
         REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
         GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
         if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
             AscendAntiQuantV2PerChannelNddmaBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
-        } 
+        }
     }
 }

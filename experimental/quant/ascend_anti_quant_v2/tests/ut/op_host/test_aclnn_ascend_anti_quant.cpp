@@ -19,18 +19,11 @@
 
 using namespace std;
 
-class l2_ascend_anti_quant_test : public testing::Test
-{
+class l2_ascend_anti_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_ascend_anti_quant_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_ascend_anti_quant_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_ascend_anti_quant_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_ascend_anti_quant_test TearDown" << endl; }
 };
 
 TEST_F(l2_ascend_anti_quant_test, ascend910B2_normal_1)
@@ -44,9 +37,8 @@ TEST_F(l2_ascend_anti_quant_test, ascend910B2_normal_1)
     int dstType = ACL_FLOAT16;
     bool sqrtMode = false;
 
-    auto ut = OP_API_UT(
-        aclnnAscendAntiQuant, INPUT(tensor_1_desc, tensor_scale, tensor_offset, dstType, sqrtMode),
-        OUTPUT(out_tensor_desc));
+    auto ut = OP_API_UT(aclnnAscendAntiQuant, INPUT(tensor_1_desc, tensor_scale, tensor_offset, dstType, sqrtMode),
+                        OUTPUT(out_tensor_desc));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -64,9 +56,8 @@ TEST_F(l2_ascend_anti_quant_test, ascend910B2_int4)
     int dstType = ACL_FLOAT16;
     bool sqrtMode = false;
 
-    auto ut = OP_API_UT(
-        aclnnAscendAntiQuant, INPUT(tensor_1_desc, tensor_scale, tensor_offset, dstType, sqrtMode),
-        OUTPUT(out_tensor_desc));
+    auto ut = OP_API_UT(aclnnAscendAntiQuant, INPUT(tensor_1_desc, tensor_scale, tensor_offset, dstType, sqrtMode),
+                        OUTPUT(out_tensor_desc));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);

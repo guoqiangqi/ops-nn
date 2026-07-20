@@ -16,7 +16,6 @@
 #ifndef ASCEND_ANTI_QUANT_V2_PER_TENSOR_BASE_H_
 #define ASCEND_ANTI_QUANT_V2_PER_TENSOR_BASE_H_
 
-
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
@@ -27,7 +26,7 @@ using namespace AscendC;
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2PerTensorBase : public AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode> {
 public:
-    __aicore__ inline AscendAntiQuantV2PerTensorBase(const AscendAntiQuantV2TilingData* tilingData) 
+    __aicore__ inline AscendAntiQuantV2PerTensorBase(const AscendAntiQuantV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, TPipe* pipeIn);
     __aicore__ inline void Process();
@@ -66,8 +65,9 @@ private:
 };
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::Init(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, TPipe* pipeIn)
+__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::Init(GM_ADDR x, GM_ADDR scale,
+                                                                                    GM_ADDR offset, GM_ADDR y,
+                                                                                    TPipe* pipeIn)
 {
     blockIdx_ = GetBlockIdx();
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x));
@@ -92,7 +92,6 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::I
     pipeIn->InitBuffer(fp32Buf, tilingData_->baseN * tilingData_->baseLen * sizeof(float));
     pipeIn->InitBuffer(fp16Buf, tilingData_->baseN * tilingData_->baseLen * sizeof(half));
     pipeIn->InitBuffer(tmpBuf, 2 * 256);
-
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
@@ -111,8 +110,8 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::P
     LocalTensor<T2> oLocal = inQueueOffset_.DeQue<T2>();
 
     LocalTensor<float> tmp = tmpBuf.Get<float>();
-    LocalTensor<float> floats = tmp;   
-    LocalTensor<float> floato = tmp[64]; 
+    LocalTensor<float> floats = tmp;
+    LocalTensor<float> floato = tmp[64];
     // ld and cast for scale
     if constexpr (IsSameType<T1, float>::value) {
         // fp32
@@ -135,7 +134,7 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::P
     if constexpr (SqrtMode == TPL_SQRT_MODE) {
         AscendC::Mul(floats, floats, floats, 1);
     }
-    
+
     float sValue = floats.GetValue(0);
     float oValue = floato.GetValue(0);
 
@@ -178,8 +177,10 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyXAndCompute(
-    int64_t dataCount, int64_t offset, float sValue, float oValue)
+__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyXAndCompute(int64_t dataCount,
+                                                                                               int64_t offset,
+                                                                                               float sValue,
+                                                                                               float oValue)
 {
     CopyInX(dataCount, offset);
     Compute(dataCount, sValue, oValue);
@@ -187,8 +188,7 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyInX(
-    int64_t xLen, int64_t xInOffset)
+__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     if constexpr (IsSameType<T, int4b_t>::value) {
         xInOffset = xInOffset >> 1;
@@ -203,8 +203,8 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::Compute(
-    int64_t dataCount, float sValue, float oValue)
+__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::Compute(int64_t dataCount, float sValue,
+                                                                                       float oValue)
 {
     // printf("AscendAntiQuantV2PerTensorBase::Compute-0415 \n");
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
@@ -213,22 +213,22 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
     LocalTensor<float> floatX = fp32Buf.Get<float>();
     LocalTensor<half> halfX = fp16Buf.Get<half>();
 
-
     if constexpr (IsSameType<T, int8_t>::value) {
         // int8
         AscendC::Cast(halfX, xLocal, AscendC::RoundMode::CAST_NONE, dataCount);
-        AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount); 
-        // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1), floatX.GetValue(1));
+        AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);
+        // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1),
+        // floatX.GetValue(1));
     } else if constexpr (IsSameType<T, int4b_t>::value) {
         // int4
         LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
         AscendC::Cast<half, AscendC::int4b_t>(halfX, int4_xLocal, AscendC::RoundMode::CAST_NONE, dataCount);
-        AscendC::Cast<float, half>(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);         
-    }    
+        AscendC::Cast<float, half>(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);
+    }
 
     AscendC::Adds(floatX, floatX, oValue, dataCount);
     AscendC::Muls(floatX, floatX, sValue, dataCount);
-    
+
     // cast and sd for y
     if constexpr (IsSameType<U, half>::value) {
         // fp16
@@ -238,14 +238,14 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
         // bf16
         AscendC::Cast<bfloat16_t, float>(outLocal, floatX, AscendC::RoundMode::CAST_RINT, dataCount);
     }
-    
+
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyOutY(
-    int64_t yLen, int64_t yOutOffset)
+__aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::CopyOutY(int64_t yLen,
+                                                                                        int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
     DataCopyExtParams copyParams;

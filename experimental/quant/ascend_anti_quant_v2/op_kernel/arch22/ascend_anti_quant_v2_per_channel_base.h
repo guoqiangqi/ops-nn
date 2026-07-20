@@ -16,7 +16,6 @@
 #ifndef ASCEND_ANTI_QUANT_V2_PER_CHANNEL_BASE_H_
 #define ASCEND_ANTI_QUANT_V2_PER_CHANNEL_BASE_H_
 
-
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
@@ -27,20 +26,22 @@ using namespace AscendC;
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2PerChannelBase : public AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode> {
 public:
-     __aicore__ inline AscendAntiQuantV2PerChannelBase(const AscendAntiQuantV2TilingData* tilingData) 
+    __aicore__ inline AscendAntiQuantV2PerChannelBase(const AscendAntiQuantV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyXAndCompute(
-        int64_t dataCount, int64_t offset, LocalTensor<float>& sLocal, LocalTensor<float>& oLocal);
+    __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, LocalTensor<float>& sLocal,
+                                           LocalTensor<float>& oLocal);
     __aicore__ inline void CopyInScale(int64_t sLen, int64_t sInOffset);
     __aicore__ inline void CopyInOffset(int64_t sLen, int64_t sInOffset);
-    __aicore__ inline void ParseCoreBlocks(const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx, int64_t& blockN, int64_t& blockLen);
+    __aicore__ inline void ParseCoreBlocks(const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx,
+                                           int64_t& blockN, int64_t& blockLen);
     __aicore__ inline void CopyInX(int64_t xN, int64_t xLen, int64_t xInOffset);
     __aicore__ inline void CopyOutY(int64_t yN, int64_t yLen, int64_t yOutOffset);
-    __aicore__ inline void Compute(int64_t nRow, int64_t dataCount, LocalTensor<float>& sLocal, LocalTensor<float>& oLocal);
+    __aicore__ inline void Compute(int64_t nRow, int64_t dataCount, LocalTensor<float>& sLocal,
+                                   LocalTensor<float>& oLocal);
 
 private:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
@@ -53,15 +54,15 @@ private:
 
     TBuf<TPosition::VECCALC> fp32Buf;
     TBuf<TPosition::VECCALC> fp16Buf;
-    TBuf<TPosition::VECCALC> tmpBuf;    
+    TBuf<TPosition::VECCALC> tmpBuf;
 
     GlobalTensor<uint8_t> xGm_;
     GlobalTensor<T1> scaleGm_;
     GlobalTensor<T2> offsetGm_;
     GlobalTensor<U> yGm_;
 
-    LocalTensor<float> floats;   
-    LocalTensor<float> floato; 
+    LocalTensor<float> floats;
+    LocalTensor<float> floato;
 
     const AscendAntiQuantV2TilingData* tilingData_;
     int32_t blockIdx_ = 0;
@@ -72,8 +73,9 @@ private:
 };
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::Init(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, TPipe* pipeIn)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::Init(GM_ADDR x, GM_ADDR scale,
+                                                                                     GM_ADDR offset, GM_ADDR y,
+                                                                                     TPipe* pipeIn)
 {
     blockIdx_ = GetBlockIdx();
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x));
@@ -93,9 +95,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
     pipeIn->InitBuffer(fp16Buf, tilingData_->baseLen * sizeof(half));
     pipeIn->InitBuffer(fp32Buf, tilingData_->baseLen * sizeof(float));
 
-    if constexpr (IsSameType<T1, bfloat16_t>::value)
-    {
-        pipeIn->InitBuffer(tmpBuf, 2 * tilingData_->baseLen * sizeof(float));   
+    if constexpr (IsSameType<T1, bfloat16_t>::value) {
+        pipeIn->InitBuffer(tmpBuf, 2 * tilingData_->baseLen * sizeof(float));
     }
 }
 
@@ -113,11 +114,10 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
         gmSOffset_ = blockIdx_ * tilingData_->blockFactor;
     }
 
-    if constexpr (IsSameType<T1, bfloat16_t>::value)
-    {
+    if constexpr (IsSameType<T1, bfloat16_t>::value) {
         LocalTensor<float> tmp = tmpBuf.Get<float>();
-        this->floats = tmp;   
-        this->floato = tmp[tilingData_->baseLen]; 
+        this->floats = tmp;
+        this->floato = tmp[tilingData_->baseLen];
     }
 
     // main loop with column, for scale and offset only need copy once
@@ -143,8 +143,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
                 AscendC::Mul(sLocal, sLocal, sLocal, tilingData_->baseLen);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 AscendC::Mul(this->floats, this->floats, this->floats, tilingData_->baseLen);
-            }       
-        }     
+            }
+        }
 
         // ld and cast for offset
         if constexpr (IsSameType<T1, bfloat16_t>::value) {
@@ -156,8 +156,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
             CopyXAndCompute(tilingData_->baseLen, gmXOffset_ + i * tilingData_->baseLen, sLocal, oLocal);
         } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
             CopyXAndCompute(tilingData_->baseLen, gmXOffset_ + i * tilingData_->baseLen, this->floats, floato);
-        }          
-        
+        }
+
         inQueueScale_.FreeTensor(sLocal);
         inQueueOffset_.FreeTensor(oLocal);
     }
@@ -179,19 +179,19 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
                 AscendC::Mul(sLocal, sLocal, sLocal, lenLoopTail);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 AscendC::Mul(floats, floats, floats, lenLoopTail);
-            }   
-        }     
+            }
+        }
         // ld and cast for offset
         if constexpr (IsSameType<T1, bfloat16_t>::value) {
             AscendC::Cast<float, bfloat16_t>(floato, oLocal, AscendC::RoundMode::CAST_NONE, lenLoopTail);
         }
-        
+
         if constexpr (IsSameType<T1, float>::value) {
             // fp32
             CopyXAndCompute(lenLoopTail, gmXOffset_ + lenLoopNum * tilingData_->baseLen, sLocal, oLocal);
         } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
             CopyXAndCompute(lenLoopTail, gmXOffset_ + lenLoopNum * tilingData_->baseLen, floats, floato);
-        }    
+        }
         inQueueScale_.FreeTensor(sLocal);
         inQueueOffset_.FreeTensor(oLocal);
     }
@@ -219,8 +219,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInScale(
-    int64_t sLen, int64_t sInOffset)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInScale(int64_t sLen,
+                                                                                            int64_t sInOffset)
 {
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
@@ -234,8 +234,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInOffset(
-    int64_t sLen, int64_t sInOffset)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInOffset(int64_t sLen,
+                                                                                             int64_t sInOffset)
 {
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
@@ -270,8 +270,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInX(
-    int64_t xN, int64_t xLen, int64_t xInOffset)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyInX(int64_t xN, int64_t xLen,
+                                                                                        int64_t xInOffset)
 {
     if constexpr (IsSameType<T, int4b_t>::value) {
         xInOffset = xInOffset >> 1;
@@ -285,8 +285,9 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::Compute(
-    int64_t nRow, int64_t dataCount, LocalTensor<float>& sFPLocal, LocalTensor<float>& oFpLocal)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::Compute(int64_t nRow, int64_t dataCount,
+                                                                                        LocalTensor<float>& sFPLocal,
+                                                                                        LocalTensor<float>& oFpLocal)
 {
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
@@ -296,15 +297,16 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
         if constexpr (IsSameType<T, int8_t>::value) {
             // int8
             AscendC::Cast(halfX, xLocal[j * tilingData_->baseLen], AscendC::RoundMode::CAST_NONE, dataCount);
-            AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount); 
+            AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);
         } else if constexpr (IsSameType<T, int4b_t>::value) {
             // int4
             LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
-            AscendC::Cast<half, AscendC::int4b_t>(halfX, int4_xLocal[2 * j * tilingData_->baseLen], AscendC::RoundMode::CAST_NONE, dataCount);
-            AscendC::Cast<float, half>(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);         
-        }          
+            AscendC::Cast<half, AscendC::int4b_t>(halfX, int4_xLocal[2 * j * tilingData_->baseLen],
+                                                  AscendC::RoundMode::CAST_NONE, dataCount);
+            AscendC::Cast<float, half>(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);
+        }
         AscendC::Add(floatX, floatX, oFpLocal, dataCount);
-        AscendC::Mul(floatX, floatX, sFPLocal, dataCount);   
+        AscendC::Mul(floatX, floatX, sFPLocal, dataCount);
         // cast and sd for y
         AscendC::Cast(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
     }
@@ -313,8 +315,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyOutY(
-    int64_t yN, int64_t yLen, int64_t yOutOffset)
+__aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::CopyOutY(int64_t yN, int64_t yLen,
+                                                                                         int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
     DataCopyExtParams copyParams;

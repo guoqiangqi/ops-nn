@@ -13,7 +13,7 @@
  * \brief
  */
 #include <iostream>
-#include <numeric> 
+#include <numeric>
 #include "ascend_anti_quant_v2_base_tiling.h"
 #include "../op_kernel/arch22/ascend_anti_quant_v2_struct.h"
 
@@ -67,12 +67,12 @@ const gert::Shape& AscendAntiQuantV2Base::EnsureYNotScalar(const gert::Shape& in
 
 ge::graphStatus AscendAntiQuantV2Base::DoAscendAntiQuantV2Tiling()
 {
-    OP_CHECK_IF(
-        (GetCompileInfo() != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "DoAscendAntiQuantV2Tiling GetCompileInfo Failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (GetOpParam() != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "DoAscendAntiQuantV2Tiling GetOpParam Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((GetCompileInfo() != ge::GRAPH_SUCCESS),
+                OP_LOGE(context_->GetNodeName(), "DoAscendAntiQuantV2Tiling GetCompileInfo Failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
+                OP_LOGE(context_->GetNodeName(), "DoAscendAntiQuantV2Tiling GetOpParam Failed."),
+                return ge::GRAPH_FAILED);
 
     CalcTiling();
     CalcTilingKey();
@@ -85,12 +85,10 @@ ge::graphStatus AscendAntiQuantV2Base::GetCompileInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->vectorCoreNum;
     ubSize_ = compileInfo->ubSize;
-    OP_CHECK_IF(
-        (coreNum_ <= 0 || ubSize_ <= 0),
-        OP_LOGE(
-            context_->GetNodeName(), "AscendAntiQuantV2 GetCompileInfo Failed, coreNum:%ld, ubSize:%lu.", coreNum_,
-            ubSize_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNum_ <= 0 || ubSize_ <= 0),
+                OP_LOGE(context_->GetNodeName(), "AscendAntiQuantV2 GetCompileInfo Failed, coreNum:%ld, ubSize:%lu.",
+                        coreNum_, ubSize_),
+                return ge::GRAPH_FAILED);
     gmBlockSize_ = GM_BLOCK_SIZE_910B;
     return ge::GRAPH_SUCCESS;
 }
@@ -114,65 +112,58 @@ ge::graphStatus AscendAntiQuantV2Base::CheckInputDtype()
         OP_CHECK_NULL_WITH_CONTEXT(context_, offsetInputDesc);
         auto offsetDtype = offsetInputDesc->GetDataType();
 
-        OP_CHECK_IF(
-            scaleDtype_ != offsetDtype,
-            OP_LOGE(
-                context_->GetNodeName(), "input scale dtype %s is not same as input offset dtype %s",
-                Ops::Base::ToString(scaleDtype_).c_str(), Ops::Base::ToString(offsetDtype).c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(scaleDtype_ != offsetDtype,
+                    OP_LOGE(context_->GetNodeName(), "input scale dtype %s is not same as input offset dtype %s",
+                            Ops::Base::ToString(scaleDtype_).c_str(), Ops::Base::ToString(offsetDtype).c_str()),
+                    return ge::GRAPH_FAILED);
     }
 
     if (xDtype_ == ge::DT_HIFLOAT8 || xDtype_ == ge::DT_FLOAT8_E5M2 || xDtype_ == ge::DT_FLOAT8_E4M3FN) {
-        OP_CHECK_IF(
-            scaleDtype_ != ge::DT_FLOAT,
-            OP_LOGE(
-                context_->GetNodeName(), "when x is of type %s, the scale must be type FP32", Ops::Base::ToString(xDtype_).c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(scaleDtype_ != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "when x is of type %s, the scale must be type FP32",
+                            Ops::Base::ToString(xDtype_).c_str()),
+                    return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AscendAntiQuantV2Base::CheckInputValid(
-    const gert::Shape& input1, const gert::Shape& input2, const std::string& param) const
+ge::graphStatus AscendAntiQuantV2Base::CheckInputValid(const gert::Shape& input1, const gert::Shape& input2,
+                                                       const std::string& param) const
 {
     size_t input1DimNum = input1.GetDimNum();
     size_t input2DimNum = input2.GetDimNum();
     if (static_cast<int32_t>(input1DimNum) != static_cast<int32_t>(input2DimNum) &&
         static_cast<int32_t>(input2DimNum) != 1) {
-        OP_LOGE(
-            context_->GetNodeName(), "the dimension(%zu) of %s is invalid, should be same as x(%zu) or 1", input2DimNum,
-            param.c_str(), input1DimNum);
+        OP_LOGE(context_->GetNodeName(), "the dimension(%zu) of %s is invalid, should be same as x(%zu) or 1",
+                input2DimNum, param.c_str(), input1DimNum);
         return ge::GRAPH_FAILED;
     }
 
     if (input1DimNum == static_cast<size_t>(1) && input2.GetDim(0) != 1 && input2.GetDim(0) != input1.GetDim(0)) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "when the dim of x is 1, the shape of %s must be either 1 or the same as x", param.c_str());
+        OP_LOGE(context_->GetNodeName(), "when the dim of x is 1, the shape of %s must be either 1 or the same as x",
+                param.c_str());
         return ge::GRAPH_FAILED;
     }
 
     if (input1DimNum > 1) {
-        if (input2DimNum == static_cast<size_t>(1) && input2.GetDim(0) != input1.GetDim(input1DimNum - 1) && 
+        if (input2DimNum == static_cast<size_t>(1) && input2.GetDim(0) != input1.GetDim(input1DimNum - 1) &&
             input2.GetDim(0) != input1.GetDim(input1DimNum - 2) && input2.GetDim(0) != 1) {
-            OP_LOGE(
-                context_->GetNodeName(),
-                "when the dim of %s is 1, its shape must be either 1, or match the -1 or -2 dim of x", param.c_str());
+            OP_LOGE(context_->GetNodeName(),
+                    "when the dim of %s is 1, its shape must be either 1, or match the -1 or -2 dim of x",
+                    param.c_str());
             return ge::GRAPH_FAILED;
         }
         if (input2DimNum > static_cast<size_t>(1)) {
             size_t input2Axis = (input2.GetDim(input2DimNum - 2) != 1 ? input2DimNum - 2 : input2DimNum - 1);
             auto input2Size = input2.GetShapeSize();
             if (input2Size != input2.GetDim(input2Axis)) {
-                OP_LOGE(
-                    context_->GetNodeName(),
-                    "the %s can have at most one dimension that is not 1.", param.c_str());
+                OP_LOGE(context_->GetNodeName(), "the %s can have at most one dimension that is not 1.", param.c_str());
                 return ge::GRAPH_FAILED;
             }
         }
     }
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -180,12 +171,12 @@ ge::graphStatus AscendAntiQuantV2Base::CheckOutputValid(const gert::Shape& input
 {
     size_t inputDimNum = input.GetDimNum();
     size_t outputDimNum = output.GetDimNum();
-    OP_CHECK_IF(
-        inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same."),
+                return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputDimNum; i++) {
-        OP_CHECK_IF(input.GetDim(i) != output.GetDim(i), OP_LOGE(context_->GetNodeName(), 
-        "x shape and y shape must be same."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(input.GetDim(i) != output.GetDim(i),
+                    OP_LOGE(context_->GetNodeName(), "x shape and y shape must be same."), return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -195,13 +186,12 @@ ge::graphStatus AscendAntiQuantV2Base::CheckShapeEqual(const gert::Shape& shape1
 {
     size_t x1DimNum = shape1.GetDimNum();
     size_t x2DimNum = shape2.GetDimNum();
-    OP_CHECK_IF(
-        x1DimNum != x2DimNum, OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(x1DimNum != x2DimNum, OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."),
+                return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < x1DimNum; i++) {
-        OP_CHECK_IF(
-            shape1.GetDim(i) != shape2.GetDim(i),
-            OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(shape1.GetDim(i) != shape2.GetDim(i),
+                    OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -223,24 +213,22 @@ ge::graphStatus AscendAntiQuantV2Base::CheckAttrs(const gert::Shape& xShape)
 
     // check dstType and output dtype, must be same
     if (dstType_ != ge::DT_FLOAT16 && dstType_ != ge::DT_BF16) {
-        OP_LOGE(
-            context_->GetNodeName(), "dst type:%s is invalid",
-            Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str());
+        OP_LOGE(context_->GetNodeName(), "dst type:%s is invalid",
+                Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str());
         return ge::GRAPH_FAILED;
     }
     if (dstType_ != yDtype_) {
-        OP_LOGE(
-            context_->GetNodeName(), "dst type:%s not equal output y dtype:%s",
-            Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str(), Ops::Base::ToString(yDtype_).c_str());
+        OP_LOGE(context_->GetNodeName(), "dst type:%s not equal output y dtype:%s",
+                Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str(), Ops::Base::ToString(yDtype_).c_str());
         return ge::GRAPH_FAILED;
     }
-    if (xDtype_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) { // 如何类型是DT_INT4，最后一维长度必须是2的倍数
-        OP_LOGE(
-            context_->GetNodeName(), "if xDtype represents DT_INT4, x last dim:%ld must be divisible by 2",
-            xShape.GetDim(xDimNum - 1));
+    if (xDtype_ == ge::DT_INT4 &&
+        (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) { // 如何类型是DT_INT4，最后一维长度必须是2的倍数
+        OP_LOGE(context_->GetNodeName(), "if xDtype represents DT_INT4, x last dim:%ld must be divisible by 2",
+                xShape.GetDim(xDimNum - 1));
         return ge::GRAPH_FAILED;
     }
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -288,37 +276,31 @@ ge::graphStatus AscendAntiQuantV2Base::GetOpParam()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        (CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "check input dtype failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "check input dtype failed."),
+                return ge::GRAPH_FAILED);
 
     const gert::Shape& xInputShape = EnsureXAndScaleNotScalar(xInput->GetStorageShape());
     const gert::Shape& scaleInputShape = EnsureXAndScaleNotScalar(scaleInput->GetStorageShape());
     const gert::Shape& yInputShape = EnsureYNotScalar(yOut->GetStorageShape());
-    OP_CHECK_IF(
-        (CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS),
+                OP_LOGE(context_->GetNodeName(), "op attrs is invalid."), return ge::GRAPH_FAILED);
 
     // check the shape of the y is valid
-    OP_CHECK_IF(
-        (CheckOutputValid(xInputShape, yInputShape) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "x and y is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOutputValid(xInputShape, yInputShape) != ge::GRAPH_SUCCESS),
+                OP_LOGE(context_->GetNodeName(), "x and y is invalid."), return ge::GRAPH_FAILED);
 
     // check the shape of the scale is valid
-    OP_CHECK_IF(
-        (CheckInputValid(xInputShape, scaleInputShape, "scale") != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "x and scale is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckInputValid(xInputShape, scaleInputShape, "scale") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context_->GetNodeName(), "x and scale is invalid."), return ge::GRAPH_FAILED);
     // if offset is not null, check the shape of the offset
     if (hasOffset_) {
         const gert::Shape& offsetInputShape = EnsureXAndScaleNotScalar(offsetInput->GetStorageShape());
         // check scale and offset is same
-        OP_CHECK_IF(
-            (CheckShapeEqual(scaleInputShape, offsetInputShape) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "scale and offset is invalid."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF((CheckShapeEqual(scaleInputShape, offsetInputShape) != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "scale and offset is invalid."), return ge::GRAPH_FAILED);
         // check the shape of the offset is valid
-        OP_CHECK_IF(
-            (CheckInputValid(xInputShape, offsetInputShape, "offset") != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "x and offset is invalid."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF((CheckInputValid(xInputShape, offsetInputShape, "offset") != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "x and offset is invalid."), return ge::GRAPH_FAILED);
     }
     // check excute mode
     int32_t xDimNum = static_cast<int32_t>(xInputShape.GetDimNum());
@@ -342,23 +324,15 @@ uint32_t AscendAntiQuantV2Base::GetCoreNum(int64_t factor, int64_t coreNum) cons
 
 uint32_t AscendAntiQuantV2Base::GetCoreNumWithMinFactor(int64_t factor, int64_t coreNum, int64_t minFactor) const
 {
-    OP_CHECK_IF(
-        factor <= 0 || coreNum <= 0,
-        OP_LOGE(context_->GetNodeName(),
-                "GetCoreNumWithMinFactor invalid param, factor=%ld, coreNum=%ld",
-                factor, coreNum),
-        return 0);
+    OP_CHECK_IF(factor <= 0 || coreNum <= 0,
+                OP_LOGE(context_->GetNodeName(), "GetCoreNumWithMinFactor invalid param, factor=%ld, coreNum=%ld",
+                        factor, coreNum),
+                return 0);
 
-    OP_CHECK_IF(
-        minFactor <= 0,
-        OP_LOGE(context_->GetNodeName(),
-                "GetCoreNumWithMinFactor invalid minFactor=%ld",
-                minFactor),
-        return 0);
+    OP_CHECK_IF(minFactor <= 0,
+                OP_LOGE(context_->GetNodeName(), "GetCoreNumWithMinFactor invalid minFactor=%ld", minFactor), return 0);
 
-    int64_t elePerCore =
-        std::max(minFactor,
-                 Ops::Base::CeilDiv(factor, coreNum));
+    int64_t elePerCore = std::max(minFactor, Ops::Base::CeilDiv(factor, coreNum));
 
     int64_t actCore = Ops::Base::CeilDiv(factor, elePerCore);
 
@@ -376,7 +350,8 @@ int64_t AscendAntiQuantV2Base::CalcMaxBaseLen(int64_t ubSize) const
         baseInput = 0;
     }
     int64_t tmpInput = (scaleDtypeSize == 4) ? 0 : 1;
-    int64_t totalBytes = (xDtypeSize + yDtypeSize) * BUFF_NUM + scaleDtypeSize * baseInput + sizeof(float) + sizeof(int16_t) + sizeof(float) * baseInput * tmpInput;
+    int64_t totalBytes = (xDtypeSize + yDtypeSize) * BUFF_NUM + scaleDtypeSize * baseInput + sizeof(float) +
+                         sizeof(int16_t) + sizeof(float) * baseInput * tmpInput;
     return totalBytes == 0 ? DEFAULT_BASE_LEN : ubSize / totalBytes;
 }
 
@@ -395,7 +370,7 @@ int64_t AscendAntiQuantV2Base::CalcMaxN(int64_t ubSize, int64_t base) const
     leftXBytes -= base * sizeof(int16_t);
     if (leftXBytes <= 0) {
         return 1;
-    }    
+    }
     int64_t totalNBytes = xDtypeSize + yDtypeSize;
     if (totalNBytes == 0 || base == 0 || BUFF_NUM == 0) {
         return 0;
@@ -421,15 +396,15 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
 {
     blockFactor_ = Ops::Base::CeilDiv(size, actCoreNum_);
     if (blockAxis_ == 0) {
-        int64_t shape1 = xInputShape_.GetDim(1);  // 尾轴大小
-        int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);  
+        int64_t shape1 = xInputShape_.GetDim(1); // 尾轴大小
+        int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
         if (dtypeSize == 0) {
             blockFactor_ = 0;
             blockTailFactor_ = 0;
             return;
         }
         // 计算每个cache能存放的int8元素数量
-        int64_t numPerCache = 64 / dtypeSize; 
+        int64_t numPerCache = 64 / dtypeSize;
         // 计算每个UB能存放的int8元素数量
         int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
         int64_t maxBase = CalcMaxBaseLen(availableUb);
@@ -440,7 +415,8 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
         int64_t rowsPerCore = 0;
         if (alignedShape1 > 0) {
             rowsPerCore = maxBase / alignedShape1;
-            if (rowsPerCore == 0) rowsPerCore = 1;  // 至少处理一行
+            if (rowsPerCore == 0)
+                rowsPerCore = 1; // 至少处理一行
         } else {
             rowsPerCore = 1;
         }
@@ -449,7 +425,8 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
         // 核心数不能超过系统总核心数
         optimalCoreNum = std::min(optimalCoreNum, coreNum_);
         // 核心数不能为0
-        if (optimalCoreNum == 0) optimalCoreNum = 1;
+        if (optimalCoreNum == 0)
+            optimalCoreNum = 1;
         // 更新实际核心数
         actCoreNum_ = optimalCoreNum;
         // 重新计算块因子
@@ -472,9 +449,9 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
 void AscendAntiQuantV2Base::CalcPerTensorUBFactor(int64_t numPerCache)
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_ - 1024; // scale,offset
-    int64_t maxBase = CalcMaxBaseLen(availableUb);         // 一个UB能算的数
-    maxBase = Ops::Base::FloorAlign(maxBase, numPerCache); // 用cacheLine对齐
-    int64_t blockBase = blockFactor_;                      // block块的宽度
+    int64_t maxBase = CalcMaxBaseLen(availableUb);                           // 一个UB能算的数
+    maxBase = Ops::Base::FloorAlign(maxBase, numPerCache);                   // 用cacheLine对齐
+    int64_t blockBase = blockFactor_;                                        // block块的宽度
     blockBase = Ops::Base::CeilAlign(blockBase, numPerCache);
     baseN_ = 1;
     baseLen_ = std::min(blockBase, maxBase);
@@ -513,8 +490,8 @@ void AscendAntiQuantV2Base::CalcTiling()
         int64_t gmBlockNum = Ops::Base::CeilDiv(shape, gmBlockSize_ / dtypeSize);
         int64_t minFactor = CalcMaxBaseLen(ubSize_ - reserveUb_ - 1024) / (gmBlockSize_ / dtypeSize);
         minFactor = minFactor / 2 * 2;
-        int64_t actCoreNum =
-            static_cast<int64_t>(GetCoreNumWithMinFactor(static_cast<int64_t>(gmBlockNum), static_cast<int64_t>(coreNum_), minFactor));
+        int64_t actCoreNum = static_cast<int64_t>(
+            GetCoreNumWithMinFactor(static_cast<int64_t>(gmBlockNum), static_cast<int64_t>(coreNum_), minFactor));
         blockAxis_ = 1;
         actCoreNum_ = actCoreNum;
         int64_t size = gmBlockNum;
@@ -528,12 +505,10 @@ void AscendAntiQuantV2Base::CalcTiling()
             return;
         }
 
-        if (shape1 <= rowNdDmaTh)
-        {
+        if (shape1 <= rowNdDmaTh) {
             blockAxis_ = 0;
             mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL_NDDMA);
-            if (shape1 == 0)
-            {
+            if (shape1 == 0) {
                 return;
             }
             baseN_ = 4096 / shape1;
@@ -545,34 +520,28 @@ void AscendAntiQuantV2Base::CalcTiling()
             // 以一个cache为基本单位，计算block块的宽度
             blockFactor_ = Ops::Base::CeilDiv(shape0, actCoreNum_);
             actCoreNum_ = Ops::Base::CeilDiv(shape0, blockFactor_);
-            if (actCoreNum_ == 0)
-            {
+            if (actCoreNum_ == 0) {
                 actCoreNum_ = 1;
             }
-            blockTailFactor_ = shape0 - blockFactor_ * (actCoreNum_ - 1);            
+            blockTailFactor_ = shape0 - blockFactor_ * (actCoreNum_ - 1);
 
             baseN_ = std::min(baseN_, blockFactor_);
-            if (baseN_ == 1)
-            {
+            if (baseN_ == 1) {
                 mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL);
                 blockAxis_ = 0;
                 actCoreNum_ = static_cast<int64_t>(GetCoreNum(shape0, coreNum_));
                 CalcPerChannelBlockFactor(shape0);
-                CalcPerChannelUBFactor(repeatSize_);                
+                CalcPerChannelUBFactor(repeatSize_);
+            } else {
+                baseLen_ = Ops::Base::CeilAlign(shape1, repeatSize_);
+                baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);
             }
-            else
-            {
-                baseLen_ = Ops::Base::CeilAlign(shape1, repeatSize_);    
-                baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);   
-            }
-        }
-        else
-        {
+        } else {
             blockAxis_ = 0;
             actCoreNum_ = static_cast<int64_t>(GetCoreNum(shape0, coreNum_));
             CalcPerChannelBlockFactor(shape0);
             CalcPerChannelUBFactor(repeatSize_);
-        }        
+        }
     }
 }
 
@@ -591,10 +560,9 @@ ge::graphStatus AscendAntiQuantV2Base::WriteTilingData()
 
     OP_LOGD(context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, dstType:%d", hasOffset_, sqrtMode_, dstType_);
 
-    OP_LOGD(
-        context_->GetNodeName(),
-        "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld",
-        actCoreNum_, blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
+    OP_LOGD(context_->GetNodeName(),
+            "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld", actCoreNum_,
+            blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
 
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
@@ -617,7 +585,7 @@ ge::graphStatus AscendAntiQuantV2Base::WriteTilingData()
 
     uint64_t tilingDataSize = sizeof(tilingData);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                            reinterpret_cast<void *>(&tilingData), tilingDataSize);
+                           reinterpret_cast<void*>(&tilingData), tilingDataSize);
     if (ret != EOK) {
         OP_LOGD(context_->GetNodeName(), "memcpy_s failde, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -633,9 +601,8 @@ static ge::graphStatus TilingForAscendAntiQuantV2(gert::TilingContext* context)
 {
     OP_LOGD("AscendAntiQuantV2Tiling", "Enter TilingForAscendAntiQuantV2Tiling");
 
-    OP_CHECK_IF(
-        context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "Tiling context is null."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "Tiling context is null."),
+                return ge::GRAPH_FAILED);
 
     AscendAntiQuantV2Base AscendAntiQuantV2Tiling(context);
     return AscendAntiQuantV2Tiling.DoAscendAntiQuantV2Tiling();
@@ -645,9 +612,8 @@ static ge::graphStatus TilingPrepareForAscendAntiQuantV2(gert::TilingParseContex
 {
     OP_LOGD("AscendAntiQuantV2Tiling", "Enter TilingPrepareForAscendAntiQuantV2Tiling");
 
-    OP_CHECK_IF(
-        context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "TilingParse context is null."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "TilingParse context is null."),
+                return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompiledInfo<AscendAntiQuantV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -659,9 +625,8 @@ static ge::graphStatus TilingPrepareForAscendAntiQuantV2(gert::TilingParseContex
 
     OP_CHECK_IF(
         (compileInfo->vectorCoreNum <= 0 || compileInfo->ubSize <= 0),
-        OP_LOGE(
-            context->GetNodeName(), "AscendAntiQuantV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
-            compileInfo->vectorCoreNum, compileInfo->ubSize),
+        OP_LOGE(context->GetNodeName(), "AscendAntiQuantV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
+                compileInfo->vectorCoreNum, compileInfo->ubSize),
         return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfo->vectorCoreNum, compileInfo->ubSize);
 
