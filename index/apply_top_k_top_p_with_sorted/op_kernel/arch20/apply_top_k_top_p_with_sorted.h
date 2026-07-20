@@ -378,7 +378,14 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         SToMTE3Sync();
-        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, 8 * dataNumInit_);
+        constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
+        uint32_t groupTotal = 8 * dataNumInit_;
+        uint32_t groupAligned = (groupTotal / outBlockElems) * outBlockElems;
+        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, groupAligned);
+        MTE3ToSSync();
+        for (uint32_t i = groupAligned; i < groupTotal; i++) {
+            mGmOut_.SetValue(groupStartBatch * vocabSize_ + i, outTensor.GetValue(i));
+        }
         MTE3ToVSync();
     }
     if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
@@ -405,7 +412,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         uint32_t remTotal = remBatches_ * dataNumInit_;
-        uint32_t aligned = (remTotal / 8) * 8;
+        uint32_t aligned = (remTotal / outBlockElems) * outBlockElems;
         SToMTE3Sync();
         DataCopy(mGmOut_[remOffset_ * vocabSize_], outTensor, aligned);
         MTE3ToSSync();
