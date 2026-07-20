@@ -25,7 +25,6 @@
 #include "kernel_operator.h"
 #endif
 
-using namespace Blaze::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QuantMatmulActivationQuantKernel(
@@ -39,19 +38,19 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using MatmulOutType = float;
     const bool IsDualDst = true;
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler =
-        Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+        Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelMmadWithScaleMx, IsDualDst>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMx, IsDualDst>;
     using BlockMmad =
-        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
+        Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
@@ -83,8 +82,8 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->mmTilingData.params.batchC},
         {x1, x2, y, bias, x1_scale, x2_scale}, // gm addr
-        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, static_cast<Blaze::Gemm::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
-        static_cast<Blaze::Gemm::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),static_cast<Blaze::Gemm::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
+        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, static_cast<Blaze::Epilogue::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
+        static_cast<Blaze::Epilogue::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
         {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
