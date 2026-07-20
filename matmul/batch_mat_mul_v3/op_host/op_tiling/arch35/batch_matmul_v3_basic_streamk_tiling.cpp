@@ -143,10 +143,14 @@ std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 
 uint64_t BatchMatMulV3BasicStreamKTiling::GetTilingKey() const
 {
+    // DAV_RESV及CV自动融合当前只支持基础API
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    bool isApiLevel = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ? true :
+                                                                                                                false;
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(isApiLevel ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(l0C2Out_)
