@@ -119,6 +119,27 @@ protected:
     uint32_t cinAligned_;
     uint32_t orgWin_;
 
+    // Group-axis iteration: this core loops over singleGroupIter_ groups/fweights.
+    //   NORMAL_CONV:     1 (no group loop)
+    //   ORI_GROUP_CONV:  groups / groupDim        (one iter per original group)
+    //   OPT_GROUP_CONV:  CeilDiv(groupOpt, groupDim) (one iter per packed fweight)
+    // groupCinStep_/groupCoutStep_ advance GM offsets between iterations.
+    // groupBlockStride_ (maxDimPerCore) is the fixed inter-slice stride used for
+    // GM group-block base offset; singleGroupIter_ is the per-core count (tail
+    // core may have fewer).
+    uint32_t singleGroupIter_;
+    uint32_t groupBlockStride_;
+    uint32_t groupCinStep_;
+    uint32_t groupCoutStep_;
+
+    // OPT enlarge tail: when groups % enlarge != 0, the last fweight packs only
+    // enlargeTail original groups instead of enlarge, so its real co is
+    // enlargeTail * coPerGroup (not coutOpt). Only meaningful on the last
+    // groupDim slice (isGroupDimTail_).
+    bool isGroupDimTail_;
+    uint32_t enlargeTail_;
+    uint32_t perGroupCo_; // effective co per group/fweight (adjusted for enlarge tail)
+
     uint32_t al1ElemCount_;
     uint32_t bl1ElemCount_;
 
@@ -273,6 +294,27 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
     k1Total_ = CeilDiv(kTotal_, GK0);
     // n1PerCore_ already set in N-tail / groupOpt branch above.
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt>
+__aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                             WeightFmt>::CalcActualCoForGroupIter(uint32_t groupIter)
+{
+    // perGroupCo for this iteration: coutOpt for full fweights, enlargeTail *
+    // coPerGroup for the last fweight on the enlarge-tail slice.
+    uint32_t curPerGroupCo = perGroupCo_;
+    if (tiling_->groupOpt > 0 && !(isGroupDimTail_ && enlargeTail_ != 0 && groupIter + 1 == singleGroupIter_)) {
+        curPerGroupCo = tiling_->coutOpt;
+    }
+    uint32_t coutStart = nIdx_ * tiling_->singleCoreCo;
+    if (coutStart >= curPerGroupCo) {
+        return ~0u; // signal: skip this iteration
+    }
+    uint32_t curActualCo = (coutStart + tiling_->singleCoreCo > curPerGroupCo) ? curPerGroupCo - coutStart :
+                                                                                 tiling_->singleCoreCo;
+    actualCo_ = curActualCo;
+    return curActualCo;
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -956,6 +998,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
     }
+
+    // Wait for the last Fixpipe (FIX pipeline) to finish before the next
+    // group iteration's MTE2 reloads L1. DoCopyOut issues FIX operations;
+    // FIX_MTE2 ensures FIX completes before MTE2 overwrites L1.
+    SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
     } // for og
 
     // Restore class members.

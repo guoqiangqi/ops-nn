@@ -161,27 +161,31 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
     if (IsSmallKernelBlocked()) {
-        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: blocked by IsSmallKernelBlocked (disContinuous=%d, "
-                     "bUb=%d/%d, innerBatch=%lu, nL0=%lu nBL1=%lu, C04=%d)",
-                     flagInfo_.disContinuousFlag,
-                     tilingData_.get_bUbNStep(), tilingData_.get_bUbKStep(),
-                     tilingData_.get_singleCoreBatch(),
-                     tilingData_.get_nL0(), tilingData_.get_nBL1(),
-                     flagInfo_.enableC04Flag);
         return CONV_NOT_SMALL_KERNEL;
     }
 
-    // For group conv, ci/co are per optimized-group; NORMAL_CONV leaves groupOpt=0.
-    uint64_t groupOpt = optGroupInfo_.groupOpt == 0 ?
-                            static_cast<uint64_t>(attrInfo_.groups) : optGroupInfo_.groupOpt;
-    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci / groupOpt, convOpsConstParams_.k0);
+    // Small kernel now supports an in-core group loop: Process() iterates over
+    // singleGroupIter_ groups/fweights, reloading fmap/weight/bias each iteration.
+    //   NORMAL_CONV     -> 1 iteration, effective ci/co = global
+    //   ORI_GROUP_CONV  -> groups/groupDim iterations, effective ci/co = ciPerGroup/coPerGroup
+    //   OPT_GROUP_CONV  -> CeilDiv(groupOpt, groupDim) iterations, effective ci/co = cinOpt/coutOpt
+    // The per-core fullload sizes must match the per-iteration channels.
+    uint64_t effectiveCi = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
+                               (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.ciPerGroup :
+                                                                                           optGroupInfo_.cinOpt) :
+                               shapeInfo_.ci;
+    uint64_t effectiveCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
+                               (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                           optGroupInfo_.coutOpt) :
+                               shapeInfo_.co;
+    uint64_t ci1 = ConvCeilDiv(effectiveCi, convOpsConstParams_.k0);
     uint64_t fmpKSize = flagInfo_.enableC04Flag ?
                             ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                             ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t weightKSize = flagInfo_.enableC04Flag ?
                                ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                                ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
-    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co / groupOpt, numBlocksRes.nDim), convOpsConstParams_.n0);
+    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(effectiveCo, numBlocksRes.nDim), convOpsConstParams_.n0);
 
     bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
     bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
@@ -193,34 +197,21 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
     if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload)) {
-        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: L1 fullload check FAILED. "
-                     "mSplitMode=%d al1Fullload=%d (kAL1=%d mL1=%d) bl1Fullload=%d (kBL1=%d nL1=%d)",
-                     flagInfo_.mSplitModeFlag, al1Fullload,
-                     kAL1FullloadFlag, mL1FullloadFlag,
-                     bl1Fullload, kBL1FullloadFlag, nL1FullloadFlag);
         return CONV_NOT_SMALL_KERNEL;
     }
 
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
-        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: weight NZ format → small kernel");
         return CONV_SMALL_KERNEL;
     }
 
-    // NCHW weight: extra format + dtype + nodeType + convGroup restrictions.
-    // Kernel side only implements NCHW weight for the non-NZ small-kernel path,
-    // so fmap format must be NCHW to keep tiling/kernel consistent.
+    // NCHW weight: only normal conv is supported on this path (group conv with
+    // NCHW weight is not implemented in the small-kernel NCHW branch).
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk) {
-        OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: NCHW small kernel HIT. fmt=%d dtype=%d nodeType=%s groupType=%d",
-                     descInfo_.fMapFormat, descInfo_.fMapDtype,
-                     paramInfo_.nodeType.c_str(), flagInfo_.convGroupType);
         return CONV_SMALL_KERNEL;
     }
-    OP_LOGD(context_->GetNodeName(),"GetSmallKernelVal: NCHW check FAILED. fmt=%d nodeType=%s groupType=%d dtypeOk=%d",
-                 descInfo_.fMapFormat, paramInfo_.nodeType.c_str(),
-                 flagInfo_.convGroupType, dtypeOk);
     return CONV_NOT_SMALL_KERNEL;
 }
 
