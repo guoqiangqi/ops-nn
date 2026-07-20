@@ -164,14 +164,22 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_NOT_SMALL_KERNEL;
     }
 
-    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci, convOpsConstParams_.k0);
+    uint64_t effectiveCi = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
+                               (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.ciPerGroup :
+                                                                                           optGroupInfo_.cinOpt) :
+                               shapeInfo_.ci;
+    uint64_t effectiveCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
+                               (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                           optGroupInfo_.coutOpt) :
+                               shapeInfo_.co;
+    uint64_t ci1 = ConvCeilDiv(effectiveCi, convOpsConstParams_.k0);
     uint64_t fmpKSize = flagInfo_.enableC04Flag ?
                             ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                             ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t weightKSize = flagInfo_.enableC04Flag ?
                                ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                                ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
-    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
+    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(effectiveCo, numBlocksRes.nDim), convOpsConstParams_.n0);
 
     bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
     bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
@@ -182,8 +190,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
-    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
-    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload && groupOk)) {
+    if (!(flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
