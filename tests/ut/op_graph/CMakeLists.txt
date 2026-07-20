@@ -36,9 +36,11 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
     
     set(INFERSHAPE_STUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/stub)
     file(GLOB INFERSHAPE_STUB_FILES ${INFERSHAPE_STUB_DIR}/*_infershape.cpp)
+    file(GLOB GRAPH_FUSE_STUB_FILES ${INFERSHAPE_STUB_DIR}/*_stub.cpp)
 
     add_executable(${OP_GRAPH_UT_EXE}
         ${INFERSHAPE_STUB_FILES}
+        ${GRAPH_FUSE_STUB_FILES}
         test_op_graph_main.cpp
     )
 

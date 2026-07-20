@@ -12,6 +12,7 @@
 #define INDEX_INDEXBYTENSOR_STATIC_FUSION_PASS_H_
 
 #include "ge/fusion/pass/fusion_base_pass.h"
+#include "version/ge-compiler_version.h"
 
 namespace ops {
 using namespace ge;
