@@ -176,12 +176,11 @@ __aicore__ inline void ComputeRstd(LocalTensor<float>& rstdLocal, float epsilon,
     }
 }
 
-template <typename DG>
+template <typename DG, bool IS_GEMMA>
 __aicore__ inline void GemmaWithOutFloat(RegTensor<DG> gammaReg1, RegTensor<DG> gammaReg2,
-                                         RegTensor<float>& gammaFp32Reg1, RegTensor<float>& gammaFp32Reg2,
-                                         uint8_t isGemma, MaskReg pregMask)
+                                         RegTensor<float>& gammaFp32Reg1, RegTensor<float>& gammaFp32Reg2, MaskReg pregMask)
 {
-    if (isGemma) {
+    if constexpr (IS_GEMMA) {
         RegTensor<float> gammaTmp1, gammaTmp2;
         Cast<float, DG, castTraitB162B32>(gammaTmp1, gammaReg1, pregMask);
         Cast<float, DG, castTraitB162B32>(gammaTmp2, gammaReg2, pregMask);
@@ -193,12 +192,12 @@ __aicore__ inline void GemmaWithOutFloat(RegTensor<DG> gammaReg1, RegTensor<DG> 
     }
 }
 
-template <typename DG>
+template <typename DG, bool IS_GEMMA>
 __aicore__ inline void GemmaWithFloat(__local_mem__ DG* gammaAddr1, __local_mem__ DG* gammaAddr2,
-                                      RegTensor<DG>& gammaReg1, RegTensor<DG>& gammaReg2, uint8_t isGemma,
+                                      RegTensor<DG>& gammaReg1, RegTensor<DG>& gammaReg2, 
                                       MaskReg maskReg, uint16_t i)
 {
-    if (isGemma) {
+    if constexpr (IS_GEMMA) {
         RegTensor<float> gammaTmp1, gammaTmp2;
         DataCopy(gammaTmp1, gammaAddr1 + i * V_LENGTH);
         DataCopy(gammaTmp2, gammaAddr2 + i * V_LENGTH);
@@ -220,10 +219,9 @@ __aicore__ inline void GemmaWithFloat(__local_mem__ DG* gammaAddr1, __local_mem_
  * @param count vector commpute length
  * @return void
  */
-template <typename DX, typename DG>
+template <typename DX, typename DG, bool IS_GEMMA>
 __aicore__ inline void ComputeYMultiN(LocalTensor<float>& xLocal, LocalTensor<DG>& gammaLocal, LocalTensor<DX>& yLocal,
-                                      LocalTensor<float>& rstdLocal, uint32_t offset, uint32_t count, uint32_t curRows,
-                                      uint8_t isGemma)
+                                      LocalTensor<float>& rstdLocal, uint32_t offset, uint32_t count, uint32_t curRows)
 {
     uint32_t calCount = count / 2;
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
@@ -254,7 +252,7 @@ __aicore__ inline void ComputeYMultiN(LocalTensor<float>& xLocal, LocalTensor<DG
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
-                    GemmaWithOutFloat(gammaReg1, gammaReg2, gammaFp32Reg1, gammaFp32Reg2, isGemma, pregMask);
+                    GemmaWithOutFloat<DG, IS_GEMMA>(gammaReg1, gammaReg2, gammaFp32Reg1, gammaFp32Reg2, pregMask);
                     Mul(dst1Reg, xReg1, rstdReg, pregMask);
                     Mul(dst2Reg, xReg2, rstdReg, pregMask);
                     Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
@@ -287,7 +285,7 @@ __aicore__ inline void ComputeYMultiN(LocalTensor<float>& xLocal, LocalTensor<DG
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                    GemmaWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
+                    GemmaWithFloat<DG, IS_GEMMA>(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, maskReg, i);
                     Mul(dst1Reg, xReg1, rstdReg, maskReg);
                     Mul(dst2Reg, xReg2, rstdReg, maskReg);
                     Mul(yReg1, dst1Reg, gammaReg1, maskReg);
@@ -318,7 +316,7 @@ __aicore__ inline void ComputeYMultiN(LocalTensor<float>& xLocal, LocalTensor<DG
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                    GemmaWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
+                    GemmaWithFloat<DG, IS_GEMMA>(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, maskReg, i);
                     Mul(vRegTmp1, xReg1, rstdReg, maskReg);
                     Mul(vRegTmp2, xReg2, rstdReg, maskReg);
                     Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
@@ -346,9 +344,9 @@ __aicore__ inline void ComputeYMultiN(LocalTensor<float>& xLocal, LocalTensor<DG
  * @param count vector commpute length
  * @return void
  */
-template <typename DX, typename DG>
+template <typename DX, typename DG, bool IS_GEMMA>
 __aicore__ inline void ComputeLatterY(LocalTensor<DX>& xLocal, LocalTensor<DG>& gammaLocal, LocalTensor<DX>& yLocal,
-                                      LocalTensor<float>& rstdLocal, uint32_t offset, uint32_t count, uint8_t isGemma)
+                                      LocalTensor<float>& rstdLocal, uint32_t offset, uint32_t count)
 {
     uint32_t calCount = count / 2;
     uint32_t sreg = (uint32_t)calCount;
@@ -378,7 +376,7 @@ __aicore__ inline void ComputeLatterY(LocalTensor<DX>& xLocal, LocalTensor<DG>& 
                 DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg2, xAddr2 + i * V_LENGTH);
                 DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
                 DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
-                if (isGemma) {
+                if constexpr (IS_GEMMA) {
                     RegTensor<float> gammaTmp1, gammaTmp2;
                     Cast<float, DG, castTraitB162B32>(gammaTmp1, gammaReg1, maskReg);
                     Cast<float, DG, castTraitB162B32>(gammaTmp2, gammaReg2, maskReg);
@@ -413,7 +411,7 @@ __aicore__ inline void ComputeLatterY(LocalTensor<DX>& xLocal, LocalTensor<DG>& 
                 maskReg = UpdateMask<float>(sreg);
                 DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg1, xAddr1 + i * V_LENGTH);
                 DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg2, xAddr2 + i * V_LENGTH);
-                if (isGemma) {
+                if constexpr (IS_GEMMA) {
                     RegTensor<float> gammaTmp1, gammaTmp2;
                     DataCopy(gammaTmp1, gammaAddr1 + i * V_LENGTH);
                     DataCopy(gammaTmp2, gammaAddr2 + i * V_LENGTH);
@@ -447,7 +445,7 @@ __aicore__ inline void ComputeLatterY(LocalTensor<DX>& xLocal, LocalTensor<DG>& 
                 maskReg = UpdateMask<float>(sreg);
                 DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                 DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                if (isGemma) {
+                if constexpr (IS_GEMMA) {
                     RegTensor<float> gammaTmp1, gammaTmp2;
                     DataCopy(gammaTmp1, gammaAddr1 + i * V_LENGTH);
                     DataCopy(gammaTmp2, gammaAddr2 + i * V_LENGTH);
