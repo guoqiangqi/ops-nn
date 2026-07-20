@@ -237,7 +237,7 @@ git push origin experimental/<算子名>
 # 6. 等待 reviewer 审核
 ```
 
-上库要求详见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
+上库要求详见 [CONTRIBUTING.md](../../../CONTRIBUTING.md)。
 
 ## 第七步：测试验证
 
