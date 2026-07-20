@@ -79,7 +79,7 @@ static inline const gert::Shape NormalizeScalarShape(const gert::Shape& inputSha
 }
 
 // 获取平台信息（V2D: ubSize 用于 UB 切分，availableCoreNum 用于多核切分）
-static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* ctx, uint64_t* ubCapacity, int64_t* aivCoreCnt)
+static ge::graphStatus QueryV2DPlatInfo(gert::TilingContext* ctx, uint64_t* ubCapacity, int64_t* aivCoreCnt)
 {
     fe::PlatFormInfos* platInfo = ctx->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(ctx, platInfo);
@@ -274,8 +274,8 @@ static ge::graphStatus ApplyAdagradV2DTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t availableCoreNum;
     OP_CHECK_IF(
-        QueryV2dPlatInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "QueryV2dPlatInfo error"),
+        QueryV2DPlatInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "QueryV2DPlatInfo error"),
         return ge::GRAPH_FAILED);
 
     // 2. 获取 shape/属性信息（CACHE-SAFE: 不读 lr；epsilon 从 Attr 读）
