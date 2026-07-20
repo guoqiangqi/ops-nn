@@ -32,7 +32,6 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isWOutValid = (input_.wOut > 1);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
-    computeInfo_.wInFactor = computeInfo_.alignNum;
     bool ubFit = IsMeetUbSize();
     if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
@@ -52,7 +51,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
 
 void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
 {
-    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
+    CalCommonUbSplitSize(computeInfo_, input_.wIn);
     // Early-Cast: fp16/bf16 Cast before TransOut, so resQue uses T-sized buffer (not fp32)
     if (computeInfo_.xDtypeSize < sizeof(float)) {
         uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
@@ -65,10 +64,10 @@ void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize()
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    uint64_t wInFactorAlign = Ops::Base::CeilAlign(computeInfo_.wInFactor, computeInfo_.alignNum);
+    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInFactorAlign, TILING_TRANS_ADDR_LEN);
+    uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInAlign, TILING_TRANS_ADDR_LEN);
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
     uint64_t outTransAlign = Ops::Base::CeilAlign(computeInfo_.hoFactor * wOutAlign, TILING_TRANS_ADDR_LEN);
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
@@ -91,7 +90,6 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;
 
-    BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
@@ -100,27 +98,20 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     // runtime UB is smaller than the compile-time UB (ncFactor=vfLen would overflow there).
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    if (hoFactorStuckAt1 || largeKernel) {
+    if (computeInfo_.xDtypeSize == TILING_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
-        uint64_t origWInFactor = computeInfo_.wInFactor;
         bool origFits = IsMeetUbSize();
-        uint64_t origCost = EstimateHUpsamplePerCoreCost(computeInfo_, origHoFactor, origWInFactor);
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
-        BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
         ShrinkHiFactor(computeInfo_, meetUb);
         BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-        uint64_t newCost = EstimateHUpsamplePerCoreCost(computeInfo_, computeInfo_.hoFactor, computeInfo_.wInFactor);
-        if (newCost >= origCost && origFits) {
+        if (computeInfo_.hoFactor <= origHoFactor && origFits) {
             computeInfo_.ncFactor = origNcFactor;
             computeInfo_.hiFactor = origHiFactor;
             computeInfo_.hoFactor = origHoFactor;
-            computeInfo_.wInFactor = origWInFactor;
         }
     }
-
-    OptimizeHoForHUpsample(computeInfo_, meetUb);
 
     CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1 &&
@@ -152,19 +143,12 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::SetTilingData()
 {
-    auto ret = FillCommonTilingData<AdaptivePool2dUpsampleHTilingData>(context_, input_, computeInfo_);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    auto* tilingData = context_->GetTilingData<AdaptivePool2dUpsampleHTilingData>();
-    tilingData->wInFactor = static_cast<int64_t>(computeInfo_.wInFactor);
-    return ge::GRAPH_SUCCESS;
+    return FillCommonTilingData<AdaptivePool2dUpsampleHTilingData>(context_, input_, computeInfo_);
 }
 
 void AdaptiveAvgPool2dUpsampleHTiling::PrintTilingData() const
 {
     PrintCommonTilingData(context_, input_, computeInfo_);
-    OP_LOGI(context_->GetNodeName(), "wInFactor: %lu", computeInfo_.wInFactor);
 }
 
 uint64_t AdaptiveAvgPool2dUpsampleHTiling::GetTilingKey() const
