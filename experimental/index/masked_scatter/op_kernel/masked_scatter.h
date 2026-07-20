@@ -55,6 +55,12 @@ private:
     __aicore__ inline int64_t CountMaskNonZero(AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen,
         int64_t alignedLen);
     __aicore__ inline int64_t ComputeUnrolled(int64_t inputOffset, int64_t updatesStart);
+    __aicore__ inline void ScatterOne(AscendC::LocalTensor<DTYPE>& yUb,
+        AscendC::LocalTensor<int8_t>& maskUb, AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
+        int64_t updatesBackOffset, int64_t numRemainUpdates, int64_t& updatesOffsetUb);
+    __aicore__ inline int64_t ScatterUpdates(AscendC::LocalTensor<DTYPE>& yUb,
+        AscendC::LocalTensor<int8_t>& maskUb, int64_t numElemPerInput, int64_t updatesStart,
+        int64_t numRemainUpdates);
     __aicore__ inline int64_t Compute(int64_t inputOffset, int64_t updatesStart);
     __aicore__ inline int64_t GetDtypeBytesSize();
 
@@ -239,23 +245,77 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElem
 }
 
 template <typename DTYPE>
+__aicore__ inline void MaskedScatter<DTYPE>::ScatterOne(AscendC::LocalTensor<DTYPE>& yUb,
+    AscendC::LocalTensor<int8_t>& maskUb, AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
+    int64_t updatesBackOffset, int64_t numRemainUpdates, int64_t& updatesOffsetUb)
+{
+    if (maskUb.GetValue(outputOffset) != 0 && updatesOffsetUb < numRemainUpdates) {
+        yUb.SetValue(outputOffset, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
+        updatesOffsetUb++;
+    }
+}
+
+template <typename DTYPE>
+__aicore__ inline int64_t MaskedScatter<DTYPE>::ScatterUpdates(AscendC::LocalTensor<DTYPE>& yUb,
+    AscendC::LocalTensor<int8_t>& maskUb, int64_t numElemPerInput, int64_t updatesStart,
+    int64_t numRemainUpdates)
+{
+    if (numRemainUpdates <= 0) {
+        AscendC::PipeBarrier<PIPE_MTE2>();
+        return 0;
+    }
+
+    AscendC::LocalTensor<DTYPE> updatesUb = inQueueUpdates_.AllocTensor<DTYPE>();
+    int64_t burstUpdates = CeilDiv(numRemainUpdates, numElemPerBlock_);
+    int64_t updatesBackOffset = 0;
+    int64_t alignedNumElemUpdates = AlignDiv(numElemUpdates_, numElemPerBlock_);
+    if (updatesStart + burstUpdates * numElemPerBlock_ > alignedNumElemUpdates) {
+        updatesBackOffset = updatesStart + burstUpdates * numElemPerBlock_ - alignedNumElemUpdates;
+    }
+
+    uint32_t updatesBytes = static_cast<uint32_t>(AlignDiv(numRemainUpdates * dtypeBytesSize_, BYTES_PER_BLOCK));
+    AscendC::DataCopyExtParams updatesParams{1, updatesBytes, 0, 0, 0};
+    AscendC::DataCopyPadExtParams<DTYPE> updatesPadParams{true, 0, 0, 0};
+    AscendC::DataCopyPad(updatesUb, updatesGm_[updatesStart - updatesBackOffset], updatesParams, updatesPadParams);
+    inQueueUpdates_.EnQue(updatesUb);
+    updatesUb = inQueueUpdates_.DeQue<DTYPE>();
+    AscendC::PipeBarrier<PIPE_MTE2>();
+
+    constexpr int64_t UNROLL_NUM = 8;
+    int64_t updatesOffsetUb = 0;
+    int64_t offset = 0;
+    for (; offset + UNROLL_NUM <= numElemPerInput && updatesOffsetUb < numRemainUpdates; offset += UNROLL_NUM) {
+        ScatterOne(yUb, maskUb, updatesUb, offset, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 1, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 2, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 3, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 4, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 5, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 6, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+        ScatterOne(yUb, maskUb, updatesUb, offset + 7, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+    }
+    for (; offset < numElemPerInput; offset++) {
+        ScatterOne(yUb, maskUb, updatesUb, offset, updatesBackOffset, numRemainUpdates, updatesOffsetUb);
+    }
+    inQueueUpdates_.FreeTensor(updatesUb);
+    return updatesOffsetUb;
+}
+
+template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::ComputeUnrolled(int64_t inputOffset, int64_t updatesStart)
 {
     int64_t numElemPerInput = alignedElemPerCore_;
     int64_t burstMask = alignedElemPerCore_ / BYTES_PER_BLOCK;
-
     if (inputOffset + alignedElemPerCore_ > numElemX_) {
         numElemPerInput = numElemX_ - inputOffset;
         burstMask = CeilDiv(numElemPerInput, BYTES_PER_BLOCK);
     }
-
     int64_t burstX = CeilDiv(numElemPerInput, numElemPerBlock_);
 
     int64_t numRemainUpdates = numElemUpdates_ - updatesStart;
     if (numRemainUpdates > numElemPerInput) {
         numRemainUpdates = numElemPerInput;
     }
-    int64_t burstUpdates = CeilDiv(numRemainUpdates, numElemPerBlock_);
 
     AscendC::LocalTensor<DTYPE> yUb = outQueueY_.AllocTensor<DTYPE>();
     AscendC::DataCopyExtParams xParams{1, static_cast<uint32_t>(burstX * numElemPerBlock_ * dtypeBytesSize_), 0, 0, 0};
@@ -271,81 +331,7 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::ComputeUnrolled(int64_t inputOff
     inQueueMask_.EnQue(maskUb);
     maskUb = inQueueMask_.DeQue<int8_t>();
 
-    int64_t updatesOffsetUb = 0;
-    if (numRemainUpdates > 0) {
-        AscendC::LocalTensor<DTYPE> updatesUb = inQueueUpdates_.AllocTensor<DTYPE>();
-
-        int64_t updatesBackOffset = 0;
-        int64_t alignedNumElemUpdates = AlignDiv(numElemUpdates_, numElemPerBlock_);
-        if (updatesStart + burstUpdates * numElemPerBlock_ > alignedNumElemUpdates) {
-            updatesBackOffset = updatesStart + burstUpdates * numElemPerBlock_ - alignedNumElemUpdates;
-        }
-
-        uint32_t updatesBytes = static_cast<uint32_t>(AlignDiv(numRemainUpdates * dtypeBytesSize_, BYTES_PER_BLOCK));
-        AscendC::DataCopyExtParams updatesParams{1, updatesBytes, 0, 0, 0};
-        AscendC::DataCopyPadExtParams<DTYPE> updatesPadParams{true, 0, 0, 0};
-        AscendC::DataCopyPad(updatesUb, updatesGm_[updatesStart - updatesBackOffset], updatesParams, updatesPadParams);
-        inQueueUpdates_.EnQue(updatesUb);
-        updatesUb = inQueueUpdates_.DeQue<DTYPE>();
-        AscendC::PipeBarrier<PIPE_MTE2>();
-
-        constexpr int64_t UNROLL_NUM = 8;
-        int64_t offset = 0;
-        for (; offset + UNROLL_NUM <= numElemPerInput && updatesOffsetUb < numRemainUpdates; offset += UNROLL_NUM) {
-            int8_t mask0 = maskUb.GetValue(offset);
-            int8_t mask1 = maskUb.GetValue(offset + 1);
-            int8_t mask2 = maskUb.GetValue(offset + 2);
-            int8_t mask3 = maskUb.GetValue(offset + 3);
-            int8_t mask4 = maskUb.GetValue(offset + 4);
-            int8_t mask5 = maskUb.GetValue(offset + 5);
-            int8_t mask6 = maskUb.GetValue(offset + 6);
-            int8_t mask7 = maskUb.GetValue(offset + 7);
-
-            if (mask0 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask1 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 1, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask2 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 2, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask3 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 3, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask4 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 4, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask5 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 5, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask6 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 6, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-            if (mask7 != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset + 7, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-        }
-
-        for (; offset < numElemPerInput; offset++) {
-            if (maskUb.GetValue(offset) != 0 && updatesOffsetUb < numRemainUpdates) {
-                yUb.SetValue(offset, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
-                updatesOffsetUb++;
-            }
-        }
-        inQueueUpdates_.FreeTensor(updatesUb);
-    } else {
-        AscendC::PipeBarrier<PIPE_MTE2>();
-    }
-    updatesStart += updatesOffsetUb;
+    updatesStart += ScatterUpdates(yUb, maskUb, numElemPerInput, updatesStart, numRemainUpdates);
 
     AscendC::PipeBarrier<PIPE_ALL>();
 
