@@ -109,9 +109,9 @@ bool ConvBackpropFusionBasePass::Update2DInputDesc(ge::TensorDesc& inputDesc)
                       return false);
 
     if (inputShape.GetDims().size() == UNKNOWN_RANK_DIM) {
-        std::vector<int64_t> gradOutputShapeSize{-1, -1, -1, -1};
-        inputDesc.SetShape(ge::Shape(gradOutputShapeSize));
-        inputDesc.SetOriginShape(ge::Shape(gradOutputShapeSize));
+        std::vector<int64_t> newDesc{-1, -1, -1, -1};
+        inputDesc.SetShape(ge::Shape(newDesc));
+        inputDesc.SetOriginShape(ge::Shape(newDesc));
     }
     return true;
 }
