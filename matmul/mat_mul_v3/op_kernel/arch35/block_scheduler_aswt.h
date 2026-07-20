@@ -71,9 +71,7 @@ public:
     int64_t baseN_{0};
     int64_t baseK_{0};
     uint8_t isHf32_{0};
-#if __NPU_ARCH__ == 5102
     uint8_t shiftValue_{0};
-#endif
     uint8_t l1BuferNum_{0};
     uint8_t l0cDB_{1};
     uint8_t ubDB_{1};

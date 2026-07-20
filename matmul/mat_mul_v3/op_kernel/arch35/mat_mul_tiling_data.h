@@ -49,7 +49,7 @@ struct MatMulV3TilingData {
     uint32_t nTailMain = 0;
     union {
         uint32_t isHf32 = 0;
-        uint32_t shiftValue = 0;
+        uint32_t shiftValue;
     };
     uint32_t aswWindowLen = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
@@ -91,7 +91,7 @@ struct BatchMatMulV3TilingData {
     uint32_t kL1 = 0;
     union {
         uint8_t isHf32 = 0;
-        uint8_t shiftValue = 0;
+        uint8_t shiftValue;
     };
     uint8_t l1BufferNum = 0;
     uint8_t ubDB = 1;         // ub默认不开db为1
@@ -127,7 +127,7 @@ struct MatMulV3BasicTilingData {
     uint32_t nTailMain = 1;
     union {
         uint8_t isHf32 = 0;
-        uint8_t shiftValue = 0;
+        uint8_t shiftValue;
     };
     uint8_t l1BufferNum = 0;
     uint8_t l0cDB = 1;                                          // 默认不开db为1
@@ -157,7 +157,7 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t iterBatchL0 = 1;
     union {
         uint32_t isHf32 = 0;
-        uint32_t shiftValue = 0;
+        uint32_t shiftValue;
     };
     uint32_t baseM = 16;
     uint32_t baseN = 16;
@@ -197,7 +197,7 @@ struct BatchMatMulV3MergeBatchBasicTilingData {
     uint32_t baseK = 16;
     union {
         uint32_t isHf32 = 0;
-        uint32_t shiftValue = 0;
+        uint32_t shiftValue;
     };
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
     uint32_t batchX3 = 1;

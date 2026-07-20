@@ -154,19 +154,20 @@ __aicore__ inline constexpr static bool IsQuantSenario()
     return false;
 }
 
+template <class BlockSchedulerOp>
 __aicore__ inline void SetHf32Mode(BlockSchedulerOp& bs, bool enable)
-    {
+{
 #if __NPU_ARCH__ != 5102
-        if ASCEND_IS_AIC {
-            if (bs.GetHf32Flag()) {
-                AscendC::SetHF32Mode(enable ? 1 : 0);
-                if (enable) {
-                    AscendC::SetHF32TransMode(1);
-                }
+    if ASCEND_IS_AIC {
+        if (bs.GetHf32Flag()) {
+            AscendC::SetHF32Mode(enable ? 1 : 0);e
+            if (enable) {
+                AscendC::SetHF32TransMode(1);
             }
         }
-#endif
     }
+#endif
+}
 
 template <class T>
 struct is_static : AscendC::Std::bool_constant<std::is_empty<T>::value> {};
