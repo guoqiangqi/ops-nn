@@ -36,7 +36,6 @@ class FunctionAclnnUniqueConsecutiveApi(BaseApi):
 
 @register("pyaclnn_uniqueconsecutive_api")
 class FunctionPyaclnnUniqueConsecutiveApi(AclnnBaseApi):
-
     def init_by_input_data(self, input_data: InputDataset):
         return_invers = input_data.kwargs['returnInverse']
         return_counts = input_data.kwargs['returnCounts']
