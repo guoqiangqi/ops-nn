@@ -53,6 +53,8 @@ extern "C" __global__ __aicore__ void fused_cross_entropy_loss_with_max_sum(
             FUSED_CE_MAX_SUM_FULL_IMPL(bfloat16_t);
         }
     } else if (TILING_KEY_IS(TILINGKEY_MEMORY)) {
+        // 省显存路径：仅计算 loss = log(sum_exp) - predicted，不涉及 vocab_parallel_logits。
+        // sum_exp / predicted / loss 均为 fp32，因此 VocabType 固定为 float。
         FusedCrossEntropyLossWithMaxSumRegBase<float, false> op;
         op.Init(logits_max, sum_exp_logits, predicted_logits, vocab_parallel_logits, loss, softmax_logits,
                 &tilingData, &pipe);

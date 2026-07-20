@@ -298,9 +298,10 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
             // 每行的 max / inv_sum 广播加载进寄存器
             AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, maxAddr + j);
             AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(invReg, invAddr + j);
-            uint32_t count = static_cast<uint32_t>(vCur);
             for (uint16_t i = 0; i < innerLoops; i++) {
-                AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                uint32_t remaining = static_cast<uint32_t>(vCur) - i * VL_FP32;
+                uint32_t curCount = remaining > VL_FP32 ? VL_FP32 : remaining;
+                AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(curCount);
                 uint32_t offset = j * rowStride + i * VL_FP32;
                 LoadVocabToFp32(vocabAddr, xReg, pMask, offset);
                 AscendC::MicroAPI::Sub(yReg, xReg, maxReg, pMask);
@@ -370,10 +371,11 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
     uint16_t innerLoops = static_cast<uint16_t>(ops::CeilDiv(len, static_cast<int64_t>(VL_FP32)));
     __VEC_SCOPE__
     {
-        uint32_t count = static_cast<uint32_t>(len);
         AscendC::MicroAPI::RegTensor<float> sumReg, predReg, logReg;
         for (uint16_t i = 0; i < innerLoops; i++) {
-            AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            uint32_t remaining = static_cast<uint32_t>(len) - i * VL_FP32;
+            uint32_t curCount = remaining > VL_FP32 ? VL_FP32 : remaining;
+            AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(curCount);
             AscendC::MicroAPI::DataCopy(sumReg, sumAddr + i * VL_FP32);
             AscendC::MicroAPI::DataCopy(predReg, predAddr + i * VL_FP32);
             AscendC::MicroAPI::Log(logReg, sumReg, pMask);
