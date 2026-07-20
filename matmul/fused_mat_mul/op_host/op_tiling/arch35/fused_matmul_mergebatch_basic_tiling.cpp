@@ -51,10 +51,12 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
         const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
         const bool needCastBuffer = useFloatMmadOut && args_.x3Type != ge::DT_FLOAT;
         const uint64_t resultUbSize = args_.mValue * nAlign * mmOutDtypeSize;
-        const uint64_t minStageUbSize = nAlign * NUM_TWO * (x3DtypeSize + (needCastBuffer ? mmOutDtypeSize : 0UL));
-        if (resultUbSize + minStageUbSize > compileInfo_.ubSize) {
+        const uint64_t rowsPerAiv = ops::CeilDiv(args_.mValue, NUM_TWO);
+        const uint64_t stageUbSize = rowsPerAiv * nAlign * NUM_TWO *
+                                     (x3DtypeSize + (needCastBuffer ? mmOutDtypeSize : 0UL));
+        if (resultUbSize + stageUbSize > compileInfo_.ubSize) {
             OP_LOGD(args_.opName, "FusedMatMul mergebatch fusion requires %lu bytes UB, but only %lu are available",
-                    resultUbSize + minStageUbSize, compileInfo_.ubSize);
+                    resultUbSize + stageUbSize, compileInfo_.ubSize);
             return false;
         }
     }
