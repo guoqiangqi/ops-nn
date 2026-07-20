@@ -18,6 +18,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "util/platform_util.h"
+#include <graph/utils/type_utils.h>
 #include "../../op_kernel/sigmoid_tiling_data.h"
 #include "../../op_kernel/sigmoid_tiling_key.h"
 
