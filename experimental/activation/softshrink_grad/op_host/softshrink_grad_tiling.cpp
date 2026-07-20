@@ -63,6 +63,11 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
 
     SoftShrinkGradTilingData* tiling = context->GetTilingData<SoftShrinkGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftShrinkGradTilingData), 0, sizeof(SoftShrinkGradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
+    tiling->lambd = 0.5f;
 
     auto inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
