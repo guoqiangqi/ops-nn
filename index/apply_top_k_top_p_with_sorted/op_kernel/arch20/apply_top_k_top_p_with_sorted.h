@@ -264,7 +264,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitTilin
     calUbSize_ = tilingData.calUbSize;
     blockIdx_ = GetBlockIdx();
 
-    constexpr uint32_t GROUP_SIZE = 8;
+    constexpr uint32_t GROUP_SIZE = BLOCK_BYTES / sizeof(outputT);
     numGroups_ = batchSize_ / GROUP_SIZE;
     remBatches_ = batchSize_ % GROUP_SIZE;
     remOffset_ = numGroups_ * GROUP_SIZE;
@@ -301,7 +301,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitBuffe
     pipe_->InitBuffer(sortedIndicesInQueue_, BUFFER_NUM, sizeof(int32_t) * (ubFactorElementAligned_ + K_MAX));
     pipe_->InitBuffer(pInQueue_, BUFFER_NUM, BLOCK_BYTES);
     pipe_->InitBuffer(kInQueue_, BUFFER_NUM, BLOCK_BYTES);
-    pipe_->InitBuffer(outQueue_, BUFFER_NUM, sizeof(outputT) * 8 * dataNumInit_);
+    pipe_->InitBuffer(outQueue_, BUFFER_NUM, BLOCK_BYTES * dataNumInit_);
     pipe_->InitBuffer(calBuf_, calUbSize_);
     if constexpr (!IsSameType<inputT, float>::value) {
         sortedValueLocalFp32 = calBuf_.GetWithOffset<float>(ubFactorElementAligned_ + K_MAX, bufOffsetLoop);
@@ -353,17 +353,18 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
     }
     VToSSync();
     if (loopInner_ == 0) {
-    for (uint32_t g = 0; g < loopBatch_; g += 8) {
+    constexpr uint32_t GROUP_SIZE = BLOCK_BYTES / sizeof(outputT);
+    for (uint32_t g = 0; g < loopBatch_; g += GROUP_SIZE) {
         if constexpr (IsSameType<inputT, float>::value) {
-            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, GROUP_SIZE * dataNumInit_);
         } else if constexpr (IsSameType<inputT, half>::value) {
-            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, GROUP_SIZE * dataNumInit_);
         } else {
-            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, GROUP_SIZE * dataNumInit_);
         }
         VToSSync();
         uint32_t groupStartBatch = batchOffset_ + g;
-        for (uint32_t b = 0; b < 8; b++) {
+        for (uint32_t b = 0; b < GROUP_SIZE; b++) {
             outOffset_ = b * dataNumInit_;
             baseGmIdx_ = (groupStartBatch + b) * vocabSize_;
             hadGreaterKFirstLoop = false;
@@ -376,9 +377,10 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             } else {
                 ProcessRemain(loopBatch);
             }
+            SToMTE2Sync();
         }
         SToMTE3Sync();
-        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, 8 * dataNumInit_);
+        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, GROUP_SIZE * dataNumInit_);
         MTE3ToVSync();
     }
     if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
@@ -403,6 +405,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             } else {
                 ProcessRemain(loopBatch);
             }
+            SToMTE2Sync();
         }
         uint32_t remTotal = remBatches_ * dataNumInit_;
         uint32_t aligned = (remTotal / GROUP_SIZE) * GROUP_SIZE;
