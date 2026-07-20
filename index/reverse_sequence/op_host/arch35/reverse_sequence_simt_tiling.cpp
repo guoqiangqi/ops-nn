@@ -50,10 +50,49 @@ bool ReverseSequenceSimtTiling::IsCapable() { return true; }
 ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling begin");
+    int64_t lastShapeBytes = inputData.reverseSize * inputData.xDtypeSize;
+    int64_t mergeBytes = inputData.xDtypeSize;
+    if (lastShapeBytes >= 16 && inputData.xDtypeSize < 16) {
+        int64_t factor = 16 / inputData.xDtypeSize;
+        if (inputData.reverseSize % factor == 0) {
+            mergeBytes = 16;
+        }
+    }
+    if (mergeBytes == inputData.xDtypeSize && lastShapeBytes >= 8 && inputData.xDtypeSize < 8) {
+        int64_t factor = 8 / inputData.xDtypeSize;
+        if (inputData.reverseSize % factor == 0) {
+            mergeBytes = 8;
+        }
+    }
+    if (mergeBytes == inputData.xDtypeSize && lastShapeBytes >= 4 && inputData.xDtypeSize < 4) {
+        int64_t factor = 4 / inputData.xDtypeSize;
+        if (inputData.reverseSize % factor == 0) {
+            mergeBytes = 4;
+        }
+    }
+    if (mergeBytes == inputData.xDtypeSize && lastShapeBytes >= 2 && inputData.xDtypeSize < 2) {
+        int64_t factor = 2 / inputData.xDtypeSize;
+        if (inputData.reverseSize % factor == 0) {
+            mergeBytes = 2;
+        }
+    }
+    mergeFactor_ = mergeBytes / inputData.xDtypeSize;
+
     perCoreHandleNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, static_cast<int64_t>(coreNum));
     perCoreHandleNums_ = std::max(perCoreHandleNums_, MIN_UB_SIZE);
     if (inputData.xShapeSize < MIN_UB_SIZE) {
         perCoreHandleNums_ = inputData.xShapeSize;
+    }
+    if (mergeFactor_ > 1) {
+        perCoreHandleNums_ = Ops::Base::FloorAlign(perCoreHandleNums_, mergeFactor_);
+        if (perCoreHandleNums_ < mergeFactor_) {
+            mergeFactor_ = 1;
+            perCoreHandleNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, static_cast<int64_t>(coreNum));
+            perCoreHandleNums_ = std::max(perCoreHandleNums_, MIN_UB_SIZE);
+            if (inputData.xShapeSize < MIN_UB_SIZE) {
+                perCoreHandleNums_ = inputData.xShapeSize;
+            }
+        }
     }
     usedCoreNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, perCoreHandleNums_);
     tailCoreHandleNums_ = inputData.xShapeSize - (usedCoreNums_ - 1) * perCoreHandleNums_;
@@ -67,6 +106,9 @@ ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
     int64_t halfUbSize = static_cast<int64_t>(ubSize) / DOUBLE_BUFFER;
     int64_t ubFactor = halfUbSize / inputData.xDtypeSize;
     int64_t ubFactorAlign = Ops::Base::FloorAlign(ubFactor, oneBlockNum);
+    if (mergeFactor_ > 1) {
+        ubFactorAlign = Ops::Base::FloorAlign(ubFactorAlign, mergeFactor_);
+    }
     xUbFactor_ = ubFactorAlign;
     xUbLoop_ = Ops::Base::CeilDiv(perCoreHandleNums_, ubFactorAlign);
     xTailUbLoopSize_ = perCoreHandleNums_ - (xUbLoop_ - 1) * ubFactorAlign;
@@ -141,6 +183,7 @@ void ReverseSequenceSimtTiling::SetTilingData() const
     tilingData->xTailUbLoopSize = xTailUbLoopSize_;
     tilingData->xTailCoreLoop = xTailCoreLoop_;
     tilingData->xTailCoreTailLoopSize = xTailCoreTailLoopSize_;
+    tilingData->mergeFactor = mergeFactor_;
     OP_LOGD(context_, "ReverseSequenceSimtTiling::SetTilingData tilingData->batchDim=%ld", tilingData->batchDim);
 }
 
@@ -160,6 +203,7 @@ void ReverseSequenceSimtTiling::DumpTilingInfo()
     str += " xTailUbLoopSize:" + std::to_string(tilingData->xTailUbLoopSize);
     str += " xTailCoreLoop:" + std::to_string(tilingData->xTailCoreLoop);
     str += " xTailCoreTailLoopSize:" + std::to_string(tilingData->xTailCoreTailLoopSize);
+    str += " mergeFactor:" + std::to_string(tilingData->mergeFactor);
     str += " inputDims:" + ToString(inputData.inputDim, allDims);
     OP_LOGI(context_, "%s", str.c_str());
 }

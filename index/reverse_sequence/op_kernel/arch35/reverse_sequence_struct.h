@@ -39,6 +39,7 @@ public:
     int64_t xTailUbLoopSize;
     int64_t xTailCoreLoop;
     int64_t xTailCoreTailLoopSize;
+    int64_t mergeFactor;
 };
 
 class ReverseSequenceBSATilingData {
@@ -61,6 +62,7 @@ public:
     int64_t splitMode;
     int64_t gatherUbSize;
     int64_t dtypeSize;
+    int64_t bankPadSize;
 };
 
 class ReverseSequenceBASTilingData {

@@ -54,7 +54,7 @@ const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 bool ReverseSequenceSBACommonTiling::IsCapable()
 {
     OP_LOGD("ReverseSequenceSBACommonTiling::IsCapable begin");
-    if (inputData_.comBineType != TYPE_A1SBA || inputData_.comBineType != TYPE_SBA) {
+    if (inputData_.comBineType != TYPE_A1SBA && inputData_.comBineType != TYPE_SBA) {
         return false;
     }
     InitializationVars();

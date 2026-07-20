@@ -84,6 +84,7 @@ private:
     int64_t splitMode_{0};
     int64_t dtypeSize_{0};
     int64_t gatherUbSize_{0};
+    int64_t bankPadSize_{0};
     ReverseInputInfo inputData_;
     bool isZero_ = false;
 };

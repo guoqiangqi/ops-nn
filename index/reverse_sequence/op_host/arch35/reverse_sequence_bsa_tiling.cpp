@@ -71,6 +71,8 @@ void ReverseSequenceBSATiling::InitializationVars()
 {
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / inputData_.xDtypeSize;
     availableUb_ = static_cast<int64_t>(ubSize_ - UB_RESERVED_SIZE) / inputData_.xDtypeSize;
+    int64_t rowStrideBytes = Ops::Base::CeilAlign(inputData_.inputDim[DIM_A] * inputData_.xDtypeSize, 32);
+    bankPadSize_ = (rowStrideBytes > 0 && rowStrideBytes % 1024 == 0) ? 256 : 0;
 }
 
 void ReverseSequenceBSATiling::DoBlockTiling()
@@ -87,14 +89,16 @@ void ReverseSequenceBSATiling::DoBlockTiling()
             inUbSize_ = ubFactorB_ * Ops::Base::CeilAlign(ubFactorS_ * ubFactorA_, oneBlockNum_);
             gatherUbSize_ = inUbSize_;
         } else {
-            inUbSize_ = ubFactorB_ * ubFactorS_ * Ops::Base::CeilAlign(ubFactorA_, oneBlockNum_);
+            int64_t padElements = bankPadSize_ / inputData_.xDtypeSize;
+            inUbSize_ = ubFactorB_ * ubFactorS_ * (Ops::Base::CeilAlign(ubFactorA_, oneBlockNum_) + padElements);
         }
     } else {
         if (gatherMode_ == GATHER_DIM_B) {
             inUbSize_ = ubFactorB_ * Ops::Base::CeilAlign(ubFactorS_ * ubFactorA_, oneBlockNum_);
             gatherUbSize_ = Ops::Base::CeilAlign(ubFactorS_ * ubFactorA_, oneBlockNum_);
         } else {
-            inUbSize_ = ubFactorB_ * ubFactorS_ * Ops::Base::CeilAlign(ubFactorA_, oneBlockNum_);
+            int64_t padElements = bankPadSize_ / inputData_.xDtypeSize;
+            inUbSize_ = ubFactorB_ * ubFactorS_ * (Ops::Base::CeilAlign(ubFactorA_, oneBlockNum_) + padElements);
         }
     }
 }
@@ -104,6 +108,9 @@ int64_t ReverseSequenceBSATiling::CalcBufferSize(int64_t inB, int64_t inS, int64
     int64_t tmpInDataBufferSize = inB * inS * Ops::Base::CeilAlign(inA, oneBlockNum_);
     if (inputData_.inputDim[DIM_A] * inputData_.xDtypeSize < GATHER_THRESHOLD) {
         tmpInDataBufferSize = inB * Ops::Base::CeilAlign(inS * inA, oneBlockNum_);
+    } else {
+        int64_t padElements = bankPadSize_ / inputData_.xDtypeSize;
+        tmpInDataBufferSize = inB * inS * (Ops::Base::CeilAlign(inA, oneBlockNum_) + padElements);
     }
     int64_t tmpOutDataBufferSize = tmpInDataBufferSize;
 
@@ -305,6 +312,7 @@ void ReverseSequenceBSATiling::SetTilingData()
     tilingData->splitMode = splitMode_;
     tilingData->gatherUbSize = gatherUbSize_;
     tilingData->dtypeSize = inputData_.xDtypeSize;
+    tilingData->bankPadSize = bankPadSize_;
 }
 
 std::string ReverseSequenceBSATiling::TilingDataToString()
@@ -328,6 +336,7 @@ std::string ReverseSequenceBSATiling::TilingDataToString()
     str += " splitMode:" + std::to_string(tilingData->splitMode);
     str += " gatherUbSize:" + std::to_string(tilingData->gatherUbSize);
     str += " dtypeSize:" + std::to_string(tilingData->dtypeSize);
+    str += " bankPadSize:" + std::to_string(tilingData->bankPadSize);
     return str;
 }
 
