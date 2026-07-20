@@ -86,7 +86,7 @@ aclnnStatus aclnnSoftmax(
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>需要做Softmax的轴。</td>
-      <td>-</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
