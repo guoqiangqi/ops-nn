@@ -200,9 +200,9 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
 
     ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz,
               x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper,
-              bias_real, output_wrapper, scale_wrapper, transposeX1, transposeX2,
-              group_size, activation_type_ptr, output_acltype, quant_mode_ptr, round_mode_ptr,
-              scale_alg_optional, dst_type_max);
+              bias_real, transposeX1, transposeX2,
+              group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+              scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
 
     return std::make_tuple(output, scale);
 }
