@@ -1,0 +1,50 @@
+{
+  "operator": "dynamic_quant_update_scatter",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "verification": {
+    "status": "pass",
+    "missing_files": []
+  },
+  "tiling": {
+    "entry_function": "TilingForDynamicQuantUpdateScatter",
+    "file_list": [
+      {
+        "path": "op_host/dynamic_quant_update_scatter_tiling.cpp",
+        "priority": "P0"
+      },
+      {
+        "path": "op_host/dynamic_quant_update_scatter_tiling.h",
+        "priority": "P1"
+      },
+      {
+        "path": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp",
+        "priority": "P1"
+      },
+      {
+        "path": "op_host/dynamic_quant_update_scatter_tiling_arch35.h",
+        "priority": "P1"
+      }
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "total_key_count": 0,
+    "file_list": [
+      {
+        "path": "op_kernel/arch35/dynamic_quant_update_scatter.cpp",
+        "priority": "P0",
+        "pattern": "C",
+        "key_count": 0
+      }
+    ],
+    "excluded": [
+      {
+        "path": "op_kernel/dynamic_quant_update_scatter.cpp",
+        "reason": "Ascend910B 实现（非 arch35），目标 Ascend950 不可达"
+      }
+    ]
+  }
+}

@@ -1,0 +1,623 @@
+{
+  "platform": "ASCEND950 (npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950DT_9592, core_count=72, ub_size=248KB)",
+  "platform_cores": 72,
+  "tiling_keys": [
+    0
+  ],
+  "dtype_tensors": [
+    {
+      "tensor": "var",
+      "param": "var_dtype"
+    },
+    {
+      "tensor": "var_scale",
+      "param": "var_scale_dtype"
+    },
+    {
+      "tensor": "indices",
+      "param": "indices_dtype"
+    },
+    {
+      "tensor": "updates",
+      "param": "updates_dtype"
+    }
+  ],
+  "dtypes": [
+    "int8"
+  ],
+  "groups": [
+    {
+      "id": "regbase",
+      "mode": "regbase — Ascend950 isRegbase==true 唯一 tiling 模式 (TILING_KEY_REGBASE=0, tiling.cpp:758 -> tiling_arch35.cpp:354)；组内 T1K1/T1K2 由 hasSmoothScales 区分 kernel 模板实参",
+      "constraint_note": "【退化维度】hasSmoothScales 在 T1K1 恒为 0（smooth_scales 不下发，kernel 模板实参 false）、在 T1K2 恒为 1（模板实参 true）——这是区分组内两条 path 的唯一 path 级条件，故按 path 退化为常量。var_scale_dtype 恒为 float32（dtype 组合硬校验唯一取值）；var_dtype 恒为 int8，由 gen_cases 从 dtype_tensors[0] 自动注入，故不重复定义。\n【互斥耦合 shape_layout = (rank, axis, var4dHead, quantReptNum, originalLastDim)】五者不可独立取值，故显式枚举合法组合：(a) rank>=3 且 0<axis<rank-1；(b) axis==1 时 var4dHead 恒为 1（head 无可用维度槽），否则 var4dHead 可由 axis-1 个维度分解；(c) axis==rank-2 时 quantReptNum 恒为 1（tail 仅剩末维），否则可由 rank-2-axis 个维度分解；(d) var4dTail = originalLastDim * quantReptNum 必须 %32==0。枚举覆盖 rank=3/4/5、axis 全部合法内轴位置、var4dHead=1 与 >1、quantReptNum=1 与 >1，以及 32B 对齐的两种来源：originalLastDim 自身 %32==0（32/64/128/256/576）与 originalLastDim 自身不足 32 对齐但靠 quantReptNum 补齐（4/8/16）。\n【互斥耦合 batch_layout = (indicesRank, updates4dBatch, var4dBatch)】(a) updates4dBatch <= var4dBatch；(b) indices 首维恒等于 updates4dBatch，故不单列参数；(c) indicesRank==2 时强制 updates4dBatch==1，从构造上消除多个 update batch 写入同一 var batch 的未定义写序，保证 golden 可确定比对。\n【互斥耦合 axis_layout = (var4dAxis, updates4dAxis)】updates4dAxis <= var4dAxis；枚举含 updates4dAxis==var4dAxis 的全覆盖边界（此时合法 indices 轴分量恒为 0）与 updates4dAxis<var4dAxis 的部分写入。\n【indices 值域】不作为参数，由 case mapper 按每条用例实际 shape 计算：indicesRank==1 → [0, var4dAxis-updates4dAxis]；indicesRank==2 → batch 分量 [0, var4dBatch-1]、轴分量 [0, var4dAxis-updates4dAxis]。\n【axisAttrNegative】0 表示 axis 属性按正值下发，1 表示下发 axis-rank（负值），两者归一化后 axis 相同，用于覆盖负 axis 归一化分支。\n【reduce】三个合法取值 update / none / 空串均不写入 tiling data，仅走属性校验分支；大 originalLastDim 代表例（第 3/4 条 entry）固定为 update，且 indices_dtype 钉为 int32、axisAttrNegative 钉为 0，仅保留 updates_dtype 两个取值，使该边界路径每条 path 恰好 2 条代表例，符合下发方「只保留 1-2 条代表例」的预算约束。\n【元素数预算】常规条目 max(var4dBatch) * max(var4dHead*var4dTail) * max(var4dAxis) = 64 * 2048 * 256 = 33,554,432 ≈ 2^25，远低于 2^31 上限；min = 1*1*32*1 = 32（非空）。大 originalLastDim 代表例（第 3/4 条 entry）单独成条并钉死其余维度为最小值，varElements <= 158,464。",
+      "per_dtype": {
+        "int8": [
+          {
+            "path": "T1K1",
+            "key": 0,
+            "dims": {
+              "hasSmoothScales": {
+                "value": 0
+              },
+              "var_scale_dtype": {
+                "value": "float32"
+              },
+              "indices_dtype": {
+                "values": [
+                  "int32",
+                  "int64"
+                ]
+              },
+              "updates_dtype": {
+                "values": [
+                  "float16",
+                  "bfloat16"
+                ]
+              },
+              "reduce": {
+                "values": [
+                  "update",
+                  "none",
+                  ""
+                ]
+              },
+              "axisAttrNegative": {
+                "values": [
+                  0,
+                  1
+                ]
+              },
+              "shape_layout": {
+                "values": [
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 32
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 8,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 32,
+                    "quantReptNum": 1,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 576
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 32
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 2,
+                    "originalLastDim": 16
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 8
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 2,
+                    "var4dHead": 4,
+                    "quantReptNum": 2,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 3,
+                    "var4dHead": 6,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 2,
+                    "var4dHead": 2,
+                    "quantReptNum": 8,
+                    "originalLastDim": 4
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 3,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 256
+                  }
+                ]
+              },
+              "batch_layout": {
+                "values": [
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 4
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 2,
+                    "var4dBatch": 2
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 8,
+                    "var4dBatch": 8
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 3,
+                    "var4dBatch": 16
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 32,
+                    "var4dBatch": 32
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 2
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 8
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 64
+                  }
+                ]
+              },
+              "axis_layout": {
+                "values": [
+                  {
+                    "var4dAxis": 1,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 2
+                  },
+                  {
+                    "var4dAxis": 16,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 64,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 128,
+                    "updates4dAxis": 8
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 64
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 256
+                  },
+                  {
+                    "var4dAxis": 33,
+                    "updates4dAxis": 7
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "T1K2",
+            "key": 0,
+            "dims": {
+              "hasSmoothScales": {
+                "value": 1
+              },
+              "var_scale_dtype": {
+                "value": "float32"
+              },
+              "indices_dtype": {
+                "values": [
+                  "int32",
+                  "int64"
+                ]
+              },
+              "updates_dtype": {
+                "values": [
+                  "float16",
+                  "bfloat16"
+                ]
+              },
+              "reduce": {
+                "values": [
+                  "update",
+                  "none",
+                  ""
+                ]
+              },
+              "axisAttrNegative": {
+                "values": [
+                  0,
+                  1
+                ]
+              },
+              "shape_layout": {
+                "values": [
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 32
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 8,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 32,
+                    "quantReptNum": 1,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 2,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 576
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 32
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 2,
+                    "originalLastDim": 16
+                  },
+                  {
+                    "rank": 4,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 8
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 4,
+                    "originalLastDim": 64
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 2,
+                    "var4dHead": 4,
+                    "quantReptNum": 2,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 3,
+                    "var4dHead": 6,
+                    "quantReptNum": 1,
+                    "originalLastDim": 128
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 2,
+                    "var4dHead": 2,
+                    "quantReptNum": 8,
+                    "originalLastDim": 4
+                  },
+                  {
+                    "rank": 5,
+                    "axis": 3,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 256
+                  }
+                ]
+              },
+              "batch_layout": {
+                "values": [
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 4
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 2,
+                    "var4dBatch": 2
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 8,
+                    "var4dBatch": 8
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 3,
+                    "var4dBatch": 16
+                  },
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 32,
+                    "var4dBatch": 32
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 2
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 8
+                  },
+                  {
+                    "indicesRank": 2,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 64
+                  }
+                ]
+              },
+              "axis_layout": {
+                "values": [
+                  {
+                    "var4dAxis": 1,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 2
+                  },
+                  {
+                    "var4dAxis": 16,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 64,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 128,
+                    "updates4dAxis": 8
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 1
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 64
+                  },
+                  {
+                    "var4dAxis": 256,
+                    "updates4dAxis": 256
+                  },
+                  {
+                    "var4dAxis": 33,
+                    "updates4dAxis": 7
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "T1K1",
+            "key": 0,
+            "dims": {
+              "hasSmoothScales": {
+                "value": 0
+              },
+              "var_scale_dtype": {
+                "value": "float32"
+              },
+              "indices_dtype": {
+                "value": "int32"
+              },
+              "updates_dtype": {
+                "values": [
+                  "float16",
+                  "bfloat16"
+                ]
+              },
+              "reduce": {
+                "value": "update"
+              },
+              "axisAttrNegative": {
+                "value": 0
+              },
+              "shape_layout": {
+                "values": [
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 79232
+                  }
+                ]
+              },
+              "batch_layout": {
+                "values": [
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  }
+                ]
+              },
+              "axis_layout": {
+                "values": [
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "T1K2",
+            "key": 0,
+            "dims": {
+              "hasSmoothScales": {
+                "value": 1
+              },
+              "var_scale_dtype": {
+                "value": "float32"
+              },
+              "indices_dtype": {
+                "value": "int32"
+              },
+              "updates_dtype": {
+                "values": [
+                  "float16",
+                  "bfloat16"
+                ]
+              },
+              "reduce": {
+                "value": "update"
+              },
+              "axisAttrNegative": {
+                "value": 0
+              },
+              "shape_layout": {
+                "values": [
+                  {
+                    "rank": 3,
+                    "axis": 1,
+                    "var4dHead": 1,
+                    "quantReptNum": 1,
+                    "originalLastDim": 47552
+                  }
+                ]
+              },
+              "batch_layout": {
+                "values": [
+                  {
+                    "indicesRank": 1,
+                    "updates4dBatch": 1,
+                    "var4dBatch": 1
+                  }
+                ]
+              },
+              "axis_layout": {
+                "values": [
+                  {
+                    "var4dAxis": 2,
+                    "updates4dAxis": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

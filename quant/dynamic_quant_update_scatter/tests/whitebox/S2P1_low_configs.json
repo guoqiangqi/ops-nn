@@ -1,0 +1,182 @@
+[
+  {
+    "network_name": "LLaMA2_7B_decode",
+    "layer_context": "MHA KV-cache single-token decode; per-head per-token INT8 KV quant, rank-1 indices (int32), smooth_scales present. H=num_heads=32, A=max_seq=4096, D=head_dim=128, U=1 new token, batch=8",
+    "shapes": {
+      "var_shape": [8, 32, 4096, 128],
+      "var_scale_shape": [8, 32, 4096, 1],
+      "indices_shape": [8],
+      "updates_shape": [8, 32, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "LLaMA3_8B_decode_GQA",
+    "layer_context": "GQA KV-cache decode; num_kv_heads=8, A=8192, D=128, U=1, batch=16, rank-1 indices (int32), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [16, 8, 8192, 128],
+      "var_scale_shape": [16, 8, 8192, 1],
+      "indices_shape": [16],
+      "updates_shape": [16, 8, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA2_70B_decode_GQA",
+    "layer_context": "GQA KV-cache decode; num_kv_heads=8, A=4096, D=128, U=1, batch=32, rank-1 indices (int64), smooth present, fp16 updates",
+    "shapes": {
+      "var_shape": [32, 8, 4096, 128],
+      "var_scale_shape": [32, 8, 4096, 1],
+      "indices_shape": [32],
+      "updates_shape": [32, 8, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "Qwen2_7B_decode_GQA",
+    "layer_context": "Qwen2 GQA decode; num_kv_heads=4, A=2048, D=128, U=1, batch=16, rank-1 indices (int32), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [16, 4, 2048, 128],
+      "var_scale_shape": [16, 4, 2048, 1],
+      "indices_shape": [16],
+      "updates_shape": [16, 4, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "Mistral_7B_decode_GQA",
+    "layer_context": "Mistral GQA sliding-window KV-cache decode; num_kv_heads=8, A=8192, D=128, U=1, batch=8, rank-1 indices (int32), smooth present, fp16 updates",
+    "shapes": {
+      "var_shape": [8, 8, 8192, 128],
+      "var_scale_shape": [8, 8, 8192, 1],
+      "indices_shape": [8],
+      "updates_shape": [8, 8, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "LLaMA2_7B_prefill",
+    "layer_context": "MHA prefill: writes U=512 prompt tokens per batch into KV-cache; num_heads=32, A=2048, D=128, batch=4, U>1 multi-row update, rank-1 indices (int32), smooth present, fp16 updates",
+    "shapes": {
+      "var_shape": [4, 32, 2048, 128],
+      "var_scale_shape": [4, 32, 2048, 1],
+      "indices_shape": [4],
+      "updates_shape": [4, 32, 512, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "Qwen2_72B_prefill_GQA",
+    "layer_context": "GQA prefill: U=1024 prompt tokens; num_kv_heads=8, A=8192, D=128, batch=2, U>1, rank-1 indices (int64), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [2, 8, 8192, 128],
+      "var_scale_shape": [2, 8, 8192, 1],
+      "indices_shape": [2],
+      "updates_shape": [2, 8, 1024, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "GPT2_medium_decode",
+    "layer_context": "GPT-2 style autoregressive decode; num_heads=16, head_dim=64, A=1024, U=1, batch=8, rank-1 indices (int32), smooth present, fp16 updates",
+    "shapes": {
+      "var_shape": [8, 16, 1024, 64],
+      "var_scale_shape": [8, 16, 1024, 1],
+      "indices_shape": [8],
+      "updates_shape": [8, 16, 1, 64],
+      "smooth_scales_shape": [64]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "DeepSeekV2_MLA_decode",
+    "layer_context": "DeepSeek MLA compressed KV-cache decode; single latent head H=1, D=576 (512 kv-lora + 64 rope), A=4096, U=1, batch=8, rank-2 paged indices [batch,2] (int64), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [8, 1, 4096, 576],
+      "var_scale_shape": [8, 1, 4096, 1],
+      "indices_shape": [8, 2],
+      "updates_shape": [8, 1, 1, 576],
+      "smooth_scales_shape": [576]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA3_8B_paged_decode",
+    "layer_context": "Paged-attention KV-cache decode with rank-2 indices [batch,2] = (block_id, in-block offset); num_kv_heads=8, A(block/seg)=2048, D=128, U=1, batch=32, indices int32, smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [64, 8, 2048, 128],
+      "var_scale_shape": [64, 8, 2048, 1],
+      "indices_shape": [32, 2],
+      "updates_shape": [32, 8, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "BERT_base_attn_quant",
+    "layer_context": "BERT-base encoder attention V-cache INT8 quant scatter; num_heads=12, head_dim=64, A(seq)=512, U=1, batch=32, rank-1 indices (int32), no smooth_scales (optional input absent), fp16 updates",
+    "shapes": {
+      "var_shape": [32, 12, 512, 64],
+      "var_scale_shape": [32, 12, 512, 1],
+      "indices_shape": [32],
+      "updates_shape": [32, 12, 1, 64],
+      "smooth_scales_shape": null
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "ViT_B16_attn_quant",
+    "layer_context": "ViT-B/16 attention feature INT8 quant scatter; num_heads=12, head_dim=64, A(tokens)=196, U=1, batch=16, rank-1 indices (int32), no smooth_scales (optional input absent), fp16 updates",
+    "shapes": {
+      "var_shape": [16, 12, 196, 64],
+      "var_scale_shape": [16, 12, 196, 1],
+      "indices_shape": [16],
+      "updates_shape": [16, 12, 1, 64],
+      "smooth_scales_shape": null
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "Yi_34B_decode_GQA",
+    "layer_context": "GQA decode; num_kv_heads=8, A=4096, D=128, U=1, batch=16, rank-1 indices (int64), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [16, 8, 4096, 128],
+      "var_scale_shape": [16, 8, 4096, 1],
+      "indices_shape": [16],
+      "updates_shape": [16, 8, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA2_7B_decode_rank3_singlehead",
+    "layer_context": "Rank-3 folded layout (H=1, heads merged into batch); var=[Bv,A,D], A=2048 scatter axis at -2, D=128, single-request decode batch=1, U=1, rank-1 indices (int32), smooth present, fp16 updates. Exercises minimal-rank (rank=3) path",
+    "shapes": {
+      "var_shape": [1, 2048, 128],
+      "var_scale_shape": [1, 2048, 1],
+      "indices_shape": [1],
+      "updates_shape": [1, 1, 128],
+      "smooth_scales_shape": [128]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "Qwen2_7B_large_D_decode",
+    "layer_context": "Large head_dim stress (D=256 > typical) to exercise D-larger-than-UB tile splitting; num_kv_heads=4, A=4096, U=1, batch=8, rank-1 indices (int32), smooth present, bf16 updates",
+    "shapes": {
+      "var_shape": [8, 4, 4096, 256],
+      "var_scale_shape": [8, 4, 4096, 1],
+      "indices_shape": [8],
+      "updates_shape": [8, 4, 1, 256],
+      "smooth_scales_shape": [256]
+    },
+    "dtypes": "bfloat16"
+  }
+]

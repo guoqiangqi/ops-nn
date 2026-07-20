@@ -1,0 +1,202 @@
+{
+  "tiling_keys": [
+    0
+  ],
+  "_dtype_adjust": {},
+  "groups": [
+    {
+      "id": "empty_tensor",
+      "mode": "MODE_EMPTY_TENSOR — totalNum == 0（var/m/v/vhat/grad 元素总数为 0，kernel Process 早退）",
+      "constraint_note": "totalNum 退化为恒定 0：本 group 的唯一触发条件即元素总数为 0，故 totalNum 无取值空间。该 group 不做 beta1_power 的 K1/K2 拆分——5 个 tensor 均无元素，kernel 在计算前早退，beta1_power 走哪条除零保护分支均无可观测输出差异。beta1_power/beta2_power/beta1/beta2 钉在 (0,1) 开区间内，lr/epsilon 钉为正数：这 6 个 Adam 控制标量禁止套用含负值/极值的通用 data_range，否则 golden 侧会出现负底数开方（beta2_power>1）或除零（beta1_power=1 无保护、epsilon=0），与 kernel 的诚实 NaN 不一致而造成假失败。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T1K1",
+            "key": 0,
+            "dims": {
+              "totalNum": {
+                "value": 0
+              },
+              "beta1_power": {
+                "value": 0.9
+              },
+              "beta2_power": {
+                "value": 0.999
+              },
+              "lr": {
+                "value": 0.001
+              },
+              "beta1": {
+                "value": 0.9
+              },
+              "beta2": {
+                "value": 0.999
+              },
+              "epsilon": {
+                "value": 1e-08
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ub_clamp_single_tile",
+      "mode": "MODE_UB_CLAMP_SINGLE_TILE — 1 <= totalNum <= 252864（每核元素数小于 UB 单轮容量，被钳到每核元素数，每核只做一轮 UB 循环）",
+      "constraint_note": "totalNum ∈ [1, 252864]，上界 252864 是本 group 与 ub_bound_multi_loop 的精确路由阈值（totalNum=252865 起离开本 group，等价推导见 S2P2_traceability.md）。取值用显式 values 而非随机区间采样，以确保覆盖下界 1（rank-0 标量经归一化后与 rank-1 size-1 收敛于此）、对齐边界 8、非对齐值 4097 与上界 252864 这 4 个白盒边界。beta1_power 为本 group 内的路由维度：T3K1 取 (0,1) 内的 0.1/0.5/0.9；T3K2 退化为恒定 1.0，是唯一被允许取 1.0 的控制标量——kernel 与 golden 两侧均实现了同样的除零保护，取值一致不会假失败。beta2_power/beta1/beta2 钉在 (0,1)，lr/epsilon 钉为正数，禁止取负值或极值。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T3K1",
+            "key": 0,
+            "dims": {
+              "totalNum": {
+                "values": [
+                  1,
+                  8,
+                  4097,
+                  131072,
+                  252864
+                ]
+              },
+              "beta1_power": {
+                "values": [
+                  0.1,
+                  0.5,
+                  0.9
+                ]
+              },
+              "beta2_power": {
+                "value": 0.999
+              },
+              "lr": {
+                "value": 0.001
+              },
+              "beta1": {
+                "value": 0.9
+              },
+              "beta2": {
+                "value": 0.999
+              },
+              "epsilon": {
+                "value": 1e-08
+              }
+            }
+          },
+          {
+            "path": "T3K2",
+            "key": 0,
+            "dims": {
+              "totalNum": {
+                "values": [
+                  1,
+                  8,
+                  4097,
+                  131072,
+                  252864
+                ]
+              },
+              "beta1_power": {
+                "value": 1.0
+              },
+              "beta2_power": {
+                "value": 0.999
+              },
+              "lr": {
+                "value": 0.001
+              },
+              "beta1": {
+                "value": 0.9
+              },
+              "beta2": {
+                "value": 0.999
+              },
+              "epsilon": {
+                "value": 1e-08
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ub_bound_multi_loop",
+      "mode": "MODE_UB_BOUND_MULTI_LOOP — totalNum >= 253441（每核元素数超过 UB 单轮容量，每核做多轮 UB 循环，末轮为尾块）",
+      "constraint_note": "totalNum ∈ [252865, 1000000]，下界 252865 是本 group 的精确路由阈值（ubFactor 不再被 clamp；等价推导见 S2P2_traceability.md）。其中 [252865,253440] 为 loopCount==1 的灰区边界，>=253441 才 loopCount>1。取值用显式 values 而非随机区间采样，以确保覆盖下界 253441（恰好 2 轮循环、尾块极小）、253448、500000、786433 与 1000000（4 轮循环）。上界钉在 1e6 以内：本算子约 1000 条用例须在 4 小时内跑完（单例均值 ≤14.4 秒），而 253441 元素即已触发多轮循环，无需 1e7 量级的大 shape。beta1_power 为本 group 内的路由维度：T4K1 取 (0,1) 内的 0.1/0.5/0.9；T4K2 退化为恒定 1.0（唯一被允许取 1.0 的控制标量，kernel 与 golden 两侧除零保护一致）。beta2_power/beta1/beta2 钉在 (0,1)，lr/epsilon 钉为正数，禁止取负值或极值。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T4K1",
+            "key": 0,
+            "dims": {
+              "totalNum": {
+                "values": [
+                  253441,
+                  253448,
+                  500000,
+                  786433,
+                  1000000
+                ]
+              },
+              "beta1_power": {
+                "values": [
+                  0.1,
+                  0.5,
+                  0.9
+                ]
+              },
+              "beta2_power": {
+                "value": 0.999
+              },
+              "lr": {
+                "value": 0.001
+              },
+              "beta1": {
+                "value": 0.9
+              },
+              "beta2": {
+                "value": 0.999
+              },
+              "epsilon": {
+                "value": 1e-08
+              }
+            }
+          },
+          {
+            "path": "T4K2",
+            "key": 0,
+            "dims": {
+              "totalNum": {
+                "values": [
+                  253441,
+                  253448,
+                  500000,
+                  786433,
+                  1000000
+                ]
+              },
+              "beta1_power": {
+                "value": 1.0
+              },
+              "beta2_power": {
+                "value": 0.999
+              },
+              "lr": {
+                "value": 0.001
+              },
+              "beta1": {
+                "value": 0.9
+              },
+              "beta2": {
+                "value": 0.999
+              },
+              "epsilon": {
+                "value": 1e-08
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

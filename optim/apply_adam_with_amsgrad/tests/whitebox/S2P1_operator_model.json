@@ -1,0 +1,300 @@
+{
+  "op_name": "apply_adam_with_amsgrad",
+  "op_type": "ApplyAdamWithAmsgrad",
+  "platform": "DAV_3510 / ASCEND950 (Ascend950DT_9592, core_count=72, ub_size=248KB)",
+  "inputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "values": [
+          "float32"
+        ]
+      },
+      "rank": {
+        "min": 1,
+        "max": 8
+      },
+      "shape": {
+        "constraints": [
+          "var/m/v/vhat/grad 的 shape size 必须相同 (tiling_arch35.cpp:103-111)",
+          "rank=0 标量输入由 EnsureNotScalar 归一为 {1} (tiling_arch35.cpp:61-67)",
+          "format 固定 ND (def.cpp:36)"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "m",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "var"
+      },
+      "shape": {
+        "sync_with": "var"
+      },
+      "value_domain": null
+    },
+    {
+      "name": "v",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "var"
+      },
+      "shape": {
+        "sync_with": "var"
+      },
+      "value_domain": null
+    },
+    {
+      "name": "vhat",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "var"
+      },
+      "shape": {
+        "sync_with": "var"
+      },
+      "value_domain": null
+    },
+    {
+      "name": "beta1_power",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "min": 1,
+        "max": 1
+      },
+      "shape": {
+        "constraints": [
+          "标量 tensor，shape = (1,) (def.cpp:16-17, proto.h:42)",
+          "ValueDepend(REQUIRED, DependScope::TILING) — host tiling 阶段直读 const 值 (def.cpp:64)"
+        ]
+      },
+      "value_domain": {
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "exclusive_max": true,
+        "desc": "beta1^t，Adam 控制标量，数学上 ∈ (0,1)。不得使用通用 data_range（负值/极值会使 lr_t = lr*sqrt(1-beta2_power)/(1-beta1_power) 出现除零或 NaN）"
+      }
+    },
+    {
+      "name": "beta2_power",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "beta1_power"
+      },
+      "shape": {
+        "sync_with": "beta1_power"
+      },
+      "value_domain": {
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "exclusive_max": true,
+        "desc": "beta2^t，Adam 控制标量，∈ (0,1)。>1 会使 sqrt(1-beta2_power) 取负数开方产生 NaN"
+      }
+    },
+    {
+      "name": "lr",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "beta1_power"
+      },
+      "shape": {
+        "sync_with": "beta1_power"
+      },
+      "value_domain": {
+        "type": "positive",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "desc": "learning rate 控制标量，必须 > 0 (proto.h:30 lr_t := lr * sqrt(1-beta2^t)/(1-beta1^t))"
+      }
+    },
+    {
+      "name": "beta1",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "beta1_power"
+      },
+      "shape": {
+        "sync_with": "beta1_power"
+      },
+      "value_domain": {
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "exclusive_max": true,
+        "desc": "一阶矩衰减率，Adam 控制标量，∈ (0,1) (proto.h:31 m_t := beta1*m + (1-beta1)*g)"
+      }
+    },
+    {
+      "name": "beta2",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "beta1_power"
+      },
+      "shape": {
+        "sync_with": "beta1_power"
+      },
+      "value_domain": {
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "exclusive_max": true,
+        "desc": "二阶矩衰减率，Adam 控制标量，∈ (0,1) (proto.h:32 v_t := beta2*v + (1-beta2)*g*g)"
+      }
+    },
+    {
+      "name": "epsilon",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "beta1_power"
+      },
+      "shape": {
+        "sync_with": "beta1_power"
+      },
+      "value_domain": {
+        "type": "positive",
+        "min": 0.0,
+        "max": 1.0,
+        "exclusive_min": true,
+        "desc": "数值稳定项，必须 > 0 (proto.h:34 var := var - lr_t*m_t/(sqrt(vhat_t)+epsilon)，epsilon<=0 时分母可能为 0)"
+      }
+    },
+    {
+      "name": "grad",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "rank": {
+        "sync_with": "var"
+      },
+      "shape": {
+        "sync_with": "var"
+      },
+      "value_domain": null
+    }
+  ],
+  "attributes": [
+    {
+      "name": "use_locking",
+      "type": "bool",
+      "range": "{true, false}",
+      "default": false,
+      "source": "apply_adam_with_amsgrad_def.cpp:117",
+      "note": "AttrType(OPTIONAL)，语义占位，不参与计算（def.cpp:20, proto.h:52）"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "var"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "var",
+        "source": "apply_adam_with_amsgrad_infershape.cpp:31-40"
+      },
+      "is_registered_port": true,
+      "port_index": 0,
+      "inplace_of_input_index": 0,
+      "note": "唯一注册输出端口（def.cpp 仅 Output(\"var\")）。var_out 由框架 alias 到 var 输入 GM。TTK output_shapes/output_dtypes/output_formats 只能有这 1 项。"
+    },
+    {
+      "name": "m",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "m"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "m",
+        "source": "apply_adam_with_amsgrad_def.cpp:19; apply_adam_with_amsgrad_kernel.h:218"
+      },
+      "inplace": true,
+      "is_registered_port": false,
+      "port_index": null,
+      "note": "算法性 inplace：无独立输出端口，kernel 直接把新值 DataCopyPad 写回其输入 GM。仅作语义记录，禁止写入 TTK 的 output_* 字段（否则输出端口数与 def 不符）。"
+    },
+    {
+      "name": "v",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "v"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "v",
+        "source": "apply_adam_with_amsgrad_def.cpp:19; apply_adam_with_amsgrad_kernel.h:219"
+      },
+      "inplace": true,
+      "is_registered_port": false,
+      "port_index": null,
+      "note": "算法性 inplace：无独立输出端口，kernel 直接把新值 DataCopyPad 写回其输入 GM。仅作语义记录，禁止写入 TTK 的 output_* 字段（否则输出端口数与 def 不符）。"
+    },
+    {
+      "name": "vhat",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "vhat"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "vhat",
+        "source": "apply_adam_with_amsgrad_def.cpp:19; apply_adam_with_amsgrad_kernel.h:220"
+      },
+      "inplace": true,
+      "is_registered_port": false,
+      "port_index": null,
+      "note": "算法性 inplace：无独立输出端口，kernel 直接把新值 DataCopyPad 写回其输入 GM。仅作语义记录，禁止写入 TTK 的 output_* 字段（否则输出端口数与 def 不符）。"
+    }
+  ],
+  "torch_npu_api_exposure": null,
+  "registered_output_port_count": 1,
+  "inplace_semantics": {
+    "output_inplace_indexes": "(0,)",
+    "meaning": "输出端口 0 (var) 原地更新输入下标 0 (var)",
+    "unported_inplace_inputs": [
+      "m(idx1)",
+      "v(idx2)",
+      "vhat(idx3)"
+    ],
+    "note": "m/v/vhat 被 kernel 原地更新但无输出端口，TTK 无法经 output 比对校验它们；golden 只返回 [var_t]。"
+  }
+}
