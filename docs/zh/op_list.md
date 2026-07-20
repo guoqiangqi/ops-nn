@@ -295,7 +295,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>激活函数，对输入张量self逐元素进行HardSigmoid变换，输出与输入shape相同的张量。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -529,6 +529,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/relu6_d/README.md">relu6_d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>带缩放系数的ReLU6激活函数，对输入逐元素计算 y = min(max(x, 0), 6*scale)，将输出钳位在 [0, 6*scale] 区间；scale 默认 1.0 时等价于标准 ReLU6，适用于轻量级网络激活层与低精度量化场景。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/selu/README.md">selu</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -626,6 +636,7 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>激活函数，用于将任意实数映射到正数区间。</td>
+  </tr>
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softplus_grad/README.md">softplus_grad</a></td>
@@ -669,12 +680,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/softshrink_grad/README.md">softshrink_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>完成SoftShrink激活函数的反向梯度计算。给定上游梯度和前向输入，按元素判断绝对值是否超过阈值lambd，超过则传递梯度，否则置零。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1598,6 +1609,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/bucketize/README.md">bucketize</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据属性boundaries为输入张量中的每个元素计算所属区间下标。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/bucketize_v2/README.md">bucketize_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2238,6 +2259,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/sigmoid_cross_entropy_with_logits_grad/README.md">sigmoid_cross_entropy_with_logits_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Sigmoid + 二元交叉熵融合损失的反向梯度计算。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/cross_v2/README.md">cross_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2435,6 +2466,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>计算输入logits与标签target之间的BCELoss损失</td>
+  </tr>
+  <tr>
+    <td>loss</td>
+    <td><a href="../../loss/smooth_l1_loss_grad/README.md">smooth_l1_loss_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算SmoothL1Loss的反向传播梯度。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3194,8 +3235,18 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>返回给定张量的矩阵范数或者向量范数。</td>
-  </tr>
+     <td>返回给定张量的矩阵范数或者向量范数。</td>
+   </tr>
+   <tr>
+     <td>norm</td>
+     <td><a href="../../norm/lp_norm_update_v2/README.md">lp_norm_update_v2</a></td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>AI Core</td>
+     <td>Lp范数两步计算的更新阶段算子，计算y=max(x^(1/p),epsilon)。</td>
+   </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/masked_softmax_with_rel_pos_bias/README.md">masked_softmax_with_rel_pos_bias</a></td>
@@ -3409,7 +3460,7 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_adagrad_dad/README.md">apply_adagrad_dad</a></td>
+    <td><a href="../../optim/inplace_apply_adagrad_da/README.md">inplace_apply_adagrad_da</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -3729,6 +3780,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/avg_pool1d_avg_matrix/README.md">avg_pool1d_avg_matrix</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>为1DAvgPool反向传播场景生成平均矩阵权重。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/avg_pool_v2/README.md">avg_pool_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3766,6 +3827,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>三维平均池化的反向传播，计算三维平均池化正向传播的输入梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/global_lp_pool/README.md">global_lp_pool</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算输入张量空间维度的 Lp 范数：y = (sum(|x|^p))^(1/p)。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -3956,6 +4027,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/dequantize/README.md">dequantize</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对量化后的整数张量进行反量化，将其转换回浮点数。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -4486,6 +4567,27 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。</td>
+  </tr>
+  </tr>
+    <tr>
+    <td>optim</td>
+    <td><a href="../../optim/inplace_apply_power_sign/README.md">inplace_apply_power_sign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行PowerSign优化器的单步参数更新，对权重`var`和一阶矩`m`进行原地更新（inplace语义）。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/fused_mul_apply_momentum_extern/README.md">fused_mul_apply_momentum_extern</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>CANN图模式融合训练算子，将梯度缩放（Mul）与带动量的参数更新（ApplyMomentum）融合为单次逐元素更新，根据梯度x1、缩放标量x2、动量momentum和学习率lr计算参数更新量，原地更新主权重var、动量缓冲accum及低精度权重副本var_copy，支持标准动量与Nesterov动量。</td>
   </tr>
   <tr>
     <td>hash</td>
