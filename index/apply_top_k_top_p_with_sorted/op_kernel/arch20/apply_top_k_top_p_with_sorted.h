@@ -383,11 +383,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
     }
     if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
         if constexpr (IsSameType<inputT, float>::value) {
-            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, GROUP_SIZE * dataNumInit_);
         } else if constexpr (IsSameType<inputT, half>::value) {
-            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, GROUP_SIZE * dataNumInit_);
         } else {
-            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, 8 * dataNumInit_);
+            Duplicate(outTensor.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, GROUP_SIZE * dataNumInit_);
         }
         VToSSync();
         for (uint32_t b = 0; b < remBatches_; b++) {
@@ -405,7 +405,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         uint32_t remTotal = remBatches_ * dataNumInit_;
-        uint32_t aligned = (remTotal / 8) * 8;
+        uint32_t aligned = (remTotal / GROUP_SIZE) * GROUP_SIZE;
         SToMTE3Sync();
         DataCopy(mGmOut_[remOffset_ * vocabSize_], outTensor, aligned);
         MTE3ToSSync();
