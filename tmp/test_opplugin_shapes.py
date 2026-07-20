@@ -39,7 +39,7 @@ def run_test(batch, vocab, dtype_str, mode, device="npu"):
     logits = (torch.rand(batch, vocab) * 10 - 5).to(dtype)
     p_val = (0.1 + torch.rand(batch) * 0.8).to(dtype)
     kmax = min(vocab, 1024)
-    k_val = torch.randint(1, kmax, (batch,)).to(torch.int32)
+    k_val = torch.randint(1, max(2, kmax + 1), (batch,)).to(torch.int32)
 
     logits_npu = logits.npu()
     p_npu = p_val.npu() if mode != 1 else None
