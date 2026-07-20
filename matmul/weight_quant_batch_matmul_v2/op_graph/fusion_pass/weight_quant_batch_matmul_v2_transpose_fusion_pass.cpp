@@ -47,7 +47,6 @@
 #include "log/log.h"
 #include "version/ge-compiler_version.h"
 #include "common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
-#include "platform/platform_info.h"
 #include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
 
 namespace ops {
@@ -64,16 +63,7 @@ constexpr int64_t kMatMulDimNum = 2;
 
 bool WeightQuantBatchMatmulV2TransposeFusionPass::CheckPlatForm()
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        ge::SUCCESS) {
-        OP_LOGW(kFusedOpType, "Fail to get platform info");
-        return false;
-    }
-    bool supportL0c2out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
-                          platformInfo.ai_core_intrinsic_dtype_map.end();
-    if (!supportL0c2out) {
+    if (!IsSupportL0c2out()) {
         OP_LOGW(kFusedOpType, "The pattern need support l0c2out");
         return false;
     }
@@ -82,16 +72,7 @@ bool WeightQuantBatchMatmulV2TransposeFusionPass::CheckPlatForm()
 
 bool WeightQuantBatchMatmulV2TransposeNZFusionPass::CheckPlatForm()
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        ge::SUCCESS) {
-        OP_LOGW(kFusedOpTypeNZ, "Fail to get platform info");
-        return false;
-    }
-    bool supportL0c2out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
-                          platformInfo.ai_core_intrinsic_dtype_map.end();
-    if (supportL0c2out) {
+    if (IsSupportL0c2out()) {
         OP_LOGW(kFusedOpTypeNZ, "The pattern need not support l0c2out");
         return false;
     }

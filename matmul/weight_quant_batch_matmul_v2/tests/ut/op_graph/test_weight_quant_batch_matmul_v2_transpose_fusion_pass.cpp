@@ -10,8 +10,6 @@
 
 #include <gtest/gtest.h>
 #include <vector>
-#include "platform/platform_infos_def.h"
-#include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "es_nn_ops.h"
@@ -24,10 +22,21 @@
 
 using namespace ut_util;
 using namespace ge;
-using namespace fe;
 using namespace ops;
 
 namespace {
+void SetupPlatformForIntrinsic(const char* intrinsicName)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.ai_core_intrinsic_dtype_map[intrinsicName] = {"float16"};
+    optiCompilationInfo.soc_version = "soc_version";
+    fe::PlatformInfoManager::Instance().platform_info_map_["soc_version"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
+
+void ClearPlatform() { fe::PlatformInfoManager::Instance().platform_info_map_.clear(); }
+
 constexpr int64_t DIM_128 = 128;
 constexpr int64_t DIM_256 = 256;
 constexpr int64_t DIM_64 = 64;
@@ -170,17 +179,9 @@ class WeightQuantBatchMatmulV2TransposeFusionPassTest : public testing::Test {
 protected:
     class TestablePass : public ops::WeightQuantBatchMatmulV2TransposeFusionPass {};
 
-    static void SetUpTestCase()
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
-        optiCompilationInfo.soc_version = "soc_version";
-        fe::PlatformInfoManager::Instance().platform_info_map_["soc_version"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
+    static void SetUpTestCase() { SetupPlatformForIntrinsic("Intrinsic_fix_pipe_l0c2out"); }
 
-    static void TearDownTestCase() { fe::PlatformInfoManager::Instance().platform_info_map_.clear(); }
+    static void TearDownTestCase() { ClearPlatform(); }
 };
 
 TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, BasicXTransposeFusion)
@@ -903,17 +904,9 @@ class WeightQuantBatchMatmulV2TransposeNZFusionPassTest : public testing::Test {
 protected:
     class TestableNZPass : public ops::WeightQuantBatchMatmulV2TransposeNZFusionPass {};
 
-    static void SetUpTestCase()
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_ub2out"] = {"float16"};
-        optiCompilationInfo.soc_version = "soc_version";
-        fe::PlatformInfoManager::Instance().platform_info_map_["soc_version"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
+    static void SetUpTestCase() { SetupPlatformForIntrinsic("Intrinsic_fix_pipe_ub2out"); }
 
-    static void TearDownTestCase() { fe::PlatformInfoManager::Instance().platform_info_map_.clear(); }
+    static void TearDownTestCase() { ClearPlatform(); }
 };
 
 TEST_F(WeightQuantBatchMatmulV2TransposeNZFusionPassTest, NZWeightTransposeWithScaleOffset)

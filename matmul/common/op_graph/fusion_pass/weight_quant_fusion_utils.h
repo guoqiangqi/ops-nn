@@ -17,6 +17,7 @@
 #include "acl/acl_rt.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 
 namespace ge {
 namespace fusion {
@@ -40,6 +41,18 @@ inline bool IsGeVersionSupported()
     }
     constexpr int32_t kMinGeCompilerVersion = 90100000;
     return version >= kMinGeCompilerVersion;
+}
+
+inline bool IsSupportL0c2out()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::SUCCESS) {
+        return false;
+    }
+    return platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
+           platformInfo.ai_core_intrinsic_dtype_map.end();
 }
 
 inline ge::GNodePtr GetInputNode(const ge::GNode& n, int64_t i) { return n.GetInDataNodesAndPortIndexs(i).first; }
