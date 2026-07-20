@@ -18,7 +18,7 @@
  *  - 删除 rstd 牛顿迭代（CalculateRstd）、gamma-beta 仿射 + y 输出（CalculateY）、
  *    gamma/beta/y 的 queue 与 GM、mean 均值化（CalculateMean 本身）。
  *  - Σx 折叠原始 x；Σx² 先逐元素平方再折叠（HIGH-1：(a+b)² ≠ a²+b²）。Σx / Σx² 分两趟
- *    独立计算，各自的折叠临时缓存复用同一 binaryAddBuf_（顺序执行、不共用活跃状态）。
+ *    独立计算，各持独立折叠临时缓存（binaryAddBuf_ / squareBinaryAddBuf_）。
  *  - 输出恒 fp32，无 fp32→fp16 回写。
  */
 #ifndef IN_TRAINING_REDUCE_V2_AR_FULL_REDUCE_H_
@@ -187,9 +187,9 @@ private:
     // Σx 累进原始 x；Σx² 先逐元素平方（HIGH-1）再累进。输出恒 fp32。
     __aicore__ inline void ProcessSubR()
     {
-        uint32_t totalRows = static_cast<uint32_t>(numN_ * numC_);
-        uint32_t startRow = static_cast<uint32_t>(blockIdx_ * perCoreCnt_);
-        uint32_t endRow = static_cast<uint32_t>((blockIdx_ + 1) * perCoreCnt_);
+        uint64_t totalRows = static_cast<uint64_t>(numN_ * numC_);
+        uint64_t startRow = static_cast<uint64_t>(blockIdx_ * perCoreCnt_);
+        uint64_t endRow = static_cast<uint64_t>((blockIdx_ + 1) * perCoreCnt_);
         if (endRow > totalRows) {
             endRow = totalRows;
         }
@@ -199,8 +199,8 @@ private:
         __local_mem__ float* sumPartUb = (__local_mem__ float*)sumPartial.GetPhyAddr();
         __local_mem__ float* sqPartUb = (__local_mem__ float*)sqPartial.GetPhyAddr();
 
-        for (uint32_t row = startRow; row < endRow; ++row) {
-            uint64_t rowBase = static_cast<uint64_t>(row) * numR_;
+        for (uint64_t row = startRow; row < endRow; ++row) {
+            uint64_t rowBase = row * numR_;
             for (uint32_t c = 0; c < numChunks_; ++c) {
                 uint32_t count = (c == numChunks_ - 1) ? tailLen_ : rFactor_;
                 CopyInChunkSubR(rowBase + static_cast<uint64_t>(c) * rFactor_, count);
@@ -314,7 +314,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOutRowSubR(uint32_t row)
+    __aicore__ inline void CopyOutRowSubR(uint64_t row)
     {
         LocalTensor<T_SUM> sumLocal = outQueueSum_.DeQue<T_SUM>();
         LocalTensor<T_SUM> sqLocal = outQueueSquareSum_.DeQue<T_SUM>();

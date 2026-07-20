@@ -181,7 +181,9 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::DoLibApiTiling() { return g
 ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetWorkspaceSize()
 {
     // 计算 workspace 大小
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }

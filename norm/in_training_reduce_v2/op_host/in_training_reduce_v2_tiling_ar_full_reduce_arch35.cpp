@@ -148,6 +148,7 @@ ge::graphStatus InTrainingReduceV2ARFullReduceTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, rawTilingData);
     OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
                         sizeof(td_), rawTilingData->GetCapacity()),
