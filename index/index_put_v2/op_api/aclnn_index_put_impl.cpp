@@ -963,12 +963,19 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     const aclTensor* valueBroadcast;
     const aclTensor* tmp = selfCast;
     if (isNonContiguous) {
-        allIndicesTensorList = executor->AllocTensorList(allDefinedIndices.data(), allDefinedIndices.size());
         if (valuesCast->GetViewShape().IsScalar()) {
             bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
-            valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, iscontiguousIdx,
+            FVector<const aclTensor*, DIMLIMIT> broadcastIndices;
+            for (size_t i = 0; i < allDefinedIndices.size(); i++) {
+                broadcastIndices.push_back(allDefinedIndices[i]);
+            }
+            auto ret = IndicesBroadcastUndeter(broadcastIndices, executor);
+            CHECK_RET(ret, nullptr);
+            allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
+            valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
                                                        executor);
         } else {
+            allIndicesTensorList = executor->AllocTensorList(allDefinedIndices.data(), allDefinedIndices.size());
             valueBroadcast = executor->CreateView(valuesCast, valuesCast->GetViewShape(), valuesCast->GetStorageShape(),
                                                   valuesCast->GetViewStrides(), valuesCast->GetViewOffset());
         }
