@@ -27,6 +27,7 @@
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
 #include "./arch35/fused_mat_mul_gelu_basic_cmct.h"               // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_basic_blaze.h"                   // 3510独有,Blaze basic NN Add模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"       // 3510 K=0 add returns x3
@@ -546,7 +547,19 @@ __global__ __aicore__ void fused_mat_mul(
                 }
             } else if constexpr (MODEL == MAT_MUL_BASIC) {
                 if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
-                    if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY || L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
+                    if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && TRANS_MODEL == F_NO_TRANS &&
+                                  BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH && format_x1 == CubeFormat::ND &&
+                                  format_x2 == CubeFormat::ND && format_x3 == CubeFormat::ND &&
+                                  format_y == CubeFormat::ND && AscendC::Std::is_same_v<DTYPE_X1, half> &&
+                                  AscendC::Std::is_same_v<DTYPE_X2, half> &&
+                                  AscendC::Std::is_same_v<DTYPE_BIAS, half> &&
+                                  AscendC::Std::is_same_v<DTYPE_Y, half>) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+                        MatmulV3Advanced::FusedMatMulBasicBlaze<
+                            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+                            x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
+                    } else if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY ||
+                                         L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
