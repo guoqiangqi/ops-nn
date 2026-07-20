@@ -6,26 +6,19 @@
 
 | 维度 | 内容 |
 |------|------|
-| 芯片形态 | Atlas 推理系列产品（Ascend 310P / DAV_2002） |
+| 芯片形态 | 在已有 Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT 基础上新增 Atlas 推理系列产品（Ascend 310P / DAV_2002） |
 | 数据类型 | FLOAT32、FLOAT16（310P 无 BF16 硬件，不注册 BF16 binary） |
 | 功能范围 | top-k + top-p 采样过滤（combined / top-k only / top-p only 三种模式） |
 | 交付件 | 算子包（aclnn 接口 + op_host + op_kernel + config），通过 `aclnnApplyTopKTopP` 接口调用 |
 
-### 1.2 交付范围
-
-- **aclnn 接口**：`aclnnApplyTopKTopP`（两段式：GetWorkspaceSize + Execute）
-- **接口层**：接收原始 logits，内部完成 Sort → ApplyTopKTopPWithSorted → ViewCopy 全流程
-- **算子包**：`index/apply_top_k_top_p_with_sorted/`
-- **平台支持**：在已有 Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT 基础上新增 Atlas 推理系列产品（310P）
-
-### 1.3 交付标准
+### 1.2 交付标准
 
 | 标准 | 要求 |
 |------|------|
 | 精度 | 对称差 ≤ 1（每 batch 保留集合与标杆差异不超过 1 个元素）；共同保留位置相对误差 max ≤ 5、avg ≤ 1.5、rms ≤ 1.5 |
 | 性能 | 不劣于其他平台同算子 |
 | 功能 | 支持 combined（p+k）、top-k only（仅 k）、top-p only（仅 p）三种模式 |
-| 生态对接 | PR 合入后 `aclnnApplyTopKTopP` 即为本实现，op-plugin（`torch_npu.npu_top_k_top_p`）直接调用，无需修改 |
+| 生态对接 | PR 合入后 `aclnnApplyTopKTopP` 即为本实现，opplugin（`torch_npu.npu_top_k_top_p`）直接调用，无需修改 |
 
 ## 2. 功能介绍
 
@@ -165,9 +158,9 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
 
 ### 4.4 命名策略
 
-`aclnnApplyTopKTopP` 为本实现的接口名，PR 合入后即为 CANN 官方实现。op-plugin 通过 `EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用，无需任何适配。
+`aclnnApplyTopKTopP` 为本实现的接口名，PR 合入后即为 CANN 官方实现。opplugin 通过 `EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用，无需任何适配。
 
-- op-plugin 无需修改
+- opplugin 无需修改
 - 新增 310P 支持，不影响其他平台（条件编译隔离）
 
 ## 5. API 方案设计 & 算子实现方案
@@ -176,7 +169,7 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
 
 ```
 用户调用
-  └─ torch_npu.npu_top_k_top_p(logits, p, k)        # op-plugin 层（无需修改）
+  └─ torch_npu.npu_top_k_top_p(logits, p, k)        # opplugin 层（无需修改）
        └─ aclnnApplyTopKTopP (两段式)                # aclnn 接口层
             └─ Contiguous → Sort → ApplyTopKTopPWithSorted → ViewCopy
                                          └─ 自定义 kernel（arch20）
@@ -280,7 +273,7 @@ ATK 测试框架使用自定义精度比对（`symmetric_diff_benchmark`）：
 ### 8.1 aclnn 接口
 
 PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
-- op-plugin 无需修改（`EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用）
+- opplugin 无需修改（`EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用）
 - aclnn 源码无芯片预检，芯片支持由算子注册表（binary config + tiling）决定
 - 新增 310P config，不影响其他平台
 
@@ -332,5 +325,5 @@ PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
 | 路径 | 说明 |
 |------|------|
 | aclnn C API 直调 | ATK `pyaclnn` backend，直接调 `aclnnApplyTopKTopP` 两段式 |
-| op-plugin (PyTorch) | ATK `npu` backend，调 `torch_npu.npu_top_k_top_p`，验证 op-plugin → aclnn → vendor kernel 全链路 |
+| opplugin (PyTorch) | ATK `npu` backend，调 `torch_npu.npu_top_k_top_p`，验证 opplugin → aclnn → vendor kernel 全链路 |
 | C++ example | `./test_aclnn_apply_top_k_top_p <vocabSize> [batchSize] [mode]` |
