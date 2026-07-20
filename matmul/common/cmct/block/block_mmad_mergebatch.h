@@ -288,9 +288,20 @@ public:
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
-        for (uint64_t subBlockId = 0; subBlockId < AscendC::GetTaskRation(); ++subBlockId) {
+        uint64_t taskRation = AscendC::GetTaskRation();
+        if (taskRation == 0) {
+            return;
+        }
+        uint64_t batchPerSubBlock = CeilDiv(curBatchAL1_, taskRation);
+        for (uint64_t subBlockId = 0; subBlockId < taskRation; ++subBlockId) {
+            uint64_t batchBegin = subBlockId * batchPerSubBlock;
+            if (batchBegin >= curBatchAL1_) {
+                break;
+            }
+            fixpParams.params.ndNum = AscendC::Std::min(batchPerSubBlock, curBatchAL1_ - batchBegin);
             fixpParams.subBlockId = subBlockId;
-            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
+            uint64_t srcOffset = batchBegin * fixpParams.params.srcNdStride * AscendC::BLOCK_CUBE;
+            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal[srcOffset], fixpParams);
         }
     }
 

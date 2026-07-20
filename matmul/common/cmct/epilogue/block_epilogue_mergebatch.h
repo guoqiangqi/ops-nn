@@ -68,15 +68,14 @@ public:
 
     __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
-        int64_t rowCountAll = batchRows * static_cast<int64_t>(m_);
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         if (taskRation <= 0) {
             return {0, 0};
         }
-        int64_t rowsPerSubBlock = CeilDiv(rowCountAll, taskRation);
-        int64_t rowBegin = rowsPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
-        int64_t rowCount = rowCountAll > rowBegin ? AscendC::Std::min(rowsPerSubBlock, rowCountAll - rowBegin) : 0;
-        return {rowBegin, rowCount};
+        int64_t batchPerSubBlock = CeilDiv(batchRows, taskRation);
+        int64_t batchBegin = batchPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
+        int64_t batchCount = batchRows > batchBegin ? AscendC::Std::min(batchPerSubBlock, batchRows - batchBegin) : 0;
+        return {batchBegin * static_cast<int64_t>(m_), batchCount * static_cast<int64_t>(m_)};
     }
 
     __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
@@ -136,11 +135,11 @@ public:
         for (int64_t rowOffset = 0; rowOffset < range.rowCount; rowOffset += stageRows) {
             int64_t curRows = AscendC::Std::min(stageRows, range.rowCount - rowOffset);
             int64_t curOffset = offset + rowOffset * n_;
-            int64_t localRowOffset = range.rowBegin + rowOffset;
-            AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[localRowOffset * nAlign];
+            int64_t fusionRowOffset = range.rowBegin + rowOffset;
+            AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[rowOffset * nAlign];
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
-            fusionOp_.CopyX3(x3Local, curRows, curOffset, localRowOffset, nAlign, static_cast<int64_t>(n_));
+            fusionOp_.CopyX3(x3Local, curRows, curOffset, fusionRowOffset, nAlign, static_cast<int64_t>(n_));
             ApplyAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }
     }
