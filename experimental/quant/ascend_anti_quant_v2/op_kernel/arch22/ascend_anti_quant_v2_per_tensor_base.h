@@ -116,7 +116,6 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::P
     if constexpr (IsSameType<T1, float>::value) {
         // fp32
         AscendC::Adds(floats, sLocal, (float)(0.0), 1);
-        // printf("floats[1] = %f, sLocal[1] = %f\n", floats.GetValue(1), sLocal.GetValue(1));
     } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
         // bf16
         AscendC::Cast<float, bfloat16_t>(floats, sLocal, AscendC::RoundMode::CAST_NONE, 1);
@@ -125,7 +124,6 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::P
     if constexpr (IsSameType<T1, float>::value) {
         // fp32
         AscendC::Adds(floato, oLocal, (float)(0.0), 1);
-        // printf("floato[1] = %f, oLocal[1] = %f\n", floato.GetValue(1), oLocal.GetValue(1));
     } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
         // bf16
         AscendC::Cast<float, bfloat16_t>(floato, oLocal, AscendC::RoundMode::CAST_NONE, 1);
@@ -206,7 +204,6 @@ template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::Compute(int64_t dataCount, float sValue,
                                                                                        float oValue)
 {
-    // printf("AscendAntiQuantV2PerTensorBase::Compute-0415 \n");
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
@@ -217,8 +214,6 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
         // int8
         AscendC::Cast(halfX, xLocal, AscendC::RoundMode::CAST_NONE, dataCount);
         AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);
-        // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1),
-        // floatX.GetValue(1));
     } else if constexpr (IsSameType<T, int4b_t>::value) {
         // int4
         LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
@@ -233,7 +228,6 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::C
     if constexpr (IsSameType<U, half>::value) {
         // fp16
         AscendC::Cast<half, float>(outLocal, floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-        // printf("floatX[1] = %f, outLocal[1] = %f\n", floatX.GetValue(1), outLocal.GetValue(1));
     } else if constexpr (IsSameType<U, bfloat16_t>::value) {
         // bf16
         AscendC::Cast<bfloat16_t, float>(outLocal, floatX, AscendC::RoundMode::CAST_RINT, dataCount);
