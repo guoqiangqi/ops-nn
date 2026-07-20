@@ -36,13 +36,13 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr size_t BOXES_RANK = 3;
+static constexpr size_t BOXES_RANK_MIN = 2;   // dim0=batch, coord=4; 中间维可空(num=1)
+static constexpr size_t BOXES_RANK_MAX = 8;   // ND 上限
 static constexpr size_t SHAPE_HW_RANK = 2;
 static constexpr int64_t SHAPE_HW_DIM1 = 3;   // shape_hw[1] fixed 3 ([0]=h,[1]=w used, [2] reserved)
 static constexpr int64_t COORD_NUM = 4;       // 4 coords [y_min,x_min,y_max,x_max]
 static constexpr size_t BATCH_DIM = 0;
-static constexpr size_t COORD_DIM_NORMAL = 2; // reversedBox=false: boxes[2]==4
-static constexpr size_t COORD_DIM_REVERSED = 1; // reversedBox=true: boxes[1]==4
+static constexpr size_t COORD_DIM_REVERSED = 1; // reversedBox=true: boxes[1]==4 (normal: last dim)
 
 // boxes/y supported dtypes (spec: fp16, fp32, bf16). shape_hw fixed int32.
 static const std::initializer_list<op::DataType> BOXES_DTYPE_SUPPORT_LIST = {
@@ -81,9 +81,10 @@ static bool CheckShape(const aclTensor* boxes, const aclTensor* shapeHw, bool re
     const op::Shape& shapeHwShape = shapeHw->GetViewShape();
     const op::Shape& yShape = y->GetViewShape();
 
-    // boxes rank == 3
-    OP_CHECK(boxesShape.GetDimNum() == BOXES_RANK,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "boxes must be 3-D, got %zu-D.", boxesShape.GetDimNum()),
+    // boxes rank in [2, 8]: dim0=batch, coord=4 at last dim (normal) / dim1 (reversed), middle dims = num
+    size_t boxesRank = boxesShape.GetDimNum();
+    OP_CHECK(boxesRank >= BOXES_RANK_MIN && boxesRank <= BOXES_RANK_MAX,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "boxes rank must be in [2, 8], got %zu-D.", boxesRank),
              return false);
     // shape_hw rank == 2
     OP_CHECK(shapeHwShape.GetDimNum() == SHAPE_HW_RANK,
@@ -98,8 +99,8 @@ static bool CheckShape(const aclTensor* boxes, const aclTensor* shapeHw, bool re
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "boxes batch %ld must equal shapeHw batch %ld.",
                      boxesShape.GetDim(BATCH_DIM), shapeHwShape.GetDim(BATCH_DIM)),
              return false);
-    // coordinate dim == 4 (position depends on reversedBox)
-    size_t coordDim = reversedBox ? COORD_DIM_REVERSED : COORD_DIM_NORMAL;
+    // coordinate dim == 4: reversedBox -> dim1, normal -> last dim (rank-1)
+    size_t coordDim = reversedBox ? COORD_DIM_REVERSED : (boxesRank - 1);
     OP_CHECK(boxesShape.GetDim(coordDim) == COORD_NUM,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "boxes coord dim (index %zu, reversedBox=%d) must be 4, got %ld.",

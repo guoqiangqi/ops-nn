@@ -30,7 +30,8 @@ static constexpr uint64_t MAX_TILE_LEN = 8192;
 static constexpr uint64_t INPUT_BOXES = 0;
 static constexpr uint64_t INPUT_SHAPE_HW = 1;
 static constexpr uint64_t ATTR_REVERSED_BOX = 0;
-static constexpr uint64_t BOXES_RANK = 3;
+static constexpr uint64_t BOXES_RANK_MIN = 2;   // dim0=batch, coord=4; 中间维可空(num=1)
+static constexpr uint64_t BOXES_RANK_MAX = 8;   // ND 上限
 static constexpr uint64_t SHAPE_HW_RANK = 2;
 static constexpr int64_t SHAPE_HW_DIM1 = 3;
 static constexpr int64_t COORD_NUM = 4;
@@ -80,28 +81,40 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
     const gert::Shape& boxesGeShape = boxesShape->GetStorageShape();
     const gert::Shape& shapeHwGeShape = shapeHwShape->GetStorageShape();
 
-    // rank(boxes) == 3
-    OP_CHECK_IF((boxesGeShape.GetDimNum() != BOXES_RANK),
-                OP_LOGE(opName_, "the boxes' shape must be 3 dimension."), return ge::GRAPH_FAILED);
+    // rank(boxes) in [2, 8]: dim0=batch, coord=4 anchored at last dim (normal) / dim1 (reversed),
+    // all remaining middle dims flatten into num. rank==3 is the special case (num = single dim).
+    const uint64_t boxesRank = static_cast<uint64_t>(boxesGeShape.GetDimNum());
+    OP_CHECK_IF((boxesRank < BOXES_RANK_MIN || boxesRank > BOXES_RANK_MAX),
+                OP_LOGE(opName_, "the boxes' rank must be in [2, 8], got %lu.", boxesRank),
+                return ge::GRAPH_FAILED);
     // rank(shape_hw) == 2 && shape_hw[1] == 3
     OP_CHECK_IF((shapeHwGeShape.GetDimNum() != SHAPE_HW_RANK || shapeHwGeShape.GetDim(1) != SHAPE_HW_DIM1),
                 OP_LOGE(opName_, "the shape_hw' second dimension must be 3."), return ge::GRAPH_FAILED);
     // batch consistency
     OP_CHECK_IF((boxesGeShape.GetDim(0) != shapeHwGeShape.GetDim(0)),
                 OP_LOGE(opName_, "boxes.batch must equal shape_hw.batch."), return ge::GRAPH_FAILED);
-    // coordinate dim == 4 (position depends on layout)
+    // coordinate dim == 4 + num = product of middle dims (layout-dependent)
+    uint64_t num = 1;
     if (reversedBox_) {
+        // (batch, 4, d2, ..., d(rank-1)): coord at dim1, num = product of dim2..rank-1
         OP_CHECK_IF((boxesGeShape.GetDim(1) != COORD_NUM),
-                    OP_LOGE(opName_, "the boxes' second dimension must be 4."), return ge::GRAPH_FAILED);
+                    OP_LOGE(opName_, "the boxes' second dimension must be 4 (reversedBox)."),
+                    return ge::GRAPH_FAILED);
+        for (uint64_t i = 2; i < boxesRank; i++) {
+            num *= static_cast<uint64_t>(boxesGeShape.GetDim(i));
+        }
     } else {
-        OP_CHECK_IF((boxesGeShape.GetDim(2) != COORD_NUM),
-                    OP_LOGE(opName_, "the boxes' third dimension must be 4."), return ge::GRAPH_FAILED);
+        // (batch, d1, ..., d(rank-2), 4): coord at last dim, num = product of dim1..rank-2
+        OP_CHECK_IF((boxesGeShape.GetDim(boxesRank - 1) != COORD_NUM),
+                    OP_LOGE(opName_, "the boxes' last dimension must be 4."), return ge::GRAPH_FAILED);
+        for (uint64_t i = 1; i + 1 < boxesRank; i++) {
+            num *= static_cast<uint64_t>(boxesGeShape.GetDim(i));
+        }
     }
 
     tilingData_.batch = static_cast<uint64_t>(boxesGeShape.GetDim(0));
     tilingData_.coordNum = COORD_NUM;
-    tilingData_.num = reversedBox_ ? static_cast<uint64_t>(boxesGeShape.GetDim(2))
-                                   : static_cast<uint64_t>(boxesGeShape.GetDim(1));
+    tilingData_.num = num;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -25,10 +25,10 @@
   y_{b,i} = boxes_{b,i} / [h, w, h, w]
   $$
 
-  其中 $i$ 遍历该 batch 内的每个框。`reversedBox` 仅改变 4 个坐标分量在内存中的排布方向，不改变数学语义：
+  其中 $i$ 遍历该 batch 内的每个框。boxes 第 0 维为 batch，coord 轴（大小为 4）与 batch 之间可有任意多个中间维（其乘积为每 batch 的框数 num），boxes 的 rank 支持 2~8。`reversedBox` 仅改变 coord 轴在内存中的位置，不改变数学语义：
 
-  - `reversedBox = false`：boxes 形如 `(batch, num, 4)`，坐标在最后一维连续。
-  - `reversedBox = true`：boxes 形如 `(batch, 4, num)`，4 个坐标分量各占一行。
+  - `reversedBox = false`：boxes 形如 `(batch, ..., 4)`，coord 轴在最后一维（如 `(batch, num, 4)`、`(batch, H, W, 4)`）。
+  - `reversedBox = true`：boxes 形如 `(batch, 4, ...)`，coord 轴在第 1 维（如 `(batch, 4, num)`、`(batch, 4, H, W)`）。
 
 ## 函数原型
 
@@ -82,10 +82,10 @@ aclnnStatus aclnnNormalizeBBox(
       <td>boxes（aclTensor*）</td>
       <td>输入</td>
       <td>表示预选框的绝对坐标，对应公式中boxes。每个框由4个坐标[y_min, x_min, y_max, x_max]构成。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与y保持一致。</li><li>reversedBox为false时shape为(batch, num, 4)，最后一维必须为4；reversedBox为true时shape为(batch, 4, num)，第二维必须为4。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与y保持一致。</li><li>第0维为batch。reversedBox为false时coord轴(大小为4)在最后一维，形如(batch, ..., 4)；reversedBox为true时coord轴在第1维，形如(batch, 4, ...)。batch与coord轴之间的中间维任意(其乘积为每batch的框数num)。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>3</td>
+      <td>2-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -101,7 +101,7 @@ aclnnStatus aclnnNormalizeBBox(
     <tr>
       <td>reversedBox（bool）</td>
       <td>输入</td>
-      <td>表示boxes的坐标layout开关，对应公式中reversedBox。false表示(batch, num, 4)，true表示(batch, 4, num)。</td>
+      <td>表示boxes的坐标layout开关，对应公式中reversedBox。false表示coord轴在最后一维(batch, ..., 4)，true表示coord轴在第1维(batch, 4, ...)。</td>
       <td>默认值为false。</td>
       <td>-</td>
       <td>-</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnNormalizeBBox(
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape与boxes完全一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>3</td>
+      <td>2-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -173,7 +173,7 @@ aclnnStatus aclnnNormalizeBBox(
       <td>shapeHw的数据类型不是INT32。</td>
     </tr>
     <tr>
-      <td>boxes的shape不是3维，或shapeHw的shape不是2维。</td>
+      <td>boxes的rank不在[2, 8]范围内，或shapeHw的shape不是2维。</td>
     </tr>
     <tr>
       <td>shapeHw的第二维不等于3。</td>
