@@ -110,6 +110,7 @@ struct WeightQuantBatchMatmulInfo {
 struct WeightQuantBatchMatmulV2CompileInfo {
     uint64_t ubSize;
     uint64_t l1Size;
+    uint64_t l2Size;
     uint64_t l0cSize;
     uint64_t l0aSize;
     uint64_t l0bSize;
@@ -134,7 +135,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     void SetCommonTilingKeyElement(TilingKeyConfigure& tilingKeyConfigure) const;
 
-    void Reset(){};
+    void Reset() {};
     void InitCompileInfo();
     // 算子名称
     const char* opName_;
@@ -144,6 +145,9 @@ protected:
 
     // 平台相关信息
     std::unique_ptr<WeightQuantBatchMatmulV2CompileInfo> compileInfoPtr_;
+
+    uint32_t shiftValue_ = 0;
+    bool enableUncache_ = false;
 
     void ConfigureReuseScenarios();
 };
