@@ -209,35 +209,6 @@ private:
         }
     }
 
-    __aicore__ inline void CalSmallBlockDoubleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
-                                                     uint32_t mIdx, uint32_t nIdx)
-    {
-        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
-        PreloadSmallBlockA1(batchIdx, mIdx, 0);
-        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-        for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
-            uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
-            bool hasNext = roundIdx + 1 < curRound;
-            uint32_t nextBatchIdx = 0;
-            uint32_t nextMIdx = 0;
-            uint32_t nextNIdx = 0;
-            if (hasNext) {
-                basicIdx += usedCoreNum_;
-                CalSmallBlockIdx(basicIdx, nextBatchIdx, nextMIdx, nextNIdx);
-                event_t nextA1EventId = GetA1EventId(curA1Buf ^ 1U);
-                WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
-                PreloadSmallBlockA1(nextBatchIdx, nextMIdx, curA1Buf ^ 1U);
-                SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
-            }
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf);
-            if (hasNext) {
-                batchIdx = nextBatchIdx;
-                mIdx = nextMIdx;
-                nIdx = nextNIdx;
-            }
-        }
-    }
-
     __aicore__ inline void CalSmallBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
@@ -253,7 +224,29 @@ private:
         if (a1Pbuffer_ == 1) {
             CalSmallBlockSingleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
         } else {
-            CalSmallBlockDoubleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
+            uint64_t basicIdx = blockIdx;
+            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
+            PreloadSmallBlockA1(batchIdx, mIdx, 0);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
+            for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
+                uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
+                uint32_t nextA1Buf = curA1Buf ^ 1U;
+                event_t nextA1EventId = GetA1EventId(nextA1Buf);
+                if (roundIdx + 1 < curRound) {
+                    basicIdx += usedCoreNum_;
+                    uint32_t nextBatchIdx = 0;
+                    uint32_t nextMIdx = 0;
+                    uint32_t nextNIdx = 0;
+                    CalSmallBlockIdx(basicIdx, nextBatchIdx, nextMIdx, nextNIdx);
+                    WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
+                    PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
+                    SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
+                }
+                CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf);
+                if (roundIdx + 1 < curRound) {
+                    CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
+                }
+            }
         }
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
