@@ -353,6 +353,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
     }
     VToSSync();
     if (loopInner_ == 0) {
+    constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
     for (uint32_t g = 0; g < loopBatch_; g += 8) {
         if constexpr (IsSameType<inputT, float>::value) {
             Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
@@ -378,7 +379,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         SToMTE3Sync();
-        constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
         uint32_t groupTotal = 8 * dataNumInit_;
         uint32_t groupAligned = (groupTotal / outBlockElems) * outBlockElems;
         DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, groupAligned);
