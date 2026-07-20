@@ -194,11 +194,12 @@ private:
                                                      uint32_t mIdx, uint32_t nIdx)
     {
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
+            bool needReuseA1 = roundIdx + 1 < curRound;
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0);
-            if (roundIdx + 1 < curRound) {
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1);
+            if (needReuseA1) {
                 basicIdx += usedCoreNum_;
                 CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
             }
@@ -214,6 +215,7 @@ private:
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
+            bool needReuseA1 = roundIdx + 2 < curRound;
             uint32_t nextBatchIdx = 0;
             uint32_t nextMIdx = 0;
             uint32_t nextNIdx = 0;
@@ -225,7 +227,7 @@ private:
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, curA1Buf ^ 1U);
                 SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
             }
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1);
             if (hasNext) {
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
@@ -244,7 +246,9 @@ private:
         CalSmallBlockIdx(blockIdx, batchIdx, mIdx, nIdx);
         SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
+        if (a1Pbuffer_ > 1 && curRound > 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
+        }
         InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
             CalSmallBlockSingleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
@@ -299,7 +303,7 @@ private:
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
-                                             uint32_t curN, event_t a1EventId)
+                                             uint32_t curN, event_t a1EventId, bool needReuseA1)
     {
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
@@ -322,7 +326,7 @@ private:
             LoadBL0(b0, b1, kOff, curK, curNAlign);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
-            if (kIter + 1 == kIter_) {
+            if (kIter + 1 == kIter_ && needReuseA1) {
                 SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
             }
             mmCommand.k = curK;
@@ -343,7 +347,8 @@ private:
         }
     }
 
-    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf)
+    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
+                                             bool needReuseA1)
     {
         uint32_t mStart = 0;
         uint32_t nStart = 0;
@@ -371,7 +376,8 @@ private:
 
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
 
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, a1EventId);
+        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, a1EventId,
+                          needReuseA1);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
