@@ -256,7 +256,8 @@ protected:
     uint64_t EstimateSplitCDmaScore(const ComputeT& ci) const
     {
         uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
-        uint64_t hiBatches = Ops::Base::CeilDiv(ci.kernelHMax, std::max(ci.hiFactor, uint64_t{1}));
+        uint64_t hiSpan = Ops::Base::CeilDiv(ci.hoFactor * input_.hIn, input_.hOut);
+        uint64_t hiBatches = Ops::Base::CeilDiv(hiSpan, std::max(ci.hiFactor, uint64_t{1}));
         uint64_t wChunks = Ops::Base::CeilDiv(input_.wIn, std::max(ci.wInFactor, uint64_t{1}));
         return hoOuter * hiBatches * wChunks;
     }
@@ -356,7 +357,7 @@ protected:
                 }
             }
         }
-        for (uint64_t ho = TILING_DOUBLE; ho <= maxViableHo; ho++) {
+        for (uint64_t ho = 1; ho <= maxViableHo; ho++) {
             ci.hoFactor = ho;
             ci.hiFactor = 1;
             ci.wInFactor = 1;
@@ -365,7 +366,7 @@ protected:
                 TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
             }
             uint64_t score = EstimateSplitCDmaScore(ci);
-            if (score < bestScore) {
+            if (score < bestScore || (score == bestScore && ci.wInFactor > bestWInFactor)) {
                 bestScore = score;
                 bestHoFactor = ho;
                 bestWInFactor = ci.wInFactor;

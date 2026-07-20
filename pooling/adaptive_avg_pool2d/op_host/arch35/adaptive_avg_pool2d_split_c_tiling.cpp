@@ -44,8 +44,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // each wi-chunk overlaps only a few wo positions.
     // P0: SplitC is the vectorized catch-all for W-downsampling. Besides the original
     // "large W kernel" path (kW>=32), it also picks up medium-kernel cases (kH*kW>=32)
-    // that SmallKernel yields (when wIn<=256, SplitC's input-row reuse across ho beats
-    // SmallKernel's per-output-point loading) and the cases SmallKernel rejects (kH*kW>=128).
+    // that SmallKernel yields and the cases SmallKernel rejects (kH*kW>=128).
     // The SplitC kernel reduces an arbitrarily sized window via its inner accumulate loop,
     // so it has no intrinsic kW>=32 requirement.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE) ||
@@ -95,7 +94,8 @@ bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
     uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
-    return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
+    uint64_t doubleBufExtra = computeInfo_.inputQueSize;
+    return (occupy - sumBufSaving + doubleBufExtra) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()

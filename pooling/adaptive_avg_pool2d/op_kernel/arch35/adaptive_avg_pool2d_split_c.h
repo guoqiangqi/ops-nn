@@ -71,7 +71,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     wInFactorAlign_ = ops::CeilAlign(static_cast<uint32_t>(this->tilingData_->wInFactor), this->ubAlignNum_);
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    this->InitBuffers(wBufSize, wInFactorAlign_, false);
+    this->InitBuffers(wBufSize, wInFactorAlign_, false, 2);
 }
 
 // CopyInputBatch: [hiBatch, wiLen] tile for VL NC channels
@@ -219,8 +219,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     this->ClearOutBuf();
 
-    // wStart/wKerSize are published by CalWKernelInfo and synced above (V_S); read them scalar to
-    // clip the wo-range per W-chunk.
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
@@ -231,14 +229,22 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wInTile = this->tilingData_->wInFactor;
-    // P0: AccumulateW's wo-clip range depends only on the W-chunk [wiBase, wiBase+wiLen), not on
-    // (hi, ho). H-upsampling makes each hi feed multiple ho, which previously re-ran that O(woNum)
-    // scan per (hi, ho) pair. We now compute woFirst/woLast once per chunk (CalWoClipRange) and reuse
-    // the bulk-vectorized AccumulateW for both H-downsampling and H-upsampling.
+    int64_t hiFactor = this->tilingData_->hiFactor;
 
-    for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
-        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
-                                                                           this->tilingData_->hiFactor;
+    // Double-buffered prefetch pipeline: issue DMA for next batch while
+    // processing current batch (Transpose + AccumulateW). inputQue_ depth=2
+    // allows two concurrent DMA buffers.
+    bool hasPrev = false;
+    int64_t prevHiBatch = 0;
+    int64_t prevHiBase = 0;
+    int64_t prevWiBase = 0;
+    int64_t prevWiLen = 0;
+    uint32_t prevWChunkAlign = 0;
+    uint16_t prevWoFirst = 0;
+    uint16_t prevWoLast = 0;
+
+    for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += hiFactor) {
+        int64_t hiBatch = (hiBase + hiFactor > hiMax) ? (hiMax - hiBase) : hiFactor;
 
         for (int64_t wiBase = 0; wiBase < wIn; wiBase += wInTile) {
             int64_t wiLen = wInTile;
@@ -251,22 +257,52 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
             CalWoClipRange(wiBase, wiLen, woNum, wStartAddr, wKerSizeAddr, woFirst, woLast);
 
             CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch, wiBase, wiLen, wChunkAlign);
-            TransInputBatch(hiBatch, wChunkAlign);
 
-            for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
-                int64_t hi = hiBase + hiOff;
-                for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-                    int64_t hoGlobal = hoGlobalStart + hoLocal;
-                    int64_t hStart = (hoGlobal * hIn) / hOut;
-                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                    if (hEnd <= hi) {
-                        continue;
+            if (hasPrev) {
+                TransInputBatch(prevHiBatch, prevWChunkAlign);
+                for (int64_t hiOff = 0; hiOff < prevHiBatch; hiOff++) {
+                    int64_t hi = prevHiBase + hiOff;
+                    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+                        int64_t hoGlobal = hoGlobalStart + hoLocal;
+                        int64_t hStart = (hoGlobal * hIn) / hOut;
+                        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                        if (hEnd <= hi) {
+                            continue;
+                        }
+                        if (hStart > hi) {
+                            break;
+                        }
+                        AccumulateW(hiOff * prevWChunkAlign, hoLocal, prevWiBase, prevWiLen, prevWoFirst, prevWoLast);
                     }
-                    if (hStart > hi) {
-                        break;
-                    }
-                    AccumulateW(hiOff * wChunkAlign, hoLocal, wiBase, wiLen, woFirst, woLast);
                 }
+            }
+
+            hasPrev = true;
+            prevHiBatch = hiBatch;
+            prevHiBase = hiBase;
+            prevWiBase = wiBase;
+            prevWiLen = wiLen;
+            prevWChunkAlign = wChunkAlign;
+            prevWoFirst = woFirst;
+            prevWoLast = woLast;
+        }
+    }
+
+    if (hasPrev) {
+        TransInputBatch(prevHiBatch, prevWChunkAlign);
+        for (int64_t hiOff = 0; hiOff < prevHiBatch; hiOff++) {
+            int64_t hi = prevHiBase + hiOff;
+            for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+                int64_t hoGlobal = hoGlobalStart + hoLocal;
+                int64_t hStart = (hoGlobal * hIn) / hOut;
+                int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                if (hEnd <= hi) {
+                    continue;
+                }
+                if (hStart > hi) {
+                    break;
+                }
+                AccumulateW(hiOff * prevWChunkAlign, hoLocal, prevWiBase, prevWiLen, prevWoFirst, prevWoLast);
             }
         }
     }

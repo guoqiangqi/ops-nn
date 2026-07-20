@@ -83,7 +83,9 @@ protected:
 
     // wBufSize alignment varies by strategy; wInAlignForTrans is wInFactorAlign_ for SplitC.
     // allocSumBuf: SplitC accumulates directly into outBuf_ and never touches sumBuf_.
-    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans, bool allocSumBuf = true)
+    // inputQueBufNum: 2 enables DMA/compute overlap (SplitC double-buffering).
+    __aicore__ inline void InitBuffers(uint64_t wBufSize, uint32_t wInAlignForTrans, bool allocSumBuf = true,
+                                       uint32_t inputQueBufNum = 1)
     {
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hiFactor) * wInAlignForTrans,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
@@ -91,7 +93,7 @@ protected:
         uint64_t outRowAlign = ops::CeilAlign(static_cast<uint64_t>(tilingData_->hoFactor) * wOutAlign_,
                                               static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t outBufSize = outRowAlign * vlNum_ * sizeof(float);
-        pipe_->InitBuffer(inputQue_, 1, tilingData_->inputQueSize);
+        pipe_->InitBuffer(inputQue_, inputQueBufNum, tilingData_->inputQueSize);
         pipe_->InitBuffer(resQue1_, 1, tilingData_->resQue1Size);
         if (tilingData_->resQue2Size > 0) {
             pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
