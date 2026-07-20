@@ -3470,7 +3470,7 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_adagrad_v2d/README.md">apply_adagrad_v2d</a></td>
+    <td><a href="../../optim/apply_adagrad_v2_d/README.md">apply_adagrad_v2_d</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>

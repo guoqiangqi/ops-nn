@@ -25,7 +25,7 @@
 #include "ge_api.h"
 #include "array_ops.h"
 #include "ge_ir_build.h"
-#include "../../op_graph/apply_adagrad_v2d_proto.h"
+#include "../../op_graph/apply_adagrad_v2_d_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -112,7 +112,7 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
                      std::vector<Operator> &inputs, std::vector<Operator> &outputs, Graph &graph)
 {
     Status ret = SUCCESS;
-    auto v2dOp = op::ApplyAdagradV2d("apply_adagrad_v2d");
+    auto v2dOp = op::ApplyAdagradV2D("apply_adagrad_v2_d");
 
     // 输入顺序对齐 CANNDEV ApplyAdagradV2D：var, accum, lr, grad
     // var, accum (2 tensors, same shape, same dtype)
