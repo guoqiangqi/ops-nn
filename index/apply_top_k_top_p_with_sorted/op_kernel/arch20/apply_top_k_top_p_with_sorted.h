@@ -583,6 +583,12 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::FillNegIn
     if (tailAligned > 0) {
         DataCopy(mGmOut_[baseGm + numChunks * ubFactorElementAligned_], outTensor, tailAligned);
     }
+    MTE3ToSSync();
+    uint32_t tailRemainder = tailCount - tailAligned;
+    for (uint32_t i = 0; i < tailRemainder; i++) {
+        mGmOut_.SetValue(baseGm + numChunks * ubFactorElementAligned_ + tailAligned + i,
+                         outTensor.GetValue(tailAligned + i));
+    }
     MTE3ToVSync();
 }
 
