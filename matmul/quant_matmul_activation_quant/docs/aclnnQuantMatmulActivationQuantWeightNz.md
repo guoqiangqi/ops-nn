@@ -247,38 +247,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>×</td>
       </tr>
       <tr>
-        <td>yOut</td>
-        <td>输出</td>
-        <td>公式中的输出y，动态量化后的矩阵乘及激活计算结果。</td>
-        <td>
-          <ul>
-            <li>不支持空Tensor。</li>
-            <li>shape和矩阵乘计算结果一致，(batch, m, n)，batch可不存在。</li>
-          </ul>
-        </td>
-        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
-        <td>ND</td>
-        <td>2-6</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>yScaleOut</td>
-        <td>输出</td>
-        <td>动态量化后每个分组对应的量化尺度。</td>
-        <td>
-          <ul>
-            <li>不支持空Tensor。</li>
-            <li>shape在尾轴轴上为y对应轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li>
-            <li>yScale输出需要对每两行数据进行交织处理。</li>
-            <li>shape和矩阵乘计算结果一致，(batch, m, n/32, 2)，batch可不存在。</li>
-          </ul>
-        </td>
-        <td>FLOAT8_E8M0</td>
-        <td>ND</td>
-        <td>1-8</td>
-        <td>-</td>
-      </tr>
-      <tr>
         <td>transposeX1</td>
         <td>输入</td>
         <td>表示x1的输入shape是否转置。</td>
@@ -372,6 +340,38 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
+        <td>-</td>
+      </tr>
+            <tr>
+        <td>yOut</td>
+        <td>输出</td>
+        <td>公式中的输出y，动态量化后的矩阵乘及激活计算结果。</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+            <li>shape和矩阵乘计算结果一致，(batch, m, n)，batch可不存在。</li>
+          </ul>
+        </td>
+        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+        <td>ND</td>
+        <td>2-6</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>yScaleOut</td>
+        <td>输出</td>
+        <td>动态量化后每个分组对应的量化尺度。</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+            <li>shape在尾轴轴上为y对应轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li>
+            <li>yScale输出需要对每两行数据进行交织处理。</li>
+            <li>shape和矩阵乘计算结果一致，(batch, m, n/32, 2)，batch可不存在。</li>
+          </ul>
+        </td>
+        <td>FLOAT8_E8M0</td>
+        <td>ND</td>
+        <td>1-8</td>
         <td>-</td>
       </tr>
       <tr>
@@ -497,7 +497,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 <details>
 
-<summary><term>Ascend 950PR/Ascend 950DT</term>、<term>Ascend 350</term></summary>
+<summary><term>Ascend 950PR/Ascend 950DT</term>
 
 - **公共约束：**
   <a id="公共约束"></a>
@@ -788,8 +788,8 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
       workspaceSize = 0;
       executor = nullptr;
-      ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr, out, outScale, 
-                  transposeX1, transposeX2, groupSize, "gelu_tanh", "mx", "rint", 0, 0.0, &workspaceSize, &executor);
+      ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr,
+                  transposeX1, transposeX2, groupSize, "gelu_tanh", "mx", "rint", 0, 0.0, out, outScale, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
