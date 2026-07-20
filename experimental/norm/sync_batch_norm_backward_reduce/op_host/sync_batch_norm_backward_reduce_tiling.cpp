@@ -82,6 +82,11 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
 
     SyncBatchNormBackwardReduceTilingData* tiling = context->GetTilingData<SyncBatchNormBackwardReduceTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SyncBatchNormBackwardReduceTilingData), 0,
+                 sizeof(SyncBatchNormBackwardReduceTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
 
     auto inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
