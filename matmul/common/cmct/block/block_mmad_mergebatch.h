@@ -286,22 +286,24 @@ public:
         uint64_t ubNAlign = CeilAlign(n_, AscendC::BLOCK_CUBE);
         InitFixpCommonParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
-        fixpParams.dualDstCtl = 0;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
-        uint64_t taskRation = AscendC::GetTaskRation();
-        if (taskRation == 0) {
+
+        uint64_t halfM = CeilDiv(m_, NUM_TWO);
+        if constexpr (AscendC::IsSameType<C_T, float>::value) {
+            fixpParams.mSize = CeilAlign(m_, NUM_TWO);
+            fixpParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
+            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
             return;
         }
-        uint64_t batchPerSubBlock = CeilDiv(curBatchAL1_, taskRation);
-        for (uint64_t subBlockId = 0; subBlockId < taskRation; ++subBlockId) {
-            uint64_t batchBegin = subBlockId * batchPerSubBlock;
-            if (batchBegin >= curBatchAL1_) {
-                break;
-            }
-            fixpParams.params.ndNum = AscendC::Std::min(batchPerSubBlock, curBatchAL1_ - batchBegin);
-            fixpParams.subBlockId = subBlockId;
-            uint64_t srcOffset = batchBegin * fixpParams.params.srcNdStride * AscendC::BLOCK_CUBE;
-            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal[srcOffset], fixpParams);
+
+        fixpParams.mSize = halfM;
+        fixpParams.dualDstCtl = 0;
+        fixpParams.subBlockId = 0;
+        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
+        if (halfM < m_) {
+            fixpParams.mSize = m_ - halfM;
+            fixpParams.subBlockId = 1;
+            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal[halfM * AscendC::BLOCK_CUBE], fixpParams);
         }
     }
 
