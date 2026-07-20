@@ -127,10 +127,12 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
         const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
         uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
         bool isParallelism = false;
-        if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
-            isParallelism = true;
-        } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
-            isParallelism = true;
+        if constexpr (!isHw) { // The current L1 splitting is not suitable for the HW mode.
+            if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+                isParallelism = true;
+            } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+                isParallelism = true;
+            }
         }
 
         if (isParallelism) {
