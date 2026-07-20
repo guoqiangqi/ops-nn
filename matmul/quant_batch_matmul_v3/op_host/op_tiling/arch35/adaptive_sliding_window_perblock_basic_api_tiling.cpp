@@ -54,7 +54,14 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
     }
 }
 
-bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { return IsPerblockBasicApiCapable(inputParams_); }
+bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
+{
+    bool isCapable = IsPerblockBasicApiCapable(inputParams_);
+    if (isCapable && context_ != nullptr && context_->GetDeterministicLevel() > 1) {
+        OP_LOGW(inputParams_.opName, "QBMM per-block quantization does not support batch consistency.");
+    }
+    return isCapable;
+}
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {

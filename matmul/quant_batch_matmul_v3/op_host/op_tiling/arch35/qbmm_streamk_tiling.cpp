@@ -886,8 +886,9 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
-    if (context_ != nullptr && context_->GetDeterministic() == 1) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
+    if (context_ != nullptr && context_->GetDeterministicLevel() > 1) {
+        OP_LOGD(inputParams_.opName,
+                "QBMM StreamK is disabled when deterministic level is greater than 1 for batch consistency.");
         return false;
     }
     if (!IsTensorapiCapable()) {
