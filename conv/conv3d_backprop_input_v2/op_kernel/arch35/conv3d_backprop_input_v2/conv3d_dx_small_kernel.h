@@ -10,11 +10,6 @@
 
 #ifndef CONV3D_BACKPROP_INPUT_SMALL_KERNEL_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_SMALL_KERNEL_ADVANCE_H
-#if (__NPU_ARCH__ == 5102) // mdc场景使用定点化计算，enableFixVal = true
-constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = {CO2Layout::COLUMN_MAJOR, false, true};
-#else
-constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = CFG_COLUMN_MAJOR;
-#endif
 
 namespace AscendC {
 
@@ -27,6 +22,7 @@ constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
 constexpr uint32_t SMALL_KERNEL_L0_AB_BUF_SIZE = 64 * 1024;
+constexpr uint8_t SHIFT_VALUE_LEN = 58;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -309,6 +305,11 @@ private:
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;
         bool firstMmad = true;
+#if (__NPU_ARCH__ == 5102)
+        if constexpr (std::is_same<dedyType, half>::value) {
+            mmCommand.fixShiftVal = tiling_->fixedShiftVal;
+        }
+#endif
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
             uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);

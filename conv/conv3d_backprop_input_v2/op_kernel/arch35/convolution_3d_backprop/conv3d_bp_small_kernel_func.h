@@ -145,6 +145,11 @@ __aicore__ inline void LoadBiasToBT(uint32_t curN)
     LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), tiling_->singleCoreCin);
     uint32_t blockCnt = DivCeil(curN * sizeof(biasType), 64) << 1;
     DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
+#if (__NPU_ARCH__ == 5102)
+    if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
+        dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
+    }
+#endif
     DataCopy(biasBT, biasL1, dataCopyParams);
 }
 
@@ -267,6 +272,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     params.dstStride = diHiWi_;
 #if (__NPU_ARCH__ == 5102)
     params.preReluMode = static_cast<ReluMode>(tiling_->enRelu);
+    if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
+        params.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
+    }
 #endif
     SetFixpipeQuant(params);
     uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
@@ -274,17 +282,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
-        if constexpr (std::is_same<filterType, half>::value) {
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[dstOffset], c0, scaleL1, params);
-        } else {
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
-        }
+        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
     } else {
-        if constexpr (std::is_same<filterType, half>::value) {
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[dstOffset], c0, params);
-        } else {
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
-        }
+        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
     }
 }
 
