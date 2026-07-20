@@ -86,7 +86,7 @@ aclnnStatus aclnnSleep(
       <td>cycles（aclTensor*）</td>
       <td>输入</td>
       <td>休眠的时钟周期数。</td>
-      <td>必须为正整数（cycles > 0）。受 AICore 看门狗超时限制，cycles 最大值约为 1.782e12（A5 @1.65GHz，约 18 分钟），详见约束说明。</td>
+      <td><ul><li>必须为正整数（cycles > 0）。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li><li>受 AICore 看门狗超时限制，cycles 最大值约为 1.782e12（A5 @1.65GHz，约 18 分钟），详见约束说明。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>(1,)</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnSleep(
 
 aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-第一段接口会完成入参校验，出现以下场景时报错：
+  第一段接口会完成入参校验，出现以下场景时报错：
 
 <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
   <col style="width: 300px">
@@ -137,6 +137,14 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
+      <td>输入数据类型不在支持范围之内（非INT64）。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
+      <td>cycles为空Tensor（GetData返回空指针），tiling阶段获取数据失败。</td>
+    </tr>
+    <tr>
       <td>cycles参数非正数（cycles <= 0）。</td>
     </tr>
   </tbody></table>
@@ -187,8 +195,13 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 ## 约束说明
 
 - 确定性计算：aclnnSleep默认确定性实现。
-- 输入限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_PARAM_INVALID。
+- 输入限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_INNER_TILING_ERROR（561002）。
 - cycles以aclTensor*（INT64，shape=(1,)）传入，单元素张量包含休眠周期数。
+- 不支持空Tensor：cycles为空Tensor时，tiling阶段`GetData`返回空指针，返回`ACLNN_ERR_INNER_TILING_ERROR`（561002）。
+- 输入不支持包含±inf或nan：cycles为INT64类型，本身不存在inf/nan。若上游通过浮点类型转换传入（如PyTorch的`.to(torch.int64)`或numpy的`.astype(np.int64)`），转换行为如下：
+  - `+inf` → `INT64_MAX`（9223372036854775807，约 9.22e18）：cycles > 0 校验通过，但远超看门狗上限，运行时触发 AICore 超时，算子被强制终止。
+  - `-inf` → `INT64_MIN`（-9223372036854775808）：cycles <= 0，tiling 阶段拒绝，返回 `ACLNN_ERR_INNER_TILING_ERROR`（561002）。
+  - `nan` → `0`：cycles <= 0，tiling 阶段拒绝，返回 `ACLNN_ERR_INNER_TILING_ERROR`（561002）。
 - 该算子无输出张量。
 - 该算子使用忙等待机制，在休眠期间会占用NPU计算资源。
 - 实际休眠精度受clock频率影响。
