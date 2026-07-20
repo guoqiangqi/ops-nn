@@ -198,8 +198,9 @@ bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
 {
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
         return CheckParamsForMxQuant(x1Shape, x1ScaleShape, scaleShape);
+    } else {
+        return false;
     }
-    return true;
 }
 
 template <typename BaseT>
