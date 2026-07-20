@@ -93,6 +93,9 @@ bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    // SplitC double-buffers inputQue (INPUT_QUE_DEPTH=2) to hide the MTE2->Vector pipeline gap.
+    // Account for the extra inputQue slot so tiling picks a hiFactor that still fits.
+    occupy += computeInfo_.inputQueSize;
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
     return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
@@ -120,6 +123,19 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
 
     OptimizeHoFactorForCores(computeInfo_);
+
+    // inputQue is double-buffered: full-width W gives fewer, larger DMAs that hide the MTE2
+    // latency best. Refit hiFactor to the tighter double-buffer UB budget; if full-width W
+    // still doesn't fit even at hiFactor=1 (very large wIn), fall back to W-chunking so the
+    // chosen tiling is always UB-safe (avoids inputQue over-allocation / vec_error).
+    computeInfo_.wInFactor = input_.wIn;
+    computeInfo_.hiFactor = computeInfo_.kernelHMax;
+    while (computeInfo_.hiFactor > 1 && !meetUb()) {
+        computeInfo_.hiFactor--;
+    }
+    if (!meetUb()) {
+        BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+    }
 
     CalUbSplitSize();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,

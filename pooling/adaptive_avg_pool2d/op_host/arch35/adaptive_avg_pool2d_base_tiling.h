@@ -157,20 +157,33 @@ protected:
         return true;
     }
 
+    // Pick hoFactor that minimizes a makespan proxy blockFactor*hoFactor (≈ serial block
+    // count on the bottleneck core). The previous logic reverted on the FIRST hoFactor whose
+    // blockFactor grew, which stops too early: a slightly larger blockFactor can be more than
+    // offset by the extra cores it unlocks. Scan all smaller hoFactor and keep the best.
+    // Safe by construction: only runs while cores are idle (useCoreNum < coreNum) and only
+    // DECREASES hoFactor (smaller hoFactor uses less UB, so the chosen config still fits).
     template <typename ComputeT>
     void OptimizeHoFactorForCores(ComputeT& computeInfo)
     {
         CalUbBlockFactor(computeInfo);
+        uint64_t bestHo = computeInfo.hoFactor;
+        uint64_t bestMakeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+        uint64_t bestCores = computeInfo.useCoreNum;
         while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1) {
-            uint64_t lastBlockFactor = computeInfo.blockFactor;
             computeInfo.hoFactor--;
             CalUbBlockFactor(computeInfo);
-            if (computeInfo.blockFactor > lastBlockFactor) {
-                computeInfo.hoFactor++;
-                CalUbBlockFactor(computeInfo);
-                break;
+            uint64_t makeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+            // Lower makespan wins; on ties prefer more cores used.
+            if (makeSpan < bestMakeSpan ||
+                (makeSpan == bestMakeSpan && computeInfo.useCoreNum > bestCores)) {
+                bestMakeSpan = makeSpan;
+                bestHo = computeInfo.hoFactor;
+                bestCores = computeInfo.useCoreNum;
             }
         }
+        computeInfo.hoFactor = bestHo;
+        CalUbBlockFactor(computeInfo);
     }
 
     // wInVal: input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
