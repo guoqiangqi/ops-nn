@@ -43,7 +43,18 @@ protected:
 
 private:
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
-    bool IsSmallKernelL1Valid(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
+    uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
+    uint64_t CalcSmallKernelCandidateM(uint64_t hwI, uint64_t mCnt, uint64_t maxMByBuffer, uint64_t m0) const;
+    uint64_t CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t singleCoreM) const;
+    uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
+                                    uint64_t maxMByBuffer) const;
+    uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
+                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C);
+    bool HasSupportedSmallKernelDimensions() const;
+    bool HasSupportedSmallKernelFormats() const;
+    bool HasSupportedSmallKernelPadding() const;
+    bool HasSmallKernelComputationBudget() const;
+    bool HasSmallKernelBufferBudget() const;
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
