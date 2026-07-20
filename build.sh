@@ -1617,6 +1617,20 @@ build_torch_extension_whl() {
             return 0
         fi
 
+        if [[ -n "${COMPILED_OPS}" ]]; then
+            local ops_arg="${COMPILED_OPS//;/,}"
+            export TORCH_EXTENSION_OPS="${ops_arg}"
+            if [[ -n "${VENDOR_NAME}" ]]; then
+                export TORCH_EXTENSION_VENDOR="${VENDOR_NAME}"
+            else
+                export TORCH_EXTENSION_VENDOR="custom"
+            fi
+            echo "[INFO] Building torch_extension whl with ops: ${ops_arg}, vendor: ${TORCH_EXTENSION_VENDOR}"
+        else
+            unset TORCH_EXTENSION_OPS
+            unset TORCH_EXTENSION_VENDOR
+        fi
+
         python3 -m build --wheel -n 2>&1 || {
             echo "[ERROR] Failed to build torch_extension whl package"
             cd "${original_dir}"
