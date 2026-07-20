@@ -1,3 +1,5 @@
+# aclnnAscendAntiQuant
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
@@ -135,7 +137,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>反量化的计算输出。对应公式中的y。</td>
-      <td><ul><li>支持空Tensor。</li>shape与输入x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与输入x一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
