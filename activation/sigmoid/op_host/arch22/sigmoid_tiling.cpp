@@ -15,7 +15,6 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "util/platform_util.h"
@@ -34,10 +33,22 @@ const uint32_t TILE_SPLIT_NUM = 1024;
 const uint32_t SINGLE_BUFFER_NUM = 1;
 const uint32_t DOUBLE_BUFFER_NUM = 2;
 const uint32_t UB_RESERVED_BYTE = 1024;
-struct SigmoidCompileInfo {};
+struct SigmoidCompileInfo {
+    uint64_t coreNum = 0;
+    uint64_t ubSize = 0;
+};
 
-static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForSigmoid(gert::TilingParseContext* context)
 {
+    auto compileInfoPtr = context->GetCompiledInfo<SigmoidCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+    auto jsonStr = context->GetCompiledJson();
+    OP_CHECK_NULL_WITH_CONTEXT(context, jsonStr);
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -187,14 +198,15 @@ static ge::graphStatus SigmoidTilingFunc(gert::TilingContext* context)
     tiling->finalSmallTileNum = finalSmallTileNum;
     tiling->finalBigTileNum = finalBigTileNum;
     tiling->tailBlockNum = tailBlockNum;
+    tiling->bufferNum = bufferNum;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     uint64_t tilingKey = 0;
     if (bufferNum == DOUBLE_BUFFER_NUM) {
-        tilingKey = GET_TPL_TILING_KEY(0);
+        tilingKey = SIGMOID_TILING_KEY_DB;
     } else {
-        tilingKey = GET_TPL_TILING_KEY(1);
+        tilingKey = SIGMOID_TILING_KEY_NDB;
     }
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(coreNum);
