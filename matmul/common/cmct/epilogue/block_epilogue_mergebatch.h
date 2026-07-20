@@ -71,9 +71,6 @@ public:
     __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
-        if (batchRows <= 0 || taskRation <= 0) {
-            return {0, 0};
-        }
         int64_t rowsPerSubBlock = CeilDiv(static_cast<int64_t>(m_), taskRation);
         int64_t rowBegin = rowsPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
         int64_t rowCount = static_cast<int64_t>(m_) > rowBegin ?
@@ -84,9 +81,6 @@ public:
 
     __aicore__ inline static int64_t GetMinReserveElems(int64_t nAlign, int64_t taskRation)
     {
-        if (nAlign <= 0 || taskRation <= 0) {
-            return 0;
-        }
         constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
         int64_t reserveBytes = nAlign * taskRation * stageBytesPerElem;
         return CeilDiv(reserveBytes, static_cast<int64_t>(sizeof(DataTypeIn)));
@@ -122,16 +116,10 @@ public:
     __aicore__ inline int64_t GetStageRowsFromUb(int64_t resultRows, int64_t& nAlign) const
     {
         nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        if (nAlign <= 0 || resultRows <= 0) {
-            return 0;
-        }
         int64_t resultBytes = resultRows * nAlign * sizeof(DataTypeIn);
         int64_t stageBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - resultBytes;
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
-        if (stageBytes <= 0 || taskRation <= 0) {
-            return 0;
-        }
         int64_t stageRows = Cmct::Gemm::FloorDiv(stageBytes, nAlign * taskRation * stageBytesPerElem);
         return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
@@ -142,18 +130,11 @@ public:
     {
         FusionRange range = GetFusionRange(batchRows);
         int64_t rowCountAll = batchRows * m_;
-        if (range.rowCount <= 0 || rowCountAll <= 0) {
+        if (range.rowCount <= 0) {
             return;
         }
         int64_t nAlign = 0;
         int64_t stageRows = GetStageRowsFromUb(rowCountAll, nAlign);
-        ASCENDC_ASSERT(stageRows > 0, {
-            KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!",
-                       static_cast<int64_t>(AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)), rowCountAll, nAlign);
-        });
-        if (stageRows <= 0) {
-            return;
-        }
 
         int64_t stageDataElems = stageRows * nAlign;
         int64_t x3StorageElems = CeilDiv(stageDataElems * static_cast<int64_t>(sizeof(X3Type)),
