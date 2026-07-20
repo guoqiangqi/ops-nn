@@ -64,6 +64,7 @@ constexpr int64_t AXIS_NUM_AFTER_MERGE = 3;
 constexpr int64_t NEW_SHAPE_INDEX_TWO = 2;
 constexpr int64_t WORKSPACE_SIZE = 32;
 constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
+constexpr uint64_t TILING_DATA_OFFSET = 512; // 双份tilingdata的偏移量（ascend950专用）
 constexpr int64_t OPTIMISE_MAX_BLOCK_SIZE = 320;
 constexpr int64_t DYNAMIC_MX_QUANT_MAX_BLOCK_SIZE = 1024;
 constexpr int64_t RESERVED_UB_SIZE = 2 * 1024; // 预留空间
@@ -739,6 +740,24 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     OP_CHECK_IF(DynamicMxQuantSetTilingData(tilingData, tilingParam) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "DynamicMxQuantSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
+
+    // 双份tilingdata：将已填充的结构体复制到偏移512B处（ascend950专用，前半核用第一份，后半核用第二份）
+    {
+        auto* rawTilingData = context->GetRawTilingData();
+        uint64_t tilingDataSize = sizeof(DynamicMxQuantTilingData);
+        uint64_t totalSize = tilingDataSize + TILING_DATA_OFFSET;
+        if (rawTilingData != nullptr && rawTilingData->GetCapacity() >= totalSize) {
+            auto* baseAddr = reinterpret_cast<uint8_t*>(rawTilingData->GetData());
+            errno_t ret = memcpy_s(baseAddr + TILING_DATA_OFFSET,
+                                   rawTilingData->GetCapacity() - TILING_DATA_OFFSET,
+                                   baseAddr, tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context->GetNodeName(), "memcpy_s second copy failed, ret = %d", ret);
+                return ge::GRAPH_FAILED;
+            }
+            rawTilingData->SetDataSize(totalSize);
+        }
+    }
 
     if (tilingParam.blockSizeNumInAxis % DIGIT_TWO) {
         context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动

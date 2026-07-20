@@ -35,6 +35,7 @@ constexpr int64_t BYTES_OF_INVERSE_SCALE_TYPE = sizeof(uint16_t);
 constexpr int64_t DB_BUFFER = 2;
 constexpr float LOAD_BALANCE_THRESHOLD = 0.75; // 负载均衡的阈值
 constexpr int64_t RESERVED_UB_SIZE = 2 * 1024; // 预留空间
+constexpr uint64_t TILING_DATA_OFFSET = 512;
 
 ge::graphStatus DynamicMxQuantTailAxisTiling::SetTilingDataForTailAxis() const
 {
@@ -220,6 +221,24 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     OP_CHECK_IF(SetTilingDataForTailAxis() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."),
                 return ge::GRAPH_FAILED);
+
+    // 双份tilingdata：将已填充的结构体复制到偏移512B处（ascend950专用，前半核用第一份，后半核用第二份）
+    {
+        auto* rawTilingData = context_->GetRawTilingData();
+        uint64_t tilingDataSize = sizeof(DynamicMxQuantTailAxisTilingData);
+        uint64_t totalSize = tilingDataSize + TILING_DATA_OFFSET;
+        if (rawTilingData != nullptr && rawTilingData->GetCapacity() >= totalSize) {
+            auto* baseAddr = reinterpret_cast<uint8_t*>(rawTilingData->GetData());
+            errno_t ret = memcpy_s(baseAddr + TILING_DATA_OFFSET,
+                                   rawTilingData->GetCapacity() - TILING_DATA_OFFSET,
+                                   baseAddr, tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context_->GetNodeName(), "memcpy_s second copy failed, ret = %d", ret);
+                return ge::GRAPH_FAILED;
+            }
+            rawTilingData->SetDataSize(totalSize);
+        }
+    }
 
     context_->SetBlockDim(tilingParam_.usedCoreNum);
     context_->SetTilingKey(tilingParam_.tilingKey);

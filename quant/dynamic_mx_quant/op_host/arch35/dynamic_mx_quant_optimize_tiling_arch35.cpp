@@ -37,6 +37,7 @@ constexpr int64_t MODE_THREE = 3;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
 constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr uint64_t TILING_DATA_OFFSET = 512;
 constexpr int64_t BYTES_OF_INPUT_TYPE_FP32 = 4;
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
@@ -53,6 +54,25 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
     tilingData_ = context_->GetTilingData<DynamicMxQuant4OptimizeTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     SetTilingData();
+
+    // 双份tilingdata：将已填充的结构体复制到偏移512B处（ascend950专用，前半核用第一份，后半核用第二份）
+    {
+        auto* rawTilingData = context_->GetRawTilingData();
+        uint64_t tilingDataSize = sizeof(DynamicMxQuant4OptimizeTilingData);
+        uint64_t totalSize = tilingDataSize + TILING_DATA_OFFSET;
+        if (rawTilingData != nullptr && rawTilingData->GetCapacity() >= totalSize) {
+            auto* baseAddr = reinterpret_cast<uint8_t*>(rawTilingData->GetData());
+            errno_t ret = memcpy_s(baseAddr + TILING_DATA_OFFSET,
+                                   rawTilingData->GetCapacity() - TILING_DATA_OFFSET,
+                                   baseAddr, tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context_->GetNodeName(), "memcpy_s second copy failed, ret=%d", ret);
+                return ge::GRAPH_FAILED;
+            }
+            rawTilingData->SetDataSize(totalSize);
+        }
+    }
+
     PrintTilingData();
 
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParam_.usedCoreNum);

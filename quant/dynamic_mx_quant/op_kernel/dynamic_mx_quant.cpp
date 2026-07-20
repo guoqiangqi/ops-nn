@@ -142,6 +142,16 @@ __global__ __aicore__ void dynamic_mx_quant(GM_ADDR x, GM_ADDR y, GM_ADDR mxScal
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
 #if (__NPU_ARCH__ == 3510)
+    GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingDataForOffset, tiling);
+    {
+        int64_t halfCoreNum = tilingDataForOffset.totalCoreNum / 2;
+        if (halfCoreNum > 0 && GetBlockIdx() >= static_cast<uint32_t>(halfCoreNum)) {
+            tiling += 512;
+        }
+    }
+#endif
+
+#if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
