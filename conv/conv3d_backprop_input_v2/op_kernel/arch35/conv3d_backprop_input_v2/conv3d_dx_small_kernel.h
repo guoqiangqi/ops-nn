@@ -300,15 +300,38 @@ private:
         }
     }
 
-    __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
-                                             LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
-                                             uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
-                                             uint32_t curN, event_t a1EventId)
+    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf)
     {
+        uint32_t mStart = 0;
+        uint32_t nStart = 0;
+        uint32_t curM = 0;
+        uint32_t curN = 0;
+        if (!GetSmallBlockRange(mIdx, nIdx, mStart, nStart, curM, curN)) {
+            return;
+        }
+
+        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+        LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
+        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
+        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;
         bool firstMmad = true;
+        event_t a1EventId = GetA1EventId(a1Buf);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+        uint32_t localHoStart = 0;
+        uint32_t localHoSize = 0;
+        uint32_t localPadUp = 0;
+        uint32_t localMStart = 0;
+        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
+        PrepareSmallBlockChannelWise(curN);
+
+        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
             uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
@@ -340,37 +363,6 @@ private:
             firstMmad = false;
             SetFlag<HardEvent::M_MTE1>(eventId);
         }
-    }
-
-    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf)
-    {
-        uint32_t mStart = 0;
-        uint32_t nStart = 0;
-        uint32_t curM = 0;
-        uint32_t curN = 0;
-        if (!GetSmallBlockRange(mIdx, nIdx, mStart, nStart, curM, curN)) {
-            return;
-        }
-
-        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
-        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-        LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
-        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
-        event_t a1EventId = GetA1EventId(a1Buf);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
-        uint32_t localHoStart = 0;
-        uint32_t localHoSize = 0;
-        uint32_t localPadUp = 0;
-        uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
-        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        PrepareSmallBlockChannelWise(curN);
-
-        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
-
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, a1EventId);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
