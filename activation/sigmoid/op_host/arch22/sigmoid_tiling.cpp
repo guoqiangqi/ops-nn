@@ -15,10 +15,10 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "util/platform_util.h"
+#include <graph/utils/type_utils.h>
 #include "../../op_kernel/sigmoid_tiling_data.h"
 #include "../../op_kernel/sigmoid_tiling_key.h"
 
@@ -38,6 +38,16 @@ struct SigmoidCompileInfo {};
 
 static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    if (coreNum == 0 || ubSize == 0) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -192,11 +202,12 @@ static ge::graphStatus SigmoidTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     uint64_t tilingKey = 0;
     if (bufferNum == DOUBLE_BUFFER_NUM) {
-        tilingKey = GET_TPL_TILING_KEY(0);
+        tilingKey = SIGMOID_TILING_KEY_DB;
     } else {
-        tilingKey = GET_TPL_TILING_KEY(1);
+        tilingKey = SIGMOID_TILING_KEY_NDB;
     }
     context->SetTilingKey(tilingKey);
+    tiling->bufferNum = bufferNum;
     context->SetBlockDim(coreNum);
 
     return ge::GRAPH_SUCCESS;
