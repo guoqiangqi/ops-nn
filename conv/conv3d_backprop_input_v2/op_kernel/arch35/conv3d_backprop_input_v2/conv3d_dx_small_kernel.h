@@ -67,6 +67,8 @@ public:
     }
 
 private:
+#include "../convolution_3d_backprop/conv3d_bp_small_kernel_func.h"
+
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
@@ -389,8 +391,6 @@ private:
 
         SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
-
-#include "../convolution_3d_backprop/conv3d_bp_small_kernel_func.h"
 };
 
 } // namespace AscendC
