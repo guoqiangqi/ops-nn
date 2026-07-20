@@ -27,11 +27,48 @@ logger = logging.getLogger(__name__)
 
 DESCRIPTION = "AscendOpsNn"
 VERSION = "1.0.0"
-PACKAGE_NAME = "cann_ops_nn"
+BASE_PACKAGE_NAME = "cann_ops_nn"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPS_NN_ROOT = os.path.normpath(os.path.join(HERE, ".."))
-_src_path = os.path.join(HERE, PACKAGE_NAME)
+_src_path = os.path.join(HERE, BASE_PACKAGE_NAME)
+
+_ops_env = os.environ.get("TORCH_EXTENSION_OPS", "").strip()
+_selected_ops = (
+    frozenset(op.strip() for op in _ops_env.split(",") if op.strip())
+    if _ops_env
+    else None
+)
+
+_vendor_env = os.environ.get("TORCH_EXTENSION_VENDOR", "").strip()
+
+if _selected_ops:
+    if len(_selected_ops) == 1:
+        PACKAGE_NAME = "%s_%s" % (BASE_PACKAGE_NAME, next(iter(_selected_ops)))
+    else:
+        PACKAGE_NAME = "%s_%s" % (BASE_PACKAGE_NAME, _vendor_env or "custom")
+else:
+    PACKAGE_NAME = BASE_PACKAGE_NAME
+
+
+def _non_python_files(directory):
+    paths = []
+    for path, dirs, filenames in os.walk(directory):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        if _selected_ops is not None:
+            rel = os.path.relpath(path, directory)
+            parts = rel.split(os.sep)
+            if (
+                len(parts) >= 2
+                and parts[0] in ("ops", "csrc")
+                and parts[1] not in _selected_ops
+            ):
+                continue
+        for filename in filenames:
+            if filename.endswith((".h", ".cpp", ".md")):
+                paths.append(os.path.join(path, filename))
+    return paths
+
 
 _extra_packages = []
 for _subdir in ("csrc", "common"):
@@ -40,16 +77,6 @@ for _subdir in ("csrc", "common"):
         for root, _, _ in os.walk(_root):
             rel = os.path.relpath(root, HERE).replace(os.sep, ".")
             _extra_packages.append(rel)
-
-
-def _non_python_files(directory):
-    paths = []
-    for path, dirs, filenames in os.walk(directory):
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
-        for filename in filenames:
-            if filename.endswith((".h", ".cpp", ".md")):
-                paths.append(os.path.join(path, filename))
-    return paths
 
 
 # --- 收集 ops-nn/ 下所有 torch_extension/ 中的算子文件 ---
@@ -67,6 +94,9 @@ for cat in sorted(os.listdir(OPS_NN_ROOT)):
         _op_category_inits[cat] = cat_init_src
 
     for name in sorted(os.listdir(cat_path)):
+        if _selected_ops is not None and name not in _selected_ops:
+            continue
+
         torch_extension = os.path.join(cat_path, name, "torch_extension")
         if not os.path.isdir(torch_extension):
             continue
@@ -116,7 +146,24 @@ class BuildPyWithOps(_build_py):
     def run(self):
         _clean_build_artifacts()
         super().run()
-        build_pkg = os.path.join(self.build_lib, PACKAGE_NAME)
+        build_pkg = os.path.join(self.build_lib, BASE_PACKAGE_NAME)
+        if _selected_ops is not None:
+            for subdir in ("ops", "csrc"):
+                base_dir = os.path.join(build_pkg, subdir)
+                if not os.path.isdir(base_dir):
+                    continue
+                for cat in os.listdir(base_dir):
+                    cat_dir = os.path.join(base_dir, cat)
+                    if not os.path.isdir(cat_dir):
+                        continue
+                    for name in os.listdir(cat_dir):
+                        if name not in _selected_ops and name != "__pycache__":
+                            target = os.path.join(cat_dir, name)
+                            if os.path.isdir(target):
+                                shutil.rmtree(target)
+                                logger.info(
+                                    "removing centralized %s/%s/%s", subdir, cat, name
+                                )
         for category, init_src in _op_category_inits.items():
             dst = os.path.join(build_pkg, "ops", category, "__init__.py")
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -164,14 +211,26 @@ if BdistWheelWithClean is not None:
     _cmdclass["bdist_wheel"] = BdistWheelWithClean
 
 
+_all_packages = find_packages() + _extra_packages
+if _selected_ops is not None:
+    _all_packages = [
+        pkg
+        for pkg in _all_packages
+        if not (
+            pkg.startswith("%s.ops." % BASE_PACKAGE_NAME)
+            or pkg.startswith("%s.csrc." % BASE_PACKAGE_NAME)
+        )
+        or any(op in pkg.split(".") for op in _selected_ops)
+    ]
+
+
 setup(
     name=PACKAGE_NAME,
     version=VERSION,
     description=DESCRIPTION,
     author="CANN",
-    packages=find_packages() + _extra_packages,
-    include_package_data=True,
-    package_data={PACKAGE_NAME: _non_python_files(_src_path)},
+    packages=_all_packages,
+    package_data={BASE_PACKAGE_NAME: _non_python_files(_src_path)},
     cmdclass=_cmdclass,
     zip_safe=False,
 )
