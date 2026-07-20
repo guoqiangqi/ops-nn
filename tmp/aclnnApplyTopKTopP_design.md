@@ -16,7 +16,7 @@
 - **aclnn 接口**：`aclnnApplyTopKTopP`（两段式：GetWorkspaceSize + Execute）
 - **接口层**：接收原始 logits，内部完成 Sort → ApplyTopKTopPWithSorted → ViewCopy 全流程
 - **算子包**：`index/apply_top_k_top_p_with_sorted/`
-- **平台支持**：在已有 910B / 910_93 / 950 基础上新增 310P
+- **平台支持**：在已有 Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT 基础上新增 Atlas 推理系列产品（310P）
 
 ### 1.3 交付标准
 
@@ -174,7 +174,7 @@ op-plugin → libopapi.so (内置 stub，无芯片预检) → 算子注册表查
 ```
 
 - op-plugin 无需修改
-- 对其他平台（910B 等）无影响（vendor 包只注册 310P config）
+- 对其他平台（Atlas A2 等）无影响（vendor 包只注册 310P config）
 
 ## 5. API 方案设计 & 算子实现方案
 
@@ -288,7 +288,7 @@ ATK 测试框架使用自定义精度比对（`symmetric_diff_benchmark`）：
 `aclnnApplyTopKTopP` 与 CANN 内置同名。vendor 包优先级高于 built-in：
 - op-plugin 无需修改（`EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 自动走 vendor 实现）
 - 内置 stub 无芯片预检（源码确认），芯片支持由算子注册表决定
-- 对其他平台（910B 等）无影响（vendor 包只注册 310P config）
+- 对其他平台（Atlas A2 等）无影响（vendor 包只注册 310P config）
 
 ### 8.2 算子包兼容
 
