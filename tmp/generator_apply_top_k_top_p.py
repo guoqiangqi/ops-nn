@@ -21,8 +21,9 @@ class AclnnApplyTopKTopPGenerator(CaseGenerator):
         print(x_shape)
         if len(x_shape) < 2 or x_shape[1] < 1:
             x_shape = [1, 1]
-        batch_size = x_shape[0]
-        vocab_size = x_shape[1]
+        batch_size = min(x_shape[0], 32768)
+        vocab_size = min(x_shape[1], 126000)
+        x_shape = [batch_size, vocab_size]
         case_config.inputs[0].shape = x_shape
         case_config.inputs[1].shape = [batch_size]
         case_config.inputs[2].shape = [batch_size]
