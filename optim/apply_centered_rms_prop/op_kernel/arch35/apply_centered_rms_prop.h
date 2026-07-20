@@ -364,10 +364,10 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
     // mom_out = momentum * mom + (lr * grad) / sqrt(denom)
     // Grouping (lr*grad)/sqrt(denom) matches TF Eigen/CPU path and numpy golden
     // (not (grad/sqrt(denom))*lr), avoiding a mul/div reassociation vs the reference.
-    AscendC::Muls(tmp2, gradF32, lrVal, n);    // tmp2 = lr * grad
-    AscendC::Div(tmp2, tmp2, tmp1, n);         // tmp2 = (lr * grad) / sqrt(denom)
-    AscendC::Muls(momF32, momF32, momVal, n);  // momF32 = momentum * mom
-    AscendC::Add(momF32, momF32, tmp2, n);     // momF32 += (lr * grad) / sqrt(denom)
+    AscendC::Muls(tmp2, gradF32, lrVal, n);   // tmp2 = lr * grad
+    AscendC::Div(tmp2, tmp2, tmp1, n);        // tmp2 = (lr * grad) / sqrt(denom)
+    AscendC::Muls(momF32, momF32, momVal, n); // momF32 = momentum * mom
+    AscendC::Add(momF32, momF32, tmp2, n);    // momF32 += (lr * grad) / sqrt(denom)
 
     // var_out = var - mom_out
     AscendC::Sub(varF32, varF32, momF32, n);
