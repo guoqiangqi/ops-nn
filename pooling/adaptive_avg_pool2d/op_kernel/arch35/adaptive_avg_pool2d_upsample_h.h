@@ -60,11 +60,12 @@ private:
     __aicore__ inline void CopyOutBufRow(int64_t srcHoLocal, int64_t dstHoLocal);
     __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
     __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
-    __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
+    __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara, bool reuseInput);
 
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
     TBuf<QuePosition::VECCALC> wiWoCountBuf_;
     bool isWUpsample_ = false;
+    bool canReuseInput_ = false;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -74,6 +75,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_A
         return;
     }
     isWUpsample_ = (this->tilingData_->wOut > this->tilingData_->wIn);
+    canReuseInput_ = (this->tilingData_->hiFactor >= this->tilingData_->hIn);
     uint64_t vfLenI32 = AAP_V_REG_SIZE / sizeof(int32_t);
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut), vfLenI32) * sizeof(int32_t);
     uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
@@ -479,7 +481,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::EarlyCast
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara,
+                                                                                       bool reuseInput)
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
@@ -490,17 +493,18 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
 
     this->ClearOutBuf();
 
-    int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
+    int64_t hiMin = canReuseInput_ ? 0 : (hoGlobalStart * hIn) / hOut;
+    int64_t hiMax = canReuseInput_ ? hIn : ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
 
     int64_t hoCursor = 0;
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
                                                                            this->tilingData_->hiFactor;
-        this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
-
-        this->TransInputBatch(hiBatch);
+        if (!reuseInput) {
+            this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
+            this->TransInputBatch(hiBatch);
+        }
 
         for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
             int64_t hi = hiBase + hiOff;
@@ -583,10 +587,13 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Process()
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
 
+    int64_t prevNcIdx = -1;
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
         BlockParam blockPara;
         this->CalBlockPara(curIdx, blockPara);
-        ProcessOneBlock(blockPara);
+        bool reuse = canReuseInput_ && (blockPara.ncIdx == prevNcIdx);
+        ProcessOneBlock(blockPara, reuse);
+        prevNcIdx = blockPara.ncIdx;
     }
 }
 
