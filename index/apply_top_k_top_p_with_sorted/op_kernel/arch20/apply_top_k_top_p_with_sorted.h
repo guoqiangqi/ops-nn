@@ -386,6 +386,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
         for (uint32_t i = groupAligned; i < groupTotal; i++) {
             mGmOut_.SetValue(groupStartBatch * vocabSize_ + i, outTensor.GetValue(i));
         }
+        SToMTE3Sync();
         MTE3ToVSync();
     }
     if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
