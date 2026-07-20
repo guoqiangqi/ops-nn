@@ -106,6 +106,7 @@ private:
     int64_t eleBlk_ = 1;
     int64_t bStart_ = -1;
     int64_t seqLen_ = 0;
+    int64_t bankPadStride_ = 0;
 };
 
 template <typename T, typename SeqType>
@@ -125,6 +126,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::Init(GM_ADDR x, GM_ADDR s
     using indiceType = typename IndexTypeGet<T>::type;
     pipe_->InitBuffer(indexBuf_, tilingData_->gatherUbSize * sizeof(indiceType));
     eleBlk_ = ubBlockSize_ / tilingData_->dtypeSize;
+    bankPadStride_ = tilingData_->bankPadSize / ubBlockSize_;
 }
 
 template <typename T, typename SeqType>
@@ -203,7 +205,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::CopyInMultiDim(int64_t of
     copyExtParams.blockCount = blockCount;
     copyExtParams.blockLen = blockLen * tilingData_->dtypeSize;
     copyExtParams.srcStride = 0;
-    copyExtParams.dstStride = (alignBlockLen - blockLen) * tilingData_->dtypeSize / platform::GetUbBlockSize();
+    copyExtParams.dstStride = (alignBlockLen - blockLen) * tilingData_->dtypeSize / platform::GetUbBlockSize() +
+                              bankPadStride_;
     DataCopyPad(xLocal, xGm_[offset], copyExtParams, padExtParams);
     inputQue_.EnQue<T>(xLocal);
 }
@@ -216,7 +219,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::CopyOutMultiDim(int64_t o
     int64_t alignBlockLen = ops::Aligned(blockLen, eleBlk_);
     copyExtParams.blockCount = blockCount;
     copyExtParams.blockLen = blockLen * tilingData_->dtypeSize;
-    copyExtParams.srcStride = (alignBlockLen - blockLen) * tilingData_->dtypeSize / platform::GetUbBlockSize();
+    copyExtParams.srcStride = (alignBlockLen - blockLen) * tilingData_->dtypeSize / platform::GetUbBlockSize() +
+                              bankPadStride_;
     copyExtParams.dstStride = 0;
     LocalTensor<T> yLocal = outQue_.DeQue<T>();
     DataCopyPad(yGm_[offset], yLocal, copyExtParams);
@@ -451,7 +455,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSReverseBigA(
     uint16_t dimASize = tilingData_->aDim * tilingData_->dtypeSize;
     uint16_t dimALoop = (dimASize + repeatNum - 1) / repeatNum;
     uint16_t dimSLoop = dimSNum;
-    uint32_t dimSStride = ops::Aligned(static_cast<int32_t>(dimASize), static_cast<int32_t>(ubBlockSize_));
+    uint32_t dimSStride = ops::Aligned(static_cast<int32_t>(dimASize), static_cast<int32_t>(ubBlockSize_)) +
+                          static_cast<uint32_t>(tilingData_->bankPadSize);
     uint32_t seqLen = dimSNum;
     __VEC_SCOPE__
     {
@@ -566,7 +571,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitB(int64_t src
         LocalTensor<T> xLocal = inputQue_.DeQue<T>();
         __local_mem__ int8_t* xLocalAddr = (__local_mem__ int8_t*)xLocal.GetPhyAddr();
         __local_mem__ int8_t* yLocalAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
-        int32_t dimBStride = tilingData_->sDim * ops::Aligned(tilingData_->aDim * tilingData_->dtypeSize, ubBlockSize_);
+        int32_t dimBStride = tilingData_->sDim * (ops::Aligned(tilingData_->aDim * tilingData_->dtypeSize, ubBlockSize_) +
+                                                   tilingData_->bankPadSize);
         for (int64_t i = 0; i < dimBNum; i++) {
             GetCurrentSeqLength(bStart + i);
             auto srcAddr = xLocalAddr + i * dimBStride;
@@ -624,7 +630,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBNotGather(__
 {
     uint16_t repeatNum = platform::GetVRegSize();
     uint32_t dimASize = tilingData_->aDim * tilingData_->dtypeSize;
-    uint32_t dimSStride = ops::Aligned(static_cast<int32_t>(dimASize), static_cast<int32_t>(ubBlockSize_));
+    uint32_t dimSStride = ops::Aligned(static_cast<int32_t>(dimASize), static_cast<int32_t>(ubBlockSize_)) +
+                          static_cast<uint32_t>(tilingData_->bankPadSize);
     auto srcAddr2 = srcAddr + seqLen_ * dimSStride;
     auto dstAddr2 = dstAddr + seqLen_ * dimSStride;
     uint16_t dimALoop = (dimASize + repeatNum - 1) / repeatNum;

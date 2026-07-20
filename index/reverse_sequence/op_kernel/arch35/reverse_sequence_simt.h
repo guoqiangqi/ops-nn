@@ -120,6 +120,43 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void ReverseSimtCompute(
     }
 }
 
+template <typename T, typename SeqType, typename CompType, typename MergeType>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void ReverseSimtComputeMerged(
+    __gm__ T* xGm, __gm__ SeqType* seqGm, __local_mem__ T* outLocal, CompType curOffset, CompType xUbSize,
+    CompType batchDim, CompType seqDim, CompType reverseSize, CompType m0, CompType m1, CompType m2, CompType m3,
+    CompType shift0, CompType shift1, CompType shift2, CompType shift3)
+{
+    constexpr CompType mergeFactor = sizeof(MergeType) / sizeof(T);
+    __gm__ MergeType* xGmMerged = reinterpret_cast<__gm__ MergeType*>(xGm);
+    __local_mem__ MergeType* outLocalMerged = reinterpret_cast<__local_mem__ MergeType*>(outLocal);
+
+    CompType mergedUbSize = xUbSize / mergeFactor;
+    for (CompType i = threadIdx.x; i < mergedUbSize; i += blockDim.x) {
+        CompType elemOffset = curOffset + i * mergeFactor;
+        CompType batchPreAxis = Simt::UintDiv(elemOffset, m0, shift0);
+        CompType batchIdx = Simt::UintDiv(batchPreAxis, m1, shift1);
+        CompType batchDimIdx = batchPreAxis - batchIdx * batchDim;
+
+        CompType reverseNum = static_cast<CompType>(seqGm[batchDimIdx]);
+        CompType seqPreAxis = Simt::UintDiv(elemOffset, m2, shift2);
+        CompType reverseSizeMod = elemOffset - seqPreAxis * reverseSize;
+        CompType seqIdx = Simt::UintDiv(seqPreAxis, m3, shift3);
+        CompType seqDimIdx = seqPreAxis - seqIdx * seqDim;
+
+        if (reverseNum > seqDim) {
+            reverseNum = seqDim;
+        }
+
+        if (seqDimIdx < reverseNum) {
+            CompType reverseOffset = (reverseNum - seqDimIdx - 1) * reverseSize + seqIdx * seqDim * reverseSize +
+                                     reverseSizeMod;
+            outLocalMerged[i] = xGmMerged[reverseOffset / mergeFactor];
+        } else {
+            outLocalMerged[i] = xGmMerged[elemOffset / mergeFactor];
+        }
+    }
+}
+
 template <typename T, typename SeqType, typename CompType>
 __aicore__ inline void ReverseSequenceSimt<T, SeqType, CompType>::ReverseCompute(CompType curOffset, CompType xUBSize)
 {
@@ -131,11 +168,47 @@ __aicore__ inline void ReverseSequenceSimt<T, SeqType, CompType>::ReverseCompute
     GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<CompType>(tilingData_->reverseSize));
     GetUintDivMagicAndShift(params.m3, params.shift3, static_cast<CompType>(tilingData_->seqDim));
 
-    asc_vf_call<ReverseSimtCompute<T, SeqType, CompType>>(
-        dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
-        (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim, tilingData_->seqDim,
-        tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3, params.shift0, params.shift1,
-        params.shift2, params.shift3);
+    int64_t mergeFactor = tilingData_->mergeFactor;
+    int64_t mergeBytes = mergeFactor * static_cast<int64_t>(sizeof(T));
+    if (mergeFactor > 1 && xUBSize % static_cast<CompType>(mergeFactor) == 0) {
+        if (mergeBytes == 16) {
+            asc_vf_call<ReverseSimtComputeMerged<T, SeqType, CompType, __int128>>(
+                dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+                (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+                tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+                params.shift0, params.shift1, params.shift2, params.shift3);
+        } else if (mergeBytes == 8) {
+            asc_vf_call<ReverseSimtComputeMerged<T, SeqType, CompType, int64_t>>(
+                dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+                (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+                tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+                params.shift0, params.shift1, params.shift2, params.shift3);
+        } else if (mergeBytes == 4) {
+            asc_vf_call<ReverseSimtComputeMerged<T, SeqType, CompType, int32_t>>(
+                dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+                (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+                tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+                params.shift0, params.shift1, params.shift2, params.shift3);
+        } else if (mergeBytes == 2) {
+            asc_vf_call<ReverseSimtComputeMerged<T, SeqType, CompType, int16_t>>(
+                dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+                (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+                tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+                params.shift0, params.shift1, params.shift2, params.shift3);
+        } else {
+            asc_vf_call<ReverseSimtCompute<T, SeqType, CompType>>(
+                dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+                (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+                tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+                params.shift0, params.shift1, params.shift2, params.shift3);
+        }
+    } else {
+        asc_vf_call<ReverseSimtCompute<T, SeqType, CompType>>(
+            dim3(USED_THREAD), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ SeqType*)(seqGm_.GetPhyAddr()),
+            (__local_mem__ T*)(outLocal.GetPhyAddr()), curOffset, xUBSize, tilingData_->batchDim,
+            tilingData_->seqDim, tilingData_->reverseSize, params.m0, params.m1, params.m2, params.m3,
+            params.shift0, params.shift1, params.shift2, params.shift3);
+    }
 
     outQue_.EnQue(outLocal);
 }
