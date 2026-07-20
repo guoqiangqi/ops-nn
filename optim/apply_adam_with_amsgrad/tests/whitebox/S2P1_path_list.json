@@ -1,0 +1,770 @@
+{
+  "op_name": "apply_adam_with_amsgrad",
+  "platform": "DAV_3510 / ASCEND950 (Ascend950DT_9592, core_count=72, ub_size=248KB)",
+  "paths": [
+    {
+      "id": "T1K1",
+      "name": "empty_tensor_var_shape_size_zero_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "blockFactor",
+        "ubFactor",
+        "usedCoreNum",
+        "blockLength_",
+        "ubLength_"
+      ],
+      "key_instructions": [
+        "CalcBlockTiling: blockFactor=0, ubFactor=0, return 1",
+        "context->SetBlockDim(1)",
+        "ApplyAdamWithAmsgrad<float>::Init (blockLength_=0, ubLength_=0)",
+        "ApplyAdamWithAmsgrad<float>::Process -> early return"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:193-195 -> op_kernel/apply_adam_with_amsgrad.cpp:43-45 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:231-233",
+      "reachability": "reachable",
+      "group": "empty_tensor"
+    },
+    {
+      "id": "T2K1",
+      "name": "ubfactor_nonpositive_fallback_to_alignelems_beta1_power_ne_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "boundary_check": "ubFactor <= 0"
+        },
+        {
+          "var": "denom",
+          "op": "!=",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "ubSize",
+        "bytesPerElem",
+        "maxElemsByUb",
+        "ubFactor",
+        "alignElems",
+        "ubBlockSize",
+        "typeSize",
+        "blockFactor",
+        "usedCoreNum",
+        "denom",
+        "lrT_"
+      ],
+      "key_instructions": [
+        "FloorDiv(ubSize, FP32_BYTES_PER_ELEM) -> maxElemsByUb",
+        "FloorAlign(maxElemsByUb, alignElems) -> ubFactor",
+        "ubFactor = alignElems (fallback)",
+        "ApplyAdamWithAmsgradVF<float>: LoadAlign/Sub/Muls/Add/Mul/Max/Sqrt/Adds/Div/StoreAlign"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:205-209 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:115-119,234-240",
+      "reachability": "dead",
+      "dead_reason": "platform_constant_excludes_branch: ubFactor <= 0 恒不成立。tiling_arch35.cpp:205-206 在本平台代入 ubSize=248KB=253952B、FP32_BYTES_PER_ELEM=72（C8）得 maxElemsByUb=FloorDiv(253952,72)=3527，再经 FloorAlign(3527, alignElems=8)=3520 > 0，故 L207 的兜底分支 `if (ubFactor <= 0) { ubFactor = alignElems; }`（C12）在 ASCEND950/DAV_3510 上恒不可达。该分支仅在 ubSize < 72*8=576B 的平台上才可能进入，而 C3（tiling_arch35.cpp:77）已拦截 ubSize==0，其余合法 ubSize 均远大于 576B。"
+    },
+    {
+      "id": "T2K2",
+      "name": "ubfactor_nonpositive_fallback_to_alignelems_beta1_power_eq_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "boundary_check": "ubFactor <= 0"
+        },
+        {
+          "var": "denom",
+          "op": "==",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "ubSize",
+        "bytesPerElem",
+        "maxElemsByUb",
+        "ubFactor",
+        "alignElems",
+        "ubBlockSize",
+        "typeSize",
+        "blockFactor",
+        "usedCoreNum",
+        "denom",
+        "lrT_"
+      ],
+      "key_instructions": [
+        "FloorDiv(ubSize, FP32_BYTES_PER_ELEM) -> maxElemsByUb",
+        "ubFactor = alignElems (fallback)",
+        "Init: denom = 1.0f (divide-by-zero guard)",
+        "ApplyAdamWithAmsgradVF<float>: LoadAlign/Sub/Muls/Add/Mul/Max/Sqrt/Adds/Div/StoreAlign"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:205-209 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:116-118,234-240",
+      "reachability": "dead",
+      "dead_reason": "platform_constant_excludes_branch: 同 T2K1——前置条件 ubFactor <= 0 在本平台恒不成立（ubFactor=FloorAlign(FloorDiv(253952,72),8)=3520 > 0，tiling_arch35.cpp:205-209）。beta1_power==1.0 使 denom==0 的 K2 子条件本身可达（kernel.h:115-118），但只能在 T3K2/T4K2 下观测，无法与 T2 的 ubFactor<=0 兜底分支同时成立。"
+    },
+    {
+      "id": "T3K1",
+      "name": "ubfactor_clamped_to_blockfactor_single_tile_beta1_power_ne_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "var": "ubFactor",
+          "op": ">",
+          "ref": "blockFactor"
+        },
+        {
+          "var": "denom",
+          "op": "!=",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "blockFactor",
+        "ubFactor",
+        "maxElemsByUb",
+        "alignElems",
+        "usedCoreNum",
+        "blockLength_",
+        "ubLength_",
+        "loopCount",
+        "currentNum",
+        "denom",
+        "lrT_",
+        "VL",
+        "repeatTimes"
+      ],
+      "key_instructions": [
+        "CeilAlign(CeilDiv(totalNum, coreNum), alignElems) -> blockFactor",
+        "ubFactor = blockFactor (clamp)",
+        "Process: loopCount == 1 (single UB tile per core)",
+        "CopyIn: DataCopyPad x5",
+        "asc_vf_call<ApplyAdamWithAmsgradVF<float>>",
+        "CopyOut: DataCopyPad x4 (var_out + m/v/vhat inplace writeback)"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:202-213 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:234-240,256-292",
+      "reachability": "reachable",
+      "group": "ub_clamp_single_tile"
+    },
+    {
+      "id": "T3K2",
+      "name": "ubfactor_clamped_to_blockfactor_single_tile_beta1_power_eq_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "var": "ubFactor",
+          "op": ">",
+          "ref": "blockFactor"
+        },
+        {
+          "var": "denom",
+          "op": "==",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "blockFactor",
+        "ubFactor",
+        "maxElemsByUb",
+        "alignElems",
+        "usedCoreNum",
+        "blockLength_",
+        "ubLength_",
+        "loopCount",
+        "currentNum",
+        "denom",
+        "lrT_",
+        "VL",
+        "repeatTimes"
+      ],
+      "key_instructions": [
+        "ubFactor = blockFactor (clamp)",
+        "Init: denom = 1.0f (divide-by-zero guard), lrT_ = lr * sqrt(1 - beta2Power) / 1.0f",
+        "Process: loopCount == 1",
+        "asc_vf_call<ApplyAdamWithAmsgradVF<float>>"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:202-213 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:115-119,234-240",
+      "reachability": "reachable",
+      "group": "ub_clamp_single_tile"
+    },
+    {
+      "id": "T4K1",
+      "name": "ubfactor_ub_bound_multi_loop_beta1_power_ne_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "var": "ubFactor",
+          "op": "<=",
+          "ref": "blockFactor"
+        },
+        {
+          "var": "denom",
+          "op": "!=",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "blockFactor",
+        "ubFactor",
+        "maxElemsByUb",
+        "alignElems",
+        "bytesPerElem",
+        "usedCoreNum",
+        "blockLength_",
+        "ubLength_",
+        "loopCount",
+        "currentNum",
+        "denom",
+        "lrT_",
+        "VL",
+        "repeatTimes"
+      ],
+      "key_instructions": [
+        "FloorAlign(FloorDiv(ubSize, FP32_BYTES_PER_ELEM), alignElems) -> ubFactor (UB-bound)",
+        "Process: loopCount >= 1 — totalNum>=253441 -> loopCount>1 (multi UB loop, last tile is tail); gray band totalNum in [252865,253440] -> loopCount==1 (ubFactor==blockFactor==3520, no clamp)",
+        "CopyIn/Compute/CopyOut per loop iteration",
+        "asc_vf_call<ApplyAdamWithAmsgradVF<float>>",
+        "VF: UpdateMask tail masking when currentNum % VL != 0"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:202-213 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:234-240,256-292",
+      "reachability": "reachable",
+      "group": "ub_bound_multi_loop"
+    },
+    {
+      "id": "T4K2",
+      "name": "ubfactor_ub_bound_multi_loop_beta1_power_eq_1_fp32",
+      "conditions": [
+        {
+          "var": "totalNum",
+          "op": ">",
+          "value": 0
+        },
+        {
+          "var": "ubFactor",
+          "op": "<=",
+          "ref": "blockFactor"
+        },
+        {
+          "var": "denom",
+          "op": "==",
+          "value": 0.0
+        }
+      ],
+      "input_variables": [
+        "var",
+        "m",
+        "v",
+        "vhat",
+        "grad",
+        "beta1_power",
+        "beta2_power",
+        "lr",
+        "beta1",
+        "beta2",
+        "epsilon"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "blockFactor",
+        "ubFactor",
+        "maxElemsByUb",
+        "alignElems",
+        "bytesPerElem",
+        "usedCoreNum",
+        "blockLength_",
+        "ubLength_",
+        "loopCount",
+        "currentNum",
+        "denom",
+        "lrT_",
+        "VL",
+        "repeatTimes"
+      ],
+      "key_instructions": [
+        "FloorAlign(FloorDiv(ubSize, FP32_BYTES_PER_ELEM), alignElems) -> ubFactor (UB-bound)",
+        "Init: denom = 1.0f (divide-by-zero guard)",
+        "Process: loopCount >= 1 — totalNum>=253441 -> loopCount>1 (multi UB loop, last tile is tail); gray band totalNum in [252865,253440] -> loopCount==1 (ubFactor==blockFactor==3520, no clamp)",
+        "asc_vf_call<ApplyAdamWithAmsgradVF<float>>"
+      ],
+      "source": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:202-213 -> op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:115-119,234-240",
+      "reachability": "reachable",
+      "group": "ub_bound_multi_loop"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "if (in_shape.GetDimNum() == 0) { return g_scalar_shape; }",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:63-65",
+      "variables": [
+        "in_shape",
+        "g_scalar_shape"
+      ],
+      "semantics": "rank-0 (scalar) 输入 shape 被归一化为 {1}，与 rank-1 size-1 收敛到同一路径"
+    },
+    {
+      "id": "C2",
+      "source_expr": "OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, \"coreNum is 0\"), return ge::GRAPH_FAILED);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:75",
+      "variables": [
+        "coreNum"
+      ],
+      "semantics": "平台 AIV 核数为 0 时 tiling 失败"
+    },
+    {
+      "id": "C3",
+      "source_expr": "OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, \"ubSize is 0\"), return ge::GRAPH_FAILED);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:77",
+      "variables": [
+        "ubSize"
+      ],
+      "semantics": "平台 UB 大小为 0 时 tiling 失败"
+    },
+    {
+      "id": "C4",
+      "source_expr": "varShape.GetShapeSize() != mShape.GetShapeSize() || varShape.GetShapeSize() != vShape.GetShapeSize() || varShape.GetShapeSize() != vhatShape.GetShapeSize() || varShape.GetShapeSize() != gradShape.GetShapeSize()",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:103-105",
+      "variables": [
+        "varShape",
+        "mShape",
+        "vShape",
+        "vhatShape",
+        "gradShape"
+      ],
+      "semantics": "var/m/v/vhat/grad 的 shape size 必须完全一致，否则 tiling 失败（仅比较元素总数，不比较 rank/维度）"
+    },
+    {
+      "id": "C5",
+      "source_expr": "*totalNum = varShape.GetShapeSize();",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:113",
+      "variables": [
+        "totalNum",
+        "varShape"
+      ],
+      "semantics": "totalNum 取自 var 的元素总数，算子按一维逐元素处理"
+    },
+    {
+      "id": "C6",
+      "source_expr": "*dataType != ge::DT_FLOAT",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:120",
+      "variables": [
+        "dataType"
+      ],
+      "semantics": "var dtype 仅支持 float32，其余 dtype tiling 失败"
+    },
+    {
+      "id": "C7",
+      "source_expr": "OP_CHECK_IF(desc->GetDataType() != *dataType, OP_LOGE(context, \"ApplyAdamWithAmsgrad: input[%d] dtype=%d must equal var dtype=%d.\", idx, static_cast<int>(desc->GetDataType()), static_cast<int>(*dataType)), return ge::GRAPH_FAILED);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:129-132",
+      "variables": [
+        "dataType",
+        "consistencyIdx"
+      ],
+      "semantics": "m/v/vhat/grad 的 dtype 必须与 var 相同（kernel 单模板 DTYPE_VAR，异构 dtype 会按错误字宽读取）"
+    },
+    {
+      "id": "C8",
+      "source_expr": "constexpr int64_t FP32_BYTES_PER_ELEM = 72;",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:41",
+      "variables": [
+        "FP32_BYTES_PER_ELEM"
+      ],
+      "semantics": "每元素 UB 预算 72B（5 in + 4 out + 7 fp32 buf = 64B 实算 + 安全余量）"
+    },
+    {
+      "id": "C9",
+      "source_expr": "int64_t alignElems = ubBlockSize / typeSize;",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:200",
+      "variables": [
+        "alignElems",
+        "ubBlockSize",
+        "typeSize"
+      ],
+      "semantics": "对齐元素数 = UB block size(32B) / 4 = 8，blockFactor 与 ubFactor 均按其对齐"
+    },
+    {
+      "id": "C10",
+      "source_expr": "tiling->blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), alignElems);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:202",
+      "variables": [
+        "blockFactor",
+        "totalNum",
+        "coreNum",
+        "alignElems"
+      ],
+      "semantics": "每核元素数按 coreNum 均分后向上对齐到 8 元素边界"
+    },
+    {
+      "id": "C11",
+      "source_expr": "int64_t usedCoreNum = Ops::Base::CeilDiv(totalNum, tiling->blockFactor);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:203",
+      "variables": [
+        "usedCoreNum",
+        "totalNum",
+        "blockFactor"
+      ],
+      "semantics": "实际启用核数由 blockFactor 反算，因对齐上取整可能小于 coreNum"
+    },
+    {
+      "id": "C12",
+      "source_expr": "if (ubFactor <= 0) { ubFactor = alignElems; }",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:207-209",
+      "variables": [
+        "ubFactor",
+        "alignElems"
+      ],
+      "semantics": "UB 容纳元素数不足一个对齐块时兜底为 alignElems（此兜底不再校验 UB 是否真的放得下）"
+    },
+    {
+      "id": "C13",
+      "source_expr": "if (ubFactor > tiling->blockFactor) { ubFactor = tiling->blockFactor; }",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:210-212",
+      "variables": [
+        "ubFactor",
+        "blockFactor"
+      ],
+      "semantics": "ubFactor 不超过每核元素数，使小 shape 场景每核只做一轮 UB 循环"
+    },
+    {
+      "id": "C14",
+      "source_expr": "ASCENDC_TPL_SEL_PARAM(context, APPLY_ADAM_WITH_AMSGRAD_TPL_SCH_MODE_0);",
+      "source_location": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:246",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "tiling key 仅设置单值占位轴 schMode=0；dtype 由构建系统经 DTYPE_VAR 宏注入，不编码进 key"
+    },
+    {
+      "id": "C15",
+      "source_expr": "#define APPLY_ADAM_WITH_AMSGRAD_TPL_SCH_MODE_0 0",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_tiling_key.h:28",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "schMode 唯一取值为 0，编译变体数 = def dtype(1) × schMode(1) = 1"
+    },
+    {
+      "id": "C16",
+      "source_expr": "int64_t remainder = td->totalNum - td->blockFactor * AscendC::GetBlockIdx();",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:104",
+      "variables": [
+        "remainder",
+        "totalNum",
+        "blockFactor"
+      ],
+      "semantics": "每核剩余元素数，尾核据此收窄 blockLength_"
+    },
+    {
+      "id": "C17",
+      "source_expr": "blockLength_ = (remainder > td->blockFactor) ? td->blockFactor : remainder;",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:105",
+      "variables": [
+        "blockLength_",
+        "remainder",
+        "blockFactor"
+      ],
+      "semantics": "非尾核取 blockFactor，尾核取 remainder（尾核可能不足 blockFactor）"
+    },
+    {
+      "id": "C18",
+      "source_expr": "if (blockLength_ < 0) { blockLength_ = 0; }",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:106-108",
+      "variables": [
+        "blockLength_"
+      ],
+      "semantics": "负 blockLength_ 防御性钳零（SetBlockDim(usedCoreNum) 下 blockIdx < usedCoreNum，remainder 恒 > 0）"
+    },
+    {
+      "id": "C19",
+      "source_expr": "float denom = 1.0f - td->beta1Power; if (denom == 0.0f) { denom = 1.0f; }",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:115-118",
+      "variables": [
+        "denom",
+        "beta1Power"
+      ],
+      "semantics": "beta1_power == 1.0 时除零保护，denom 被替换为 1.0（改变 lr_t 语义而非报错）"
+    },
+    {
+      "id": "C20",
+      "source_expr": "lrT_ = td->lr * sqrt(1.0f - td->beta2Power) / denom;",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:119",
+      "variables": [
+        "lrT_",
+        "lr",
+        "beta2Power",
+        "denom"
+      ],
+      "semantics": "lr_t = lr * sqrt(1 - beta2_power) / (1 - beta1_power)；beta2_power > 1 时 sqrt 负数产生 NaN"
+    },
+    {
+      "id": "C21",
+      "source_expr": "static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T);",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:59",
+      "variables": [
+        "VL"
+      ],
+      "semantics": "单次 repeat 处理的 fp32 元素数，由平台向量长度决定"
+    },
+    {
+      "id": "C22",
+      "source_expr": "if (blockLength_ == 0) { return; }",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:231-233",
+      "variables": [
+        "blockLength_"
+      ],
+      "semantics": "无工作量的核直接返回（空 tensor 场景）"
+    },
+    {
+      "id": "C23",
+      "source_expr": "int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:236",
+      "variables": [
+        "currentNum",
+        "loopCount",
+        "blockLength_",
+        "ubLength_"
+      ],
+      "semantics": "最后一轮循环处理尾元素数，其余轮为满 ubLength_"
+    },
+    {
+      "id": "C24",
+      "source_expr": "uint16_t repeatTimes = static_cast<uint16_t>((count + VL - 1) / VL);",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:183",
+      "variables": [
+        "repeatTimes",
+        "count",
+        "VL"
+      ],
+      "semantics": "VF repeat 次数按 VL 向上取整；count 非 VL 整数倍时最后一个 repeat 由 mask 收窄"
+    },
+    {
+      "id": "C25",
+      "source_expr": "Sqrt(regTmp, regVhat, mask); Adds(regTmp, regTmp, epsilon, mask); Muls(regTmp2, regM, lrT, mask); Div(regTmp2, regTmp2, regTmp, mask); Sub(regVar, regVar, regTmp2, mask);",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:282-286",
+      "variables": [
+        "regVar",
+        "regM",
+        "regVhat",
+        "regTmp",
+        "regTmp2",
+        "epsilon",
+        "lrT"
+      ],
+      "semantics": "var_t = var - lr_t * m_t / (sqrt(vhat_t) + epsilon)，epsilon 加在 sqrt 之后；epsilon=0 且 vhat_t=0 时产生除零"
+    },
+    {
+      "id": "C26",
+      "source_expr": "DataCopyPad(mGm_[progress * ubLength_], mOut, copyParams);",
+      "source_location": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:218",
+      "variables": [
+        "mGm_",
+        "vGm_",
+        "vhatGm_"
+      ],
+      "semantics": "m/v/vhat 无独立输出端口，新值写回输入 GM（algorithmic inplace）"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": [
+        "单一 kernel 入口 apply_adam_with_amsgrad<schMode>，无 Tensor/Scalar 双形态",
+        "6 个标量 (beta1_power/beta2_power/lr/beta1/beta2/epsilon) 恒为 GM (1,) tensor，host tiling 阶段读出写入 TilingData (tiling_arch35.cpp:161-169)，kernel 侧显式 (void) 丢弃 GM 指针 (apply_adam_with_amsgrad.cpp:34-39)",
+        "inplace 是唯一形态，非可选：var_out 由框架 alias 到 var 输入 GM；m/v/vhat 无独立输出端口 (kernel.h:216-220)"
+      ]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling 仅取 GetShapeSize() 做一维逐元素处理 (tiling_arch35.cpp:113)，不读取也不分支于 format",
+        "shape 校验仅比较元素总数，不比较 rank 或各维度 (tiling_arch35.cpp:103-105)"
+      ]
+    },
+    "mode_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling_key 仅含单值占位轴 schMode∈{0} (tiling_key.h:30-35)",
+        "kernel 入口 (void)schMode 显式丢弃，无 mode 分发 (apply_adam_with_amsgrad.cpp:41)",
+        "use_locking 属性被解析写入 TilingData.useLocking (tiling_arch35.cpp:240)，但 kernel 侧从未读取 —— 语义占位，不构成 mode 分支"
+      ]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": [
+        "fp32-only 路径，无量化实现 (tiling_arch35.cpp:119-122 强制 DT_FLOAT)"
+      ]
+    },
+    "optional_input_combos": {
+      "status": "na",
+      "evidence": [
+        "11 个输入全部为必选，tiling 对 var/m/v/vhat/grad 逐个 OP_CHECK_NULL_WITH_CONTEXT (tiling_arch35.cpp:83-101)",
+        "唯一可选项为 attr use_locking，缺省按 0 处理 (tiling_arch35.cpp:172-183)，但不影响任何路径分支"
+      ]
+    },
+    "dispatch_coverage": {
+      "status": "covered",
+      "evidence": [
+        "S2P0_source_scope.md 声明 total_key_count = 1 (schMode=0 单值占位轴)",
+        "kernel dispatch 为单模板实例化，无 if/else key 分发 (apply_adam_with_amsgrad.cpp:43-45)",
+        "全部 7 条路径均映射到唯一 key schMode=0；orphan_keys = 空集。其中 5 条 reachable（T1K1/T3K1/T3K2/T4K1/T4K2），2 条 dead（T2K1/T2K2）——本平台 ubFactor=FloorAlign(FloorDiv(248*1024,72),8)=3520>0，tiling_arch35.cpp:207 的 `if (ubFactor <= 0)` 兜底分支恒不可达。dead 判定见 S2P2_reachability_data.json，已由 Step 3 交叉验证独立复算确认。（原「无 dead 路径」为 Task A 阶段尚未做可达性判定时的表述，按 Step 3 W9 更正。）",
+        "S2P0_scout_k.md/.json 曾报告 0 个有效 key（误判 apply_adam_with_amsgrad.cpp 为 Ascend910B 实现）；主 Agent 已核实并同步修正 S2P0_scout_k.json(key_count=1) / S2P0_file_manifest.json(total_key_count=1) / S2P0_source_scope.md，三者现已一致，Step 3 独立复核确认修正正确。"
+      ]
+    },
+    "tiling_analysis": {
+      "status": "covered",
+      "evidence": [
+        "入口 ApplyAdamWithAmsgradTilingFunc (tiling_arch35.cpp:217-248) 及其调用链全部读取：GetPlatformInfo/GetShapeAttrsInfo/GetWorkspaceSize/ReadScalars/ReadScalarTensor/ParseUseLocking/CalcBlockTiling/EnsureNotScalar",
+        "无 IsMatch 策略链；唯一分支源为 CalcBlockTiling 的 totalNum==0 / ubFactor<=0 / ubFactor>blockFactor 三处判断"
+      ]
+    }
+  },
+  "unresolved_symbols": [
+    {
+      "symbol": "AscendC::Reg::UpdateMask<T>(remain)",
+      "call_site": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:258",
+      "impact": "VF 循环内 remain 从未在循环体中显式自减 (kernel.h:255-292)。若 UpdateMask 形参为 uint32_t& 并在内部自减，则尾 repeat 的 mask 正确；若为传值，则每个 repeat 都用 count 生成 mask，尾 repeat 会越界写。实现头文件不在读取范围，无法判定。",
+      "affects_paths": [
+        "T4K1",
+        "T4K2",
+        "T3K1",
+        "T3K2"
+      ]
+    },
+    {
+      "symbol": "Ops::Base::GetUbBlockSize(context)",
+      "call_site": "op_host/arch35/apply_adam_with_amsgrad_tiling_arch35.cpp:199",
+      "impact": "决定 alignElems = GetUbBlockSize/4。源码注释断言为 32 字节 → alignElems=8。实现在 op_common/op_host/util/platform_util.h，不在读取范围，按注释暂存。",
+      "affects_paths": [
+        "T2K1",
+        "T2K2",
+        "T3K1",
+        "T3K2",
+        "T4K1",
+        "T4K2"
+      ]
+    },
+    {
+      "symbol": "AscendC::GetVecLen()",
+      "call_site": "op_kernel/arch35/apply_adam_with_amsgrad_kernel.h:59",
+      "impact": "决定 VL = GetVecLen()/4 与 repeatTimes。平台常量，不影响路径分支，仅影响 Task D 的尾块边界反推。",
+      "affects_paths": [
+        "T3K1",
+        "T3K2",
+        "T4K1",
+        "T4K2"
+      ]
+    }
+  ],
+  "notes": [
+    "空 tensor 路径 T1K1：CalcBlockTiling 置 ubFactor=0 (tiling_arch35.cpp:192)，kernel Init 无条件执行 9 次 pipe_.InitBuffer(que, 1, ubLength_ * sizeof(T)) = InitBuffer(que, 1, 0) (kernel.h:129-137)，且 InitBuffer 早于 Process 的 blockLength_==0 早退 (kernel.h:231)。零字节 TQue 分配是否合法未在读取范围内确认，建议 Task D 保留该用例并实测。",
+    "T2 (ubFactor <= 0 兜底) 在本平台参数下的可达性：maxElemsByUb = FloorDiv(248*1024, 72) = 3527，FloorAlign(3527, 8) = 3520 > 0，恒不触发。按 Task A 规则不输出 reachability 字段，交由 Task D Step 1 判定。",
+    "denom 分支 (K1/K2) 建模说明：beta1_power == 1.0 的除零保护 (kernel.h:116-118) 不是 tiling key 分发，而是 kernel Init 内部的值依赖判断，改变 lrT_ 的计算语义。按 01-step4-path-schema.md §条件来源约束 第 2 条（kernel dispatch 块内部的条件判断构成独立路径）建模为 K2。beta1_power 经 ValueDepend(REQUIRED, TILING) 在 host 侧读出 (tiling_arch35.cpp:163)，属用户可控输入值。",
+    "T1K1 不做 K1/K2 拆分：Process 在 blockLength_==0 时早退 (kernel.h:231-233)，lrT_ 无论走哪个 denom 分支均无可观测效果。",
+    "EnsureNotScalar 的 rank==0 分支 (tiling_arch35.cpp:63-65) 不构成独立路径：归一化后立即与 rank-1 size-1 收敛到同一条 totalNum==1 路径，无后续分歧。已记录为约束 C1。",
+    "尾块 mask 处理 (currentNum % VL != 0) 在源码中无 if 分支，由 UpdateMask 统一处理，故不拆分为独立路径；仅记录于 T4K1 的 key_instructions。",
+    "tiling 校验失败路径 (C2/C3/C4/C6/C7) 返回 GRAPH_FAILED，不进入 kernel，故记录为 source_constraints 而非 paths。"
+  ],
+  "groups": [
+    "empty_tensor",
+    "ub_clamp_single_tile",
+    "ub_bound_multi_loop"
+  ]
+}

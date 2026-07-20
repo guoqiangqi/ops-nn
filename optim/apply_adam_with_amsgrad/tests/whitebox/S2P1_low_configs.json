@@ -1,0 +1,326 @@
+[
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "conv1 7x7 stem convolution weight [64,3,7,7], 9408 elements",
+    "shapes": {
+      "var_shape": [64, 3, 7, 7],
+      "m_shape": [64, 3, 7, 7],
+      "v_shape": [64, 3, 7, 7],
+      "vhat_shape": [64, 3, 7, 7],
+      "grad_shape": [64, 3, 7, 7],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "BatchNorm gamma/beta affine parameter [256], 256 elements (小张量单核路径)",
+    "shapes": {
+      "var_shape": [256],
+      "m_shape": [256],
+      "v_shape": [256],
+      "vhat_shape": [256],
+      "grad_shape": [256],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "layer3 bottleneck 3x3 conv weight [256,256,3,3], 589824 elements",
+    "shapes": {
+      "var_shape": [256, 256, 3, 3],
+      "m_shape": [256, 256, 3, 3],
+      "v_shape": [256, 256, 3, 3],
+      "vhat_shape": [256, 256, 3, 3],
+      "grad_shape": [256, 256, 3, 3],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "layer4 bottleneck 3x3 conv weight [512,512,3,3], 2359296 elements（多核满载）",
+    "shapes": {
+      "var_shape": [512, 512, 3, 3],
+      "m_shape": [512, 512, 3, 3],
+      "v_shape": [512, 512, 3, 3],
+      "vhat_shape": [512, 512, 3, 3],
+      "grad_shape": [512, 512, 3, 3],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "最终 fc 分类层权重 [1000,2048], 2048000 elements",
+    "shapes": {
+      "var_shape": [1000, 2048],
+      "m_shape": [1000, 2048],
+      "v_shape": [1000, 2048],
+      "vhat_shape": [1000, 2048],
+      "grad_shape": [1000, 2048],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_Adam",
+    "layer_context": "fc 分类层 bias [1000], 1000 elements（非 32B 对齐尾块）",
+    "shapes": {
+      "var_shape": [1000],
+      "m_shape": [1000],
+      "v_shape": [1000],
+      "vhat_shape": [1000],
+      "grad_shape": [1000],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_base_AdamW",
+    "layer_context": "self-attention Q/K/V 投影权重 [768,768], 589824 elements",
+    "shapes": {
+      "var_shape": [768, 768],
+      "m_shape": [768, 768],
+      "v_shape": [768, 768],
+      "vhat_shape": [768, 768],
+      "grad_shape": [768, 768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_base_AdamW",
+    "layer_context": "FFN intermediate dense 权重 [3072,768], 2359296 elements",
+    "shapes": {
+      "var_shape": [3072, 768],
+      "m_shape": [3072, 768],
+      "v_shape": [3072, 768],
+      "vhat_shape": [3072, 768],
+      "grad_shape": [3072, 768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_base_AdamW",
+    "layer_context": "LayerNorm gamma 参数 [768], 768 elements（小张量）",
+    "shapes": {
+      "var_shape": [768],
+      "m_shape": [768],
+      "v_shape": [768],
+      "vhat_shape": [768],
+      "grad_shape": [768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_base_AdamW",
+    "layer_context": "word embedding 表 [30522,768], 23440896 elements（本集最大配置）",
+    "shapes": {
+      "var_shape": [30522, 768],
+      "m_shape": [30522, 768],
+      "v_shape": [30522, 768],
+      "vhat_shape": [30522, 768],
+      "grad_shape": [30522, 768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "GPT2_small_AdamW",
+    "layer_context": "mlp c_fc 权重 [768,3072], 2359296 elements",
+    "shapes": {
+      "var_shape": [768, 3072],
+      "m_shape": [768, 3072],
+      "v_shape": [768, 3072],
+      "vhat_shape": [768, 3072],
+      "grad_shape": [768, 3072],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "GPT2_small_AdamW",
+    "layer_context": "position embedding wpe [1024,768], 786432 elements",
+    "shapes": {
+      "var_shape": [1024, 768],
+      "m_shape": [1024, 768],
+      "v_shape": [1024, 768],
+      "vhat_shape": [1024, 768],
+      "grad_shape": [1024, 768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ViT_B_16_AdamW",
+    "layer_context": "patch embedding conv 权重 [768,3,16,16], 589824 elements",
+    "shapes": {
+      "var_shape": [768, 3, 16, 16],
+      "m_shape": [768, 3, 16, 16],
+      "v_shape": [768, 3, 16, 16],
+      "vhat_shape": [768, 3, 16, 16],
+      "grad_shape": [768, 3, 16, 16],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ViT_B_16_AdamW",
+    "layer_context": "position embedding [1,197,768], 151296 elements（3 维含前导 1 轴）",
+    "shapes": {
+      "var_shape": [1, 197, 768],
+      "m_shape": [1, 197, 768],
+      "v_shape": [1, 197, 768],
+      "vhat_shape": [1, 197, 768],
+      "grad_shape": [1, 197, 768],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LLaMA_7B_AdamW",
+    "layer_context": "RMSNorm weight [4096], 4096 elements（小张量）",
+    "shapes": {
+      "var_shape": [4096],
+      "m_shape": [4096],
+      "v_shape": [4096],
+      "vhat_shape": [4096],
+      "grad_shape": [4096],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LLaMA_7B_AdamW_TP4",
+    "layer_context": "attention wq 列切分权重分片 [1024,4096] (TP=4, 4096/4), 4194304 elements",
+    "shapes": {
+      "var_shape": [1024, 4096],
+      "m_shape": [1024, 4096],
+      "v_shape": [1024, 4096],
+      "vhat_shape": [1024, 4096],
+      "grad_shape": [1024, 4096],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LLaMA_7B_AdamW_TP4",
+    "layer_context": "mlp gate_proj 列切分权重分片 [2752,4096] (TP=4, 11008/4), 11272192 elements",
+    "shapes": {
+      "var_shape": [2752, 4096],
+      "m_shape": [2752, 4096],
+      "v_shape": [2752, 4096],
+      "vhat_shape": [2752, 4096],
+      "grad_shape": [2752, 4096],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LLaMA_7B_AdamW_TP8",
+    "layer_context": "lm_head 词表切分权重分片 [4000,4096] (TP=8, 32000/8), 16384000 elements",
+    "shapes": {
+      "var_shape": [4000, 4096],
+      "m_shape": [4000, 4096],
+      "v_shape": [4000, 4096],
+      "vhat_shape": [4000, 4096],
+      "grad_shape": [4000, 4096],
+      "beta1_power_shape": [1],
+      "beta2_power_shape": [1],
+      "lr_shape": [1],
+      "beta1_shape": [1],
+      "beta2_shape": [1],
+      "epsilon_shape": [1]
+    },
+    "dtypes": "float32"
+  }
+]

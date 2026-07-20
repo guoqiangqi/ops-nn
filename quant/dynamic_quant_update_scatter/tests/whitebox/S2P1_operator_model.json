@@ -1,0 +1,140 @@
+{
+  "op_name": "dynamic_quant_update_scatter",
+  "op_type": "DynamicQuantUpdateScatter",
+  "platform": "ASCEND950 (npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950DT_9592, core_count=72, ub_size=248KB)",
+
+  "inputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["int8"]},
+      "rank": {"min": 3, "max": 8},
+      "shape": {
+        "constraints": [
+          "rank(var) == rank(updates) (tiling_arch35.cpp:181-183)",
+          "rank >= 3 且 axis 必须为内轴 0 < axis < rank-1 (tiling_arch35.cpp:104,159-161)",
+          "所有维度必须为正，元素数不溢出 int64；不支持空 tensor (tiling_arch35.cpp:89-99,194-199)",
+          "merge 到 4D [batch, head, axis, tail] 后 var4d.tail % 32 == 0 (int8 32B 对齐) (tiling_arch35.cpp:278-280)",
+          "var.shape[i] == updates.shape[i]，对所有 i>=1 且 i != axis (tiling_arch35.cpp:252-259)",
+          "var4d.batch >= updates4d.batch 且 var4d.axis >= updates4d.axis (tiling_arch35.cpp:265-274)",
+          "varElements % updates.shape[-1] == 0 (tiling_arch35.cpp:281-284)"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "var_scale",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["float32"]},
+      "rank": {"sync_with": "var"},
+      "shape": {
+        "constraints": [
+          "rank(var_scale) == rank(var) (tiling_arch35.cpp:240-242)",
+          "var_scale.shape[d] == var.shape[d]，对所有 d < rank-1 (tiling_arch35.cpp:243-247)",
+          "var_scale.shape[-1] == 1 (tiling_arch35.cpp:248-250)",
+          "varScaleElements == varElements / updates.shape[-1] (每个量化行一个 scale) (tiling_arch35.cpp:281-284)",
+          "所有维度必须为正，不支持空 tensor (tiling_arch35.cpp:89-99)"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "indices",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["int32", "int64"]},
+      "rank": {"min": 1, "max": 2},
+      "shape": {
+        "constraints": [
+          "rank(indices) 只能为 1 或 2 (tiling_arch35.cpp:188-189; tiling.cpp:770-774)",
+          "rank == 2 时 indices.shape[1] == 2 (tiling_arch35.cpp:190-192)",
+          "indices.shape[0] == updates4d.batch == updates.shape[0] (tiling_arch35.cpp:265-268)",
+          "所有维度必须为正，不支持空 tensor (tiling_arch35.cpp:89-99)",
+          "【控制量·值域】indices 的值被 kernel 直接用于计算 GM 偏移且全程无越界检查 (regbase.h:97-118 GetOutputOffset)。rank==1: outputBatchIndex = updateBatchIndex, outputAxisIndex = indices[b] + updateAxisIndex (updateAxisIndex ∈ [0, updates4d.axis)) → 合法域 indices[b] ∈ [0, var4d.axis - updates4d.axis]。rank==2: outputBatchIndex = indices[b*2] ∈ [0, var4d.batch)，outputAxisIndex = indices[b*2+1] ∈ [0, var4d.axis - updates4d.axis]。负值或越界 = 非法访存（假失败）。",
+          "【重复索引·语义】rank==1 时 outputBatchIndex 恒等于 updateBatchIndex，各 update batch 天然写入互不相交的 var batch，indices 取值重复也不会产生写冲突 → 无未定义序问题。rank==2 时 outputBatchIndex 取自 indices，不同 update batch 可能落到同一 (batch, axis) → reduce=update 写序未定义 → 本设计强制 rank==2 用例 indices.shape[0]=updates4d.batch=1，从构造上消除冲突，保证 golden 可确定比对。"
+        ]
+      },
+      "value_domain": {
+        "type": "range",
+        "min": 0,
+        "max": 0,
+        "_per_case_override": "本静态值仅为保守安全下界（全 0 索引对任意合法 shape 恒合法，因 updates4d.axis <= var4d.axis）。Step 5 case mapper 必须按每条用例的实际 shape 覆写 _value_domain.max：rank==1 → max = var4d.axis - updates4d.axis；rank==2 → max = min(var4d.batch - 1, var4d.axis - updates4d.axis)。Step 5c 合并时不得用本静态值覆盖 mapper 已算出的 per-case _value_domain。禁止 max=null（null 会让 normal 回退到 (0, 10.0) 而越界）。"
+      }
+    },
+    {
+      "name": "updates",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["float16", "bfloat16"]},
+      "rank": {"sync_with": "var"},
+      "shape": {
+        "constraints": [
+          "rank(updates) == rank(var) (tiling_arch35.cpp:181-183)",
+          "updates.shape[i] == var.shape[i]，对所有 i>=1 且 i != axis (tiling_arch35.cpp:252-259)",
+          "merge 后 updates4d.head == var4d.head 且 updates4d.tail == var4d.tail (tiling_arch35.cpp:269-271)",
+          "merge 后 updates4d.axis <= var4d.axis (tiling_arch35.cpp:272-274)",
+          "merge 后 updates4d.batch == indices.shape[0] 且 <= var4d.batch (tiling_arch35.cpp:265-268)",
+          "updates.shape[-1] > 0 且 updates4d.tail % updates.shape[-1] == 0 (tiling_arch35.cpp:275-277)",
+          "totalSegments = updatesElements / updates.shape[-1]，须满足 totalSegments % quantReptNum == 0 (tiling_arch35.cpp:297-301)",
+          "所有维度必须为正，不支持空 tensor (tiling_arch35.cpp:89-99)"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "smooth_scales",
+      "param_type": "OPTIONAL",
+      "dtype": {"sync_with": "updates"},
+      "rank": {"min": 1, "max": 1},
+      "shape": {
+        "constraints": [
+          "dtype 必须与 updates 一致 (tiling_arch35.cpp:230-232)",
+          "rank(smooth_scales) == 1 (tiling_arch35.cpp:286-290)",
+          "smoothScalesElements == updates.shape[-1] (originalLastDim) (tiling_arch35.cpp:286-290)",
+          "可传 nullptr (OPTIONAL, def.cpp:42-46; tiling_arch35.cpp:202-208 分支)"
+        ]
+      },
+      "value_domain": null
+    }
+  ],
+
+  "attributes": [
+    {
+      "name": "reduce",
+      "type": "string",
+      "range": "\"update\" | \"none\" | \"\" (空串)；其它取值 tiling 返回 GRAPH_FAILED",
+      "default": null,
+      "source": "dynamic_quant_update_scatter_def.cpp:57 (AttrType(REQUIRED).String()); 校验 dynamic_quant_update_scatter_tiling_arch35.cpp:152-154"
+    },
+    {
+      "name": "axis",
+      "type": "int",
+      "range": "归一化后 (axis<0 时 axis += rank) 须满足 0 < axis < rank-1，仅支持内轴；不支持 0 与 -1 (末轴)",
+      "default": 0,
+      "source": "dynamic_quant_update_scatter_def.cpp:58 (AttrType(OPTIONAL).Int(0)); 校验 dynamic_quant_update_scatter_tiling_arch35.cpp:156-161"
+    }
+  ],
+
+  "outputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "shape": {"rule": "same_as_input", "input": "var", "source": "dynamic_quant_update_scatter_infershape.cpp:36-41"}
+    },
+    {
+      "name": "var_scale",
+      "param_type": "REQUIRED",
+      "dtype": {"fixed": "float32"},
+      "shape": {"rule": "same_as_input", "input": "var_scale", "source": "dynamic_quant_update_scatter_infershape.cpp:43-48"}
+    }
+  ],
+
+  "torch_npu_api_exposure": null,
+
+  "notes": [
+    "def.cpp 注册 4 组 dtype 组合 (def.cpp:22-46): (int8, float32, int32, float16, float16) / (int8, float32, int32, bfloat16, bfloat16) / (int8, float32, int64, float16, float16) / (int8, float32, int64, bfloat16, bfloat16)。indices dtype 与 updates dtype 相互独立；smooth_scales dtype 恒等于 updates dtype。",
+    "算子无手写 aclnn 接口 (无 op_host/op_api 目录)；build/aclnn_ops_nn_dynamic_quant_update_scatter.h 为空壳，仅注册 GE 图算子，接口层校验全部落在 tiling。",
+    "输出 var / var_scale 与同名输入在 def.cpp 中均为显式 Output() 声明 (def.cpp:47-56)，语义上为对 var 的原地 scatter 更新，但非隐式 inplace，故未标记 inplace 字段。",
+    "Ascend950 走 regbase tiling 路径 (tiling.cpp:756-761 isRegbase 分派 -> Tiling4DynamicQuantUpdateScatterRegbase)，tiling key 固定为 0 (tiling_arch35.cpp:47,354)；A2 路径的 100-106 多分支 tiling mode 在 A5 不生效。",
+    "var 的 rank 上界 8 取自 CANN ND 格式最大维度限制；源码仅约束 rank >= 3 (MergeTo4D, tiling_arch35.cpp:104) 且 rank(var) == rank(updates)。"
+  ]
+}

@@ -1,0 +1,617 @@
+{
+  "paths": [
+    {
+      "id": "T1K1",
+      "name": "regbase_tilingkey0_smooth_scales_absent",
+      "conditions": [
+        {
+          "var": "compileInfo->isRegbase",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "inputs.hasSmoothScales",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "smoothScales",
+          "op": "==",
+          "value": "nullptr"
+        }
+      ],
+      "input_variables": [
+        "inputs.varShape",
+        "inputs.varScaleShape",
+        "inputs.indicesShape",
+        "inputs.updatesShape",
+        "inputs.indicesRank",
+        "inputs.originalLastDim",
+        "varDesc->GetDataType()",
+        "varScaleDesc->GetDataType()",
+        "indicesDtype",
+        "updatesDtype",
+        "axis",
+        "reduceValue"
+      ],
+      "caller_options": [
+        "smooth_scales_present"
+      ],
+      "internal_variables": [
+        "inputs.coreNum",
+        "inputs.ubSize",
+        "inputs.updateDtypeSize",
+        "inputs.varElements",
+        "inputs.varScaleElements",
+        "inputs.updatesElements",
+        "inputs.var4d",
+        "inputs.updates4d",
+        "quantReptNum",
+        "totalSegments",
+        "totalGroups",
+        "eachCoreGroups",
+        "usedCoreNum",
+        "lastCoreGroups",
+        "ubBytesPerElement",
+        "tileElements",
+        "tilingKey"
+      ],
+      "key_instructions": [
+        "KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)",
+        "REGISTER_TILING_DEFAULT(DynamicQuantUpdateScatterRegbaseTilingData)",
+        "GET_TILING_DATA_WITH_STRUCT(DynamicQuantUpdateScatterRegbaseTilingData, tilingData, tiling)",
+        "DynamicQuantUpdateScatterRegbase<DTYPE_INDICES, DTYPE_UPDATES, false>",
+        "op.Init(var, varScale, indices, updates, smoothScales, &tilingData)",
+        "op.Process()"
+      ],
+      "source": "op_host/dynamic_quant_update_scatter_tiling.cpp:758 → op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:354 → op_kernel/arch35/dynamic_quant_update_scatter.cpp:35-38",
+      "reachability": "reachable",
+      "group": "regbase"
+    },
+    {
+      "id": "T1K2",
+      "name": "regbase_tilingkey0_smooth_scales_present",
+      "conditions": [
+        {
+          "var": "compileInfo->isRegbase",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "inputs.hasSmoothScales",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "smoothScales",
+          "op": "!=",
+          "value": "nullptr"
+        },
+        {
+          "var": "inputs.smoothScalesShape.GetDimNum()",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "var": "inputs.smoothScalesElements",
+          "op": "==",
+          "ref": "inputs.originalLastDim"
+        },
+        {
+          "var": "smoothDesc->GetDataType()",
+          "op": "==",
+          "ref": "updatesDtype"
+        }
+      ],
+      "input_variables": [
+        "inputs.varShape",
+        "inputs.varScaleShape",
+        "inputs.indicesShape",
+        "inputs.updatesShape",
+        "inputs.smoothScalesShape",
+        "inputs.indicesRank",
+        "inputs.originalLastDim",
+        "varDesc->GetDataType()",
+        "varScaleDesc->GetDataType()",
+        "indicesDtype",
+        "updatesDtype",
+        "smoothDesc->GetDataType()",
+        "axis",
+        "reduceValue"
+      ],
+      "caller_options": [
+        "smooth_scales_present"
+      ],
+      "internal_variables": [
+        "inputs.coreNum",
+        "inputs.ubSize",
+        "inputs.updateDtypeSize",
+        "inputs.varElements",
+        "inputs.varScaleElements",
+        "inputs.updatesElements",
+        "inputs.smoothScalesElements",
+        "inputs.var4d",
+        "inputs.updates4d",
+        "quantReptNum",
+        "totalSegments",
+        "totalGroups",
+        "eachCoreGroups",
+        "usedCoreNum",
+        "lastCoreGroups",
+        "ubBytesPerElement",
+        "tileElements",
+        "tilingKey"
+      ],
+      "key_instructions": [
+        "KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)",
+        "REGISTER_TILING_DEFAULT(DynamicQuantUpdateScatterRegbaseTilingData)",
+        "GET_TILING_DATA_WITH_STRUCT(DynamicQuantUpdateScatterRegbaseTilingData, tilingData, tiling)",
+        "DynamicQuantUpdateScatterRegbase<DTYPE_INDICES, DTYPE_UPDATES, true>",
+        "op.Init(var, varScale, indices, updates, smoothScales, &tilingData)",
+        "op.Process()"
+      ],
+      "source": "op_host/dynamic_quant_update_scatter_tiling.cpp:758 → op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:354 → op_kernel/arch35/dynamic_quant_update_scatter.cpp:39-42",
+      "reachability": "reachable",
+      "group": "regbase"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "if (compileInfo != nullptr && compileInfo->isRegbase) {",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling.cpp:758",
+      "variables": [
+        "compileInfo",
+        "compileInfo->isRegbase"
+      ],
+      "semantics": "平台分支：isRegbase 为真时进入 arch35 regbase tiling，否则走 A2 逻辑"
+    },
+    {
+      "id": "C2",
+      "source_expr": "compileInfoPtr->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling.cpp:789",
+      "variables": [
+        "compileInfoPtr->isRegbase"
+      ],
+      "semantics": "isRegbase 由 soc 版本在 TilingParse 阶段置位；IsRegbaseSocVersion 实现不在读取范围内，未溯源，目标平台 ASCEND950 按平台参数代入为 true"
+    },
+    {
+      "id": "C3",
+      "source_expr": "inputs.coreNum <= 0 || inputs.ubSize <= UB_RESERVED_BYTES",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:138",
+      "variables": [
+        "inputs.coreNum",
+        "inputs.ubSize",
+        "UB_RESERVED_BYTES"
+      ],
+      "semantics": "平台核数须为正且 UB 大小须大于 16KB 预留（UB_RESERVED_BYTES = 16 * 1024），否则 tiling 失败"
+    },
+    {
+      "id": "C4",
+      "source_expr": "reduceValue != \"update\" && reduceValue != \"none\" && !reduceValue.empty()",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:152",
+      "variables": [
+        "reduceValue"
+      ],
+      "semantics": "reduce 属性只接受 \"update\"、\"none\" 或空串三种取值；三者均不驱动后续分支"
+    },
+    {
+      "id": "C5",
+      "source_expr": "axis = *axisPtr < 0 ? rank + *axisPtr : *axisPtr;",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:158",
+      "variables": [
+        "axis",
+        "axisPtr",
+        "rank"
+      ],
+      "semantics": "负数 axis 按 rank 归一化为正数索引"
+    },
+    {
+      "id": "C6",
+      "source_expr": "axis <= 0 || axis >= rank - 1",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:159",
+      "variables": [
+        "axis",
+        "rank"
+      ],
+      "semantics": "归一化后的 axis 必须是内部维度，取值范围 [1, rank-2]"
+    },
+    {
+      "id": "C7",
+      "source_expr": "rank != static_cast<int64_t>(inputs.updatesShape.GetDimNum())",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:181",
+      "variables": [
+        "rank",
+        "inputs.updatesShape"
+      ],
+      "semantics": "var 与 updates 的 rank 必须相同"
+    },
+    {
+      "id": "C8",
+      "source_expr": "inputs.indicesRank != INDICES_RANK_ONE && inputs.indicesRank != INDICES_RANK_TWO",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:188",
+      "variables": [
+        "inputs.indicesRank",
+        "INDICES_RANK_ONE",
+        "INDICES_RANK_TWO"
+      ],
+      "semantics": "indices 的 rank 只能是 1 或 2"
+    },
+    {
+      "id": "C9",
+      "source_expr": "inputs.indicesRank == INDICES_RANK_TWO && inputs.indicesShape.GetDim(1) != INDICES_RANK_TWO",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:190",
+      "variables": [
+        "inputs.indicesRank",
+        "inputs.indicesShape"
+      ],
+      "semantics": "rank 为 2 的 indices，其最后一维必须为 2"
+    },
+    {
+      "id": "C10",
+      "source_expr": "!ShapeSize(inputs.varShape, inputs.varElements) ||\n                    !ShapeSize(inputs.varScaleShape, inputs.varScaleElements) ||\n                    !ShapeSize(inputs.indicesShape, inputs.indicesElements) ||\n                    !ShapeSize(inputs.updatesShape, inputs.updatesElements)",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:194-197",
+      "variables": [
+        "inputs.varShape",
+        "inputs.varScaleShape",
+        "inputs.indicesShape",
+        "inputs.updatesShape"
+      ],
+      "semantics": "四个必选输入的所有维度必须为正且元素数不得 int64 溢出"
+    },
+    {
+      "id": "C11",
+      "source_expr": "if (dim <= 0 || !SafeMul(size, dim, size)) {",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:94",
+      "variables": [
+        "dim",
+        "size"
+      ],
+      "semantics": "ShapeSize 内部：任一维度 <= 0（含 0，即空 tensor）即判定 shape 非法，故空 tensor 在 regbase 路径不合法"
+    },
+    {
+      "id": "C12",
+      "source_expr": "varDesc->GetDataType() != ge::DT_INT8 || varScaleDesc->GetDataType() != ge::DT_FLOAT ||\n                    (indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64) ||\n                    (updatesDtype != ge::DT_FLOAT16 && updatesDtype != ge::DT_BF16)",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:220-222",
+      "variables": [
+        "varDesc->GetDataType()",
+        "varScaleDesc->GetDataType()",
+        "indicesDtype",
+        "updatesDtype"
+      ],
+      "semantics": "dtype 组合固定：var=int8，var_scale=float32，indices∈{int32,int64}，updates∈{float16,bfloat16}"
+    },
+    {
+      "id": "C13",
+      "source_expr": "smoothDesc->GetDataType() != updatesDtype",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:230",
+      "variables": [
+        "smoothDesc->GetDataType()",
+        "updatesDtype"
+      ],
+      "semantics": "smooth_scales 的 dtype 必须与 updates 一致"
+    },
+    {
+      "id": "C14",
+      "source_expr": "inputs.varScaleShape.GetDimNum() != rank",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:240",
+      "variables": [
+        "inputs.varScaleShape",
+        "rank"
+      ],
+      "semantics": "var_scale 的 rank 必须与 var 相同"
+    },
+    {
+      "id": "C15",
+      "source_expr": "inputs.varScaleShape.GetDim(dim) != inputs.varShape.GetDim(dim)",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:244",
+      "variables": [
+        "inputs.varScaleShape",
+        "inputs.varShape"
+      ],
+      "semantics": "var_scale 在最后一维之前的所有维度（dim + 1 < rank）必须与 var 相同"
+    },
+    {
+      "id": "C16",
+      "source_expr": "inputs.varScaleShape.GetDim(rank - 1) != 1",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:248",
+      "variables": [
+        "inputs.varScaleShape",
+        "rank"
+      ],
+      "semantics": "var_scale 的最后一维必须为 1"
+    },
+    {
+      "id": "C17",
+      "source_expr": "inputs.updatesShape.GetDim(dim) != inputs.varShape.GetDim(dim)",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:256",
+      "variables": [
+        "inputs.updatesShape",
+        "inputs.varShape",
+        "axis"
+      ],
+      "semantics": "除 dim 0 和 scatter 轴 axis 外，updates 每一维必须与 var 相同"
+    },
+    {
+      "id": "C18",
+      "source_expr": "!MergeTo4D(inputs.varShape, axis, inputs.var4d) ||\n                    !MergeTo4D(inputs.updatesShape, axis, inputs.updates4d)",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:261-262",
+      "variables": [
+        "inputs.varShape",
+        "inputs.updatesShape",
+        "axis",
+        "inputs.var4d",
+        "inputs.updates4d"
+      ],
+      "semantics": "var 与 updates 必须能围绕 axis 合并为 (batch, head, axis, tail) 四维"
+    },
+    {
+      "id": "C19",
+      "source_expr": "if (rank < 3 || axis <= 0 || axis >= rank - 1) {",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:104",
+      "variables": [
+        "rank",
+        "axis"
+      ],
+      "semantics": "MergeTo4D 内部：shape 的 rank 至少为 3，且 axis 必须为内部维度"
+    },
+    {
+      "id": "C20",
+      "source_expr": "inputs.updates4d.batch != inputs.indicesShape.GetDim(0) ||\n                    inputs.updates4d.batch > inputs.var4d.batch",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:265-266",
+      "variables": [
+        "inputs.updates4d",
+        "inputs.indicesShape",
+        "inputs.var4d"
+      ],
+      "semantics": "updates 的 batch 必须等于 indices 首维，且不得超过 var 的 batch"
+    },
+    {
+      "id": "C21",
+      "source_expr": "inputs.updates4d.head != inputs.var4d.head || inputs.updates4d.tail != inputs.var4d.tail",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:269",
+      "variables": [
+        "inputs.updates4d",
+        "inputs.var4d"
+      ],
+      "semantics": "合并后 updates 的非 scatter 维（head/tail）必须与 var 相同"
+    },
+    {
+      "id": "C22",
+      "source_expr": "inputs.updates4d.axis > inputs.var4d.axis",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:272",
+      "variables": [
+        "inputs.updates4d",
+        "inputs.var4d"
+      ],
+      "semantics": "updates 的 scatter 轴长度不得超过 var 的 scatter 轴长度"
+    },
+    {
+      "id": "C23",
+      "source_expr": "inputs.originalLastDim <= 0 || inputs.updates4d.tail % inputs.originalLastDim != 0",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:275",
+      "variables": [
+        "inputs.originalLastDim",
+        "inputs.updates4d"
+      ],
+      "semantics": "合并后的 tail 必须能被 updates 原始最后一维（量化行长）整除"
+    },
+    {
+      "id": "C24",
+      "source_expr": "inputs.var4d.tail % BYTES_PER_BLOCK != 0",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:278",
+      "variables": [
+        "inputs.var4d",
+        "BYTES_PER_BLOCK"
+      ],
+      "semantics": "合并后的 int8 tail 元素数必须 32 字节对齐（BYTES_PER_BLOCK = 32）"
+    },
+    {
+      "id": "C25",
+      "source_expr": "inputs.varElements % inputs.originalLastDim != 0 ||\n                    inputs.varScaleElements != inputs.varElements / inputs.originalLastDim",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:281-282",
+      "variables": [
+        "inputs.varElements",
+        "inputs.originalLastDim",
+        "inputs.varScaleElements"
+      ],
+      "semantics": "var_scale 元素数必须恰好等于量化行数（每个量化行一个 scale）"
+    },
+    {
+      "id": "C26",
+      "source_expr": "inputs.smoothScalesShape.GetDimNum() != 1 ||\n                        inputs.smoothScalesElements != inputs.originalLastDim",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:286-287",
+      "variables": [
+        "inputs.smoothScalesShape",
+        "inputs.smoothScalesElements",
+        "inputs.originalLastDim"
+      ],
+      "semantics": "smooth_scales 必须是 rank 1 且元素数等于原始最后一维"
+    },
+    {
+      "id": "C27",
+      "source_expr": "quantReptNum <= 0 || totalSegments <= 0 || totalSegments % quantReptNum != 0",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:299",
+      "variables": [
+        "quantReptNum",
+        "totalSegments"
+      ],
+      "semantics": "量化分段布局必须合法：总段数必须能被每组段数整除"
+    },
+    {
+      "id": "C28",
+      "source_expr": "const int64_t ubBytesPerElement = inputs.updateDtypeSize + static_cast<int64_t>(sizeof(int8_t)) +\n                                      (inputs.hasSmoothScales ? inputs.updateDtypeSize : 0);",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:308-309",
+      "variables": [
+        "inputs.updateDtypeSize",
+        "inputs.hasSmoothScales",
+        "ubBytesPerElement"
+      ],
+      "semantics": "单元素 UB 占用：updates 一份 + int8 输出一份 + smooth_scales 存在时再加一份；smooth 分支使 UB 单元素开销从 3 增至 5 字节"
+    },
+    {
+      "id": "C29",
+      "source_expr": "int64_t tileElements = (inputs.ubSize - UB_RESERVED_BYTES) / ubBytesPerElement;",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:310",
+      "variables": [
+        "inputs.ubSize",
+        "UB_RESERVED_BYTES",
+        "ubBytesPerElement",
+        "tileElements"
+      ],
+      "semantics": "UB 可容纳元素数 = (UB 总大小 - 16KB 预留) / 单元素字节数"
+    },
+    {
+      "id": "C30",
+      "source_expr": "if (tileElements == 0) {\n        tileElements = std::min(inputs.originalLastDim, VECTOR_LENGTH_FP32);\n    }",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:312-314",
+      "variables": [
+        "tileElements",
+        "inputs.originalLastDim",
+        "VECTOR_LENGTH_FP32"
+      ],
+      "semantics": "内部变量边界检查：UB 算得 tile 为 0 时兜底为 min(原始最后一维, 64)；不改变 tiling key 亦不改变 kernel 实例，仅影响 innerLoopEle 取值"
+    },
+    {
+      "id": "C31",
+      "source_expr": "tileElements = std::min(tileElements, inputs.originalLastDim);",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:315",
+      "variables": [
+        "tileElements",
+        "inputs.originalLastDim"
+      ],
+      "semantics": "tile 元素数不超过量化行长；决定 innerLoopTimes 是否 > 1（行需分多次内循环）"
+    },
+    {
+      "id": "C32",
+      "source_expr": "tileElements = Ops::Base::CeilAlign(tileElements, static_cast<int64_t>(VECTOR_LENGTH_FP32));",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:316",
+      "variables": [
+        "tileElements",
+        "VECTOR_LENGTH_FP32"
+      ],
+      "semantics": "tile 元素数向上对齐到 64（VECTOR_LENGTH_FP32 = 64）"
+    },
+    {
+      "id": "C33",
+      "source_expr": "tileElements <= 0",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:317",
+      "variables": [
+        "tileElements"
+      ],
+      "semantics": "UB 必须至少容纳一个向量 tile"
+    },
+    {
+      "id": "C34",
+      "source_expr": "tiling->innerLoopTail = inputs.originalLastDim % tileElements;",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:348",
+      "variables": [
+        "inputs.originalLastDim",
+        "tileElements"
+      ],
+      "semantics": "内循环尾块元素数；为 0 表示量化行长可被 tile 整除，无尾块"
+    },
+    {
+      "id": "C35",
+      "source_expr": "workspaces[0] = WORKSPACE_BYTES;",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:352",
+      "variables": [
+        "WORKSPACE_BYTES"
+      ],
+      "semantics": "workspace 固定申请 32MB（WORKSPACE_BYTES = 32 * 1024 * 1024）"
+    },
+    {
+      "id": "C36",
+      "source_expr": "context->SetTilingKey(TILING_KEY_REGBASE);",
+      "source_location": "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp:354",
+      "variables": [
+        "TILING_KEY_REGBASE"
+      ],
+      "semantics": "regbase 路径无条件设置 tiling key = 0（TILING_KEY_REGBASE = 0），为该平台唯一 key"
+    },
+    {
+      "id": "C37",
+      "source_expr": "if (var == nullptr || varScale == nullptr || indices == nullptr || updates == nullptr || tiling == nullptr) {\n        return;\n    }",
+      "source_location": "op_kernel/arch35/dynamic_quant_update_scatter.cpp:30-32",
+      "variables": [
+        "var",
+        "varScale",
+        "indices",
+        "updates",
+        "tiling"
+      ],
+      "semantics": "kernel 侧必选输入空指针防御，命中则直接返回不执行任何计算"
+    },
+    {
+      "id": "C38",
+      "source_expr": "if (smoothScales == nullptr) {",
+      "source_location": "op_kernel/arch35/dynamic_quant_update_scatter.cpp:35",
+      "variables": [
+        "smoothScales"
+      ],
+      "semantics": "kernel 侧唯一 dispatch 条件：按 smooth_scales 指针是否为空选择模板第三参数 false/true"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": [
+        "kernel 单入口 dynamic_quant_update_scatter (op_kernel/arch35/dynamic_quant_update_scatter.cpp:23)，无 Tensor/Scalar 或 inplace/outplace 变体",
+        "Scout-K dispatch 类型 = C（0 条 tiling key 分支）"
+      ]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling 仅使用 GetOriginShape() (arch35.cpp:176-179)，无 format 判断分支",
+        "shape 统一经 MergeTo4D 归一为 (batch, head, axis, tail) (arch35.cpp:101-127)"
+      ]
+    },
+    "mode_variants": {
+      "status": "na",
+      "evidence": [
+        "reduce 属性仅做取值校验，不驱动任何分支 (arch35.cpp:152)",
+        "regbase 路径无 static/dynamic 模式切换，tiling key 恒为 TILING_KEY_REGBASE=0 (arch35.cpp:47, 354)"
+      ]
+    },
+    "quant_variants": {
+      "status": "covered",
+      "evidence": [
+        "仅支持按原始最后一维分行的 dynamic per-row int8 量化：quantReptNum = updates4d.tail / originalLastDim (arch35.cpp:297)",
+        "var_scale 每量化行一个 scale (arch35.cpp:281-282)",
+        "smooth 量化变体由 T1K2 覆盖，非 smooth 由 T1K1 覆盖"
+      ]
+    },
+    "optional_input_combos": {
+      "status": "covered",
+      "evidence": [
+        "smooth_scales 是唯一可选输入 (arch35.cpp:202 GetOptionalInputShape)",
+        "absent → T1K1 (kernel:35-38)；present → T1K2 (kernel:39-42)"
+      ]
+    },
+    "dispatch_coverage": {
+      "status": "covered",
+      "evidence": [
+        "S2P0_source_scope.md 声明 kernel 总计 0 条 key，pattern=C；orphan_keys 差集为空，无孤儿 dispatch，无 dead 路径",
+        "kernel P0 内 2 条模板 dispatch 分支 (kernel:36, kernel:40) 全部映射为 T1K1 / T1K2",
+        "kernel:30-32 必选输入空指针守卫为防御性早退分支，无 key_instructions，未建模为独立路径"
+      ]
+    },
+    "tiling_analysis": {
+      "status": "covered",
+      "evidence": [
+        "regbase 入口 Tiling4DynamicQuantUpdateScatterRegbase(arch35.cpp:364) 全链路已读：GetPlatformInfo(129) → GetShapesAndDtypes(165) → GetAndCheckAttributes(145) → CheckShapeRelations(237) → FillTilingData(295)",
+        "类内辅助函数 SafeMul(77) / ShapeSize(89) / MergeTo4D(101) 已完整读取",
+        "未溯源外部符号（实现文件不在 S2P0_source_scope.md 读取范围内，按 00-source-reading-rules.md 行为约束暂存，由主 Agent 决定是否补充）：Ops::NN::OpTiling::IsRegbaseSocVersion (tiling.cpp:789，决定 regbase/A2 平台分支，目标平台 ASCEND950 按平台参数代入为 true)；Ops::Base::CeilDiv (arch35.cpp:304, 305, 347)；Ops::Base::CeilAlign (arch35.cpp:316)；Ops::NN::OpTiling::EnsureNotScalar (arch35.cpp:176-179, 204)；ge::GetSizeByDataType (arch35.cpp:225)",
+        "kernel 实现模板 DynamicQuantUpdateScatterRegbase 的定义文件 op_kernel/arch35/dynamic_quant_update_scatter_regbase.h 不在读取范围内：indicesShapeRank(1/2) 等由 tiling data 驱动的运行时数据分支位于该文件内，本次未展开，故未派生对应路径",
+        "非 regbase(A2) tiling 分支 (tiling.cpp:763-776, Tiling4DynamicQuantUpdateScatterCache) 对应的 kernel 文件 op_kernel/dynamic_quant_update_scatter.cpp 已被 S2P0_source_scope.md 判为目标平台不可达并排除读取，故该分支未建模为路径",
+        "tileElements==0 兜底分支 (arch35.cpp:312-314) 经 01-step4-path-schema.md §判定流程 4c/4d 判定：不导致 key 重新赋值，也不改变 key_instructions，故不构成独立降级路径，已记录为约束 C30"
+      ]
+    }
+  },
+  "op_name": "dynamic_quant_update_scatter",
+  "platform": "ASCEND950",
+  "groups": [
+    "regbase"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "operator": "dynamic_quant_update_scatter",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 2,
+    "valid_files": 2,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_host/dynamic_quant_update_scatter_tiling.cpp",
+      "priority": "P0",
+      "registrations": [
+        {
+          "macro": "IMPL_OP_OPTILING",
+          "op_name": "DynamicQuantUpdateScatter",
+          "entry_type": "function",
+          "entry_function": "TilingForDynamicQuantUpdateScatter",
+          "entry_file": "op_host/dynamic_quant_update_scatter_tiling.cpp",
+          "entry_line": 752,
+          "entry_in_p0": true,
+          "hop": 0
+        }
+      ],
+      "key_setting": "SetTilingKey",
+      "platform_branches": [
+        {
+          "pattern": "IsRegbaseSocVersion",
+          "line": 789
+        }
+      ]
+    }
+  ],
+  "p1_files": [
+    "op_host/dynamic_quant_update_scatter_tiling.h",
+    "op_host/dynamic_quant_update_scatter_tiling_arch35.cpp",
+    "op_host/dynamic_quant_update_scatter_tiling_arch35.h"
+  ],
+  "excluded": []
+}

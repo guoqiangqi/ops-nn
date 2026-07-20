@@ -1,0 +1,7 @@
+{
+  "groups": ["regbase"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "regbase"},
+    {"id": "T1K2", "reachability": "reachable", "group": "regbase"}
+  ]
+}
