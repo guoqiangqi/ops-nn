@@ -1,0 +1,41 @@
+{
+  "operator": "dynamic_quant_update_scatter",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 2,
+    "valid_files": 1,
+    "excluded_files": 1
+  },
+  "entries": [
+    {
+      "file": "arch35/dynamic_quant_update_scatter.cpp",
+      "dispatch_type": "C",
+      "entry_mechanism": "单 kernel 入口，无 dispatch 分支",
+      "entry_functions": [
+        {
+          "name": "dynamic_quant_update_scatter",
+          "line": 23,
+          "is_template": false
+        }
+      ],
+      "keys": [],
+      "active_key_count": 0,
+      "total_key_count": 0
+    }
+  ],
+  "excluded": [
+    {
+      "file": "dynamic_quant_update_scatter.cpp",
+      "reason": "Ascend910B 实现（非 arch35），目标 Ascend950 不可达",
+      "key_count": 7
+    }
+  ],
+  "cross_validation": {
+    "extracted_count": 0,
+    "grep_count": 0,
+    "match": true
+  }
+}

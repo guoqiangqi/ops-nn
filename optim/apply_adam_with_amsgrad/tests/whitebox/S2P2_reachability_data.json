@@ -1,0 +1,12 @@
+{
+  "groups": ["empty_tensor", "ub_clamp_single_tile", "ub_bound_multi_loop"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "empty_tensor"},
+    {"id": "T2K1", "reachability": "dead", "dead_reason": "platform_constant_excludes_branch: ubFactor <= 0 恒不成立。tiling_arch35.cpp:205-206 在本平台代入 ubSize=248KB=253952B、FP32_BYTES_PER_ELEM=72（C8）得 maxElemsByUb=FloorDiv(253952,72)=3527，再经 FloorAlign(3527, alignElems=8)=3520 > 0，故 L207 的兜底分支 `if (ubFactor <= 0) { ubFactor = alignElems; }`（C12）在 ASCEND950/DAV_3510 上恒不可达。该分支仅在 ubSize < 72*8=576B 的平台上才可能进入，而 C3（tiling_arch35.cpp:77）已拦截 ubSize==0，其余合法 ubSize 均远大于 576B。"},
+    {"id": "T2K2", "reachability": "dead", "dead_reason": "platform_constant_excludes_branch: 同 T2K1——前置条件 ubFactor <= 0 在本平台恒不成立（ubFactor=FloorAlign(FloorDiv(253952,72),8)=3520 > 0，tiling_arch35.cpp:205-209）。beta1_power==1.0 使 denom==0 的 K2 子条件本身可达（kernel.h:115-118），但只能在 T3K2/T4K2 下观测，无法与 T2 的 ubFactor<=0 兜底分支同时成立。"},
+    {"id": "T3K1", "reachability": "reachable", "group": "ub_clamp_single_tile"},
+    {"id": "T3K2", "reachability": "reachable", "group": "ub_clamp_single_tile"},
+    {"id": "T4K1", "reachability": "reachable", "group": "ub_bound_multi_loop"},
+    {"id": "T4K2", "reachability": "reachable", "group": "ub_bound_multi_loop"}
+  ]
+}

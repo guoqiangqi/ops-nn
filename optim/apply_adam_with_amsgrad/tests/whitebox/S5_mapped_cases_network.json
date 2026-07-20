@@ -1,0 +1,1834 @@
+{
+  "cases": [
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 9408,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00000",
+      "_source": "ResNet50_Adam",
+      "_reason": "conv1 7x7 stem convolution weight [64,3,7,7], 9408 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 256,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              256
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00001",
+      "_source": "ResNet50_Adam",
+      "_reason": "BatchNorm gamma/beta affine parameter [256], 256 elements (\u5c0f\u5f20\u91cf\u5355\u6838\u8def\u5f84)"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 589824,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00002",
+      "_source": "ResNet50_Adam",
+      "_reason": "layer3 bottleneck 3x3 conv weight [256,256,3,3], 589824 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 2359296,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00003",
+      "_source": "ResNet50_Adam",
+      "_reason": "layer4 bottleneck 3x3 conv weight [512,512,3,3], 2359296 elements\uff08\u591a\u6838\u6ee1\u8f7d\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 2048000,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1000,
+              2048
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00004",
+      "_source": "ResNet50_Adam",
+      "_reason": "\u6700\u7ec8 fc \u5206\u7c7b\u5c42\u6743\u91cd [1000,2048], 2048000 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 1000,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1000
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00005",
+      "_source": "ResNet50_Adam",
+      "_reason": "fc \u5206\u7c7b\u5c42 bias [1000], 1000 elements\uff08\u975e 32B \u5bf9\u9f50\u5c3e\u5757\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 589824,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              768,
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00006",
+      "_source": "BERT_base_AdamW",
+      "_reason": "self-attention Q/K/V \u6295\u5f71\u6743\u91cd [768,768], 589824 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 2359296,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              3072,
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00007",
+      "_source": "BERT_base_AdamW",
+      "_reason": "FFN intermediate dense \u6743\u91cd [3072,768], 2359296 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 768,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00008",
+      "_source": "BERT_base_AdamW",
+      "_reason": "LayerNorm gamma \u53c2\u6570 [768], 768 elements\uff08\u5c0f\u5f20\u91cf\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 23440896,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              30522,
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00009",
+      "_source": "BERT_base_AdamW",
+      "_reason": "word embedding \u8868 [30522,768], 23440896 elements\uff08\u672c\u96c6\u6700\u5927\u914d\u7f6e\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 2359296,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              768,
+              3072
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00010",
+      "_source": "GPT2_small_AdamW",
+      "_reason": "mlp c_fc \u6743\u91cd [768,3072], 2359296 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 786432,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1024,
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00011",
+      "_source": "GPT2_small_AdamW",
+      "_reason": "position embedding wpe [1024,768], 786432 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 589824,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00012",
+      "_source": "ViT_B_16_AdamW",
+      "_reason": "patch embedding conv \u6743\u91cd [768,3,16,16], 589824 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 151296,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              197,
+              768
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00013",
+      "_source": "ViT_B_16_AdamW",
+      "_reason": "position embedding [1,197,768], 151296 elements\uff083 \u7ef4\u542b\u524d\u5bfc 1 \u8f74\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 4096,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00014",
+      "_source": "LLaMA_7B_AdamW",
+      "_reason": "RMSNorm weight [4096], 4096 elements\uff08\u5c0f\u5f20\u91cf\uff09"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 4194304,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1024,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00015",
+      "_source": "LLaMA_7B_AdamW_TP4",
+      "_reason": "attention wq \u5217\u5207\u5206\u6743\u91cd\u5206\u7247 [1024,4096] (TP=4, 4096/4), 4194304 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 11272192,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2752,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00016",
+      "_source": "LLaMA_7B_AdamW_TP4",
+      "_reason": "mlp gate_proj \u5217\u5207\u5206\u6743\u91cd\u5206\u7247 [2752,4096] (TP=4, 11008/4), 11272192 elements"
+    },
+    {
+      "params": {
+        "var_dtype": "float32",
+        "totalNum": 16384000,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08,
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4000,
+              4096
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00017",
+      "_source": "LLaMA_7B_AdamW_TP8",
+      "_reason": "lm_head \u8bcd\u8868\u5207\u5206\u6743\u91cd\u5206\u7247 [4000,4096] (TP=8, 32000/8), 16384000 elements"
+    }
+  ]
+}

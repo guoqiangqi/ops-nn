@@ -1,0 +1,3658 @@
+{
+  "cases": [
+    {
+      "params": {
+        "_group": "empty_tensor",
+        "var_dtype": "float32",
+        "path": "T1K1",
+        "key": 0,
+        "totalNum": 0,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              0,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00000"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 1,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00001"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 131072,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              16,
+              8,
+              8,
+              8
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00002"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 1,
+        "beta1_power": 0.1,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00003"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 252864,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00004"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 4097,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              241,
+              17,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00005"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 131072,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              512,
+              256
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00006"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 4097,
+        "beta1_power": 0.1,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              241,
+              17
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00007"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 252864,
+        "beta1_power": 0.1,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              439,
+              4,
+              4,
+              3,
+              3,
+              2,
+              2
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00008"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 252864,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              252864
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00009"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K1",
+        "key": 0,
+        "totalNum": 8,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00010"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K2",
+        "key": 0,
+        "totalNum": 1,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00011"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K2",
+        "key": 0,
+        "totalNum": 252864,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              439,
+              12,
+              8,
+              6
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00012"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K2",
+        "key": 0,
+        "totalNum": 4097,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              241,
+              17,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00013"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K2",
+        "key": 0,
+        "totalNum": 8,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              8
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00014"
+    },
+    {
+      "params": {
+        "_group": "ub_clamp_single_tile",
+        "var_dtype": "float32",
+        "path": "T3K2",
+        "key": 0,
+        "totalNum": 131072,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              32,
+              16,
+              16,
+              16
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00015"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 252865,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00016"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 253448,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              4,
+              2
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00017"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 252865,
+        "beta1_power": 0.1,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00018"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 786433,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              786433,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00019"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 253441,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              253441
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00020"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 786433,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              786433,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00021"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 252865,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00022"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 1000000,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00023"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 253440,
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              12,
+              12,
+              11,
+              10
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00024"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K1",
+        "key": 0,
+        "totalNum": 253448,
+        "beta1_power": 0.5,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              8
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00025"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 252865,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              491,
+              103,
+              5,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00026"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 500000,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              5
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00027"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 253441,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              13339,
+              19
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00028"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 253440,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              528,
+              480
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00029"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 253448,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2437,
+              13,
+              2,
+              2,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00030"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 786433,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              786433,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00031"
+    },
+    {
+      "params": {
+        "_group": "ub_bound_multi_loop",
+        "var_dtype": "float32",
+        "path": "T4K2",
+        "key": 0,
+        "totalNum": 1000000,
+        "beta1_power": 1.0,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "vhat": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          },
+          "beta1_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "beta2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "epsilon": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00032"
+    }
+  ]
+}

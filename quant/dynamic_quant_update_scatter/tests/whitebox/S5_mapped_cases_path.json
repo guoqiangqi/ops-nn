@@ -1,0 +1,2190 @@
+{
+  "cases": [
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 1,
+        "rank": 4,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 64,
+        "indicesRank": 2,
+        "updates4dBatch": 1,
+        "var4dBatch": 64,
+        "var4dAxis": 16,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              64,
+              1,
+              16,
+              64
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              1,
+              16,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1,
+              2
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 15
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              64,
+              1,
+              16,
+              64
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              1,
+              16,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00000"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 5,
+        "axis": 3,
+        "var4dHead": 6,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 256,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 255
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              2,
+              3,
+              1,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00001"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "bfloat16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 3,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 2,
+        "updates4dBatch": 1,
+        "var4dBatch": 64,
+        "var4dAxis": 64,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              64,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1,
+              2
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 63
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              128
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              64,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00002"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "update",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 256,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 4,
+        "var4dAxis": 256,
+        "updates4dAxis": 64
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 192
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64,
+              256
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00003"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 1,
+        "rank": 3,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 2,
+        "var4dBatch": 2,
+        "var4dAxis": 2,
+        "updates4dAxis": 2
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              2
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 0
+            }
+          },
+          "updates": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00004"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 256,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 4,
+        "var4dAxis": 256,
+        "updates4dAxis": 64
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 192
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64,
+              256
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00005"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -3,
+        "var4dHead": 4,
+        "quantReptNum": 2,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 32,
+        "var4dBatch": 32,
+        "var4dAxis": 128,
+        "updates4dAxis": 8
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              32
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 120
+            }
+          },
+          "updates": {
+            "shape": [
+              32,
+              4,
+              8,
+              2,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00006"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 0,
+        "rank": 4,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 4,
+        "originalLastDim": 32,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 256,
+        "updates4dAxis": 256
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              256,
+              4,
+              32
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              256,
+              4,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 0
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              256,
+              4,
+              32
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              256,
+              4,
+              32
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              256,
+              4,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00007"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 4,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 576,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 128,
+        "updates4dAxis": 8
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              1,
+              128,
+              576
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              1,
+              128,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 120
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              1,
+              8,
+              576
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              1,
+              128,
+              576
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              1,
+              128,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00008"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 5,
+        "axis": 3,
+        "var4dHead": 6,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 2,
+        "var4dBatch": 2,
+        "var4dAxis": 64,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              2
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 63
+            }
+          },
+          "updates": {
+            "shape": [
+              2,
+              2,
+              3,
+              1,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00009"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 1,
+        "rank": 4,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 64,
+        "indicesRank": 2,
+        "updates4dBatch": 1,
+        "var4dBatch": 64,
+        "var4dAxis": 16,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              64,
+              1,
+              16,
+              64
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              1,
+              16,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1,
+              2
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 15
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              64
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              64,
+              1,
+              16,
+              64
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              1,
+              16,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00010"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 5,
+        "axis": 3,
+        "var4dHead": 6,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 256,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 255
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              2,
+              3,
+              1,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              128
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              2,
+              3,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00011"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "bfloat16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 3,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 2,
+        "updates4dBatch": 1,
+        "var4dBatch": 64,
+        "var4dAxis": 64,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              64,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1,
+              2
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 63
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              128
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": {
+            "shape": [
+              128
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              64,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              64,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00012"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "update",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 256,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 4,
+        "var4dAxis": 256,
+        "updates4dAxis": 64
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 192
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64,
+              256
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": {
+            "shape": [
+              256
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00013"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 1,
+        "rank": 3,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 2,
+        "var4dBatch": 2,
+        "var4dAxis": 2,
+        "updates4dAxis": 2
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              2
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 0
+            }
+          },
+          "updates": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              128
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00014"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 256,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 4,
+        "var4dAxis": 256,
+        "updates4dAxis": 64
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 192
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              1,
+              64,
+              256
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              256
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              256
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              4,
+              1,
+              1,
+              256,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00015"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 1,
+        "rank": 5,
+        "axis": -3,
+        "var4dHead": 4,
+        "quantReptNum": 2,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 32,
+        "var4dBatch": 32,
+        "var4dAxis": 128,
+        "updates4dAxis": 8
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              32
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 120
+            }
+          },
+          "updates": {
+            "shape": [
+              32,
+              4,
+              8,
+              2,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              128
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              32,
+              4,
+              128,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00016"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "none",
+        "axisAttrNegative": 0,
+        "rank": 4,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 4,
+        "originalLastDim": 32,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 256,
+        "updates4dAxis": 256
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              256,
+              4,
+              32
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              256,
+              4,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 0
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              256,
+              4,
+              32
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              32
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              256,
+              4,
+              32
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              256,
+              4,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00017"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "",
+        "axisAttrNegative": 1,
+        "rank": 4,
+        "axis": -2,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 576,
+        "indicesRank": 1,
+        "updates4dBatch": 3,
+        "var4dBatch": 16,
+        "var4dAxis": 128,
+        "updates4dAxis": 8
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              16,
+              1,
+              128,
+              576
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              1,
+              128,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              3
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 120
+            }
+          },
+          "updates": {
+            "shape": [
+              3,
+              1,
+              8,
+              576
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": {
+            "shape": [
+              576
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              16,
+              1,
+              128,
+              576
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              16,
+              1,
+              128,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00018"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int64",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 5,
+        "axis": 3,
+        "var4dHead": 6,
+        "quantReptNum": 1,
+        "originalLastDim": 128,
+        "indicesRank": 1,
+        "updates4dBatch": 2,
+        "var4dBatch": 2,
+        "var4dAxis": 64,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              2
+            ],
+            "dtype": "int64",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 63
+            }
+          },
+          "updates": {
+            "shape": [
+              2,
+              2,
+              3,
+              1,
+              128
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              128
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              128
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              2,
+              2,
+              3,
+              64,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00019"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 3,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 79232,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 1,
+        "var4dAxis": 2,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              79232
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 1
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              79232
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              79232
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00020"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K1",
+        "key": 0,
+        "hasSmoothScales": 0,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 3,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 79232,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 1,
+        "var4dAxis": 2,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              79232
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 1
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              79232
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": null
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              79232
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00021"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "float16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 3,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 47552,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 1,
+        "var4dAxis": 2,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              47552
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 1
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              47552
+            ],
+            "dtype": "float16"
+          },
+          "smooth_scales": {
+            "shape": [
+              47552
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              47552
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00022"
+    },
+    {
+      "params": {
+        "_group": "regbase",
+        "var_dtype": "int8",
+        "path": "T1K2",
+        "key": 0,
+        "hasSmoothScales": 1,
+        "var_scale_dtype": "float32",
+        "indices_dtype": "int32",
+        "updates_dtype": "bfloat16",
+        "reduce": "update",
+        "axisAttrNegative": 0,
+        "rank": 3,
+        "axis": 1,
+        "var4dHead": 1,
+        "quantReptNum": 1,
+        "originalLastDim": 47552,
+        "indicesRank": 1,
+        "updates4dBatch": 1,
+        "var4dBatch": 1,
+        "var4dAxis": 2,
+        "updates4dAxis": 1
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              47552
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "indices": {
+            "shape": [
+              1
+            ],
+            "dtype": "int32",
+            "_value_domain": {
+              "type": "range",
+              "min": 0,
+              "max": 1
+            }
+          },
+          "updates": {
+            "shape": [
+              1,
+              1,
+              47552
+            ],
+            "dtype": "bfloat16"
+          },
+          "smooth_scales": {
+            "shape": [
+              47552
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1,
+              2,
+              47552
+            ],
+            "dtype": "int8"
+          },
+          "var_scale": {
+            "shape": [
+              1,
+              2,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00023"
+    }
+  ]
+}
