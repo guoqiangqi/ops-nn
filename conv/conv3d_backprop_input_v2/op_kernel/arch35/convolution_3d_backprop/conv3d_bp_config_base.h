@@ -51,7 +51,7 @@ struct GetDstType<float> {
     using Type = float;
 };
 
-#if (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 template <>
 struct GetDstType<half> {
     using Type = int32_t;
