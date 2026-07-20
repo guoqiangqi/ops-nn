@@ -23,6 +23,7 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_3510, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV4, BatchMatMulV3BasicStreamKTiling, DAV_3510, BATCH_STREAM_K);
 
 MatMulV3L0C2Out BatchMatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 {

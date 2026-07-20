@@ -41,7 +41,7 @@ ge::graphStatus BatchMatMulV3Tiling::DoTiling()
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     NpuArch npuArch = static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->npuArch;
-    MMRegisterCfg registerCfg{"BatchMatMulV3", npuArch, strategy::GetBatchMatMulV3Priorities(npuArch)};
+    MMRegisterCfg registerCfg{context_->GetNodeType(), npuArch, strategy::GetBatchMatMulV3Priorities(npuArch)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 

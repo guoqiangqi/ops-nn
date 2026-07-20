@@ -27,6 +27,8 @@ using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); // supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV4, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV4, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); // supportMmadS8S4平台
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
 {
@@ -80,7 +82,8 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
 
 void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
 {
-    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0 ||
+                         strcmp(context_->GetNodeType(), "BatchMatMulV4") == 0;
     bool isNonContiguous = context_->InputIsView(0) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 0) &&
                            context_->InputIsView(1) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1);
     // FP32切K判断

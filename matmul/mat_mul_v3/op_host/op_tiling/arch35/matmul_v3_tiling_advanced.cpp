@@ -51,7 +51,7 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
     }
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
-    if (strcmp(context.GetNodeType(), "MatMulV3") == 0) {
+    if (strcmp(context.GetNodeType(), "MatMulV3") == 0 || strcmp(context.GetNodeType(), "BatchMatMulV4") == 0) {
         if (context.GetAttrs()->GetAttrNum() >= OFFSET_X_ATTR_NUM) {
             int64_t offsetX = *context.GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_ATTR_INDEX);
             args.isAvoidTensorApi = offsetX == OFFSET_X_AVOID_TENSOR_API;
@@ -411,9 +411,10 @@ ge::graphStatus MatMulV3Tiling::GetShape()
 ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
 {
     const bool isMatMulV3 = (strcmp(context_->GetNodeType(), "MatMulV3") == 0);
-    const bool isBatchMatMulV3 = (strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0);
-    if (!isBatchMatMulV3 && !isMatMulV3) {
-        // apply no additional checks for ops other than MMV3, BMMV3, for now
+    const bool isBatchMatMul = (strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0) ||
+                               (strcmp(context_->GetNodeType(), "BatchMatMulV4") == 0);
+    if (!isBatchMatMul && !isMatMulV3) {
+        // apply no additional checks for ops other than MMV3 and BMM, for now
         return ge::GRAPH_SUCCESS;
     }
 

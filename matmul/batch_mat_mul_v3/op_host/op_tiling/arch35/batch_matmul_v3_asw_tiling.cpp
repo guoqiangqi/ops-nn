@@ -25,6 +25,8 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswTiling, DAV_3510, BASE);
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswTiling, DAV_RESV, BASE); // supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV4, BatchMatMulV3AswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV4, BatchMatMulV3AswTiling, DAV_RESV, BASE); // supportMmadS8S4平台
 
 ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 {
@@ -45,7 +47,8 @@ ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 
 void BatchMatMulV3AswTiling::CheckTensorApiSupport()
 {
-    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0 ||
+                         strcmp(context_->GetNodeType(), "BatchMatMulV4") == 0;
     bool isNonContiguous = context_->InputIsView(0) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 0) &&
                            context_->InputIsView(1) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1);
     // FP32切K判断
