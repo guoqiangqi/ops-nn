@@ -88,8 +88,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     }
 
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(wIn) * sizeof(int32_t), dataBlock);
-    this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
-    this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
+    if (wOut > wIn) {
+        this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
+        this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
+    }
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -634,7 +636,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Process()
     if (!isSlim) {
         this->CalWKernelInfo();
     }
-    CalWiToWoInfo();
+    if (wOut > wIn) {
+        CalWiToWoInfo();
+    }
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
