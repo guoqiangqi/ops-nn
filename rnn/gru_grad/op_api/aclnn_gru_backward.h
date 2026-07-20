@@ -24,7 +24,7 @@ extern "C" {
 #endif
 
 /**
-* @brief aclnnGruBackward第一段接口，根据计算流程计算workspace大小。
+* @brief aclnnGRUBackward第一段接口，根据计算流程计算workspace大小。
 * @domain aclnn_ops_train
 *
 * @param input [in] GRU输入序列 x，shape 见下：
@@ -70,7 +70,7 @@ extern "C" {
 *   shape: [D * numLayers, batchSize, hiddenSize]
 * @param dparamsOut [out] 权重和偏置梯度 TensorList，排布与 params 一致
 */
-ACLNN_API aclnnStatus aclnnGruBackwardGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnGRUBackwardGetWorkspaceSize(
     const aclTensor *input,
     const aclTensorList *hx,
     const aclTensorList *params,
@@ -93,9 +93,9 @@ ACLNN_API aclnnStatus aclnnGruBackwardGetWorkspaceSize(
     aclOpExecutor **executor);
 
 /**
-* @brief aclnnGruBackward第二段接口，执行计算。
+* @brief aclnnGRUBackward第二段接口，执行计算。
 */
-ACLNN_API aclnnStatus aclnnGruBackward(
+ACLNN_API aclnnStatus aclnnGRUBackward(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,

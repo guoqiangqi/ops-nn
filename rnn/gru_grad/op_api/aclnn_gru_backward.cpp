@@ -401,7 +401,7 @@ static aclnnStatus GruBackwardSingleLayerUniDir(
 
 // ==================== L2 API 实现 ====================
 
-aclnnStatus aclnnGruBackwardGetWorkspaceSize(
+aclnnStatus aclnnGRUBackwardGetWorkspaceSize(
     const aclTensor *input,
     const aclTensorList *hx,
     const aclTensorList *params,
@@ -423,7 +423,7 @@ aclnnStatus aclnnGruBackwardGetWorkspaceSize(
     uint64_t *workspaceSize,
     aclOpExecutor **executor)
 {
-    L2_DFX_PHASE_1(aclnnGruBackward,
+    L2_DFX_PHASE_1(aclnnGRUBackward,
         DFX_IN(input, hx, params, dy, dh, r, z, n, h_n, h, batchSizesOptional),
         DFX_OUT(dxOut, dhPrevOut, dparamsOut));
 
@@ -439,7 +439,7 @@ aclnnStatus aclnnGruBackwardGetWorkspaceSize(
     // 限制: 当前仅支持单层单向
     if (numLayers != 1 || bidirectional) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "aclnnGruBackward currently only supports single-layer unidirectional. "
+            "aclnnGRUBackward currently only supports single-layer unidirectional. "
             "numLayers=%ld, bidirectional=%d", numLayers, bidirectional);
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -447,7 +447,7 @@ aclnnStatus aclnnGruBackwardGetWorkspaceSize(
     // batchFirst 暂不支持 (kernel 期望 [T, B, I])
     if (batchFirst) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "aclnnGruBackward currently does not support batchFirst=true.");
+            "aclnnGRUBackward currently does not support batchFirst=true.");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -503,10 +503,10 @@ aclnnStatus aclnnGruBackwardGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnGruBackward(void *workspace, uint64_t workspaceSize,
+aclnnStatus aclnnGRUBackward(void *workspace, uint64_t workspaceSize,
                               aclOpExecutor *executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnGruBackward);
+    L2_DFX_PHASE_2(aclnnGRUBackward);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
