@@ -40,8 +40,8 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 template <typename T>
 __aicore__ inline T CeilDiv(T a, T b)
 {
-    using type = typename std::conditional<
-        sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
+    using type = typename std::conditional<sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t,
+                                           uint64_t>::type;
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b);
     return static_cast<T>(res);
 }
@@ -49,8 +49,8 @@ __aicore__ inline T CeilDiv(T a, T b)
 template <typename T>
 __aicore__ inline T CeilAlign(T a, T b)
 {
-    using type = typename std::conditional<
-        sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
+    using type = typename std::conditional<sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t,
+                                           uint64_t>::type;
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b) * static_cast<type>(b);
     return static_cast<T>(res);
 }
@@ -64,7 +64,7 @@ __aicore__ inline T Aligned(T value, T alignment)
     return (value + alignment - 1) / alignment * alignment;
 }
 
-} // namespace
+} // namespace NormCommonRegbase
 
 constexpr int32_t VL_SIZE = NormCommonRegbase::GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / static_cast<int32_t>(sizeof(float)));
@@ -85,8 +85,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 };
 
 template <typename U>
-__aicore__ inline void LoadTwoCloseRegVF(
-    RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr, uint16_t offset)
+__aicore__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr,
+                                         uint16_t offset)
 {
     if constexpr (IsSameType<U, float>::value) {
         DataCopy(dstA, srcAddr + offset);
@@ -98,8 +98,8 @@ __aicore__ inline void LoadTwoCloseRegVF(
 }
 
 template <typename U>
-__aicore__ inline void CastAddVF(
-    RegTensor<float>& dstReg, RegTensor<U>& src1Reg, RegTensor<U>& src2Reg, MaskReg& pregLoop)
+__aicore__ inline void CastAddVF(RegTensor<float>& dstReg, RegTensor<U>& src1Reg, RegTensor<U>& src2Reg,
+                                 MaskReg& pregLoop)
 {
     if constexpr (IsSameType<U, float>::value) {
         Add(dstReg, src1Reg, src2Reg, pregLoop);
@@ -116,8 +116,8 @@ __aicore__ inline void CastAddVF(
  * @param offset idx of VF loop.
  */
 template <typename T>
-__aicore__ inline void LoadCastRegVF(
-    RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset, MaskReg& pregLoop)
+__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset,
+                                     MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy(dstTensor, srcAddr + offset * V_LENGTH);
@@ -129,8 +129,8 @@ __aicore__ inline void LoadCastRegVF(
 }
 
 template <typename T>
-__aicore__ inline void CastStoreTwoCloseRegVF(
-    __local_mem__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB, uint16_t offset, MaskReg& pregLoop)
+__aicore__ inline void CastStoreTwoCloseRegVF(__local_mem__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB,
+                                              uint16_t offset, MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy(dstAddr + offset, srcA, pregLoop);
@@ -154,8 +154,9 @@ __aicore__ inline void CastStoreTwoCloseRegVF(
  */
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
 __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U>& xOutLocal,
-    LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local, LocalTensor<U>& x2Local, LocalTensor<float>& workLocal,
-    uint32_t dstOffset, uint32_t count, uint32_t powerSplit, float avgFactor = 1.0f, float epsilon = 0.0f)
+                                     LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local,
+                                     LocalTensor<U>& x2Local, LocalTensor<float>& workLocal, uint32_t dstOffset,
+                                     uint32_t count, uint32_t powerSplit, float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     uint32_t remainTile = count - powerSplit;
     uint32_t remainSreg = remainTile;
@@ -292,10 +293,11 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  *        Use float32 VL_LENGTH
  */
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__aicore__ inline void ReduceSumRstdMulti(
-    LocalTensor<float>& rstdLocal, LocalTensor<U>& xOutLocal, LocalTensor<float>& xOutFp32Local,
-    LocalTensor<U>& x1Local, LocalTensor<U>& x2Local, LocalTensor<float>& workLocal, uint32_t rstdOffsetStart,
-    uint32_t count, uint32_t powerSplit, uint32_t repeatTimes, float avgFactor = 1.0f, float epsilon = 0.0f)
+__aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTensor<U>& xOutLocal,
+                                          LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local,
+                                          LocalTensor<U>& x2Local, LocalTensor<float>& workLocal,
+                                          uint32_t rstdOffsetStart, uint32_t count, uint32_t powerSplit,
+                                          uint32_t repeatTimes, float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     uint32_t rstdOffset = rstdOffsetStart;
     uint32_t remainTile = count - powerSplit;
@@ -454,9 +456,8 @@ __aicore__ inline void ReduceSumRstdMulti(
  * @return
  */
 template <bool IS_RSTD>
-__aicore__ inline void LevelMergeRstd(
-    LocalTensor<float>& dstLocal, LocalTensor<float> srcLocal, uint64_t offset, uint32_t count, float avgFactor = 1.0f,
-    float epsilon = 0.0f)
+__aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<float> srcLocal, uint64_t offset,
+                                      uint32_t count, float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     uint64_t calCount = count / 4; // Div 4 for VF parallel execution.
     uint32_t sreg = (uint32_t)(calCount);
@@ -512,9 +513,10 @@ __aicore__ inline void LevelMergeRstd(
  * @return
  */
 template <bool IS_RSTD>
-__aicore__ inline void ComputeMultiLevelRstd(
-    LocalTensor<float>& dstLocal, uint32_t offset, LocalTensor<float>& level1Local, LocalTensor<float>& level2Local,
-    LocalTensor<float>& level3Local, uint32_t& level1, uint32_t& level2, float avgFactor = 1.0f, float epsilon = 0.0f)
+__aicore__ inline void ComputeMultiLevelRstd(LocalTensor<float>& dstLocal, uint32_t offset,
+                                             LocalTensor<float>& level1Local, LocalTensor<float>& level2Local,
+                                             LocalTensor<float>& level3Local, uint32_t& level1, uint32_t& level2,
+                                             float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     if (level1 > 0 && level1 < ONCE_VECTOR_SIZE) {
         LevelMergeRstd<IS_RSTD>(dstLocal, level1Local, offset, ONCE_VECTOR_SIZE, avgFactor, epsilon);
