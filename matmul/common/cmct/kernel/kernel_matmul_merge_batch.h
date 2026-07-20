@@ -208,13 +208,105 @@ public:
         }
     }
 
-    template <class BlockMmadOp_, class BlockEpilogueOp_>
-    __aicore__ inline void RunTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, BlockSchedulerOp& bs,
-                                    int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+    __aicore__ inline int64_t GetFusionUbBatchChunk() const
     {
-        constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
+        if (m_ == 0 || n_ == 0) {
+            return 1;
+        }
+        int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
+        if (taskRation <= 0) {
+            return 0;
+        }
+        int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
+        int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
+        int64_t reserveElems = nAlign * taskRation;
+        ASCENDC_ASSERT(elemsPerBatch + reserveElems <= ubElems, {
+            KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!", ubElems, elemsPerBatch,
+                       reserveElems);
+        });
+        if (elemsPerBatch <= 0 || ubElems <= reserveElems || elemsPerBatch + reserveElems > ubElems) {
+            return 0;
+        }
+        return (ubElems - reserveElems) / elemsPerBatch;
+    }
+
+    template <class BlockMmadOp_, class CTensor>
+    __aicore__ inline void RunFusionAic(BlockMmadOp_& blockMmadOp, CTensor cLocal, int64_t offsetAChunk,
+                                        int64_t offsetBChunk, int64_t curBatch, int64_t& count, bool& enableCVSync)
+    {
+        if ASCEND_IS_AIC {
+            if (enableCVSync) {
+                int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
+                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+            }
+            blockMmadOp(cLocal, aGlobal_[offsetAChunk], bGlobal_[offsetBChunk], curBatch);
+            enableCVSync = true;
+            count++;
+            int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
+        }
+    }
+
+    template <class BlockEpilogueOp_>
+    __aicore__ inline void RunFusionAiv(BlockEpilogueOp_& epilogueOp, int64_t offsetCChunk, int64_t curBatch,
+                                        int64_t& count)
+    {
+        if ASCEND_IS_AIV {
+            count++;
+            int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + countId);
+            epilogueOp.RunFromUb(offsetCChunk, curBatch);
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
+        }
+    }
+
+    template <class BlockMmadOp_, class BlockEpilogueOp_, class CTensor>
+    __aicore__ inline void RunFusionBatch(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, CTensor cLocal,
+                                          int64_t offsetA, int64_t offsetB, int64_t offsetC, int64_t tileBatch,
+                                          int64_t ubBatchChunk, int64_t& count, bool& enableCVSync)
+    {
+        for (int64_t batchOffset = 0; batchOffset < tileBatch; batchOffset += ubBatchChunk) {
+            int64_t curBatch = AscendC::Std::min(ubBatchChunk, tileBatch - batchOffset);
+            int64_t offsetAChunk = offsetA + batchOffset * static_cast<int64_t>(m_) * static_cast<int64_t>(k_);
+            int64_t offsetBChunk = offsetB + batchOffset * static_cast<int64_t>(k_) * static_cast<int64_t>(n_);
+            int64_t offsetCChunk = offsetC + batchOffset * static_cast<int64_t>(m_) * static_cast<int64_t>(n_);
+            RunFusionAic(blockMmadOp, cLocal, offsetAChunk, offsetBChunk, curBatch, count, enableCVSync);
+            RunFusionAiv(epilogueOp, offsetCChunk, curBatch, count);
+        }
+    }
+
+    template <class BlockMmadOp_, class BlockEpilogueOp_>
+    __aicore__ inline void RunFusionTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, BlockSchedulerOp& bs,
+                                          int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+    {
         int64_t count = 0;
         bool enableCVSync = false;
+        int64_t ubBatchChunk = GetFusionUbBatchChunk();
+        ASCENDC_ASSERT(ubBatchChunk > 0,
+                       { KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB batch chunk %ld!", ubBatchChunk); });
+        if (ubBatchChunk <= 0) {
+            return;
+        }
+        AscendC::LocalTensor<CType> cLocal = epilogueOp.GetTensor();
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            auto blockShape = bs.GetBlockShape(tileIdx);
+            auto blockCoord = bs.GetBlockCoord(tileIdx);
+            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_);
+            RunFusionBatch(blockMmadOp, epilogueOp, cLocal, Get<0>(blockOffset), Get<1>(blockOffset),
+                           Get<2>(blockOffset), Get<3>(blockShape), ubBatchChunk, count, enableCVSync);
+        }
+        if ASCEND_IS_AIC {
+            WaitAivDone(count, enableCVSync);
+        }
+    }
+
+    template <class BlockMmadOp_>
+    __aicore__ inline void RunGmTiles(BlockMmadOp_& blockMmadOp, BlockSchedulerOp& bs, int64_t curBlockIdx,
+                                      int64_t blockNum, int64_t tileNum)
+    {
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto blockShape = bs.GetBlockShape(tileIdx);
             auto blockCoord = bs.GetBlockCoord(tileIdx);
@@ -223,41 +315,22 @@ public:
             int64_t offsetB = Get<1>(blockOffset);
             int64_t offsetC = Get<2>(blockOffset);
             if ASCEND_IS_AIC {
-                if constexpr (enableFusion) {
-                    if (enableCVSync) {
-                        int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
-                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
-                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId +
-                                                                                  FLAG_ID_MAX);
-                    }
-                }
                 blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], Get<3>(blockShape));
-                if constexpr (enableFusion) {
-                    enableCVSync = true;
-                    count++;
-                    int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
-                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
-                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
-                }
-            }
-            if constexpr (enableFusion) {
-                if ASCEND_IS_AIV {
-                    count++;
-                    int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
-                    auto prefetchState = epilogueOp.PrefetchX3(offsetC, Get<3>(blockShape));
-                    AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + countId);
-                    epilogueOp.Run(offsetC, Get<3>(blockShape), prefetchState);
-                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
-                }
-            }
-        }
-        if ASCEND_IS_AIC {
-            if constexpr (enableFusion) {
-                WaitAivDone(count, enableCVSync);
             }
         }
     }
 
+    template <class BlockMmadOp_, class BlockEpilogueOp_>
+    __aicore__ inline void RunTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, BlockSchedulerOp& bs,
+                                    int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+    {
+        constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
+        if constexpr (enableFusion) {
+            RunFusionTiles(blockMmadOp, epilogueOp, bs, curBlockIdx, blockNum, tileNum);
+        } else {
+            RunGmTiles(blockMmadOp, bs, curBlockIdx, blockNum, tileNum);
+        }
+    }
     __aicore__ inline void operator()(Params const& params)
     {
         // Instantiate mmadOp
