@@ -99,8 +99,17 @@ bool IsTransposeType(const GNodePtr& node)
 
 // 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
 // 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
+// 注意：GetInputsSize()返回的是有效输入desc的数量，恒不超过in_data_anchors的实际数量。
+// 当index < GetInputsSize()时，anchor一定存在，可安全调用GetInDataNodesAndPortIndexs；
+// 当index >= GetInputsSize()时，anchor可能不存在（如可选输入未注册desc），直接返回nullptr以避免访问不存在的节点。
 GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
+    if (dstInputPort < 0 || static_cast<size_t>(dstInputPort) >= dstNode.GetInputsSize()) {
+        if (srcOutputPort != nullptr) {
+            *srcOutputPort = 0xFF;
+        }
+        return nullptr;
+    }
     auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(dstInputPort);
     if (srcOutputPort != nullptr) {
         *srcOutputPort = resolvedSrcOutputPort;
