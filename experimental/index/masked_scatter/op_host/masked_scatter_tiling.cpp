@@ -22,6 +22,7 @@
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 static constexpr const char* OP_NAME = "MaskedScatter";
+static constexpr size_t WORKSPACE_SIZE = 0;
 
 struct MaskedScatterCompileInfo {};
 
@@ -50,13 +51,20 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* tilingContext, int64_t&
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus SetWorkspaceSize(gert::TilingContext* tilingContext)
+{
+    size_t* workspaceSizes = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, workspaceSizes);
+    workspaceSizes[0] = WORKSPACE_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
 // 获取属性，shape信息
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* tilingContext)
 {
     // dtype校验
-    const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UINT8, ge::DT_INT8,
-        ge::DT_INT16, ge::DT_INT32, ge::DT_BOOL, ge::DT_BF16};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UINT8, ge::DT_INT8,
+                                                   ge::DT_INT16, ge::DT_INT32,   ge::DT_BOOL,  ge::DT_BF16};
     auto inputDesc = tilingContext->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
@@ -105,16 +113,18 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* tilingContex
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tilingContext);
     // 1. platform
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(tilingContext, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(OP_NAME, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(tilingContext, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(OP_NAME, "GetPlatformInfo error"),
+                return ge::GRAPH_FAILED);
 
     // 2. shapes & dtype
     int64_t numElemX = 0;
     int64_t numElemUpdates = 0;
     OP_CHECK_IF(GetShapeInfo(tilingContext, numElemX, numElemUpdates) != ge::GRAPH_SUCCESS,
                 OP_LOGE(OP_NAME, "GetShapeInfo error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetShapeAttrsInfo(tilingContext) != ge::GRAPH_SUCCESS,
-                OP_LOGE(OP_NAME, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(tilingContext) != ge::GRAPH_SUCCESS, OP_LOGE(OP_NAME, "GetShapeAttrsInfo error"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetWorkspaceSize(tilingContext) != ge::GRAPH_SUCCESS, OP_LOGE(OP_NAME, "SetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 3. write tiling data
     MaskedScatterTilingData* tiling = tilingContext->GetTilingData<MaskedScatterTilingData>();

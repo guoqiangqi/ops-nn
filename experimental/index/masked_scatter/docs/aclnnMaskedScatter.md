@@ -1,5 +1,7 @@
 # aclnnMaskedScatter
 
+<!-- codespell:ignore inplace -->
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -9,7 +11,7 @@
 ## 功能说明
 
 - 接口功能：根据掩码 `mask` 张量中元素为 `true` 的位置，将 `source` 中的元素按顺序写入 `selfRef` 对应位置。
-- 当前算子提供的 ACLNN 接口为 inplace 形式，实际导出接口名为 `aclnnInplaceMaskedScatterGetWorkspaceSize` 和 `aclnnInplaceMaskedScatter`。
+- 当前算子提供的 ACLNN 接口为 in-place 形式，实际导出接口名为 `aclnnInplaceMaskedScatterGetWorkspaceSize` 和 `aclnnInplaceMaskedScatter`。
 
 ## 函数原型
 

@@ -15,8 +15,8 @@
 #include "masked_scatter.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void masked_scatter(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void masked_scatter(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace,
+                                          GM_ADDR tiling)
 {
     (void)workspace;
     REGISTER_TILING_DEFAULT(MaskedScatterTilingData);

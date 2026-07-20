@@ -1,5 +1,7 @@
 # MaskedScatter
 
+<!-- codespell:ignore TreamTik -->
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |

@@ -29,15 +29,9 @@ using namespace ut_util;
 namespace {
 class MaskedScatterTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaskedScatterTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaskedScatterTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaskedScatterTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaskedScatterTiling TearDown" << std::endl; }
 };
 
 const char* kCompileInfo = R"({
@@ -51,8 +45,8 @@ const char* kCompileInfo = R"({
 
 struct MaskedScatterCompileInfo {};
 
-void SetPlatformInfo(fe::PlatFormInfos* platformInfo, map<string, string>& socInfos,
-    map<string, string>& aicoreSpec, map<string, string>& intrinsics)
+void SetPlatformInfo(fe::PlatFormInfos* platformInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
+                     map<string, string>& intrinsics)
 {
     platformInfo->SetPlatformRes("SoCInfo", socInfos);
     platformInfo->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -61,8 +55,10 @@ void SetPlatformInfo(fe::PlatFormInfos* platformInfo, map<string, string>& socIn
 }
 
 ge::graphStatus RunMaskedScatterTiling(ge::DataType xDtype, ge::DataType maskDtype, ge::DataType updatesDtype,
-    ge::DataType yDtype, gert::StorageShape& xShape, gert::StorageShape& maskShape,
-    gert::StorageShape& updatesShape, gert::StorageShape& yShape, MaskedScatterTilingData* outTilingData)
+                                       ge::DataType yDtype, gert::StorageShape& xShape, gert::StorageShape& maskShape,
+                                       gert::StorageShape& updatesShape, gert::StorageShape& yShape,
+                                       MaskedScatterTilingData* outTilingData, size_t* outWorkspaceCount = nullptr,
+                                       size_t* outWorkspaceSize = nullptr)
 {
     std::string opType("MaskedScatter");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
@@ -86,7 +82,7 @@ ge::graphStatus RunMaskedScatterTiling(ge::DataType xDtype, ge::DataType maskDty
                             .Outputs({&compileInfo})
                             .Build();
     SetPlatformInfo(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), socInfos, aicoreSpec,
-        intrinsics);
+                    intrinsics);
 
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
@@ -116,6 +112,12 @@ ge::graphStatus RunMaskedScatterTiling(ge::DataType xDtype, ge::DataType maskDty
     }
 
     auto ret = opImpl->tiling(tilingContext);
+    if (ret == ge::GRAPH_SUCCESS && outWorkspaceCount != nullptr) {
+        *outWorkspaceCount = workspaceSize->GetSize();
+    }
+    if (ret == ge::GRAPH_SUCCESS && outWorkspaceSize != nullptr && workspaceSize->GetSize() > 0) {
+        *outWorkspaceSize = static_cast<const size_t*>(workspaceSize->GetData())[0];
+    }
     if (ret == ge::GRAPH_SUCCESS && outTilingData != nullptr) {
         auto rawTilingData = tilingContext->GetRawTilingData();
         if (rawTilingData != nullptr && rawTilingData->GetData() != nullptr) {
@@ -134,14 +136,18 @@ TEST_F(MaskedScatterTiling, masked_scatter_float32_success)
     gert::StorageShape updatesShape = {{3}, {3}};
     gert::StorageShape yShape = {{2, 4}, {2, 4}};
     MaskedScatterTilingData tilingData{};
+    size_t workspaceCount = 0;
+    size_t workspaceSize = 1;
 
     EXPECT_EQ(RunMaskedScatterTiling(ge::DT_FLOAT, ge::DT_BOOL, ge::DT_FLOAT, ge::DT_FLOAT, xShape, maskShape,
-                  updatesShape, yShape, &tilingData),
-        ge::GRAPH_SUCCESS);
+                                     updatesShape, yShape, &tilingData, &workspaceCount, &workspaceSize),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingData.numElemX, 8);
     EXPECT_EQ(tilingData.numElemMask, 8);
     EXPECT_EQ(tilingData.numElemUpdates, 3);
     EXPECT_EQ(tilingData.tilingCoreNum, 40);
+    EXPECT_EQ(workspaceCount, 1);
+    EXPECT_EQ(workspaceSize, 0);
 }
 
 TEST_F(MaskedScatterTiling, masked_scatter_mask_dtype_invalid)
@@ -151,8 +157,8 @@ TEST_F(MaskedScatterTiling, masked_scatter_mask_dtype_invalid)
     gert::StorageShape updatesShape = {{3}, {3}};
     gert::StorageShape yShape = {{2, 4}, {2, 4}};
     EXPECT_EQ(RunMaskedScatterTiling(ge::DT_FLOAT, ge::DT_INT8, ge::DT_FLOAT, ge::DT_FLOAT, xShape, maskShape,
-                  updatesShape, yShape, nullptr),
-        ge::GRAPH_FAILED);
+                                     updatesShape, yShape, nullptr),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(MaskedScatterTiling, masked_scatter_shape_mismatch)
@@ -162,8 +168,8 @@ TEST_F(MaskedScatterTiling, masked_scatter_shape_mismatch)
     gert::StorageShape updatesShape = {{3}, {3}};
     gert::StorageShape yShape = {{2, 4}, {2, 4}};
     EXPECT_EQ(RunMaskedScatterTiling(ge::DT_FLOAT, ge::DT_BOOL, ge::DT_FLOAT, ge::DT_FLOAT, xShape, maskShape,
-                  updatesShape, yShape, nullptr),
-        ge::GRAPH_FAILED);
+                                     updatesShape, yShape, nullptr),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(MaskedScatterTiling, masked_scatter_dtype_mismatch)
@@ -173,6 +179,6 @@ TEST_F(MaskedScatterTiling, masked_scatter_dtype_mismatch)
     gert::StorageShape updatesShape = {{3}, {3}};
     gert::StorageShape yShape = {{2, 4}, {2, 4}};
     EXPECT_EQ(RunMaskedScatterTiling(ge::DT_FLOAT, ge::DT_BOOL, ge::DT_FLOAT16, ge::DT_FLOAT, xShape, maskShape,
-                  updatesShape, yShape, nullptr),
-        ge::GRAPH_FAILED);
+                                     updatesShape, yShape, nullptr),
+              ge::GRAPH_FAILED);
 }

@@ -28,23 +28,14 @@ using namespace std;
 namespace {
 constexpr size_t kBlockBytes = 32;
 
-size_t AlignUp(size_t size, size_t align)
-{
-    return ((size + align - 1) / align) * align;
-}
+size_t AlignUp(size_t size, size_t align) { return ((size + align - 1) / align) * align; }
 } // namespace
 
 class MaskedScatterKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "MaskedScatterKernelTest SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "MaskedScatterKernelTest SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "MaskedScatterKernelTest TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "MaskedScatterKernelTest TearDown" << endl; }
 };
 
 template <typename T>

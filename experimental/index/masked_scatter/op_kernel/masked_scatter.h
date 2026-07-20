@@ -43,8 +43,7 @@ template <typename DTYPE>
 class MaskedScatter {
 public:
     __aicore__ inline MaskedScatter() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
-        const MaskedScatterTilingData* t);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y, const MaskedScatterTilingData* t);
     __aicore__ inline void Process();
 
 private:
@@ -53,14 +52,13 @@ private:
     __aicore__ inline int64_t GetTaskBlockSize();
     __aicore__ inline int64_t CalcUpdatesStart(int64_t numElemMask);
     __aicore__ inline int64_t CountMaskNonZero(AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen,
-        int64_t alignedLen);
+                                               int64_t alignedLen);
     __aicore__ inline int64_t ComputeUnrolled(int64_t inputOffset, int64_t updatesStart);
-    __aicore__ inline void ScatterOne(AscendC::LocalTensor<DTYPE>& yUb,
-        AscendC::LocalTensor<int8_t>& maskUb, AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
-        int64_t updatesBackOffset, int64_t numRemainUpdates, int64_t& updatesOffsetUb);
-    __aicore__ inline int64_t ScatterUpdates(AscendC::LocalTensor<DTYPE>& yUb,
-        AscendC::LocalTensor<int8_t>& maskUb, int64_t numElemPerInput, int64_t updatesStart,
-        int64_t numRemainUpdates);
+    __aicore__ inline void ScatterOne(AscendC::LocalTensor<DTYPE>& yUb, AscendC::LocalTensor<int8_t>& maskUb,
+                                      AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
+                                      int64_t updatesBackOffset, int64_t numRemainUpdates, int64_t& updatesOffsetUb);
+    __aicore__ inline int64_t ScatterUpdates(AscendC::LocalTensor<DTYPE>& yUb, AscendC::LocalTensor<int8_t>& maskUb,
+                                             int64_t numElemPerInput, int64_t updatesStart, int64_t numRemainUpdates);
     __aicore__ inline int64_t Compute(int64_t inputOffset, int64_t updatesStart);
     __aicore__ inline int64_t GetDtypeBytesSize();
 
@@ -132,7 +130,7 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::GetTaskBlockSize()
 
 template <typename DTYPE>
 __aicore__ inline void MaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask, GM_ADDR updates, GM_ADDR y,
-    const MaskedScatterTilingData* t)
+                                                  const MaskedScatterTilingData* t)
 {
     xGm_.SetGlobalBuffer((__gm__ DTYPE*)x);
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)mask);
@@ -164,8 +162,8 @@ __aicore__ inline void MaskedScatter<DTYPE>::Init(GM_ADDR x, GM_ADDR mask, GM_AD
 }
 
 template <typename DTYPE>
-__aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
-    AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen, int64_t alignedLen)
+__aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(AscendC::LocalTensor<uint8_t>& maskUb, int64_t dataLen,
+                                                                 int64_t alignedLen)
 {
     int64_t reduceAlignedLen = AlignDiv(dataLen, MAX_VEC_PROCESS_NUM);
     if (reduceAlignedLen > dataLen) {
@@ -192,10 +190,10 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::CountMaskNonZero(
     AscendC::LocalTensor<float> sumUb = sumBuf_.Get<float>();
     int64_t repeatTimes = CeilDiv(reduceAlignedLen, MAX_VEC_PROCESS_NUM);
     AscendC::WholeReduceSum<float>(sumUb, fp32Ub, MAX_VEC_PROCESS_NUM, static_cast<int32_t>(repeatTimes), 1, 1,
-        AscendC::DEFAULT_REPEAT_STRIDE);
+                                   AscendC::DEFAULT_REPEAT_STRIDE);
     PipeBarrier<PIPE_V>();
     AscendC::WholeReduceSum<float>(sumUb, sumUb, static_cast<int32_t>(repeatTimes), 1, 1, 1,
-        AscendC::DEFAULT_REPEAT_STRIDE);
+                                   AscendC::DEFAULT_REPEAT_STRIDE);
     PipeBarrier<PIPE_V>();
     event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventVS);
@@ -246,8 +244,10 @@ __aicore__ inline int64_t MaskedScatter<DTYPE>::CalcUpdatesStart(int64_t numElem
 
 template <typename DTYPE>
 __aicore__ inline void MaskedScatter<DTYPE>::ScatterOne(AscendC::LocalTensor<DTYPE>& yUb,
-    AscendC::LocalTensor<int8_t>& maskUb, AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
-    int64_t updatesBackOffset, int64_t numRemainUpdates, int64_t& updatesOffsetUb)
+                                                        AscendC::LocalTensor<int8_t>& maskUb,
+                                                        AscendC::LocalTensor<DTYPE>& updatesUb, int64_t outputOffset,
+                                                        int64_t updatesBackOffset, int64_t numRemainUpdates,
+                                                        int64_t& updatesOffsetUb)
 {
     if (maskUb.GetValue(outputOffset) != 0 && updatesOffsetUb < numRemainUpdates) {
         yUb.SetValue(outputOffset, updatesUb.GetValue(updatesOffsetUb + updatesBackOffset));
@@ -257,8 +257,9 @@ __aicore__ inline void MaskedScatter<DTYPE>::ScatterOne(AscendC::LocalTensor<DTY
 
 template <typename DTYPE>
 __aicore__ inline int64_t MaskedScatter<DTYPE>::ScatterUpdates(AscendC::LocalTensor<DTYPE>& yUb,
-    AscendC::LocalTensor<int8_t>& maskUb, int64_t numElemPerInput, int64_t updatesStart,
-    int64_t numRemainUpdates)
+                                                               AscendC::LocalTensor<int8_t>& maskUb,
+                                                               int64_t numElemPerInput, int64_t updatesStart,
+                                                               int64_t numRemainUpdates)
 {
     if (numRemainUpdates <= 0) {
         AscendC::PipeBarrier<PIPE_MTE2>();
