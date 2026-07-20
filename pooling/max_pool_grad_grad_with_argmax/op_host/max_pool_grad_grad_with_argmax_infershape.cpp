@@ -3,7 +3,7 @@
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,41 +12,93 @@
 
 /*!
  * \file max_pool_grad_grad_with_argmax_infershape.cpp
- * \brief InferShape implementation for max_pool_grad_grad_with_argmax operator.
+ * \brief InferShape and InferDataType implementation for max_pool_grad_grad_with_argmax operator.
  *        output shape = argmax shape（argmax shape = MaxPool(input) output shape = output shape）。
- *        output dtype 由 def.cpp 的 DataType 组合自动推导（= grad dtype）。
+ *        output dtype = x dtype（SE 5.6: y.dtype = x.dtype）。
  */
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
+#include "graph/utils/type_utils.h"
 
 using namespace ge;
+namespace {
+constexpr size_t IDX_X = 0;
+constexpr size_t IDX_GRAD = 1;
+constexpr size_t IDX_ARGMAX = 2;
+constexpr size_t IDX_OUTPUT = 0;
+constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
+} // namespace
 
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
-static constexpr int64_t IDX_1 = 1;
-static constexpr int64_t IDX_2 = 2;
-
-static ge::graphStatus InferShapeMaxPoolGradGradWithArgmax(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4MaxPoolGradGradWithArgmax(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMaxPoolGradGradWithArgmax");
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
-    // output shape = argmax shape
+    const char* opName_ = "MaxPoolGradGradWithArgmax";
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4MaxPoolGradGradWithArgmax");
+
+    const gert::Shape* xShape = context->GetInputShape(IDX_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    const gert::Shape* gradShape = context->GetInputShape(IDX_GRAD);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    const gert::Shape* argmaxShape = context->GetInputShape(IDX_ARGMAX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShape);
+    gert::Shape* yShape = context->GetOutputShape(IDX_OUTPUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+
+    // unknown rank: output 也设为 unknown rank
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*gradShape) ||
+        Ops::Base::IsUnknownRank(*argmaxShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGD(context->GetNodeName(), "handle unknown rank.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // unknown shape: 输出按 argmax 的 rank 设为全 -1
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) ||
+        Ops::Base::IsUnknownShape(*argmaxShape)) {
+        int64_t argmaxRank = static_cast<int64_t>(argmaxShape->GetDimNum());
+        yShape->SetDimNum(static_cast<size_t>(argmaxRank));
+        for (int64_t i = 0; i < argmaxRank; ++i) {
+            yShape->SetDim(static_cast<size_t>(i), UNKNOWN_DIM_VALUE);
+        }
+        OP_LOGD(context->GetNodeName(), "handle unknown shape.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 已知 shape：output shape = argmax shape
     // argmax 是 MaxPoolWithArgmax 的输出，其 shape 即 MaxPool 的 output shape，
     // 也即本算子的 output shape（SE §5.5）。
-    const gert::Shape* argmaxShape = context->GetInputShape(IDX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShape);
+    *yShape = *argmaxShape;
 
-    gert::Shape* outputShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-
-    *outputShape = *argmaxShape;
-
-    // output dtype = grad dtype，由 def.cpp 的 DataType 组合自动推导，无需显式设置
-
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeMaxPoolGradGradWithArgmax");
-    return GRAPH_SUCCESS;
+    OP_LOGD(context->GetNodeName(), "End to do InferShape4MaxPoolGradGradWithArgmax");
+    return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolGradGradWithArgmax).InferShape(InferShapeMaxPoolGradGradWithArgmax);
-}  // namespace ops
+static ge::graphStatus InferDataType4MaxPoolGradGradWithArgmax(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // 输出 dtype = x dtype（SE 5.6: y.dtype = x.dtype）
+    const ge::DataType xDtype = context->GetInputDataType(IDX_X);
+    // 校验数据类型合法性
+    if ((xDtype != ge::DT_FLOAT) && (xDtype != ge::DT_FLOAT16) && (xDtype != ge::DT_BF16)) {
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x data type",
+                                  ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
+                                  "float, float16, bfloat16");
+        return ge::GRAPH_FAILED;
+    }
+    context->SetOutputDataType(IDX_OUTPUT, xDtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(MaxPoolGradGradWithArgmax)
+    .InferShape(InferShape4MaxPoolGradGradWithArgmax)
+    .InferDataType(InferDataType4MaxPoolGradGradWithArgmax);
+} // namespace ops
