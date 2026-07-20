@@ -500,7 +500,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
-    withoutBatchTilingData_.reserved1 = static_cast<uint32_t>(tilingData_.matmulTiling.weightMustHitL2TilingFlag);
+    withoutBatchTilingData_.weightMustHitL2TilingFlag =
+        static_cast<uint32_t>(tilingData_.matmulTiling.weightMustHitL2TilingFlag);
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch,

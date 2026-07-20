@@ -192,7 +192,7 @@ struct QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
     uint16_t reserved0 = 0;
-    uint32_t reserved1 = 0;
+    uint32_t weightMustHitL2TilingFlag = 1U;
     uint32_t reserved2 = 0;
 };
 #pragma pack(pop)
