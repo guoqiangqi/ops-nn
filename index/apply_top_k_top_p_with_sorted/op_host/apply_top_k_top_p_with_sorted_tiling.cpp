@@ -212,7 +212,7 @@ void ApplyTopKTopPWithSortedTiling::CalDataPerCore()
     uint32_t sortedIndicesBytes = ubFactorElementAligned_ * BYTES_B32 + K_VALUE_MAX  * BYTES_B32;
     uint32_t pBytes = dataPerBlock * inputDataTypeByte;
     uint32_t kBytes = DATA_PER_BLOCK_B32 * BYTES_B32;
-    uint32_t outTensorBytes = ubFactorElementAligned_ * inputDataTypeByte;
+    uint32_t outTensorBytes = BLOCK_BYTES * dataNumInit_;
 
     calUbSize_ = calUbSize_ - sortedValueBytes - sortedIndicesBytes - pBytes - kBytes - outTensorBytes;
     if (onlyTopP_ > 0) {
