@@ -378,7 +378,7 @@ ge::graphStatus ScatterNdUpdateTiling::CheckScatterNdUpdateTensorShape(const ger
 void ScatterNdUpdateTiling::BlockTiling()
 {
     auto typeSize = ge::GetSizeByDataType(updateDtype_);
-    OP_CHECK_IF(typeSize == 0, OP_LOGE(opName, "typeSize is 0"), return );
+    OP_CHECK_IF(typeSize == 0, OP_LOGE(opName, "typeSize is 0"), return);
     alignFactor = Ops::Base::GetUbBlockSize(context_) / typeSize;
     auto blockFactor = Ops::Base::CeilDiv(updateShapeSize, static_cast<uint64_t>(totalCoreNum_));
     auto blockAlignFactor = Ops::Base::CeilDiv(blockFactor, alignFactor) * alignFactor;
