@@ -193,6 +193,8 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(convTransposeNode, nodeNamePrefix),
                 OP_LOGE(GetNodeType().GetString(), "Get node name failed"), return nullptr);
 
+    OP_LOGD(GetNodeType().GetString(), "[gaocheng_test]Replacement step1");
+
     UnsqueezeNodeInfo unsqueezeXInfo;
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
                     builder, iX, input1Desc, nodeNamePrefix + "_Unsqueeze_0", unsqueezeXInfo, GetNodeType()),
