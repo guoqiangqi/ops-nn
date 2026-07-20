@@ -105,6 +105,7 @@ class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
         p = input_data.kwargs['p'].npu()
         k = input_data.kwargs['k'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, k).cpu()
+        torch.npu.synchronize()
         return input_args, output_packages
 
     def after_call(self, output_packages):
@@ -123,6 +124,7 @@ class AclnnApplyTopKOpPlugin(AclnnBaseApi):
         logits = input_data.kwargs['logits'].npu()
         k = input_data.kwargs['k'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, None, k).cpu()
+        torch.npu.synchronize()
         return input_args, output_packages
 
     def after_call(self, output_packages):
@@ -141,6 +143,7 @@ class AclnnApplyTopPOpPlugin(AclnnBaseApi):
         logits = input_data.kwargs['logits'].npu()
         p = input_data.kwargs['p'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, None).cpu()
+        torch.npu.synchronize()
         return input_args, output_packages
 
     def after_call(self, output_packages):
