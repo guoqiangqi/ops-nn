@@ -67,17 +67,19 @@ __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ Ds
     uint32_t hwkSrcStride = indexLength * baseUseM * BLOCK_CUBE;
     Reg::UnalignRegForStore u0;
     for (uint16_t i = 0; i < static_cast<uint16_t>(baseUseM); i++) {
+        uint32_t iBlockOffset = i * BLOCK_CUBE + i;
+        uint32_t iDstOffset = i * strideHwk;
         uint16_t j = 0;
         for (j = 0; j < (uint16_t)(loopSize - 1); j++) {
-            uint32_t srcoffset = i * BLOCK_CUBE + i + j * hwkSrcStride;
-            uint32_t dstoffset = i * strideHwk + j * indexLength;
+            uint32_t srcoffset = iBlockOffset + j * hwkSrcStride;
+            uint32_t dstoffset = iDstOffset + j * indexLength;
             Reg::Gather(srcReg, srcPtr + srcoffset, vIndexReg, preg);
             auto tmp = dstPtr + dstoffset;
             Reg::StoreUnAlign(tmp, srcReg, u0, indexLength);
             Reg::StoreUnAlignPost(tmp, u0, 0);
         }
-        uint32_t srcoffset = i * BLOCK_CUBE + i + j * hwkSrcStride;
-        uint32_t dstoffset = i * strideHwk + j * indexLength;
+        uint32_t srcoffset = iBlockOffset + j * hwkSrcStride;
+        uint32_t dstoffset = iDstOffset + j * indexLength;
         Reg::Gather(srcReg, srcPtr + srcoffset, vIndexReg, pregTail);
         auto tmp = dstPtr + dstoffset;
         Reg::StoreUnAlign(tmp, srcReg, u0, indexLength);
@@ -106,15 +108,17 @@ __simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf_
                                     (cinIndex * cinSrcStride);
         uint32_t dstOffsetCin = cinIndex * cinDstStride;
         for (uint16_t hwkIndex = 0; hwkIndex < static_cast<uint16_t>(hwK); hwkIndex++) {
+            uint32_t hwkSrcOffset = hwkIndex * hwkSrcStride;
+            uint32_t hwkDstOffset = hwkIndex;
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = srcOffsetCin + hwkIndex * hwkSrcStride + coutIndex * sregU8;
-                uint32_t dstOffset = dstOffsetCin + hwkIndex + coutIndex * coutDstStride;
+                uint32_t srcOffset = srcOffsetCin + hwkSrcOffset + coutIndex * sregU8;
+                uint32_t dstOffset = dstOffsetCin + hwkDstOffset + coutIndex * coutDstStride;
                 Reg::LoadAlign(srcReg, srcPtr + srcOffset);
                 Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
             }
-            uint32_t srcOffset = srcOffsetCin + hwkIndex * hwkSrcStride + coutIndex * sregU8;
-            uint32_t dstOffset = dstOffsetCin + hwkIndex + coutIndex * coutDstStride;
+            uint32_t srcOffset = srcOffsetCin + hwkSrcOffset + coutIndex * sregU8;
+            uint32_t dstOffset = dstOffsetCin + hwkDstOffset + coutIndex * coutDstStride;
 
             Reg::LoadAlign(srcReg, srcPtr + srcOffset);
             Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, pregTail);
@@ -135,15 +139,17 @@ __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* s
     Reg::LoadAlign(vIndexReg, indexPtr);
 
     for (uint16_t wkIndex = 0; wkIndex < iterWk; wkIndex++) {
+        uint32_t wkSrcOffset = wkIndex * wkSrcStride;
+        uint32_t wkDstOffset = wkIndex * BLOCK_CUBE;
         uint16_t coutIndex = 0;
         for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-            uint32_t srcOffset = coutIndex * SREG_PROC_NUM + wkIndex * wkSrcStride;
-            uint32_t dstOffset = coutIndex * coutDstStride + wkIndex * BLOCK_CUBE;
+            uint32_t srcOffset = coutIndex * SREG_PROC_NUM + wkSrcOffset;
+            uint32_t dstOffset = coutIndex * coutDstStride + wkDstOffset;
             Reg::LoadAlign(srcReg, srcPtr + srcOffset);
             Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
         }
-        uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + wkIndex * wkSrcStride;
-        uint32_t dstOffsetTail = coutIndex * coutDstStride + wkIndex * BLOCK_CUBE;
+        uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + wkSrcOffset;
+        uint32_t dstOffsetTail = coutIndex * coutDstStride + wkDstOffset;
         Reg::LoadAlign(srcReg, srcPtr + srcOffsetTail);
         Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
     }
@@ -166,16 +172,20 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(const ScatterDete
     uint16_t coutDstStride = ctx.c0PerReg * ctx.curNSize;
     uint16_t hkWkDstStride = ctx.baseCin;
     for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
+        uint32_t cinDstOffset = cinIndex * BLOCK_CUBE;
         for (uint16_t hkWkIndex = 0; hkWkIndex < iterHkWk; hkWkIndex++) {
+            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
+            uint32_t hkWkDstOffset = hkWkIndex * hkWkDstStride;
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                uint32_t dstOffset = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
+                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+                uint32_t dstOffset = coutIndex * coutDstStride + cinDstOffset + hkWkDstOffset;
                 Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffset);
                 Reg::Scatter(ctx.dstPtr + dstOffset, srcReg, vIndexReg, preg);
             }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-            uint32_t dstOffsetTail = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
+            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+            uint32_t dstOffsetTail = coutIndex * coutDstStride + cinDstOffset + hkWkDstOffset;
             Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffsetTail);
             Reg::Scatter(ctx.dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
         }
@@ -195,19 +205,23 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(const ScatterDete
     uint16_t iterCout = Ceil(ctx.coutNum, ctx.c0PerReg);
     uint16_t hkWkSrcStride = ctx.coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * srcStride;
+    uint64_t baseCinCoutNum = ctx.baseCin * ctx.coutNum;
+    uint64_t cinBlockCoutNum = BLOCK_CUBE * ctx.coutNum;
     for (uint32_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
+        uint64_t cinDstOffset = cinIndex * cinBlockCoutNum;
         for (uint32_t hkWkIndex = 0; hkWkIndex < srcStride; hkWkIndex++) {
+            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
+            uint64_t hkWkDstOffset = hkWkIndex * baseCinCoutNum;
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                uint32_t dstOffset = hkWkIndex * (ctx.baseCin * ctx.coutNum) + (cinIndex * BLOCK_CUBE * ctx.coutNum) +
-                                     coutIndex * ctx.c0PerReg;
+                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+                uint32_t dstOffset = hkWkDstOffset + cinDstOffset + coutIndex * ctx.c0PerReg;
                 Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffset);
                 Reg::Scatter(ctx.dstPtr + dstOffset, srcReg, vIndexReg, preg);
             }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-            uint32_t dstOffsetTail = hkWkIndex * (ctx.baseCin * ctx.coutNum) + (cinIndex * BLOCK_CUBE * ctx.coutNum) +
-                                     coutIndex * ctx.c0PerReg;
+            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+            uint32_t dstOffsetTail = hkWkDstOffset + cinDstOffset + coutIndex * ctx.c0PerReg;
             Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffsetTail);
             Reg::Scatter(ctx.dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
         }
@@ -231,16 +245,20 @@ __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(const ScatterDeterCtx<Dst
     uint16_t cinDstStride = BLOCK_CUBE * srcStride;
     uint16_t coutDstStride = ctx.c0PerReg * ctx.curNSize;
     for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
+        uint32_t cinDstOffset = cinIndex * cinDstStride;
         for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(hwK); hkWkIndex++) {
+            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
+            uint32_t hkWkDstOffset = hkWkIndex;
             uint16_t coutIndex = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+                uint32_t dstOffset = coutIndex * coutDstStride + hkWkDstOffset + cinDstOffset;
                 Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffset);
                 Reg::Scatter(ctx.dstPtr + dstOffset, srcReg, vIndexReg, preg);
             }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-            uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
+            uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkDstOffset + cinDstOffset;
             Reg::LoadAlign(srcReg, ctx.srcPtr + srcOffsetTail);
             Reg::Scatter(ctx.dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
         }
