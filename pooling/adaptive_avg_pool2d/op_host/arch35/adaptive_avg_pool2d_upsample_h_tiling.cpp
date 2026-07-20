@@ -33,7 +33,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool ubFit = IsMeetUbSize();
-    if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
+    if (!ubFit) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen;
@@ -93,12 +93,9 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
-    // For fp16/bf16, try half vfLen (ncFactor/2) when hoFactor is stuck at 1. Halving the
-    // buffers usually unlocks hoFactor>1, and is also required for correctness on chips whose
-    // runtime UB is smaller than the compile-time UB (ncFactor=vfLen would overflow there).
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
+    if (hoFactorStuckAt1 || largeKernel) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
