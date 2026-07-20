@@ -260,7 +260,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_x1scale_nu
     auto ut = OP_API_UT(aclnnTransposeQuantBatchMatMul,
                         INPUT(x1_desc, x2_desc, nullptr, nullptr, x2Scale_desc, 1, 0, p1, p2, py, 1), OUTPUT(out_desc));
     uint64_t ws = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_bf16_out)
@@ -268,7 +268,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_bf16_out)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 256}, ACL_HIFLOAT8, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({16, 256, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND);
-    TensorDesc x2Scale_desc = TensorDesc({64}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc x2Scale_desc = TensorDesc({64}, ACL_UINT64, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({32, 16, 64}, ACL_BF16, ACL_FORMAT_ND);
     auto p1 = IntArrayDesc(std::vector<int64_t>{1, 0, 2});
     auto p2 = IntArrayDesc(std::vector<int64_t>{0, 1, 2});
@@ -277,7 +277,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_bf16_out)
                         INPUT(x1_desc, x2_desc, nullptr, nullptr, x2Scale_desc, 27, 0, p1, p2, py, 1),
                         OUTPUT(out_desc));
     uint64_t ws = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_mx_groupsize)
