@@ -58,7 +58,6 @@ bash build.sh --experimental --soc=ascend910b --ops=<算子名>
 
 ## 环境要求
 
-- CANN 2.0
 - Atlas A2 训练系列产品 / Atlas A2 推理系列产品（ascend910b）
 - Atlas A3 训练系列产品 / Atlas A3 推理系列产品（ascend910_93）
 - Ascend 950PR / Ascend 950DT（ascend950）
@@ -67,4 +66,4 @@ bash build.sh --experimental --soc=ascend910b --ops=<算子名>
 
 ## 许可证
 
-Apache License 2.0
+本项目使用 CANN Open Software License Agreement Version 2.0（CANN 2.0 License），详见 [LICENSE](../LICENSE)。
