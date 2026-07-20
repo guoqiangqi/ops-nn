@@ -9,6 +9,7 @@
  */
 
 #include "conv_backprop_fusion_base_pass.h"
+#include "conv_fusion_utils_pass.h"
 #include "log/log.h"
 
 namespace ops {
@@ -95,6 +96,23 @@ bool ConvBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode* node)
                     node->UpdateInputDesc(CONV_BP_V2_OUT_BACKPROP_INDEX, input2Desc) != GRAPH_SUCCESS ||
                     node->UpdateOutputDesc(CONV_BP_V2_OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Update NodeInputDescInfo failed"), return false);
+    return true;
+}
+
+bool ConvBackpropFusionBasePass::Update2DInputDesc(ge::TensorDesc& inputDesc)
+{
+    auto inputShape = inputDesc.GetShape();
+    FUSION_PASS_CHECK(inputShape.GetDimNum() != INPUT_2D_DIM && (inputShape.GetDims().size() != UNKNOWN_RANK_DIM ||
+                                                                 inputShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
+                      OP_LOGE(GetNodeType().GetString(), "x must have 4 dimensions or shape is [-2], but got %zu.",
+                              inputShape.GetDims().size()),
+                      return false);
+
+    if (inputShape.GetDims().size() == UNKNOWN_RANK_DIM) {
+        std::vector<int64_t> gradOutputShapeSize{-1, -1, -1, -1};
+        inputDesc.SetShape(ge::Shape(gradOutputShapeSize));
+        inputDesc.SetOriginShape(ge::Shape(gradOutputShapeSize));
+    }
     return true;
 }
 

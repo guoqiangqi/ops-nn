@@ -59,11 +59,11 @@ bool Conv2DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
 
-    if (input1Desc.GetShape().GetDims().size() == 1) {
-        std::vector<int64_t> gradOutputShapeSize{-1, -1, -1, -1};
-        input1Desc.SetShape(ge::Shape(gradOutputShapeSize));
-        input1Desc.SetOriginShape(ge::Shape(gradOutputShapeSize));
-    }
+    // 对于2DDT，输入x、out_backprop的索引分别是1、2
+    OP_CHECK_IF(!Update2DInputDesc(input1Desc), OP_LOGE(GetNodeType().GetString(), "Update input1Desc failed"),
+                return false);
+    OP_CHECK_IF(!Update2DInputDesc(input2Desc), OP_LOGE(GetNodeType().GetString(), "Update input2Desc failed"),
+                return false);
 
     biasDesc = TensorDesc();
     offsetWDesc = TensorDesc();
