@@ -180,7 +180,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
     predUb = predictedScalarQue_.DeQue<float>();
 
     // 2. 计算本行块的 loss = log(sum_exp) - predicted，以及 softmax 要用的 inv_sum = 1 / sum_exp
-    LocalTensor<float> invSumUb = invSumBuf_.AllocTensor<float>();
+    LocalTensor<float> invSumUb = invSumBuf_.Get<float>();
     LocalTensor<float> lossUb = lossScalarQue_.AllocTensor<float>();
     ComputeLossInvSum(sumUb, predUb, lossUb, invSumUb, aRows);
     lossScalarQue_.EnQue(lossUb);
