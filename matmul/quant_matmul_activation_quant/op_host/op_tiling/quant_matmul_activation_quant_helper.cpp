@@ -179,7 +179,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize", "null",
                                                       "groupSize can not be null"),
                 return false);
-    this->inputParams_.groupSize = *groupSizePtr;
+    OP_CHECK_IF(*groupSizePtr < 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize",
+                                                      std::to_string(*groupSizePtr).c_str(),
+                                                      "groupSize can not be negative"),
+                return false);
+    this->inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     this->inputParams_.transA = *transposeXPtr;
     this->inputParams_.transB = *transposeWeightPtr;
 
@@ -188,6 +193,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
         this->inputParams_.groupSizeK = this->inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
         this->inputParams_.groupSizeN = (this->inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE;
         this->inputParams_.groupSizeM = (this->inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
+        OP_CHECK_IF(this->inputParams_.groupSizeM != 1UL || this->inputParams_.groupSizeN != 1UL ||
+                        this->inputParams_.groupSizeK != 32UL,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        this->inputParams_.opName, "groupSize", std::to_string(*groupSizePtr).c_str(),
+                        "mx quant only supports groupSize [M=1, N=1, K=32]"),
+                    return false);
     }
 
     const char* activationTypePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ACTIVATION_TYPE);
@@ -370,9 +381,15 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
+        attrs == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "attrs", "null", "attrs can not be null"),
+        return false);
+    const char* roundModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
+    OP_CHECK_IF(
         isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "roundMode", attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE), 
+            this->inputParams_.opName, "roundMode", roundModePtr != nullptr ? roundModePtr : "null", 
             "roundMode must be rint when dtype is fp8 in mx quant"),
         return false);
     OP_CHECK_IF(
