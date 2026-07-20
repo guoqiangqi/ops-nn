@@ -75,6 +75,10 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
 
     SeluGradTilingData* tiling = context->GetTilingData<SeluGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SeluGradTilingData), 0, sizeof(SeluGradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
 
     auto inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
