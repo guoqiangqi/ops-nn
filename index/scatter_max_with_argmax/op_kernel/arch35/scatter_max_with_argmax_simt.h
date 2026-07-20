@@ -18,6 +18,12 @@
  * 核内串行扫描全部 M 个 indices（保证同一行的多次更新按 i 顺序处理，确保确定性），
  * 行内 D 个元素用线程并行加速（Grid-Stride）。
  *
+ * 三阶段语义：
+ *   Phase 1：y 初始化为 -3.4e38（-inf），argmax 初始化为 M（哨兵值，表示未被覆盖）。
+ *   Phase 2：scatter max + GT 比较（串行遍历 indices），命中本核行时按 i 顺序更新。
+ *   Phase 3：对未被 indices 覆盖的位置（argmax 仍为 M），将 y 改写为 0。
+ *            语义对齐 SE/MDE：未被覆盖的位置 y=0（不是 -inf）。
+ *
  * 优化: 索引类型通过 INDEX_T 模板参数化，数据量 <= INT32_MAX 时走 int32_t 快速路径，
  *       超出时回退 int64_t 安全路径（Rule 003）。
  */
@@ -90,7 +96,28 @@ __simt_callee__ __aicore__ inline void ScatterMaxLoop(
 }
 
 /*!
- * \brief SIMT VF 主函数：计算本核行范围，调用 Phase1 + Phase2
+ * \brief Phase 3: 对未被覆盖的位置补零（Grid-Stride 行内并行）
+ *        Phase 2 后 argmax 仍为 M 的位置表示未被 indices 覆盖，按 SE/MDE 语义将 y 改写为 0。
+ *        ScatterMaxLoop 最后一轮已有 asc_syncthreads()，可安全读取 argmax 判断是否被覆盖。
+ */
+template <typename T, typename INDEX_T>
+__simt_callee__ __aicore__ inline void FillZeroForUncovered(
+    INDEX_T coreElements, INDEX_T coreBaseOffset, int32_t mInt,
+    __gm__ T* yGm, __gm__ int32_t* argmaxGm)
+{
+    int32_t localTid = threadIdx.x;
+    int32_t threadNum = blockDim.x;
+    for (INDEX_T p = static_cast<INDEX_T>(localTid); p < coreElements;
+         p += static_cast<INDEX_T>(threadNum)) {
+        if (argmaxGm[coreBaseOffset + p] == mInt) {
+            yGm[coreBaseOffset + p] = static_cast<T>(0);
+        }
+    }
+    asc_syncthreads();
+}
+
+/*!
+ * \brief SIMT VF 主函数：计算本核行范围，调用 Phase1 + Phase2 + Phase3
  */
 template <typename T, typename INDEX_T>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
@@ -111,6 +138,7 @@ inline void OpScatterMaxWithArgmaxSimt(
 
     InitOutputs<T, INDEX_T>(coreElements, coreBaseOffset, static_cast<int32_t>(M), yGm, argmaxGm);
     ScatterMaxLoop<T, INDEX_T>(M, D, coreRowStart, coreRowEnd, indicesGm, updatesGm, yGm, argmaxGm);
+    FillZeroForUncovered<T, INDEX_T>(coreElements, coreBaseOffset, static_cast<int32_t>(M), yGm, argmaxGm);
 }
 
 /*!

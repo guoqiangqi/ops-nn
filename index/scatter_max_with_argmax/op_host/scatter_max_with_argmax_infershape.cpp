@@ -20,14 +20,13 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
-static constexpr int64_t IDX_1 = 1;
-static constexpr int64_t IDX_2 = 2;
-static constexpr int32_t MAX_DIMS = 8;
+static constexpr size_t IDX_0 = 0;
+static constexpr size_t IDX_1 = 1;
 
 static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* context)
 {
@@ -36,57 +35,21 @@ static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* c
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
-    // y.shape = x.shape
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-    *yShape = *xShape;
 
-    // argmax.shape = x.shape
     gert::Shape* argmaxShape = context->GetOutputShape(IDX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShape);
-    *argmaxShape = *xShape;
 
-    // dtype 校验
-    const auto* xDesc = context->GetInputDesc(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    const auto* indicesDesc = context->GetInputDesc(IDX_1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
-    const auto* updatesDesc = context->GetInputDesc(IDX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
-    OP_CHECK_IF(xDesc->GetDataType() != DT_FLOAT,
-        OP_LOGE(context, "x.dtype must be DT_FLOAT"), return GRAPH_FAILED);
-    OP_CHECK_IF(indicesDesc->GetDataType() != DT_INT32,
-        OP_LOGE(context, "indices.dtype must be DT_INT32"), return GRAPH_FAILED);
-    OP_CHECK_IF(updatesDesc->GetDataType() != DT_FLOAT,
-        OP_LOGE(context, "updates.dtype must be DT_FLOAT"), return GRAPH_FAILED);
-
-    // x 维度 1D~8D
-    size_t xDimNum = xShape->GetDimNum();
-    OP_CHECK_IF(xDimNum < 1 || xDimNum > static_cast<size_t>(MAX_DIMS),
-        OP_LOGE(context, "x dimNum=%zu not in [1, %d]", xDimNum, MAX_DIMS),
-        return GRAPH_FAILED);
-
-    // shape 约束校验
-    const gert::Shape* indicesShape = context->GetInputShape(IDX_1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    const gert::Shape* updatesShape = context->GetInputShape(IDX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesShape);
-    int64_t M = indicesShape->GetShapeSize();
-    int64_t updatesM = (updatesShape->GetDimNum() > 0) ? updatesShape->GetDim(0) : 0;
-    OP_CHECK_IF(updatesM != M,
-        OP_LOGE(context, "updates.shape[0]=%ld != indices.shape[0]=%ld", updatesM, M),
-        return GRAPH_FAILED);
-    // updates.shape[1:] == x.shape[1:]
-    size_t updatesDimNum = updatesShape->GetDimNum();
-    OP_CHECK_IF(updatesDimNum != xDimNum,
-        OP_LOGE(context, "updates dimNum=%zu != x dimNum=%zu", updatesDimNum, xDimNum),
-        return GRAPH_FAILED);
-    for (size_t i = 1; i < xDimNum; i++) {
-        OP_CHECK_IF(xShape->GetDim(i) != updatesShape->GetDim(i),
-            OP_LOGE(context, "updates.shape[%zu]=%ld != x.shape[%zu]=%ld",
-                i, updatesShape->GetDim(i), i, xShape->GetDim(i)),
-            return GRAPH_FAILED);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(context->GetNodeName(), "input shape is UnknownRank, set output shape to (-2, )");
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*argmaxShape);
+        return ge::GRAPH_SUCCESS;
     }
+
+    *yShape = *xShape;
+    *argmaxShape = *xShape;
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeScatterMaxWithArgmax");
     return GRAPH_SUCCESS;
@@ -95,15 +58,10 @@ static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* c
 static ge::graphStatus InferDataTypeScatterMaxWithArgmax(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeScatterMaxWithArgmax");
-
-    // y.dtype = x.dtype (float32)
     ge::DataType xDtype = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, xDtype);
-
-    // argmax.dtype = indices.dtype (int32)
     ge::DataType indicesDtype = context->GetInputDataType(IDX_1);
     context->SetOutputDataType(IDX_1, indicesDtype);
-
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeScatterMaxWithArgmax");
     return GRAPH_SUCCESS;
 }

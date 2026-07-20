@@ -75,6 +75,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
                 y_golden[idx] = updates[i]
                 argmax_golden[idx] = i
 
+    # Phase 3: 补零——未被 indices 覆盖的位置（argmax 仍为 M）y 改写为 0
+    y_golden = np.where(argmax_golden == M, np.float32(0.0), y_golden)
+
     # 写入输入文件
     x.astype(np.float32).tofile("float32_input_x_scatter_max_with_argmax.bin")
     indices.astype(np.int32).tofile("int32_input_indices_scatter_max_with_argmax.bin")
