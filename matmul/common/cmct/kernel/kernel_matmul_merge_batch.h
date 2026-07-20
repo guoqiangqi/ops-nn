@@ -220,7 +220,7 @@ public:
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
-        int64_t reserveElems = nAlign * taskRation;
+        int64_t reserveElems = BlockEpilogue::GetMinReserveElems(nAlign, taskRation);
         ASCENDC_ASSERT(elemsPerBatch + reserveElems <= ubElems, {
             KERNEL_LOG(KERNEL_EORROR, "Unsupport mergebatch fusion UB size %ld, %ld, %ld!", ubElems, elemsPerBatch,
                        reserveElems);

@@ -69,14 +69,16 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
     return false;
 }
 
-// inner_precise默认为1；仅普通2D matmul在cubeMathType是USE_FP32_ADD，且fusedOpType为add/mul，
+// inner_precise默认为1；2D MatMul和3D BatchMatMul在cubeMathType为USE_FP32_ADD，且fusedOpType为add/mul，
 // x/x2/x3均为同一种fp16或bf16类型时，inner_precise取0。
 static int64_t GetInnerPrecise(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType,
                                int8_t cubeMathType)
 {
-    bool isPlainMatmul = x->GetViewShape().GetDimNum() == DIM_LEN_MIN &&
-                         x2->GetViewShape().GetDimNum() == DIM_LEN_MIN;
-    if (isPlainMatmul && cubeMathType == USE_FP32_ADD && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
+    int64_t xDimNum = x->GetViewShape().GetDimNum();
+    int64_t x2DimNum = x2->GetViewShape().GetDimNum();
+    bool isMatmulOrBatchMatmul = (xDimNum == DIM_LEN_MIN && x2DimNum == DIM_LEN_MIN) ||
+                                 (xDimNum == DIM_LEN_MAX && x2DimNum == DIM_LEN_MAX);
+    if (isMatmulOrBatchMatmul && cubeMathType == USE_FP32_ADD && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         (x->GetDataType() == DataType::DT_FLOAT16 || x->GetDataType() == DataType::DT_BF16) &&
         x->GetDataType() == x2->GetDataType() && x3 != nullptr && x3->GetDataType() == x->GetDataType()) {
         return INNER_PRECISE_HIGH_PRECISION;
