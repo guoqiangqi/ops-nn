@@ -1,0 +1,56 @@
+api: pytorch
+api_type: function_aclnn_apply_top_k
+aclnn_api_type: function_aclnn_apply_top_k_opplugin
+version: v2.1
+name: test_apply_top_k_only
+aclnn_name: aclnnApplyTopKTopP
+generate: gen_apply_top_k_top_p
+dtype_numbers: 10
+standard:
+  acc: symmetric_diff_benchmark
+  perf: not_key
+  mem: 1.1
+inputs:
+  - name: logits
+    type: tensor
+    required: true
+    dtypes:
+      values: [fp32, fp16]
+    shapes:
+      dim_numbers:
+        values: [2]
+      dim_values:
+        values: [[48, 1024]]
+    ranges:
+      valid:
+        values: [[-5, 5]]
+      invalid:
+        values: [[-5, 5]]
+  - name: p
+    type: tensor
+    required: true
+    dtypes:
+      values: [fp32, fp16]
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [48]
+    ranges:
+      valid:
+        values: [[0, 1]]
+      invalid:
+        values: [[0, 1]]
+  - name: k
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [48]
+    ranges:
+      valid:
+        values: [[1, 100]]
