@@ -353,7 +353,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
     }
     VToSSync();
     if (loopInner_ == 0) {
-    constexpr uint32_t outBlockElems = BLOCK_BYTES / sizeof(outputT);
     for (uint32_t g = 0; g < loopBatch_; g += 8) {
         if constexpr (IsSameType<inputT, float>::value) {
             Duplicate(outTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, 8 * dataNumInit_);
@@ -379,14 +378,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         SToMTE3Sync();
-        uint32_t groupTotal = 8 * dataNumInit_;
-        uint32_t groupAligned = (groupTotal / outBlockElems) * outBlockElems;
-        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, groupAligned);
-        MTE3ToSSync();
-        for (uint32_t i = groupAligned; i < groupTotal; i++) {
-            mGmOut_.SetValue(groupStartBatch * vocabSize_ + i, outTensor.GetValue(i));
-        }
-        SToMTE3Sync();
+        DataCopy(mGmOut_[groupStartBatch * vocabSize_], outTensor, 8 * dataNumInit_);
         MTE3ToVSync();
     }
     if (blockIdx_ == lastGroupCore_ && remBatches_ > 0) {
@@ -413,7 +405,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::Process()
             }
         }
         uint32_t remTotal = remBatches_ * dataNumInit_;
-        uint32_t aligned = (remTotal / outBlockElems) * outBlockElems;
+        uint32_t aligned = (remTotal / 8) * 8;
         SToMTE3Sync();
         DataCopy(mGmOut_[remOffset_ * vocabSize_], outTensor, aligned);
         MTE3ToSSync();
@@ -583,12 +575,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::FillNegIn
     uint32_t tailAligned = (tailCount / outBlockElems) * outBlockElems;
     if (tailAligned > 0) {
         DataCopy(mGmOut_[baseGm + numChunks * ubFactorElementAligned_], outTensor, tailAligned);
-    }
-    MTE3ToSSync();
-    uint32_t tailRemainder = tailCount - tailAligned;
-    for (uint32_t i = 0; i < tailRemainder; i++) {
-        mGmOut_.SetValue(baseGm + numChunks * ubFactorElementAligned_ + tailAligned + i,
-                         outTensor.GetValue(tailAligned + i));
     }
     MTE3ToVSync();
 }
