@@ -1,0 +1,66 @@
+operator:
+  name: DynamicQuantUpdateScatter
+  interface: dynamic_quant_update_scatter
+  target:
+    soc: ascend950
+    npu_arch: DAV_3510
+    source_dir: arch35
+  implementation: regbase
+
+formula:
+  smoothed: "updates_row * smooth_scales when smooth_scales is present"
+  amax: "max(abs(smoothed))"
+  scale: "amax / 127"
+  multiplier: "127 / max(amax, 1e-12)"
+  quantized: "round_to_nearest_even(smoothed * multiplier)"
+
+inputs:
+  - {name: var, dtype: [int8], format: ND, required: true, inplace_output: 0}
+  - {name: var_scale, dtype: [float32], format: ND, required: true, inplace_output: 1}
+  - {name: indices, dtype: [int32, int64], format: ND, required: true}
+  - {name: updates, dtype: [float16, bfloat16], format: ND, required: true}
+  - {name: smooth_scales, dtype: [float16, bfloat16], format: ND, required: false}
+
+outputs:
+  - {name: var, dtype: int8, format: ND, shape: input_var}
+  - {name: var_scale, dtype: float32, format: ND, shape: input_var_scale}
+
+attributes:
+  - {name: reduce, dtype: string, required: true, supported: [update, none, ""]}
+  - {name: axis, dtype: int64, required: false, default: 0}
+
+constraints:
+  rank: {min: 3}
+  dimensions: positive
+  axis: "normalized axis is in [1, rank - 2]; primary public value is -2"
+  indices_rank: [1, 2]
+  rank2_indices_last_dim: 2
+  batch_relation: "updates.shape[0] == indices.shape[0] <= var.shape[0]"
+  update_relation: "updates matches var except dimension 0 and axis; updates.shape[axis] <= var.shape[axis]"
+  var_scale_relation: "same rank as var, matches all dimensions except last dimension equals 1"
+  smooth_relation: "rank 1, length updates.shape[-1], dtype matches updates"
+  merged_tail_alignment_bytes: 32
+  index_values: "select valid non-overlapping destination ranges"
+
+logical_layout:
+  var: "[Bv, H, A, Q, D]"
+  var_scale: "[Bv, H, A, Q, 1]"
+  updates: "[Bu, H, U, Q, D]"
+  group_split: "split Bu * H * U complete groups across AIV cores; keep all Q subrows on one core"
+
+tiling:
+  ub_reserved_bytes: 16384
+  vector_length_fp32: 64
+  data_copy_alignment_bytes: 32
+  workspace_bytes: 33554432
+  passes: 2
+
+verification:
+  benchmark: tests/benchmark/dynamic_quant_update_scatter_benchmark.py
+  ttk_cases: tests/st/arch35/ttk_dynamic_quant_update_scatter.csv
+  ttk_plugin: tests/assets/golden.py
+  functional_result: test_results/dynamic_quant_update_scatter_arch35_ttk_result.csv
+  functional_report: test_results/dynamic_quant_update_scatter_arch35_function.xlsx
+  tolerances:
+    int8: {rtol: 0.0, atol: 1.0}
+    scale_float32: {rtol: 0.001, atol: 0.001}
