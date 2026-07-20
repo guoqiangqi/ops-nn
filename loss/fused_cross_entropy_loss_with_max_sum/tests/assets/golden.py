@@ -24,6 +24,7 @@ from ttk.utilities.dtypes import (
 
 __golden__ = {
     "kernel": {"fused_cross_entropy_loss_with_max_sum": "fused_cross_entropy_loss_with_max_sum_golden"},
+    "aclnn": {"aclnnFusedCrossEntropyLossWithMaxSum": "aclnn_fused_cross_entropy_loss_with_max_sum_golden"},
 }
 
 
@@ -56,3 +57,23 @@ def fused_cross_entropy_loss_with_max_sum_golden(logits_max, sum_exp_logits, pre
     inv_sum = (1.0 / sum_exp_np).reshape(-1, 1)
     softmax = np.exp(vocab_np - logits_max_np.reshape(-1, 1)) * inv_sum
     return [loss.astype(np.float32), softmax.astype(np.float32)]
+
+
+def aclnn_fused_cross_entropy_loss_with_max_sum_golden(logits_max, sum_exp_logits, predicted_logits, label_smoothing,
+                                                       input, weight, vocab_parallel_logits, loss_out,
+                                                       softmax_out, **kwargs):
+    """Golden for aclnnFusedCrossEntropyLossWithMaxSum. Parameters follow aclnn signature (attrs + outputs included)."""
+    del input, weight, label_smoothing, loss_out, softmax_out, kwargs
+    logits_max_np = _to_numpy(logits_max).astype(np.float32)
+    sum_exp_np = _to_numpy(sum_exp_logits).astype(np.float32)
+    predicted_np = _to_numpy(predicted_logits).astype(np.float32)
+
+    loss = (np.log(sum_exp_np) - predicted_np).astype(np.float32)
+    if vocab_parallel_logits is None:
+        # 省显存路径：softmax_logits输出缺省，仅返回loss
+        return [loss]
+
+    vocab_np = _to_numpy(vocab_parallel_logits).astype(np.float32)
+    inv_sum = (1.0 / sum_exp_np).reshape(-1, 1)
+    softmax = (np.exp(vocab_np - logits_max_np.reshape(-1, 1)) * inv_sum).astype(np.float32)
+    return [loss, softmax]
