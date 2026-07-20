@@ -112,7 +112,7 @@ int main()
     ret = CreateAclTensor(vecHostData, vecShape, &vecDeviceAddr, aclDataType::ACL_FLOAT, &vec);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建alpha aclScalar
-    alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
+    alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT)
     CHECK_RET(alpha != nullptr, return ret);
     // 创建beta aclScalar
     beta = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
