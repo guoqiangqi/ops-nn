@@ -56,6 +56,15 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { return IsPerblockBasicApiCapable(inputParams_); }
 
+ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoOpTiling()
+{
+    if (inputParams_.groupSizeM == qmmv3_tiling_const::PER_BLOCK_SIZE && context_ != nullptr &&
+        context_->GetDeterministicLevel() > 1) {
+        OP_LOGW(inputParams_.opName, "B-B quantization does not support batch consistency.");
+    }
+    return AdaptiveSlidingWindowTiling::DoOpTiling();
+}
+
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
     if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
