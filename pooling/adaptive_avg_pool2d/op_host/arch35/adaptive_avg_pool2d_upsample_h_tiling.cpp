@@ -33,7 +33,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool ubFit = IsMeetUbSize();
-    if (!ubFit && computeInfo_.xDtypeSize == TILING_DOUBLE) {
+    if (!ubFit) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen;
@@ -110,17 +110,12 @@ void AdaptiveAvgPool2dUpsampleHTiling::TryInputReuse(CommonComputeInfo& ci, std:
     uint64_t origHiF = ci.hiFactor;
     uint64_t origHoF = ci.hoFactor;
 
-    uint64_t nc = input_.nIn * input_.cIn;
-    uint64_t origNcOuter = Ops::Base::CeilDiv(nc, origNcF);
-    uint64_t origHoOuter = Ops::Base::CeilDiv(input_.hOut, origHoF);
-    uint64_t origTotalOuter = origNcOuter * origHoOuter;
-    uint64_t origBlockF = Ops::Base::CeilDiv(origTotalOuter, input_.coreNum);
     uint64_t origDmaPerNc = EstimateDmaBatches(origHoF, origHiF, false);
-    uint64_t bestCost = origBlockF * origDmaPerNc;
 
     uint64_t bestNcF = origNcF;
     uint64_t bestHiF = origHiF;
     uint64_t bestHoF = origHoF;
+    uint64_t bestDmaPerNc = origDmaPerNc;
 
     uint64_t ncTrials[] = {ci.vfLen, ci.vfLen / TILING_DOUBLE};
     uint64_t trialCount = TILING_DOUBLE;
@@ -137,13 +132,9 @@ void AdaptiveAvgPool2dUpsampleHTiling::TryInputReuse(CommonComputeInfo& ci, std:
         if (reuseHoOuter < TILING_DOUBLE) {
             continue;
         }
-        uint64_t reuseNcOuter = Ops::Base::CeilDiv(nc, ci.ncFactor);
-        uint64_t reuseTotalOuter = reuseNcOuter * reuseHoOuter;
-        uint64_t reuseBlockF = Ops::Base::CeilDiv(reuseTotalOuter, input_.coreNum);
         uint64_t reuseDma = EstimateDmaBatches(ci.hoFactor, ci.hiFactor, true);
-        uint64_t reuseCost = reuseBlockF * reuseDma;
-        if (reuseCost < bestCost) {
-            bestCost = reuseCost;
+        if (reuseDma < bestDmaPerNc) {
+            bestDmaPerNc = reuseDma;
             bestNcF = ci.ncFactor;
             bestHiF = ci.hiFactor;
             bestHoF = ci.hoFactor;
@@ -157,8 +148,8 @@ void AdaptiveAvgPool2dUpsampleHTiling::TryInputReuse(CommonComputeInfo& ci, std:
     if (bestHiF >= input_.hIn) {
         OP_LOGI(context_->GetNodeName(),
                 "UpsampleH InputReuse: enabled hiFactor=%lu >= hIn=%lu, ncFactor=%lu, hoFactor=%lu, "
-                "origCost=%lu, reuseCost=%lu",
-                bestHiF, input_.hIn, bestNcF, bestHoF, origBlockF * origDmaPerNc, bestCost);
+                "origDma=%lu, reuseDma=%lu",
+                bestHiF, input_.hIn, bestNcF, bestHoF, origDmaPerNc, bestDmaPerNc);
     }
 }
 
@@ -174,7 +165,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    if (computeInfo_.xDtypeSize == TILING_DOUBLE && (hoFactorStuckAt1 || largeKernel)) {
+    if (hoFactorStuckAt1 || largeKernel) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
