@@ -325,7 +325,10 @@ protected:
         tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
-        tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
+        tilingData.isHf32 = args_.isHf32;
+        if (supportMmadS8S4_) {
+            tilingData.shiftValue = static_cast<uint8_t>(shiftValue_);
+        }
         tilingData.aswWindowLen = GetAswWindowLen();
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKa,
@@ -384,7 +387,10 @@ protected:
         tilingData.iterBatchL0 = static_cast<uint32_t>(runInfo_.iterBatchL0);
         tilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
         tilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
-        tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
+        tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
+        if (supportMmadS8S4_) {
+            tilingData.shiftValue = static_cast<uint8_t>(shiftValue_);
+        }
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -415,7 +421,10 @@ protected:
         tilingData.baseK = runInfo_.baseK;
         tilingData.mTailCnt = runInfo_.tailInfo.mCnt;
         tilingData.nTailCnt = runInfo_.tailInfo.nCnt;
-        tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
+        tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
+        if (supportMmadS8S4_) {
+            tilingData.shiftValue = static_cast<uint8_t>(shiftValue_);
+        }
         tilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
         tilingData.l0cDB = static_cast<uint8_t>(runInfo_.dbL0C);
         tilingData.ubDB = static_cast<uint8_t>(runInfo_.mixInfo.ubDB);
@@ -454,7 +463,10 @@ protected:
         iterbatchTilingBasicData.b = batchInfo_->batchC;
         iterbatchTilingBasicData.iterBatchL1 = runInfo_.iterBatchL1;
         iterbatchTilingBasicData.iterBatchL0 = runInfo_.iterBatchL0;
-        iterbatchTilingBasicData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
+        iterbatchTilingBasicData.isHf32 = args_.isHf32;
+        if (supportMmadS8S4_) {
+            iterbatchTilingBasicData.shiftValue = static_cast<uint8_t>(shiftValue_);
+        }
         iterbatchTilingBasicData.baseM = runInfo_.baseM;
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
         iterbatchTilingBasicData.baseK = runInfo_.baseK;
@@ -478,7 +490,10 @@ protected:
         mergebatchTilingBasicData.batchL0 = runInfo_.mergeBatchL0;
         mergebatchTilingBasicData.baseK = runInfo_.baseK;
         mergebatchTilingBasicData.kL1 = runInfo_.stepKa * runInfo_.baseK;
-        mergebatchTilingBasicData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
+        mergebatchTilingBasicData.isHf32 = args_.isHf32;
+        if (supportMmadS8S4_) {
+            mergebatchTilingBasicData.shiftValue = static_cast<uint8_t>(shiftValue_);
+        }
         mergebatchTilingBasicData.batchX3 = args_.batchX3;
         mergebatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1,
                                                                      mergebatchTilingBasicData.kL1, args_.nValue);

@@ -160,9 +160,9 @@ public:
 public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0,
-                                bool isBias, uint64_t l1BufNum, bool l0cDB, uint8_t shiftValue,
+                                bool isBias, uint64_t l1BufNum, bool l0cDB,
                                 const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam,
-                                bool isSplitSingleK = false)
+                                bool isSplitSingleK = false, uint8_t shiftValue = 42)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -632,6 +632,18 @@ public:
     }
 
     template <typename T>
+    __aicore__ inline void InitMmadParams(AscendC::MmadParams &mmadParams, const uint64_t curML0, const uint64_t curNL0,
+                                          const bool disableGemv)
+    {
+        mmadParams.m = curML0;
+        mmadParams.n = curNL0;
+        mmadParams.disableGemv = true;
+#if __NPU_ARCH__ == 5102
+        mmadParams.fixShiftVal = shiftValue_;
+#endif
+    }
+
+    template <typename T>
     __aicore__ inline void DoAllLoc2UbAswt(T cTensor, AscendC::GlobalTensor<A_T> aGlobal,
                                            AscendC::GlobalTensor<B_T> bGlobal, AscendC::GlobalTensor<Bias_T> biasGlobal,
                                            TupleL1L0Shape tileShape, uint64_t nL1Offset)
@@ -644,12 +656,7 @@ public:
         uint64_t nl1Align = Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
         uint64_t kbL1Size = kL1_;
         AscendC::MmadParams mmadParams;
-        mmadParams.m = curML0;
-        mmadParams.n = curNL0;
-        mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
+        InitMmadParams(mmadParams, curML0, curNL0, true);
         AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
@@ -784,12 +791,7 @@ public:
         uint64_t nl1Align = Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
         uint64_t kbL1Size = kL1_;
         AscendC::MmadParams mmadParams;
-        mmadParams.m = curML0;
-        mmadParams.n = curNL0;
-        mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
+        InitMmadParams(mmadParams, curML0, curNL0, true);
         AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
@@ -938,12 +940,7 @@ public:
         uint64_t nl1Align = Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
         uint64_t kaL1Size = kL1_;
         AscendC::MmadParams mmadParams;
-        mmadParams.m = curML0;
-        mmadParams.n = curNL0;
-        mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
+        InitMmadParams(mmadParams, curML0, curNL0, true);
         // A全载-Bias搬入偏移位置：AL1-BL1Ping-BL1Pong-*BiasPing-BiasPong*
         AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_[aL1OneBuffer_ + bL1OneBuffer_ * l1BufNum_]
                                                            .template ReinterpretCast<Bias_T>();

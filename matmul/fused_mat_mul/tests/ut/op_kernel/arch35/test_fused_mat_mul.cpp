@@ -64,7 +64,7 @@ static void InitBasicTiling(MatMulV3BasicTilingData* tilingData, uint32_t m, uin
     tilingData->nBaseTailSplitCnt = 1;
     tilingData->mTailMain = 1;
     tilingData->nTailMain = 1;
-    tilingData->mmadParam = 0;
+    tilingData->isHf32 = 0;
     tilingData->l1BufferNum = 2;
     tilingData->l0cDB = 2;
     tilingData->ubDB = 1;
@@ -135,7 +135,7 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1)
     tiling_data->nBaseTailSplitCnt = 1;
     tiling_data->mTailMain = 1;
     tiling_data->nTailMain = 1;
-    tiling_data->mmadParam = 0;
+    tiling_data->isHf32 = 0;
     tiling_data->l1BufferNum = 2;
     tiling_data->l0cDB = 2; // 默认不开db为1
     tiling_data->ubDB = 1;  // ub默认不开db为1

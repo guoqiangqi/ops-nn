@@ -80,9 +80,9 @@ __aicore__ inline void AswAL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
     mm.Init(&matmulv3TilingData->tCubeTiling, GetTPipePtr());
     SetAtomicNone();
 #if __NPU_ARCH__ != 5102
-    mm.SetHF32(matmulv3TilingData->mmadParam, 1);
+    mm.SetHF32(matmulv3TilingData->isHf32, 1);
 #else
-    mm.SetFixShiftValue(matmulv3TilingData->mmadParam);
+    mm.SetFixShiftValue(matmulv3TilingData->shiftValue);
 #endif
 
     for (uint64_t j = 0; j < block.params_.round; j++) {
@@ -203,9 +203,9 @@ __aicore__ inline void AswBL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
 {
     mm.SetSubBlockIdx(0);
 #if __NPU_ARCH__ != 5102
-    mm.SetHF32(matmulv3TilingData->mmadParam, 1);
+    mm.SetHF32(matmulv3TilingData->isHf32, 1);
 #else
-    mm.SetFixShiftValue(matmulv3TilingData->mmadParam);
+    mm.SetFixShiftValue(matmulv3TilingData->shiftValue);
 #endif
     mm.Init(&matmulv3TilingData->tCubeTiling, GetTPipePtr());
     SetMMLayoutTransform(true); // fixp使用n搬出，达到cube和fixp并行的效果
@@ -236,7 +236,9 @@ __aicore__ inline void AswBL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
         }
     }
     InQueueBL1.FreeTensor(bl1Local);
+#if __NPU_ARCH__ != 5102
     mm.SetHF32(false, 0);
+#endif
 }
 
 } // namespace MatmulV3Advanced
