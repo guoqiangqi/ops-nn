@@ -27,7 +27,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache="
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "no-per-op"
 )
 
 source "./install_deps.sh"
@@ -230,10 +230,12 @@ usage() {
         echo "    --opgraph -u           Same as opgraph test"
         echo "    --opapi -u             Same as opapi test"
         echo "    --opkernel -u          Same as opkernel test"
+        echo "    --no-per-op            Disable per-operator isolation for opkernel UT (legacy single-binary mode)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh -u"
         echo "    bash build.sh -u --ophost"
+        echo "    bash build.sh -u --no-per-op          # opkernel UT in legacy single-binary mode"
         return
         ;;
       clean)
@@ -361,6 +363,7 @@ usage() {
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
   echo "    -u Compile all ut, default run ophost opgraph opapi test"
+  echo "    --no-per-op Disable per-operator isolation for opkernel UT (use legacy single-binary mode)"
   echo $dotted_line
   echo "    example, Build ophost test with O0 level compilation optimization and do not execute."
   echo "    ./build.sh -u --ophost --noexec -O0 -j8"
@@ -691,6 +694,7 @@ checkopts() {
   ENABLE_RUN_EXAMPLE=FALSE
   ENABLE_SIMULATOR=FALSE
   ENABLE_RULE_LAUNCH=""
+  OPKERNEL_UT_PER_OP=TRUE
   BISHENG_FLAGS=""
   BUILD_LIBS=()
   UT_TARGES=()
@@ -889,6 +893,9 @@ checkopts() {
             ENABLE_CCACHE=FALSE
           fi
           ;;
+        no-per-op)
+          OPKERNEL_UT_PER_OP=FALSE
+          ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
@@ -1020,6 +1027,7 @@ assemble_cmake_args() {
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=${OP_KERNEL_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_AICPU_UT=${OP_KERNEL_AICPU_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=${UT_TEST_ALL}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOPKERNEL_UT_PER_OP=${OPKERNEL_UT_PER_OP}"
   if [[ "x$BISHENG_FLAGS" != "x" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
   fi
@@ -1299,19 +1307,20 @@ build_ut() {
   # 删除ai_core下的json文件，强制UT执行时重新生成json文件，避免多次执行之间的干扰
   cd "${BUILD_PATH}"  && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. >/dev/null
   local enable_cov=FALSE
+  local ut_build_failed=0
   if [[ "$CI_MODE" == "TRUE" ]]; then
     # ci 模式
     for trigger_option in "${TRIGGER_UTS[@]}"; do
- 	    ut_args=(${trigger_option//:/ })
+	    ut_args=(${trigger_option//:/ })
       if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
         enable_cov=TRUE
         echo "Trigger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
- 	        if [[ ${ut_args[3]} == "default" ]]; then
- 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
- 	        else
- 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} -DASCEND_COMPUTE_UNIT=${ut_args[3]} ..
- 	        fi
-        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
+	        if [[ ${ut_args[3]} == "default" ]]; then
+	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+	        else
+	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} -DASCEND_COMPUTE_UNIT=${ut_args[3]} ..
+	        fi
+        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM || ut_build_failed=1
       else
         echo "Not need trigger Ut: ${ut_args[0]}"
       fi
@@ -1326,11 +1335,20 @@ build_ut() {
         cmake ${CMAKE_ARGS} ..
       fi
     fi
-    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM || ut_build_failed=1
   fi
 
   if [[ "$ENABLE_COVERAGE" =~ "TRUE" && "$enable_cov" == "TRUE" ]]; then
-    cmake --build . --target generate_ops_cpp_cov -- ${VERBOSE} -j $THREAD_NUM
+    # 直接调用覆盖率脚本，不依赖 generate_ops_cpp_cov target
+    # 因为该 target 依赖 UT target，UT 测试失败会导致 target 被删除，覆盖率无法生成
+    local _cov_data="${BUILD_PATH}/tests/ut/cov_report/cpp_utest/ops.info"
+    local _cov_html="${BUILD_PATH}/tests/ut/cov_report/cpp_utest"
+    bash "${BASE_PATH}/scripts/util/generate_cpp_cov.sh" "${BUILD_PATH}" "${_cov_data}" "${_cov_html}"
+  fi
+
+  if [[ "$ut_build_failed" == "1" ]]; then
+    print_error "UT build/test failed"
+    exit 1
   fi
 }
 

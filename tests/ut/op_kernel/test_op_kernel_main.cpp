@@ -38,14 +38,21 @@ public:
             cout << "Warning: python3 is not available, some tests may fail." << endl;
         }
 
-        /* load libnn_op_kernel_ut_${socversion}_ut.so for init tiling funcs and infershape funcs */
+        /* load tiling so for init tiling funcs and infershape funcs */
         const char* buildPath = std::getenv("BUILD_PATH");
         if (buildPath == nullptr) {
             cout << "getenv BUILD_PATH failed." << endl;
             return;
         }
 
-        string opKernelTilingSoPath = buildPath + string("/tests/ut/op_kernel/libnn_op_kernel_ut_tiling.so");
+        // Per-op mode: use OPKERNEL_UT_TILING_SO_PATH if set
+        const char* tilingSoPathEnv = std::getenv("OPKERNEL_UT_TILING_SO_PATH");
+        string opKernelTilingSoPath;
+        if (tilingSoPathEnv != nullptr && strlen(tilingSoPathEnv) > 0) {
+            opKernelTilingSoPath = string(tilingSoPathEnv);
+        } else {
+            opKernelTilingSoPath = buildPath + string("/tests/ut/op_kernel/libnn_op_kernel_ut_tiling.so");
+        }
         gert::OppSoDesc oppSoDesc({ge::AscendString(opKernelTilingSoPath.c_str())}, "nn_op_kernel_ut_so");
         shared_ptr<gert::OpImplSpaceRegistryV2> opImplSpaceRegistryV2 = make_shared<gert::OpImplSpaceRegistryV2>();
         if (opImplSpaceRegistryV2->AddSoToRegistry(oppSoDesc) == ge::GRAPH_FAILED) {
