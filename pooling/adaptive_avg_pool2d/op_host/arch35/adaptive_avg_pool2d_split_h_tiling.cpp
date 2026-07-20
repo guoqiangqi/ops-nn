@@ -41,6 +41,7 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // writing outBuf once per (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor).
     bool isWSmall = (input_.wIn <= SPLIT_H_WIN_THRESHOLD);
     bool isWUpsampling = (input_.wOut > input_.wIn);
+    bool isHDownsampling = (input_.hOut < input_.hIn);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
@@ -54,8 +55,8 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded && !isSmallKernelBetter &&
-                     !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
+    bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
@@ -66,15 +67,50 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, input_.wIn); }
+void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
+{
+    if (input_.wOut > input_.wIn) {
+        CalCommonUbSplitSize(computeInfo_, input_.wIn);
+        return;
+    }
+    // W↓: SplitH does early Cast(fp32→T) then TransposeB16, so resQue uses sizeof(T).
+    // outBuf/resQue use compact wOut instead of wOutAlign to save UB.
+    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+    uint64_t vlNum = computeInfo_.ncFactor;
+    uint64_t hoNum = computeInfo_.hoFactor;
+    uint64_t hiNum = computeInfo_.hiFactor;
+    computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
+    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
+    computeInfo_.resQue1Size = outTransAlign * vlNum * computeInfo_.xDtypeSize;
+    computeInfo_.resQue2Size = (computeInfo_.xDtypeSize < sizeof(float)) ?
+                                   outTransAlign * vlNum * computeInfo_.xDtypeSize :
+                                   0;
+}
 
 bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
-    uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
+    if (input_.wOut > input_.wIn) {
+        uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+        uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+        return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
+    }
+    // W↓: compact layout with wOut and sizeof(T) for resQue.
+    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t vlNum = computeInfo_.ncFactor;
+    uint64_t hoNum = computeInfo_.hoFactor;
+    uint64_t hiNum = computeInfo_.hiFactor;
+    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
+    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
+    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
+    uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
+    uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
+    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
+                           transBufSize + sumBufSize + outBufSize + wBufSize;
+    return totalOccupy <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
