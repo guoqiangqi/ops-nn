@@ -198,9 +198,8 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_SMALL_KERNEL;
     }
 
-    // NCHW weight: extra format + dtype + nodeType + convGroup restrictions.
-    // Kernel side only implements NCHW weight for the non-NZ small-kernel path,
-    // so fmap format must be NCHW to keep tiling/kernel consistent.
+    // NCHW weight: only normal conv is supported on this path (group conv with
+    // NCHW weight is not implemented in the small-kernel NCHW branch).
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
