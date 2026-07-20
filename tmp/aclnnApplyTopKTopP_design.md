@@ -63,7 +63,7 @@
 
 - batch 上限 32768（受 CANN Sort 内部 ScatterElementsV2 大 batch 崩溃限制，详见 7.1）
 - vocab 上限约 126000（受 HBM 总内存限制）
-- k ≤ 1024（K_VALUE_MAX）
+- k 值域 [1, vocab]（不能超过词表大小）
 - 310P 不支持 BF16（无硬件，binary config 不注册）
 
 ## 3. GPU 源码分析
