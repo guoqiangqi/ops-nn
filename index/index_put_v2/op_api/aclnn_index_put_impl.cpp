@@ -966,6 +966,10 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         allIndicesTensorList = executor->AllocTensorList(allDefinedIndices.data(), allDefinedIndices.size());
         if (valuesCast->GetViewShape().IsScalar()) {
             bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
+            // Indices Broadcast
+            auto ret = IndicesBroadcastUndeter(definedIndices, executor);
+            CHECK_RET(ret, nullptr);
+            allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
             valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, iscontiguousIdx,
                                                        executor);
         } else {
