@@ -25,7 +25,7 @@
 | 精度 | 对称差 ≤ 1（每 batch 保留集合与标杆差异不超过 1 个元素）；共同保留位置相对误差 max ≤ 5、avg ≤ 1.5、rms ≤ 1.5 |
 | 性能 | 不劣于其他平台同算子 |
 | 功能 | 支持 combined（p+k）、top-k only（仅 k）、top-p only（仅 p）三种模式 |
-| 生态对接 | 通过 vendor 注册表优先级覆盖 CANN 内置 `aclnnApplyTopKTopP`，op-plugin（`torch_npu.npu_top_k_top_p`）无需修改即可调用 |
+| 生态对接 | PR 合入后 `aclnnApplyTopKTopP` 即为本实现，op-plugin（`torch_npu.npu_top_k_top_p`）直接调用，无需修改 |
 
 ## 2. 功能介绍
 
@@ -163,18 +163,12 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
 
 310P binary config 只注册 fp32 + fp16。
 
-### 4.4 命名与覆盖策略
+### 4.4 命名策略
 
-`aclnnApplyTopKTopP` 与 CANN 内置同名，通过 vendor 注册表优先级覆盖：
-
-```
-op-plugin → libopapi.so (内置 stub，无芯片预检) → 算子注册表查询
-  → opp/built-in (内置实现)
-  → opp/vendors/customize_nn (本实现，优先级更高) ← 选中
-```
+`aclnnApplyTopKTopP` 为本实现的接口名，PR 合入后即为 CANN 官方实现。op-plugin 通过 `EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用，无需任何适配。
 
 - op-plugin 无需修改
-- 对其他平台（Atlas A2 等）无影响（vendor 包只注册 310P config）
+- 新增 310P 支持，不影响其他平台（条件编译隔离）
 
 ## 5. API 方案设计 & 算子实现方案
 
@@ -283,17 +277,17 @@ ATK 测试框架使用自定义精度比对（`symmetric_diff_benchmark`）：
 
 ## 8. 兼容修改
 
-### 8.1 aclnn 接口兼容
+### 8.1 aclnn 接口
 
-`aclnnApplyTopKTopP` 与 CANN 内置同名。vendor 包优先级高于 built-in：
-- op-plugin 无需修改（`EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 自动走 vendor 实现）
-- 内置 stub 无芯片预检（源码确认），芯片支持由算子注册表决定
-- 对其他平台（Atlas A2 等）无影响（vendor 包只注册 310P config）
+PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
+- op-plugin 无需修改（`EXEC_NPU_CMD(aclnnApplyTopKTopP, ...)` 直接调用）
+- aclnn 源码无芯片预检，芯片支持由算子注册表（binary config + tiling）决定
+- 新增 310P config，不影响其他平台
 
 ### 8.2 算子包兼容
 
 - def.cpp 新增 `AddConfig("ascend310p", aicore_config)`，不影响其他平台配置
-- binary config 只注册 fp32 + fp16，不注册 bf16
+- binary config 只注册 fp32 + fp16（310P 无 bf16 硬件）
 - arch20 kernel 通过 `#if __CCE_AICORE__ == 200` 条件编译，不影响其他平台
 
 ### 8.3 top-p only 模式兼容
