@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -30,7 +30,9 @@ constexpr uint64_t TILING_KEY_HALF = 1;
 constexpr uint64_t TILING_KEY_FLOAT = 2;
 constexpr uint64_t TILING_KEY_INT = 3;
 constexpr uint64_t TILING_KEY_BFLOAT16 = 4;
+constexpr uint64_t TILING_KEY_INT16 = 5;
 constexpr uint64_t TILING_KEY_INT8 = 7;
+constexpr uint64_t TILING_KEY_UINT8 = 8;
 constexpr uint64_t TILING_KEY_INT64 = 10;
 constexpr uint64_t TILING_KEY_DOUBLE = 11;
 constexpr uint64_t TILING_KEY_BOOL = 12;
@@ -189,6 +191,9 @@ inline uint64_t ForeachCommonTiling::GetTilingN()
         case 3:
             return TILING_INT_N_SCALAR;
         case 4:
+        case 5:
+        case 7:
+        case 8:
             return TILING_BF16_N_SCALAR;
         default:
             return TILING_HALF_N_SCALAR;
@@ -239,8 +244,10 @@ inline uint8_t ForeachCommonTiling::GetDataTypeSize()
         case 3: // int
             return 4;
         case 4: // bfloat16
+        case 5: // int16
             return 2;
         case 7:  // int8
+        case 8:  // uint8
         case 12: // bool
             return 1;
         case 10: // int64
@@ -262,8 +269,12 @@ inline uint64_t ForeachCommonTiling::GetTilingKeyVal()
             return TILING_KEY_INT;
         case 4:
             return TILING_KEY_BFLOAT16;
+        case 5:
+            return TILING_KEY_INT16;
         case 7:
             return TILING_KEY_INT8;
+        case 8:
+            return TILING_KEY_UINT8;
         case 10:
             return TILING_KEY_INT64;
         case 11:
@@ -374,12 +385,16 @@ inline void ForeachCommonTiling::DivideUbMemory1(uint64_t ubSizePlatForm)
         // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
         // foreach_add_scalar/add_scalar_list/expm1/sqrt/zero_inplace
         uint32_t totalSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData));
-        if (dataType == 4) {
+        if (dataType == 4 || dataType == 5 || dataType == 7 || dataType == 8) {
             totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
         }
-        uint32_t canUseUbSize = totalSize / 2;
-        inputsTensorUbSize = (dataType == 4) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                               canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
+        inputsTensorUbSize = (dataType == 4 || dataType == 5) ?
+                                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        if (dataType == 7 || dataType == 8) {
+            inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+        }
     } else if (opCode == SOLO_LOG_OP_CODE) {
         // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
         // foreach_log/log1p/log10
@@ -719,12 +734,16 @@ inline void ForeachCommonTiling::DivideUbMemory8(uint64_t ubSizePlatForm)
         // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
         // foreach_exp
         uint32_t totalSize = uint32_t(ubSizePlatForm - 1024 - sizeof(ForeachCommonTilingData));
-        if (dataType == 4) {
+        if (dataType == 4 || dataType == 5 || dataType == 7 || dataType == 8) {
             totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
         }
         uint32_t canUseUbSize = totalSize / 2;
-        inputsTensorUbSize = (dataType == 4) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                               canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        inputsTensorUbSize = (dataType == 4 || dataType == 5) ?
+                                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        if (dataType == 7 || dataType == 8) {
+            inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+        }
     } else if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
         // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
         // foreach_maximum_list
@@ -739,12 +758,16 @@ inline void ForeachCommonTiling::DivideUbMemory8(uint64_t ubSizePlatForm)
         // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
         // foreach_add_list
         uint32_t totalSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData));
-        if (dataType == 4) {
+        if (dataType == 4 || dataType == 5 || dataType == 7 || dataType == 8) {
             totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
         }
         uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-        inputsTensorUbSize = (dataType == 4) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                               canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        inputsTensorUbSize = (dataType == 4 || dataType == 5) ?
+                                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        if (dataType == 7 || dataType == 8) {
+            inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+        }
     }
 }
 
@@ -757,10 +780,10 @@ inline void ForeachCommonTiling::DivideUbMemory9(uint64_t ubSizePlatForm)
         // foreach_round_off_number
         uint32_t canUseUbSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData)) / 2;
         uint32_t predictSGUbSize = uint32_t(BYTE_REPEAT / (BYTE_REPEAT + 2.0 * dataTypeSize) * canUseUbSize);
-        if (dataType == 4 || dataType == 2) {
+        if (dataType == 4 || dataType == 2 || dataType == 5) {
             predictSGUbSize = predictSGUbSize / UB_DIVIDER_FOR_TEMP_CASTING;
         }
-        inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
+        inputsTensorUbSize = (dataType == 4 || dataType == 2 || dataType == 5) ?
                                  predictSGUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                  predictSGUbSize / BYTE_BLOCK * BYTE_BLOCK;
     } else if (opCode == FOREACH_SUB_SCALAR_OP_CODE) {
