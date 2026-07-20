@@ -96,20 +96,18 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
         uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
         return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
     }
-    // W↓: compact layout with wOut and sizeof(T) for resQue.
+    // W↓: compact layout with wOut and sizeof(T) for resQue. No sumBuf (SplitH doesn't use it).
     uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t vlNum = computeInfo_.ncFactor;
     uint64_t hoNum = computeInfo_.hoFactor;
     uint64_t hiNum = computeInfo_.hiFactor;
     uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
     uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-    uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
     uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
     uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                           transBufSize + sumBufSize + outBufSize + wBufSize;
+                           transBufSize + outBufSize + wBufSize;
     return totalOccupy <= computeInfo_.availableUbSize;
 }
 
@@ -118,7 +116,59 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
-    StandardUbOptimization(computeInfo_, meetUb);
+
+    if (input_.wOut <= input_.wIn) {
+        // W↓: DMA-call-bound. hiF can exceed kernelHMax (it's just a batch size).
+        // Real per-core DMA calls = blockFactor * (totalBatches*2 + hoOuter*2) / hoOuter.
+        // Cross-multiply hoOuter to compare without float division.
+        uint64_t globalBestNcF = computeInfo_.vfLen;
+        uint64_t globalBestHiF = computeInfo_.kernelHMax;
+        uint64_t globalBestHoF = 1;
+        uint64_t bestScaled = UINT64_MAX;
+        uint64_t bestHoOuter = 1;
+
+        uint64_t ncTrials = (computeInfo_.xDtypeSize == TILING_DOUBLE) ? TILING_DOUBLE : 1;
+        for (uint64_t ncIdx = 0; ncIdx < ncTrials; ncIdx++) {
+            computeInfo_.ncFactor = (ncIdx == 0) ? computeInfo_.vfLen : computeInfo_.vfLen / TILING_DOUBLE;
+
+            for (uint64_t tryHiF = 1; tryHiF <= input_.hIn; tryHiF++) {
+                computeInfo_.hiFactor = tryHiF;
+                computeInfo_.hoFactor = 1;
+                BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+                if (computeInfo_.hoFactor < 1) {
+                    break;
+                }
+                uint64_t ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo_.ncFactor);
+                uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo_.hoFactor);
+                uint64_t blockFactor = Ops::Base::CeilDiv(ncOuter * hoOuter, input_.coreNum);
+                uint64_t totalBatches = 0;
+                for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
+                    uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
+                    uint64_t hoEnd = std::min(hoStart + computeInfo_.hoFactor, input_.hOut);
+                    uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                    uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                    totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
+                }
+                uint64_t scaled = blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
+                bool isBetter = (scaled * bestHoOuter < bestScaled * hoOuter);
+                if (isBetter) {
+                    bestScaled = scaled;
+                    bestHoOuter = hoOuter;
+                    globalBestNcF = computeInfo_.ncFactor;
+                    globalBestHiF = tryHiF;
+                    globalBestHoF = computeInfo_.hoFactor;
+                }
+            }
+        }
+
+        computeInfo_.ncFactor = globalBestNcF;
+        computeInfo_.hiFactor = globalBestHiF;
+        computeInfo_.hoFactor = globalBestHoF;
+
+        OptimizeHoFactorForCores(computeInfo_);
+    } else {
+        StandardUbOptimization(computeInfo_, meetUb);
+    }
 
     if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
         uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);

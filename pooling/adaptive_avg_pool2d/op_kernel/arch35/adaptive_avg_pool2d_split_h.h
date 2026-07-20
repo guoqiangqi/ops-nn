@@ -83,12 +83,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
     } else if (wOut <= wIn) {
-        // W↓: compact wOut layout + resQue sized for T (early Cast in TransOut).
+        // W↓: compact wOut layout + resQue sized for T (early Cast in TransOut). No sumBuf.
         uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
         uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
                                                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
         uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
-        uint64_t sumBufSize = static_cast<uint64_t>(this->wOutAlign_) * this->vlNum_ * sizeof(float);
         uint64_t outRowAlign = ops::CeilAlign(
             static_cast<uint64_t>(this->tilingData_->hoFactor) * static_cast<uint64_t>(wOut),
             static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
@@ -99,7 +98,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
             this->pipe_->InitBuffer(this->resQue2_, 1, this->tilingData_->resQue2Size);
         }
         this->pipe_->InitBuffer(this->transBuf_, transBufSize);
-        this->pipe_->InitBuffer(this->sumBuf_, sumBufSize);
         this->pipe_->InitBuffer(this->outBuf_, outBufSize);
         this->pipe_->InitBuffer(this->wStartBuf_, wBufSize);
         this->pipe_->InitBuffer(this->wKerSizeBuf_, wBufSize);
