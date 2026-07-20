@@ -24,6 +24,9 @@
 #include "../../op_kernel/arch35/max_pool_grad_grad_with_argmax_tiling_data.h"
 #include "../../op_kernel/arch35/max_pool_grad_grad_with_argmax_tiling_key.h"
 
+#define IMPL_OP_OPTILING_LEGACY(op_type, tiling_func_name, tiling_parse_func_name, compile_info_type) \
+    IMPL_OP_OPTILING(op_type).Tiling(tiling_func_name).TilingParse<compile_info_type>(tiling_parse_func_name)
+
 namespace optiling {
 
 // 注意：include_batch_in_index 和 data_format 两个 attr 均已移除。
@@ -32,9 +35,9 @@ namespace optiling {
 //       Kernel 直接执行全局 gather，不进行 NHWC/NCHW 转换。
 //       固定 include_batch_in_index=True（全局索引模式）实现，不支持 false。
 //       TilingData 仅含 totalElements，kernel 仅读该字段。
-constexpr int64_t PER_CORE_MIN = 1024;          // 每核最少处理元素数（MDE §2.1）
-constexpr uint32_t DCACHE_SIZE = 128 * 1024;    // 128KB DCache 预留（MDE §4.4）
-constexpr uint32_t STATIC_UB_ESTIMATE = 0;      // 无静态 UB 数组
+constexpr int64_t PER_CORE_MIN = 1024;       // 每核最少处理元素数（MDE §2.1）
+constexpr uint32_t DCACHE_SIZE = 128 * 1024; // 128KB DCache 预留（MDE §4.4）
+constexpr uint32_t STATIC_UB_ESTIMATE = 0;   // 无静态 UB 数组
 
 struct MaxPoolGradGradWithArgmaxCompileInfo {};
 
@@ -74,14 +77,13 @@ static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* 
     // 1. 获取平台信息
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. 获取输入 shape（x=0, grad=1, argmax=2）
-    auto xShapePtr = context->GetInputShape(0);     // x
+    auto xShapePtr = context->GetInputShape(0); // x
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    auto gradShapePtr = context->GetInputShape(1);   // grad
+    auto gradShapePtr = context->GetInputShape(1); // grad
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
     auto argmaxShapePtr = context->GetInputShape(2); // argmax
     OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShapePtr);
@@ -92,46 +94,44 @@ static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* 
 
     // 3. shape 校验：x.shape == grad.shape（逐维比较，不能只比元素总数）
     OP_CHECK_IF(xShape.GetDimNum() != gradShape.GetDimNum(),
-        OP_LOGE(context, "x and grad rank must be equal, x rank=%zu, grad rank=%zu",
-                xShape.GetDimNum(), gradShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "x and grad rank must be equal, x rank=%zu, grad rank=%zu", xShape.GetDimNum(),
+                        gradShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
         OP_CHECK_IF(xShape.GetDim(i) != gradShape.GetDim(i),
-            OP_LOGE(context, "x.shape[%zu]=%ld is not equal to grad.shape[%zu]=%ld",
-                    i, xShape.GetDim(i), i, gradShape.GetDim(i)),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "x.shape[%zu]=%ld is not equal to grad.shape[%zu]=%ld", i, xShape.GetDim(i), i,
+                            gradShape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
     }
 
     // 4. 校验固定 4D NHWC
     constexpr size_t EXPECTED_RANK = 4;
     OP_CHECK_IF(xShape.GetDimNum() != EXPECTED_RANK,
-        OP_LOGE(context, "x must be 4-D NHWC, actual rank=%zu", xShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "x must be 4-D NHWC, actual rank=%zu", xShape.GetDimNum()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(gradShape.GetDimNum() != EXPECTED_RANK,
-        OP_LOGE(context, "grad must be 4-D NHWC, actual rank=%zu", gradShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "grad must be 4-D NHWC, actual rank=%zu", gradShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(argmaxShape.GetDimNum() != EXPECTED_RANK,
-        OP_LOGE(context, "argmax must be 4-D NHWC, actual rank=%zu", argmaxShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "argmax must be 4-D NHWC, actual rank=%zu", argmaxShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     // 5. 校验 y.shape == argmax.shape（逐维比较）
     auto yShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
-    OP_CHECK_IF(yShape.GetDimNum() != argmaxShape.GetDimNum(),
-        OP_LOGE(context, "y and argmax rank must be equal"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yShape.GetDimNum() != argmaxShape.GetDimNum(), OP_LOGE(context, "y and argmax rank must be equal"),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < yShape.GetDimNum(); ++i) {
         OP_CHECK_IF(yShape.GetDim(i) != argmaxShape.GetDim(i),
-            OP_LOGE(context, "y.shape[%zu]=%ld is not equal to argmax.shape[%zu]=%ld",
-                    i, yShape.GetDim(i), i, argmaxShape.GetDim(i)),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "y.shape[%zu]=%ld is not equal to argmax.shape[%zu]=%ld", i, yShape.GetDim(i), i,
+                            argmaxShape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
     }
 
     // 6. 计算元素数（MDE §3.1）
     //    固定 NHWC，kernel 按扁平索引 gather，不依赖维度语义。
     //    TilingData 仅含 totalElements（= argmax.size = y.size）。
-    int64_t totalElements = argmaxShape.GetShapeSize();  // 输出元素总数 = argmax 总元素数
+    int64_t totalElements = argmaxShape.GetShapeSize(); // 输出元素总数 = argmax 总元素数
 
     // 7. 空 tensor 处理（MDE §2.1）
     if (totalElements == 0) {
@@ -139,9 +139,8 @@ static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* 
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
         tiling->totalElements = 0;
         context->SetBlockDim(1);
-        OP_CHECK_IF(
-            GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-            OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                    return ge::GRAPH_FAILED);
         // 固定 GLOBAL 模式（include_batch_in_index=true，全局索引）
         uint64_t tilingKey = GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
         context->SetTilingKey(tilingKey);
@@ -165,34 +164,26 @@ static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* 
 
     // 11. 设置 LocalMemory（DCache 128KB 预留，无静态 UB，MDE §4.4）
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
-    auto res = context->SetLocalMemorySize(
-        static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize failed"),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);
+    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
 
     // 12. 设置 TilingKey（固定 GLOBAL 模式，include_batch_in_index=true，MDE §3.2）
     uint64_t tilingKey = GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
     context->SetTilingKey(tilingKey);
 
     // 13. Workspace（仅系统 workspace，MDE §1.2）
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForMaxPoolGradGradWithArgmax(
-    [[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForMaxPoolGradGradWithArgmax([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MaxPoolGradGradWithArgmax)
-    .Tiling(MaxPoolGradGradWithArgmaxTilingFunc)
-    .TilingParse<MaxPoolGradGradWithArgmaxCompileInfo>(
-        TilingParseForMaxPoolGradGradWithArgmax);
-}  // namespace optiling
+IMPL_OP_OPTILING_LEGACY(MaxPoolGradGradWithArgmax, MaxPoolGradGradWithArgmaxTilingFunc,
+                        TilingParseForMaxPoolGradGradWithArgmax, MaxPoolGradGradWithArgmaxCompileInfo);
+} // namespace optiling
