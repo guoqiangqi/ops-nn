@@ -8,8 +8,6 @@
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
 - <term>Atlas 推理系列产品</term>：不支持
 - <term>Atlas 训练系列产品</term>：不支持
-- <term>Kirin X90 处理器系列产品</term>：不支持
-- <term>Kirin 9030 处理器系列产品</term>：不支持
 
 ## 功能说明
 
@@ -22,7 +20,7 @@
   - QuantMatmul MX量化模式：
 
     $$
-    out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
+    matmulOut[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
     $$
 
     其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。
@@ -31,26 +29,26 @@
 
     - gelu_tanh(高性能近似)：
     $$
-    out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+    activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
     $$
 
     - gelu_erf：
     $$
-    out=GELU(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
+    activationOut=GELU(matmulOut)=0.5 * matmulOut * (1 + erf(matmulOut / \sqrt{2}))
     $$
 
   - 动态量化计算公式：
 
     - 场景1，当scaleAlg为0时：
-      - 将输入x在axis维度上按k = blocksize个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
+      - 将输入activationOut在尾轴上按$k=32$个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\},\space k = 32$
 
       $$
       shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
       mxscale = 2^{shared\_exp}\\
-      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
       $$
 
-      - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+      - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按尾轴上的分组输出yScaleOut。
 
       - emax: 对应数据类型的最大正则数的指数位。
 
@@ -62,7 +60,7 @@
           |  FLOAT8_E5M2  |  15  |
 
     - 场景2，当scaleAlg为1时，只涉及FP8类型：
-      - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+      - 将输入activationOut在尾轴上按$k = 32$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
       - 找到该块中数值的最大绝对值:
 
         $$
@@ -123,7 +121,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>必选</td>
         <td>矩阵乘运算中的左矩阵。数据格式为 ND。</td>
-        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+        <td>torch.float8_e4m3fn、torch.float8_e5m2</td>
         <td>(..., M, K)</td>
     </tr>
     <tr>
@@ -131,7 +129,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>必选</td>
         <td>矩阵乘运算中的右矩阵。数据格式为 FRACTAL_NZ。</td>
-        <td>FLOAT8_E4M3FN</td>
+        <td>torch.float8_e4m3fn</td>
         <td>(..., K, N)</td>
     </tr>
     <tr>
@@ -139,7 +137,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>可选</td>
         <td>矩阵乘计算时，量化参数的缩放因子，对应公式的 x1Scale。数据格式为 ND。</td>
-        <td>FLOAT8_E8M0</td>
+        <td>torch.float8_e8m0fnu</td>
         <td>(..., M/gsM, K/gsK)</td>
     </tr>
     <tr>
@@ -147,7 +145,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>可选</td>
         <td>矩阵乘计算时，量化参数的缩放因子，对应公式的 x2Scale。数据格式为 ND。</td>
-        <td>FLOAT8_E8M0</td>
+        <td>torch.float8_e8m0fnu</td>
         <td>(..., K/gsK, N/gsN)</td>
     </tr>
     <tr>
@@ -155,7 +153,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>可选</td>
         <td>矩阵乘运算后累加的偏置，对应公式中的 bias。数据格式为 ND。</td>
-        <td>FLOAT32</td>
+        <td>torch.float32</td>
         <td>(N,)</td>
     </tr>
     <tr>
@@ -163,7 +161,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>int</td>
         <td>可选</td>
         <td>x1 的数据类型枚举值。不传入时根据 x1 的 scalar_type 自动推导。</td>
-        <td>INT</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -171,7 +169,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>int</td>
         <td>可选</td>
         <td>x2 的数据类型枚举值。不传入时根据 x2 的 scalar_type 自动推导。</td>
-        <td>INT</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -179,7 +177,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>int</td>
         <td>可选</td>
         <td>x1_scale 的数据类型枚举值。不传入时根据 x1_scale 的 scalar_type 自动推导。</td>
-        <td>INT</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -187,7 +185,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>int</td>
         <td>可选</td>
         <td>x2_scale 的数据类型枚举值。不传入时根据 x2_scale 的 scalar_type 自动推导。</td>
-        <td>INT</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -195,7 +193,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>bool</td>
         <td>可选</td>
         <td>是否转置 x1，默认值 None（等价于 False）。</td>
-        <td>BOOL</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -203,7 +201,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>bool</td>
         <td>可选</td>
         <td>是否转置 x2，默认值 None（等价于 False）。</td>
-        <td>BOOL</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -211,7 +209,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>List[int]</td>
         <td>可选</td>
         <td>分组量化大小 [groupSizeM, groupSizeN, groupSizeK]，每个元素取值范围为 [0, 65535]。不传入或为空时表示不使用分组量化。</td>
-        <td>LIST_INT</td>
+        <td>-</td>
         <td>(3,)</td>
     </tr>
     <tr>
@@ -219,15 +217,15 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>str</td>
         <td>可选</td>
         <td>激活函数类型，支持 "gelu_tanh"、"gelu_erf"，默认值 "gelu_tanh"。</td>
-        <td>STRING</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
         <td>y_dtype</td>
         <td>int</td>
         <td>可选</td>
-        <td>输出 y 的数据类型枚举值。支持 FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1、FLOAT4_E1M2 等。默认值 None（等价于 0）。</td>
-        <td>INT</td>
+        <td>输出 y 的数据类型枚举值。支持 torch.float8_e4m3fn、torch.float8_e5m2、torch.float4_e2m1fn_x2、torch.float4_e1m2_x2 等。默认值 None（等价于 0）。</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -235,7 +233,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>str</td>
         <td>可选</td>
         <td>量化模式，当前支持 "mx"，默认值 "mx"。</td>
-        <td>STRING</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -243,7 +241,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>str</td>
         <td>可选</td>
         <td>舍入模式，默认值 "rint"。</td>
-        <td>STRING</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -251,7 +249,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>int</td>
         <td>可选</td>
         <td>缩放算法。0 表示 MX 动态量化（场景1），1 表示 FP8 块缩放量化（场景2），默认值 0。</td>
-        <td>INT</td>
+        <td>-</td>
         <td>-</td>
     </tr>
     <tr>
@@ -259,7 +257,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>float</td>
         <td>可选</td>
         <td>目标数据类型最大值，用于量化范围控制，默认值 0.0。</td>
-        <td>FLOAT32</td>
+        <td>-</td>
         <td>-</td>
     </tr>
 </tbody>
@@ -291,7 +289,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>必选</td>
         <td>动态量化后的矩阵乘及激活计算结果。当输出为 FLOAT4 类型时，PyTorch 物理维度最后一维为 N/2，dtype 为 UINT8。</td>
-        <td>FLOAT8_E4M3FN、FLOAT8_E5M2、UINT8（FLOAT4_E2M1/FLOAT4_E1M2 打包）</td>
+        <td>torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（逻辑类型为torch.float4_e2m1fn_x2/torch.float4_e1m2_x2 ）</td>
         <td>(..., M, N) 或 (..., M, N/2)（FLOAT4 场景）</td>
     </tr>
     <tr>
@@ -299,7 +297,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
         <td>Tensor</td>
         <td>必选</td>
         <td>动态量化后每个分组对应的量化尺度，最后一维固定为 2（ALIGN_NUM）。</td>
-        <td>UINT8（物理存储），逻辑类型为 FLOAT8_E8M0</td>
+        <td>torch.uint8（逻辑类型为 torch.float8_e8m0fnu）</td>
         <td>(..., CeilDiv(N, 32) 向上对齐到 2, 2)</td>
     </tr>
 </tbody>
@@ -315,10 +313,10 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
 
     | x1            | x2            | x1_scale    | x2_scale    | bias             | y                         | y_scale      |
     |---------------|---------------|-------------|-------------|------------------|---------------------------|-------------|
-    | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | nullptr/FLOAT32  | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
-    | FLOAT8_E5M2   | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | nullptr/FLOAT32  | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
+    | torch.float8_e4m3fn | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | nullptr/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
+    | torch.float8_e5m2   | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | nullptr/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
 
-- 当 y_dtype 为 FLOAT4_E2M1 或 FLOAT4_E1M2 时，输出最后一维 N 必须为偶数。
+- 当 y_dtype 为 torch.float4_e2m1fn_x2 或 torch.float4_e1m2_x2 时，输出最后一维 N 必须为偶数。
 - group_sizes 若传入，必须包含三个元素 [groupSizeM, groupSizeN, groupSizeK]，每个元素取值范围为 [0, 65535]。
 
 ## 确定性计算
