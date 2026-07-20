@@ -937,10 +937,6 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
         return false;
     }
-    if (isPertensorStreamKInput) {
-        OP_LOGD(inputParams_.opName, "QBMM TT per-tensor StreamK force enabled for precision validation.");
-        return true;
-    }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
