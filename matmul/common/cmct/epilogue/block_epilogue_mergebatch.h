@@ -33,8 +33,10 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
+    using X3Type = typename FusionOp::X3Type;
     using FusionParams = typename FusionOp::Params;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
+    static constexpr bool highPrecision = !AscendC::IsSameType<DataTypeIn, X3Type>::value;
 
     struct Arguments {
         GM_ADDR cGmAddr{nullptr};
@@ -80,18 +82,41 @@ public:
         return {rowBegin, rowCount};
     }
 
+    __aicore__ inline static int64_t GetMinReserveElems(int64_t nAlign, int64_t taskRation)
+    {
+        if (nAlign <= 0 || taskRation <= 0) {
+            return 0;
+        }
+        constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
+        int64_t reserveBytes = nAlign * taskRation * stageBytesPerElem;
+        return CeilDiv(reserveBytes, static_cast<int64_t>(sizeof(DataTypeIn)));
+    }
+
     __aicore__ inline void ApplyAndCopyOut(AscendC::LocalTensor<DataTypeIn> yLocal,
-                                           AscendC::LocalTensor<DataTypeIn> x3Local, int64_t curCount, int64_t curRows,
-                                           int64_t curOffset, uint32_t dstStride)
+                                           AscendC::LocalTensor<X3Type> x3Local,
+                                           AscendC::LocalTensor<DataTypeIn> castX3Local, int64_t curCount,
+                                           int64_t curRows, int64_t curOffset, uint32_t outputSrcStride)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
-        fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
+        if constexpr (highPrecision) {
+            AscendC::Cast(castX3Local, x3Local, AscendC::RoundMode::CAST_NONE, curCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            fusionOp_.Apply(yLocal, castX3Local, yLocal, curCount);
+        } else {
+            fusionOp_.Apply(yLocal, x3Local, yLocal, curCount);
+        }
+        AscendC::LocalTensor<DataTypeOut> outputLocal = yLocal.template ReinterpretCast<DataTypeOut>();
+        if constexpr (highPrecision) {
+            outputLocal = x3Local.template ReinterpretCast<DataTypeOut>();
+            AscendC::Cast(outputLocal, yLocal, AscendC::RoundMode::CAST_RINT, curCount);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
         AscendC::DataCopyExtParams outParams{static_cast<uint16_t>(curRows),
-                                             static_cast<uint32_t>(n_ * sizeof(DataTypeIn)), dstStride, 0, 0};
-        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], yLocal, outParams);
+                                             static_cast<uint32_t>(n_ * sizeof(DataTypeOut)), outputSrcStride, 0, 0};
+        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], outputLocal, outParams);
     }
 
     __aicore__ inline int64_t GetStageRowsFromUb(int64_t resultRows, int64_t& nAlign) const
@@ -100,14 +125,14 @@ public:
         if (nAlign <= 0 || resultRows <= 0) {
             return 0;
         }
-        int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
-        int64_t resultElems = resultRows * nAlign;
-        int64_t stageElems = ubElems - resultElems;
+        int64_t resultBytes = resultRows * nAlign * sizeof(DataTypeIn);
+        int64_t stageBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - resultBytes;
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
-        if (stageElems <= 0 || nAlign <= 0 || taskRation <= 0) {
+        constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
+        if (stageBytes <= 0 || taskRation <= 0) {
             return 0;
         }
-        int64_t stageRows = Cmct::Gemm::FloorDiv(stageElems, nAlign * taskRation);
+        int64_t stageRows = Cmct::Gemm::FloorDiv(stageBytes, nAlign * taskRation * stageBytesPerElem);
         return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
 
@@ -130,9 +155,16 @@ public:
             return;
         }
 
-        int64_t x3Offset = rowCountAll * nAlign + static_cast<int64_t>(AscendC::GetSubBlockIdx()) * stageRows * nAlign;
-        AscendC::LocalTensor<DataTypeIn> x3Local = fusionUbLocal_[x3Offset];
-        uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeIn) / UB_ALIGN_SIZE);
+        int64_t stageDataElems = stageRows * nAlign;
+        int64_t x3StorageElems = CeilDiv(stageDataElems * static_cast<int64_t>(sizeof(X3Type)),
+                                         static_cast<int64_t>(sizeof(DataTypeIn)));
+        int64_t stageStorageElems = x3StorageElems + (highPrecision ? stageDataElems : 0);
+        int64_t stageOffset = rowCountAll * nAlign +
+                              static_cast<int64_t>(AscendC::GetSubBlockIdx()) * stageStorageElems;
+        AscendC::LocalTensor<X3Type> x3Local = fusionUbLocal_[stageOffset].template ReinterpretCast<X3Type>();
+        int64_t castX3Offset = stageOffset + (highPrecision ? x3StorageElems : 0);
+        AscendC::LocalTensor<DataTypeIn> castX3Local = fusionUbLocal_[castX3Offset];
+        uint32_t outputSrcStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
         for (int64_t batchOffset = 0; batchOffset < batchRows; ++batchOffset) {
             int64_t localBatchRowOffset = batchOffset * static_cast<int64_t>(m_);
             int64_t fusionBatchRowOffset = localBatchRowOffset + range.rowBegin;
@@ -144,7 +176,7 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
                 fusionOp_.CopyX3(x3Local, curRows, curOffset, fusionRowOffset, nAlign, static_cast<int64_t>(n_));
-                ApplyAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
+                ApplyAndCopyOut(yLocal, x3Local, castX3Local, curRows * nAlign, curRows, curOffset, outputSrcStride);
             }
         }
     }
