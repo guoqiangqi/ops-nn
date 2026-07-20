@@ -98,10 +98,11 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CopyInput
 
     int64_t gmOffset = ncIdx * this->tilingData_->ncFactor * this->inHW_ + hiStart * this->tilingData_->wIn + wiBase;
 
+    uint32_t rightPad = wChunkAlign - static_cast<uint32_t>(wiLen);
     DataCopyExtParams paramsIn = {static_cast<uint16_t>(hiBatch), static_cast<uint32_t>(wiLen * sizeof(T)),
                                   static_cast<uint32_t>((this->tilingData_->wIn - wiLen) * sizeof(T)),
                                   static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+    DataCopyPadExtParams<T> padParams = {static_cast<bool>(rightPad > 0), 0, static_cast<uint8_t>(rightPad), 0};
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = ncNum;
