@@ -37,7 +37,7 @@ def run_test(batch, vocab, dtype_str, mode, device="npu"):
 
     torch.manual_seed(42)
     logits = (torch.rand(batch, vocab) * 10 - 5).to(dtype)
-    p_val = (0.1 + torch.rand(batch) * 0.8).to(dtype)
+    p_val = torch.rand(batch).to(dtype)
     kmax = min(vocab, 1024)
     k_val = torch.randint(1, max(2, kmax + 1), (batch,)).to(torch.int32)
 
