@@ -30,8 +30,6 @@ namespace NsSyncBatchNormBackwardReduce {
 
 using namespace AscendC;
 
-constexpr uint64_t VEC_REPEAT_F32 = 64u;  // 256B vector repeat / sizeof(float)
-
 template <typename T>
 class SyncBatchNormBackwardReduceKernel {
 public:

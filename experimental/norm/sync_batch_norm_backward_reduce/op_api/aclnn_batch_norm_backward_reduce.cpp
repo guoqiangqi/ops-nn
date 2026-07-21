@@ -37,7 +37,7 @@ static constexpr size_t MASK_INDEX_FOR_GRAD_BIAS = 2;
 #define DEFAULT_INPUT_TENSOR_PARAM_CNT 4
 #define DEFAULT_OUTPUT_TENSOR_PARAM_CNT 4
 
-typedef std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*> TupleArrayOutCast;
+typedef std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> TupleArrayOutCast;
 typedef std::tuple<aclTensor*, aclTensor*> TupleArraySum;
 
 typedef struct InputParamS {
@@ -268,8 +268,8 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
 }
 
 static aclnnStatus InputParamContiguousAndCast(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
-                                               const aclTensor* invstd, const aclTensor* weight,
-                                               TupleArrayOutCast& outCast, aclOpExecutor* executor)
+                                               const aclTensor* invstd, TupleArrayOutCast& outCast,
+                                               aclOpExecutor* executor)
 {
     // 输入如果非连续，需要转换
     auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
@@ -280,8 +280,6 @@ static aclnnStatus InputParamContiguousAndCast(const aclTensor* gradOut, const a
     CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto invstdContiguous = l0op::Contiguous(invstd, executor);
     CHECK_RET(invstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightContiguous = l0op::Contiguous(weight, executor);
-    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 类型转换，都转换成Float类型进行计算
     auto gradOutCast = l0op::Cast(gradOutContiguous, DataType::DT_FLOAT, executor);
@@ -292,15 +290,12 @@ static aclnnStatus InputParamContiguousAndCast(const aclTensor* gradOut, const a
     CHECK_RET(meanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto invstdCast = l0op::Cast(invstdContiguous, DataType::DT_FLOAT, executor);
     CHECK_RET(invstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightCast = l0op::Cast(weightContiguous, DataType::DT_FLOAT, executor);
-    CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 存转换后的值
     std::get<0>(outCast) = const_cast<aclTensor*>(gradOutCast);
     std::get<1>(outCast) = const_cast<aclTensor*>(inputCast);  // 1: input cast
     std::get<2>(outCast) = const_cast<aclTensor*>(meanCast);   // 2: mean cast
     std::get<3>(outCast) = const_cast<aclTensor*>(invstdCast); // 3: invstd cast
-    std::get<4>(outCast) = const_cast<aclTensor*>(weightCast); // 4: weight cast
 
     return ACLNN_SUCCESS;
 }
@@ -391,14 +386,13 @@ static aclnnStatus aclnnBatchNormReduceBackwardForSumDy(const aclTensor* gradOut
 
 static aclnnStatus aclnnBatchNormReduceBackwardNpuImpl(const aclTensor* gradOut, const aclTensor* input,
                                                        const aclTensor* mean, const aclTensor* invstd,
-                                                       const aclTensor* weight, const bool inputG, const bool weightG,
-                                                       const bool biasG, aclTensor* sumDy, aclTensor* sumDyXmu,
-                                                       aclTensor* gradWeight, aclTensor* gradBias,
-                                                       aclOpExecutor* executor)
+                                                       const bool inputG, const bool weightG, const bool biasG,
+                                                       aclTensor* sumDy, aclTensor* sumDyXmu, aclTensor* gradWeight,
+                                                       aclTensor* gradBias, aclOpExecutor* executor)
 {
     // 非连续转换和类型转换
     TupleArrayOutCast outCast;
-    auto ret = InputParamContiguousAndCast(gradOut, input, mean, invstd, weight, outCast, executor);
+    auto ret = InputParamContiguousAndCast(gradOut, input, mean, invstd, outCast, executor);
     CHECK_RET((ret == ACLNN_SUCCESS), ret);
 
     aclTensor* gradOutCast = std::get<0>(outCast);
@@ -479,16 +473,9 @@ aclnnStatus aclnnBatchNormReduceBackwardGetWorkspaceSize(const aclTensor* gradOu
         return ACLNN_SUCCESS;
     }
 
-    // 可选入参weight处理
-    if (weight == nullptr) {
-        weight = FillScalar(input->GetViewShape()[1], 1, uniqueExecutor.get());
-        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-
     // 开始BN reduce反向
-    auto bnBwReduceRet = aclnnBatchNormReduceBackwardNpuImpl(gradOut, input, mean, invstd, weight, inputG, weightG,
-                                                             biasG, sumDy, sumDyXmu, gradWeight, gradBias,
-                                                             uniqueExecutor.get());
+    auto bnBwReduceRet = aclnnBatchNormReduceBackwardNpuImpl(gradOut, input, mean, invstd, inputG, weightG, biasG, sumDy,
+                                                             sumDyXmu, gradWeight, gradBias, uniqueExecutor.get());
     CHECK_RET(bnBwReduceRet == ACLNN_SUCCESS, bnBwReduceRet);
 
     // 固定写法，获取计算过程中需要使用的workspace大小

@@ -39,8 +39,8 @@ protected:
     {
         std::cout << "sync_batch_norm_backward_reduce_test SetUp" << std::endl;
         const string cmd = "cp -rf " + dataPath + " ./";
-        system(cmd.c_str());
-        system("chmod -R 755 ./sync_batch_norm_backward_reduce_data/");
+        ASSERT_EQ(system(cmd.c_str()), 0);
+        ASSERT_EQ(system("chmod -R 755 ./sync_batch_norm_backward_reduce_data/"), 0);
     }
     static void TearDownTestCase() { std::cout << "sync_batch_norm_backward_reduce_test TearDown" << std::endl; }
 
@@ -63,7 +63,7 @@ TEST_F(SyncBatchNormBackwardReduceTest, test_case_float32)
 {
     uint32_t blockDim = 1;
     uint32_t dataCount = 256;
-    system("cd ./sync_batch_norm_backward_reduce_data/ && python3 gen_data.py '(256,)' 'float32'");
+    ASSERT_EQ(system("cd ./sync_batch_norm_backward_reduce_data/ && python3 gen_data.py '(256,)' 'float32'"), 0);
 
     size_t byteSize = dataCount * sizeof(float);
     std::string sumDyFile = "./sync_batch_norm_backward_reduce_data/float32_input_sum_dy.bin";
@@ -72,20 +72,28 @@ TEST_F(SyncBatchNormBackwardReduceTest, test_case_float32)
     std::string invStdFile = "./sync_batch_norm_backward_reduce_data/float32_input_invert_std.bin";
 
     uint8_t* sumDy = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(sumDy, nullptr);
     uint8_t* sumDyDxPad = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(sumDyDxPad, nullptr);
     uint8_t* mean = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(mean, nullptr);
     uint8_t* invStd = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(invStd, nullptr);
     ReadFile(sumDyFile, byteSize, sumDy, byteSize);
     ReadFile(sumDyDxPadFile, byteSize, sumDyDxPad, byteSize);
     ReadFile(meanFile, byteSize, mean, byteSize);
     ReadFile(invStdFile, byteSize, invStd, byteSize);
 
     uint8_t* sumDyXmu = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(sumDyXmu, nullptr);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(byteSize, 32));
+    ASSERT_NE(y, nullptr);
 
     size_t workspaceSize = 32 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    ASSERT_NE(workspace, nullptr);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(SyncBatchNormBackwardReduceTilingData));
+    ASSERT_NE(tiling, nullptr);
 
     SyncBatchNormBackwardReduceTilingData* tilingData =
         reinterpret_cast<SyncBatchNormBackwardReduceTilingData*>(tiling);
@@ -115,5 +123,5 @@ TEST_F(SyncBatchNormBackwardReduceTest, test_case_float32)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./sync_batch_norm_backward_reduce_data/ && python3 compare_data.py 'float32'");
+    EXPECT_EQ(system("cd ./sync_batch_norm_backward_reduce_data/ && python3 compare_data.py 'float32'"), 0);
 }

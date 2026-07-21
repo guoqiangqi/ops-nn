@@ -45,14 +45,14 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     return data_same
 
 
-def get_file_lists(dtype):
+def get_file_lists():
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
 
 
 def process(d_type):
-    golden_file_lists, output_file_lists = get_file_lists(d_type)
+    golden_file_lists, output_file_lists = get_file_lists()
     result = compare_data(golden_file_lists, output_file_lists, d_type)
     print("compare result:", result)
     return result

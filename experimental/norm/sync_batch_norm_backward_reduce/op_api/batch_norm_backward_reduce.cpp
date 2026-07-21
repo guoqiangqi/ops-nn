@@ -27,7 +27,15 @@ const std::tuple<aclTensor*, aclTensor*> SyncBatchNormBackwardReduce(const aclTe
 
     // 初始化输出tensor
     auto sumDyXmuOut = executor->AllocTensor(sumDy->GetViewShape(), sumDy->GetDataType(), sumDy->GetViewFormat());
+    if (sumDyXmuOut == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SyncBatchNormBackwardReduce AllocTensor for sumDyXmuOut failed.");
+        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+    }
     auto gradWeightOut = executor->AllocTensor(invstd->GetViewShape(), invstd->GetDataType(), invstd->GetViewFormat());
+    if (gradWeightOut == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SyncBatchNormBackwardReduce AllocTensor for gradWeightOut failed.");
+        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+    }
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将AiCore BatchNormBackwardReduce算子加入任务队列
     // BatchNormBackwardReduce是算子的OpType
