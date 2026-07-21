@@ -17,7 +17,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/swiglu_group_grad_tiling_key.h"
 #include "arch35/swiglu_group_grad.h"
+#ifndef __CCE_KT_TEST__
 #include "arch35/swiglu_group_grad_simt.h"
+#endif
 
 using namespace AscendC;
 using namespace SwigluGroupGradOps;
@@ -31,12 +33,15 @@ __global__ __aicore__ void swiglu_group_grad(GM_ADDR grad_y, GM_ADDR x, GM_ADDR 
     AscendC::TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(SwigluGroupGradTilingData);
+#ifndef __CCE_KT_TEST__
     if constexpr (SCHMODE == TPL_SIMT_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradSimtTilingData, tilingData, tiling);
         SwigluGroupGradSimt<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
         op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
         op.Process();
-    } else if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
+    } else
+#endif
+    if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
         SwigluGroupGradBase<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
         op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);

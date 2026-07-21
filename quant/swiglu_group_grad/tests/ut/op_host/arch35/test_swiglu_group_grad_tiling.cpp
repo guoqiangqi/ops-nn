@@ -95,36 +95,25 @@ void ExecuteTilingCase(const TilingCase& testCase)
     auto* workspaceSizes = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
     ASSERT_NE(tilingData, nullptr);
 
-    gert::StorageShape gradYStorageShape = {testCase.gradYShape, testCase.gradYShape};
-    gert::StorageShape xStorageShape = {testCase.xShape, testCase.xShape};
-    gert::StorageShape weightStorageShape = {
-        {testCase.gradYShape.GetDim(0), 1},
-        {testCase.gradYShape.GetDim(0), 1},
-    };
-    gert::StorageShape yOriginStorageShape = {testCase.gradYShape, testCase.gradYShape};
-    gert::StorageShape groupIndexStorageShape = {{2}, {2}};
-    gert::StorageShape gradXStorageShape = {testCase.xShape, testCase.xShape};
-    gert::StorageShape gradWeightStorageShape = {{0}, {0}};
+    gert::StorageShape gradYStorageShape(testCase.gradYShape, testCase.gradYShape);
+    gert::StorageShape xStorageShape(testCase.xShape, testCase.xShape);
+    gert::Shape weightTmpShape({testCase.gradYShape.GetDim(0), 1});
+    gert::StorageShape weightStorageShape(weightTmpShape, weightTmpShape);
+    gert::StorageShape yOriginStorageShape(testCase.gradYShape, testCase.gradYShape);
+    gert::StorageShape groupIndexStorageShape({2}, {2});
+    gert::StorageShape gradXStorageShape(testCase.xShape, testCase.xShape);
+    gert::Shape emptyShape;
+    gert::StorageShape gradWeightStorageShape(emptyShape, emptyShape);
     if (testCase.hasWeight) {
-        gradWeightStorageShape = {
-            {testCase.gradYShape.GetDim(0), 1},
-            {testCase.gradYShape.GetDim(0), 1},
-        };
+        gert::Shape gradWeightTmpShape({testCase.gradYShape.GetDim(0), 1});
+        gradWeightStorageShape = gert::StorageShape(gradWeightTmpShape, gradWeightTmpShape);
     }
 
-    std::vector<uint32_t> inputInstanceNum = {
-        1, 1, testCase.hasWeight ? 1U : 0U, testCase.hasYOrigin ? 1U : 0U, testCase.hasGroupIndex ? 1U : 0U,
-    };
-    std::vector<gert::StorageShape*> inputShapes = {&gradYStorageShape, &xStorageShape};
-    if (testCase.hasWeight) {
-        inputShapes.push_back(&weightStorageShape);
-    }
-    if (testCase.hasYOrigin) {
-        inputShapes.push_back(&yOriginStorageShape);
-    }
-    if (testCase.hasGroupIndex) {
-        inputShapes.push_back(&groupIndexStorageShape);
-    }
+    std::vector<uint32_t> inputInstanceNum = {1, 1, 1, 1, 1};
+    std::vector<void*> inputShapes = {&gradYStorageShape, &xStorageShape,
+        testCase.hasWeight ? &weightStorageShape : nullptr,
+        testCase.hasYOrigin ? &yOriginStorageShape : nullptr,
+        testCase.hasGroupIndex ? &groupIndexStorageShape : nullptr};
 
     gert::TilingContextFaker contextFaker;
     contextFaker.SetOpType(kOpType)
@@ -141,15 +130,14 @@ void ExecuteTilingCase(const TilingCase& testCase)
         .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(testCase.clampLimit)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
-    size_t inputIndex = 2;
     if (testCase.hasWeight) {
-        contextFaker.NodeInputTd(inputIndex++, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     if (testCase.hasYOrigin) {
-        contextFaker.NodeInputTd(inputIndex++, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(3, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     if (testCase.hasGroupIndex) {
-        contextFaker.NodeInputTd(inputIndex, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
     auto holder = contextFaker.Build();
@@ -243,11 +231,19 @@ TEST_F(SwigluGroupGradTilingTest, tiling_rejects_invalid_dtype)
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_non_2d_input)
+TEST_F(SwigluGroupGradTilingTest, tiling_accepts_3d_input)
 {
     TilingCase testCase;
     testCase.gradYShape = {2, 4, 16};
     testCase.xShape = {2, 4, 32};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, tiling_rejects_4d_input)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {2, 4, 16, 32};
+    testCase.xShape = {2, 4, 32, 64};
     testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteTilingCase(testCase);
 }

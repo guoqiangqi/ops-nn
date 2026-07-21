@@ -11,7 +11,23 @@
 #ifndef SWIGLU_GROUP_GRAD_TILING_DEF_H_
 #define SWIGLU_GROUP_GRAD_TILING_DEF_H_
 
+#include <cstdint>
+#include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/swiglu_group_grad_tiling_key.h"
+
+#define DTYPE_GRAD_Y float
+
+template <typename T>
+inline void InitTilingData(uint8_t* tiling, T* constData)
+{
+    memcpy(constData, tiling, sizeof(T));
+}
+
+#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
+    tilingStruct tilingData;                                             \
+    InitTilingData<tilingStruct>(tilingArg, &tilingData)
+
+#define REGISTER_TILING_DEFAULT(tilingStruct)
 
 #endif // SWIGLU_GROUP_GRAD_TILING_DEF_H_
