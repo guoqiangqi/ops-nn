@@ -260,6 +260,18 @@ static aclnnStatus ExecAclnnIndexAddV2GetWorkspaceSize(const aclTensor* self, co
     return ACLNN_SUCCESS;
 }
 
+static void CheckFormat(const aclTensor* self, const aclTensor* index, const aclTensor* source)
+{
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    ge::Format indexStorageFormat = index->GetStorageFormat();
+    ge::Format sourceStorageFormat = source->GetStorageFormat();
+    if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ ||
+        indexStorageFormat == ge::Format::FORMAT_FRACTAL_NZ ||
+        sourceStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("aclnnIndexAddV2 doesn't support format NZ.");
+    }
+}
+
 aclnnStatus aclnnIndexAddV2GetWorkspaceSize(const aclTensor* self, const int64_t dim, const aclTensor* index,
                                             const aclTensor* source, const aclScalar* alpha, int64_t mode,
                                             aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -272,6 +284,8 @@ aclnnStatus aclnnIndexAddV2GetWorkspaceSize(const aclTensor* self, const int64_t
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
+
+    CheckFormat(self, index, source);
 
     if (deterministicValue == 0) {
         return ExecAclnnIndexAddV2GetWorkspaceSize(self, dim, index, source, alpha, mode, out, workspaceSize, executor);
