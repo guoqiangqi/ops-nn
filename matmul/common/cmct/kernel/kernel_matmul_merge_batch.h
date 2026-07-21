@@ -293,9 +293,13 @@ public:
                 epilogueOp.Init(params.epilogueParams, problemShape_);
             }
         }
+#if __NPU_ARCH__ != 5102
         SetHf32Mode(bs, 1);
+#endif
         RunTiles(blockMmadOp, epilogueOp, bs, curBlockIdx, blockNum, tileNum);
+#if __NPU_ARCH__ != 5102
         SetHf32Mode(bs, 0);
+#endif
     }
 };
 
