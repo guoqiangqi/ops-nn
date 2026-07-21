@@ -93,9 +93,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     ShrinkHiFactor(computeInfo_, meetUb);
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
-    bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
-    bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    if (computeInfo_.xDtypeSize < sizeof(float) && (hoFactorStuckAt1 || largeKernel)) {
+    if (computeInfo_.xDtypeSize < sizeof(float) && computeInfo_.hoFactor < input_.hOut) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
