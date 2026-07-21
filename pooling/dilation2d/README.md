@@ -1,0 +1,137 @@
+# Dilation2d
+
+## 贡献说明
+
+| 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
+|----------|------|------------|----------|
+| CANN-BOT SIMT | dilation2d | 2026/07/03 | 新增dilation2d算子 |
+
+## 产品支持情况
+
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                     |     √    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                               |    ×     |
+| <term>Atlas 训练系列产品</term>                               |    ×     |
+
+## 功能说明
+
+- 算子功能：形态学膨胀（Morphological Dilation）操作的二维实现。对输入图像的每个通道独立执行滑窗操作：在每个窗口位置，取输入值与滤波器值之和的最大值作为输出。
+
+- 计算公式：
+
+$$
+y[b, oh, ow, c] = \max_{fh, fw} (x[b, oh \times stride_h + fh \times rate_h, ow \times stride_w + fw \times rate_w, c] + filter[fh, fw, c])
+$$
+
+## 参数说明
+
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>4D输入张量，NHWC或NCHW格式。</td>
+      <td>FLOAT16、FLOAT、INT8、INT16、INT32、INT64、UINT8、UINT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>filter</td>
+      <td>输入</td>
+      <td>3D滤波器张量，形状为(fH, fW, C)，C维度与x的C一致。</td>
+      <td>与x相同</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>4D输出张量，oH/oW由输入shape+属性推导。</td>
+      <td>与x相同</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>strides</td>
+      <td>属性</td>
+      <td>4个正整数，滑窗步幅[sN, sH, sW, sC]。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>rates</td>
+      <td>属性</td>
+      <td>4个正整数，膨胀率[rN, rH, rW, rC]。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>padding_mode</td>
+      <td>属性</td>
+      <td>padding模式，"SAME"或"VALID"，默认"SAME"。</td>
+      <td>String</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>pads</td>
+      <td>属性</td>
+      <td>4个非负整数，显式padding值，默认{0,0,0,0}。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>ceil_mode</td>
+      <td>属性</td>
+      <td>输出尺寸计算使用ceil还是floor，默认false。</td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>data_format</td>
+      <td>属性</td>
+      <td>数据格式，"NHWC"或"NCHW"，默认"NHWC"。</td>
+      <td>String</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
+
+## 约束说明
+
+- 输入x必须为4D张量，filter必须为3D张量。
+- filter的通道数（第3维）必须与x的通道数一致。
+- strides和rates必须为4个正整数，strides[0]=strides[3]=1，rates[0]=rates[3]=1。
+- 超出输入边界的位置视为负无穷，不参与max比较。
+- 支持SAME和VALID两种padding模式。
+- 仅支持Ascend 950。
+
+## 调用说明
+
+<table><thead>
+  <tr>
+    <th>调用方式</th>
+    <th>调用样例</th>
+    <th>说明</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>图模式调用</td>
+    <td><a href="./examples/test_geir_dilation2d.cpp">test_geir_dilation2d</a></td>
+    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+  </tr>
+</tbody>
+</table>
