@@ -171,8 +171,26 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     // so when sliceSize > CHUNK_MAX the host stride >= kernel stride -- this OVER-allocates (never under), which
     // is safe. Keep sliceSize here (not CHUNK) so host can never under-allocate the partial region.
     uint64_t sliceAlign = (sliceSize + 7UL) / 8UL * 8UL;
-    uint64_t mAlign = ((indicesNum + 7UL) / 8UL * 8UL) +
-                      128UL; // kernel mAlign: 8B align + 128B margin for merge-sort padding
+    // Each sort buffer must hold padM = P2 * runLen0 (the merge-sort pads every run to runLen0), NOT just
+    // indicesNum. P2 is raised past coreNum until runLen0 <= SORT_TILE, so padM - indicesNum can reach up to
+    // P2-1 (thousands at large M) -- far beyond the old fixed +128 margin, which under-allocated and let the
+    // sort write out of bounds (VEC_ERROR) for indicesNum above ~1M. Replicate the kernel's exact P2/runLen0
+    // (scatter_reduce_common_sort.h SortIndices) so the host sizes each region to the true padM.
+    constexpr uint64_t SORT_TILE_HOST = 8192UL; // MUST match SORT_TILE in scatter_reduce_common_sort.h
+    uint64_t padM = indicesNum;
+    if (indicesNum > SORT_TILE_HOST) {
+        uint64_t p2 = 1UL;
+        while (p2 * 2UL <= blockNum) {
+            p2 *= 2UL;
+        }
+        while ((indicesNum + p2 - 1UL) / p2 > SORT_TILE_HOST) {
+            p2 *= 2UL;
+        }
+        uint64_t runLen0 = (indicesNum + p2 - 1UL) / p2;
+        padM = p2 * runLen0;
+    }
+    uint64_t mAlign = ((padM + 7UL) / 8UL * 8UL) +
+                      128UL; // 8B align + 128B margin on top of the true padM
     // kernel layout: sortedIdx[mAlign] | originPos[mAlign] | scratchKeys[mAlign] | scratchPos[mAlign] |
     // partials[blockNum][sAlign]
     workspaces[0] = SYS_WORKSPACE + mAlign * 4UL * 4UL +                // 4 buffers of mAlign int32_t each
