@@ -95,9 +95,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
     bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
-    bool hoNotFull = (computeInfo_.hoFactor < input_.hOut);
-    bool shouldTryHalfNc = (computeInfo_.xDtypeSize < sizeof(float)) ? (hoFactorStuckAt1 || largeKernel) : hoNotFull;
-    if (shouldTryHalfNc) {
+    if (computeInfo_.xDtypeSize < sizeof(float) && (hoFactorStuckAt1 || largeKernel)) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
         uint64_t origHoFactor = computeInfo_.hoFactor;
