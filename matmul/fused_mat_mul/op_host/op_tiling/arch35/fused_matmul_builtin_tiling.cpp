@@ -481,8 +481,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
     const bool batch2Mismatch = batchInfo.batchA2 != batchInfo.batchB2;
     const bool batch1Mismatch = batchInfo.batchA1 != batchInfo.batchB1;
     const bool batch0Mismatch = batchInfo.batchA0 != batchInfo.batchB0;
-    const bool batchAxisMismatch = aDims != bDims || batch3Mismatch || batch2Mismatch || batch1Mismatch ||
-                                   batch0Mismatch;
+    const bool batchAxisMismatch = aDims != bDims || aDims != cDims || batch3Mismatch || batch2Mismatch ||
+                                   batch1Mismatch || batch0Mismatch || batchInfo.batchA3 != batchInfo.batchC3 ||
+                                   batchInfo.batchA2 != batchInfo.batchC2 || batchInfo.batchA1 != batchInfo.batchC1 ||
+                                   batchInfo.batchA0 != batchInfo.batchC0;
     const bool batch3Invalid = batch3Mismatch && batchInfo.batchA3 != 1UL && batchInfo.batchB3 != 1UL;
     const bool batch2Invalid = batch2Mismatch && batchInfo.batchA2 != 1UL && batchInfo.batchB2 != 1UL;
     const bool batch1Invalid = batch1Mismatch && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
@@ -493,11 +495,12 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && batchAxisMismatch) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+            args.opName, "x1, x2, y",
+            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(aShape).c_str(),
+                                  Ops::Base::ToString(bShape).c_str(), Ops::Base::ToString(cShape).c_str())
                 .c_str(),
             Ops::NN::FormatString(
-                "The corresponding batch axes of x1 and x2 must be equal because fusedOpType '%s' does not "
+                "The corresponding batch axes of x1, x2, and y must be equal because fusedOpType '%s' does not "
                 "support batch-axis broadcast",
                 opType.c_str())
                 .c_str());
