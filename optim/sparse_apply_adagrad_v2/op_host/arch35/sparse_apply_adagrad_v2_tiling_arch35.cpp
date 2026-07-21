@@ -206,6 +206,11 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
     uint64_t tilingKey = GET_TPL_TILING_KEY(SPARSE_ADAGRAD_V2_SCH_MODE_0);
     context->SetTilingKey(tilingKey);
 
+    OP_LOGI(context, "SparseApplyAdagradV2TilingData: needCoreNum=%d, totalSparseElements=%ld, N=%ld, "
+                     "innerDim=%ld, firstDim=%ld, updateSlots=%d, tilingKey=%lu",
+            tiling->needCoreNum, tiling->totalSparseElements, tiling->N, tiling->innerDim, tiling->firstDim,
+            tiling->updateSlots, tilingKey);
+
     return ge::GRAPH_SUCCESS;
 }
 
