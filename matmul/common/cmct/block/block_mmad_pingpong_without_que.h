@@ -631,13 +631,12 @@ public:
         }
     }
 
-    template <typename T>
     __aicore__ inline void InitMmadParams(AscendC::MmadParams &mmadParams, const uint64_t curML0, const uint64_t curNL0,
-                                          const bool disableGemv)
+                                         const bool disableGemv)
     {
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
-        mmadParams.disableGemv = true;
+        mmadParams.disableGemv = disableGemv;
 #if __NPU_ARCH__ == 5102
         mmadParams.fixShiftVal = shiftValue_;
 #endif
