@@ -117,6 +117,13 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>group_list</td>
+      <td>可选输入</td>
+      <td>代表输入`x`的量化分组大小分布。当group_list_type为0或1时，shape为[G]，当group_list_type为2时，shape为[G, 2]，G表示分组数，G需要小于等于1024。</td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>clip_ratio</td>
       <td>可选属性</td>
       <td><ul><li>用于控制量化的裁剪比例，输入数据范围为(0, 1]。</li><li>默认值为1。</li></ul></td>
@@ -138,6 +145,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>group_list_type</td>
+      <td>可选属性</td>
+      <td><ul><li>代表groupList输入的分组方式。当group_list不为nullptr时支持取值0，1，2。</li><li>默认值为0。</li></ul></td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>out</td>
       <td>输出</td>
       <td>输出张量，对应公式中的`out`。数据类型为INT4时，shape与入参`x`一致。数据类型为INT32时，shape为[K,M,N/8]。数据类型为FLOAT4_E2M1时，shape为[K,M*N]。</td>
@@ -155,7 +169,17 @@
 
 ## 约束说明
 
-无
+- 参数group_list、group_list_type需要满足如下约束：
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - group_list仅支持nullptr。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+    - group_list不为nullptr时：
+      - group_list_type必须从[0, 1, 2]中取值。
+      - 当group_list_type为0或1时，shape为[G]，当group_list_type为2时，shape为[G, 2]，G表示分组数，G需要小于等于1024。
+      - group_list的数值需要满足以下条件，否则无法保证输出是否符合预期：
+        - 当group_list_type为0时，group_list必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
+        - 当group_list_type为1时，group_list必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
+        - 当group_list_type为2时，group_list必须为非负数列，数据排布为[[groupIdx0, groupSize0], [groupIdx1, groupSize1]...]，其中groupSize为分组后每组大小，第二列数值的总和应小于等于x中tensor的第一维。
 
 ## 调用说明
 
