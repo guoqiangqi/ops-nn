@@ -81,13 +81,8 @@ else()
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET
   )
-  if(GIT_REMOTE_URL MATCHES "^git@|^ssh://")
-    set(OPTENSOR_GIT_URL "git@gitcode.com:cann/ops-tensor.git")
-    message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
-  else()
-    set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
-    message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
-  endif()
+  set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
+  message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
   include(FetchContent)
 
   FetchContent_Declare(
