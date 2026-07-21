@@ -13,8 +13,10 @@
  * \brief normalize_bbox arch35 kernel (MemBase / SIMD level-2 route)
  *
  * y = boxes / [h, w, h, w]  (per-batch (h,w) from shape_hw int32 -> float)
- * reversedBox=0 (normal):   boxes (batch, num, 4), divisor period-2 [h,w,h,w,...]
- * reversedBox=1 (reversed): boxes (batch, 4, num), rows 0/2 / h, rows 1/3 / w
+ * boxes rank 2-8: dim0=batch, coord=4 anchored at last dim (normal) / dim1 (reversed),
+ *   middle dims flatten into num (frames per batch). Tiling carries batch/num/coordNum.
+ * reversedBox=0 (normal):   layout (batch, ..., 4), divisor period-2 [h,w,h,w,...]
+ * reversedBox=1 (reversed): layout (batch, 4, ...), rows 0/2 / h, rows 1/3 / w
  */
 
 #ifndef NORMALIZE_BBOX_H

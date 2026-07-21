@@ -21,10 +21,10 @@
   y_{b,i} = boxes_{b,i} / [h, w, h, w]
   $$
 
-  其中 $i$ 遍历该 batch 内的每个框。`reversedBox` 仅改变 4 个坐标分量在内存中的排布方向，不改变数学语义：
+  其中 $i$ 遍历该 batch 内的每个框。boxes 第 0 维为 batch，coord 轴（大小为 4）与 batch 之间可有任意多个中间维（其乘积为每 batch 的框数 num），boxes 的 rank 支持 2~8。`reversedBox` 仅改变 coord 轴在内存中的位置，不改变数学语义：
 
-  - `reversedBox = false`：boxes 形如 $(batch, num, 4)$，坐标在最后一维连续。
-  - `reversedBox = true`：boxes 形如 $(batch, 4, num)$，4 个坐标分量各占一行。
+  - `reversedBox = false`：boxes 形如 $(batch, \ldots, 4)$，coord 轴在最后一维（如 $(batch, num, 4)$、$(batch, H, W, 4)$）。
+  - `reversedBox = true`：boxes 形如 $(batch, 4, \ldots)$，coord 轴在第 1 维（如 $(batch, 4, num)$、$(batch, 4, H, W)$）。
 
 ## 参数说明
 
@@ -47,8 +47,8 @@
     <tr>
       <td>boxes</td>
       <td>输入</td>
-      <td>表示传入的框绝对坐标张量，公式中的boxes。rank 3。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>表示传入的框绝对坐标张量，公式中的boxes。rank 2-8，dim0=batch，coord轴大小为4，中间维乘积为num。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -69,7 +69,7 @@
       <td>y</td>
       <td>输出</td>
       <td>表示归一化后的输出张量，公式中的y。dtype/shape 与 boxes 一致。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -77,7 +77,7 @@
 ## 约束说明
 
 - `shapeHw` 的 batch（dim0）必须与 `boxes` 的 batch（dim0）一致。
-- `reversedBox = false` 时 `boxes` 末维须为 4；`reversedBox = true` 时 `boxes` 的 dim1 须为 4。
+- `boxes` 的 rank 须在 [2, 8] 范围内。`reversedBox = false` 时 `boxes` 末维须为 4；`reversedBox = true` 时 `boxes` 的 dim1 须为 4。
 
 ## 调用说明
 

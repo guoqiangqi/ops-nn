@@ -13,13 +13,13 @@
  * \brief NormalizeBBox ACLNN L2 UT (iteration-3, P1) — CheckParams validation matrix.
  *
  * Signature: aclnnNormalizeBBoxGetWorkspaceSize(boxes, shapeHw, reversedBox, y, &ws, &exec).
- *   boxes/y: FLOAT/FLOAT16, ND, rank 3 (normal (b,num,4) / reversed (b,4,num)).
+ *   boxes/y: FLOAT/FLOAT16/BFLOAT16, ND, rank 2-8 (normal (batch,...,4) / reversed (batch,4,...)).
  *   shapeHw: INT32, ND, rank 2, dim1 == 3, dim0 == boxes.batch.
  *
  * Covers the three L2 gates (op_api/aclnn_normalize_bbox.cpp):
  *   CheckNotNull      -> ACLNN_ERR_PARAM_NULLPTR   (boxes/shapeHw/y null)
  *   CheckDtypeValid   -> ACLNN_ERR_PARAM_INVALID   (boxes dtype / shapeHw!=int32 / y!=boxes dtype)
- *   CheckShape        -> ACLNN_ERR_PARAM_INVALID   (rank, shapeHw[1], batch, coord==4, y==boxes)
+ *   CheckShape        -> ACLNN_ERR_PARAM_INVALID   (rank in [2,8], shapeHw[1], batch, coord==4, y==boxes)
  * plus the valid + empty-tensor fast-path (ACL_SUCCESS). This is the L2 layer, distinct from the
  * host tiling dtype guard (test_normalize_bbox_tiling.cpp) and the proto passthrough.
  */

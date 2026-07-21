@@ -101,14 +101,22 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
                     OP_LOGE(opName_, "the boxes' second dimension must be 4 (reversedBox)."),
                     return ge::GRAPH_FAILED);
         for (uint64_t i = 2; i < boxesRank; i++) {
-            num *= static_cast<uint64_t>(boxesGeShape.GetDim(i));
+            int64_t dimVal = boxesGeShape.GetDim(i);
+            OP_CHECK_IF(dimVal < 0,
+                        OP_LOGE(opName_, "boxes dim[%lu] must be non-negative, got %ld.", i, dimVal),
+                        return ge::GRAPH_FAILED);
+            num *= static_cast<uint64_t>(dimVal);
         }
     } else {
         // (batch, d1, ..., d(rank-2), 4): coord at last dim, num = product of dim1..rank-2
         OP_CHECK_IF((boxesGeShape.GetDim(boxesRank - 1) != COORD_NUM),
                     OP_LOGE(opName_, "the boxes' last dimension must be 4."), return ge::GRAPH_FAILED);
         for (uint64_t i = 1; i + 1 < boxesRank; i++) {
-            num *= static_cast<uint64_t>(boxesGeShape.GetDim(i));
+            int64_t dimVal = boxesGeShape.GetDim(i);
+            OP_CHECK_IF(dimVal < 0,
+                        OP_LOGE(opName_, "boxes dim[%lu] must be non-negative, got %ld.", i, dimVal),
+                        return ge::GRAPH_FAILED);
+            num *= static_cast<uint64_t>(dimVal);
         }
     }
 

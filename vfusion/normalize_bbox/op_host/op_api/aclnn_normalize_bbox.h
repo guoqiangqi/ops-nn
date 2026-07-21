@@ -31,8 +31,9 @@ extern "C" {
 
 /**
  * @brief aclnnNormalizeBBox first-phase interface: param check + workspace sizing + executor build.
- * @param [in] boxes: absolute box coords. dtype FLOAT/FLOAT16, format ND, rank 3.
- *             reversedBox=false -> (batch,num,4) last dim == 4; true -> (batch,4,num) dim1 == 4.
+ * @param [in] boxes: absolute box coords. dtype FLOAT/FLOAT16/BFLOAT16, format ND, rank 2-8.
+ *             dim0=batch, coord=4 anchored at last dim (normal) / dim1 (reversed),
+ *             middle dims flatten into num (frames per batch).
  * @param [in] shapeHw: per-batch image size, int32, format ND, rank 2, dim1 == 3 ([0]=h,[1]=w used).
  *             batch (dim0) must match boxes dim0.
  * @param [in] reversedBox: boxes layout switch (default false).
