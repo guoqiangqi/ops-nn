@@ -463,10 +463,6 @@ public:
             fixpipeParams.deqScalar = quantScalar_;
         } else {
             fixpipeParams.quantPre = QuantMode_t::DEQF16;
-            const float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
-            const uint64_t quantScalar = static_cast<const uint64_t>(
-                *reinterpret_cast<const int32_t*>(&FIX_VAL_RECIPROCAL));
-            fixpipeParams.deqScalar = quantScalar;
         }
         fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
         fixpipeParams.params.ndNum = 1;
