@@ -620,6 +620,14 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
         bestBaseN = BASIC_BLOCK_SIZE_128;
         bestBaseK = BASIC_BLOCK_SIZE_64 / dtypeByteL0b_;
     }
+
+    // On the fused architecture, split-H writes NDHWC output directly from L0C to GM. A baseM of 512 can make
+    // the cross-row Fixpipe/MTE destination address increment exceed the instruction range. Limit the M block for
+    // this path; split-HW, NCDHW output, and non-fused architectures keep their original tiling policy.
+    if (IsSocVersionFuse(context_) && kernelSplitMode_ == KERNEL_SPLIT_H &&
+        runInfo_.yFormat == ge::FORMAT_NDHWC) {
+        bestBaseM = std::min(bestBaseM, BASIC_BLOCK_SIZE_256);
+    }
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;
@@ -907,6 +915,13 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         return false;
     }
 
+    if (IsSocVersionFuse(context_) && tunerTiling->kernelSplitMode == KERNEL_SPLIT_H &&
+        runInfo_.yFormat == ge::FORMAT_NDHWC && tunerTiling->baseM > BASIC_BLOCK_SIZE_256) {
+        OP_LOGD(context_->GetNodeName(),
+                "Ignore kernel split-H NDHWC knowledge tiling whose baseM exceeds %u on the fused architecture.",
+                BASIC_BLOCK_SIZE_256);
+        return false;
+    }
     Conv3DDXV2KernelSplitTiling::TranslateRunInfoData();
     Conv3DDXV2KernelSplitTiling::TranslateTilingData(tunerTiling);
     Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(tunerTiling);
