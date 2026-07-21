@@ -23,14 +23,14 @@ constexpr uint32_t BLK_ELEM = 8u;
 constexpr uint32_t VEC_ALIGN = 64u;
 constexpr uint32_t BLK_BYTES = 32u;
 
-__aicore__ inline uint32_t CeilAlign(uint32_t v, uint32_t a)
-{
-    return (v + a - 1u) / a * a;
-}
+__aicore__ inline uint32_t CeilAlign(uint32_t v, uint32_t a) { return a == 0u ? v : (v + a - 1u) / a * a; }
 
 __aicore__ inline uint16_t FloatToHalfBits(float f)
 {
-    union { float f; uint32_t u; } c;
+    union {
+        float f;
+        uint32_t u;
+    } c;
     c.f = f;
     uint32_t bits = c.u;
     uint32_t sign = (bits >> 16) & 0x8000u;
@@ -47,7 +47,10 @@ __aicore__ inline uint16_t FloatToHalfBits(float f)
 
 __aicore__ inline uint16_t FloatToBf16Bits(float f)
 {
-    union { float f; uint32_t u; } c;
+    union {
+        float f;
+        uint32_t u;
+    } c;
     c.f = f;
     uint32_t bits = c.u;
     uint32_t lsb = (bits >> 16) & 1u;
@@ -57,7 +60,10 @@ __aicore__ inline uint16_t FloatToBf16Bits(float f)
 
 __aicore__ inline float Bf16BitsToFloat(uint16_t b)
 {
-    union { uint32_t u; float f; } c;
+    union {
+        uint32_t u;
+        float f;
+    } c;
     c.u = static_cast<uint32_t>(b) << 16;
     return c.f;
 }
@@ -67,7 +73,10 @@ __aicore__ inline float HalfBitsToFloat(uint16_t h)
     uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
     uint32_t exp = (static_cast<uint32_t>(h) >> 10) & 0x1fu;
     uint32_t mant = static_cast<uint32_t>(h) & 0x3ffu;
-    union { uint32_t u; float f; } c;
+    union {
+        uint32_t u;
+        float f;
+    } c;
     if (exp == 0u) {
         if (mant == 0u) {
             c.u = sign;
@@ -88,14 +97,44 @@ __aicore__ inline float HalfBitsToFloat(uint16_t h)
     return c.f;
 }
 
+__aicore__ inline int32_t ClampIdx(int32_t t, int32_t Ci)
+{
+    int32_t r = (t < 0) ? 0 : t;
+    r = (r >= Ci) ? (Ci - 1) : r;
+    return r;
+}
+
+template <typename T>
+__aicore__ inline float ReadXVal(const LocalTensor<T>& xr, uint32_t idx)
+{
+    if constexpr (std::is_same_v<T, float>) {
+        return xr.GetValue(idx);
+    } else if constexpr (std::is_same_v<T, half>) {
+        return HalfBitsToFloat(xr.template ReinterpretCast<uint16_t>().GetValue(idx));
+    } else {
+        return Bf16BitsToFloat(xr.template ReinterpretCast<uint16_t>().GetValue(idx));
+    }
+}
+
+template <typename T>
+__aicore__ inline void StoreScalar(GlobalTensor<uint16_t>& gU, GlobalTensor<float>& gF, uint32_t idx, float v)
+{
+    if constexpr (std::is_same_v<T, float>) {
+        gF.SetValue(idx, v);
+    } else if constexpr (std::is_same_v<T, half>) {
+        gU.SetValue(idx, FloatToHalfBits(v));
+    } else {
+        gU.SetValue(idx, FloatToBf16Bits(v));
+    }
+}
+
 template <typename T>
 class NllLossKernel {
 public:
     __aicore__ inline NllLossKernel() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR tw, GM_ADDR workspace,
-        TPipe* pipeIn, const NllLossTilingData* td)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR tw, GM_ADDR workspace,
+                                TPipe* pipeIn, const NllLossTilingData* td)
     {
         this->pipe = pipeIn;
         this->N = td->rowNum;
@@ -129,16 +168,47 @@ public:
         } else {
             this->tgtGmI32.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(target));
         }
-
-        this->wsGm.SetGlobalBuffer(
-            reinterpret_cast<__gm__ float*>(workspace + BLK_BYTES * this->usedCore));
+        this->wsGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + BLK_BYTES * this->usedCore));
 
         uint32_t tr = static_cast<uint32_t>(this->tileRows);
         this->trA = CeilAlign(tr, VEC_ALIGN);
         this->blkA = CeilAlign(tr * static_cast<uint32_t>(this->C), VEC_ALIGN);
         this->cA = CeilAlign(static_cast<uint32_t>(this->C), VEC_ALIGN);
         this->segLen = CeilAlign(static_cast<uint32_t>(this->usedCore) * BLK_ELEM, VEC_ALIGN);
+        this->InitBuffers();
+    }
 
+    __aicore__ inline void Process()
+    {
+        LocalTensor<float> wF32 = this->wF32Buf.template Get<float>();
+        if (this->hasWeight) {
+            this->LoadWeight(wF32);
+        }
+
+        float accLossVal = 0.0f;
+        float accWVal = 0.0f;
+        if (this->useVector) {
+            this->RunVector(wF32, accLossVal, accWVal);
+        } else {
+            for (uint64_t off = 0u; off < this->myRows; off += this->tileRows) {
+                uint64_t cur = this->myRows - off;
+                if (cur > this->tileRows) {
+                    cur = this->tileRows;
+                }
+                this->ProcessTileScalar(this->rowStart + off, static_cast<uint32_t>(cur), wF32, accLossVal, accWVal);
+            }
+        }
+
+        if (this->usedCore == 1u) {
+            this->WriteReduced(accLossVal, accWVal);
+        } else {
+            this->CrossCoreReduce(accLossVal, accWVal);
+        }
+    }
+
+private:
+    __aicore__ inline void InitBuffers()
+    {
         this->pipe->InitBuffer(this->xInQue, 1, this->blkA * sizeof(T));
         this->pipe->InitBuffer(this->tInQue, 1, this->trA * sizeof(int64_t));
         if (this->hasWeight) {
@@ -169,51 +239,82 @@ public:
         this->pipe->InitBuffer(this->finalInQue, 1, this->segLen * sizeof(float));
     }
 
-    __aicore__ inline void Process()
+    __aicore__ inline void LoadWeight(const LocalTensor<float>& wF32)
     {
-        LocalTensor<float> wF32 = this->wF32Buf.template Get<float>();
-        if (this->hasWeight) {
-            LocalTensor<T> wRaw = this->wInQue.template AllocTensor<T>();
-            DataCopyExtParams wp{1u, static_cast<uint32_t>(this->C * sizeof(T)), 0u, 0u, 0u};
-            DataCopyPadExtParams<T> pad{false, 0u, 0u, 0};
-            DataCopyPad(wRaw, this->wGm, wp, pad);
-            this->wInQue.EnQue(wRaw);
-            wRaw = this->wInQue.template DeQue<T>();
-            if constexpr (std::is_same_v<T, float>) {
-                Adds(wF32, wRaw.template ReinterpretCast<float>(), 0.0f, static_cast<int32_t>(this->C));
-            } else {
-                Cast(wF32, wRaw, RoundMode::CAST_NONE, static_cast<int32_t>(this->C));
-            }
-            this->wInQue.FreeTensor(wRaw);
-            if (!this->useVector) {
-                event_t eidVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-                SetFlag<HardEvent::V_S>(eidVS);
-                WaitFlag<HardEvent::V_S>(eidVS);
-            }
-        }
-
-        float accLossVal = 0.0f;
-        float accWVal = 0.0f;
-        if (this->useVector) {
-            this->RunVector(wF32, accLossVal, accWVal);
+        LocalTensor<T> wRaw = this->wInQue.template AllocTensor<T>();
+        DataCopyExtParams wp{1u, static_cast<uint32_t>(this->C * sizeof(T)), 0u, 0u, 0u};
+        DataCopyPadExtParams<T> pad{false, 0u, 0u, 0};
+        DataCopyPad(wRaw, this->wGm, wp, pad);
+        this->wInQue.EnQue(wRaw);
+        wRaw = this->wInQue.template DeQue<T>();
+        if constexpr (std::is_same_v<T, float>) {
+            Adds(wF32, wRaw.template ReinterpretCast<float>(), 0.0f, static_cast<int32_t>(this->C));
         } else {
-            for (uint64_t off = 0u; off < this->myRows; off += this->tileRows) {
-                uint64_t cur = this->myRows - off;
-                if (cur > this->tileRows) {
-                    cur = this->tileRows;
-                }
-                this->ProcessTileScalar(this->rowStart + off, static_cast<uint32_t>(cur), wF32, accLossVal, accWVal);
-            }
+            Cast(wF32, wRaw, RoundMode::CAST_NONE, static_cast<int32_t>(this->C));
         }
-
-        if (this->usedCore == 1u) {
-            this->WriteReduced(accLossVal, accWVal);
-        } else {
-            this->CrossCoreReduce(accLossVal, accWVal);
+        this->wInQue.FreeTensor(wRaw);
+        if (!this->useVector) {
+            event_t eidVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eidVS);
+            WaitFlag<HardEvent::V_S>(eidVS);
         }
     }
 
-private:
+    // load one row-tile of x and target into UB (shared by vector and scalar paths).
+    __aicore__ inline void LoadInputTile(uint64_t globalRow0, uint32_t cur, LocalTensor<T>& xRaw,
+                                         LocalTensor<int32_t>& t32, LocalTensor<int64_t>& t64)
+    {
+        uint32_t Cu = static_cast<uint32_t>(this->C);
+        xRaw = this->xInQue.template AllocTensor<T>();
+        DataCopyExtParams xp{1u, static_cast<uint32_t>(cur * Cu * sizeof(T)), 0u, 0u, 0u};
+        DataCopyPadExtParams<T> xpad{false, 0u, 0u, 0};
+        DataCopyPad(xRaw, this->xGm[globalRow0 * this->C], xp, xpad);
+        this->xInQue.EnQue(xRaw);
+        xRaw = this->xInQue.template DeQue<T>();
+
+        if (this->targetIsInt64) {
+            t64 = this->tInQue.template AllocTensor<int64_t>();
+            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int64_t)), 0u, 0u, 0u};
+            DataCopyPadExtParams<int64_t> tpad{false, 0u, 0u, 0};
+            DataCopyPad(t64, this->tgtGmI64[globalRow0], tp, tpad);
+            this->tInQue.EnQue(t64);
+            t64 = this->tInQue.template DeQue<int64_t>();
+        } else {
+            t32 = this->tInQue.template AllocTensor<int32_t>();
+            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int32_t)), 0u, 0u, 0u};
+            DataCopyPadExtParams<int32_t> tpad{false, 0u, 0u, 0};
+            DataCopyPad(t32, this->tgtGmI32[globalRow0], tp, tpad);
+            this->tInQue.EnQue(t32);
+            t32 = this->tInQue.template DeQue<int32_t>();
+        }
+    }
+
+    __aicore__ inline void FreeInputTile(LocalTensor<T>& xRaw, LocalTensor<int32_t>& t32, LocalTensor<int64_t>& t64)
+    {
+        this->xInQue.FreeTensor(xRaw);
+        if (this->targetIsInt64) {
+            this->tInQue.FreeTensor(t64);
+        } else {
+            this->tInQue.FreeTensor(t32);
+        }
+    }
+
+    // cast a float loss tile to T and copy out to y (reduction == none).
+    __aicore__ inline void WriteRowsOutput(uint64_t globalRow0, uint32_t cur, const LocalTensor<float>& srcF)
+    {
+        LocalTensor<T> yOut = this->yOutQue.template AllocTensor<T>();
+        if constexpr (std::is_same_v<T, float>) {
+            Adds(yOut.template ReinterpretCast<float>(), srcF, 0.0f, static_cast<int32_t>(cur));
+        } else {
+            Cast(yOut, srcF, RoundMode::CAST_RINT, static_cast<int32_t>(cur));
+        }
+        this->yOutQue.EnQue(yOut);
+        yOut = this->yOutQue.template DeQue<T>();
+        DataCopyExtParams yp{1u, static_cast<uint32_t>(cur * sizeof(T)), 0u, 0u, 0u};
+        DataCopyPad(this->yGm[globalRow0], yOut, yp);
+        this->yOutQue.FreeTensor(yOut);
+    }
+
     __aicore__ inline void RunVector(const LocalTensor<float>& wF32, float& accLossVal, float& accWVal)
     {
         LocalTensor<int32_t> rowBase = this->rowBaseBuf.template Get<int32_t>();
@@ -246,37 +347,39 @@ private:
         accWVal = redOut.GetValue(BLK_ELEM);
     }
 
-    __aicore__ inline void ProcessTileVector(
-        uint64_t globalRow0, uint32_t cur, const LocalTensor<float>& wF32,
-        const LocalTensor<int32_t>& rowBase, const LocalTensor<float>& accLoss, const LocalTensor<float>& accW)
+    // gather the target-class x value (and weight) for every row of the tile.
+    __aicore__ inline void GatherTileValues(const LocalTensor<T>& xRaw, const LocalTensor<float>& wF32,
+                                            const LocalTensor<int32_t>& idx, const LocalTensor<int32_t>& offI,
+                                            const LocalTensor<int32_t>& rowBase, const LocalTensor<float>& xGathF,
+                                            const LocalTensor<float>& wGathF, uint32_t cur, int32_t curI)
     {
-        uint32_t Cu = static_cast<uint32_t>(this->C);
+        Add(offI, rowBase, idx, curI);
+        Muls(offI, offI, static_cast<int32_t>(sizeof(T)), curI);
+        if constexpr (std::is_same_v<T, float>) {
+            Gather(xGathF, xRaw, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
+        } else {
+            LocalTensor<T> gRaw = this->gRawBuf.template Get<T>();
+            Gather(gRaw, xRaw, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
+            Cast(xGathF, gRaw, RoundMode::CAST_NONE, curI);
+        }
+
+        if (this->hasWeight) {
+            Muls(offI, idx, static_cast<int32_t>(sizeof(float)), curI);
+            Gather(wGathF, wF32, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
+        } else {
+            Duplicate(wGathF, 1.0f, curI);
+        }
+    }
+
+    __aicore__ inline void ProcessTileVector(uint64_t globalRow0, uint32_t cur, const LocalTensor<float>& wF32,
+                                             const LocalTensor<int32_t>& rowBase, const LocalTensor<float>& accLoss,
+                                             const LocalTensor<float>& accW)
+    {
         int32_t curI = static_cast<int32_t>(cur);
-
-        LocalTensor<T> xRaw = this->xInQue.template AllocTensor<T>();
-        DataCopyExtParams xp{1u, static_cast<uint32_t>(cur * Cu * sizeof(T)), 0u, 0u, 0u};
-        DataCopyPadExtParams<T> xpad{false, 0u, 0u, 0};
-        DataCopyPad(xRaw, this->xGm[globalRow0 * this->C], xp, xpad);
-        this->xInQue.EnQue(xRaw);
-        xRaw = this->xInQue.template DeQue<T>();
-
+        LocalTensor<T> xRaw;
         LocalTensor<int32_t> t32;
         LocalTensor<int64_t> t64;
-        if (this->targetIsInt64) {
-            t64 = this->tInQue.template AllocTensor<int64_t>();
-            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int64_t)), 0u, 0u, 0u};
-            DataCopyPadExtParams<int64_t> tpad{false, 0u, 0u, 0};
-            DataCopyPad(t64, this->tgtGmI64[globalRow0], tp, tpad);
-            this->tInQue.EnQue(t64);
-            t64 = this->tInQue.template DeQue<int64_t>();
-        } else {
-            t32 = this->tInQue.template AllocTensor<int32_t>();
-            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int32_t)), 0u, 0u, 0u};
-            DataCopyPadExtParams<int32_t> tpad{false, 0u, 0u, 0};
-            DataCopyPad(t32, this->tgtGmI32[globalRow0], tp, tpad);
-            this->tInQue.EnQue(t32);
-            t32 = this->tInQue.template DeQue<int32_t>();
-        }
+        this->LoadInputTile(globalRow0, cur, xRaw, t32, t64);
 
         LocalTensor<float> tF = this->tFBuf.template Get<float>();
         LocalTensor<int32_t> idx = this->idxBuf.template Get<int32_t>();
@@ -301,26 +404,10 @@ private:
         Mins(tF, tF, static_cast<float>(static_cast<int32_t>(this->C) - 1), curI);
         Cast(idx, tF, RoundMode::CAST_RINT, curI);
 
-        Add(offI, rowBase, idx, curI);
-        Muls(offI, offI, static_cast<int32_t>(sizeof(T)), curI);
-        if constexpr (std::is_same_v<T, float>) {
-            Gather(xGathF, xRaw, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
-        } else {
-            LocalTensor<T> gRaw = this->gRawBuf.template Get<T>();
-            Gather(gRaw, xRaw, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
-            Cast(xGathF, gRaw, RoundMode::CAST_NONE, curI);
-        }
-
-        if (this->hasWeight) {
-            Muls(offI, idx, static_cast<int32_t>(sizeof(float)), curI);
-            Gather(wGathF, wF32, offI.template ReinterpretCast<uint32_t>(), 0u, cur);
-        } else {
-            Duplicate(wGathF, 1.0f, curI);
-        }
+        this->GatherTileValues(xRaw, wF32, idx, offI, rowBase, xGathF, wGathF, cur, curI);
 
         Mul(lossF, wGathF, xGathF, curI);
         Muls(lossF, lossF, -1.0f, curI);
-
         Select(lossF, mask, lossF, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, cur);
         Select(wGathF, mask, wGathF, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, cur);
 
@@ -330,56 +417,19 @@ private:
         Add(accW, accW, wGathF, curI);
 
         if (this->reduction == 0) {
-            LocalTensor<T> yOut = this->yOutQue.template AllocTensor<T>();
-            if constexpr (std::is_same_v<T, float>) {
-                Adds(yOut.template ReinterpretCast<float>(), lossF, 0.0f, curI);
-            } else {
-                Cast(yOut, lossF, RoundMode::CAST_RINT, curI);
-            }
-            this->yOutQue.EnQue(yOut);
-            yOut = this->yOutQue.template DeQue<T>();
-            DataCopyExtParams yp{1u, static_cast<uint32_t>(cur * sizeof(T)), 0u, 0u, 0u};
-            DataCopyPad(this->yGm[globalRow0], yOut, yp);
-            this->yOutQue.FreeTensor(yOut);
+            this->WriteRowsOutput(globalRow0, cur, lossF);
         }
 
-        this->xInQue.FreeTensor(xRaw);
-        if (this->targetIsInt64) {
-            this->tInQue.FreeTensor(t64);
-        } else {
-            this->tInQue.FreeTensor(t32);
-        }
+        this->FreeInputTile(xRaw, t32, t64);
     }
 
-    __aicore__ inline void ProcessTileScalar(
-        uint64_t globalRow0, uint32_t cur, const LocalTensor<float>& wF32, float& accLoss, float& accW)
+    __aicore__ inline void ProcessTileScalar(uint64_t globalRow0, uint32_t cur, const LocalTensor<float>& wF32,
+                                             float& accLoss, float& accW)
     {
-        uint32_t Cu = static_cast<uint32_t>(this->C);
-
-        LocalTensor<T> xRaw = this->xInQue.template AllocTensor<T>();
-        DataCopyExtParams xp{1u, static_cast<uint32_t>(cur * Cu * sizeof(T)), 0u, 0u, 0u};
-        DataCopyPadExtParams<T> xpad{false, 0u, 0u, 0};
-        DataCopyPad(xRaw, this->xGm[globalRow0 * this->C], xp, xpad);
-        this->xInQue.EnQue(xRaw);
-        xRaw = this->xInQue.template DeQue<T>();
-
+        LocalTensor<T> xRaw;
         LocalTensor<int32_t> t32;
         LocalTensor<int64_t> t64;
-        if (this->targetIsInt64) {
-            t64 = this->tInQue.template AllocTensor<int64_t>();
-            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int64_t)), 0u, 0u, 0u};
-            DataCopyPadExtParams<int64_t> tpad{false, 0u, 0u, 0};
-            DataCopyPad(t64, this->tgtGmI64[globalRow0], tp, tpad);
-            this->tInQue.EnQue(t64);
-            t64 = this->tInQue.template DeQue<int64_t>();
-        } else {
-            t32 = this->tInQue.template AllocTensor<int32_t>();
-            DataCopyExtParams tp{1u, static_cast<uint32_t>(cur * sizeof(int32_t)), 0u, 0u, 0u};
-            DataCopyPadExtParams<int32_t> tpad{false, 0u, 0u, 0};
-            DataCopyPad(t32, this->tgtGmI32[globalRow0], tp, tpad);
-            this->tInQue.EnQue(t32);
-            t32 = this->tInQue.template DeQue<int32_t>();
-        }
+        this->LoadInputTile(globalRow0, cur, xRaw, t32, t64);
 
         event_t eidMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eidMS);
@@ -389,63 +439,14 @@ private:
         bool isNone = (this->reduction == 0);
         int32_t Ci = static_cast<int32_t>(this->C);
         int32_t ig = static_cast<int32_t>(this->ignoreIndex);
-        uint32_t curMain = cur & ~3u;
-        uint32_t j = 0u;
-        float aL0 = 0.0f, aL1 = 0.0f, aL2 = 0.0f, aL3 = 0.0f;
-        float aW0 = 0.0f, aW1 = 0.0f, aW2 = 0.0f, aW3 = 0.0f;
-        uint32_t base = 0u;
-        uint32_t Cu2 = Cu + Cu, Cu3 = Cu2 + Cu, Cu4 = Cu2 + Cu2;
-        for (; j < curMain; j += 4u) {
-            int32_t t0, t1, t2, t3;
-            if (this->targetIsInt64) {
-                t0 = static_cast<int32_t>(t64.GetValue(j));
-                t1 = static_cast<int32_t>(t64.GetValue(j + 1u));
-                t2 = static_cast<int32_t>(t64.GetValue(j + 2u));
-                t3 = static_cast<int32_t>(t64.GetValue(j + 3u));
-            } else {
-                t0 = t32.GetValue(j);
-                t1 = t32.GetValue(j + 1u);
-                t2 = t32.GetValue(j + 2u);
-                t3 = t32.GetValue(j + 3u);
-            }
-            bool v0 = (t0 != ig), v1 = (t1 != ig), v2 = (t2 != ig), v3 = (t3 != ig);
-            int32_t c0 = this->ClampIdx(t0, Ci), c1 = this->ClampIdx(t1, Ci);
-            int32_t c2 = this->ClampIdx(t2, Ci), c3 = this->ClampIdx(t3, Ci);
-            float x0 = this->ReadXVal(xRaw, base + static_cast<uint32_t>(c0));
-            float x1 = this->ReadXVal(xRaw, base + Cu + static_cast<uint32_t>(c1));
-            float x2 = this->ReadXVal(xRaw, base + Cu2 + static_cast<uint32_t>(c2));
-            float x3 = this->ReadXVal(xRaw, base + Cu3 + static_cast<uint32_t>(c3));
-            float w0, w1, w2, w3;
-            if (this->hasWeight) {
-                w0 = wF32.GetValue(static_cast<uint32_t>(c0));
-                w1 = wF32.GetValue(static_cast<uint32_t>(c1));
-                w2 = wF32.GetValue(static_cast<uint32_t>(c2));
-                w3 = wF32.GetValue(static_cast<uint32_t>(c3));
-            } else {
-                w0 = 1.0f; w1 = 1.0f; w2 = 1.0f; w3 = 1.0f;
-            }
-            float aw0 = v0 ? w0 : 0.0f, aw1 = v1 ? w1 : 0.0f, aw2 = v2 ? w2 : 0.0f, aw3 = v3 ? w3 : 0.0f;
-            float l0 = v0 ? (-aw0 * x0) : 0.0f, l1 = v1 ? (-aw1 * x1) : 0.0f;
-            float l2 = v2 ? (-aw2 * x2) : 0.0f, l3 = v3 ? (-aw3 * x3) : 0.0f;
-            if (isNone) {
-                yF.SetValue(j, l0);
-                yF.SetValue(j + 1u, l1);
-                yF.SetValue(j + 2u, l2);
-                yF.SetValue(j + 3u, l3);
-            }
-            aL0 += l0; aL1 += l1; aL2 += l2; aL3 += l3;
-            aW0 += aw0; aW1 += aw1; aW2 += aw2; aW3 += aw3;
-            base += Cu4;
-        }
-        accLoss += (aL0 + aL1) + (aL2 + aL3);
-        accW += (aW0 + aW1) + (aW2 + aW3);
-        for (; j < cur; j++) {
+        uint32_t Cu = static_cast<uint32_t>(this->C);
+        for (uint32_t j = 0u; j < cur; j++) {
             int32_t t = this->targetIsInt64 ? static_cast<int32_t>(t64.GetValue(j)) : t32.GetValue(j);
             float loss = 0.0f;
             float w = 0.0f;
             if (t != ig) {
-                int32_t tc = this->ClampIdx(t, Ci);
-                float xv = this->ReadXVal(xRaw, j * Cu + static_cast<uint32_t>(tc));
+                int32_t tc = ClampIdx(t, Ci);
+                float xv = ReadXVal<T>(xRaw, j * Cu + static_cast<uint32_t>(tc));
                 w = this->hasWeight ? wF32.GetValue(static_cast<uint32_t>(tc)) : 1.0f;
                 loss = -w * xv;
             }
@@ -456,28 +457,13 @@ private:
             accW += w;
         }
 
-        this->xInQue.FreeTensor(xRaw);
-        if (this->targetIsInt64) {
-            this->tInQue.FreeTensor(t64);
-        } else {
-            this->tInQue.FreeTensor(t32);
-        }
+        this->FreeInputTile(xRaw, t32, t64);
 
-        if (this->reduction == 0) {
+        if (isNone) {
             event_t eidSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eidSV);
             WaitFlag<HardEvent::S_V>(eidSV);
-            LocalTensor<T> yOut = this->yOutQue.template AllocTensor<T>();
-            if constexpr (std::is_same_v<T, float>) {
-                Adds(yOut.template ReinterpretCast<float>(), yF, 0.0f, static_cast<int32_t>(cur));
-            } else {
-                Cast(yOut, yF, RoundMode::CAST_RINT, static_cast<int32_t>(cur));
-            }
-            this->yOutQue.EnQue(yOut);
-            yOut = this->yOutQue.template DeQue<T>();
-            DataCopyExtParams yp{1u, static_cast<uint32_t>(cur * sizeof(T)), 0u, 0u, 0u};
-            DataCopyPad(this->yGm[globalRow0], yOut, yp);
-            this->yOutQue.FreeTensor(yOut);
+            this->WriteRowsOutput(globalRow0, cur, yF);
         }
     }
 
@@ -546,42 +532,12 @@ private:
 
     __aicore__ inline void WriteReduced(float totalLoss, float totalWeight)
     {
-        this->StoreScalar(this->twGmU, this->twGmF, 0, totalWeight);
+        StoreScalar<T>(this->twGmU, this->twGmF, 0, totalWeight);
         if (this->reduction == 2) {
-            this->StoreScalar(this->yGmU, this->yGmF, 0, totalLoss);
+            StoreScalar<T>(this->yGmU, this->yGmF, 0, totalLoss);
         } else if (this->reduction == 1) {
             float m = (totalWeight != 0.0f) ? (totalLoss / totalWeight) : 0.0f;
-            this->StoreScalar(this->yGmU, this->yGmF, 0, m);
-        }
-    }
-
-    __aicore__ inline void StoreScalar(
-        GlobalTensor<uint16_t>& gU, GlobalTensor<float>& gF, uint32_t idx, float v)
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            gF.SetValue(idx, v);
-        } else if constexpr (std::is_same_v<T, half>) {
-            gU.SetValue(idx, FloatToHalfBits(v));
-        } else {
-            gU.SetValue(idx, FloatToBf16Bits(v));
-        }
-    }
-
-    __aicore__ inline int32_t ClampIdx(int32_t t, int32_t Ci)
-    {
-        int32_t r = (t < 0) ? 0 : t;
-        r = (r >= Ci) ? (Ci - 1) : r;
-        return r;
-    }
-
-    __aicore__ inline float ReadXVal(const LocalTensor<T>& xr, uint32_t idx)
-    {
-        if constexpr (std::is_same_v<T, float>) {
-            return xr.GetValue(idx);
-        } else if constexpr (std::is_same_v<T, half>) {
-            return HalfBitsToFloat(xr.template ReinterpretCast<uint16_t>().GetValue(idx));
-        } else {
-            return Bf16BitsToFloat(xr.template ReinterpretCast<uint16_t>().GetValue(idx));
+            StoreScalar<T>(this->yGmU, this->yGmF, 0, m);
         }
     }
 
@@ -640,9 +596,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void Run(
-    GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR tw, GM_ADDR workspace,
-    const NllLossTilingData* tilingData)
+__aicore__ inline void Run(GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR tw, GM_ADDR workspace,
+                           const NllLossTilingData* tilingData)
 {
     TPipe pipe;
     NllLossKernel<T> op;
@@ -650,6 +605,6 @@ __aicore__ inline void Run(
     op.Process();
 }
 
-}
+} // namespace NsNllLoss
 
 #endif

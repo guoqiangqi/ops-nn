@@ -11,19 +11,19 @@
 #include "nll_loss.h"
 
 #if defined(ASCENDC_CPU_DEBUG)
-#include <cstring>
+#include "securec.h"
 #ifndef GET_TILING_DATA_WITH_STRUCT
 #define GET_TILING_DATA_WITH_STRUCT(structType, name, tilingArg) \
-    structType name;                                            \
-    (void)memcpy(&(name), (tilingArg), sizeof(structType))
+    structType name;                                             \
+    (void)memcpy_s(&(name), sizeof(structType), (tilingArg), sizeof(structType))
 #endif
 #else
 #include "nll_loss_tiling_key.h"
 #endif
 
 template <uint32_t schMode>
-__global__ __aicore__ void nll_loss(
-    GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR total_weight, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void nll_loss(GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR total_weight,
+                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(NllLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(NllLossTilingData, tilingData, tiling);

@@ -265,7 +265,7 @@ aclnnStatus aclnnNLLLoss2d(
 ## 约束说明
 
 - 确定性计算：
-    - aclnnNLLLoss2d默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+    - aclnnNLLLoss2d默认非确定性实现，支持通过`aclrtCtxSetSysParamOpt`开启确定性。
 
 ## 调用示例
 

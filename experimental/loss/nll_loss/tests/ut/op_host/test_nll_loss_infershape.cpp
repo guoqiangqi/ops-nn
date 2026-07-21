@@ -29,8 +29,8 @@ protected:
     static void TearDownTestCase() { cout << "NllLossInfershape TearDown" << endl; }
 };
 
-static ge::graphStatus RunNllLossInfershape(
-    const gert::StorageShape& xShape, const gert::StorageShape& targetShape, int64_t& yDim0, int64_t& twDim0)
+static ge::graphStatus RunNllLossInfershape(const gert::StorageShape& xShape, const gert::StorageShape& targetShape,
+                                            int64_t& yDim0, int64_t& twDim0)
 {
     auto infershape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("NllLoss")->infer_shape;
     auto holder = gert::InferShapeContextFaker()
@@ -40,7 +40,8 @@ static ge::graphStatus RunNllLossInfershape(
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .InputShapes({const_cast<gert::StorageShape*>(&xShape), const_cast<gert::StorageShape*>(&targetShape)})
+                      .InputShapes(
+                          {const_cast<gert::StorageShape*>(&xShape), const_cast<gert::StorageShape*>(&targetShape)})
                       .Build();
     gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
     if (context == nullptr) {

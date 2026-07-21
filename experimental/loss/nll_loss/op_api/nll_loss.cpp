@@ -24,7 +24,7 @@ using namespace op;
 
 namespace l0op {
 
-OP_TYPE_REGISTER(NLLLoss);
+OP_TYPE_REGISTER(NllLoss);
 
 static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
@@ -66,7 +66,7 @@ static std::array<const aclTensor*, 2> NLLLossAiCore(const aclTensor* x, const a
                                                      const aclTensor* targetWeightOut, aclOpExecutor* executor)
 {
     L0_DFX(NLLLossAiCore, x, target, weight, out, targetWeightOut);
-    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(NLLLoss, OP_INPUT(x, target, weight), OP_OUTPUT(out, targetWeightOut),
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(NllLoss, OP_INPUT(x, target, weight), OP_OUTPUT(out, targetWeightOut),
                                                  OP_ATTR(reduction, ignoreIndex));
     if (retAicore != ACLNN_SUCCESS) {
         return {nullptr, nullptr};
@@ -82,7 +82,7 @@ static std::array<const aclTensor*, 2> NLLLossAiCpu(const aclTensor* x, const ac
 {
     L0_DFX(NLLLossAiCpu, x, target, weight, out, targetWeightOut);
     static internal::AicpuTaskSpace space("NLLLoss");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(NLLLoss, OP_ATTR_NAMES({"reduction", "ignore_index"}),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(NllLoss, OP_ATTR_NAMES({"reduction", "ignore_index"}),
                                           OP_INPUT(x, target, weight), OP_OUTPUT(out, targetWeightOut),
                                           OP_ATTR(reduction, ignoreIndex));
     if (ret != ACLNN_SUCCESS) {
@@ -97,7 +97,7 @@ const std::array<const aclTensor*, 2> NLLLoss(const aclTensor* x, const aclTenso
 {
     auto out = executor->AllocTensor(x->GetDataType(), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
     auto totalWeightOut = executor->AllocTensor(x->GetDataType(), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
-    auto ret = INFER_SHAPE(NLLLoss, OP_INPUT(x, target, weight), OP_OUTPUT(out, totalWeightOut),
+    auto ret = INFER_SHAPE(NllLoss, OP_INPUT(x, target, weight), OP_OUTPUT(out, totalWeightOut),
                            OP_ATTR(reduction.c_str(), ignoreIndex));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");

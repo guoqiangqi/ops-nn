@@ -62,4 +62,4 @@ static ge::graphStatus InferDataTypeNllLoss(gert::InferDataTypeContext* context)
 }
 
 IMPL_OP_INFERSHAPE(NllLoss).InferShape(InferShapeNllLoss).InferDataType(InferDataTypeNllLoss);
-}
+} // namespace ops
