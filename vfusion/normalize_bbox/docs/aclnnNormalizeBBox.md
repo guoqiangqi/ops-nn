@@ -103,7 +103,7 @@ aclnnStatus aclnnNormalizeBBox(
       <td>输入</td>
       <td>表示boxes的坐标layout开关，对应公式中reversedBox。false表示coord轴在最后一维(batch, ..., 4)，true表示coord轴在第1维(batch, 4, ...)。</td>
       <td>默认值为false。</td>
-      <td>-</td>
+      <td>BOOL</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
