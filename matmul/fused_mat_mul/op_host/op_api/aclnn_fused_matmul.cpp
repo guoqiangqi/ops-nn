@@ -192,26 +192,17 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
-    bool checkX1X2BatchShape = IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes);
-    bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    if (!IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
+        return true;
+    }
+    const char* opTypeForLog = strcmp(fusedOpType, "") == 0 ? "empty" : fusedOpType;
     size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
     for (size_t i = 0; i < batchDimNum; ++i) {
-        if (checkX1X2BatchShape && xShape[i] != x2Shape[i]) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                "aclnnFusedMatmul", "x1, x2",
-                FormatString("%s, %s", op::ToString(xShape).GetString(), op::ToString(x2Shape).GetString()).c_str(),
-                FormatString(
-                    "The corresponding batch axes of x1 and x2 must be equal because fusedOpType '%s' does not "
-                    "support batch-axis broadcast",
-                    fusedOpType)
-                    .c_str());
-            return false;
-        }
-        if (isReluOrEmpty && xShape[i] != yShape[i]) {
+        if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "relu or empty op type only supports no-broadcast output batch shape, but x batch dim[%zu] is "
-                    "%ld, y batch dim[%zu] is %ld.",
-                    i, xShape[i], i, yShape[i]);
+                    "%s op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
+                    "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
+                    opTypeForLog, i, xShape[i], i, x2Shape[i], i, yShape[i]);
             return false;
         }
     }
