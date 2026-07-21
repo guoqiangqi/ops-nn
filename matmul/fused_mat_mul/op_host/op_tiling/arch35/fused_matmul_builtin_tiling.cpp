@@ -296,17 +296,8 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
     if (!args.hasBias) {
         return ge::GRAPH_SUCCESS;
     }
-    auto attrs = context.GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const gert::Shape& biasShape = context.GetInputShape(INPUT_BIAS_IDX)->GetOriginShape();
     const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
-    if (IsQuantOpType(opType) && biasShape.GetDimNum() != 1UL) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            args.opName, "bias", Ops::NN::FormatString("%zu", biasShape.GetDimNum()).c_str(),
-            Ops::NN::FormatString("The shape dim of %s must be 1 or empty for quant/relu_quant", "bias").c_str());
-        return ge::GRAPH_FAILED;
-    }
     const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
     const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
     if (biasValue != nOriValue) {
