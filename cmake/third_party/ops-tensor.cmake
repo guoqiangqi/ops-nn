@@ -7,11 +7,39 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID d9b85b07061630f67f4c27d30c949e4fa5133193)
+set(OPTENSOR_TAG_ID 34059053d9f48e9c74aa7457c35107de8c71f56a)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
+  execute_process(
+    COMMAND git rev-parse HEAD
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    OUTPUT_VARIABLE OPTENSOR_SOURCE_HEAD
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE OPTENSOR_SOURCE_HEAD_RESULT
+    ERROR_VARIABLE OPTENSOR_SOURCE_HEAD_ERROR
+  )
+  execute_process(
+    COMMAND git status --porcelain --untracked-files=no
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    OUTPUT_VARIABLE OPTENSOR_SOURCE_STATUS
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE OPTENSOR_SOURCE_STATUS_RESULT
+    ERROR_VARIABLE OPTENSOR_SOURCE_STATUS_ERROR
+  )
+  if(NOT OPTENSOR_SOURCE_HEAD_RESULT EQUAL 0 OR
+     NOT OPTENSOR_SOURCE_STATUS_RESULT EQUAL 0)
+    message(FATAL_ERROR
+            "Failed to inspect sibling ops-tensor: "
+            "${OPTENSOR_SOURCE_HEAD_ERROR}${OPTENSOR_SOURCE_STATUS_ERROR}")
+  endif()
+  if(NOT OPTENSOR_SOURCE_HEAD STREQUAL OPTENSOR_TAG_ID OR
+     NOT OPTENSOR_SOURCE_STATUS STREQUAL "")
+    message(FATAL_ERROR
+            "Sibling ops-tensor must be clean and at pinned SHA ${OPTENSOR_TAG_ID}; "
+            "found HEAD ${OPTENSOR_SOURCE_HEAD} with status '${OPTENSOR_SOURCE_STATUS}'")
+  endif()
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
   get_filename_component(TENSOR_API
  	                       ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc  REALPATH)
@@ -48,31 +76,8 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
     message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
   endif()
 
-  # Submodule: try local cache first (offline-friendly), fall back to network
-  execute_process(
-    COMMAND git submodule update --init --recursive --no-fetch
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE SUBMODULE_RESULT
-    OUTPUT_QUIET ERROR_QUIET
-  )
-  if(NOT SUBMODULE_RESULT EQUAL 0)
-    message(STATUS "ops-tensor submodule: local cache insufficient, fetching from remote")
-    execute_process(
-      COMMAND git submodule update --init --recursive
-      WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-      TIMEOUT 20
-      RESULT_VARIABLE SUBMODULE_RESULT
-      ERROR_VARIABLE SUBMODULE_ERROR
-      OUTPUT_QUIET
-    )
-    if(NOT SUBMODULE_RESULT EQUAL 0)
-      message(WARNING "ops-tensor submodule update failed: ${SUBMODULE_ERROR}")
-    else()
-      message(STATUS "ops-tensor submodule update")
-    endif()
-  endif()
   get_filename_component(TENSOR_API
-                         ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
+                         ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc REALPATH)
 else()
   execute_process(
     COMMAND git remote get-url origin
@@ -88,31 +93,47 @@ else()
     set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
   endif()
-  include(FetchContent)
-
-  FetchContent_Declare(
-    ops-tensor
-    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
-    GIT_TAG ${OPTENSOR_TAG_ID}
-    GIT_PROGRESS TRUE
-    SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
-
-  FetchContent_Populate(ops-tensor)
-
   set(OPTENSOR_SOURCE_PATH ${CANN_3RD_LIB_PATH}/ops-tensor)
-
+  file(MAKE_DIRECTORY ${OPTENSOR_SOURCE_PATH})
   execute_process(
-    COMMAND git submodule update --init --recursive
+    COMMAND git init
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE SUBMODULE_RESULT
-    ERROR_VARIABLE SUBMODULE_ERROR
+    RESULT_VARIABLE OPTENSOR_INIT_RESULT
+    ERROR_VARIABLE OPTENSOR_INIT_ERROR
     OUTPUT_QUIET
   )
-  if(NOT SUBMODULE_RESULT EQUAL 0)
-    message(FATAL_ERROR "[ThirdPartyLib][ops-tensor] Git submodule update failed: ${SUBMODULE_ERROR}")
-  else()
-    message(STATUS "[ThirdPartyLib][ops-tensor] Git submodule update")
-    get_filename_component(TENSOR_API
-                         ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
+  execute_process(
+    COMMAND git remote add origin ${OPTENSOR_GIT_URL}
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE OPTENSOR_REMOTE_RESULT
+    ERROR_VARIABLE OPTENSOR_REMOTE_ERROR
+    OUTPUT_QUIET
+  )
+  execute_process(
+    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    TIMEOUT 20
+    RESULT_VARIABLE OPTENSOR_FETCH_RESULT
+    ERROR_VARIABLE OPTENSOR_FETCH_ERROR
+    OUTPUT_QUIET
+  )
+  execute_process(
+    COMMAND git checkout --detach FETCH_HEAD
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE OPTENSOR_CHECKOUT_RESULT
+    ERROR_VARIABLE OPTENSOR_CHECKOUT_ERROR
+    OUTPUT_QUIET
+  )
+  if(NOT OPTENSOR_INIT_RESULT EQUAL 0 OR
+     NOT OPTENSOR_REMOTE_RESULT EQUAL 0 OR
+     NOT OPTENSOR_FETCH_RESULT EQUAL 0 OR
+     NOT OPTENSOR_CHECKOUT_RESULT EQUAL 0)
+    message(FATAL_ERROR
+            "[ThirdPartyLib][ops-tensor] failed to fetch pinned SHA ${OPTENSOR_TAG_ID}: "
+            "${OPTENSOR_INIT_ERROR}${OPTENSOR_REMOTE_ERROR}"
+            "${OPTENSOR_FETCH_ERROR}${OPTENSOR_CHECKOUT_ERROR}")
   endif()
+
+  get_filename_component(TENSOR_API
+                         ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc REALPATH)
 endif()
