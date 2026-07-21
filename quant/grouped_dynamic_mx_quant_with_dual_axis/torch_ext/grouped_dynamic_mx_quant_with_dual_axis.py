@@ -21,10 +21,12 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
     """
 
     def __init__(self):
-        super().__init__("npu_grouped_dynamic_mx_quant_with_dual_axis")
+        super().__init__(
+            "npu_grouped_dynamic_mx_quant_with_dual_axis", category="quant"
+        )
 
     def sources(self) -> list:
-        return ["csrc/quant/grouped_dynamic_mx_quant_with_dual_axis.cpp"]
+        return [self.resolve_source("grouped_dynamic_mx_quant_with_dual_axis.cpp")]
 
     def schema(self) -> str:
         return (
