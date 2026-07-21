@@ -213,9 +213,9 @@ public:
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
-        int64_t resultBytesPerBatch = elemsPerBatch * sizeof(CType);
-        int64_t stageBytesPerBatch = BlockEpilogue::GetStageBytesPerBatch(m_, nAlign, taskRation);
-        return (static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - stageBytesPerBatch) / resultBytesPerBatch;
+        int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
+        int64_t reserveElems = BlockEpilogue::GetMinReserveElems(nAlign, taskRation);
+        return (ubElems - reserveElems) / elemsPerBatch;
     }
 
     template <class BlockMmadOp_, class CTensor>
