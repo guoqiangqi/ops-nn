@@ -26,9 +26,9 @@ extern "C" {
  * $$ res_{i} = grad\_output_{i} \times grad\_self_{i} $$
  * $$
  * grad\_self_{i} = \begin{cases}
- * 0, & self_{i} \lt -3, \\
- * self_{i} / 3 + 0.5, &   -3 \le self_{i} \le 3, \\
- * 1, & self_{i} \gt 3
+ * 0, & self_{i} \le -3, \\
+ * self_{i} / 3 + 0.5, &   -3 \lt self_{i} \lt 3, \\
+ * 1, & self_{i} \ge 3
  * \end{cases}
  * $$
  *
@@ -69,9 +69,9 @@ ACLNN_API aclnnStatus aclnnHardswishBackwardGetWorkspaceSize(const aclTensor* gr
  * $$ res_{i} = grad\_output_{i} \times grad\_self_{i} $$
  * $$
  * grad\_self_{i} = \begin{cases}
- * 0, & self_{i} \lt -3, \\
- * self_{i} / 3 + 0.5, &   -3 \le self_{i} \le 3, \\
- * 1, & self_{i} \gt 3
+ * 0, & self_{i} \le -3, \\
+ * self_{i} / 3 + 0.5, &   -3 \lt self_{i} \lt 3, \\
+ * 1, & self_{i} \ge 3
  * \end{cases}
  * $$
  *

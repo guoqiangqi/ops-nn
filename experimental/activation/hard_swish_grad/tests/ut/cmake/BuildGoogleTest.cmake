@@ -41,7 +41,7 @@ include(ExternalProject)
 ExternalProject_Add(
     third_party_gtest
     URL ${GTEST_URL}
-    TLS_VERIFY OFF
+    TLS_VERIFY ON
     DOWNLOAD_DIR ${CMAKE_BINARY_DIR}/downloads
     SOURCE_DIR ${GTEST_SOURCE_DIR}
     INSTALL_DIR ${GTEST_INSTALL_DIR}
