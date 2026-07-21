@@ -19,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
+// CI测试
 
 namespace optiling {
 namespace addRmsNormRegbase {

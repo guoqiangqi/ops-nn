@@ -23,6 +23,7 @@
 #include "util/platform_util.h"
 #include "platform/platform_info.h"
 #include "log/log.h"
+// CI测试
 
 using namespace Ops::Base;
 

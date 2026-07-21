@@ -14,6 +14,7 @@
  */
 
 #include "add_layer_norm_tiling.h"
+// CI测试
 
 namespace optiling {
 constexpr int64_t MIN_DATANUM_PER_CORE = 1024;

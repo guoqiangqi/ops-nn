@@ -15,6 +15,7 @@
 
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+// CI测试
 
 namespace optiling {
 using namespace NormCheck;
