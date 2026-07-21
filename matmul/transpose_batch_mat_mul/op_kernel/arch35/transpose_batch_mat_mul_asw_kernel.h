@@ -15,6 +15,8 @@
 #ifndef TRANSPOSE_BATCH_MAT_MUL_ASW_KERNEL_H
 #define TRANSPOSE_BATCH_MAT_MUL_ASW_KERNEL_H
 
+#define X1_NO_CONTIGIOUS_TYPE 2
+
 #include "blaze/gemm/kernel/kernel_tbmm.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_basic.h"
@@ -49,10 +51,9 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
 	// 定义scheduler类型
 	using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
 																	isNDFormat>;
-
 	// 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM, NON_CONTIGIOUS_TYPE, PERM_X1>;
+        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM, (PERM_X1 == 1 ? X1_NO_CONTIGIOUS_TYPE : 0)>;
 	using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType,
 													LayoutC, BiasType, LayoutBias>;
 
