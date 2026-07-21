@@ -125,7 +125,7 @@ public:
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t rowsPerSubBlock = CeilDiv(static_cast<int64_t>(m_), taskRation);
-        int64_t stageRows = batchRows * rowsPerSubBlock;
+        int64_t stageRows = rowsPerSubBlock;
 
         int64_t stageDataElems = stageRows * nAlign;
         int64_t x3StorageElems = CeilDiv(stageDataElems * static_cast<int64_t>(sizeof(X3Type)),
@@ -137,24 +137,17 @@ public:
         int64_t castX3Offset = stageOffset + (highPrecision ? x3StorageElems : 0);
         AscendC::LocalTensor<DataTypeIn> castX3Local = fusionUbLocal_[castX3Offset];
         uint32_t outputSrcStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
         for (int64_t batchOffset = 0; batchOffset < batchRows; ++batchOffset) {
             int64_t localBatchRowOffset = batchOffset * static_cast<int64_t>(m_);
             int64_t fusionBatchRowOffset = localBatchRowOffset + range.rowBegin;
             int64_t curOffset = offsetC + fusionBatchRowOffset * n_;
-            int64_t stageBatchOffset = batchOffset * rowsPerSubBlock * nAlign;
-            fusionOp_.CopyX3(x3Local[stageBatchOffset], range.rowCount, curOffset, fusionBatchRowOffset, nAlign,
-                             static_cast<int64_t>(n_));
-        }
-        for (int64_t batchOffset = 0; batchOffset < batchRows; ++batchOffset) {
-            int64_t localBatchRowOffset = batchOffset * static_cast<int64_t>(m_);
-            int64_t fusionBatchRowOffset = localBatchRowOffset + range.rowBegin;
-            int64_t curOffset = offsetC + fusionBatchRowOffset * n_;
-            int64_t stageBatchOffset = batchOffset * rowsPerSubBlock * nAlign;
             AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[localBatchRowOffset * nAlign];
-            ApplyAndCopyOut(yLocal, x3Local[stageBatchOffset], castX3Local[stageBatchOffset], range.rowCount * nAlign,
-                            range.rowCount, curOffset, outputSrcStride);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+            fusionOp_.CopyX3(x3Local, range.rowCount, curOffset, fusionBatchRowOffset, nAlign,
+                             static_cast<int64_t>(n_));
+            ApplyAndCopyOut(yLocal, x3Local, castX3Local, range.rowCount * nAlign, range.rowCount, curOffset,
+                            outputSrcStride);
         }
     }
 };

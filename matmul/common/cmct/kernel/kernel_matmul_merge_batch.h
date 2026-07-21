@@ -215,7 +215,7 @@ public:
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
         int64_t resultBytesPerBatch = elemsPerBatch * sizeof(CType);
         int64_t stageBytesPerBatch = BlockEpilogue::GetStageBytesPerBatch(m_, nAlign, taskRation);
-        return static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) / (resultBytesPerBatch + stageBytesPerBatch);
+        return (static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - stageBytesPerBatch) / resultBytesPerBatch;
     }
 
     template <class BlockMmadOp_, class CTensor>
