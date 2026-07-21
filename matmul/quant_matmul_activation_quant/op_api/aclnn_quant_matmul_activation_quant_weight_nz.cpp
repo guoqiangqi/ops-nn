@@ -629,6 +629,34 @@ static void GetTranspose(const QBMMActivationQuant::QuantMatmulActivationQuantWe
     OP_LOGD("QuantMatmulActivationQuant attr transposeX1 is %d, transposeX2 is %d.", transposeX1, transposeX2);
 }
 
+static bool CheckGroupSize(QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
+{
+    auto groupSize = params.groupSize;
+    if (groupSize < 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "groupSize",
+            std::to_string(groupSize).c_str(), "groupSize can not be negative");
+        return false;
+    }
+    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    
+    if (groupSizeK == 0 && groupSizeM == 0 && groupSizeN == 0) {
+        params.groupSize =  (1UL << GROUP_M_OFFSET) | (1UL << GROUP_N_OFFSET) | static_cast<uint64_t>(PERGROUP_GROUP_SIZE);
+    } else if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "groupSize, groupSizeM, groupSizeN, groupSizeK",
+            FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeM, groupSizeN, groupSizeK).c_str(),
+            "when the quantization mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, "
+            "1, 32]");
+        return false;
+    }
+    
+    OP_LOGD("QuantMatmulActivationQuant check group_size success.");
+    return true;
+}
+
 static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
@@ -646,6 +674,8 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
 
     GetTranspose(params, params.transposeX1, params.transposeX2);
+
+    CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
 
     // 固定写法，参数检查
     auto ret = CheckParams(params);
