@@ -46,7 +46,6 @@ public:
                     CopyOutHP(dimSize, 0, i, true);
                 } else {
                     CopyIn(dimSize, i * dimSize);
-                    Compute(dimSize);
                     CopyOut(dimSize, 0, i, true);
                 }
             }
@@ -61,7 +60,6 @@ public:
                         CopyOutHP(ubProcessNum, j * ubProcessNum, i, j == 0);
                     } else {
                         CopyIn(ubProcessNum, i * dimSize + j * ubProcessNum);
-                        Compute(ubProcessNum);
                         CopyOut(ubProcessNum, j * ubProcessNum, i, j == 0);
                     }
                 }
@@ -71,7 +69,6 @@ public:
                         CopyOutHP(tail, iterations * ubProcessNum, i, iterations == 0);
                     } else {
                         CopyIn(tail, i * dimSize + iterations * ubProcessNum);
-                        Compute(tail);
                         CopyOut(tail, iterations * ubProcessNum, i, iterations == 0);
                     }
                 }
@@ -274,7 +271,6 @@ private:
             Duplicate(gradTensor[alignTCols - gradBlockElemNum], (T)0.0f, mask, 1, 1, 8);
         }
     }
-    __aicore__ inline void Compute(int cols) {}
     __aicore__ inline void CopyOut(uint64_t cols, uint64_t iterationOffset, uint64_t idxOffset, bool isFirst)
     {
         auto alignTCols = CeilAlign(cols, gradBlockElemNum);
