@@ -17,9 +17,11 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+HIFLOAT4_QUANT_MODE = 4
 BLOCK_FP8_BLOCK_SIZE = 128
 MX_BLOCK_SIZE = 32
 MX_SCALE_ALIGN = 2
+HIFLOAT4_SCALE_BLOCK_SIZE = 64
 TORCH_FLOAT8_E5M2 = 23
 TORCH_FLOAT8_E4M3FN = 24
 FLOAT8_E5M2 = 291
@@ -48,7 +50,7 @@ def _is_fp4_dtype(dst_type):
 
 
 def _quant_output_dtype(dst_type, quant_mode):
-    if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
+    if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE, HIFLOAT4_QUANT_MODE):
         return torch.uint8
     if dst_type in (TORCH_FLOAT8_E5M2, FLOAT8_E5M2):
         return torch.float8_e5m2
@@ -64,6 +66,8 @@ def _quant_output_dtype(dst_type, quant_mode):
 def _quant_output_shape(x, dst_type, quant_mode):
     shape = _swiglu_shape(x)
     if quant_mode == MX_QUANT_MODE and _is_fp4_dtype(dst_type):
+        shape[-1] = _ceil_div(shape[-1], 2)
+    elif quant_mode == HIFLOAT4_QUANT_MODE:
         shape[-1] = _ceil_div(shape[-1], 2)
     return shape
 
@@ -82,6 +86,8 @@ def _scale_shape(x, group_index, quant_mode):
         tail_dim = _ceil_div(swiglu_last_dim, MX_BLOCK_SIZE)
         tail_dim = _ceil_div(tail_dim, MX_SCALE_ALIGN)
         shape.extend([tail_dim, MX_SCALE_ALIGN])
+    elif quant_mode == HIFLOAT4_QUANT_MODE:
+        shape.append(_ceil_div(swiglu_last_dim, HIFLOAT4_SCALE_BLOCK_SIZE))
     else:
         shape.append(_ceil_div(swiglu_last_dim, BLOCK_FP8_BLOCK_SIZE))
     return shape
@@ -121,9 +127,12 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
                 _quant_output_shape(x, dst_type, quant_mode),
                 dtype=_quant_output_dtype(dst_type, quant_mode),
             )
-            y_scale_dtype = (
-                torch.float8_e8m0fnu if quant_mode == MX_QUANT_MODE else torch.float32
-            )
+            if quant_mode == MX_QUANT_MODE:
+                y_scale_dtype = torch.float8_e8m0fnu
+            elif quant_mode == HIFLOAT4_QUANT_MODE:
+                y_scale_dtype = torch.uint32
+            else:
+                y_scale_dtype = torch.float32
             y_scale = x.new_empty(
                 _scale_shape(x, group_index, quant_mode), dtype=y_scale_dtype
             )

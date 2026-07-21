@@ -13,7 +13,7 @@
 
 - 接口功能：
 
-  对输入 `x` 执行 SwiGLU 激活后进行分组低比特量化，支持 Block FP8、MX FP8、MX FP4、HiFloat8 静态量化和 HiFloat8 动态量化。底层封装 `aclnnSwigluGroupQuant`。
+  对输入 `x` 执行 SwiGLU 激活后进行分组低比特量化，支持 Block FP8、MX FP8、MX FP4、HiFloat8 静态量化、HiFloat8 动态量化和 HiFloat4 量化。底层封装 `aclnnSwigluGroupQuant`。
 
 - 计算流程：
 
@@ -50,7 +50,7 @@ torch.ops.cann_ops_nn.swiglu_group_quant(
 | `group_index` | Tensor | 可选 | count 模式分组 token 数。 | `torch.int64` | 1维 |
 | `scale` | Tensor | 可选 | HiFloat8 静态量化使用的 scale。 | `torch.float32` | 1维 |
 | `dst_type` | int | 可选 | 目标量化类型的 torch dtype 编码，默认 `291`。 | - | - |
-| `quant_mode` | int | 可选 | 量化模式，支持 `0`、`1`、`2`、`3`。 | - | - |
+| `quant_mode` | int | 可选 | 量化模式，支持 `0`、`1`、`2`、`3`、`4`。 | - | - |
 | `block_size` | int | 可选 | 量化块大小，`0` 表示使用模式默认值。 | - | - |
 | `round_scale` | bool | 可选 | MX 量化是否将 scale 舍入为 2 的幂。 | - | - |
 | `clamp_limit` | float | 可选 | SwiGLU 计算前的截断阈值，默认 `-1.0` 表示不启用截断。 | - | - |
@@ -65,6 +65,7 @@ torch.ops.cann_ops_nn.swiglu_group_quant(
 | `1` | MX FP8 / MX FP4 | `23`、`24`、`291`、`292`、`296`、`297` | FP8 使用 torch FP8 dtype；FP4 在 eager/ACL Graph 路径使用 `torch.uint8` 打包存储。TorchAir GE 图模式中，`296` 输出类型为 `torch.float4_e2m1fn_x2`，`297` 输出类型为 `torch.uint8` | `torch.float8_e8m0fnu` |
 | `2` | HiFloat8 静态量化 | 建议使用 `290` 表示 HiFloat8；当前 torch 接口实际下发 HIFLOAT8 | `torch.uint8` | `torch.float32`，shape 为 `[0]` |
 | `3` | HiFloat8 动态量化 | 建议使用 `290` 表示 HiFloat8；当前 torch 接口实际下发 HIFLOAT8 | `torch.uint8` | `torch.float32` |
+| `4` | HiFloat4 量化 | `dst_type` 参数被忽略，实际下发 HIFLOAT4 | `torch.uint8` 打包存储（2 个 4-bit 值/字节） | `torch.uint32`（4 字节 scale） |
 
 #### dst_type 编码说明
 
@@ -84,8 +85,8 @@ torch.ops.cann_ops_nn.swiglu_group_quant(
 
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
-| `y` | Tensor | 量化输出。 | 见 `quant_mode 与 dst_type` | FP8/HiFloat8 为 `x.shape[:-1] + [D/2]`；FP4 为 `x.shape[:-1] + [ceil((D/2)/2)]`，在 `D` 可被 256 整除时等价于 `x.shape[:-1] + [D/4]` |
-| `y_scale` | Tensor | 量化 scale 输出。 | 见 `quant_mode 与 dst_type` | `quant_mode=0` 为 `x.shape[:-1] + [ceil((D/2)/128)]`；`quant_mode=1` 为 `x.shape[:-1] + [ceil(ceil((D/2)/32)/2), 2]`；`quant_mode=2` 为 `[0]`；`quant_mode=3` 为 `group_index.shape` 或 `[1]` |
+| `y` | Tensor | 量化输出。 | 见 `quant_mode 与 dst_type` | FP8/HiFloat8 为 `x.shape[:-1] + [D/2]`；FP4/HiFloat4 为 `x.shape[:-1] + [ceil((D/2)/2)]`，在 `D` 可被 256 整除时等价于 `x.shape[:-1] + [D/4]` |
+| `y_scale` | Tensor | 量化 scale 输出。 | 见 `quant_mode 与 dst_type` | `quant_mode=0` 为 `x.shape[:-1] + [ceil((D/2)/128)]`；`quant_mode=1` 为 `x.shape[:-1] + [ceil(ceil((D/2)/32)/2), 2]`；`quant_mode=2` 为 `[0]`；`quant_mode=3` 为 `group_index.shape` 或 `[1]`；`quant_mode=4` 为 `x.shape[:-1] + [ceil((D/2)/64)]` |
 | `y_origin` | Tensor | 量化前 SwiGLU 结果或占位 Tensor。 | 与 `x` 相同 | `output_origin=True` 时为 `x.shape[:-1] + [D/2]`，否则为 `[0]` |
 
 其中 `D = x.shape[-1]`。
@@ -138,6 +139,15 @@ torch.ops.cann_ops_nn.swiglu_group_quant(
       quant_mode=1,
       block_size=32,
       round_scale=True,
+  )
+  ```
+
+  HiFloat4 模式：
+
+  ```python
+  y, y_scale, y_origin = torch.ops.cann_ops_nn.swiglu_group_quant(
+      x,
+      quant_mode=4,
   )
   ```
 

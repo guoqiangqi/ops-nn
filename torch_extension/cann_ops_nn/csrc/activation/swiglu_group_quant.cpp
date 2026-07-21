@@ -19,10 +19,20 @@ constexpr int64_t kBlockFp8QuantMode = 0;
 constexpr int64_t kMxQuantMode = 1;
 constexpr int64_t kStaticHifp8QuantMode = 2;
 constexpr int64_t kDynamicHifp8QuantMode = 3;
+constexpr int64_t kHifloat4QuantMode = 4;
 constexpr int64_t kBlockFp8BlockSize = 128;
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kMxScaleAlign = 2;
 constexpr int64_t kFp4InByte = 2;
+constexpr int64_t kHifloat4InByte = 2;
+constexpr int64_t kHifloat4ScaleBlockSize = 64;
+
+// hifloat4 / hifloat4_scale are not yet part of the shipped aclDataType enum, so alias the
+// well-known GE/ACL data type ids here (kept local to this operator). hifloat4 is a 4-bit type
+// (packed 2 values per byte) surfaced to torch as uint8; hifloat4_scale is a 4-byte scale type
+// surfaced to torch as uint32.
+constexpr aclDataType ACL_HIFLOAT4 = static_cast<aclDataType>(42);
+constexpr aclDataType ACL_HIFLOAT4_SCALE = static_cast<aclDataType>(43);
 
 void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 {
@@ -76,6 +86,8 @@ bool IsHifp8QuantMode(int64_t quantMode)
     return quantMode == kStaticHifp8QuantMode || quantMode == kDynamicHifp8QuantMode;
 }
 
+bool IsHifloat4QuantMode(int64_t quantMode) { return quantMode == kHifloat4QuantMode; }
+
 c10::SmallVector<int64_t, op_infer::SIZE> GetSwigluShape(const at::Tensor& x)
 {
     TORCH_CHECK(x.dim() > 0, "x rank should be greater than 0");
@@ -93,6 +105,8 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetQuantOutputShape(const at::Tensor& 
     auto yShape = GetSwigluShape(x);
     if (quantMode == kMxQuantMode && IsFp4Dtype(yAclType)) {
         yShape[x.dim() - 1] = CeilDiv(yShape[x.dim() - 1], kFp4InByte);
+    } else if (IsHifloat4QuantMode(quantMode)) {
+        yShape[x.dim() - 1] = CeilDiv(yShape[x.dim() - 1], kHifloat4InByte);
     }
     return yShape;
 }
@@ -123,6 +137,8 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetScaleShape(const at::Tensor& x,
         tailDim = CeilDiv(tailDim, kMxScaleAlign);
         scaleShape.emplace_back(tailDim);
         scaleShape.emplace_back(kMxScaleAlign);
+    } else if (IsHifloat4QuantMode(quantMode)) {
+        scaleShape.emplace_back(CeilDiv(swigluLastDim, kHifloat4ScaleBlockSize));
     } else {
         scaleShape.emplace_back(CeilDiv(swigluLastDim, kBlockFp8BlockSize));
     }
@@ -133,6 +149,9 @@ aclDataType GetOutputAclType(int64_t dstType, int64_t quantMode)
 {
     if (IsHifp8QuantMode(quantMode)) {
         return ACL_HIFLOAT8;
+    }
+    if (IsHifloat4QuantMode(quantMode)) {
+        return ACL_HIFLOAT4;
     }
 
     aclDataType yAclType = GetAclDataType(dstType);
@@ -152,16 +171,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     CheckOptionalNpuTensor(weight, "weight");
     CheckOptionalNpuTensor(group_index, "group_index");
     CheckOptionalNpuTensor(scale, "scale");
-    TORCH_CHECK(quant_mode >= kBlockFp8QuantMode && quant_mode <= kDynamicHifp8QuantMode,
-                "quant_mode should be 0, 1, 2 or 3, but got ", quant_mode);
+    TORCH_CHECK(quant_mode >= kBlockFp8QuantMode && quant_mode <= kHifloat4QuantMode,
+                "quant_mode should be 0, 1, 2, 3 or 4, but got ", quant_mode);
 
     const aclDataType yAclType = GetOutputAclType(dst_type, quant_mode);
     at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, quant_mode),
                              x.options().dtype(GetQuantOutputScalarType(yAclType)));
 
     const bool isMxQuant = quant_mode == kMxQuantMode;
-    const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : ACL_FLOAT;
-    const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) : at::ScalarType::Float;
+    const bool isHifloat4Quant = IsHifloat4QuantMode(quant_mode);
+    const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : (isHifloat4Quant ? ACL_HIFLOAT4_SCALE : ACL_FLOAT);
+    const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) :
+                                             (isHifloat4Quant ? at::ScalarType::UInt32 : at::ScalarType::Float);
     at::Tensor yScale = at::empty(GetScaleShape(x, group_index, quant_mode), x.options().dtype(yScaleScalarType));
 
     at::Tensor yOrigin = at::empty({0}, x.options());

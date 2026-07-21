@@ -36,15 +36,21 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+HIFLOAT4_QUANT_MODE = 4
 FLOAT8_E5M2 = 291
 GE_DTYPE_FLOAT8_E4M3FN = 36
+# hifloat4 / hifloat4_scale are not yet in the DataType enum (DT_MAX=42), so reference by int
+GE_DTYPE_HIFLOAT4 = 42
+GE_PROTO_DTYPE_HIFLOAT4_SCALE = 43
 
 
 def _resolve_dst_type(dst_type, quant_mode):
-    if quant_mode < BLOCK_FP8_QUANT_MODE or quant_mode > DYNAMIC_HIFP8_QUANT_MODE:
-        raise RuntimeError(f"quant_mode should be 0, 1, 2 or 3, but got {quant_mode}")
+    if quant_mode < BLOCK_FP8_QUANT_MODE or quant_mode > HIFLOAT4_QUANT_MODE:
+        raise RuntimeError(f"quant_mode should be 0, 1, 2, 3 or 4, but got {quant_mode}")
     if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
         return DataType.DT_HIFLOAT8
+    if quant_mode == HIFLOAT4_QUANT_MODE:
+        return GE_DTYPE_HIFLOAT4  # int literal, DataType enum stops at 42
 
     try:
         resolved = torch_dtype_value_to_ge_type(dst_type)
@@ -70,6 +76,9 @@ def _resolve_dst_type(dst_type, quant_mode):
 def _resolve_output_proto_dtype(dst_type, y_dtype):
     if y_dtype == DataType.DT_HIFLOAT8:
         return _ge_dtype_to_ge_proto_dtype(y_dtype)
+    if y_dtype == GE_DTYPE_HIFLOAT4:
+        # hifloat4 is not in DataType/ProtoDataType enum yet, return the int literal
+        return GE_DTYPE_HIFLOAT4
     return torch_dtype_value_to_ge_proto_type(dst_type)
 
 
@@ -128,19 +137,25 @@ if _TORCHAIR_AVAILABLE:
             .attr("output_origin", attr.Bool(False))
             .output(
                 "y",
-                "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8",
+                "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8, 42",
             )
-            .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
+            .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0, 43")
             .output("y_origin", "DT_FLOAT16, DT_BF16, DT_FLOAT"),
         )
 
         y.desc.dtype = _resolve_output_proto_dtype(dst_type, y_dtype)
-        y_scale_dtype = (
-            DataType.DT_FLOAT8_E8M0
-            if quant_mode == MX_QUANT_MODE
-            else DataType.DT_FLOAT
-        )
-        y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(y_scale_dtype)
+        if quant_mode == MX_QUANT_MODE:
+            y_scale_dtype = DataType.DT_FLOAT8_E8M0
+        elif quant_mode == HIFLOAT4_QUANT_MODE:
+            y_scale_dtype = GE_PROTO_DTYPE_HIFLOAT4_SCALE  # int literal 43
+        else:
+            y_scale_dtype = DataType.DT_FLOAT
+
+        # _ge_dtype_to_ge_proto_dtype doesn't recognize int literals, so set directly
+        if isinstance(y_scale_dtype, int):
+            y_scale.desc.dtype = y_scale_dtype
+        else:
+            y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(y_scale_dtype)
         if output_origin:
             y_origin.desc.dtype = x.desc.dtype
         else:
