@@ -261,16 +261,16 @@ ge::graphStatus CheckAddMulX3Input(const gert::TilingContext& context, const Mat
     }
     if (!args.hasX3Input || context.GetOptionalInputDesc(INPUT_X3_IDX) == nullptr ||
         context.GetOptionalInputShape(INPUT_X3_IDX) == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            args.opName, "opType, x3", Ops::NN::FormatString("%s, null", opType.c_str()).c_str(),
-            "The input x3 is required for add/mul op type");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args.opName, "opType, x3",
+                                               Ops::NN::FormatString("%s, null", opType.c_str()).c_str(),
+                                               "The input x3 is required for add/mul op type");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckAddMulBasicApiCapability(
-    const gert::TilingContext& context, const MatMulV3Args& args, const MatmulV3CompileInfo& compileInfo)
+ge::graphStatus CheckAddMulBasicApiCapability(const gert::TilingContext& context, const MatMulV3Args& args,
+                                              const MatmulV3CompileInfo& compileInfo)
 {
     auto attrs = context.GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
@@ -287,14 +287,14 @@ ge::graphStatus CheckAddMulBasicApiCapability(
     }
     auto x3Desc = context.GetOptionalInputDesc(INPUT_X3_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(&context, x3Desc);
-    if (args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND &&
-        x3Desc->GetStorageFormat() == ge::FORMAT_ND) {
+    if (args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND && x3Desc->GetStorageFormat() == ge::FORMAT_ND) {
         return ge::GRAPH_SUCCESS;
     }
     OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
         args.opName, "x1, x2, x3",
         Ops::NN::FormatString("%s, %s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
-            ge::TypeUtils::FormatToSerialString(args.bFormat).c_str(), ge::TypeUtils::FormatToSerialString(x3Desc->GetStorageFormat()).c_str())
+                              ge::TypeUtils::FormatToSerialString(args.bFormat).c_str(),
+                              ge::TypeUtils::FormatToSerialString(x3Desc->GetStorageFormat()).c_str())
             .c_str(),
         "The storage formats of x1, x2 and x3 must be ND for add/mul op type");
     return ge::GRAPH_FAILED;
@@ -362,8 +362,8 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus OpSpecificCheck(
-    const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch, const MatmulV3CompileInfo& compileInfo)
+ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
+                                const MatmulV3CompileInfo& compileInfo)
 {
     if (CheckYShape(context, args) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -391,14 +391,10 @@ ge::graphStatus OpSpecificCheck(
 namespace optiling {
 namespace fused_matmul {
 
-bool IsFusedMatMulAddMulOp(const std::string& opType)
-{
-    return opType == "add" || opType == "mul";
-}
+bool IsFusedMatMulAddMulOp(const std::string& opType) { return opType == "add" || opType == "mul"; }
 
-
-ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingContext &context, MatMulV3Args& args,
-                                                    MatMulV3BatchInfo& batchInfo)
+ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingContext& context, MatMulV3Args& args,
+                                                         MatMulV3BatchInfo& batchInfo)
 {
     // 本质上是由于matmul判断hasBias有OptionalInput无法占位问题
     bool hasBias = (context.GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&
