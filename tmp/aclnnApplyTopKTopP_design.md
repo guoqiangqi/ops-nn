@@ -172,7 +172,9 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
   └─ torch_npu.npu_top_k_top_p(logits, p, k)        # opplugin 层（无需修改）
        └─ aclnnApplyTopKTopP (两段式)                # aclnn 接口层
             └─ Contiguous → Sort → ApplyTopKTopPWithSorted → ViewCopy
-                                         └─ 自定义 kernel（arch20）
+                                          │
+                                          ├─ 310P: arch20 kernel（条件编译 __CCE_AICORE__ == 200）
+                                          └─ 其他平台: 原始 kernel
 ```
 
 ### 5.2 310P 平台适配方案
