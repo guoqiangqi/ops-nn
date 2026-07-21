@@ -126,29 +126,23 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     OP_LOGD(op_name, "check the input shape length.");
     int dim_a = shape_a->GetDimNum();
     int dim_b = shape_b->GetDimNum();
-    const bool is_relu_or_empty = strcmp(fused_op_type, "relu") == 0 || strcmp(fused_op_type, "") == 0;
+    const bool is_empty = strcmp(fused_op_type, "") == 0;
     const bool support_broadcast_batch = IsInSupportedOpTypes(fused_op_type, kBroadcastBatchOpTypes);
-    const int max_dim = (is_relu_or_empty || support_broadcast_batch) ? kMatmulV2ReluMaxShapeSize :
-                                                                        kMatmulV2MaxShapeSize;
+    const int max_dim = (is_empty || support_broadcast_batch) ? kMatmulV2ReluMaxShapeSize : kMatmulV2MaxShapeSize;
     const int dim_out = support_broadcast_batch ? std::max(dim_a, dim_b) : dim_a;
-    if (support_broadcast_batch) {
-        OP_CHECK_IF(dim_a < kMatmulV2MinShapeSize || dim_b < kMatmulV2MinShapeSize || dim_out > max_dim,
-                    CUBE_INNER_ERR_REPORT(op_name, "input dim num[%d] [%d] is illegal!", dim_a, dim_b),
-                    return ge::GRAPH_FAILED);
-    } else {
-        OP_CHECK_IF((dim_a < kMatmulV2MinShapeSize || dim_a > max_dim || dim_a != dim_b),
-                    CUBE_INNER_ERR_REPORT(op_name, "input dim num[%d] [%d] is illegal!", dim_a, dim_b),
-                    return ge::GRAPH_FAILED);
-        if (is_relu_or_empty) {
-            for (int i = 0; i < dim_a - kMatmulV2MinShapeSize; ++i) {
-                OP_CHECK_IF(shape_a->GetDim(i) != shape_b->GetDim(i),
-                            CUBE_INNER_ERR_REPORT(
-                                op_name,
-                                "current fused op type only supports no-broadcast batch shape, but a batch dim[%d] "
-                                "is %ld, b batch dim[%d] is %ld",
-                                i, shape_a->GetDim(i), i, shape_b->GetDim(i)),
-                            return ge::GRAPH_FAILED);
-            }
+    OP_CHECK_IF(dim_a < kMatmulV2MinShapeSize || dim_b < kMatmulV2MinShapeSize || dim_a > max_dim || dim_b > max_dim ||
+                    (!support_broadcast_batch && dim_a != dim_b),
+                CUBE_INNER_ERR_REPORT(op_name, "input dim num[%d] [%d] is illegal!", dim_a, dim_b),
+                return ge::GRAPH_FAILED);
+    if (!support_broadcast_batch && is_empty) {
+        for (int i = 0; i < dim_a - kMatmulV2MinShapeSize; ++i) {
+            OP_CHECK_IF(shape_a->GetDim(i) != shape_b->GetDim(i),
+                        CUBE_INNER_ERR_REPORT(
+                            op_name,
+                            "current fused op type only supports no-broadcast batch shape, but a batch dim[%d] "
+                            "is %ld, b batch dim[%d] is %ld",
+                            i, shape_a->GetDim(i), i, shape_b->GetDim(i)),
+                        return ge::GRAPH_FAILED);
         }
     }
 
