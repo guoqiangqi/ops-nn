@@ -123,6 +123,14 @@ bool ConvFusionUtilsPass::GetConvDescInfo(const GNode& convNode, ConvDescInfo& c
                       OP_LOGE(UTIL_NAME, "Get node name failed."), return false);
     convDescInfo.nodeNameStr = convDescInfo.nodeName.GetString();
 
+    AscendString nodeType;
+    FUSION_PASS_CHECK(convNode.GetType(nodeType) != GRAPH_SUCCESS, OP_LOGE(UTIL_NAME, "Get node type failed."),
+                      return false);
+    if (CONV_OP_LIST.count(nodeType) == 0) {
+        OP_LOGD(UTIL_NAME, "%s is not conv type op, skip GetConvDescInfo.", nodeType.GetString());
+        return true;
+    }
+
     convDescInfo.hasBias = convNode.GetInputsSize() == CONV_COUNT_PARAMS_BIAS;
 
     FUSION_PASS_CHECK(convNode.GetInputDesc(INPUT_FMAP_INDEX, convDescInfo.fmapDesc) != GRAPH_SUCCESS,
@@ -160,14 +168,14 @@ bool ConvFusionUtilsPass::GetConvDescInfo(const GNode& convNode, ConvDescInfo& c
 }
 
 bool ConvFusionUtilsPass::GetMatchedNodes(const GraphPtr& graph, std::vector<GNode>& matchedNodes,
-                                          const AscendString& nodeType)
+                                          const std::set<AscendString>& nodeTypes)
 {
     for (auto& node : graph->GetDirectNode()) {
         AscendString curNodeType;
         FUSION_PASS_CHECK(node.GetType(curNodeType) != GRAPH_SUCCESS,
                           OP_LOGE(UTIL_NAME, "GetType in GetMatchedNodes failed."), return false);
 
-        if (curNodeType == nodeType) {
+        if (nodeTypes.count(curNodeType) != 0) {
             matchedNodes.emplace_back(node);
         }
     }
