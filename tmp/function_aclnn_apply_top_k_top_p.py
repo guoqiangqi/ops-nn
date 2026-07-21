@@ -1,6 +1,7 @@
 import random
 import torch
 import torch_npu
+import sys
 
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult, AccuracyConfig
@@ -10,10 +11,14 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.post_process.base_compare import BaseAccuracyCompare
 from atk.tasks.post_process import ACCURACY_REGISTRY
 
+def _log(msg):
+    print(f"[DBG] {msg}", flush=True)
+
 
 @register("function_aclnn_apply_top_k_top_p")
 class AclnnApplyTopKTopP(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+        _log(f"CPU ref __call__ start, device={self.device}")
         if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
 
@@ -35,6 +40,7 @@ class AclnnApplyTopKTopP(BaseApi):
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
         out = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        _log(f"CPU ref __call__ done, shape={out.shape}")
         return out.to(ori_dtype)
 
 
@@ -82,13 +88,17 @@ class AclnnApplyTopP(BaseApi):
 @register("function_aclnn_apply_top_k_top_p_npu")
 class AclnnApplyTopKTopPNpu(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        _log("pyaclnn init_by_input_data start")
         input_args, output_packages = super().init_by_input_data(input_data)
+        _log(f"pyaclnn init_by_input_data done, args={len(input_args)}, packages={len(output_packages)}")
         return input_args, output_packages
 
     def after_call(self, output_packages):
+        _log(f"pyaclnn after_call start, packages={len(output_packages)}")
         output = []
         for output_pack in output_packages:
             output.append(self.acl_tensor_to_torch(output_pack))
+        _log(f"pyaclnn after_call done, outputs={len(output)}")
         return output
 
     def get_cpp_func_signature_type(self):
@@ -100,15 +110,20 @@ class AclnnApplyTopKTopPNpu(AclnnBaseApi):
 @register("function_aclnn_apply_top_k_top_p_opplugin")
 class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        _log("opplugin init_by_input_data start")
         input_args, output_packages = super().init_by_input_data(input_data)
+        _log("opplugin super().init done, calling torch_npu.npu_top_k_top_p")
         logits = input_data.kwargs['logits'].npu()
         p = input_data.kwargs['p'].npu()
         k = input_data.kwargs['k'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, k).cpu()
+        _log("opplugin npu_top_k_top_p done, synchronizing")
         torch.npu.synchronize()
+        _log("opplugin init_by_input_data done")
         return input_args, output_packages
 
     def after_call(self, output_packages):
+        _log(f"opplugin after_call, returning cached result")
         return [self._opplugin_result]
 
     def get_cpp_func_signature_type(self):
@@ -120,11 +135,13 @@ class AclnnApplyTopKTopPOpPlugin(AclnnBaseApi):
 @register("function_aclnn_apply_top_k_opplugin")
 class AclnnApplyTopKOpPlugin(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        _log("opplugin top-k init_by_input_data start")
         input_args, output_packages = super().init_by_input_data(input_data)
         logits = input_data.kwargs['logits'].npu()
         k = input_data.kwargs['k'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, None, k).cpu()
         torch.npu.synchronize()
+        _log("opplugin top-k init_by_input_data done")
         return input_args, output_packages
 
     def after_call(self, output_packages):
@@ -139,11 +156,13 @@ class AclnnApplyTopKOpPlugin(AclnnBaseApi):
 @register("function_aclnn_apply_top_p_opplugin")
 class AclnnApplyTopPOpPlugin(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
+        _log("opplugin top-p init_by_input_data start")
         input_args, output_packages = super().init_by_input_data(input_data)
         logits = input_data.kwargs['logits'].npu()
         p = input_data.kwargs['p'].npu()
         self._opplugin_result = torch_npu.npu_top_k_top_p(logits, p, None).cpu()
         torch.npu.synchronize()
+        _log("opplugin top-p init_by_input_data done")
         return input_args, output_packages
 
     def after_call(self, output_packages):
@@ -157,13 +176,9 @@ class AclnnApplyTopPOpPlugin(AclnnBaseApi):
 
 @ACCURACY_REGISTRY.register("symmetric_diff_benchmark")
 class SymmetricDiffBenchmarkCompare(BaseAccuracyCompare):
-    """
-    对称差 ≤ 1 精度比对：
-    - 每个 batch 的保留集合(非 -inf 位置)对称差 ≤ 1
-    - 共同保留位置的值差 < 1e-3
-    """
 
     def compute_accuracy_result(self, local_output: torch.Tensor, remote_output: torch.Tensor, data_file):
+        _log(f"acc compare start, local={local_output.shape}, remote={remote_output.shape}")
         local = local_output.float()
         remote = remote_output.float()
 
