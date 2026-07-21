@@ -21,7 +21,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "ge/compliant_node_builder.h"
-#include "graph/shape.h"
 
 using namespace ge;
 using namespace ge::es;
