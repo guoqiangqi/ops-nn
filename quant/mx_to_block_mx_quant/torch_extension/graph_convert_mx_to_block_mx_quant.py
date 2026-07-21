@@ -24,7 +24,6 @@ try:
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
-
     _TORCHAIR_AVAILABLE = True
 except ImportError:
     _TORCHAIR_AVAILABLE = False
@@ -69,7 +68,7 @@ if _TORCHAIR_AVAILABLE:
         x: Tensor,
         mxscale: Tensor,
         *,
-        dst_type: int = torch.float8_e4m3fn,
+        dst_type: int = 292,
         x_type: int = 296,
         meta_outputs: TensorSpec = None,
     ):

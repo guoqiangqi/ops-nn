@@ -94,8 +94,6 @@ class MxToBlockMxQuantOpBuilder(OpBuilder):
             rank = x.dim()
             y_shape = list(x.shape)
 
-            # src 为 float4 时：最后一维 *2，且 x 必须是 uint8
-            # 296 = ACL_FLOAT4_E2M1, 297 = ACL_FLOAT4_E1M2
             _FLOAT4_X_TYPES = {296, 297}
             if x_type in _FLOAT4_X_TYPES:
                 torch._check(
@@ -103,15 +101,10 @@ class MxToBlockMxQuantOpBuilder(OpBuilder):
                     lambda: f"When x_type is float4, x dtype must be uint8, got {x.dtype}"
                 )
                 y_shape[rank - 1] = x.size(rank - 1) * 2
-
-            # y dtype：对应 C++ 的 convert_to_scalar_type(GetAclDataType(dst_type))
             output_dtype = TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP.get(dst_type, torch.float16)
             y = torch.empty(y_shape, dtype=output_dtype, device="meta")
-
-            # scale1：shape 与 mxscale 相同，dtype 为 uint8(E8M0 以 uint8 承载)
             scale1 = torch.empty(mxscale.shape, dtype=torch.uint8, device="meta")
 
-            # scale2 shape 推导，与 C++ 侧一致
             BLOCK_SIZE = 32
             last_dim = y_shape[rank - 1]
             second_last_dim = x.size(rank - 2)
@@ -124,10 +117,8 @@ class MxToBlockMxQuantOpBuilder(OpBuilder):
 
             return y, scale1, scale2
 
-
 mx_to_block_mx_quant_builder = MxToBlockMxQuantOpBuilder()
 op_module_quant = mx_to_block_mx_quant_builder.load()
-
 
 @impl(get_as_library(), mx_to_block_mx_quant_builder.name, "PrivateUse1")
 def mx_to_block_mx_quant(
