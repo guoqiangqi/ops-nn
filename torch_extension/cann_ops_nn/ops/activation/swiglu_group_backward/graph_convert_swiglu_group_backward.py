@@ -13,9 +13,8 @@ try:
     from typing import Optional
 
     import torch
-    from torchair._ge_concrete_graph import ge_apis as ge
     from torchair.ge import attr
-    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
+    from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
@@ -27,9 +26,9 @@ except ImportError:
 
 if _TORCHAIR_AVAILABLE:
 
-    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_grad.default)
-    def convert_swiglu_group_grad(
-        grad_y: Tensor,
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_backward.default)
+    def convert_swiglu_group_backward(
+        grad_output: Tensor,
         x: Tensor,
         *,
         weight: Optional[Tensor] = None,
@@ -43,7 +42,7 @@ if _TORCHAIR_AVAILABLE:
         if clamp_limit < 0.0:
             raise RuntimeError("clamp_limit must be >= 0.0")
 
-        inputs = {"grad_y": grad_y, "x": x}
+        inputs = {"grad_y": grad_output, "x": x}
         if weight is not None:
             inputs["weight"] = weight
         if y_origin is not None:
@@ -67,11 +66,12 @@ if _TORCHAIR_AVAILABLE:
             .output("grad_weight", "DT_FLOAT"),
         )
         if weight is None:
-            grad_weight = ge.Fill([0], ge.Cast(0.0, dst_type=DataType.DT_FLOAT))
+            return grad_x, None
         return grad_x, grad_weight
 else:
 
-    def convert_swiglu_group_grad(*args, **kwargs):
+    def convert_swiglu_group_backward(*args, **kwargs):
         raise RuntimeError(
-            "SwigluGroupGrad graph converter: torchair is not available."
+            "swiglu_group_backward graph converter (SwigluGroupGrad backend): "
+            "torchair is not available."
         )
