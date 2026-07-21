@@ -43,6 +43,8 @@
 #include "op_api/aclnn_util.h"
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
+#include <cstdio>
+#include <cstdlib>
 
 using namespace op;
 #ifdef __cplusplus
@@ -130,6 +132,12 @@ static const std::string REDUCTION_MUL = "mul";
 static const std::string REDUCTION_MAX = "max";
 static const std::string REDUCTION_MIN = "min";
 static const std::string REDUCTION_MEAN = "mean";
+static const int64_t SCATTER_MODE_NONE = 1;
+static const int64_t SCATTER_MODE_ADD = 2;
+static const int64_t SCATTER_MODE_MUL = 3;
+static const int64_t SCATTER_MODE_MIN = 4;
+static const int64_t SCATTER_MODE_MAX = 5;
+static const int64_t SCATTER_MODE_MEAN = 6;
 
 static bool IsValidScatterReduce(int64_t reduce) { return reduce >= REDUCE_NONE && reduce <= REDUCE_MEAN; }
 
@@ -153,6 +161,46 @@ static const std::string& GetReduceStr(int64_t reduce)
     }
     OP_LOGW("reduce not in {0,1,2,3,4,5}, will use reduce=0.");
     return REDUCTION_NONE;
+}
+
+static int64_t GetScatterMode(const std::string& reduction)
+{
+    if (reduction == REDUCTION_NONE) {
+        return SCATTER_MODE_NONE;
+    } else if (reduction == REDUCTION_ADD) {
+        return SCATTER_MODE_ADD;
+    } else if (reduction == REDUCTION_MUL) {
+        return SCATTER_MODE_MUL;
+    } else if (reduction == REDUCTION_MIN) {
+        return SCATTER_MODE_MIN;
+    } else if (reduction == REDUCTION_MAX) {
+        return SCATTER_MODE_MAX;
+    } else if (reduction == REDUCTION_MEAN) {
+        return SCATTER_MODE_MEAN;
+    }
+    return 0;
+}
+
+static bool ShouldPrintScatterReduceDebug()
+{
+    const char* debug = std::getenv("SCATTER_REDUCE_DEBUG");
+    return debug != nullptr && debug[0] != '\0' && !(debug[0] == '0' && debug[1] == '\0');
+}
+
+static void MaybeLogScatterReduceDebug(const aclTensor* self, const aclTensor* index, const aclTensor* src, int64_t dim,
+                                       const std::string& reduction, bool includeSelf)
+{
+    if (!ShouldPrintScatterReduceDebug()) {
+        return;
+    }
+
+    std::fprintf(stderr,
+                 "[SCATTER_REDUCE_DEBUG] reduction=%s mode=%ld includeSelf=%d dim=%ld self.shape=%s index.shape=%s "
+                 "src.shape=%s\n",
+                 reduction.c_str(), GetScatterMode(reduction), static_cast<int>(includeSelf), dim,
+                 op::ToString(self->GetViewShape()).GetString(), op::ToString(index->GetViewShape()).GetString(),
+                 op::ToString(src->GetViewShape()).GetString());
+    std::fflush(stderr);
 }
 
 // 除了dim维度以外的每个维度 a <= b 返回true, 否则返回false。 a, b的维度数一样
@@ -761,6 +809,40 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         // linear index，转换负数索引并输出int32索引
         indexContiguous = l0op::LinearIndex(indexContiguous, selfContiguous, -1, false, executor);
         CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!");
+    }
+
+    MaybeLogScatterReduceDebug(selfContiguous, indexContiguous, srcContiguous, dimInput, reduction, includeSelf);
+
+    // includeSelf=false 时，仅 ScatterElementsV2 路径能正确处理 include_self 标志。当用例无法走
+    // V2 而回退到 AICPU ScatterElements 时，由于 AICPU 实现(scatter_elements_aicpu.cpp)未读取
+    // include_self 参数、行为等价于 includeSelf=true，会与 CPU 结果不一致(典型触发条件：
+    // index.shape < src.shape 的广播布局，或中间轴扩张导致 CanCombineAxisV2 拒绝 V2 路径)。
+    // 此处对 "includeSelf=false 且无法走 ScatterElementsV2" 的场景报错拦截。
+    // TODO: 待 AICPU scatter_elements_aicpu.cpp 支持 include_self 后放开此拦截。
+    if (!includeSelf &&
+        !l0op::UseScatterElementsV2(selfContiguous, indexContiguous, srcContiguous, dimInput, selfDimNum, reduction)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "scatter_reduce with include_self=false is not supported for the current inputs "
+                "(self.shape=%s, index.shape=%s, src.shape=%s, dim=%ld, reduce=%s). To work around, clear "
+                "self at the indexed positions (e.g. self[index] = 0 for sum/add) and call scatter_reduce "
+                "with include_self=true.",
+                op::ToString(selfContiguous->GetViewShape()).GetString(),
+                op::ToString(indexContiguous->GetViewShape()).GetString(),
+                op::ToString(srcContiguous->GetViewShape()).GetString(), dimInput, reduction.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 仅 sum(add)/prod(mul)/none 路径正确。此处对 reduce=mean/max/min 报错拦截，确保不静默出错。
+    // sum/prod/none 不受此拦截影响。sum 可正常使用；mean 可用 sum + 计数手动实现；amax/amin 暂无等价替代。
+    // TODO: 待AICPU scatter_elements_aicpu.cpp 修复mean/max/min 后放开此拦截。
+    if (reduction == REDUCTION_MEAN || reduction == REDUCTION_MAX || reduction == REDUCTION_MIN) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "scatter_reduce with reduce=%s is not supported on this device "
+                "(self.shape=%s, dim=%ld). Only reduce=sum/prod are supported. To work around, implement "
+                "mean manually as scatter_reduce(reduce=sum) divided by the per-position count; amax/amin "
+                "have no direct equivalent.",
+                reduction.c_str(), op::ToString(selfContiguous->GetViewShape()).GetString(), dimInput);
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
