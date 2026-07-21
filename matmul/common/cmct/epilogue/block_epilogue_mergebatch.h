@@ -72,10 +72,11 @@ public:
     __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
-        int64_t totalRows = batchRows * static_cast<int64_t>(m_);
-        int64_t rowsPerSubBlock = CeilDiv(totalRows, taskRation);
-        int64_t rowBegin = rowsPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
-        int64_t rowCount = totalRows > rowBegin ? AscendC::Std::min(rowsPerSubBlock, totalRows - rowBegin) : 0;
+        int64_t batchesPerSubBlock = CeilDiv(batchRows, taskRation);
+        int64_t batchBegin = batchesPerSubBlock * static_cast<int64_t>(AscendC::GetSubBlockIdx());
+        int64_t batchCount = batchRows > batchBegin ? AscendC::Std::min(batchesPerSubBlock, batchRows - batchBegin) : 0;
+        int64_t rowBegin = batchBegin * static_cast<int64_t>(m_);
+        int64_t rowCount = batchCount * static_cast<int64_t>(m_);
         return {rowBegin, rowCount};
     }
 

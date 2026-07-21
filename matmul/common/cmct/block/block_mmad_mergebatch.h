@@ -288,59 +288,20 @@ public:
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.dualDstCtl = 0;
 
-        uint64_t totalRows = curBatchAL1_ * m_;
-        uint64_t rowsPerSubBlock = CeilDiv(totalRows, NUM_TWO);
+        uint64_t batchesPerSubBlock = CeilDiv(curBatchAL1_, NUM_TWO);
         for (uint8_t subBlockId = 0; subBlockId < NUM_TWO; ++subBlockId) {
-            uint64_t rowBegin = rowsPerSubBlock * subBlockId;
-            uint64_t rowCount = totalRows > rowBegin ? AscendC::Std::min(rowsPerSubBlock, totalRows - rowBegin) : 0;
-            FixpRange2Out(cLocal, l0cLocal, fixpParams, rowBegin, rowCount, subBlockId, ubNAlign);
-        }
-    }
-
-    __aicore__ inline void FixpSegment2Out(const AscendC::LocalTensor<C_T>& cLocal,
-                                           const AscendC::LocalTensor<float>& l0cLocal,
-                                           AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpParams,
-                                           uint64_t srcBatchIdx, uint64_t srcRowOffset, uint64_t dstRowOffset,
-                                           uint64_t rowCount, uint64_t batchCount, uint64_t ubNAlign)
-    {
-        fixpParams.mSize = rowCount;
-        fixpParams.params.ndNum = batchCount;
-        uint64_t srcOffset = (srcBatchIdx * fixpParams.params.srcNdStride + srcRowOffset) * AscendC::BLOCK_CUBE;
-        static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
-        AscendC::Fixpipe<C_T, float, config>(cLocal[dstRowOffset * ubNAlign], l0cLocal[srcOffset], fixpParams);
-    }
-
-    __aicore__ inline void FixpRange2Out(const AscendC::LocalTensor<C_T>& cLocal,
-                                         const AscendC::LocalTensor<float>& l0cLocal,
-                                         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams,
-                                         uint64_t rowBegin, uint64_t rowCount, uint8_t subBlockId, uint64_t ubNAlign)
-    {
-        if (rowCount == 0) {
-            return;
-        }
-        fixpParams.subBlockId = subBlockId;
-        uint64_t srcBatchIdx = rowBegin / m_;
-        uint64_t srcRowOffset = rowBegin % m_;
-        uint64_t dstRowOffset = 0;
-        if (srcRowOffset != 0) {
-            uint64_t firstRows = AscendC::Std::min(rowCount, m_ - srcRowOffset);
-            FixpSegment2Out(cLocal, l0cLocal, fixpParams, srcBatchIdx, srcRowOffset, dstRowOffset, firstRows, 1,
-                            ubNAlign);
-            rowCount -= firstRows;
-            dstRowOffset += firstRows;
-            srcBatchIdx++;
-        }
-
-        uint64_t fullBatchCount = rowCount / m_;
-        if (fullBatchCount > 0) {
-            FixpSegment2Out(cLocal, l0cLocal, fixpParams, srcBatchIdx, 0, dstRowOffset, m_, fullBatchCount, ubNAlign);
-            uint64_t fullBatchRows = fullBatchCount * m_;
-            rowCount -= fullBatchRows;
-            dstRowOffset += fullBatchRows;
-            srcBatchIdx += fullBatchCount;
-        }
-        if (rowCount > 0) {
-            FixpSegment2Out(cLocal, l0cLocal, fixpParams, srcBatchIdx, 0, dstRowOffset, rowCount, 1, ubNAlign);
+            uint64_t batchBegin = batchesPerSubBlock * subBlockId;
+            uint64_t batchCount = curBatchAL1_ > batchBegin ?
+                                      AscendC::Std::min(batchesPerSubBlock, curBatchAL1_ - batchBegin) :
+                                      0;
+            if (batchCount == 0) {
+                continue;
+            }
+            fixpParams.subBlockId = subBlockId;
+            fixpParams.params.ndNum = batchCount;
+            uint64_t srcOffset = batchBegin * fixpParams.params.srcNdStride * AscendC::BLOCK_CUBE;
+            static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
+            AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal[srcOffset], fixpParams);
         }
     }
 
