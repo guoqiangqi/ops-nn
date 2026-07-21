@@ -42,7 +42,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     QuantMatmulActivationQuantKernel<
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB,
                 AscendC::Te::NDExtLayoutPtn, FULL_LOAD_MODE>
-                (x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, &tilingData);
+                (x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
 
 }
 

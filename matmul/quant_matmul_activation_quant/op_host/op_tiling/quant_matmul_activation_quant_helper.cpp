@@ -536,8 +536,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto x2Shape = x2StorageShape->GetOriginShape();
 
     // x1_scale对应pertoken_scale; x2_scale对应scale
-    auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
-    auto pertokenShape = this->GetPertokenShape(X1_SCALE_INDEX);
+    auto scaleShape = context_->GetOptionalInputShape(X2_SCALE_INDEX)->GetOriginShape();
+    OP_CHECK_IF(
+        scaleShape == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            this->inputParams_.opName, "x2Scale", "null", "x2Scale can not be null"),
+        return false);
+    // auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
+    auto pertokenShape = context_->GetOptionalInputShape(X1_SCALE_INDEX);
     OP_CHECK_IF(
         pertokenShape == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -546,7 +552,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = true;
 
-    auto biasShapePtr = QuantBatchMatmulV3TilingBase::GetBiasShape(BIAS_INDEX);
+    auto biasShapePtr = context_->GetOptionalInputShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
     this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantBatchMatmulV3TilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
 

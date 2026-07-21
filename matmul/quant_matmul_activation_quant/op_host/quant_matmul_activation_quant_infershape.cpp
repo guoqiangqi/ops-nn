@@ -73,8 +73,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     
     auto shape_x1 = context->GetInputShape(X1_INDEX);
     auto shape_x2 = context->GetInputShape(X2_INDEX);
-    auto shape_x1_scale = context->GetInputShape(X1_SCALE_INDEX);
-    auto shape_x2_scale = context->GetInputShape(X2_SCALE_INDEX);
+    auto shape_x1_scale = context->GetOptionalInputShape(X1_SCALE_INDEX);
+    auto shape_x2_scale = context->GetOptionalInputShape(X2_SCALE_INDEX);
     
     OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1);
     OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2);
