@@ -20,6 +20,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
+#include "../../../op_kernel/batch_mat_mul_v3_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -200,6 +201,10 @@ TEST_P(BatchMatMulV3TilingRuntime, general_cases)
     auto tiling_data = gert::TilingData::CreateCap(2048);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    const bool isBatchMatMulV4 = param.op_type == "BatchMatMulV4";
+    const char* modeAttrName = isBatchMatMulV4 ? "opImplMode" : "enable_hf32";
+    auto modeAttrValue = isBatchMatMulV4 ? Ops::NN::AnyValue::CreateFrom<int64_t>(param.enable_hf32 ? 0x40 : 0x1) :
+                                           Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32);
 
     gert::KernelRunContextHolder holder;
     holder = gert::TilingContextFaker()
@@ -211,7 +216,7 @@ TEST_P(BatchMatMulV3TilingRuntime, general_cases)
                  .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
                              {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
                              {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset_x)},
-                             {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)}})
+                             {modeAttrName, modeAttrValue}})
                  .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                  .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
                  .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
@@ -234,9 +239,9 @@ TEST_P(BatchMatMulV3TilingRuntime, general_cases)
 }
 
 static TilingTestParam ascend910B_cases_params[] = {
-    {"BatchMatMulV3_basic_test01",
-     "BatchMatMulV3",
-     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+    {"BatchMatMulV4_basic_test01",
+     "BatchMatMulV4",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":1},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":33554432},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":24, "vector_core_cnt": 48},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "vector_core_cnt": 48, "socVersion": "Ascend910B" },
@@ -1126,6 +1131,93 @@ static TilingTestParam ascend950_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3910B, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend910B_cases_params));
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3950, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
+
+static uint32_t RunBatchMatMulV4TilingGetIsHf32(int64_t opImplMode)
+{
+    const string compileInfo =
+        R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":1},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":33554432},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":24, "vector_core_cnt": 48},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "vector_core_cnt": 48, "socVersion": "Ascend910B" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+    gert::StorageShape x1_shape = {{2, 240, 288}, {2, 240, 288}};
+    gert::StorageShape x2_shape = {{2, 288, 96}, {2, 288, 96}};
+    std::vector<gert::StorageShape> output_shapes(1, {{2, 240, 96}, {2, 240, 96}});
+    std::vector<void*> output_shapes_ref(1, &output_shapes[0]);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compileInfo.c_str()), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compileInfo.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchMatMulV4");
+    if (opImpl == nullptr || opImpl->tiling == nullptr || opImpl->tiling_parse == nullptr) {
+        return UINT32_MAX;
+    }
+    if (!kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init()) {
+        return UINT32_MAX;
+    }
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    if (opImpl->tiling_parse(kernel_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return UINT32_MAX;
+    }
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchMatMulV4")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1_shape, &x2_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(opImplMode)}})
+                      .NodeInputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(tiling_data.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    if (opImpl->tiling(tiling_context) != ge::GRAPH_SUCCESS) {
+        return UINT32_MAX;
+    }
+    auto* bmmTiling = reinterpret_cast<const BatchMatmulTilingData*>(tiling_context->GetRawTilingData()->GetData());
+    return bmmTiling->matmulTiling.matmulRunInfo.isHf32;
+}
+
+// Verify BatchMatMulV4 proto attr opImplMode is consumed by tiling (isHf32 path).
+TEST_F(BatchMatMulV3TilingRuntime, BatchMatMulV4_opImplMode_attr_effect)
+{
+    EXPECT_EQ(RunBatchMatMulV4TilingGetIsHf32(0x1), 0U);  // default
+    EXPECT_EQ(RunBatchMatMulV4TilingGetIsHf32(0x40), 1U); // HF32
+    EXPECT_EQ(RunBatchMatMulV4TilingGetIsHf32(0x4), 0U);  // high precision: not HF32
+    EXPECT_EQ(RunBatchMatMulV4TilingGetIsHf32(0x2), 0U);  // unknown value falls back to non-HF32
+}
 
 TEST_F(BatchMatMulV3TilingRuntime, fail_case)
 {

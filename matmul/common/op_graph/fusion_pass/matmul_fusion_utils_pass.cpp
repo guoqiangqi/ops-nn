@@ -66,12 +66,14 @@ void AddOptionalEdges(Graph& graph, const EsTensorHolder& bias, const EsTensorHo
 
 bool IsBatchOp(const char* opType)
 {
-    return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
+    return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0 ||
+           strcmp(opType, kOpTypeBatchMatMulV3) == 0 || strcmp(opType, kOpTypeBatchMatMulV4) == 0;
 }
 
 bool HasOffsetW(const char* opType)
 {
-    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
+    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0 ||
+           strcmp(opType, kOpTypeBatchMatMulV3) == 0 || strcmp(opType, kOpTypeBatchMatMulV4) == 0;
 }
 
 ge::fusion::PatternUniqPtr BuildPatternWithInputCount(const std::string& patternName, const char* opType,
@@ -132,6 +134,15 @@ ge::CustomPassStage GetCompatPassStage()
 #else
     return ge::CustomPassStage::kBeforeInferShape;
 #endif
+}
+
+bool PreferBatchMatMulV3(const OptionalInfo& optionalInfo, const PlatformInfo& platformInfo)
+{
+    auto contains950Or350 = [](const std::string& s) {
+        return s.find("Ascend950") != std::string::npos || s.find("Ascend350") != std::string::npos ||
+               s.find("ascend950") != std::string::npos || s.find("ascend350") != std::string::npos;
+    };
+    return contains950Or350(optionalInfo.soc_version) || contains950Or350(platformInfo.str_info.short_soc_version);
 }
 
 static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* attrName, const std::string& passName)
@@ -230,6 +241,11 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     };
     if (HasOffsetW(opType)) {
         attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+    }
+    if (strcmp(opType, kOpTypeBatchMatMulV4) == 0) {
+        attrs.push_back({"opImplMode", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+    } else if (strcmp(opType, kOpTypeBatchMatMulV3) == 0) {
+        attrs.push_back({"enable_hf32", CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()});
     }
 
     auto node = CompliantNodeBuilder(graph)
