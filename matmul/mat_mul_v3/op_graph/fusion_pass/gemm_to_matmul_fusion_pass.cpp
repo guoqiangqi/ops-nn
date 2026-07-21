@@ -161,18 +161,44 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     OPS_LOG_I(kPassName, "Matched node name: %s", nodeName.GetString());
 
     TensorDesc aDesc;
+    TensorDesc bDesc;
+    TensorDesc cDesc;
     TensorDesc outDesc;
-    if (matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) == GRAPH_SUCCESS) {
-        OPS_LOG_I(kPassName, "Input a dtype=%d, shape size=%zu.", aDesc.GetDataType(),
-                  aDesc.GetShape().GetDims().size());
-    }
-    if (matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) == GRAPH_SUCCESS) {
-        OPS_LOG_I(kPassName, "Output y dtype=%d, shape size=%zu.", outDesc.GetDataType(),
-                  outDesc.GetShape().GetDims().size());
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
+
+    OPS_LOG_I(kPassName, "a dtype=%d, b dtype=%d, c dtype=%d, out dtype=%d.", aDesc.GetDataType(),
+              bDesc.GetDataType(), cDesc.GetDataType(), outDesc.GetDataType());
+
+    ge::DataType outDtype = outDesc.GetDataType();
+    if (outDtype == DT_INT8) {
+        OPS_LOG_I(kPassName, "Output dtype is INT8, MatMulV2 does not support INT8 output, skip fusion.");
+        return false;
     }
 
-    FUSION_PASS_CHECK(!ValidateNodeInputs(matchedNode), OPS_LOG_E(kPassName, "Validate node inputs failed."),
-                      return false);
+    bool transposeA = false;
+    bool transposeB = false;
+    matchedNode.GetAttr("transpose_a", transposeA);
+    matchedNode.GetAttr("transpose_b", transposeB);
+
+    std::vector<int64_t> aDims = aDesc.GetShape().GetDims();
+    std::vector<int64_t> bDims = bDesc.GetShape().GetDims();
+    std::vector<int64_t> cDims = cDesc.GetShape().GetDims();
+    if (aDims.size() >= 2 && bDims.size() >= 2 && cDims.size() >= 2) {
+        int64_t m = transposeA ? aDims[aDims.size() - 1] : aDims[aDims.size() - 2];
+        int64_t n = transposeB ? bDims[bDims.size() - 2] : bDims[bDims.size() - 1];
+        if (m != cDims[cDims.size() - 2] || n != cDims[cDims.size() - 1]) {
+            OPS_LOG_I(kPassName, "MatMul result shape [m=%ld, n=%ld] != c shape [m=%ld, n=%ld], skip fusion.",
+                      m, n, cDims[cDims.size() - 2], cDims[cDims.size() - 1]);
+            return false;
+        }
+    }
 
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
