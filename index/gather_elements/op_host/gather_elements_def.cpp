@@ -140,8 +140,7 @@ public:
                     .NeedCheckSupportFlag(false)
                     .PrecisionReduceFlag(true)
                     .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
-                    .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false")
-                    .ExtendCfgInfo("opFile.value", "gather_elements_apt");
+                    .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false");
         this->AICore().AddConfig("ascend910b", aclnnConfig);
         this->AICore().AddConfig("ascend910_93", aclnnConfig);
     }
