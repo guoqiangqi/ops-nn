@@ -191,9 +191,6 @@ cleanup:
     if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
-    if (executor != nullptr) {
-        aclDestroyAclOpExecutor(executor);
-    }
     if (grad != nullptr) {
         aclDestroyTensor(grad);
     }
