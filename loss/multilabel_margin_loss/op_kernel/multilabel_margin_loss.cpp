@@ -24,7 +24,7 @@ __global__ __aicore__ void multilabel_margin_loss(GM_ADDR x, GM_ADDR target, GM_
         // User-usable workspace starts after the framework-reserved region (sysWorkspaceSize).
         // Writing partials to the raw workspace base would clobber the lib's internal area.
         GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-        NsMultilabelMarginLoss::KernelMultilabelMarginLoss<DTYPE_X, DTYPE_IS_TARGET> op;
+        NsMultilabelMarginLoss::KernelMultilabelMarginLoss<DTYPE_X> op;
         op.Init(x, target, y, is_target, usrWorkspace, &tilingData);
         op.Process();
     }

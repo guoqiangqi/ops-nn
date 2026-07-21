@@ -14,6 +14,7 @@
 #include <cstring>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 
@@ -41,8 +42,14 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
     gert::Shape* is_target_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, is_target_shape);
 
-    // Unknown rank (-2): output shape is undecidable until runtime; propagate -2 to both outputs.
-    if (IsUnknownRank(x1_shape)) {
+    // 红线: A2(ascend910b/ascend910_93)infershape 走基线原路径,不加 -2 处理(基线本就没有)。
+    // A5(regbase/ascend950)才做 -2 UNKNOWN_RANK 传播——A5 在覆盖 A2 功能基础上补动态 rank 守护。
+    fe::PlatformInfo platform_info;
+    fe::OptionalInfo optional_info;
+    bool isRegBase = (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(
+                          platform_info, optional_info) == ge::GRAPH_SUCCESS &&
+                      platform_info.str_info.short_soc_version == "Ascend950");
+    if (isRegBase && IsUnknownRank(x1_shape)) {
         SetUnknownRank(y_shape);
         SetUnknownRank(is_target_shape);
         return GRAPH_SUCCESS;

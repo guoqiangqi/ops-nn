@@ -69,8 +69,13 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(target, TARGET_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
-    // aclnn 路径 is_target 跟随 self dtype(torch 契约 is_target==self);kernel 按 self dtype 直接产出,免 Cast。
-    OP_CHECK_DTYPE_NOT_MATCH(isTarget, self->GetDataType(), return false);
+    // is_target dtype 校验按 soc 隔离(regbase 相对 910b 差异, 不污染 910b/910_93):
+    //   regbase(ascend950/DAV_3510): 跟随 self(torch 契约 is_target==self, 免 Cast); 非 regbase: 保持原始 INT32。
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        OP_CHECK_DTYPE_NOT_MATCH(isTarget, self->GetDataType(), return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_MATCH(isTarget, op::DataType::DT_INT32, return false);
+    }
     return true;
 }
 

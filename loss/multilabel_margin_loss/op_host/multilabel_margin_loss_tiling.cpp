@@ -13,6 +13,7 @@
  */
 #include <cstring>
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -69,21 +70,41 @@ static ge::graphStatus CheckDtypeValid(gert::TilingContext* context)
 
     ge::DataType xDtype = xDesc->GetDataType();
     if (xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) {
-        OP_LOGE(context->GetNodeName(), "x dtype must be FLOAT/FLOAT16/BFLOAT16.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                  ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
     if (yDesc->GetDataType() != xDtype) {
-        OP_LOGE(context->GetNodeName(), "y dtype must equal x dtype.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y",
+                                  ge::TypeUtils::DataTypeToSerialString(yDesc->GetDataType()).c_str(),
+                                  "equal to x dtype");
         return ge::GRAPH_FAILED;
     }
     if (targetDesc->GetDataType() != ge::DT_INT32) {
-        OP_LOGE(context->GetNodeName(), "target dtype must be INT32.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "target",
+                                  ge::TypeUtils::DataTypeToSerialString(targetDesc->GetDataType()).c_str(), "INT32");
         return ge::GRAPH_FAILED;
     }
+    // is_target dtype 守护按 soc 隔离(tiling 是独立入口, 必须自己守护):
+    //   非 regbase(ascend910b/ascend910_93) 原始逻辑 = 仅 INT32;
+    //   regbase(ascend950) 扩展 = INT32(GE 图) 或 ==x(aclnn 跟随 self)。
+    // 不隔离会把 float is_target 在 ascend910b 上放通, 违反其原始逻辑。
     ge::DataType isTgtDtype = isTargetDesc->GetDataType();
-    if (isTgtDtype != ge::DT_INT32 && isTgtDtype != xDtype) {
-        OP_LOGE(context->GetNodeName(), "is_target dtype must be INT32 (GE graph) or equal to x dtype (aclnn).");
-        return ge::GRAPH_FAILED;
+    bool isRegBase = (platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetSocVersion() ==
+                      platform_ascendc::SocVersion::ASCEND950);
+    if (isRegBase) {
+        if (isTgtDtype != ge::DT_INT32 && isTgtDtype != xDtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "is_target",
+                                      ge::TypeUtils::DataTypeToSerialString(isTgtDtype).c_str(),
+                                      "INT32 (GE graph) or equal to x dtype (aclnn)");
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        if (isTgtDtype != ge::DT_INT32) {
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "is_target",
+                                      ge::TypeUtils::DataTypeToSerialString(isTgtDtype).c_str(), "INT32");
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -92,7 +113,11 @@ static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* conte
 {
     MultilabelMarginLossTilingData tiling;
 
-    if (CheckDtypeValid(context) != ge::GRAPH_SUCCESS) {
+    // 红线:A2(ascend910b/ascend910_93)tiling 走基线原路径,不加任何新校验。
+    // dtype 守护仅 regbase(ascend950)才做——A2 依赖上游 GE/aclnn 校验,与基线一致。
+    bool isRegBase = (platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetSocVersion() ==
+                      platform_ascendc::SocVersion::ASCEND950);
+    if (isRegBase && CheckDtypeValid(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
