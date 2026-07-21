@@ -314,7 +314,7 @@ PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
 | shape | 2D: [batch, vocab] |
 | batch | [1, 32768]（上限受 CANN Sort 限制） |
 | vocab | [1, 126000]（上限受 HBM 限制） |
-| k | [1, min(vocab, 1024)] |
+| k | [1, vocab] |
 | p | [0, 1] |
 | p dtype | 须与 logits 一致 |
 
