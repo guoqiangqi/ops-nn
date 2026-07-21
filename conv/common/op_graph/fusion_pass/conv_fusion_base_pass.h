@@ -32,7 +32,7 @@ public:
 protected:
     virtual void InitMember() = 0;
     virtual bool MeetRequirements(const ge::GNode& convNode) = 0;
-    virtual ge::AscendString GetNodeType() const = 0;
+    virtual std::set<ge::AscendString> GetNodeTypes() const = 0;
     virtual void PrintGraphStructure() const = 0;
 
     // Stage 1: pre-process graph. Default: no-op, return SUCCESS.
@@ -45,7 +45,11 @@ protected:
 
     // Stage 2: subgraph replace entry. Default: skip replace, return true.
     // Override and call DefaultConvFusionReplaceImpl() for standard replace.
-    virtual bool ConvFusionReplaceImpl(ge::GraphPtr& graph, const ge::GNode& convNode) { return true; }
+    virtual bool ConvFusionReplaceImpl(ge::GraphPtr& graph, const ge::GNode& convNode,
+                                       ge::CustomPassContext& passContext)
+    {
+        return true;
+    }
 
     // Override with DefaultConvFusionReplaceImpl(). nullptr means replace failed.
     virtual std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode)
@@ -55,7 +59,7 @@ protected:
     virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) { return nullptr; }
 
     // ConstructBoundary -> Replacement -> SubgraphRewriter::Replace.
-    bool DefaultConvFusionReplaceImpl(const ge::GNode& convNode);
+    bool DefaultConvFusionReplaceImpl(const ge::GNode& convNode, ge::CustomPassContext& passContext);
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
