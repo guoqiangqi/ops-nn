@@ -161,22 +161,15 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
                 return ge::GRAPH_FAILED);
 
     if (shape_bias != nullptr && shape_bias->GetDimNum() != 0) {
-        if (is_quant_op) {
-            OP_CHECK_IF(shape_bias->GetDimNum() != 1,
-                        CUBE_INNER_ERR_REPORT(
-                            op_name, "The shape dim of bias must be 1 or empty for quant/relu_quant, but got %zu",
-                            shape_bias->GetDimNum()),
-                        return ge::GRAPH_FAILED);
+        const size_t bias_dim = shape_bias->GetDimNum();
+        if (bias_dim == 1) {
             OP_CHECK_IF(b_n != shape_bias->GetDim(0),
                         CUBE_INNER_ERR_REPORT(op_name, "The n(%d) tensors must be the same bias(%ld,)", b_n,
                                               shape_bias->GetDim(0)),
                         return ge::GRAPH_FAILED);
-        } else if (shape_bias->GetDimNum() == 1) {
-            OP_CHECK_IF(b_n != shape_bias->GetDim(0),
-                        CUBE_INNER_ERR_REPORT(op_name, "The n(%d) tensors must be the same bias(%ld,)", b_n,
-                                              shape_bias->GetDim(0)),
+        } else if (bias_dim == DIM_SIZE_TWO) {
+            OP_CHECK_IF(is_quant_op, CUBE_INNER_ERR_REPORT(op_name, "Only 1D bias is supported for quant/relu_quant"),
                         return ge::GRAPH_FAILED);
-        } else if (shape_bias->GetDimNum() == DIM_SIZE_TWO) {
             OP_CHECK_IF(shape_bias->GetDim(0) != 1,
                         CUBE_INNER_ERR_REPORT(op_name, "The m(%ld) of bias must be 1", shape_bias->GetDim(0)),
                         return ge::GRAPH_FAILED);
@@ -185,7 +178,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
                                               shape_bias->GetDim(1)),
                         return ge::GRAPH_FAILED);
         } else {
-            OP_LOGD(op_name, "input dim num[%zu] of bias is illegal", shape_bias->GetDimNum());
+            OP_LOGD(op_name, "input dim num[%zu] of bias is illegal", bias_dim);
             return ge::GRAPH_FAILED;
         }
     }
