@@ -416,15 +416,17 @@ const aclTensor* GetBatchMatmulOp(const aclTensor* selfTransdata, const aclTenso
             return TransBmm2Mm(selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX,
                                enable16In32Out, executor);
         }
-        OP_LOGI("Hit batch_mat_mul_v3 scenario.");
+        OP_LOGI("Hit batch_mat_mul_v4 scenario.");
+        const int64_t opImplModeV4 = matmulOpInfo.enableHf32 ? 0x40 :
+                                                               (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
         if (enable16In32Out || enable2201Baddbmm16In32Out) {
-            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
-            bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2,
-                                                          offsetX, matmulOpInfo.enableHf32, executor);
+            OP_LOGI("Hit batch_mat_mul_v4 fp16/bf16 in - fp32 out scenario.");
+            bmmOpOut = l0op::BatchMatMulV4NdFp16Bf162Fp32(selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2,
+                                                          offsetX, opImplModeV4, executor);
         } else {
-            OP_LOGI("Hit BatchMatMulV3Nd scenario.");
-            bmmOpOut = l0op::BatchMatMulV3Nd(selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX,
-                                             matmulOpInfo.enableHf32, executor);
+            OP_LOGI("Hit BatchMatMulV4Nd scenario.");
+            bmmOpOut = l0op::BatchMatMulV4Nd(selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX,
+                                             opImplModeV4, executor);
         }
         return bmmOpOut;
     }

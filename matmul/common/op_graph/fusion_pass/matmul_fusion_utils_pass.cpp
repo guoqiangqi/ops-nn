@@ -56,12 +56,14 @@ void AddOptionalEdges(Graph& graph, const EsTensorHolder& bias, const EsTensorHo
 
 bool IsBatchOp(const char* opType)
 {
-    return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
+    return strcmp(opType, kOpTypeBatchMatMul) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0 ||
+           strcmp(opType, kOpTypeBatchMatMulV4) == 0;
 }
 
 bool HasOffsetW(const char* opType)
 {
-    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0;
+    return strcmp(opType, kOpTypeMatMulV2) == 0 || strcmp(opType, kOpTypeBatchMatMulV2) == 0 ||
+           strcmp(opType, kOpTypeBatchMatMulV4) == 0;
 }
 
 ge::fusion::PatternUniqPtr BuildPatternWithInputCount(const std::string& patternName, const char* opType,
@@ -184,6 +186,9 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     };
     if (HasOffsetW(opType)) {
         attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+    }
+    if (strcmp(opType, kOpTypeBatchMatMulV4) == 0) {
+        attrs.push_back({"opImplMode", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
     }
 
     auto node = CompliantNodeBuilder(graph)
