@@ -80,6 +80,13 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
             "the format of x2Scale must be ND");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (params.bias != nullptr && params.bias->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
+            op::ToString(params.bias->GetStorageFormat()).GetString(),
+            "the format of bias must be ND");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -163,6 +170,13 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
         x2Dtype == DataType::DT_FLOAT8_E4M3FN) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
+        if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
+                op::ToString(params.bias->GetDataType()).GetString(),
+                "the dtype of bias must be FLOAT");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
         return CheckMxfp8DtypeValid(params);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -508,6 +522,38 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
+
+    if (params.bias != nullptr) {
+        auto biasDimNum = params.bias->GetViewShape().GetDimNum();
+        auto outDimNum = params.y->GetViewShape().GetDimNum();
+        auto nDim = shapeInfo.nDim;
+        if (biasDimNum != 1 && biasDimNum != 3) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
+                FormatString("%zuD", biasDimNum).c_str(),
+                "the shape dim of bias must be 1 or 3");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (biasDimNum == 1) {
+            CHECK_COND(params.bias->GetViewShape().GetDim(0) == nDim, ACLNN_ERR_PARAM_INVALID,
+                       "bias dim should be equal to N dim %ld, but is %ld",
+                       nDim, params.bias->GetViewShape().GetDim(0));
+        } else {
+            if (outDimNum == 2 || outDimNum == 4 || outDimNum == 5 || outDimNum == 6) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
+                    FormatString("%zuD", biasDimNum).c_str(),
+                    "when out dim-num is %zu, bias only support 1D, but is 3D", outDimNum);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            CHECK_COND(params.bias->GetViewShape().GetDim(1) == 1, ACLNN_ERR_PARAM_INVALID,
+                       "bias 2nd dim should be 1, but is %ld", params.bias->GetViewShape().GetDim(1));
+            CHECK_COND(params.bias->GetViewShape().GetDim(2) == nDim, ACLNN_ERR_PARAM_INVALID,
+                       "bias 3rd dim should be equal to N dim %ld, but is %ld",
+                       nDim, params.bias->GetViewShape().GetDim(2));
+        }
+    }
+
     return CheckExpectedShapes(params, shapeInfo);
 }
 
@@ -726,13 +772,17 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空tensor 处理
-    if (params.x1->IsEmpty() || params.x2->IsEmpty() || params.x1Scale->IsEmpty() || params.x2Scale->IsEmpty()) {
+    if (params.x1->IsEmpty() || params.x2->IsEmpty() || params.x1Scale->IsEmpty() || params.x2Scale->IsEmpty() ||
+        (params.bias != nullptr && params.bias->IsEmpty())) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
-            Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
-                                  op::ToString(x2->GetViewShape()).GetString(), op::ToString(x1ScaleOptional->GetViewShape()).GetString(), op::ToString(x2Scale->GetViewShape()).GetString())
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale, bias",
+            Ops::NN::FormatString("%s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                                  op::ToString(x2->GetViewShape()).GetString(),
+                                  op::ToString(x1ScaleOptional->GetViewShape()).GetString(),
+                                  op::ToString(x2Scale->GetViewShape()).GetString(),
+                                  params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null")
                 .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale", "empty").c_str());
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias", "empty").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
