@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file fused_adamw_aclnn_api.h
+ * \file aclnn_fused_adamw.h
  * \brief
  */
 #ifndef ACLNN_FUSED_ADAMW_H_
