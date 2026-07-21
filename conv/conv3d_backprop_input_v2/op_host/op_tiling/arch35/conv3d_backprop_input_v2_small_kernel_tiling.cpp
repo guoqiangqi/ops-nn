@@ -369,9 +369,9 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_)) {
-        return false;
-    }
+    // if (!IsSocVersionFuse(context_)) {
+    //     return false;
+    // }
     // 维度要求: D=1, group=1
     // format要求: outBackprop/y=NCDHW, filter=NDHWC
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
