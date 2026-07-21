@@ -74,10 +74,10 @@ bool ValidateNodeInputs(const GNode& matchedNode)
 
 Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
 {
-    std::vector<Shape> inputShapes;
+    std::vector<ge::Shape> inputShapes;
     for (const auto& subgraphInput : subgraphInputs) {
         auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
+        ge::TensorDesc tensorDesc;
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
         inputShapes.emplace_back(tensorDesc.GetShape());
     }
