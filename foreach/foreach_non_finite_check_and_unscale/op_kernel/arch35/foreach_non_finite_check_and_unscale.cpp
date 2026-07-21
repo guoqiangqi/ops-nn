@@ -13,6 +13,7 @@
  * \brief
  */
 #include "foreach_non_finite_check_and_unscale_regbase.h"
+// CI测试
 
 using namespace ForeachNonFiniteCheckAndUnscaleRegbase;
 

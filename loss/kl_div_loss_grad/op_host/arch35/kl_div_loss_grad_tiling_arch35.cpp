@@ -13,6 +13,7 @@
  * \brief kl_div_loss_grad_tiling
  */
 #include "kl_div_loss_grad_tiling_arch35.h"
+// CI测试
 
 namespace {
 const size_t INPUT_GRAD_INDEX = 0;

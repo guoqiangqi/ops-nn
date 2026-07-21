@@ -14,6 +14,7 @@
  * \brief
  */
 #include "foreach_addcmul_scalar_regbase.h"
+// CI测试
 
 using namespace ForeachAddcmulScalar;
 

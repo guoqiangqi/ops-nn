@@ -19,6 +19,7 @@
 #include "loss/ctc_loss_v2/op_kernel/arch35/ctc_loss_v2_tiling_key.h"
 #include "ctc_loss_v2_tiling_arch35.h"
 #include "register/op_impl_registry.h"
+// CI测试
 
 using namespace std;
 using namespace ge;
