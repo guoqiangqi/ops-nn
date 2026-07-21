@@ -19,6 +19,7 @@
 
 namespace GroupedDynamicMxQuantWithDualAxis {
 using namespace AscendC;
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 template <typename T>
 using RegTensor = AscendC::Reg::RegTensor<T>;
@@ -132,8 +133,8 @@ private:
     __aicore__ inline void ComputeScale2ForSlotByReg(
         __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, RegTensor<uint8_t>& outRegTensor,
         RegTensor<uint32_t>& zeroRegTensor32, RegTensor<uint32_t>& fp32MantissaMaskRegTensor,
-        RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& biasRegTensor32, MaskReg& dataMask,
-        MaskReg& scaleMask, MaskReg& reciprocalMask);
+        RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& nanRegTensor32,
+        RegTensor<uint32_t>& biasRegTensor32, MaskReg& dataMask, MaskReg& scaleMask, MaskReg& reciprocalMask);
 
     __aicore__ inline void ComputeY2DataByReg(uint16_t calcRow, uint16_t calcCol, __ubuf__ XType* xAddr,
                                               __ubuf__ uint16_t* reciprocalAddr, __ubuf__ uint8_t* y2Addr);
@@ -195,6 +196,9 @@ template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Init(
     GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
 {
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
     InitParams();
 
     int64_t scale2UbColSize = (colBlockSize_ < REG_VF_LEN_B16_DOUBLE) ? REG_VF_LEN_B16_DOUBLE : colBlockSize_;
@@ -457,6 +461,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
         RegTensor<uint32_t> zeroRegTensor32;
         RegTensor<uint32_t> fp32MantissaMaskRegTensor;
         RegTensor<uint32_t> fp8NanRegTensor32;
+        RegTensor<uint32_t> nanRegTensor32;
         RegTensor<uint32_t> biasRegTensor32;
         RegTensor<uint16_t> scalePackedU16RegTensor;
         RegTensor<uint32_t> scaleRegTensor;
@@ -477,6 +482,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
         AscendC::Reg::Duplicate(zeroRegTensor32, NUMBER_ZERO);
         AscendC::Reg::Duplicate(fp32MantissaMaskRegTensor, MAN_FOR_FP32);
         AscendC::Reg::Duplicate(fp8NanRegTensor32, MAX_EXP_FOR_FP8_IN_FP32);
+        AscendC::Reg::Duplicate(nanRegTensor32, NAN_CUSTOMIZATION_PACK);
         AscendC::Reg::Duplicate(biasRegTensor32, FP32_EXP_BIAS_CUBLAS);
 
         for (uint16_t i = 0; i < scaleLoopNum; ++i) {
@@ -511,7 +517,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
             AscendC::Reg::ShiftLefts(scaleRegTensor, scaleRegTensor, SHR_NUM_FOR_BF16, dataMask);
             AscendC::Reg::Sub(expRegTensor, biasRegTensor32, scaleRegTensor, dataMask);
-            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isFiniteMask);
+            AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, isFiniteMask);
             AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isNonZeroMask);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(maxAbsRegTensor, expRegTensor);
             AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::StoreDist::DIST_NORM>(reciprocalAddr + i * REG_VF_LEN_FP32,
@@ -609,8 +615,8 @@ __aicore__ inline void
 GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ComputeScale2ForSlotByReg(
     __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, RegTensor<uint8_t>& outRegTensor,
     RegTensor<uint32_t>& zeroRegTensor32, RegTensor<uint32_t>& fp32MantissaMaskRegTensor,
-    RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& biasRegTensor32, MaskReg& dataMask, MaskReg& scaleMask,
-    MaskReg& reciprocalMask)
+    RegTensor<uint32_t>& fp8NanRegTensor32, RegTensor<uint32_t>& nanRegTensor32, RegTensor<uint32_t>& biasRegTensor32,
+    MaskReg& dataMask, MaskReg& scaleMask, MaskReg& reciprocalMask)
 {
     RegTensor<uint16_t> maxAbsRegTensor;
     RegTensor<uint16_t> scalePackedU16RegTensor;
@@ -644,7 +650,7 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     AscendC::Reg::Pack<uint8_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(outRegTensor, scalePackedU16RegTensor);
     AscendC::Reg::ShiftLefts(scaleRegTensor, scaleRegTensor, SHR_NUM_FOR_BF16, scaleMask);
     AscendC::Reg::Sub(expRegTensor, biasRegTensor32, scaleRegTensor, scaleMask);
-    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isFiniteMask);
+    AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, nanRegTensor32, isFiniteMask);
     AscendC::Reg::Select<uint32_t>(expRegTensor, expRegTensor, zeroRegTensor32, isNonZeroMask);
     AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(maxAbsRegTensor, expRegTensor);
     AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(reciprocalWriteAddr, maxAbsRegTensor,
@@ -661,6 +667,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
         RegTensor<uint32_t> zeroRegTensor32;
         RegTensor<uint32_t> fp32MantissaMaskRegTensor;
         RegTensor<uint32_t> fp8NanRegTensor32;
+        RegTensor<uint32_t> nanRegTensor32;
         RegTensor<uint32_t> biasRegTensor32;
         RegTensor<uint8_t> outRegTensor0;
         RegTensor<uint8_t> outRegTensor1;
@@ -672,6 +679,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
         AscendC::Reg::Duplicate(zeroRegTensor32, NUMBER_ZERO);
         AscendC::Reg::Duplicate(fp32MantissaMaskRegTensor, MAN_FOR_FP32);
         AscendC::Reg::Duplicate(fp8NanRegTensor32, MAX_EXP_FOR_FP8_IN_FP32);
+        AscendC::Reg::Duplicate(nanRegTensor32, NAN_CUSTOMIZATION_PACK);
         AscendC::Reg::Duplicate(biasRegTensor32, FP32_EXP_BIAS_CUBLAS);
 
         for (uint16_t colBlockIdx = 0; colBlockIdx < colLoopCount; ++colBlockIdx) {
@@ -682,11 +690,11 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
             __ubuf__ uint16_t* reciprocalWriteAddr1 = scale2MaxExpAddr + calcCol + colOffset;
 
             ComputeScale2ForSlotByReg(maxReadAddr0, reciprocalWriteAddr0, outRegTensor0, zeroRegTensor32,
-                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32, dataMask,
-                                      scaleMask, reciprocalMask);
+                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, nanRegTensor32, biasRegTensor32,
+                                      dataMask, scaleMask, reciprocalMask);
             ComputeScale2ForSlotByReg(maxReadAddr1, reciprocalWriteAddr1, outRegTensor1, zeroRegTensor32,
-                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, biasRegTensor32, dataMask,
-                                      scaleMask, reciprocalMask);
+                                      fp32MantissaMaskRegTensor, fp8NanRegTensor32, nanRegTensor32, biasRegTensor32,
+                                      dataMask, scaleMask, reciprocalMask);
 
             AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::StoreDist::DIST_INTLV_B8>(
                 packedScale2Addr + SCALE2_ROW_SLOT_COUNT * colOffset, outRegTensor0, outRegTensor1, interleaveMask);
