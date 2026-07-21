@@ -22,6 +22,7 @@
 #include "../../op_kernel/arch35/apply_adam_d_tiling_struct.h"
 
 #include <iostream>
+// CI测试
 
 using namespace ge;
 
@@ -46,7 +47,7 @@ constexpr int32_t OUTPUT_NUM = 3;
 
 class ApplyAdamDTiling {
 public:
-    explicit ApplyAdamDTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyAdamDTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
     ApplyAdamDTilingData* tiling_ = nullptr;
