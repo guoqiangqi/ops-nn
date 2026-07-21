@@ -17,6 +17,9 @@
  *        固定 BatchTrue 模式（include_batch_in_index=true，全局索引），TilingKey 仅 GLOBAL。
  */
 
+#include <cstddef>
+#include <cstdint>
+
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "op_host/tiling_util.h"
@@ -38,152 +41,642 @@ namespace optiling {
 constexpr int64_t PER_CORE_MIN = 1024;       // 每核最少处理元素数（MDE §2.1）
 constexpr uint32_t DCACHE_SIZE = 128 * 1024; // 128KB DCache 预留（MDE §4.4）
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;   // 无静态 UB 数组
+constexpr size_t EXPECTED_RANK = 4;
 
 struct MaxPoolGradGradWithArgmaxCompileInfo {};
+
+/**
+ * 打印 shape 的 rank、每个维度以及元素总数。
+ *
+ * 使用模板是为了兼容 gert::Shape 等 shape 类型。
+ */
+template <typename ShapeType>
+static void PrintShape(gert::TilingContext* context, const char* shapeName, const ShapeType& shape)
+{
+    const size_t rank = shape.GetDimNum();
+
+    OP_LOGI(context,
+            "[MPGG_TILING][SHAPE] %s rank=%zu",
+            shapeName,
+            rank);
+
+    for (size_t i = 0; i < rank; ++i) {
+        OP_LOGI(context,
+                "[MPGG_TILING][SHAPE] %s.dim[%zu]=%lld",
+                shapeName,
+                i,
+                static_cast<long long>(shape.GetDim(i)));
+    }
+
+    OP_LOGI(context,
+            "[MPGG_TILING][SHAPE] %s shapeSize=%lld",
+            shapeName,
+            static_cast<long long>(shape.GetShapeSize()));
+}
 
 static int64_t CeilDivInt64(int64_t a, int64_t b)
 {
     if (b == 0) {
         return 0;
     }
-    return (a + b - 1) / b;
+
+    const int64_t result = (a + b - 1) / b;
+    return result;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
+    OP_LOGI(context,
+            "[MPGG_TILING][PLATFORM] Begin GetPlatformInfo.");
+
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][PLATFORM] GetCoreNumAiv result: coreNum=%lld",
+            static_cast<long long>(coreNum));
+
+    OP_CHECK_IF(coreNum == 0,
+                OP_LOGE(context,
+                        "[MPGG_TILING][PLATFORM] coreNum is 0"),
+                return ge::GRAPH_FAILED);
+
+    ascendcPlatform.GetCoreMemSize(
+        platform_ascendc::CoreMemType::UB,
+        ubSize);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][PLATFORM] GetCoreMemSize UB result: ubSize=%llu bytes",
+            static_cast<unsigned long long>(ubSize));
+
+    OP_CHECK_IF(ubSize == 0,
+                OP_LOGE(context,
+                        "[MPGG_TILING][PLATFORM] ubSize is 0"),
+                return ge::GRAPH_FAILED);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][PLATFORM] End GetPlatformInfo: coreNum=%lld, ubSize=%llu",
+            static_cast<long long>(coreNum),
+            static_cast<unsigned long long>(ubSize));
+
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    OP_LOGI(context,
+            "[MPGG_TILING][WORKSPACE] Begin GetWorkspaceSize.");
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
+    auto ascendcPlatform =
+        platform_ascendc::PlatformAscendC(platformInfoPtr);
+
+    const uint64_t sysWorkspaceSize =
+        ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    OP_LOGI(context,
+            "[MPGG_TILING][WORKSPACE] System workspace size=%llu bytes",
+            static_cast<unsigned long long>(sysWorkspaceSize));
+
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+
     // userWorkspaceSize = 0，仅系统 workspace（MDE §1.2）
     currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][WORKSPACE] currentWorkspace[0]=%zu bytes",
+            currentWorkspace[0]);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][WORKSPACE] End GetWorkspaceSize.");
+
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* context)
 {
-    // 1. 获取平台信息
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGI(context,
+            "[MPGG_TILING] ==================================================");
+
+    OP_LOGI(context,
+            "[MPGG_TILING] MaxPoolGradGradWithArgmax tiling begin.");
+
+    OP_LOGI(context,
+            "[MPGG_TILING] Constants: PER_CORE_MIN=%lld, "
+            "DCACHE_SIZE=%u, STATIC_UB_ESTIMATE=%u",
+            static_cast<long long>(PER_CORE_MIN),
+            DCACHE_SIZE,
+            STATIC_UB_ESTIMATE);
+
+    /*
+     * 1. 获取平台信息。
+     */
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    // 2. 获取输入 shape（x=0, grad=1, argmax=2）
-    auto xShapePtr = context->GetInputShape(0); // x
+    const ge::graphStatus platformStatus =
+        GetPlatformInfo(context, ubSize, coreNum);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP1] GetPlatformInfo status=%d, "
+            "ubSize=%llu, coreNum=%lld",
+            static_cast<int32_t>(platformStatus),
+            static_cast<unsigned long long>(ubSize),
+            static_cast<long long>(coreNum));
+
+    OP_CHECK_IF(platformStatus != ge::GRAPH_SUCCESS,
+                OP_LOGE(context,
+                        "[MPGG_TILING][STEP1] GetPlatformInfo error"),
+                return ge::GRAPH_FAILED);
+
+    /*
+     * 2. 获取输入 shape。
+     *
+     * x      = input 0
+     * grad   = input 1
+     * argmax = input 2
+     */
+    auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    auto gradShapePtr = context->GetInputShape(1); // grad
+
+    auto gradShapePtr = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
-    auto argmaxShapePtr = context->GetInputShape(2); // argmax
+
+    auto argmaxShapePtr = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShapePtr);
+
+    /*
+     * 同时打印 OriginShape 和 StorageShape，
+     * 用于确认动态模式下两种 shape 是否一致。
+     */
+    auto xOriginShape = xShapePtr->GetOriginShape();
+    auto gradOriginShape = gradShapePtr->GetOriginShape();
+    auto argmaxOriginShape = argmaxShapePtr->GetOriginShape();
 
     auto xShape = xShapePtr->GetStorageShape();
     auto gradShape = gradShapePtr->GetStorageShape();
     auto argmaxShape = argmaxShapePtr->GetStorageShape();
 
-    // 3. shape 校验：x.shape == grad.shape（逐维比较，不能只比元素总数）
-    OP_CHECK_IF(xShape.GetDimNum() != gradShape.GetDimNum(),
-                OP_LOGE(context, "x and grad rank must be equal, x rank=%zu, grad rank=%zu", xShape.GetDimNum(),
-                        gradShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP2] Input origin shapes:");
+
+    PrintShape(context, "xOriginShape", xOriginShape);
+    PrintShape(context, "gradOriginShape", gradOriginShape);
+    PrintShape(context, "argmaxOriginShape", argmaxOriginShape);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP2] Input storage shapes:");
+
+    PrintShape(context, "xStorageShape", xShape);
+    PrintShape(context, "gradStorageShape", gradShape);
+    PrintShape(context, "argmaxStorageShape", argmaxShape);
+
+    /*
+     * 3. 校验 x.shape == grad.shape。
+     */
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP3] Check x/grad rank: "
+            "x rank=%zu, grad rank=%zu",
+            xShape.GetDimNum(),
+            gradShape.GetDimNum());
+
+    OP_CHECK_IF(
+        xShape.GetDimNum() != gradShape.GetDimNum(),
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP3] x and grad rank must be equal, "
+                "x rank=%zu, grad rank=%zu",
+                xShape.GetDimNum(),
+                gradShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
     for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
-        OP_CHECK_IF(xShape.GetDim(i) != gradShape.GetDim(i),
-                    OP_LOGE(context, "x.shape[%zu]=%ld is not equal to grad.shape[%zu]=%ld", i, xShape.GetDim(i), i,
-                            gradShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        const int64_t xDim = xShape.GetDim(i);
+        const int64_t gradDim = gradShape.GetDim(i);
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP3] Compare x/grad dim[%zu]: "
+                "xDim=%lld, gradDim=%lld, equal=%d",
+                i,
+                static_cast<long long>(xDim),
+                static_cast<long long>(gradDim),
+                static_cast<int32_t>(xDim == gradDim));
+
+        OP_CHECK_IF(
+            xDim != gradDim,
+            OP_LOGE(context,
+                    "[MPGG_TILING][STEP3] x.shape[%zu]=%lld is not equal "
+                    "to grad.shape[%zu]=%lld",
+                    i,
+                    static_cast<long long>(xDim),
+                    i,
+                    static_cast<long long>(gradDim)),
+            return ge::GRAPH_FAILED);
     }
 
-    // 4. 校验固定 4D NHWC
-    constexpr size_t EXPECTED_RANK = 4;
-    OP_CHECK_IF(xShape.GetDimNum() != EXPECTED_RANK,
-                OP_LOGE(context, "x must be 4-D NHWC, actual rank=%zu", xShape.GetDimNum()), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(gradShape.GetDimNum() != EXPECTED_RANK,
-                OP_LOGE(context, "grad must be 4-D NHWC, actual rank=%zu", gradShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(argmaxShape.GetDimNum() != EXPECTED_RANK,
-                OP_LOGE(context, "argmax must be 4-D NHWC, actual rank=%zu", argmaxShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP3] x.shape equals grad.shape.");
 
-    // 5. 校验 y.shape == argmax.shape（逐维比较）
+    /*
+     * 4. 校验固定 4D NHWC。
+     */
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP4] Check input ranks: "
+            "x=%zu, grad=%zu, argmax=%zu, expected=%zu",
+            xShape.GetDimNum(),
+            gradShape.GetDimNum(),
+            argmaxShape.GetDimNum(),
+            EXPECTED_RANK);
+
+    OP_CHECK_IF(
+        xShape.GetDimNum() != EXPECTED_RANK,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP4] x must be 4-D NHWC, actual rank=%zu",
+                xShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        gradShape.GetDimNum() != EXPECTED_RANK,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP4] grad must be 4-D NHWC, actual rank=%zu",
+                gradShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        argmaxShape.GetDimNum() != EXPECTED_RANK,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP4] argmax must be 4-D NHWC, actual rank=%zu",
+                argmaxShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP4] All input ranks are valid.");
+
+    /*
+     * 5. 获取并校验输出 y.shape == argmax.shape。
+     */
     auto yShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+
+    auto yOriginShape = yShapePtr->GetOriginShape();
     auto yShape = yShapePtr->GetStorageShape();
-    OP_CHECK_IF(yShape.GetDimNum() != argmaxShape.GetDimNum(), OP_LOGE(context, "y and argmax rank must be equal"),
-                return ge::GRAPH_FAILED);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP5] Output shapes:");
+
+    PrintShape(context, "yOriginShape", yOriginShape);
+    PrintShape(context, "yStorageShape", yShape);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP5] Check y/argmax rank: "
+            "y rank=%zu, argmax rank=%zu",
+            yShape.GetDimNum(),
+            argmaxShape.GetDimNum());
+
+    OP_CHECK_IF(
+        yShape.GetDimNum() != argmaxShape.GetDimNum(),
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP5] y and argmax rank must be equal, "
+                "y rank=%zu, argmax rank=%zu",
+                yShape.GetDimNum(),
+                argmaxShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+
     for (size_t i = 0; i < yShape.GetDimNum(); ++i) {
-        OP_CHECK_IF(yShape.GetDim(i) != argmaxShape.GetDim(i),
-                    OP_LOGE(context, "y.shape[%zu]=%ld is not equal to argmax.shape[%zu]=%ld", i, yShape.GetDim(i), i,
-                            argmaxShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        const int64_t yDim = yShape.GetDim(i);
+        const int64_t argmaxDim = argmaxShape.GetDim(i);
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP5] Compare y/argmax dim[%zu]: "
+                "yDim=%lld, argmaxDim=%lld, equal=%d",
+                i,
+                static_cast<long long>(yDim),
+                static_cast<long long>(argmaxDim),
+                static_cast<int32_t>(yDim == argmaxDim));
+
+        OP_CHECK_IF(
+            yDim != argmaxDim,
+            OP_LOGE(context,
+                    "[MPGG_TILING][STEP5] y.shape[%zu]=%lld is not equal "
+                    "to argmax.shape[%zu]=%lld",
+                    i,
+                    static_cast<long long>(yDim),
+                    i,
+                    static_cast<long long>(argmaxDim)),
+            return ge::GRAPH_FAILED);
     }
 
-    // 6. 计算元素数（MDE §3.1）
-    //    固定 NHWC，kernel 按扁平索引 gather，不依赖维度语义。
-    //    TilingData 仅含 totalElements（= argmax.size = y.size）。
-    int64_t totalElements = argmaxShape.GetShapeSize(); // 输出元素总数 = argmax 总元素数
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP5] y.shape equals argmax.shape.");
 
-    // 7. 空 tensor 处理（MDE §2.1）
+    /*
+     * 6. 计算元素数。
+     *
+     * 固定 NHWC，kernel 按扁平索引 gather，不依赖维度语义。
+     * totalElements = argmax.size = y.size。
+     */
+    const int64_t xElements = xShape.GetShapeSize();
+    const int64_t gradElements = gradShape.GetShapeSize();
+    const int64_t argmaxElements = argmaxShape.GetShapeSize();
+    const int64_t yElements = yShape.GetShapeSize();
+
+    const int64_t totalElements = argmaxElements;
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP6] Shape element counts: "
+            "x=%lld, grad=%lld, argmax=%lld, y=%lld",
+            static_cast<long long>(xElements),
+            static_cast<long long>(gradElements),
+            static_cast<long long>(argmaxElements),
+            static_cast<long long>(yElements));
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP6] totalElements=%lld",
+            static_cast<long long>(totalElements));
+
+    OP_CHECK_IF(
+        totalElements < 0,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP6] totalElements is invalid: %lld",
+                static_cast<long long>(totalElements)),
+        return ge::GRAPH_FAILED);
+
+    /*
+     * 7. 空 tensor 处理。
+     */
     if (totalElements == 0) {
-        auto tiling = context->GetTilingData<MaxPoolGradGradWithArgmaxTilingData>();
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP7] Empty tensor path entered.");
+
+        auto tiling =
+            context->GetTilingData<MaxPoolGradGradWithArgmaxTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+
         tiling->totalElements = 0;
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP7] tilingData.totalElements=%lld",
+                static_cast<long long>(tiling->totalElements));
+
         context->SetBlockDim(1);
-        OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                    return ge::GRAPH_FAILED);
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP7] SetBlockDim=1");
+
+        const ge::graphStatus workspaceStatus =
+            GetWorkspaceSize(context);
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP7] GetWorkspaceSize status=%d",
+                static_cast<int32_t>(workspaceStatus));
+
+        OP_CHECK_IF(
+            workspaceStatus != ge::GRAPH_SUCCESS,
+            OP_LOGE(context,
+                    "[MPGG_TILING][STEP7] GetWorkspaceSize error"),
+            return ge::GRAPH_FAILED);
+
         // 固定 GLOBAL 模式（include_batch_in_index=true，全局索引）
-        uint64_t tilingKey = GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
+        const uint64_t tilingKey =
+            GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
+
         context->SetTilingKey(tilingKey);
+
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP7] Empty tensor tilingKey=%llu",
+                static_cast<unsigned long long>(tilingKey));
+
+        OP_LOGI(context,
+                "[MPGG_TILING] Empty tensor tiling success.");
+
+        OP_LOGI(context,
+                "[MPGG_TILING] MaxPoolGradGradWithArgmax tiling end.");
+
+        OP_LOGI(context,
+                "[MPGG_TILING] ==================================================");
+
         return ge::GRAPH_SUCCESS;
     }
 
-    // 8. 核数切分（两步法，MDE §2.1）
-    int64_t perCoreElements = CeilDivInt64(totalElements, coreNum);
+    /*
+     * 8. 核数切分。
+     */
+    const int64_t initialPerCoreElements =
+        CeilDivInt64(totalElements, coreNum);
+
+    int64_t perCoreElements = initialPerCoreElements;
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP8] Initial core partition: "
+            "totalElements=%lld, coreNum=%lld, "
+            "initialPerCoreElements=%lld",
+            static_cast<long long>(totalElements),
+            static_cast<long long>(coreNum),
+            static_cast<long long>(initialPerCoreElements));
+
     if (perCoreElements < PER_CORE_MIN) {
+        OP_LOGI(context,
+                "[MPGG_TILING][STEP8] perCoreElements=%lld is less than "
+                "PER_CORE_MIN=%lld, adjust to PER_CORE_MIN",
+                static_cast<long long>(perCoreElements),
+                static_cast<long long>(PER_CORE_MIN));
+
         perCoreElements = PER_CORE_MIN;
     }
-    int64_t needCoreNum = CeilDivInt64(totalElements, perCoreElements);
 
-    // 9. 填充 TilingData（MDE §3.1 字段）
-    auto tiling = context->GetTilingData<MaxPoolGradGradWithArgmaxTilingData>();
+    const int64_t needCoreNum =
+        CeilDivInt64(totalElements, perCoreElements);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP8] Final core partition: "
+            "perCoreElements=%lld, needCoreNum=%lld",
+            static_cast<long long>(perCoreElements),
+            static_cast<long long>(needCoreNum));
+
+    OP_CHECK_IF(
+        needCoreNum <= 0,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP8] needCoreNum is invalid: %lld",
+                static_cast<long long>(needCoreNum)),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        needCoreNum > coreNum,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP8] needCoreNum=%lld is greater than "
+                "available coreNum=%lld",
+                static_cast<long long>(needCoreNum),
+                static_cast<long long>(coreNum)),
+        return ge::GRAPH_FAILED);
+
+    /*
+     * 9. 填充 TilingData。
+     */
+    auto tiling =
+        context->GetTilingData<MaxPoolGradGradWithArgmaxTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+
     tiling->totalElements = totalElements;
 
-    // 10. 设置 BlockDim
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP9] tilingData.totalElements=%lld",
+            static_cast<long long>(tiling->totalElements));
+
+    /*
+     * 10. 设置 BlockDim。
+     */
     context->SetBlockDim(needCoreNum);
 
-    // 11. 设置 LocalMemory（DCache 128KB 预留，无静态 UB，MDE §4.4）
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-                OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);
-    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP10] SetBlockDim=%lld",
+            static_cast<long long>(needCoreNum));
 
-    // 12. 设置 TilingKey（固定 GLOBAL 模式，include_batch_in_index=true，MDE §3.2）
-    uint64_t tilingKey = GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
+    /*
+     * 11. 设置 LocalMemory。
+     *
+     * DCache 预留 128KB，无静态 UB。
+     */
+    const uint64_t reservedMemory =
+        static_cast<uint64_t>(DCACHE_SIZE) +
+        static_cast<uint64_t>(STATIC_UB_ESTIMATE);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP11] LocalMemory calculation: "
+            "ubSize=%llu, DCACHE_SIZE=%u, STATIC_UB_ESTIMATE=%u, "
+            "reservedMemory=%llu",
+            static_cast<unsigned long long>(ubSize),
+            DCACHE_SIZE,
+            STATIC_UB_ESTIMATE,
+            static_cast<unsigned long long>(reservedMemory));
+
+    OP_CHECK_IF(
+        ubSize <= reservedMemory,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP11] ubSize=%llu <= reservedMemory=%llu",
+                static_cast<unsigned long long>(ubSize),
+                static_cast<unsigned long long>(reservedMemory)),
+        return ge::GRAPH_FAILED);
+
+    const uint32_t localMemorySize =
+        static_cast<uint32_t>(ubSize - reservedMemory);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP11] Calculated localMemorySize=%u",
+            localMemorySize);
+
+    const ge::graphStatus localMemoryStatus =
+        context->SetLocalMemorySize(localMemorySize);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP11] SetLocalMemorySize status=%d",
+            static_cast<int32_t>(localMemoryStatus));
+
+    OP_CHECK_IF(
+        localMemoryStatus != ge::GRAPH_SUCCESS,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP11] SetLocalMemorySize failed, "
+                "localMemorySize=%u",
+                localMemorySize),
+        return ge::GRAPH_FAILED);
+
+    /*
+     * 12. 设置 TilingKey。
+     */
+    const uint64_t tilingKey =
+        GET_TPL_TILING_KEY(MAXPOOL_GRAD_GRAD_MODE_GLOBAL);
+
     context->SetTilingKey(tilingKey);
 
-    // 13. Workspace（仅系统 workspace，MDE §1.2）
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP12] SetTilingKey=%llu, mode=GLOBAL",
+            static_cast<unsigned long long>(tilingKey));
+
+    /*
+     * 13. 设置 Workspace。
+     */
+    const ge::graphStatus workspaceStatus =
+        GetWorkspaceSize(context);
+
+    OP_LOGI(context,
+            "[MPGG_TILING][STEP13] GetWorkspaceSize status=%d",
+            static_cast<int32_t>(workspaceStatus));
+
+    OP_CHECK_IF(
+        workspaceStatus != ge::GRAPH_SUCCESS,
+        OP_LOGE(context,
+                "[MPGG_TILING][STEP13] GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    /*
+     * 最终汇总。
+     */
+    OP_LOGI(context,
+            "[MPGG_TILING][SUMMARY] xElements=%lld, "
+            "gradElements=%lld, argmaxElements=%lld, yElements=%lld",
+            static_cast<long long>(xElements),
+            static_cast<long long>(gradElements),
+            static_cast<long long>(argmaxElements),
+            static_cast<long long>(yElements));
+
+    OP_LOGI(context,
+            "[MPGG_TILING][SUMMARY] totalElements=%lld, coreNum=%lld, "
+            "perCoreElements=%lld, needCoreNum=%lld",
+            static_cast<long long>(totalElements),
+            static_cast<long long>(coreNum),
+            static_cast<long long>(perCoreElements),
+            static_cast<long long>(needCoreNum));
+
+    OP_LOGI(context,
+            "[MPGG_TILING][SUMMARY] ubSize=%llu, localMemorySize=%u, "
+            "tilingKey=%llu",
+            static_cast<unsigned long long>(ubSize),
+            localMemorySize,
+            static_cast<unsigned long long>(tilingKey));
+
+    OP_LOGI(context,
+            "[MPGG_TILING] MaxPoolGradGradWithArgmax tiling success.");
+
+    OP_LOGI(context,
+            "[MPGG_TILING] MaxPoolGradGradWithArgmax tiling end.");
+
+    OP_LOGI(context,
+            "[MPGG_TILING] ==================================================");
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForMaxPoolGradGradWithArgmax([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForMaxPoolGradGradWithArgmax(
+    [[maybe_unused]] gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGI(context,
+            "[MPGG_TILING][PARSE] "
+            "TilingParseForMaxPoolGradGradWithArgmax running.");
+
+    OP_LOGI(context,
+            "[MPGG_TILING][PARSE] "
+            "No compile info needs to be parsed.");
+
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING_LEGACY(MaxPoolGradGradWithArgmax, MaxPoolGradGradWithArgmaxTilingFunc,
-                        TilingParseForMaxPoolGradGradWithArgmax, MaxPoolGradGradWithArgmaxCompileInfo);
+IMPL_OP_OPTILING_LEGACY(
+    MaxPoolGradGradWithArgmax,
+    MaxPoolGradGradWithArgmaxTilingFunc,
+    TilingParseForMaxPoolGradGradWithArgmax,
+    MaxPoolGradGradWithArgmaxCompileInfo);
+
 } // namespace optiling
