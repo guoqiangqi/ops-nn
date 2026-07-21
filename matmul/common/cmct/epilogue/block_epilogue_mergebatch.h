@@ -150,7 +150,7 @@ public:
             int64_t curRows = AscendC::Std::min(stageRows, range.rowCount - rowOffset);
             int64_t fusionRowOffset = range.rowBegin + rowOffset;
             int64_t curOffset = offsetC + fusionRowOffset * n_;
-            AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[fusionRowOffset * nAlign];
+            AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[rowOffset * nAlign];
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
             fusionOp_.CopyX3(x3Local, curRows, curOffset, fusionRowOffset, nAlign, static_cast<int64_t>(n_));
