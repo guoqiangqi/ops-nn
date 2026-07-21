@@ -1,5 +1,21 @@
 # RotateQuant
 
+## Ascend 950 MX 验证示例
+
+`examples/test_aclnn_rotate_quant_mx.cpp` 提供确定性 MX FP4/FP8 输入、完整输出落盘、物理 guard、重复运行和性能 case，供修改前后算子包做逐位对比。该示例使用安装后的 `aclnnop/aclnn_rotate_quant.h` 与 `libcust_opapi.so`，不会绕过 ACLNN 调用链。
+
+```bash
+g++ -std=c++17 -O2 -Wall -Wextra -Werror \
+  matmul/rotate_quant/examples/test_aclnn_rotate_quant_mx.cpp \
+  -I${ASCEND_HOME_PATH}/include \
+  -L${ASCEND_HOME_PATH}/lib64 -L${ASCEND_CUSTOM_OPP_PATH}/op_api/lib \
+  -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_rotate_quant_mx
+
+./test_aclnn_rotate_quant_mx bf16_e4_alg0_k64_tail artifacts/bf16_e4 2 5
+```
+
+无参数运行会列出全部正确性和性能 case。`metadata.json` 中的 `repeat_bitwise_equal` 与 `guards_intact` 必须为 `true`；对 baseline/candidate 目录中的 `y.bin` 和 `scale.bin` 分别执行 `cmp` 完成迁移等价验收。
+
 ## 产品支持情况
 
 | 产品                                                     | 是否支持 |

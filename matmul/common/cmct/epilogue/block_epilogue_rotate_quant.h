@@ -21,6 +21,8 @@
 #include "kernel_operator.h"
 #endif
 #include "fusion/default_fusion_op.h"
+#include "cmct/utils/status_utils.h"
+#include "tensor_api/tensor.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 struct RotateQuantShapeInfo {
@@ -43,8 +45,8 @@ public:
     using DataTypeScale = DataTypeScale_;
     using FusionOp = FusionOp_;
 
-    using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
-    using ProblemShape = Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     struct Arguments {
         GM_ADDR outGmAddr{nullptr};
@@ -231,9 +233,9 @@ private:
 
     __aicore__ inline void InitProblemShape(const ProblemShape& problemShape)
     {
-        shape_.M = Get<MNK_M>(problemShape);
-        shape_.N = Get<MNK_N>(problemShape);
-        shape_.B = Get<MNK_B>(problemShape);
+        shape_.M = AscendC::Te::Get<MNK_M>(problemShape);
+        shape_.N = AscendC::Te::Get<MNK_N>(problemShape);
+        shape_.B = AscendC::Te::Get<MNK_B>(problemShape);
     }
 
     __aicore__ inline void InitQuantParams(bfloat16_t alpha, bool needClamp, int64_t axis, int64_t roundMode,
