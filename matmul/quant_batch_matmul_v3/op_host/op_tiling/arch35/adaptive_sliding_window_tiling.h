@@ -21,8 +21,6 @@
 
 namespace optiling {
 
-void ResetAdaptiveSlidingWindowPlatformInfoCache();
-
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0;             // Base M block size for the main window.
     uint64_t baseN = 0;             // Base N block size for the main window.
@@ -74,10 +72,8 @@ protected:
     virtual uint64_t GetBatchCoreCnt() const;
     virtual const void* GetTilingData() const;
     bool CheckDtype() const override;
-    bool SetPlatformInfoForTiling() override;
-    bool CheckShape(
-        const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
-        const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
+    bool CheckShape(const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+                    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     bool AnalyzeInputs() override;
     void CalcBlockWindowInfo();
     virtual bool CalL1Tiling() = 0;
@@ -95,21 +91,22 @@ protected:
     bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
                               uint64_t splitMax);
     uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const;
-    void CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax,
-                                 uint64_t preSplitSize, uint64_t secSplitSize);
+    void CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize,
+                                 uint64_t secSplitSize);
     virtual void AnalyseFullLoadInfo() = 0;
     virtual void CalcTailRoundBasicBlockSplit();
     uint32_t CalUsedCoreNum(uint32_t mTile, uint32_t nTile);
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;
-    bool IsFp8OrHif8TTFloatBiasMix() const;
     uint64_t GetBiasMode() const;
     virtual uint64_t GetKernelType() const;
+    virtual uint64_t GetApiLevel(NpuArch npuArch) const;
+    DequantBmm::L2CacheMode SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1, uint64_t nL1) const;
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
 
     void LoadBalanceDataReset();
-    bool OptimizeEdgeBasicBlock();
+    void OptimizeEdgeBasicBlock();
     void CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf);
     void GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
@@ -120,6 +117,7 @@ protected:
     AdaptiveSlidingWindow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;
+    bool enableUncache_ = false;
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;

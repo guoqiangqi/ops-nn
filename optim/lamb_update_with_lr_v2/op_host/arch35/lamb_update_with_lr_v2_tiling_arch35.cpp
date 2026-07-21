@@ -72,76 +72,86 @@ ge::graphStatus LambUpdateWithLrV2Tiling::GetShapeAttrsInfo()
         auto curDtype = outputDesc->GetDataType();
         if (curDtype != input0DType) {
             std::string paramNames = std::string(kOutputNames[outputIdx]) + " and input0";
-            std::string incorrectDtypes = 
-                Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
-                "Their dtypes should be the same");
+            std::string incorrectDtypes = Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
+                                                   "Their dtypes should be the same");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
+    static const int32_t kScalarInputIdx[] = {0, 1, 2, 5, 6};
+    for (int32_t scalarIdx : kScalarInputIdx) {
+        auto scalarShape = context_->GetInputShape(scalarIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
+        if (scalarShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), kInputNames[scalarIdx],
+                                                  Ops::Base::ToString(scalarShape->GetStorageShape()).c_str(),
+                                                  "scalar input does not support empty tensor");
             return ge::GRAPH_FAILED;
         }
     }
     return ge::GRAPH_SUCCESS;
 }
 
-bool LambUpdateWithLrV2Tiling::IsCapable()
-{
-    return true;
-}
+bool LambUpdateWithLrV2Tiling::IsCapable() { return true; }
 
 ge::graphStatus LambUpdateWithLrV2Tiling::DoOpTiling()
 {
+    // 空 tensor 应对(空进空出): 输出为空(0元素)时设 1 核(空转), 配合全0 tiling 数据(blockFormer=0)使 kernel 空转退出,
+    // 直接成功。
+    auto emptyTensorOutShape0 = context_->GetOutputShape(0);
+    if (emptyTensorOutShape0 != nullptr && emptyTensorOutShape0->GetStorageShape().GetShapeSize() == 0) {
+        auto emptyRawTiling = context_->GetRawTilingData();
+        if (emptyRawTiling != nullptr && emptyRawTiling->GetData() != nullptr) {
+            size_t emptyCap = emptyRawTiling->GetCapacity();
+            uint8_t* emptyPtr = reinterpret_cast<uint8_t*>(emptyRawTiling->GetData());
+            for (size_t emptyIdx = 0; emptyIdx < emptyCap; ++emptyIdx) {
+                emptyPtr[emptyIdx] = 0;
+            }
+            emptyRawTiling->SetDataSize(emptyCap);
+        }
+        size_t* emptyWs = context_->GetWorkspaceSizes(1);
+        if (emptyWs != nullptr) {
+            emptyWs[0] = 0;
+        }
+        context_->SetBlockDim(1);
+        tilingKey = GET_TPL_TILING_KEY(1); // schMode=1(已编译), 配合全0 tiling(blockFormer=0)空转
+        return ge::GRAPH_SUCCESS;
+    }
     auto input0Desc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, input0Desc);
     ge::DataType input0DType = input0Desc->GetDataType();
     if (input0DType == ge::DT_FLOAT16) {
         BroadcastBaseTiling<LambUpdateWithLrV2Op::LambUpdateWithLrV2Compute<half, float>::OpDag> brcBaseTiling(
             context_, static_cast<uint32_t>(BROADCAST_KERNEL_TYPE::KERNEL_TYPE_NDDMA));
-        OP_CHECK_IF(
-            brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
-            OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
+                    OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else if (input0DType == ge::DT_FLOAT) {
         BroadcastBaseTiling<LambUpdateWithLrV2Op::LambUpdateWithLrV2Compute<float, float>::OpDag> brcBaseTiling(
             context_, static_cast<uint32_t>(BROADCAST_KERNEL_TYPE::KERNEL_TYPE_NDDMA));
-        OP_CHECK_IF(
-            brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
-            OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
+                    OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1", Ops::Base::ToString(input0DType).c_str(),
-            "fp16 or fp32");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x1", Ops::Base::ToString(input0DType).c_str(),
+                                  "fp16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LambUpdateWithLrV2Tiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LambUpdateWithLrV2Tiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t LambUpdateWithLrV2Tiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t LambUpdateWithLrV2Tiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus LambUpdateWithLrV2Tiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LambUpdateWithLrV2Tiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LambUpdateWithLrV2Tiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LambUpdateWithLrV2Tiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LambUpdateWithLrV2Tiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LambUpdateWithLrV2Tiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus TilingForLambUpdateWithLrV2(gert::TilingContext* context)
 {

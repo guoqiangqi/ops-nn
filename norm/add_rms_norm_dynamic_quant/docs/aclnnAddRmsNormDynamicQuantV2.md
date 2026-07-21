@@ -75,7 +75,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddRmsNormDynamicQuantV2接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddRmsNormDynamicQuantV2`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
@@ -248,7 +248,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scale2Out（aclTensor*）</td>
@@ -258,7 +258,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -286,7 +286,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -539,7 +539,7 @@ int main()
     // 创建outScale1 aclTensor
     ret = CreateAclTensor(scale1HostData, reduceShape, &scale1DeviceAddr, aclDataType::ACL_FLOAT, &scale1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建outScale1 aclTensor
+    // 创建outScale2 aclTensor
     ret = CreateAclTensor(scale2HostData, reduceShape, &scale2DeviceAddr, aclDataType::ACL_FLOAT, &scale2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 

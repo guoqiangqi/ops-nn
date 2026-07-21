@@ -22,8 +22,8 @@ namespace optiling {
 class AdaptiveSlidingWindowCubeBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowCubeBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+    AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext* context,
+                                            DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowCubeBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
@@ -39,6 +39,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
+    uint64_t GetApiLevel(NpuArch npuArch) const override;
     void AnalyseFullLoadInfo() override;
     bool CalL1Tiling() override;
     void SetTilingData() override;

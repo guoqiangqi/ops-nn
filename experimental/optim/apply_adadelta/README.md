@@ -41,12 +41,12 @@ $$
 | 调用方式 | 是否支持 |
 |---------|:--------:|
 | ACLNN 单算子调用 | √ |
-| torch_npu 单算子调用 | × |
+| TorchNPU 单算子调用 | × |
 | torch.compile 入图 | × |
 | GE 图模式（静态 shape） | × |
 | GE 图模式（动态 shape） | × |
 
-> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、torch_npu 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adadelta.cpp`，**不提供 GE IR 示例**。
+> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、TorchNPU 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adadelta.cpp`，**不提供 GE IR 示例**。
 
 ## 数据类型
 
@@ -69,8 +69,6 @@ $$
 | varOut | 输出 | 与 var 共享 Device 内存 |
 | accumOut | 输出 | 与 accum 共享 Device 内存 |
 | accumUpdateOut | 输出 | 与 accumUpdate 共享 Device 内存 |
-
-详细接口参数与返回码定义请参见 [aclnnApplyAdadelta 接口文档](docs/aclnnApplyAdadelta.md)。
 
 ## 约束说明
 

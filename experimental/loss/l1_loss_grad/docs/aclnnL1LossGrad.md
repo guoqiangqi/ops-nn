@@ -10,7 +10,7 @@
 
 ## 功能说明
 
-计算[aclnnL1LossBackward](../../../../loss/l1_loss/docs/aclnnL1Loss.md)平均绝对误差损失函数的反向传播梯度。reduction指定损失函数的计算方式，支持 'none'、'mean'、'sum'。'none' 表示不应用reduction，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
+计算[aclnnL1LossBackward](../../../../loss/lp_loss/docs/aclnnL1Loss.md)平均绝对误差损失函数的反向传播梯度。reduction指定损失函数的计算方式，支持 'none'、'mean'、'sum'。'none' 表示不应用reduction，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
 
 ## 函数原型
 
@@ -39,7 +39,6 @@ aclnnStatus aclnnL1LossBackward(
 
 - **参数说明**：
 
-    </style>
     <table class="tg" style="undefined;table-layout: fixed; width: 1547px"><colgroup>
     <col style="width: 217px">
     <col style="width: 120px">
@@ -139,7 +138,7 @@ aclnnStatus aclnnL1LossBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-    </style>
+
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 269px">
   <col style="width: 135px">
@@ -210,7 +209,6 @@ aclnnStatus aclnnL1LossBackward(
       </tbody>
     </table>
 
-
 - **返回值**：
 
   **aclnnStatus**：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
@@ -221,7 +219,9 @@ aclnnStatus aclnnL1LossBackward(
   - aclnnL1LossBackward默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -394,5 +394,4 @@ int main()
 
     return 0;
 }
-```
 ```

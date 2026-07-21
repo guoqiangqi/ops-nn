@@ -22,9 +22,17 @@ constexpr size_t QUANT_BATCH_MATMUL_V3_MAX_SHAPE_SIZE = 6;
 constexpr size_t QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE = 2;
 static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("QuantBatchMatmulV3", "InferShapeContext is null.");
+        return ge::GRAPH_FAILED;
+    }
     auto shape_x1 = context->GetInputShape(0);
     auto shape_x2 = context->GetInputShape(1);
     auto scale = context->GetInputShape(2);
+    if (shape_x1 == nullptr || shape_x2 == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x1, x2", "null", "x1 and x2 can not be null");
+        return ge::GRAPH_FAILED;
+    }
     auto dim_a = shape_x1->GetDimNum();
     auto dim_b = shape_x2->GetDimNum();
     if (scale == nullptr) {
@@ -35,9 +43,9 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* 
     if (!any_unknow_rank &&
         (dim_a < QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_a > QUANT_BATCH_MATMUL_V3_MAX_SHAPE_SIZE ||
          dim_b < QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b > QUANT_BATCH_MATMUL_V3_MAX_SHAPE_SIZE)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context->GetNodeName(), "x1, x2", Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
-            "the shape dims of x1 and x2 must be in the range of 2 to 6");
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1, x2",
+                                                  Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
+                                                  "the shape dims of x1 and x2 must be in the range of 2 to 6");
         return ge::GRAPH_FAILED;
     }
     // first transpose attr is transpose_x1, its index is 1 and bias input tensor index is 4
@@ -45,8 +53,9 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* 
 }
 
 // 由于编译期InferShapeRange在InferShape之后，因此该函数无需重复InferShape的dtype校验
-static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRangeContext *context) {
-  // first transpose attr is transpose_x1, its index is 1 and bias input tensor index is 4
+static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRangeContext* context)
+{
+    // first transpose attr is transpose_x1, its index is 1 and bias input tensor index is 4
     return Ops::NN::InferShapeRangeForBatchMatMul(context, 1, 4);
 }
 
@@ -54,5 +63,6 @@ static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRang
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(QuantBatchMatmulV3)
     .InferShape(InferShapeForQuantBatchMatmulV3)
-    .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3);
+    .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3)
+    .PrivateAttr("enable_uncache", 0L);
 }
