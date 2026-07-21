@@ -55,8 +55,13 @@ const std::array<const aclTensor *, GRU_GRAD_OUT_NUM> GruGrad(
     const aclTensor *dhPrev = executor->AllocTensor(initHShape, xDtype, op::Format::FORMAT_ND);
     const aclTensor *dwInput = executor->AllocTensor(wInputShape, xDtype, op::Format::FORMAT_ND);
     const aclTensor *dwHidden = executor->AllocTensor(wHiddenShape, xDtype, op::Format::FORMAT_ND);
-    const aclTensor *dbInput = executor->AllocTensor(wInputShape, xDtype, op::Format::FORMAT_ND);
-    const aclTensor *dbHidden = executor->AllocTensor(wHiddenShape, xDtype, op::Format::FORMAT_ND);
+    
+    int64_t hiddenSize = initHShape[initHShape.GetDimNum() - 1];
+    op::Shape dbBiasShape({3 * hiddenSize});
+
+
+    const aclTensor *dbInput = executor->AllocTensor(dbBiasShape, xDtype, op::Format::FORMAT_ND);
+    const aclTensor *dbHidden = executor->AllocTensor(dbBiasShape, xDtype, op::Format::FORMAT_ND);
 
     // 处理可选输入 seqLength
     const aclTensor *seqInput = seqLength;

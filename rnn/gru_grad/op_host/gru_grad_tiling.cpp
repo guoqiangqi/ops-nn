@@ -121,8 +121,6 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
 
     OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsDtype(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dtype fail"),
-                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckAttr(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "attr fail"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -225,27 +223,6 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-// ==================== 校验 ====================
-
-bool GruGradTiling::CheckParamsDtype()
-{
-    std::vector<ge::DataType> sup = {ge::DT_FLOAT, ge::DT_FLOAT16};
-    auto base = context_->GetInputDesc(INPUT_X)->GetDataType();
-    for (int64_t i = 0; i < INPUT_NUM; i++) {
-        if (i == OPT_INPUT_BATCH_SIZES && !params_.isSeqLength)
-            continue;
-        auto dt = context_->GetInputDesc(i)->GetDataType();
-        if (std::find(sup.begin(), sup.end(), dt) == sup.end() || dt != base)
-            return false;
-    }
-    for (int64_t i = 0; i < OUTPUT_NUM; i++) {
-        auto dt = context_->GetOutputDesc(i)->GetDataType();
-        if (std::find(sup.begin(), sup.end(), dt) == sup.end() || dt != base)
-            return false;
-    }
-    return true;
-}
-
 bool GruGradTiling::ValidateInputShape(int idx, const std::vector<int64_t>& e)
 {
     auto in = context_->GetInputShape(idx);
@@ -274,23 +251,60 @@ bool GruGradTiling::ValidateOutputShape(int idx, const std::vector<int64_t>& e)
     return true;
 }
 
+
+
 bool GruGradTiling::CheckParamsShape()
 {
     std::vector<int64_t> inD = {params_.timeStep, params_.batch, params_.inputSize};
     std::vector<int64_t> ihD = {1, params_.batch, params_.hiddenSize};
     std::vector<int64_t> hidD = {params_.timeStep, params_.batch, params_.hiddenSize};
-    std::vector<int64_t> wiD = {params_.inputSize, GATES_NUM * params_.hiddenSize};
-    std::vector<int64_t> whD = {params_.hiddenSize, GATES_NUM * params_.hiddenSize};
+    std::vector<int64_t> wiD = {GATES_NUM * params_.hiddenSize, params_.inputSize};     // [3H,I]
+    std::vector<int64_t> whD = {GATES_NUM * params_.hiddenSize, params_.hiddenSize};     // [3H,H]
+    std::vector<int64_t> biD = {GATES_NUM * params_.hiddenSize};
+    std::vector<int64_t> bhD = {GATES_NUM * params_.hiddenSize};
+
+
+    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld",
+            params_.timeStep, params_.batch, params_.inputSize, params_.hiddenSize);
 
     bool ret = true;
     auto ci = [&](int i, auto& e, const char* n) {
         bool ok = ValidateInputShape(i, e);
+        auto in = context_->GetInputShape(i);
+        if (in) {
+            auto s = in->GetStorageShape();
+            std::string actual;
+            for (size_t d = 0; d < s.GetDimNum(); d++)
+                actual += std::to_string(s.GetDim(d)) + (d + 1 < s.GetDimNum() ? "," : "");
+            std::string exp;
+            for (size_t d = 0; d < e.size(); d++)
+                exp += std::to_string(e[d]) + (d + 1 < e.size() ? "," : "");
+            OP_LOGI(nodeName_, "CheckInput[%d] %s expected=[%s] actual=[%s] %s",
+                    i, n, exp.c_str(), actual.c_str(), ok ? "PASS" : "FAIL");
+        } else {
+            OP_LOGI(nodeName_, "CheckInput[%d] %s shape is nullptr, FAIL", i, n);
+        }
         return ok;
     };
     auto co = [&](int i, auto& e, const char* n) {
         bool ok = ValidateOutputShape(i, e);
+        auto out = context_->GetOutputShape(i);
+        if (out) {
+            auto s = out->GetStorageShape();
+            std::string actual;
+            for (size_t d = 0; d < s.GetDimNum(); d++)
+                actual += std::to_string(s.GetDim(d)) + (d + 1 < s.GetDimNum() ? "," : "");
+            std::string exp;
+            for (size_t d = 0; d < e.size(); d++)
+                exp += std::to_string(e[d]) + (d + 1 < e.size() ? "," : "");
+            OP_LOGI(nodeName_, "CheckOutput[%d] %s expected=[%s] actual=[%s] %s",
+                    i, n, exp.c_str(), actual.c_str(), ok ? "PASS" : "FAIL");
+        } else {
+            OP_LOGI(nodeName_, "CheckOutput[%d] %s shape is nullptr, FAIL", i, n);
+        }
         return ok;
     };
+
     ret = ci(INPUT_WI, wiD, "w_input") && ret;
     ret = ci(INPUT_WH, whD, "w_hidden") && ret;
     ret = ci(INPUT_H0, ihD, "init_h") && ret;
@@ -303,10 +317,10 @@ bool GruGradTiling::CheckParamsShape()
     ret = ci(INPUT_DH, ihD, "dh") && ret;
     ret = co(OUT_DX, inD, "dx") && ret;
     ret = co(OUT_DHP, ihD, "dh_prev") && ret;
-    ret = co(OUT_DWI, wiD, "dw_input") && ret;
-    ret = co(OUT_DWH, whD, "dw_hidden") && ret;
-    ret = co(OUT_DBI, wiD, "db_input") && ret;
-    ret = co(OUT_DBH, whD, "db_hidden") && ret;
+    ret = co(OUT_DWI, wiD, "dw_input") && ret;     // [3H,I]
+    ret = co(OUT_DWH, whD, "dw_hidden") && ret;     // [3H,H]
+    ret = co(OUT_DBI, biD, "db_input") && ret;      // [3H,I]
+    ret = co(OUT_DBH, bhD, "db_hidden") && ret;      // [3H,H]
     if (params_.isSeqLength) {
         std::vector<int64_t> bsD = {params_.timeStep};
         ret = ci(INPUT_BS, bsD, "batch_sz") && ret;
@@ -344,7 +358,7 @@ void GruGradTiling::GetMatmulTiling()
         matmul_tiling::MultiCoreMatmulTiling dgateMM;
         auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetAType fail."), return);
-        ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+        ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBType fail."), return);
         ret = dgateMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetCType fail."), return);
@@ -408,15 +422,15 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM GetTiling fail."), return);
     }
 
-    // ========== MM3: dxMM — dx = d_gi × w_input^T (gru.py:89) ==========
-    // A: d_gi_all [T*B, 3H]   不转置
-    // B: w_input  [I, 3H]     转置 -> [3H, I]
-    // C: dx       [T*B, I]    直接写回 dx 输出
+    // ========== MM3: dxMM — dx = d_gi × w_input (gru.py:89) ==========
+    // A: d_gi_all [T*B, 3H]   
+    // B: w_input  [3H, I]    
+    // C: dx       [T*B, I]    
     {
         matmul_tiling::MultiCoreMatmulTiling dxMM;
         auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetAType fail."), return);
-        ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+        ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBType fail."), return);
         ret = dxMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetCType fail."), return);

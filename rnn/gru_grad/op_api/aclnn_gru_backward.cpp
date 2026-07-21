@@ -403,8 +403,8 @@ static aclnnStatus GruBackwardSingleLayerUniDir(
 
 aclnnStatus aclnnGRUBackwardGetWorkspaceSize(
     const aclTensor *input,
-    const aclTensorList *hx,
     const aclTensorList *params,
+    const aclTensorList *hx,
     const aclTensor *dy,
     const aclTensor *dh,
     const aclTensorList *r,

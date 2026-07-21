@@ -133,7 +133,7 @@ public:
     // 模板参数顺序: AType, BType, CType, BiasType (位置/格式/dtype)
     // C 恒为 float (与前向一致), matmul 不带 bias(bias 梯度走 reduce)
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-        matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
+        matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
         matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
         matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>>
         dgateMM;
@@ -152,7 +152,7 @@ public:
 
     // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]  -> 直接写回 dx 输出
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-        matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
+        matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
         matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
         matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>>
         dxMM;
@@ -245,7 +245,7 @@ private:
         off.COffset = t.mCoreIndx * param.N * param.singleCoreM + t.nCoreIndx * param.singleCoreN;
     }
 
-    __aicore__ inline void CalcGMOffsetForTransB(TCubeTiling &param, GRnnOffsets &off, GRnnTail &t, int64_t kSize)
+    __aicore__ inline void CalcGMOffset(TCubeTiling &param, GRnnOffsets &off, GRnnTail &t, int64_t kSize)
     {
         t.mCoreLoop = static_cast<int32_t>(this->Ceil(param.M, param.singleCoreM));
         t.nCoreLoop = static_cast<int32_t>(this->Ceil(param.N, param.singleCoreN));
@@ -260,14 +260,14 @@ private:
         t.notTailMCoreCount = t.mCoreLoop - 1;
         t.notTailNCoreCount = t.nCoreLoop - 1;
 
-        off.AOffset = t.mCoreIndx * param.singleCoreM;          // [M,K] 行偏移
-        off.BOffset = t.nCoreIndx * param.singleCoreN * kSize;  // [N, K] 列偏移
+        off.AOffset = t.mCoreIndx * param.singleCoreM * kSize;      
+        off.BOffset = t.nCoreIndx * param.singleCoreN;  
         off.COffset = t.mCoreIndx * param.N * param.singleCoreM + t.nCoreIndx * param.singleCoreN;
     }
 
     // 设置当前核的尾块大小(4 种 M/N 是否为尾的组合)
     __aicore__ inline void ApplyTail(matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
-                                         matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE, true>,
+                                         matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                                          matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                                          matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>> &mm,
         TCubeTiling &param, GRnnTail &t)
@@ -313,11 +313,11 @@ private:
         this->vecHTile_ = this->tiling->singleCoreN;  // host D_tile
 
         // 三个 matmul 的分块偏移(K 维: dgate 用 3H, dw 用 B*T, dx 用 3H)
-        this->CalcGMOffsetForTransB(this->dgateMMTiling, this->dgateOffsets, this->dgateTail, H * GRU_GATE_SIZE);
+        this->CalcGMOffset(this->dgateMMTiling, this->dgateOffsets, this->dgateTail, H * GRU_GATE_SIZE);
         this->CalcGMOffsetForTransA(
             this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, T * B);  // xRev [TB,I] row stride
         this->CalcGMOffsetForTransA(this->dwHhMMTiling, this->dwHhOffsets, this->dwHhTail, T * B);  // d_gh [TB,3H]
-        this->CalcGMOffsetForTransB(this->dxMMTiling, this->dxOffsets, this->dxTail, H * GRU_GATE_SIZE);
+        this->CalcGMOffset(this->dxMMTiling, this->dxOffsets, this->dxTail, H * GRU_GATE_SIZE);
 
         // 输入
         this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(x), T * B * I);
@@ -337,8 +337,8 @@ private:
         this->outputGm.dhPrevGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(dh_prev), B * H);
         this->outputGm.dwInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(dw_input), I * H * GRU_GATE_SIZE);
         this->outputGm.dwHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(dw_hidden), H * H * GRU_GATE_SIZE);
-        this->outputGm.dbInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(db_input), I * H * GRU_GATE_SIZE);
-        this->outputGm.dbHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(db_hidden), H * H * GRU_GATE_SIZE);
+        this->outputGm.dbInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(db_input), H * GRU_GATE_SIZE);
+        this->outputGm.dbHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE *>(db_hidden), H * GRU_GATE_SIZE);
 
         //   R1 dghAll [TB,3H]   -> dGhGm (all time steps)
         //   R2 dGiAll [TB,3H]   -> dGiGm
@@ -374,7 +374,7 @@ private:
         int64_t tAOff = revT * this->tiling->batch * this->tiling->hiddenSize * GRU_GATE_SIZE;
 
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
-        this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], true);
+        this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], false);
         this->ApplyTail(this->dgateMM, this->dgateMMTiling, this->dgateTail);
 
         // C = 逐步 grad_h_prev [B,H] -> workspace R5
@@ -410,7 +410,7 @@ private:
     {
 
         this->dxMM.SetTensorA(this->workGm.dGiGm[this->dxOffsets.AOffset], false);
-        this->dxMM.SetTensorB(this->inputGm.wInputGm[this->dxOffsets.BOffset], true);
+        this->dxMM.SetTensorB(this->inputGm.wInputGm[this->dxOffsets.BOffset], false);
         this->ApplyTail(this->dxMM, this->dxMMTiling, this->dxTail);
         this->dxMM.IterateAll(this->outputGm.dxGm[this->dxOffsets.COffset], false);
     }
@@ -618,6 +618,9 @@ private:
                 Mul(this->ubTmp2, this->ubTmp, this->ubReset, blkAligned);
                 Sub(this->ubTmp, this->ubGate, this->ubReset, blkAligned);
                 Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, blkAligned);
+                PipeBarrier<PIPE_ALL>();
+                CopyOutRow(this->workGm.dGiGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gmGateStride, hAligned);
+                CopyOutRow(this->workGm.dGhGm, this->ubTmp3, gmOffGi, 0, bRows, hLen, gmGateStride, hAligned);
                 PipeBarrier<PIPE_ALL>();
                 // ==== 3) d_update ====
                 Sub(this->ubTmp, this->ubHPrev, this->ubNew, blkAligned);
