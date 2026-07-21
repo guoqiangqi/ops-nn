@@ -52,7 +52,9 @@ protected:
     uint64_t tensorsPerCore;
     uint64_t usedCoreNum;
     uint64_t coreCalcMax;
-    uint64_t stepCount;
+    float stepCount;
+    float logBeta1;
+    float logBeta2;
 };
 
 template <typename T>
@@ -72,6 +74,8 @@ __aicore__ inline void FusedAdamWBase<T>::InitData(const FusedAdamWTilingData& t
     usedCoreNum = tiling.usedCoreNum;
     coreCalcMax = tiling.coreCalcMax;
     stepCount = tiling.stepCount;
+    logBeta1 = tiling.logBeta1;
+    logBeta2 = tiling.logBeta2;
 }
 
 template <AscendC::HardEvent hardEvent>
@@ -80,20 +84,6 @@ __aicore__ inline void PipeSync()
     int32_t eventID = static_cast<int32_t>(GetTPipePtr()->FetchEventID(hardEvent));
     AscendC::SetFlag<hardEvent>(eventID);
     AscendC::WaitFlag<hardEvent>(eventID);
-}
-
-// 计算 bias_correction1 和 bias_correction2_sqrt
-// bias_correction1 = 1 - beta1^step
-// bias_correction2 = 1 - beta2^step
-// bias_correction2_sqrt = sqrt(bias_correction2)
-__aicore__ inline void ComputeBiasCorrection(
-    float step, float beta1, float beta2, float& biasCorrection1, float& biasCorrection2Sqrt)
-{
-    // 使用 pow 计算 beta^step
-    float beta1Pow = AscendC::Exp(static_cast<float>(step) * AscendC::Ln(beta1));
-    float beta2Pow = AscendC::Exp(static_cast<float>(step) * AscendC::Ln(beta2));
-    biasCorrection1 = 1.0f - beta1Pow;
-    biasCorrection2Sqrt = AscendC::Sqrt(1.0f - beta2Pow);
 }
 
 } // namespace FusedAdamW

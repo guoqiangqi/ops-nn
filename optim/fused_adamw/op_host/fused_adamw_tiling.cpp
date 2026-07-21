@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
+#include <cmath>
 
 using namespace std;
 namespace optiling {
@@ -178,12 +179,19 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t am
         return ge::GRAPH_SUCCESS;
     };
 
-    OP_CHECK_IF(checkDtype(INPUT_GRADS_IDX, "grads") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-    OP_CHECK_IF(checkDtype(INPUT_EXP_AVGS_IDX, "exp_avgs") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-    OP_CHECK_IF(checkDtype(INPUT_EXP_AVG_SQS_IDX, "exp_avg_sqs") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+    if (checkDtype(INPUT_GRADS_IDX, "grads") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (checkDtype(INPUT_EXP_AVGS_IDX, "exp_avgs") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (checkDtype(INPUT_EXP_AVG_SQS_IDX, "exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (amsgrad_ != 0) {
-        OP_CHECK_IF(checkDtype(INPUT_MAX_EXP_AVG_SQS_IDX, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS,
-                    return ge::GRAPH_FAILED);
+        if (checkDtype(INPUT_MAX_EXP_AVG_SQS_IDX, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
 
     bool isInvalidType = (paramsDtype != ge::DT_FLOAT) && (paramsDtype != ge::DT_BF16) &&
@@ -229,12 +237,19 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
             return ge::GRAPH_SUCCESS;
         };
 
-        OP_CHECK_IF(checkShape(INPUT_GRADS_IDX, "grads") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-        OP_CHECK_IF(checkShape(INPUT_EXP_AVGS_IDX, "exp_avgs") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-        OP_CHECK_IF(checkShape(INPUT_EXP_AVG_SQS_IDX, "exp_avg_sqs") != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+        if (checkShape(INPUT_GRADS_IDX, "grads") != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+        if (checkShape(INPUT_EXP_AVGS_IDX, "exp_avgs") != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+        if (checkShape(INPUT_EXP_AVG_SQS_IDX, "exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
         if (amsgrad_ != 0) {
-            OP_CHECK_IF(checkShape(INPUT_MAX_EXP_AVG_SQS_IDX, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS,
-                        return ge::GRAPH_FAILED);
+            if (checkShape(INPUT_MAX_EXP_AVG_SQS_IDX, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 
@@ -288,6 +303,8 @@ void FusedAdamWTiling::SetTilingData(FusedAdamWTilingData* tilingData)
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->coreCalcMax = coreCalcMax_;
     tilingData->stepCount = 0;
+    tilingData->logBeta1 = std::log(beta1_);
+    tilingData->logBeta2 = std::log(beta2_);
 
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;
@@ -322,5 +339,5 @@ ge::graphStatus TilingPrepare4FusedAdamW([[maybe_unused]] gert::TilingParseConte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(FusedAdamW).Tiling(Tiling4FusedAdamW).TilingParse<FusedAdamWCompileInfo>(TilingPrepare4FusedAdamW);
+IMPL_OP_OPTILING(FusedAdamw).Tiling(Tiling4FusedAdamW).TilingParse<FusedAdamWCompileInfo>(TilingPrepare4FusedAdamW);
 } // namespace optiling

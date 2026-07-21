@@ -39,9 +39,11 @@ protected:
     __aicore__ inline void Compute(const uint64_t index, const uint64_t dataCount);
     __aicore__ inline void ComputeFP32(const uint64_t index, const uint64_t dataCount);
     __aicore__ inline void ComputeFP16Bf16(const uint64_t index, const uint64_t dataCount);
+    __aicore__ inline void ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt);
 
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue;
+    TBuf<QuePosition::VECCALC> tempBuf_;
 
     GlobalTensor<T> gmParams;
     GlobalTensor<T> gmGrads;
@@ -120,12 +122,14 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
         // FP32: 直接使用float类型，无需额外的cast区域
         pipe_->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCount_);
         pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * (tensorCount_ - 1));
+        pipe_->InitBuffer(tempBuf_, 32);
     } else {
         // FP16/BF16: 原始类型 + FP32 cast区域
         int32_t tensorCountC = tensorCount_ - 1; // 不含step
         pipe_->InitBuffer(inQue, BUFFER_NUM,
                           this->coreCalcMax * (sizeof(T) * tensorCount_ + sizeof(float) * tensorCountC));
         pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCountC);
+        pipe_->InitBuffer(tempBuf_, 32);
     }
 
     paramsOffset = this->coreCalcMax * INDEX_PARAMS;
@@ -238,7 +242,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
 
     // Step 6: bias_correction
     float biasCorrection1, biasCorrection2Sqrt;
-    ComputeBiasCorrection(this->stepCount, this->beta1, this->beta2, biasCorrection1, biasCorrection2Sqrt);
+    ComputeBiasCorrectionUC(biasCorrection1, biasCorrection2Sqrt);
     float stepSize = this->lr / biasCorrection1;
 
     // Step 7: 分母 denom
@@ -373,7 +377,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
 
     // Step 6: bias_correction
     float biasCorrection1, biasCorrection2Sqrt;
-    ComputeBiasCorrection(this->stepCount, this->beta1, this->beta2, biasCorrection1, biasCorrection2Sqrt);
+    ComputeBiasCorrectionUC(biasCorrection1, biasCorrection2Sqrt);
     float stepSize = this->lr / biasCorrection1;
 
     // Step 7: 分母 denom
@@ -425,6 +429,31 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
     outQue.FreeTensor(outLocal);
 }
 
+// ==================== ComputeBiasCorrectionUC ====================
+
+template <typename T>
+__aicore__ inline void FusedAdamWKernel<T>::ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt)
+{
+    LocalTensor<float> temp = tempBuf_.Get<float>();
+
+    // beta1^step = exp(step * ln(beta1))
+    temp.SetValue(0, this->stepCount * this->logBeta1);
+    Exp(temp, temp, 1);
+    float beta1Pow = temp.GetValue(0);
+
+    // beta2^step = exp(step * ln(beta2))
+    temp.SetValue(0, this->stepCount * this->logBeta2);
+    Exp(temp, temp, 1);
+    float beta2Pow = temp.GetValue(0);
+
+    biasCorrection1 = 1.0f - beta1Pow;
+
+    // sqrt(1 - beta2^step)
+    temp.SetValue(0, 1.0f - beta2Pow);
+    Sqrt(temp, temp, 1);
+    biasCorrection2Sqrt = temp.GetValue(0);
+}
+
 // ==================== Process (shared) ====================
 
 template <typename T>
@@ -456,7 +485,7 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
         }
 
         gmStateSteps.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(stateStepsList_.GetDataPtr<float>(idx)), 1);
-        this->stepCount = static_cast<uint64_t>(static_cast<float>(gmStateSteps.GetValue(0)));
+        this->stepCount = gmStateSteps.GetValue(0);
 
         uint64_t loopNum = (tensorDataNum + this->coreCalcMax - 1) / this->coreCalcMax;
         for (uint64_t n = 0; n < loopNum - 1; n++) {

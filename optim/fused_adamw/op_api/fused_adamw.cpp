@@ -26,7 +26,7 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(FusedAdamW);
+OP_TYPE_REGISTER(FusedAdamw);
 
 std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*>
 FusedAdamW(const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef,
@@ -35,7 +35,7 @@ FusedAdamW(const aclTensorList* paramsRef, const aclTensorList* gradsRef, const 
            const aclTensor* foundInfOptional, float lr, float beta1,
            float beta2, float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor)
 {
-    L0_DFX(FusedAdamW, paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsOptionalRef, stateStepsOptionalRef,
+    L0_DFX(FusedAdamw, paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsOptionalRef, stateStepsOptionalRef,
            gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize);
 
     // 处理max_exp_avg_sqs的可选输入
@@ -54,13 +54,13 @@ FusedAdamW(const aclTensorList* paramsRef, const aclTensorList* gradsRef, const 
     }
 
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        FusedAdamW,
+        FusedAdamw,
         OP_INPUT(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRefInput, stateStepsOptionalRef,
                  gradScaleOptional, foundInfOptional),
         OP_OUTPUT(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef),
         OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
     if (retAicore != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedAdamW ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedAdamw ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*>(
             nullptr, nullptr, nullptr, nullptr);
     }

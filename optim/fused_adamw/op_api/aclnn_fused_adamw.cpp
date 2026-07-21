@@ -112,7 +112,7 @@ aclnnStatus aclnnFusedAdamWGetWorkspaceSize(const aclTensorList* params, const a
     uint64_t numInputTensorLists = amsgrad ? 6 : 5;
     uint64_t numOutputTensorLists = amsgrad ? 5 : 4;
 
-    auto retStatus = aclOpApiFusedAdamW(params, grads, expAvgs, expAvgSqs, maxExpAvgSqs, stateSteps, gradScale,
+    auto retStatus = aclOpApiFusedAdamw(params, grads, expAvgs, expAvgSqs, maxExpAvgSqs, stateSteps, gradScale,
                                         numInputTensorLists, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize,
                                         operatorAttrNum, paramsRef, gradsRef, expAvgsRef, expAvgSqsRef,
                                         maxExpAvgSqsRef, numOutputTensorLists, inputNum, outputNum, workspaceSize,
@@ -122,6 +122,6 @@ aclnnStatus aclnnFusedAdamWGetWorkspaceSize(const aclTensorList* params, const a
 
 aclnnStatus aclnnFusedAdamW(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    auto retStatus = aclOpApiFusedAdamW(workspace, workspaceSize, executor, stream);
+    auto retStatus = aclOpApiFusedAdamw(workspace, workspaceSize, executor, stream);
     return retStatus;
 }

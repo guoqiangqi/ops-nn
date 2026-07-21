@@ -21,9 +21,9 @@ static constexpr float BETA2_DEFAULT = 0.999f;
 static constexpr float WEIGHT_DECAY_DEFAULT = 0.0f;
 static constexpr float EPS_DEFAULT = 1e-8f;
 
-class FusedAdamW : public OpDef {
+class FusedAdamw : public OpDef {
 public:
-    explicit FusedAdamW(const char* name) : OpDef(name)
+    explicit FusedAdamw(const char* name) : OpDef(name)
     {
         this->Input("params")
             .ParamType(DYNAMIC)
@@ -104,5 +104,5 @@ public:
     }
 };
 
-OP_ADD(FusedAdamW);
+OP_ADD(FusedAdamw);
 } // namespace ops

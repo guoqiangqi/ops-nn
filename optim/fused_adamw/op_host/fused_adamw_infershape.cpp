@@ -109,5 +109,5 @@ static graphStatus InferDataTypeForFusedAdamW(gert::InferDataTypeContext* contex
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedAdamW).InferShape(InferShapeForFusedAdamW).InferDataType(InferDataTypeForFusedAdamW);
+IMPL_OP_INFERSHAPE(FusedAdamw).InferShape(InferShapeForFusedAdamW).InferDataType(InferDataTypeForFusedAdamW);
 } // namespace ops
