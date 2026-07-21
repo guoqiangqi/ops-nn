@@ -51,16 +51,6 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
     return false;
 }
 
-int64_t GetBroadcastInputBatchDim(const Shape& shape, int dimNum, int outBatchIdx, int outBatchNum)
-{
-    const int batchNum = dimNum - DIM_SIZE_TWO;
-    const int padNum = outBatchNum - batchNum;
-    if (outBatchIdx < padNum) {
-        return 1;
-    }
-    return shape.GetDim(outBatchIdx - padNum);
-}
-
 ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatmul", "context is null"), return ge::GRAPH_FAILED);
@@ -208,16 +198,23 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
         }
     }
     shape_out->SetDimNum(dim_out);
-    for (int i = 0; i < dim_out - kMatmulV2MinShapeSize; ++i) {
-        if (support_broadcast_batch) {
-            int64_t batch_dim_a = GetBroadcastInputBatchDim(*shape_a, dim_a, i, dim_out - DIM_SIZE_TWO);
-            int64_t batch_dim_b = GetBroadcastInputBatchDim(*shape_b, dim_b, i, dim_out - DIM_SIZE_TWO);
+    if (support_broadcast_batch) {
+        const int valid_offset = dim_out - std::min(dim_a, dim_b);
+        const Shape& shape_long = dim_a < dim_b ? *shape_b : *shape_a;
+        const Shape& shape_short = dim_a < dim_b ? *shape_a : *shape_b;
+        for (int i = 0; i < valid_offset; ++i) {
+            shape_out->SetDim(i, shape_long.GetDim(i));
+        }
+        for (int i = valid_offset; i < dim_out - kMatmulV2MinShapeSize; ++i) {
             int64_t batch_dim_out = 1;
-            OP_CHECK_IF(!Ops::NN::BroadcastBatchDim(op_name, batch_dim_a, batch_dim_b, batch_dim_out),
+            OP_CHECK_IF(!Ops::NN::BroadcastBatchDim(op_name, shape_short.GetDim(i - valid_offset), shape_long.GetDim(i),
+                                                    batch_dim_out),
                         CUBE_INNER_ERR_REPORT(op_name, "failed to infer broadcast batch shape"),
                         return ge::GRAPH_FAILED);
             shape_out->SetDim(i, batch_dim_out);
-        } else {
+        }
+    } else {
+        for (int i = 0; i < dim_out - kMatmulV2MinShapeSize; ++i) {
             shape_out->SetDim(i, shape_a->GetDim(i));
         }
     }
