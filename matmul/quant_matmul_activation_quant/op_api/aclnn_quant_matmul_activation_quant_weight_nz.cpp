@@ -51,6 +51,8 @@ static aclnnStatus CheckNotNull(const QBMMActivationQuant::QuantMatmulActivation
     OP_CHECK_NULL(params.x2, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(params.x1Scale, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(params.x2Scale, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(params.y, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(params.yScale, return ACLNN_ERR_PARAM_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -85,6 +87,18 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
             op::ToString(params.bias->GetStorageFormat()).GetString(),
             "the format of bias must be ND");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.y->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "y", op::ToString(params.y->GetStorageFormat()).GetString(),
+            "the format of y must be ND");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.yScale->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "yScale", op::ToString(params.yScale->GetStorageFormat()).GetString(),
+            "the format of yScale must be ND");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -167,8 +181,11 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     auto x2Dtype = params.x2->GetDataType();
     auto x1ScaleDtype = params.x1Scale->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
+    auto yDtype = params.y->GetDataType();
+    auto yScaleDtype = params.yScale->GetDataType();
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        x2Dtype == DataType::DT_FLOAT8_E4M3FN) {
+        x2Dtype == DataType::DT_FLOAT8_E4M3FN && (yDtype == DataType::DT_FLOAT8_E4M3FN || yDtype == DataType::DT_FLOAT8_E5M2 &&
+        yScaleDtype == DataType::DT_FLOAT8_E8M0)) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -180,7 +197,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
         return CheckMxfp8DtypeValid(params);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale",
+            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale, y, yScale",
             FormatString("%s, %s, %s, %s", op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                 op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString()).c_str(),
             FormatString("when the dtypes of x1 and x2 are %s and %s, and the dtypes of x1Scale and x2Scale are %s "
