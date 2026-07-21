@@ -174,8 +174,7 @@ int main()
 
         for (size_t i = 0; i < actual.size(); ++i) {
             const float expected = Golden(gradData[i], xData[i]);
-            std::printf("[%zu] grad=%f, x=%f, actual=%f, expected=%f\n", i, gradData[i], xData[i], actual[i],
-                        expected);
+            std::printf("[%zu] grad=%f, x=%f, actual=%f, expected=%f\n", i, gradData[i], xData[i], actual[i], expected);
             if (!IsClose(actual[i], expected)) {
                 std::printf("HardSwishGrad result mismatch at index %zu\n", i);
                 result = ACL_ERROR_FAILURE;

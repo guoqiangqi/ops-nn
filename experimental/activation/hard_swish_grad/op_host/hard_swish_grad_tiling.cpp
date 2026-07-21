@@ -1,11 +1,16 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or
+ * modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS
+ * SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT
+ * NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -25,8 +30,8 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -87,8 +92,8 @@ static ge::graphStatus GetShapeDtypeInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = EnsureNotScalar(xShapePtr->GetStorageShape());
 
-    OP_CHECK_IF(!IsSameShape(xShape, gradShape),
-                OP_LOGE(context, "HardSwishGrad: x and grad shape mismatch"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsSameShape(xShape, gradShape), OP_LOGE(context, "HardSwishGrad: x and grad shape mismatch"),
+                return ge::GRAPH_FAILED);
 
     auto gradDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
@@ -97,10 +102,10 @@ static ge::graphStatus GetShapeDtypeInfo(gert::TilingContext* context, int64_t& 
 
     dataType = gradDesc->GetDataType();
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
-                OP_LOGE(context, "HardSwishGrad: unsupported input dtype"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(xDesc->GetDataType() != dataType,
-                OP_LOGE(context, "HardSwishGrad: x and grad dtype mismatch"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "HardSwishGrad: unsupported input dtype"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDesc->GetDataType() != dataType, OP_LOGE(context, "HardSwishGrad: x and grad dtype mismatch"),
+                return ge::GRAPH_FAILED);
 
     totalNum = gradShape.GetShapeSize();
     return ge::GRAPH_SUCCESS;
@@ -124,8 +129,8 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     int64_t totalNum;
     ge::DataType dataType;
@@ -154,8 +159,7 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     int64_t alignUnit = std::max<int64_t>(GetUbBlockSize(context), VECTOR_ALIGN_ELEM);
     int64_t ubFactorRaw = FloorDiv(availableUbSize, BYTES_PER_ELEMENT);
     tiling->ubFactor = FloorAlign(ubFactorRaw, alignUnit);
-    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context, "HardSwishGrad: ubFactor is invalid"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context, "HardSwishGrad: ubFactor is invalid"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
 
@@ -170,6 +174,8 @@ static ge::graphStatus TilingParseForHardSwishGrad([[maybe_unused]] gert::Tiling
 
 struct HardSwishGradCompileInfo {};
 
-IMPL_OP_OPTILING(HardSwishGrad).Tiling(HardSwishGradTilingFunc).TilingParse<HardSwishGradCompileInfo>(TilingParseForHardSwishGrad);
+IMPL_OP_OPTILING(HardSwishGrad)
+    .Tiling(HardSwishGradTilingFunc)
+    .TilingParse<HardSwishGradCompileInfo>(TilingParseForHardSwishGrad);
 
 } // namespace optiling

@@ -1,11 +1,16 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or
+ * modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS
+ * SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT
+ * NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 #ifndef OPS_MATH_DEV_TESTS_UT_COMMON_ANY_VALUE_H
@@ -20,8 +25,7 @@ namespace Ops {
 namespace Math {
 class AnyValue {
 public:
-    enum ValueType
-    {
+    enum ValueType {
         VT_STRING = 1,
         VT_FLOAT = 2,
         VT_BOOL = 3,
@@ -34,13 +38,11 @@ public:
         VT_LIST_INT = static_cast<int32_t>(VT_LIST_BASE) + static_cast<int32_t>(VT_INT),
     };
 
-    AnyValue(ValueType type, const std::shared_ptr<void>& valuePtr) : type_(type), valuePtr_(valuePtr)
-    {}
+    AnyValue(ValueType type, const std::shared_ptr<void>& valuePtr) : type_(type), valuePtr_(valuePtr) {}
     ~AnyValue() = default;
-    AnyValue(const AnyValue& anyValue) : type_(anyValue.type_), valuePtr_(anyValue.valuePtr_)
-    {}
+    AnyValue(const AnyValue& anyValue) : type_(anyValue.type_), valuePtr_(anyValue.valuePtr_) {}
 
-    template<typename T>
+    template <typename T>
     static inline AnyValue CreateFrom(const T& value);
 
     ValueType type_;
