@@ -302,7 +302,6 @@ public:
 #endif
     }
 };
-
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
