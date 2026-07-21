@@ -28,6 +28,9 @@ namespace ge {
  * The format support ND.
  * @li kronecker_p2: A tensor. Input calculation matrix 2. 2-D with shape [N, N]. The value of N is same as input "x".
  * Must be one of the following types: float16, bfloat16. Has the same type as input "x".
+ * The format support ND.
+ * @li group_list: A optional tensor of type int64, described grouping data.
+ * 2-D with shape [G, 2] if group_list_type is 2 else 1-D with shape [G].
  * The format support ND. \n
  *
  * @par Outputs:
@@ -41,16 +44,19 @@ namespace ge {
  * clip_ratio: An optional float. Used to control the quantization cropping ratio. Defaults to 1. \n
  * dst_dtype: An optional int. Used to control the quantization dst_type. Defaults to 29. \n
  * dst_type_max: An optional float. Used to control the quantization dst_type max value. Defaults to 0.0. \n
+ * group_list_type: An Optional int, which used to describe group_list mode. The value must be one of [0, 1, 2]. \n
  */
 REG_OP(FlatQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))
     .OUTPUT(out, TensorType({DT_INT4, DT_FLOAT4_E2M1}))
     .OUTPUT(quant_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .ATTR(clip_ratio, Float, 1)
     .ATTR(dst_dtype, Int, DT_INT4)
     .ATTR(dst_type_max, Float, 0.0)
+    .ATTR(group_list_type, Int, 0)
     .OP_END_FACTORY_REG(FlatQuant)
 } // namespace ge
 
