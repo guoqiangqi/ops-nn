@@ -17,11 +17,11 @@
 - 计算公式：
 
   $$
-  \begin{align*}
+  \begin{aligned}
   scale_{fp8} &= max(mxscale_{fp4\_block}) / MAX\_OFFSET \\
   offset &= mxscale_{fp4\_block} / scale_{fp8} \\
   x_{fp8} &= x_{fp4} \times offset
-  \end{align*}
+  \end{aligned}
   $$
 
   - 其中 $mxscale_{fp4\_block}$ 是输入 mxscale 提供的 FP8_E8M0 缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的最大偏移量；$x_{fp4}$ 是量化得到的 FLOAT4 张量；$x_{fp8}$ 是转换得到的 FLOAT8 张量。
