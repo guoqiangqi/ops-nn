@@ -10,13 +10,12 @@
 
 /*!
  * \file tensor_scatter_add_fusion_pass.cpp
- * \brief TensorScatterAdd / ScatterNonAliasingAdd --> TensorMove + ScatterNdAdd
+ * \brief TensorScatterAdd --> TensorMove + ScatterNdAdd
  *
  *   x        indices    updates           x        indices  updates
  *    \         |          /                |           |       /
  *     \        |         /                 |           |      /
  *   TensorScatterAdd           -->    TensorMove      |     /
- *   or ScatterNonAliasingAdd              |           |    /
  *            |                            |           |   /
  *            y                        ScatterNdAdd(use_locking=false)
  *                                         |
@@ -40,7 +39,7 @@ namespace {
 
 const std::string PASS_NAME = "TensorScatterAddFusionPass";
 const int64_t CAPTURE_IDX_OUTPUT = 0l;
-const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd", "ScatterNonAliasingAdd"};
+const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd"};
 constexpr int32_t kPortSelf = 0;
 constexpr int32_t kPortIndices = 1;
 constexpr int32_t kPortUpdates = 2;
@@ -128,7 +127,6 @@ std::vector<PatternUniqPtr> TensorScatterAddFusionPass::Patterns()
     OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for TensorScatterAddFusionPass");
     std::vector<PatternUniqPtr> patterns;
     patterns.emplace_back(MakePattern("TensorScatterAdd"));
-    patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
     return patterns;
 }
 
