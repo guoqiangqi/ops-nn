@@ -98,8 +98,9 @@ public:
 private:
     __aicore__ inline void InitParams();
 
-    __aicore__ inline void ProcessBlock(int64_t groupId, int64_t groupStart, int64_t rowBlockIdx, int64_t colBlockIdx,
-                                        int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd);
+    __aicore__ inline void ProcessBlock(int64_t groupId, int64_t groupStart, int64_t groupEnd, int64_t rowBlockIdx,
+                                        int64_t colBlockIdx, int64_t rowStart, int64_t rowEnd, int64_t colStart,
+                                        int64_t colEnd);
 
     __aicore__ inline void CopyIn(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd);
 
@@ -143,8 +144,8 @@ private:
     __aicore__ inline void ComputeY2DataTailBlockByReg(uint16_t calcRow, uint16_t calcCol, __ubuf__ XType* xAddr,
                                                        __ubuf__ uint16_t* reciprocalAddr, __ubuf__ uint8_t* y2Addr);
 
-    __aicore__ inline void CopyOutScale2(int64_t groupId, int64_t groupStart, int64_t rowBlockIdx, int64_t colStart,
-                                         int64_t calcCol);
+    __aicore__ inline void CopyOutScale2(int64_t groupId, int64_t groupStart, int64_t groupEnd, int64_t rowBlockIdx,
+                                         int64_t colStart, int64_t calcCol);
 
     __aicore__ inline void CopyOutY1(int64_t rowStart, int64_t rowEnd, int64_t colStart, int64_t colEnd);
 
@@ -268,7 +269,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
             int64_t colStart = colBlockIdx * colBlockSize_;
             int64_t colEnd = Min(colStart + colBlockSize_, n_);
 
-            ProcessBlock(groupId, groupStart, rowBlockIdx, colBlockIdx, rowStart, rowEnd, colStart, colEnd);
+            ProcessBlock(groupId, groupStart, groupEnd, rowBlockIdx, colBlockIdx, rowStart, rowEnd, colStart, colEnd);
         }
         globalBlockBase += blockCount;
     }
@@ -276,8 +277,8 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::ProcessBlock(
-    int64_t groupId, int64_t groupStart, int64_t rowBlockIdx, int64_t colBlockIdx, int64_t rowStart, int64_t rowEnd,
-    int64_t colStart, int64_t colEnd)
+    int64_t groupId, int64_t groupStart, int64_t groupEnd, int64_t rowBlockIdx, int64_t colBlockIdx, int64_t rowStart,
+    int64_t rowEnd, int64_t colStart, int64_t colEnd)
 {
     CopyIn(rowStart, rowEnd, colStart, colEnd);
     LocalTensor<XType> xLocal = inQueue_.template DeQue<XType>();
@@ -288,7 +289,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     CopyOutY1(rowStart, rowEnd, colStart, colEnd);
     CopyOutY2(rowStart, rowEnd, colStart, colEnd);
     CopyOutScale1(rowStart, rowEnd, colStart, colEnd);
-    CopyOutScale2(groupId, groupStart, rowBlockIdx, colStart, colEnd - colStart);
+    CopyOutScale2(groupId, groupStart, groupEnd, rowBlockIdx, colStart, colEnd - colStart);
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -884,7 +885,7 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::CopyOutScale2(
-    int64_t groupId, int64_t groupStart, int64_t rowBlockIdx, int64_t colStart, int64_t calcCol)
+    int64_t groupId, int64_t groupStart, int64_t groupEnd, int64_t rowBlockIdx, int64_t colStart, int64_t calcCol)
 {
     LocalTensor<uint8_t> scale2Local = mxScale2OutQueue_.template DeQue<uint8_t>();
     DataCopyExtParams copyParams = {0, 0, 0, 0, 0};
@@ -894,9 +895,21 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    int64_t scale2Offset = ((groupStart / DOUBLE_MX_BLOCK_SIZE + groupId + rowBlockIdx) * n_ + colStart) *
-                           SCALE2_ROW_SLOT_COUNT;
+    int64_t scale2Row = groupStart / DOUBLE_MX_BLOCK_SIZE + groupId + rowBlockIdx;
+    int64_t scale2Offset = (scale2Row * n_ + colStart) * SCALE2_ROW_SLOT_COUNT;
     DataCopyPad(mxScale2Gm_[scale2Offset], scale2Local, copyParams);
+
+    int64_t rowBlocks = CeilDiv(groupEnd - groupStart, rowBlockSize_);
+    int64_t nextGroupScale2Row = groupEnd / DOUBLE_MX_BLOCK_SIZE + groupId + 1;
+    if (rowBlockIdx == rowBlocks - 1 && scale2Row + 1 < nextGroupScale2Row) {
+        // mxscale2 的第一维为 floor(M / 64) + G。该布局可能在当前组实际 scale 行和
+        // 下一组起始行之间预留一行，需要显式写 0
+        PipeBarrier<PIPE_ALL>();
+        Duplicate<uint8_t>(scale2Local, static_cast<uint8_t>(0), static_cast<int32_t>(calcCol * SCALE2_ROW_SLOT_COUNT));
+        PipeBarrier<PIPE_ALL>();
+        int64_t paddingOffset = ((scale2Row + 1) * n_ + colStart) * SCALE2_ROW_SLOT_COUNT;
+        DataCopyPad(mxScale2Gm_[paddingOffset], scale2Local, copyParams);
+    }
     mxScale2OutQueue_.FreeTensor(scale2Local);
 }
 

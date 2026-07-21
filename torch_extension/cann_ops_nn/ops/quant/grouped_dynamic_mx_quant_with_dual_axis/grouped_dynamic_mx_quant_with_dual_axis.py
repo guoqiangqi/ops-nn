@@ -60,13 +60,30 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
                     f"but got {group_index.dim()}D with {group_index.numel()} elements."
                 ),
             )
+            torch._check(
+                x.size(0) > 0,
+                lambda: f"The first dim of input x should be positive, but got {x.size(0)}.",
+            )
+            torch._check(
+                x.size(1) > 0,
+                lambda: f"The last dim of input x should be positive, but got {x.size(1)}.",
+            )
+            torch._check(
+                x.size(1) % 64 == 0,
+                lambda: f"The last dim of input x should be divisible by 64, but got {x.size(1)}.",
+            )
+            torch._check(
+                round_mode == "rint",
+                lambda: f'The round_mode only supports "rint", but got "{round_mode}".',
+            )
+            torch._check(
+                dst_type in (23, 24),
+                lambda: f"The dst_type should be 23 or 24, but got {dst_type}.",
+            )
 
             if dst_type == 23:
                 y1 = torch.empty_like(x, dtype=torch.float8_e5m2)
                 y2 = torch.empty_like(x, dtype=torch.float8_e5m2)
-            elif dst_type == 24:
-                y1 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
-                y2 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
             else:
                 y1 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
                 y2 = torch.empty_like(x, dtype=torch.float8_e4m3fn)
