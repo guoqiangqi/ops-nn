@@ -1,4 +1,4 @@
-# npu_grouped_dynamic_mx_quant_with_dual_axis
+# cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis
 
 ## 产品支持情况
 
@@ -8,11 +8,18 @@
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
 - <term>Atlas 推理系列产品</term>：不支持
 - <term>Atlas 训练系列产品</term>：不支持
+- <term>Kirin X90 处理器系列产品</term>：不支持
+- <term>Kirin 9030 处理器系列产品</term>：不支持
 
 ## 功能说明
 
-- 接口功能：融合算子，用于训练场景中分组动态MX双轴量化。根据x和groupIndex一次完成双轴MX量化，输出y1、mxscale1、y2、mxscale2。其中y1、mxscale1为最后一维方向量化结果，y2、mxscale2为倒数第二维方向量化结果。
-- 计算说明：量化以32个元素为一个MX block。scaleAlg=1时，每个block生成FLOAT8_E8M0类型scale，并使用该scale的倒数将block内元素转换为dstDtype指定的数据类型。
+- 接口功能：
+
+    根据 x 和 group_index 一次完成双轴 MX 量化，输出 y1、mxscale1、y2、mxscale2。其中 y1、mxscale1 为最后一维方向量化结果，y2、mxscale2 为倒数第二维方向量化结果。
+
+- 计算说明：
+
+    量化以 32 个元素为一个 MX block。scale_alg=1 时，每个 block 生成 FLOAT8_E8M0 类型的 scale，并使用该 scale 的倒数将 block 内元素转换为 dst_type 指定的数据类型。
 
 - 计算公式：
 
@@ -72,19 +79,21 @@
 
 ## 函数原型
 
-```python
-npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint", scale_alg=1, dst_type=24, dst_type_max=0) -> (Tensor, Tensor, Tensor, Tensor)
+```
+torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
+    x, group_index, *, round_mode="rint", scale_alg=1, dst_type=24, dst_type_max=0)
+    -> (Tensor y1, Tensor mxscale1, Tensor y2, Tensor mxscale2)
 ```
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width:1200px"><colgroup>
-<col style="width: 120px">
-<col style="width: 120px">
-<col style="width: 100px">
-<col style="width: 300px">
-<col style="width: 120px">
-<col style="width: 200px">
+<table style="undefined;table-layout: fixed; width:1625px"><colgroup>
+<col style="width: 147px">
+<col style="width: 132px">
+<col style="width: 132px">
+<col style="width: 480px">
+<col style="width: 330px">
+<col style="width: 280px">
 </colgroup>
 <thead>
 <tr>
@@ -101,48 +110,48 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
         <td>x</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>待量化的输入Tensor，2维。</td>
-        <td>float16、bfloat16</td>
+        <td>待量化的输入 Tensor，2 维。</td>
+        <td>FLOAT16、BFLOAT16</td>
         <td>(M, N)</td>
     </tr>
     <tr>
         <td>group_index</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>量化分组索引，采用cumsum形式描述各group边界。每个元素表示一个group的结束行索引，最后一个元素需等于M。</td>
-        <td>int64</td>
+        <td>量化分组索引，采用 cumsum 形式描述各 group 边界。每个元素表示一个 group 的结束行索引，最后一个元素需等于 M。</td>
+        <td>INT64</td>
         <td>(G,)</td>
     </tr>
     <tr>
         <td>round_mode</td>
         <td>str</td>
         <td>可选</td>
-        <td>量化结果转换到目标输出类型时使用的舍入模式。仅支持"rint"。</td>
-        <td>str</td>
+        <td>量化结果转换到目标输出类型时使用的舍入模式。仅支持 "rint"。</td>
+        <td>STR</td>
         <td>-</td>
     </tr>
     <tr>
         <td>scale_alg</td>
         <td>int</td>
         <td>可选</td>
-        <td>scale计算算法，仅支持1。</td>
-        <td>int</td>
+        <td>scale 计算算法，仅支持 1。</td>
+        <td>INT</td>
         <td>-</td>
     </tr>
     <tr>
         <td>dst_type</td>
         <td>int</td>
         <td>可选</td>
-        <td>y1和y2的目标输出数据类型。23表示float8_e5m2，24表示float8_e4m3fn。</td>
-        <td>int</td>
+        <td>y1 和 y2 的目标输出数据类型。23 表示 FLOAT8_E5M2，24 表示 FLOAT8_E4M3FN。</td>
+        <td>INT</td>
         <td>-</td>
     </tr>
     <tr>
         <td>dst_type_max</td>
         <td>float</td>
         <td>可选</td>
-        <td>预留参数，仅支持0.0。</td>
-        <td>float</td>
+        <td>预留参数，仅支持 0.0。</td>
+        <td>FLOAT</td>
         <td>-</td>
     </tr>
 </tbody>
@@ -150,18 +159,18 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
 
 ## 返回值说明
 
-<table style="undefined;table-layout: fixed; width:1200px"><colgroup>
-<col style="width: 120px">
-<col style="width: 120px">
-<col style="width: 100px">
-<col style="width: 300px">
-<col style="width: 120px">
-<col style="width: 200px">
+<table style="undefined;table-layout: fixed; width:1625px"><colgroup>
+<col style="width: 147px">
+<col style="width: 132px">
+<col style="width: 132px">
+<col style="width: 480px">
+<col style="width: 330px">
+<col style="width: 280px">
 </colgroup>
 <thead>
 <tr>
-    <th>参数名</th>
-    <th>参数类型</th>
+    <th>输出名</th>
+    <th>输出类型</th>
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
@@ -174,7 +183,7 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
         <td>Tensor</td>
         <td>必选</td>
         <td><code>x</code>量化-1轴后的对应结果，shape与<code>x</code>一致。</td>
-        <td>float8_e4m3fn、float8_e5m2</td>
+        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
         <td>(M, N)</td>
     </tr>
     <tr>
@@ -182,7 +191,7 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
         <td>Tensor</td>
         <td>必选</td>
         <td>-1轴每个分组对应的量化尺度。最后一维每2个scale成对存放，N方向按32个元素生成一个scale，进行偶数pad，pad填充值为0。</td>
-        <td>uint8 (FLOAT8_E8M0)</td>
+        <td>UINT8（FLOAT8_E8M0）</td>
         <td>(M, ceil(N/64), 2)</td>
     </tr>
     <tr>
@@ -190,7 +199,7 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
         <td>Tensor</td>
         <td>必选</td>
         <td><code>x</code>量化-2轴后的对应结果，shape与<code>x</code>一致。</td>
-        <td>float8_e4m3fn、float8_e5m2</td>
+        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
         <td>(M, N)</td>
     </tr>
     <tr>
@@ -198,7 +207,7 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
         <td>Tensor</td>
         <td>必选</td>
         <td>-2轴每个分组对应的量化尺度。倒数第二维方向按32个元素生成一个scale，进行偶数pad。输出需要对每两行数据进行交织处理。</td>
-        <td>uint8 (FLOAT8_E8M0)</td>
+        <td>UINT8（FLOAT8_E8M0）</td>
         <td>(floor(M/64)+G, N, 2)</td>
     </tr>
 </tbody>
@@ -227,29 +236,31 @@ npu_grouped_dynamic_mx_quant_with_dual_axis(x, group_index, *, round_mode="rint"
 
 ## 调用说明
 
-- 单算子模式调用：
+- 单算子模式调用（eager）
 
-  ```python
-  import torch
-  import torch_npu
-  from cann_ops_nn.ops import npu_grouped_dynamic_mx_quant_with_dual_axis
+    ```python
+    import torch
+    import torch_npu
+    import cann_ops_nn
 
-  M = 256
-  N = 1024
-  G = 4
+    M = 256
+    N = 1024
 
-  x = torch.randn(M, N, dtype=torch.bfloat16).npu()
-  group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int64).npu()
+    x = torch.randn(M, N, dtype=torch.bfloat16).npu()
+    group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int64).npu()
 
-  y1, mxscale1, y2, mxscale2 = npu_grouped_dynamic_mx_quant_with_dual_axis(
-      x, group_index,
-      round_mode="rint",
-      scale_alg=1,
-      dst_type=24,
-      dst_type_max=0.0,
-  )
-  print(f"y1 shape: {y1.shape}")
-  print(f"mxscale1 shape: {mxscale1.shape}")
-  print(f"y2 shape: {y2.shape}")
-  print(f"mxscale2 shape: {mxscale2.shape}")
-  ```
+    y1, mxscale1, y2, mxscale2 = (
+        torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
+            x,
+            group_index,
+            round_mode="rint",
+            scale_alg=1,
+            dst_type=24,
+            dst_type_max=0.0,
+        )
+    )
+    print("y1 shape: ", y1.shape)
+    print("mxscale1 shape: ", mxscale1.shape)
+    print("y2 shape: ", y2.shape)
+    print("mxscale2 shape: ", mxscale2.shape)
+    ```

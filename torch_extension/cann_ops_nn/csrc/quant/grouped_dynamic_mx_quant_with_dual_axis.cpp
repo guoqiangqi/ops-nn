@@ -31,7 +31,7 @@ static aclDataType GetAclDataTypeFromDstType(int64_t dst_type)
         case DST_TYPE_FP8_E4M3FN:
             return ACL_FLOAT8_E4M3FN;
         default:
-            return static_cast<aclDataType>(dst_type);
+            TORCH_CHECK(false, "dst_type should be 23(float8_e5m2) or 24(float8_e4m3fn), but got ", dst_type);
     }
 }
 
@@ -43,7 +43,7 @@ static at::ScalarType GetScalarTypeFromDstType(int64_t dst_type)
         case DST_TYPE_FP8_E4M3FN:
             return at::ScalarType::Float8_e4m3fn;
         default:
-            return static_cast<at::ScalarType>(dst_type);
+            TORCH_CHECK(false, "dst_type should be 23(float8_e5m2) or 24(float8_e4m3fn), but got ", dst_type);
     }
 }
 } // namespace
@@ -52,6 +52,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     const at::Tensor& x, const at::Tensor& group_index, c10::string_view round_mode, int64_t scale_alg,
     int64_t dst_type, double dst_type_max)
 {
+    TORCH_CHECK(x.device().type() == at::kPrivateUse1, "The input x must be on an NPU device, but got ", x.device());
+    TORCH_CHECK(group_index.device().type() == at::kPrivateUse1,
+                "The input group_index must be on an NPU device, but got ", group_index.device());
+    TORCH_CHECK(x.device() == group_index.device(), "The inputs x and group_index must be on the same device, but got ",
+                x.device(), " and ", group_index.device());
     TORCH_CHECK(x.dim() == X_DIM_NUM, "The input x should be 2D, but got ", x.dim(), "D");
     TORCH_CHECK(x.size(-2) > 0, "The first dim of input x must be > 0, but got ", x.size(-2));
     TORCH_CHECK(x.size(-1) > 0 && x.size(-1) % SPLIT_BLOCK_SIZE == 0,
@@ -59,6 +64,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     TORCH_CHECK(group_index.dim() == GROUP_INDEX_DIM_NUM && group_index.numel() > 0,
                 "The input group_index should be a non-empty 1D tensor, but got ", group_index.dim(), "D with ",
                 group_index.numel(), " elements");
+    TORCH_CHECK(round_mode == "rint", "round_mode only supports \"rint\", but got \"", round_mode, "\"");
     aclDataType y_acltype = GetAclDataTypeFromDstType(dst_type);
     at::ScalarType scalar_dtype = GetScalarTypeFromDstType(dst_type);
 
@@ -72,10 +78,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     mxscale2_shape[mxscale2_shape.size() - 2] = x.size(-2) / SPLIT_BLOCK_SIZE + group_index.size(0);
     mxscale2_shape.emplace_back(NUM_TWO);
 
-    at::Tensor y1_out = at::empty(y_shape, at::TensorOptions().dtype(scalar_dtype).device(at::kPrivateUse1));
-    at::Tensor y2_out = at::empty(y_shape, at::TensorOptions().dtype(scalar_dtype).device(at::kPrivateUse1));
-    at::Tensor mxscale1 = at::empty(mxscale1_shape, at::TensorOptions().dtype(at::kByte).device(at::kPrivateUse1));
-    at::Tensor mxscale2 = at::empty(mxscale2_shape, at::TensorOptions().dtype(at::kByte).device(at::kPrivateUse1));
+    at::Tensor y1_out = at::empty(y_shape, x.options().dtype(scalar_dtype));
+    at::Tensor y2_out = at::empty(y_shape, x.options().dtype(scalar_dtype));
+    at::Tensor mxscale1 = at::empty(mxscale1_shape, x.options().dtype(at::kByte));
+    at::Tensor mxscale2 = at::empty(mxscale2_shape, x.options().dtype(at::kByte));
 
     TensorWrapper y1_out_wrapper = {y1_out, y_acltype};
     TensorWrapper y2_out_wrapper = {y2_out, y_acltype};
