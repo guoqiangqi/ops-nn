@@ -477,7 +477,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     uint64_t nCore = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     runInfo.usedCoreNum = std::min(batchNum * mCore * nCore, runInfo.usedCoreNum);
     runInfo.dbL0C = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo.l0CSize ? DB_SIZE : 1UL;
-    runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 <= compileInfo.ubSize ? DB_SIZE : 1UL;
+    runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo.ubSize ? DB_SIZE : 1UL;
 }
 
 double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
