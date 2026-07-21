@@ -172,7 +172,58 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
 
         OptimizeHoFactorForCores(computeInfo_);
     } else {
-        StandardUbOptimization(computeInfo_, meetUb);
+        // W↑: also DMA-call-bound when wIn is small. Search hiF upward like W↓.
+        computeInfo_.ncFactor = computeInfo_.vfLen;
+        ShrinkHiFactor(computeInfo_, meetUb);
+        BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+
+        uint64_t bestHiF = computeInfo_.hiFactor;
+        uint64_t bestHoF = computeInfo_.hoFactor;
+        CalUbBlockFactor(computeInfo_);
+        uint64_t bestScaled = UINT64_MAX;
+        uint64_t bestHoOuter = computeInfo_.hoOuter;
+        {
+            uint64_t totalBatches = 0;
+            for (uint64_t hoIdx = 0; hoIdx < computeInfo_.hoOuter; hoIdx++) {
+                uint64_t hoStart = hoIdx * bestHoF;
+                uint64_t hoEnd = std::min(hoStart + bestHoF, input_.hOut);
+                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
+            }
+            bestScaled = computeInfo_.blockFactor *
+                         (totalBatches * TILING_DOUBLE + computeInfo_.hoOuter * TILING_DOUBLE);
+        }
+
+        for (uint64_t tryHiF = computeInfo_.kernelHMax + 1; tryHiF <= input_.hIn; tryHiF++) {
+            computeInfo_.hiFactor = tryHiF;
+            computeInfo_.hoFactor = 1;
+            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+            if (computeInfo_.hoFactor <= 1) {
+                break;
+            }
+            CalUbBlockFactor(computeInfo_);
+            uint64_t hoOuter = computeInfo_.hoOuter;
+            uint64_t totalBatches = 0;
+            for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
+                uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
+                uint64_t hoEnd = std::min(hoStart + computeInfo_.hoFactor, input_.hOut);
+                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
+            }
+            uint64_t scaled = computeInfo_.blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
+            if (scaled * bestHoOuter < bestScaled * hoOuter) {
+                bestScaled = scaled;
+                bestHoOuter = hoOuter;
+                bestHiF = tryHiF;
+                bestHoF = computeInfo_.hoFactor;
+            }
+        }
+        computeInfo_.hiFactor = bestHiF;
+        computeInfo_.hoFactor = bestHoF;
+
+        OptimizeHoFactorForCores(computeInfo_);
     }
 
     if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
