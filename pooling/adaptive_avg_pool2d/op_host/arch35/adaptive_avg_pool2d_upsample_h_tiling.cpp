@@ -66,7 +66,7 @@ void AdaptiveAvgPool2dUpsampleHTiling::CalUbSplitSize() { CalCommonUbSplitSize(c
 bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn) + computeInfo_.inputQueSize;  // depth=2
     // UpsampleH uses vfLen-aligned wBuf instead of dataBlock-aligned
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t wBufBase = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;

@@ -34,8 +34,9 @@ using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitH
-    : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData> {
-    using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData>;
+    : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData,
+                                             /*INPUT_QUE_DEPTH=*/2> {
+    using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData, 2>;
 
 public:
     __aicore__ inline AdaptiveAvgPool2dSplitH(const AdaptivePool2dSplitHTilingData* tilingData, TPipe* pipe)
@@ -64,7 +65,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     }
     uint64_t dataBlock = AAP_UB_BLOCK_SIZE;
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut) * sizeof(int32_t), dataBlock);
-    this->InitBuffers(wBufSize, this->wInAlign_);
+    this->InitBuffers(wBufSize, this->wInAlign_, false);
 
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wIn) * sizeof(int32_t), dataBlock);
     this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);

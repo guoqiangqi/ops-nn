@@ -50,7 +50,11 @@ void AdaptiveAvgPool2dSplitWTiling::CalUbSplitSize() { CalCommonUbSplitSize(comp
 bool AdaptiveAvgPool2dSplitWTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, input_.wIn) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    occupy += computeInfo_.inputQueSize;  // inputQue double-buffered (depth=2)
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);  // sumBuf not allocated
+    return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()

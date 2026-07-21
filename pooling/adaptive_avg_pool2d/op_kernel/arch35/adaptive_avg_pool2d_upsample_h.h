@@ -41,8 +41,9 @@ using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dUpsampleH
-    : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData> {
-    using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData>;
+    : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData,
+                                             /*INPUT_QUE_DEPTH=*/2> {
+    using Base = AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData, 2>;
 
 public:
     __aicore__ inline AdaptiveAvgPool2dUpsampleH(const AdaptivePool2dUpsampleHTilingData* tilingData, TPipe* pipe)
@@ -66,7 +67,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_A
     }
     uint64_t vfLenI32 = AAP_V_REG_SIZE / sizeof(int32_t);
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut), vfLenI32) * sizeof(int32_t);
-    this->InitBuffers(wBufSize, this->wInAlign_);
+    this->InitBuffers(wBufSize, this->wInAlign_, true);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>

@@ -72,9 +72,11 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn) + computeInfo_.inputQueSize;  // depth=2
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);  // sumBuf not allocated
     uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
+    return (baseOccupy - sumBufSaving + wiBufSize) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()

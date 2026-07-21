@@ -124,10 +124,14 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 
     OptimizeHoFactorForCores(computeInfo_);
 
-    // inputQue is double-buffered: full-width W gives fewer, larger DMAs that hide the MTE2
-    // latency best. Refit hiFactor to the tighter double-buffer UB budget; if full-width W
-    // still doesn't fit even at hiFactor=1 (very large wIn), fall back to W-chunking so the
-    // chosen tiling is always UB-safe (avoids inputQue over-allocation / vec_error).
+    // inputQue is double-buffered. Full-width W gives fewer/larger DMAs that hide the MTE2
+    // latency best, so build a full-width candidate (refit hiFactor to the tighter UB budget,
+    // falling back to W-chunking for very large wIn) and adopt it only when it has fewer DMAs
+    // than the searched tiling — otherwise keep the searched result. Both candidates are
+    // UB-safe, so this never over-allocates inputQue.
+    const uint64_t srchHi = computeInfo_.hiFactor;
+    const uint64_t srchWIn = computeInfo_.wInFactor;
+    const uint64_t srchScore = EstimateSplitCDmaScore(computeInfo_);
     computeInfo_.wInFactor = input_.wIn;
     computeInfo_.hiFactor = computeInfo_.kernelHMax;
     while (computeInfo_.hiFactor > 1 && !meetUb()) {
@@ -135,6 +139,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
     if (!meetUb()) {
         BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+    }
+    if (EstimateSplitCDmaScore(computeInfo_) >= srchScore) {
+        computeInfo_.hiFactor = srchHi;
+        computeInfo_.wInFactor = srchWIn;
     }
 
     CalUbSplitSize();
