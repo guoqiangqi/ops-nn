@@ -494,7 +494,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
     auto attrs = context.GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && batchAxisMismatch) {
+    if (npuArch_ == NpuArch::DAV_3510 && BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && batchAxisMismatch) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2, y",
             Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(aShape).c_str(),

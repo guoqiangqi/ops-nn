@@ -190,7 +190,7 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
-    if (!IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
+    if (!IsNpuArch3510Series() || !IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
         return true;
     }
     const char* opTypeForLog = strcmp(fusedOpType, "") == 0 ? "empty" : fusedOpType;
