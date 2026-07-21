@@ -758,9 +758,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, const char* quantMode, const char* roundMode, 
     int64_t scaleAlg, double dstTypeMax, aclTensor* y, aclTensor* yScale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    auto y_dtype =x1->GetDataType();
-    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1ScaleOptional, x2Scale, biasOptional, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
-
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
@@ -768,11 +765,14 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
             dstTypeMax),
         DFX_OUT(y, yScale));
 
-    auto ret = CheckWeightNzParamsDAV3510(params.x1, params.x2);
+    auto ret = CheckWeightNzParamsDAV3510(x1, x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    auto y_dtype =x1->GetDataType();
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1ScaleOptional, x2Scale, biasOptional, y, yScale, transposeX1, transposeX2, groupSize, activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax};
+
     // 空tensor 处理
-    if (params.x1->IsEmpty() || params.x2->IsEmpty() || params.x1Scale->IsEmpty() || params.x2Scale->IsEmpty() ||
+    if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) || (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
         (params.bias != nullptr && params.bias->IsEmpty())) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale, bias",
