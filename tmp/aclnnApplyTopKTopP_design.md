@@ -183,6 +183,9 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
 | SetValue 到 GM 不落盘 | `SToMTE3Sync` / `MTE3ToSSync` 管线同步 | scatter 阶段每次 SetValue 前后包裹，防止 MTE3 cache line 回写覆盖 S 管线写 |
 | 无 BF16 硬件 | `#define bfloat16_t int16_t` + binary config 不注册 bf16 | bf16 路径不编译，实际不触发 |
 | top-p only 跨 core 竞争 | `SetMode(2)` 复用 combined kernel | kthValue=-1e30 旁路 top-k，避免独立 top-p kernel 的 v-split 问题 |
+| group 批量输出 DataCopy 对齐 | `GROUP_SIZE = BLOCK_BYTES / sizeof(outputT)` | fp32=8、fp16=16，确保 `GROUP_SIZE * vocab` 是 32B 整数倍，避免 DataCopy 截断丢数据 |
+| batch 间 sortedValueLocal 数据竞争 | `SToMTE2Sync()` | batch b 的 scatter（S 管线读 sortedValueLocal）与 batch b+1 的 DataCopy（MTE2 管线写 sortedValueLocal）需同步，否则读到下一 batch 的数据导致错误过滤 |
+| tiling outTensorBytes 计算偏差 | `outTensorBytes = BLOCK_BYTES * dataNumInit_` | 匹配 kernel 实际分配 `InitBuffer(outQueue, BLOCK_BYTES * dataNumInit_)`，旧值 `ubFactorElementAligned_ * inputDataTypeByte` 低估，导致 calUbSize_ 过大、calBuf 越界 UB |
 
 ### 5.3 Kernel 实例化
 
@@ -207,9 +210,11 @@ Output("out")           .DataType({DT_FLOAT, DT_FLOAT16, DT_BF16})  .Format(ND)
 dataNumInit_           = min(vocab, 1024)                      // 尾部块大小
 ubFactorElement_       = min(vocab, 1024)                      // UB 分块大小
 ubFactorElementAligned_ = CeilAlign(ubFactorElement_, dataPerBlock)
+GROUP_SIZE             = BLOCK_BYTES / sizeof(outputT)          // group 批量输出个数（fp32=8, fp16=16）
 batchPerCore_          = batchSize / coreNum
 tailBatch_             = batchSize % coreNum
-workspace              = 16MB + batchSize * BLOCK_BYTES * 2
+outTensorBytes         = BLOCK_BYTES * dataNumInit_             // 匹配 kernel 实际分配
+workspace              = 16MB + batchSize * BLOCK_BYTES * 2     // arch20 kernel 需存 mGmCumsumGTIndex + mGmRemVals
 ```
 
 ### 5.5 管线同步
@@ -324,6 +329,6 @@ PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
 
 | 路径 | 说明 |
 |------|------|
-| aclnn C API 直调 | ATK `pyaclnn` backend，直接调 `aclnnApplyTopKTopP` 两段式 |
-| opplugin (PyTorch) | ATK `npu` backend，调 `torch_npu.npu_top_k_top_p`，验证 opplugin → aclnn → vendor kernel 全链路 |
-| C++ example | `./test_aclnn_apply_top_k_top_p <vocabSize> [batchSize] [mode]` |
+| opplugin (PyTorch) | `torch_npu.npu_top_k_top_p`，验证 opplugin → aclnn → kernel 全链路 |
+| C++ example | 直接调 `aclnnApplyTopKTopP` 两段式，和 CPU 参考比对 |
+| opplugin 脚本 | `test_opplugin_shapes.py`：13 组 shape × 2 dtype × 3 模式 = 78 case |
