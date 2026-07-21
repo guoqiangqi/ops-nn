@@ -113,7 +113,7 @@ public:
             intriParams.dnNum = this->hiLoadL1;
             intriParams.nValue = this->wiLoadL1;
             intriParams.srcDnMatrixStride = self_->ctx.convTilingData->orgWi;
-            intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0;
+            intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0FmapTail;
         }
 
         if constexpr (Intf::groupOptPreloadFlag) {
@@ -181,7 +181,7 @@ public:
         intriParams.srcDValue = self_->ctx.convTilingData->orgCi;
         intriParams.dstNzC0Stride = this->hiLoadL1 * this->wiLoadL1;
         intriParams.dstNzNStride = 1;
-        intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0;
+        intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0FmapTail;
     }
 
     __aicore__ inline void SetNd2NzIntriParamsInputHWNC(Nd2NzParams& intriParams, uint64_t kAL1Iter)
@@ -195,7 +195,7 @@ public:
         intriParams.srcDValue = self_->ctx.convTilingData->orgCi * self_->ctx.convTilingData->batch;
         intriParams.dstNzC0Stride = this->hiLoadL1 * this->wiLoadL1;
         intriParams.dstNzNStride = 1;
-        intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0;
+        intriParams.dstNzMatrixStride = this->wiLoadL1 * Intf::k0FmapTail;
     }
 
     __aicore__ inline void SetNd2NzIntriParamsC04InputHWNC(Nd2NzParams& intriParams)
@@ -573,7 +573,7 @@ private:
     }
 
     __aicore__ inline void SetNd2NzIntriParamsC04(Nd2NzParams &intriParams, uint64_t ndNum, uint64_t nValue)
-    {   
+    {
         intriParams.ndNum = ndNum;
         intriParams.nValue = nValue;
         intriParams.dValue = self_->ctx.convTilingData->singleCoreCi;
