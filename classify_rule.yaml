@@ -1088,10 +1088,7 @@ matmul-quant@ops-nn:
       - ops/ops-nn/matmul/*/op_api/*/*.h
       - ops/ops-nn/matmul/*/op_graph/*.h
       - ops/ops-nn/matmul/*/op_graph/*/*.h
-      - ops/ops-nn/matmul/*/op_kernel/*/*_tiling_key.h
-      - ops/ops-nn/matmul/*/op_kernel/*/*_tiling_data.h
-      - ops/ops-nn/matmul/*/op_kernel/*_tiling_key.h
-      - ops/ops-nn/matmul/*/op_kernel/*_tiling_data.h
+      - ops/ops-nn/matmul/*/op_kernel/
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
 
