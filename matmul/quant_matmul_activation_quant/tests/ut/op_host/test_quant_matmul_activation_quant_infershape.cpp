@@ -9,159 +9,213 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <vector>
 
-#include "log/log.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
+#include "ut_op_common.h"
+#include "infershape_test_util.h"
+#include "test_cube_util.h"
+#include "runtime/infer_shape_range_context.h"
 #include "kernel_run_context_facker.h"
-#include "register/op_impl_registry.h"
+#include "log/log.h"
+#include "ut_string_utils.h"
+
+using namespace ut_str;
 
 namespace {
 
-class TestQuantMatmulActivationQuantInferShape : public testing::Test {
+struct QuantMatmulActivationQuantInferShapeParam {
+    std::string caseName;
+    size_t inputNum = 0UL;
+    gert::Shape x1;
+    gert::Shape x2;
+    gert::Shape x1Scale;
+    gert::Shape x2Scale;
+    gert::Shape bias;
+    ge::DataType x1Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType x2Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType x1ScaleDtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType x2ScaleDtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType biasDtype = ge::DT_FLOAT;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType yScaleDtype = ge::DT_FLOAT8_E8M0;
+    bool x2IsNz = true;
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    int64_t groupSize = 0;
+    std::string activationType = "gelu_tanh";
+    std::string quantMode = "mx";
+    std::string roundMode = "rint";
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 6.0f;
+    graphStatus expectStatus = ge::GRAPH_SUCCESS;
+    gert::Shape expectY;
+    gert::Shape expectYScale;
 };
 
-// ---------------------------------------------------------------------------
-// Case 1: basic valid shapes — FF, no bias, E4M3FN
-// ---------------------------------------------------------------------------
-TEST_F(TestQuantMatmulActivationQuantInferShape, basic_ff_nobias_e4m3)
+static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
 {
-    auto inferShapeFunc =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulActivationQuant")->infer_shape;
+    std::vector<QuantMatmulActivationQuantInferShapeParam> params;
+    std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
+    std::string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
+                                  "test_quant_matmul_activation_quant_infershape.csv");
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        return params;
+    }
+
+    std::string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        if (Trim(line).empty()) {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+        std::vector<std::string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 25UL) {
+            continue;
+        }
+
+        QuantMatmulActivationQuantInferShapeParam param;
+        size_t idx = 0UL;
+        param.caseName = Trim(cols[idx++]);
+        param.inputNum = static_cast<size_t>(ParseInt64OrDefault(cols[idx++], 0));
+        param.x1 = ParseShape(cols[idx++]);
+        param.x2 = ParseShape(cols[idx++]);
+        param.x1Scale = ParseShape(cols[idx++]);
+        param.x2Scale = ParseShape(cols[idx++]);
+        param.bias = ParseShape(cols[idx++]);
+        param.x1Dtype = ParseDtype(cols[idx++]);
+        param.x2Dtype = ParseDtype(cols[idx++]);
+        param.x1ScaleDtype = ParseDtype(cols[idx++]);
+        param.x2ScaleDtype = ParseDtype(cols[idx++]);
+        param.biasDtype = ParseDtype(cols[idx++]);
+        param.yDtype = ParseDtype(cols[idx++]);
+        param.yScaleDtype = ParseDtype(cols[idx++]);
+        param.x2IsNz = (Trim(cols[idx++]) == "NZ");
+        param.transposeX1 = ParseBool(cols[idx++]);
+        param.transposeX2 = ParseBool(cols[idx++]);
+        param.groupSize = ParseInt64OrDefault(cols[idx++], 0);
+        param.activationType = Trim(cols[idx++]);
+        param.quantMode = Trim(cols[idx++]);
+        param.roundMode = Trim(cols[idx++]);
+        param.scaleAlg = ParseInt64OrDefault(cols[idx++], 0);
+        param.dstTypeMax = static_cast<float>(std::stod(Trim(cols[idx++])));
+        param.expectStatus = ParseGraphStatus(cols[idx++], ge::GRAPH_SUCCESS);
+        std::string expectYStr = Trim(cols[idx++]);
+        std::string expectYScaleStr = Trim(cols[idx++]);
+        if (!expectYStr.empty()) {
+            param.expectY = ParseShape(expectYStr);
+        }
+        if (!expectYScaleStr.empty()) {
+            param.expectYScale = ParseShape(expectYScaleStr);
+        }
+        params.push_back(param);
+    }
+
+    return params;
+}
+
+class TestQuantMatmulActivationQuantInferShape
+    : public testing::TestWithParam<QuantMatmulActivationQuantInferShapeParam> {
+protected:
+    static void SetUpTestCase() {}
+
+    static void TearDownTestCase() {}
+};
+
+TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
+{
+    const auto& param = GetParam();
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulActivationQuant"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulActivationQuant")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    const int64_t M = 128;
-    const int64_t K = 512;
-    const int64_t N = 256;
+    gert::StorageShape x1Shape;
+    x1Shape.MutableOriginShape() = param.x1;
+    x1Shape.MutableStorageShape() = param.x1;
 
-    gert::StorageShape x1Shape({M, K}, {M, K});
     gert::StorageShape x2Shape;
-    x2Shape.MutableOriginShape() = gert::Shape({K, N});
-    x2Shape.MutableStorageShape() = gert::Shape({K / 16, N / 16, 16, 16});
-    gert::StorageShape x1ScaleShape({M, K / 32}, {M, K / 32});
-    gert::StorageShape x2ScaleShape({K / 32, N}, {K / 32, N});
+    x2Shape.MutableOriginShape() = param.x2;
+    if (param.x2IsNz && param.x2.GetDimNum() >= 2UL) {
+        int64_t dim0 = param.x2.GetDim(param.x2.GetDimNum() - 2UL);
+        int64_t dim1 = param.x2.GetDim(param.x2.GetDimNum() - 1UL);
+        x2Shape.MutableStorageShape() = gert::Shape({dim0 / 16, dim1 / 16, 16, 16});
+        for (size_t i = 0UL; i < param.x2.GetDimNum() - 2UL; ++i) {
+            x2Shape.MutableStorageShape().SetDim(i, param.x2.GetDim(i));
+        }
+    } else {
+        x2Shape.MutableStorageShape() = param.x2;
+    }
+
+    gert::StorageShape x1ScaleShape;
+    x1ScaleShape.MutableOriginShape() = param.x1Scale;
+    x1ScaleShape.MutableStorageShape() = param.x1Scale;
+
+    gert::StorageShape x2ScaleShape;
+    x2ScaleShape.MutableOriginShape() = param.x2Scale;
+    x2ScaleShape.MutableStorageShape() = param.x2Scale;
+
+    gert::StorageShape biasShape;
+    biasShape.MutableOriginShape() = param.bias;
+    biasShape.MutableStorageShape() = param.bias;
+
     gert::StorageShape yShape;
     gert::StorageShape yScaleShape;
 
-    auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(5, 2)
-        .IrInstanceNum({1, 1, 1, 1, 1})
-        .InputShapes({&x1Shape, &x2Shape, &x1ScaleShape, &x2ScaleShape, nullptr})
-        .OutputShapes({&yShape, &yScaleShape})
-        .NodeInputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
-        .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                    {"activation_type", Ops::NN::AnyValue::CreateFrom<string>("gelu_tanh")},
-                    {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("mx")},
-                    {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
-                    {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(6.0f)}})
-        .Build();
+    // New op def input order: x1(0), x2(1), bias(2), x1Scale(3), x2Scale(4)
+    bool hasBias = (param.bias.GetDimNum() > 0UL);
+    std::vector<gert::StorageShape*> inputShapes = {
+        &x1Shape, &x2Shape,
+        hasBias ? &biasShape : nullptr,
+        &x1ScaleShape, &x2ScaleShape
+    };
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    std::vector<uint32_t> irInstanceNum(inputShapes.size(), 1U);
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .NodeIoNum(inputShapes.size(), 2)
+                             .IrInstanceNum(irInstanceNum)
+                             .InputShapes(inputShapes)
+                             .OutputShapes({&yShape, &yScaleShape})
+                             .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND,
+                                          param.x2IsNz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
+                             .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, param.yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},
+                                         {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
+                                         {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
+                                         {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
+                                         {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
+                                         {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
+                                         {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
+                                         {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(param.dstTypeMax)}})
+                             .Build();
+
+    auto ret = inferShapeFunc(contextHolder.GetContext<gert::InferShapeContext>());
+    ASSERT_EQ(ret, param.expectStatus) << "caseName=" << param.caseName;
+    if (ret == ge::GRAPH_SUCCESS && param.expectY.GetDimNum() > 0UL) {
+        auto outputY = contextHolder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+        ASSERT_EQ(Ops::Base::ToString(*outputY), Ops::Base::ToString(param.expectY))
+            << "caseName=" << param.caseName;
+    }
+    if (ret == ge::GRAPH_SUCCESS && param.expectYScale.GetDimNum() > 0UL) {
+        auto outputYScale = contextHolder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+        ASSERT_EQ(Ops::Base::ToString(*outputYScale), Ops::Base::ToString(param.expectYScale))
+            << "caseName=" << param.caseName;
+    }
 }
 
-// ---------------------------------------------------------------------------
-// Case 2: transpose X2 + bias + E5M2
-// ---------------------------------------------------------------------------
-TEST_F(TestQuantMatmulActivationQuantInferShape, transpose_x2_bias_e5m2)
-{
-    auto inferShapeFunc =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulActivationQuant")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
+INSTANTIATE_TEST_CASE_P(QuantMatmulActivationQuantInferShapeCsv, TestQuantMatmulActivationQuantInferShape,
+                        testing::ValuesIn(GetParams()));
 
-    const int64_t M = 64;
-    const int64_t K = 256;
-    const int64_t N = 512;
-
-    gert::StorageShape x1Shape({M, K}, {M, K});
-    gert::StorageShape x2Shape;
-    x2Shape.MutableOriginShape() = gert::Shape({N, K});
-    x2Shape.MutableStorageShape() = gert::Shape({N / 16, K / 16, 16, 16});
-    gert::StorageShape x1ScaleShape({M, K / 32}, {M, K / 32});
-    gert::StorageShape x2ScaleShape({K / 32, N}, {K / 32, N});
-    gert::StorageShape biasShape({N}, {N});
-    gert::StorageShape yShape;
-    gert::StorageShape yScaleShape;
-
-    auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(5, 2)
-        .IrInstanceNum({1, 1, 1, 1, 1})
-        .InputShapes({&x1Shape, &x2Shape, &x1ScaleShape, &x2ScaleShape, &biasShape})
-        .OutputShapes({&yShape, &yScaleShape})
-        .NodeInputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
-        .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                    {"activation_type", Ops::NN::AnyValue::CreateFrom<string>("gelu_erf")},
-                    {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("mx")},
-                    {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
-                    {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(6.0f)}})
-        .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-// ---------------------------------------------------------------------------
-// Case 3: batch dims (3D x1 and x2)
-// ---------------------------------------------------------------------------
-TEST_F(TestQuantMatmulActivationQuantInferShape, batch_3d)
-{
-    auto inferShapeFunc =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulActivationQuant")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-
-    const int64_t B = 4;
-    const int64_t M = 128;
-    const int64_t K = 512;
-    const int64_t N = 256;
-
-    gert::StorageShape x1Shape({B, M, K}, {B, M, K});
-    gert::StorageShape x2Shape;
-    x2Shape.MutableOriginShape() = gert::Shape({B, K, N});
-    x2Shape.MutableStorageShape() = gert::Shape({B, K / 16, N / 16, 16, 16});
-    gert::StorageShape x1ScaleShape({B, M, K / 32}, {B, M, K / 32});
-    gert::StorageShape x2ScaleShape({B, K / 32, N}, {B, K / 32, N});
-    gert::StorageShape yShape;
-    gert::StorageShape yScaleShape;
-
-    auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(5, 2)
-        .IrInstanceNum({1, 1, 1, 1, 1})
-        .InputShapes({&x1Shape, &x2Shape, &x1ScaleShape, &x2ScaleShape, nullptr})
-        .OutputShapes({&yShape, &yScaleShape})
-        .NodeInputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                    {"activation_type", Ops::NN::AnyValue::CreateFrom<string>("gelu_tanh")},
-                    {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("mx")},
-                    {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
-                    {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(6.0f)}})
-        .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-}  // namespace
+} // namespace

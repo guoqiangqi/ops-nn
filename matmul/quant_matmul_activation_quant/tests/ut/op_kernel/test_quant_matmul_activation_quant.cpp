@@ -32,8 +32,8 @@ using namespace std;
 
 // Kernel declaration — matches the op's kernel source
 extern "C" __global__ __aicore__ void quant_matmul_activation_quant(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
+    GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
     GM_ADDR tilingGM);
 
 // ============================================================================
@@ -144,17 +144,17 @@ TEST_F(QuantMatmulActivationQuantKernelTest, kernel_basic_ff_nobias_e4m3)
     tilingData->dstTypeMax     = 6.0f;
 
     // Kernel wrapper — A_TRANS=0, B_TRANS=0, FULL_LOAD_MODE=0
-    auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
-                            GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale,
+    auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
+                            GM_ADDR y, GM_ADDR y_scale,
                             GM_ADDR workspace, GM_ADDR tiling) {
         ::quant_matmul_activation_quant<0, 0, 0>(
-            x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, tiling);
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 1;
     ICPU_SET_TILING_KEY(1004);
     ICPU_RUN_KF(kernelWrapper, blockDim,
-                x1GM, x2GM, x1ScaleGM, x2ScaleGM, biasGM, yGM, yScaleGM, workspace, tiling);
+                x1GM, x2GM, biasGM, x1ScaleGM, x2ScaleGM, yGM, yScaleGM, workspace, tiling);
 
     // Write output for comparison
     WriteFile(path + "/quant_matmul_activation_quant_data/output.bin", yGM, ySize);
@@ -264,17 +264,17 @@ TEST_F(QuantMatmulActivationQuantKernelTest, kernel_transposeX2_bias_e4m3)
     tilingData->roundMode      = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
     tilingData->dstTypeMax     = 6.0f;
 
-    auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
-                            GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale,
+    auto kernelWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
+                            GM_ADDR y, GM_ADDR y_scale,
                             GM_ADDR workspace, GM_ADDR tiling) {
         ::quant_matmul_activation_quant<0, 1, 0>(
-            x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, tiling);
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 1;
     ICPU_SET_TILING_KEY(1004);
     ICPU_RUN_KF(kernelWrapper, blockDim,
-                x1GM, x2GM, x1ScaleGM, x2ScaleGM, biasGM, yGM, yScaleGM, workspace, tiling);
+                x1GM, x2GM, biasGM, x1ScaleGM, x2ScaleGM, yGM, yScaleGM, workspace, tiling);
 
     WriteFile(path + "/quant_matmul_activation_quant_data/output.bin", yGM, ySize);
     WriteFile(path + "/quant_matmul_activation_quant_data/output_scale.bin", yScaleGM, yScaleSize);
