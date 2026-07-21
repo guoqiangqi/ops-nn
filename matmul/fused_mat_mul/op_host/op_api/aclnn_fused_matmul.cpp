@@ -186,8 +186,8 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* x2, const aclTe
     return true;
 }
 
-static bool CheckNoBroadcastBatchShape(
-    const aclTensor* x, const aclTensor* x2, const aclTensor* y, const char* fusedOpType)
+static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, const aclTensor* y,
+                                       const char* fusedOpType)
 {
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();

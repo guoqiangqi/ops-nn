@@ -58,8 +58,8 @@ static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
 
 // Remove an op type from this set when x1/x2 batch-axis broadcast is supported for that type.
-static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {
-    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"};
+static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {"",         "16cast32",  "add", "mul",
+                                                                           "gelu_erf", "gelu_tanh", "relu"};
 
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
@@ -482,8 +482,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext
     const bool batch2Mismatch = batchInfo.batchA2 != batchInfo.batchB2;
     const bool batch1Mismatch = batchInfo.batchA1 != batchInfo.batchB1;
     const bool batch0Mismatch = batchInfo.batchA0 != batchInfo.batchB0;
-    const bool batchAxisMismatch =
-        aDims != bDims || batch3Mismatch || batch2Mismatch || batch1Mismatch || batch0Mismatch;
+    const bool batchAxisMismatch = aDims != bDims || batch3Mismatch || batch2Mismatch || batch1Mismatch ||
+                                   batch0Mismatch;
     const bool batch3Invalid = batch3Mismatch && batchInfo.batchA3 != 1UL && batchInfo.batchB3 != 1UL;
     const bool batch2Invalid = batch2Mismatch && batchInfo.batchA2 != 1UL && batchInfo.batchB2 != 1UL;
     const bool batch1Invalid = batch1Mismatch && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
