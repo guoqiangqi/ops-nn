@@ -292,7 +292,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeDtype()
         return false);
     this->inputParams_.bDtype = wDesc->GetDataType();
 
-    auto scaleDesc = this->context_->GetInputDesc(X2_SCALE_INDEX);
+    auto scaleDesc = this->context_->GetOptionalInputDesc(X2_SCALE_INDEX);
     this->inputParams_.scaleDtype = scaleDesc != nullptr ? scaleDesc->GetDataType() : this->inputParams_.scaleDtype;
 
     auto pertokenScaleDesc = this->context_->GetOptionalInputDesc(X1_SCALE_INDEX);
