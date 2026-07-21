@@ -10,7 +10,7 @@
 
 #include <torch/extension.h>
 #include "aclnnop/aclnn_grouped_dynamic_mx_quant_with_dual_axis.h"
-#include "../common/aclnn_common.h"
+#include "aclnn_common.h"
 
 namespace cann_ops_nn {
 namespace quant {
