@@ -122,6 +122,10 @@ struct EuclideanNormCtx {
     // ─── group 模板 ───
     bool isGroup = false;
     int64_t rGroupCnt = 0;
+
+    // ─── fast 模板（路径 A）───
+    bool isFast = false;
+    int64_t fastWsElems = 0; // workspace 元素数 = groupCnt × coresPerGroup × outLanes
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -781,6 +785,8 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Eucl
             }
         }
         usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
+    } else if (ctx.isFast) {
+        usrSize = static_cast<size_t>(ctx.fastWsElems) * sizeof(float);
     }
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -957,14 +963,314 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, Euclidean
     OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),  // templateType
-                                                  static_cast<uint64_t>(1U),  // isEmptyTensor
-                                                  static_cast<uint64_t>(0U)); // isTailR
+                                                   static_cast<uint64_t>(1U),  // isEmptyTensor
+                                                   static_cast<uint64_t>(0U),  // isTailR
+                                                   static_cast<uint64_t>(0U),  // isFastRARA
+                                                   static_cast<uint64_t>(0U)); // isFast
     context->SetTilingKey(tilingKey);
     const uint32_t blockDim = static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1));
     context->SetBlockDim(blockDim);
 
     OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// fast 模板门控（路径 A：偶数轴 tail-R，内块 [A,R,A,R]，两段式 + workspace）
+//
+// 命中条件（窄门控，只针对交错 A-R 布局导致 MTE2 碎读的场景）：
+//   1. dtype ∈ {fp32, fp16, bf16}（int32 不走 fast）
+//   2. PreprocessPattern 后 axisNum 为偶数且 ≥6，严格 ARAR...AR（A 起头交替，isTailR）
+//   3. 内块 = 末 4 轴 [A,R,A,R]（S=axisNum-4），物理连续（stride 校验）
+//   4. rows 轴 = 轴[S-1]（R），stride == innerElems（内块连续于其后）
+//   5. 内块可整块放进 UB（chunkA0 == szA0，无需分块 —— 分块实测负收益）
+//   6. 外层 A 轴乘积（groupCnt）≤ coreNum
+//   7. burst 病态：最内 R 轴 × dtypeSize ≤ 16B（连续大 burst 的收益区）
+//   8. rows 轴够大（≥ kFastMinRows）
+// 不命中返回 false，回退到 fast-RARA / normal / group。
+// ─────────────────────────────────────────────────────────────────────────────
+static constexpr int64_t kFastMaxBurstBytes = 16; // 最内 R 轴 burst 上限（病态区判据）
+static constexpr int64_t kFastMinRows = 8;        // rows 轴最小切分/累加规模
+
+static bool TryComputeFastTiling(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    if (ctx.xDtype != ge::DT_FLOAT && ctx.xDtype != ge::DT_FLOAT16 && ctx.xDtype != ge::DT_BF16) {
+        return false; // fp32/fp16/bf16 only
+    }
+    const int32_t N = ctx.axisNum;
+    if (N < 6 || (N % 2) != 0) {
+        return false; // 偶数轴 ≥6（tail-R）
+    }
+    if (!ctx.isTailR) {
+        return false;
+    }
+
+    int64_t axisStride[MAX_PATTERN_RANK] = {0};
+    ComputeAxisStrides(ctx, axisStride);
+
+    const int32_t S = N - 4;           // 内块起始（末 4 轴 [A,R,A,R]）
+    const int32_t rowsAxisIdx = N - 5; // 内块前的 R 轴，被切分 + 连续载入
+    const int64_t A0 = ctx.axisShape[static_cast<size_t>(S)];
+    const int64_t R0 = ctx.axisShape[static_cast<size_t>(S + 1)];
+    const int64_t A1 = ctx.axisShape[static_cast<size_t>(S + 2)];
+    const int64_t R1 = ctx.axisShape[static_cast<size_t>(S + 3)];
+    const int64_t innerElems = A0 * R0 * A1 * R1;
+    const int64_t outLanes = A0 * A1;
+
+    // 连续性校验：内块最内轴 stride 必须为 1，rows 轴 stride == innerElems
+    if (axisStride[N - 1] != 1) {
+        return false;
+    }
+    if (axisStride[rowsAxisIdx] != innerElems) {
+        return false;
+    }
+    // 内块整块字节数须 32B 对齐（kernel 连续 DataCopy 逐 row 载入）
+    if ((innerElems * ctx.dtypeSize) % 32 != 0) {
+        return false;
+    }
+    // burst 病态判据：最内 R 轴（R1）× dtypeSize ≤ 16B
+    if (R1 * ctx.dtypeSize > kFastMaxBurstBytes) {
+        return false;
+    }
+    // rows 轴够大
+    const int64_t rowsSize = ctx.axisShape[static_cast<size_t>(rowsAxisIdx)];
+    if (rowsSize < kFastMinRows) {
+        return false;
+    }
+
+    const int64_t sliceStride = R0 * A1 * R1; // 一个 A0 面的元素数
+
+    // 固定 buffer（与 chunkA0 无关）：tmp(16K) + partBuf + outQ
+    const int64_t fixedIndep = 16 * 1024 + Ops::Base::CeilAlign(outLanes, static_cast<int64_t>(8)) * 4 * 2;
+    const int64_t avail = ctx.ubSize - fixedIndep;
+    if (avail <= 0) {
+        return false;
+    }
+
+    // 每单位 chunkA0 的字节：inQ(2×sliceStride×dtypeSize) + acc(sliceStride×4) + red(R0*A1×4) + plane(R0×4) + dstA4(4)
+    const int64_t perA0 = 2 * sliceStride * ctx.dtypeSize + sliceStride * 4 + R0 * A1 * 4 + R0 * 4 + 4;
+    int64_t chunkA0 = avail / perA0;
+    if (chunkA0 < 1) {
+        return false;
+    }
+    if (chunkA0 > A0) {
+        chunkA0 = A0;
+    }
+    // 内块需整块放下（分块实测负收益）
+    if (chunkA0 < A0) {
+        return false;
+    }
+
+    const int64_t chunkElems = chunkA0 * sliceStride;
+    // 余量内提 rowsPerLoad（增大 burst）
+    const int64_t usedAtRpl1 = fixedIndep + 2 * chunkElems * ctx.dtypeSize + chunkElems * 4
+                             + chunkA0 * R0 * A1 * 4 + chunkA0 * R0 * 4
+                             + Ops::Base::CeilAlign(chunkA0, static_cast<int64_t>(8)) * 4;
+    int64_t rowsPerLoad = 1;
+    const int64_t spare = ctx.ubSize - usedAtRpl1;
+    if (spare > 0) {
+        rowsPerLoad += spare / (2 * chunkElems * ctx.dtypeSize);
+    }
+    if (rowsPerLoad > 8) {
+        rowsPerLoad = 8;
+    }
+    if (rowsPerLoad > rowsSize) {
+        rowsPerLoad = rowsSize;
+    }
+    if (rowsPerLoad < 1) {
+        rowsPerLoad = 1;
+    }
+
+    // 分组 & 多核：group = ∏ 外层 A 轴（偶数轴 < S），coresPerGroup 切 rows 轴
+    int64_t groupCnt = 1;
+    for (int32_t i = 0; i < S; ++i) {
+        if (i % 2 == 0) {
+            groupCnt *= ctx.axisShape[static_cast<size_t>(i)];
+        }
+    }
+    if (groupCnt <= 0 || groupCnt > ctx.coreNum) {
+        return false;
+    }
+    int64_t coresPerGroup = ctx.coreNum / groupCnt;
+    if (coresPerGroup < 1) {
+        coresPerGroup = 1;
+    }
+    if (coresPerGroup > rowsSize) {
+        coresPerGroup = rowsSize;
+    }
+    const int64_t usedCoreNum = groupCnt * coresPerGroup;
+
+    // 填 tilingdata
+    EuclideanNormTilingData* td = context->GetTilingData<EuclideanNormTilingData>();
+    if (td == nullptr) {
+        OP_LOGE(context, "tilingdata is null in TryComputeFastTiling");
+        return false;
+    }
+    if (memset_s(td, sizeof(EuclideanNormTilingData), 0, sizeof(EuclideanNormTilingData)) != EOK) {
+        OP_LOGE(context, "memset tilingdata error in TryComputeFastTiling");
+        return false;
+    }
+
+    td->axisNum = ctx.axisNum;
+    for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
+        td->axisShape[i] = (i < ctx.axisNum) ? ctx.axisShape[static_cast<size_t>(i)] : 1;
+        td->axisStride[i] = (i < ctx.axisNum) ? axisStride[i] : 0;
+    }
+    td->usedCoreNum = static_cast<int32_t>(usedCoreNum);
+    td->fastInnerStart = S;
+    td->fastGroupCnt = groupCnt;
+    td->fastCoresPerGroup = coresPerGroup;
+    td->fastRowsAxisIdx = rowsAxisIdx;
+    td->fastRowsPerLoad = rowsPerLoad;
+    td->fastInnerChunkA0 = chunkA0;
+
+    ctx.isFast = true;
+    ctx.fastWsElems = groupCnt * coresPerGroup * outLanes;
+
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),  // templateType
+                                                   static_cast<uint64_t>(0U),  // isEmptyTensor
+                                                   static_cast<uint64_t>(0U),  // isTailR
+                                                   static_cast<uint64_t>(0U),  // isFastRARA
+                                                   static_cast<uint64_t>(1U)); // isFast
+    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(static_cast<uint32_t>(std::max(usedCoreNum, static_cast<int64_t>(1))));
+
+    // workspace: fast 模板 coresPerGroup>1 时需两段式 workspace（groupCnt×coresPerGroup×outLanes×fp32）
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return false);
+
+    OP_LOGI(context,
+            "EuclideanNorm fast: axisNum=%d groupCnt=%ld coresPerGroup=%ld usedCoreNum=%ld "
+            "rowsSize=%ld rowsPerLoad=%ld chunkA0=%ld innerElems=%ld outLanes=%ld",
+            ctx.axisNum, groupCnt, coresPerGroup, usedCoreNum, rowsSize, rowsPerLoad, chunkA0, innerElems, outLanes);
+    return true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// fast-RARA 模板门控（路径 B：奇数轴 tail-A，内块 [R,A,R,A]，无 workspace）
+//
+// 命中条件（窄门控，只针对交错 A-R 布局导致 MTE2 碎读的场景）：
+//   1. dtype ∈ {fp32, fp16, bf16}（int32 不走 fast-RARA）
+//   2. PreprocessPattern 后 axisNum 为奇数且 ≥7，严格 ARAR...A（tail-A，isTailR==false）
+//   3. 内块 = 末 4 轴 [R,A,R,A]（S=axisNum-4），物理连续（stride 校验：最内轴 stride==1，R0 轴 stride==innerRowElems）
+//   4. 内块一行字节数须 32B 对齐（kernel 连续 DataCopy 载入）
+//   5. slab 数 = ∏(内块外 A 轴) ≥ 1 且 slabCnt*2 ≥ coreNum（并行度足够，每核独占 slab）
+//   6. innerRowElems ≥ 512（每行 ≥ 2KB 才有连续大 burst 价值）
+//   7. UB 预算可放下一块 chunkR0 ≥ 1
+// 不命中返回 false，回退 normal/group。
+// ─────────────────────────────────────────────────────────────────────────────
+static bool TryFastRARATiling(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    if (ctx.xDtype != ge::DT_FLOAT && ctx.xDtype != ge::DT_FLOAT16 && ctx.xDtype != ge::DT_BF16) {
+        return false; // fp32/fp16/bf16
+    }
+    const int32_t N = ctx.axisNum;
+    if (N < 7 || (N % 2) != 1) {
+        return false; // 奇数轴 ≥7（tail-A）
+    }
+    if (ctx.isTailR) {
+        return false; // 需 tail-A
+    }
+
+    int64_t axisStride[MAX_PATTERN_RANK] = {0};
+    ComputeAxisStrides(ctx, axisStride);
+
+    const int32_t S = N - 4; // 内块起始（末 4 轴 [R,A,R,A]）
+    const int64_t R0 = ctx.axisShape[static_cast<size_t>(S)];
+    const int64_t A0 = ctx.axisShape[static_cast<size_t>(S + 1)];
+    const int64_t R1 = ctx.axisShape[static_cast<size_t>(S + 2)];
+    const int64_t A1 = ctx.axisShape[static_cast<size_t>(S + 3)];
+    const int64_t innerRowElems = A0 * R1 * A1; // 固定 R0 的一行
+    const int64_t outLanes = A0 * A1;
+
+    // 连续性校验
+    if (axisStride[N - 1] != 1) {
+        return false;
+    }
+    if (axisStride[S] != innerRowElems) {
+        return false;
+    }
+    // 内块一行字节数须 32B 对齐（kernel 连续 DataCopy 载入 chunkR0×innerRowElems 元素）
+    if ((innerRowElems * ctx.dtypeSize) % 32 != 0) {
+        return false;
+    }
+
+    // slab = ∏(内块外 A 轴，偶数轴 < S)
+    int64_t slabCnt = 1;
+    for (int32_t i = 0; i < S; ++i) {
+        if (i % 2 == 0) {
+            slabCnt *= ctx.axisShape[static_cast<size_t>(i)];
+        }
+    }
+    if (slabCnt < 1) {
+        return false;
+    }
+    // slab 太少则并行度不足（每核独占 slab，无跨核切 R）→ 大量核闲置，fast 无优势。
+    if (slabCnt * 2 < ctx.coreNum) {
+        return false;
+    }
+    // 内块每行太小时，连续载入无 MTE2 收益，反被每 slab 的 ReduceStep2 屏障 + 小规约开销拖垮。
+    if (innerRowElems < 512) {
+        return false;
+    }
+
+    // UB 预算：inQ(DB=2 × chunkR0 × innerRowElems × dtypeSize) + acc(innerRowElems×4,fp32)
+    //          + tmp(16K) + plane(R1*A1×4) + part+outQ
+    const int64_t fixedBytes = innerRowElems * 4        // acc（fp32）
+                             + 16 * 1024                // tmp
+                             + R1 * A1 * 4              // plane
+                             + Ops::Base::CeilAlign(outLanes, static_cast<int64_t>(8)) * 4 * 2; // part + outQ
+    const int64_t avail = ctx.ubSize - fixedBytes;
+    if (avail <= 0) {
+        return false;
+    }
+    int64_t chunkR0 = avail / (2 * innerRowElems * ctx.dtypeSize); // DB=2，inQ 存 D_T
+    if (chunkR0 < 1) {
+        return false;
+    }
+    if (chunkR0 > R0) {
+        chunkR0 = R0;
+    }
+    if (chunkR0 > 8) {
+        chunkR0 = 8; // 收敛，8×innerRowElems 已足够大 burst
+    }
+
+    int64_t usedCoreNum = (slabCnt < ctx.coreNum) ? slabCnt : ctx.coreNum;
+
+    // 填 tilingdata
+    EuclideanNormTilingData* td = context->GetTilingData<EuclideanNormTilingData>();
+    if (td == nullptr) {
+        OP_LOGE(context, "tilingdata is null in TryFastRARATiling");
+        return false;
+    }
+    if (memset_s(td, sizeof(EuclideanNormTilingData), 0, sizeof(EuclideanNormTilingData)) != EOK) {
+        OP_LOGE(context, "memset tilingdata error in TryFastRARATiling");
+        return false;
+    }
+
+    td->axisNum = ctx.axisNum;
+    for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
+        td->axisShape[i] = (i < ctx.axisNum) ? ctx.axisShape[static_cast<size_t>(i)] : 1;
+        td->axisStride[i] = (i < ctx.axisNum) ? axisStride[i] : 0;
+    }
+    td->usedCoreNum = static_cast<int32_t>(usedCoreNum);
+    td->fastInnerStart = S;
+    td->raraSlabCnt = slabCnt;
+    td->raraChunkR0 = chunkR0;
+
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),  // templateType
+                                                   static_cast<uint64_t>(0U),  // isEmptyTensor
+                                                   static_cast<uint64_t>(0U),  // isTailR
+                                                   static_cast<uint64_t>(1U),  // isFastRARA
+                                                   static_cast<uint64_t>(0U)); // isFast
+    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(static_cast<uint32_t>(std::max(usedCoreNum, static_cast<int64_t>(1))));
+
+    // workspace: fast-RARA 无 usrSize（无跨核合并），仅系统 workspace
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return false);
+
+    OP_LOGI(context, "EuclideanNorm fast-RARA: axisNum=%d slabCnt=%ld chunkR0=%ld usedCoreNum=%ld innerRowElems=%ld",
+            ctx.axisNum, slabCnt, chunkR0, usedCoreNum, innerRowElems);
+    return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -988,6 +1294,16 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
+    // fast 模板门控（路径 A：偶数轴 tail-R，窄条件命中即用，否则回退）
+    if (TryComputeFastTiling(context, ctx)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // fast-RARA 模板门控（路径 B：7 轴 tail-A，窄条件命中即用，否则回退 normal/group）
+    if (TryFastRARATiling(context, ctx)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     ComputeAUbFactor(ctx);
     OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(ExpandAIfRFullyLoaded(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
@@ -1006,8 +1322,10 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isGroup ? 1U : 0U),
-                                                  static_cast<uint64_t>(0U),
-                                                  static_cast<uint64_t>(ctx.isTailR ? 1U : 0U));
+                                                   static_cast<uint64_t>(0U),
+                                                   static_cast<uint64_t>(ctx.isTailR ? 1U : 0U),
+                                                   static_cast<uint64_t>(0U), // isFastRARA
+                                                   static_cast<uint64_t>(0U)); // isFast
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
