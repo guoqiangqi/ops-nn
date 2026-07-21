@@ -94,12 +94,11 @@ template <class X_DTYPE>
 __aicore__ inline void MatMulInputKEqZeroCopyX3ToOutput(GM_ADDR x3GM, GM_ADDR yGM,
                                                         const BatchMatMulV3BasicTilingData& tilingData)
 {
-    const uint64_t singleBatchDataAmount =
-        static_cast<uint64_t>(tilingData.matMulTilingData.m) * tilingData.matMulTilingData.n;
+    const uint64_t singleBatchDataAmount = static_cast<uint64_t>(tilingData.matMulTilingData.m) *
+                                           tilingData.matMulTilingData.n;
     const uint64_t totalDataAmount = singleBatchDataAmount * tilingData.batchDimAll;
     const bool batchBroadcast = tilingData.batchX3 == 1 && tilingData.batchDimAll > 1;
-    MatMulInputKEqZeroCopyX3ToOutputImpl<X_DTYPE>(x3GM, yGM, totalDataAmount,
-                                                  tilingData.matMulTilingData.usedCoreNum, singleBatchDataAmount,
-                                                  batchBroadcast);
+    MatMulInputKEqZeroCopyX3ToOutputImpl<X_DTYPE>(x3GM, yGM, totalDataAmount, tilingData.matMulTilingData.usedCoreNum,
+                                                  singleBatchDataAmount, batchBroadcast);
 }
 } // namespace MatmulV3Advanced

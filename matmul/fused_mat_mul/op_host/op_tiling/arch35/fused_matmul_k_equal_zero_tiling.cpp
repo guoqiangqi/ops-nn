@@ -48,10 +48,9 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
             auto it = FUSED_OP_TYPE_MAP.find(opType);
             if (it != FUSED_OP_TYPE_MAP.end()) {
                 const uint64_t batchModel = IsFusedMatMulBmmShape(context_) ? MAT_MUL_FOR_FUSED_BATCH :
-                                                                             MAT_MUL_FOR_BATCH;
+                                                                              MAT_MUL_FOR_BATCH;
                 return GET_TPL_TILING_KEY(static_cast<uint64_t>(MAT_MUL_BASIC_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
-                                          batchModel,
-                                          static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
+                                          batchModel, static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
                                           static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
                                           static_cast<uint64_t>(MAT_MUL_ON_THE_FLY), static_cast<uint64_t>(it->second),
                                           static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
