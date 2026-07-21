@@ -137,6 +137,17 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     auto& indicesShape = indicesShapePtr->GetStorageShape();
 
     uint64_t varFirstDim = (varShape.GetDimNum() == 0) ? 1 : varShape.GetDim(0);
+    // Sort-based reduce keys on int32 (hardware Sort uses 32-bit keys); an in-bound index (< varFirstDim)
+    // must fit int32. Reject var.dim0 > INT32_MAX rather than silently truncating the key. A2 (910B) uses
+    // int32 indices only and can never reach here; A5's int64 indices are still bounded by var.dim0, so this
+    // keeps A5's value range aligned with A2.
+    constexpr uint64_t INT32_MAX_BOUND = 2147483647UL; // INT32_MAX
+    if (varFirstDim > INT32_MAX_BOUND) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varFirstDim).c_str(),
+                                                  "var first axis exceeds INT32_MAX; in-bound index values must fit "
+                                                  "the int32 sort key");
+        return ge::GRAPH_FAILED;
+    }
     uint64_t varTotal = varShape.GetShapeSize();
     uint64_t sliceSize = (varFirstDim == 0) ? 0 : varTotal / varFirstDim;
     uint64_t indicesNum = indicesShape.GetShapeSize();
