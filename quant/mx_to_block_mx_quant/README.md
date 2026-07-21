@@ -118,9 +118,11 @@ $$
   - scale2.shape[-1] = 2。
   - 其它维度和输入x保持一致。
 - dstType仅支持{35, 36}，对应{FLOAT8_E5M2, FLOAT8_E4M3FN}。
-
+- 该接口支持推理场景下使用。
+- 该接口支持单算子模式和TorchAir图模式调用。
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_mx_to_block_mx_quant](./examples/arch35/test_aclnn_mx_to_block_mx_quant.cpp) | 通过[aclnnMxToBlockMxQuant](./docs/aclnnMxToBlockMxQuant.md)接口方式调用MxToBlockMxQuant算子。 |
+| PyTorch API | - | 通过[mx_to_block_mx_quant](./docs/torchapi_mx_to_block_mx_quant.md)接口调用MxToBlockMxQuant算子。 |
