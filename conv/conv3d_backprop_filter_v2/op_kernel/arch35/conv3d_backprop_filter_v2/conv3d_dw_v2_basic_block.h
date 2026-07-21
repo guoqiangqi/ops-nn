@@ -423,7 +423,7 @@ protected:
     __aicore__ inline void CubeWaitVector()
     {
 #ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_FIX>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
+        CrossCoreWaitFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 
@@ -432,7 +432,7 @@ protected:
 #ifndef __CCE_KT_TEST__
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
         CrossCoreWaitFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
+        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 };
