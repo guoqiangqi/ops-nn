@@ -33,7 +33,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool ubFit = IsMeetUbSize();
-    if (!ubFit) {
+    if (!ubFit && computeInfo_.xDtypeSize < sizeof(float)) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
         ubFit = IsMeetUbSize();
         computeInfo_.ncFactor = computeInfo_.vfLen;
