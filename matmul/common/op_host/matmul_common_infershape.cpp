@@ -283,7 +283,7 @@ bool BroadcastBatchDim(const char* op_name, const int64_t dim_a, const int64_t d
         dim_out = dim_a;
         return true;
     }
-    // 适配一根轴为1，一根轴为-1的情况
+    // 处理其中一根batch轴为1的广播场景
     if (dim_a == 1) {
         dim_out = dim_b;
         return true;

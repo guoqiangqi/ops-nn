@@ -227,7 +227,7 @@ public:
 
     __aicore__ inline void SetDualParam(bool splitM) { splitM_ = splitM; }
 
-    __aicore__ inline void SetQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
+    __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
 
     // For FP32: L1 copy needs no modification
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,

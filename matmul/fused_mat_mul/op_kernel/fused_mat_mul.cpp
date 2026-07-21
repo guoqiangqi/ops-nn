@@ -95,7 +95,7 @@ enum class FusionOpType : uint8_t { ADD, MUL, GELU, GELU_ERF };
         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
         op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);             \
         if constexpr (OPTYPE == F_OPTYPE_QUANT || OPTYPE == F_OPTYPE_RELU_QUANT) {       \
-            op.SetQuantScalar(LoadQuantScalarFromGm(x3GM));                              \
+            op.CacheQuantScalar(LoadQuantScalarFromGm(x3GM));                            \
         }                                                                                \
         op.Process();                                                                    \
     } while (0)

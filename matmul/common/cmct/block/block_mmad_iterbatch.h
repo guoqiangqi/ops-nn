@@ -132,7 +132,7 @@ public:
         bL1Init_ = biasL1Offset_ + aL1OneBuffer * BUFFER_NUM;
     }
 
-    __aicore__ inline void SetQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
+    __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
 
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
                                     const AscendC::LocalTensor<A_T>& al1Local, const uint64_t curIterBatchL1,

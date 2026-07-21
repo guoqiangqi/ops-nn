@@ -297,7 +297,7 @@ public:
         blockMmadOp.Init(problemShape_, bs.GetInnerBatch(), mainIterBatchL1, isBias_,
                          static_cast<uint8_t>(bs.GetShiftValue()));
         if constexpr (BlockMmadOp::DispatchPolicy::enableQuant) {
-            blockMmadOp.SetQuantScalar(LoadQuantScalarFromGm(params.x3GmAddr));
+            blockMmadOp.CacheQuantScalar(LoadQuantScalarFromGm(params.x3GmAddr));
         }
 #if __NPU_ARCH__ != 5102
         if (bs.GetHf32Flag()) {

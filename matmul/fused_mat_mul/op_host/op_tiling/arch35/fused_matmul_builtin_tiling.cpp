@@ -38,11 +38,16 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_RESERVED 
 };
 
 static const std::vector<std::vector<ge::DataType>> QUANT_DTYPE_SUPPORT_LIST_RESERVED = {
-    // x1,              x2,             y,           x3
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_UINT64},
     // x1,              x2,             y,           bias             x3
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_UINT64},
 };
+
+constexpr size_t DTYPE_X1_INDEX = 0UL;
+constexpr size_t DTYPE_X2_INDEX = 1UL;
+constexpr size_t DTYPE_Y_INDEX = 2UL;
+constexpr size_t DTYPE_BIAS_INDEX = 3UL;
+constexpr size_t DTYPE_X3_INDEX = 4UL;
+constexpr size_t DTYPE_NUM = 5UL;
 
 static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_DAV_3510 = {
     // x1,              x2,             y,               bias            x3
@@ -86,6 +91,19 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, Npu
     }
 }
 
+bool IsQuantDtypeSupported(const MatMulV3Args& args)
+{
+    for (const auto& supported : QUANT_DTYPE_SUPPORT_LIST_RESERVED) {
+        if (supported.size() == DTYPE_NUM && args.aType == supported[DTYPE_X1_INDEX] &&
+            args.bType == supported[DTYPE_X2_INDEX] && args.cType == supported[DTYPE_Y_INDEX] &&
+            (!args.hasBias || args.biasType == supported[DTYPE_BIAS_INDEX]) && args.hasX3Input &&
+            args.x3Type == supported[DTYPE_X3_INDEX]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
 {
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
@@ -110,17 +128,21 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 
     // check dtype
-    auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
     if (isQuantOp) {
-        supportList = QUANT_DTYPE_SUPPORT_LIST_RESERVED;
-    } else if (opType == "16cast32") {
-        supportList = CAST32_DTYPE_SUPPORT_LIST;
-    } else if (isGeluOp) {
-        supportList = GELU_DTYPE_SUPPORT_LIST;
-    }
-    for (auto& supported : supportList) {
-        if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+        if (IsQuantDtypeSupported(args)) {
             return ge::GRAPH_SUCCESS;
+        }
+    } else {
+        auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
+        if (opType == "16cast32") {
+            supportList = CAST32_DTYPE_SUPPORT_LIST;
+        } else if (isGeluOp) {
+            supportList = GELU_DTYPE_SUPPORT_LIST;
+        }
+        for (auto& supported : supportList) {
+            if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+                return ge::GRAPH_SUCCESS;
+            }
         }
     }
 
