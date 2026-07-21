@@ -5,8 +5,8 @@
 namespace optiling {
 BEGIN_TILING_DATA_DEF(EmbeddingDenseGradTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, dimSize)
-TILING_DATA_FIELD_DEF(int32_t, numWeights)
-TILING_DATA_FIELD_DEF(int32_t, paddingIdx)
+TILING_DATA_FIELD_DEF(int64_t, numWeights)
+TILING_DATA_FIELD_DEF(int64_t, paddingIdx)
 TILING_DATA_FIELD_DEF(int32_t, scaleGradByFreq)
 TILING_DATA_FIELD_DEF(uint64_t, formerBatchSize)
 TILING_DATA_FIELD_DEF(uint64_t, tailBatchSize)

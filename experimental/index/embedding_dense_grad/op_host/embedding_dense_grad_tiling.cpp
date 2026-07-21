@@ -85,21 +85,21 @@ public:
 
     void TilingDataPrint() const
     {
-        OP_LOGD("tilingKey:             %lu", tilingKey);
+        OP_LOGD("tilingKey:             %u", tilingKey);
         OP_LOGD("dimSize:               %lu", dimSize);
-        OP_LOGD("numWeights:            %lu", numWeights);
-        OP_LOGD("paddingIdx:            %d", paddingIdx);
+        OP_LOGD("numWeights:            %ld", numWeights);
+        OP_LOGD("paddingIdx:            %ld", paddingIdx);
         OP_LOGD("scaleGrad:             %d", scaleGrad);
         OP_LOGD("batchSize:             %lu", batchSize);
         OP_LOGD("ubSize:                %lu", ubSize);
-        OP_LOGD("coreNum:               %d", coreNum);
+        OP_LOGD("coreNum:               %lu", coreNum);
         OP_LOGD("formerBatchSize:       %lu", formerBatchSize);
         OP_LOGD("tailBatchSize:         %lu", tailBatchSize);
         OP_LOGD("scaleFormerCoreNum:    %lu", scaleFormerCoreNum);
         OP_LOGD("scaleFormerBatchSize:  %lu", scaleFormerBatchSize);
         OP_LOGD("scaleTailBatchSize:    %lu", scaleTailBatchSize);
         OP_LOGD("formerCoreNum:         %lu", formerCoreNum);
-        OP_LOGD("ubProcessNum:          %d", ubProcessNum);
+        OP_LOGD("ubProcessNum:          %ld", ubProcessNum);
         OP_LOGD("scaleUbProcessNum:     %lu", scaleUbProcessNum);
     }
 
