@@ -1,0 +1,8 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,scalar_dtypes,attributes,output_tensor_indexes,precision_tolerances,absolute_precision,input_data_ranges,scalar_data_ranges,tensor_list_distribution
+aclnnNormalizeBBox_L0_001,aclnnNormalizeBBox,"((4,1,4,),(4,3,),(4,1,4,),)","('float32','int32','float32',)",,"{""reversed_box"": false}","(2,)",,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L0_002,aclnnNormalizeBBox,"((8,31,4,),(8,3,),(8,31,4,),)","('float16','int32','float16',)",,,"(2,)",,,"((-100,100,),(1,2,),)",,
+aclnnNormalizeBBox_L0_003,aclnnNormalizeBBox,"((35,15,4,),(35,3,),(35,15,4,),)","('float32','int32','float32',)",,,"(2,)",,,"((2,10,),(0,0,),)",,
+aclnnNormalizeBBox_L0_004,aclnnNormalizeBBox,"((1,4,3,),(1,3,),(1,4,3,),)","('float16','int32','float16',)",,"{""reversed_box"": true}","(2,)",,,"((0,0.001,),(2,10,),)",,
+aclnnNormalizeBBox_L0_005,aclnnNormalizeBBox,"((14,4,2,),(14,3,),(14,4,2,),)","('float32','int32','float32',)",,"{""reversed_box"": true}","(2,)",,,"((1,2,),(1,2,),)",,
+aclnnNormalizeBBox_L0_006,aclnnNormalizeBBox,"((1,1,4,),(1,3,),(1,1,4,),)","('float16','int32','float16',)",,"{""reversed_box"": false}","(2,)",,,"((inf,inf,),(1,100,),)",,
+aclnnNormalizeBBox_L0_007_empty_num0,aclnnNormalizeBBox,"((2,0,4,),(2,3,),(2,0,4,),)","('float32','int32','float32',)",,"{""reversed_box"": false}","(2,)",,,"((0.01,1,),(1,100,),)",,

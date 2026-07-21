@@ -1,0 +1,93 @@
+summary:
+  level: L1
+  strategy: pairwise_coverage
+  total_factors: 17
+  total_factor_values: 29
+  total_pairwise_combinations: 12
+  covered_pairwise_combinations: 10
+  uncovered_pairwise_combinations: 2
+  coverage_rate: 83.33%
+  selected_case_count: 4
+  target_case_count: 500
+  padded_case_count: 496
+factor_statistics:
+  shape_hw.value_range:
+    value_count: 4
+    values:
+    - '[0, 0]'
+    - '[1, 100]'
+    - '[1, 2]'
+    - '[2, 10]'
+  boxes.exist:
+    value_count: 1
+    values:
+    - 'True'
+  y.dtype:
+    value_count: 2
+    values:
+    - float16
+    - float32
+  boxes.dtype:
+    value_count: 2
+    values:
+    - float16
+    - float32
+  y.dimensions:
+    value_count: 1
+    values:
+    - '3'
+  boxes.value_range:
+    value_count: 6
+    values:
+    - '[''inf'', ''inf'']'
+    - '[-100, 100]'
+    - '[0, 0.001]'
+    - '[0.01, 1]'
+    - '[1, 2]'
+    - '[2, 10]'
+  reversed_box.exist:
+    value_count: 2
+    values:
+    - 'False'
+    - 'True'
+  shape_hw.exist:
+    value_count: 1
+    values:
+    - 'True'
+  shape_hw.format:
+    value_count: 1
+    values:
+    - ND
+  boxes.dimensions:
+    value_count: 1
+    values:
+    - '3'
+  boxes.format:
+    value_count: 1
+    values:
+    - ND
+  reversed_box.dtype:
+    value_count: 1
+    values:
+    - bool
+  reversed_box.value:
+    value_count: 2
+    values:
+    - 'False'
+    - 'True'
+  y.format:
+    value_count: 1
+    values:
+    - ND
+  y.exist:
+    value_count: 1
+    values:
+    - 'True'
+  shape_hw.dtype:
+    value_count: 1
+    values:
+    - int32
+  shape_hw.dimensions:
+    value_count: 1
+    values:
+    - '2'

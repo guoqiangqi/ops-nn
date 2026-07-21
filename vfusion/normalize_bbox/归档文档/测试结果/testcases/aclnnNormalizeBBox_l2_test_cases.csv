@@ -1,0 +1,10 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,scalar_dtypes,attributes,output_tensor_indexes,precision_tolerances,absolute_precision,input_data_ranges,scalar_data_ranges,tensor_list_distribution
+aclnnNormalizeBBox_L2_X01_boxes_not_3d_shape_mismatch,aclnnNormalizeBBox,"((2,4,),(2,3,),)","('float32','int32',)",,,,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X02_shapehw_dim2_not_3_shape_mismatch,aclnnNormalizeBBox,"((2,8,4,),(2,2,),)","('float32','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X03_normal_coord_not_4_shape_mismatch,aclnnNormalizeBBox,"((2,8,3,),(2,3,),)","('float32','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X04_reversed_coord_not_4_shape_mismatch,aclnnNormalizeBBox,"((2,3,8,),(2,3,),)","('float32','int32',)",,"{""reversed_box"": true}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X05_batch_mismatch_shape_mismatch,aclnnNormalizeBBox,"((2,8,4,),(3,3,),)","('float32','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X06_boxes_bf16_dtype_not_supported,aclnnNormalizeBBox,"((2,8,4,),(2,3,),)","('bfloat16','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X07_boxes_fp64_dtype_not_supported,aclnnNormalizeBBox,"((2,8,4,),(2,3,),)","('float64','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X08_shapehw_int64_dtype_not_supported,aclnnNormalizeBBox,"((2,8,4,),(2,3,),)","('float32','int64',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,
+aclnnNormalizeBBox_L2_X09_shapehw_not_2d_shape_mismatch,aclnnNormalizeBBox,"((2,8,4,),(2,3,4,),)","('float32','int32',)",,"{""reversed_box"": false}",,,,"((0.01,1,),(1,100,),)",,

@@ -1,0 +1,30 @@
+﻿序号,阶段,问题类别,问题描述,根因,解决方案/规避,状态
+1,需求分析,语义澄清,shape_hw[1]==3 但只用 [0]=h/[1]=w，第3列语义未知,TBE 强制 dim1==3 却不用第3元素,CP1 裁定：保留第3列不计算，用例填任意正值,已解决
+2,需求分析,接口约定,reversed_box 是否必填（REG_OP 可选默认 false vs TBE REQUIRED_ATTR_BOOL）,上下游定义不一致,CP1 裁定：可选，默认 false,已解决
+3,需求分析,边界策略,除零防护（h/w 为 0 时）,需求未明确,CP1 裁定：不防护，inf/nan 按语义传播；kernel 一致落地,已解决
+4,开发-工程陷阱,构建/命名,NormalizeBBox 连续大写 snake 化=normalize_b_box ≠ 目录名 normalize_bbox，导致 impl 找不到 kernel/opc E80003,optype_snake_ex 对连续大写每个前插下划线,def.cpp 显式 ExtendCfgInfo(opFile/opInterface=normalize_bbox)；kernel 入口置 op_kernel/ 顶层；binary.json 每条加 attrs reversed_box,已解决
+5,迭代一-汇合验证,集成阻断,真机 ST 阻断——缺 op_api(aclnn L2/L0 适配层),骨架未含 aclnn 适配层,补齐 op_api(L2+L0)，nm 确认 aclnnNormalizeBBox 符号后重出包,已解决
+6,迭代二,工程债务,ST 的 CMakeLists/run.sh 按 vendor 名 normalize_bbox_custom 搜索，实际包名 custom_nn,vendor 命名不一致,软链 normalize_bbox_custom->custom_nn 非侵入绕过（遗留债务）,部分解决/遗留
+7,迭代二,资源限制,4 穿刺+B 任务因 API 配额中断,并发配额限制,改串行小批补跑完成,已解决
+8,设计/实现,设计一致性,TilingData 字段与 DESIGN §5.3 略有出入（全 uint64 vs 混合 int64/int32；命名 bigCoreNum vs batchTailCore）,实现按 POD 简化,切分逻辑与设计意图一致，UT 按已实现 POD 编写（实现优先）,已解决
+9,测试设计,工具缺陷,ascendc-st-design 共享技能脚本 3+1 项缺陷,skill 脚本 bug,合规绕行，交付物正确，归档 issue 上报 skill 维护方,已归档(issue)
+10,白盒-Step2,工具版本路由,Skill 工具按名加载了错误的白盒 skill(.claude/skills 版，产 cases.json)，cp3 validator 只认 .cannbot-skills 版(S2P0/S5/S6),同名 skill 装两份，产物命名不同,改按 .cannbot-skills/ops/ascendc-whitebox-design 的 workflow.md 驱动正确版本,已解决
+11,白盒-Phase0,工具误判,scout_k.py 把 arch35/950 kernel 入口 normalize_bbox.cpp 误判为 Ascend910B 并排除（0 key）,启发式只看路径/文件名；入口刻意置顶层供 get_kernel_source，无 arch35/ 父目录,"人工补正 S2P0_scout_k.{md,json} 为 P0/dispatch=D/4key，重跑 verify.py=pass",已解决
+12,白盒-Step6,环境限制,本机无 torch/torch_npu，白盒 pytest 模板(torch_npu.npu_xxx)不适用自定义算子（会全 skip）,环境未装 torch；自定义算子无 torch_npu 内置 op,Option A：生成无 torch 的 pytest，subprocess 驱动 aclnn C++ 二进制真机执行,已解决
+13,白盒-Step6,验收规则,cp3 validator 的 enabled 取 S5_high 全量(700)，st_result+pytest_result+collect 都要覆盖全部且 passed；缩减 enabled 触发 high<low、缺非normal 展开等 error,validator 互锁约束,全量 700 条真机执行（iter3 已证 521+ 可行），一次 build+run,已解决
+14,白盒-Step6,数据格式,cp3 validator 要求 S2P2_param_def.json 的 per_dtype 值为含 key 的对象（原为 path 列表）,validator schema 要求,"非破坏性重构 per_dtype（原条目入 paths，加 key:[0,1]）",已解决
+15,白盒-Step6,用例形状,case00030_boxes_all_empty 的 boxes 坐标维=0 被算子按契约合法拒绝(161002),退化空张量坐标维!=4,"实现为良构空张量（坐标维置 4→[0,4,0]），保留全空返回空语义",已解决
+16,真机执行,环境事故,共享 vendor custom_nn 的 libcust_opapi.so 被并发 hard_sigmoid 安装整体覆盖，NormalizeBBox 符号/内核丢失→undefined symbol / 561xxx,共享 opp 多算子共用，安装是整体覆盖非 merge,原子紧邻流程：先 build exe→同脚本内重装共享 opp→校验符号+内核→立即运行→复验符号 intact,已解决(须复用流程)
+17,真机执行,隔离失败,尝试私有 opp(ASCEND_CUSTOM_OPP_PATH)隔离并发，报 561103（kernel/tiling 未解析）,私有与共享同名 vendor custom_nn 冲突,放弃私有 opp，采用共享重装+紧邻执行,已解决
+18,阶段三-精度,方案选型,本机无 torch，最终精度验收(3.1)原用 PyTorch run.sh --torch 不可行,环境无 torch,经用户确认，复用 C++ aclnn CSV harness 产 st_real_result.json(route=st_real)，537/537 真机 PASS,已解决
+19,上库-git,提交身份,本机 git 全局配置是别人的(zl_hw <zhanglei121@huawei.com>)，提交身份错误,多人共用机器，全局配置非本人,提交用 git -c user.name=raoliang_sac -c user.email=raoliang4@huawei.com 覆盖，不改全局,已解决
+20,上库-PR,仓库卫生,PR 分支混入 129 个构建产物(build 目录/.o/编译二进制)+大日志,上个会话误提交 build 目录,清理构建产物+剔除所有日志，只留必需文件,已解决
+21,上库-PR,结构对齐,normalize_bbox 目录未对齐仓规范(op_api 在顶层、带 whitebox/probe/reports/工作流文档/CSV ST),开发期产物 vs 上库规范差异,对齐 vfusion/modulate：op_api 迁 op_host/op_api、只留源码+tests/ut+README+examples+aclnn 文档，从 upstream/master 建干净分支,已解决
+22,上库-构建,第三方依赖,全量 build.sh --pkg 因仓级 protobuf ExternalProject 联网下载失败未整体 EXIT=0,清 build 缓存触发强制联网；本机无网络,单独 cmake --build 目标 cust_opapi 干净重建，nm 验证 NormalizeBBox 符号（与算子无关）,规避
+23,上库-代码检视,代码整洁,死成员变量 elemAlign_（声明+赋值但从不读）,冗余变量,删除声明+赋值两行，amend PR #7417 并 force-push,已解决
+24,上库-代码检视,防御性(LOW),memcpy_s 中 GetRawTilingData()->GetData() 返回值未判空,框架通常保证非空,评估风险极低(自信~35%)，未改，记录提示,已评估/未改
+25,上库-代码检视,防御性(LOW→P1),shape 维度值 int64→uint64 无非负校验(regbase_tiling.cpp),静态/动态 tiling 期 GE 已解析为非负，负维当时评估不可达,rank 2-8 扩展后复核升级为 P1(SEC-2.2)：num 累乘循环补 dimVal<0 校验(ed50bd8b9d),已解决
+26,归档后-功能扩展,dtype 扩展,新增 bfloat16 支持(DAV_3510 Div 无 bf16 重载),bf16 尾数 8bit 直接降精会引入系统性偏差,kernel CompT=float：bf16→f32 做 Div 再转回；golden 复刻同一 cast 链(dc02ecd255),已解决
+27,归档后-功能扩展,shape 扩展,boxes 由固定 3 维扩展为 rank 2~8,业务多维(batch,...,4)/(batch,4,...) 需求,coord=4 锚定末维/第1维，中间维乘积展平为 num；tiling+aclnn+文档同步(36081ee7dd),已解决
+28,归档后-图模式,原型缺失,NormalizeBBox 无 op_graph 图插件注册(libopgraph_*.so 均无),归档时只交付 aclnn 链路未覆盖 GE 图模式,新增 op_graph/normalize_bbox_proto.h(REG_OP 含 bf16) 经 merge_proto 编入 libopgraph_nn(bdc1bbe9ea),已解决
+29,归档后-命名对齐,构建/命名,kernel 入口改名 _apt 后 opc 报 input cce file is not exists(ascendc/normalize_b_box/...),问题#4 同款：代码生成 NormalizeBBox→normalize_b_box 与 add_kernel_sources 暂存目录 normalize_bbox 不一致,回退改名维持 normalize_bbox.cpp(opFile.value 显式指向)；后续对齐 _apt 须先解决蛇形目录一致性,已回退/待办

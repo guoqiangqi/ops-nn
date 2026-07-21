@@ -1,0 +1,195 @@
+# ⚠️ 快照提示（2026-07-21）：本 spec 为归档时点 L0 契约；归档后已新增 bf16、rank 2~8、op_graph 原型，dtype/rank 约定以代码仓为准（详见 归档说明.md 归档后变更记录）。
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# normalize_bbox — L0 数学约束 spec
+# 覆盖范式: Elementwise（逐 batch 广播除法；除数来自第二输入 shape_hw 的逐 batch 标量化）
+# 真值源：docs/REQUIREMENTS.md §11 CP1 锁定裁定（2026-07-09）
+# ============================================================
+schema_version: 1
+
+op:
+  name: normalize_bbox
+  version: "1.0"
+  description: "Normalize bbox coordinates by per-batch (h,w) from shape_hw: y = boxes / [h,w,h,w]"
+  category: elementwise
+  paradigms: [Elementwise]
+  lifecycle: experimental
+  error_codes:
+    - shape_mismatch
+    - dtype_not_supported
+    - null_input
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: boxes
+    description: "预选框绝对坐标；reversed_box=false 时为 (batch, num, 4)，坐标序 [y_min, x_min, y_max, x_max]"
+    role: tensor
+    dtype_set: [float16, float32]
+    rank_range: [3, 3]
+    layout: ND
+    shape:
+      # 规范表示为 reversed_box=false 的 (batch, num, 4) 布局；reversed_box=true 时
+      # 内存排布为 (batch, 4, num)，仅改排布不改数学语义（见 attributes.reversed_box）
+      symbolic: ["B", "Num", 4]
+  - name: shape_hw
+    description: "每 batch 图像尺寸 (batch, 3)，逐 batch 取 [h, w, *]；第 2 维必须==3，第 3 元素不参与计算"
+    role: tensor
+    dtype_set: [int32]
+    rank_range: [2, 2]
+    layout: ND
+    shape:
+      # shape_hw 的真实形状为 (batch, 3)，但它不是与 boxes 做 numpy 广播的操作数，
+      # 而是"逐 batch 标量化 (h,w) → 构造周期为 4 的除数向量 D"的元数据来源。
+      # 其内部 (batch, 3) 结构在 numpy 广播 stage 中建模为不透明折叠维；(batch,3) 与
+      # "第 2 维==3"约束由 boundary_conditions + REQUIREMENTS §4.5 承载。除数 D 与 boxes
+      # 的广播关系（周期 4）由 math_semantics.formula 显式建模。
+      symbolic: ["...shapehw"]
+
+attributes:
+  - name: reversed_box
+    type: bool
+    default: false
+    semantics: "坐标 layout 开关；false=(batch,num,4) 坐标在末维，true=(batch,4,num) 坐标分行。仅改内存排布不改数学语义"
+    machine_constraint: {kind: bool}
+
+outputs:
+  - name: y
+    description: "归一化后的框；dtype/shape 与 boxes 完全一致"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = boxes.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = boxes.dtype
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols:
+    B:   {kind: dim, range: [0, 2147483647]}
+    Num: {kind: dim, range: [0, 2147483647]}
+  global_constraints:
+    - "rank(boxes) == 3"
+    - "rank(shape_hw) == 2 and shape_hw.shape[1] == 3"
+    - "boxes.shape[0] == shape_hw.shape[0]  # batch 一致"
+    - "reversed_box == false: boxes.shape[2] == 4; reversed_box == true: boxes.shape[1] == 4"
+  notes:
+    - "除数为逐 batch 标量化 (h,w) 构造的周期 4 向量 [h,w,h,w]，非标准 numpy elementwise/broadcast；见 formula"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {boxes: float32, shape_hw: int32}, outputs: {y: float32}}
+    - {inputs: {boxes: float16, shape_hw: int32}, outputs: {y: float16}}
+
+broadcast:
+  # kind=numpy 描述的是"由 shape_hw 派生出的除数向量 D 与 boxes 之间"的广播关系
+  # （formula 中 boxes / expand_dims(D) 走标准 numpy 右对齐广播）。
+  # 注意：boxes 与 shape_hw 两个原始输入张量之间并不直接 numpy 广播——见 shape.symbolic 注释。
+  kind: numpy
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    # 逐 batch 取 (h, w)（int32 → boxes 浮点类型），构造周期为 4 的除数向量 [h,w,h,w]。
+    # np.take(axis=-1) 对 (batch,3) 取标量列 h/w，对退化 (3,) 输入取标量 → rank 无关，
+    # 既适配真实 (batch, num/4, 4/num) 布局，也适配 stage 8 小 shape 冒烟。
+    h = np.take(shape_hw, 0, axis=-1).astype(boxes.dtype)
+    w = np.take(shape_hw, 1, axis=-1).astype(boxes.dtype)
+    d = np.stack([h, w, h, w], axis=-1)
+    # reversed_box=false: 坐标在末维 → 除数摆 (batch,1,4)；true: 坐标分行 → 除数摆 (batch,4,1)
+    divisor = np.expand_dims(d, axis=-1) if reversed_box else np.expand_dims(d, axis=-2)
+    y = boxes / divisor
+
+  reference_oracle:
+    # 无单一框架 API 等价此"逐 batch 周期 4 除法 + 双 layout"语义。
+    # 基线 = numpy fp64 高精度参考：以 fp64 求 boxes / [h,w,h,w]（即上方 formula 在 fp64 下
+    # 计算）后 cast 回目标 dtype（对齐 REQUIREMENTS §11 裁定 ⑥）。故 absent=true，
+    # 由 formula（fp64 求值）+ boundary/extreme case 承担语义校验。
+    framework: numpy
+    available_for_dtype: [float16, float32]
+    absent: true
+
+  invariants: []
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/float_compute_community.md"
+  per_dtype:
+    float32: {rtol: 1.0e-4, atol: 1.0e-4, metric: max_relative}
+    float16: {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+
+boundary_conditions:
+  - case: "rank=3 标准布局 (batch,num,4)，无需广播（正常路径）"
+    tags: [shape_equal_no_broadcast]
+    synthesize: { boxes.shape: "[2, 8, 4]", shape_hw.shape: "[2, 3]", reversed_box: false }
+    machine_check: {kind: matches_oracle}
+  - case: "空 Tensor（num=0）→ 返回空张量，快速返回"
+    synthesize: { boxes.shape: "[2, 0, 4]", shape_hw.shape: "[2, 3]" }
+    machine_check: {kind: returns_empty}
+  - case: "num 非 32B 对齐尾块（DataCopyPad 正确性）"
+    synthesize: { boxes.shape: "[1, 7, 4]", shape_hw.shape: "[1, 3]" }
+    machine_check: {kind: matches_oracle}
+  - case: "num 极小 (<1 block) 单核回退路径"
+    synthesize: { boxes.shape: "[1, 1, 4]", shape_hw.shape: "[1, 3]" }
+    machine_check: {kind: matches_oracle}
+  - case: "多 batch 逐 batch 不同 (h,w)，大 batch 大 num 多核切分"
+    synthesize: { boxes.shape: "[64, 1024, 4]", shape_hw.shape: "[64, 3]" }
+    machine_check: {kind: matches_oracle}
+  - case: "boxes 非 3 维 → 报错 (the boxes' shape must be 3 dimension)"
+    synthesize: { boxes.shape: "[2, 4]", shape_hw.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "shape_hw 第 2 维 != 3 → 报错 (the shape_hw' second dimension must be 3)"
+    synthesize: { boxes.shape: "[2, 8, 4]", shape_hw.shape: "[2, 2]" }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "reversed_box=false 且 boxes[2] != 4 → 报错 (the boxes' third dimension must be 4)"
+    synthesize: { boxes.shape: "[2, 8, 3]", shape_hw.shape: "[2, 3]", reversed_box: false }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "reversed_box=true 且 boxes[1] != 4 → 报错 (the boxes' second dimension must be 4)"
+    synthesize: { boxes.shape: "[2, 3, 8]", shape_hw.shape: "[2, 3]", reversed_box: true }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "boxes.batch != shape_hw.batch → 报错（无法逐 batch 取 (h,w)）"
+    synthesize: { boxes.shape: "[2, 8, 4]", shape_hw.shape: "[3, 3]" }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "boxes/y dtype 不在 {fp16, fp32} → 报错（dtype 不支持）"
+    synthesize: { boxes.shape: "[2, 8, 4]", boxes.dtype: bfloat16, shape_hw.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: dtype_not_supported}
+
+extreme_inputs:
+  - case: "boxes 含 NaN → 该位置 NaN 传播（沿坐标末维）"
+    synthesize:
+      shapes: { boxes: "[2, 8, 4]", shape_hw: "[2, 3]" }
+      patterns:
+        - {pattern: inject_nan_one_element, target: boxes}
+    machine_check: {kind: nan_propagates, along_axis: -1}
+  - case: "h 或 w = 0 → 除零不防护，产生 inf/nan（对齐参考，REQUIREMENTS §11 裁定 ③）"
+    synthesize:
+      shapes: { boxes: "[2, 8, 4]", shape_hw: "[2, 3]" }
+      patterns:
+        - {pattern: all_zero, target: shape_hw}
+    machine_check: {kind: matches_oracle}
+  - case: "boxes 全零 → 输出全零（h,w 非零时）"
+    synthesize:
+      shapes: { boxes: "[2, 8, 4]", shape_hw: "[2, 3]" }
+      patterns:
+        - {pattern: all_zero, target: boxes}
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: "逐元素除法，各元素独立计算，无核间/核内累加依赖"
+  bitwise_reproducible: true

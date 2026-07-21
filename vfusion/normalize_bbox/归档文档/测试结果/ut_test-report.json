@@ -1,0 +1,335 @@
+{
+  "status": "passed",
+  "summary": {
+    "total": 65,
+    "passed": 65,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_multi_batch_split_by_batch",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_multi_batch_small_batch",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_single_batch_split_by_num",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_single_batch_tiny_num",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_reversed_layout_num_from_dim2",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_key_differs_by_reversed_box",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fp16_dtype",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_boxes_not_3d",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_shape_hw_not_2d",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_shape_hw_dim1_not_3",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_normal_coord_not_4",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_reversed_coord_not_4",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_batch_mismatch",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_dtype_bf16",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_parse_prepare_and_run",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_blockalign_normal_fp32",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_blockalign_normal_fp16",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_blockalign_reversed_fp32",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_blockalign_reversed_fp16",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_blockalign_dtype_differentiates_segment",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_large_scale_fullcore",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_batch_split_loadbalance_over_corenum",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_batch_split_loadbalance_reversed_fp16",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_batch_split_params_key_agnostic",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_key_dtype_axis_not_in_host_key",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_empty_tensor_num0_single_batch",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_empty_tensor_num0_multi_batch",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_minimal_num",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_tail_non_aligned",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_tilelen_ub_budget_capped",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_platform_zero_corenum",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_platform_zero_ubsize",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_tilelen_small_ub_clamp_to_blockalign",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_tilelen_ub_below_reserve",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_empty_tensor_batch0",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_reversed_large_tail_clamp",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_alignment_reduces_corenum",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_batch_split_full_no_tail",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_num_split_normal_fp16_tail_clamp",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_dtype_fp64",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxTiling.tiling_fail_dtype_int64",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_infershape_normal_layout",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_infershape_reversed_layout",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_infershape_large_shape",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_inferdtype_fp16",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_inferdtype_fp32",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_infershape_reversed_large_shape",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "NormalizeBBoxProto.normalize_bbox_inferdtype_bf16_passthrough",
+      "suite": "op_host",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_nullptr_boxes",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_nullptr_shapehw",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_nullptr_y",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_boxes_dtype_unsupported",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_shapehw_dtype_not_int32",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_y_dtype_mismatch",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_boxes_not_3d",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_shapehw_not_2d",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_shapehw_dim1_not_3",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_batch_mismatch",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_normal_coord_not_4",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_reversed_coord_not_4",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_y_shape_mismatch",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_valid_normal_fp32",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_valid_normal_fp16",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_valid_reversed_fp32",
+      "suite": "op_api",
+      "status": "passed"
+    },
+    {
+      "case_id": "l2_normalize_bbox_test.case_empty_tensor",
+      "suite": "op_api",
+      "status": "passed"
+    }
+  ]
+}

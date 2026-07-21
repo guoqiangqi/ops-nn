@@ -1,0 +1,38 @@
+{
+  "operator": "NormalizeBBox",
+  "stage": "final_acceptance",
+  "status": "passed",
+  "evidence_paths": [
+    {"path": "tests/st/case_manifest.json"},
+    {"path": "tests/st/results/st_real_result.json"},
+    {"path": "tests/whitebox/WORKFLOW_PROVENANCE.json"},
+    {"path": "tests/whitebox/S2P2_param_def.json"},
+    {"path": "tests/whitebox/S5_mapped_cases_low.json"},
+    {"path": "tests/whitebox/S5_mapped_cases_high.json"},
+    {"path": "tests/whitebox/S6_tilingkey_coverage.json"},
+    {"path": "tests/whitebox/results/pytest_collect.json"},
+    {"path": "tests/whitebox/results/pytest_result.json"},
+    {"path": "tests/whitebox/results/st_result.json"}
+  ],
+  "summary": {
+    "blackbox": {
+      "required": 537,
+      "passed": 537,
+      "failed": 0,
+      "missing": 0
+    },
+    "whitebox": {
+      "enabled": 700,
+      "passed": 700,
+      "failed": 0,
+      "missing": 0,
+      "st_passed": 700,
+      "st_failed": 0,
+      "st_missing": 0,
+      "collected": 700,
+      "pytest_passed": 700,
+      "pytest_failed": 0,
+      "pytest_missing": 0
+    }
+  }
+}

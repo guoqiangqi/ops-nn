@@ -1,0 +1,153 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage
+  total_factors: 17
+  total_factor_values: 29
+  covered_factor_values: 29
+  uncovered_factor_values: 0
+  coverage_rate: 100.00%
+  minimal_case_count: 29
+details:
+  y.dimensions:
+    target_values:
+    - '3'
+    covered_values:
+    - '3'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  boxes.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reversed_box.exist:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  boxes.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  shape_hw.dtype:
+    target_values:
+    - int32
+    covered_values:
+    - int32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reversed_box.dtype:
+    target_values:
+    - bool
+    covered_values:
+    - bool
+    uncovered_values: []
+    coverage_rate: 100.00%
+  shape_hw.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reversed_box.value:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  boxes.dtype:
+    target_values:
+    - float16
+    - float32
+    covered_values:
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.dtype:
+    target_values:
+    - float16
+    - float32
+    covered_values:
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  shape_hw.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  shape_hw.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[1, 100]'
+    - '[1, 2]'
+    - '[2, 10]'
+    covered_values:
+    - '[0, 0]'
+    - '[1, 100]'
+    - '[1, 2]'
+    - '[2, 10]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  boxes.value_range:
+    target_values:
+    - '[''inf'', ''inf'']'
+    - '[-100, 100]'
+    - '[0, 0.001]'
+    - '[0.01, 1]'
+    - '[1, 2]'
+    - '[2, 10]'
+    covered_values:
+    - '[''inf'', ''inf'']'
+    - '[-100, 100]'
+    - '[0, 0.001]'
+    - '[0.01, 1]'
+    - '[1, 2]'
+    - '[2, 10]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  boxes.dimensions:
+    target_values:
+    - '3'
+    covered_values:
+    - '3'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  shape_hw.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%

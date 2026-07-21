@@ -1,0 +1,4215 @@
+{
+  "operator": "NormalizeBBox",
+  "route": "st_real",
+  "mode": "real",
+  "device": "Ascend950 /dev/davinci0",
+  "evidence_log": "tests/whitebox/results/whitebox_real_run.log",
+  "status": "passed",
+  "summary": {
+    "total": 700,
+    "passed": 700,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case_id": "case00000_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00000_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00001_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00002_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00003_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00004_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00005_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00006_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00007_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00008_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00009_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00010_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00011_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00012_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00013_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00014_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00015_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00016_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00017_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00018_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00019_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00020_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00021_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00022_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00023_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00024_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00025_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00026_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00027_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00028_boxes_batch_empty",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00029_boxes_num_empty",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "case00030_boxes_all_empty",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00000_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00001_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00002_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00003_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00004_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00005_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00006_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00007_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00008_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00009_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00010_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00011_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_all_normal",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_all_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_all_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_all_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_all_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_negative",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_near_zero",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_boxes_with_nan",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_shape_hw_extreme",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_shape_hw_tiny_pos",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_shape_hw_all_ones",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    },
+    {
+      "case_id": "network00012_shape_hw_with_inf",
+      "route": "st_real",
+      "status": "passed",
+      "evidence": "tests/whitebox/results/whitebox_real_run.log"
+    }
+  ]
+}
