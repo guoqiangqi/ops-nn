@@ -89,18 +89,6 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
             "the format of bias must be ND");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (params.y->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "y", op::ToString(params.y->GetStorageFormat()).GetString(),
-            "the format of y must be ND");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.yScale->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "yScale", op::ToString(params.yScale->GetStorageFormat()).GetString(),
-            "the format of yScale must be ND");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     return ACLNN_SUCCESS;
 }
 
