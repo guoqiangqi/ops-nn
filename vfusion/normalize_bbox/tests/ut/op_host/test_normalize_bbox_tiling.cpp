@@ -220,7 +220,7 @@ TEST_F(NormalizeBBoxTiling, tiling_fp16_dtype)
 // Validation branches (GetShapeAttrsInfo) -> tiling returns GRAPH_FAILED
 // ============================================================================================
 
-// 1. boxes not 3-D
+// 1. boxes rank out of [2, 8]
 TEST_F(NormalizeBBoxTiling, tiling_fail_boxes_not_3d)
 {
     auto r = RunTiling({2, 4}, {2, 3}, /*reversedBox=*/false, ge::DT_FLOAT);
