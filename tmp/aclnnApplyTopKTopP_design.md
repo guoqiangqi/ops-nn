@@ -219,16 +219,25 @@ workspace              = 16MB + batchSize * BLOCK_BYTES * 2     // arch20 kernel
 
 ### 5.5 管线同步
 
-scatter 阶段每次 `SetValue` 到 GM 前后需管线同步：
+group 路径（vocab ≤ 1024）中 scatter 写 outTensor（UB），不直接写 GM。同步需求是 UB 的读写依赖：
 
 ```cpp
-scatterTensor.SetValue(0, ...);           // UB 写（S 管线）
-SToMTE3Sync();                            // S → MTE3 同步
-mGmOut_[baseGmIdx_ + gmIndex].SetValue(0, ...);  // GM 写（S 管线）
-MTE3ToSSync();                            // MTE3 → S 同步
+// group 路径同步链：
+Duplicate(outTensor, -inf, ...);   // V 管线写 UB（填 -inf）
+VToSSync();                        // V→S：确保 -inf 填充完成后再 scatter
+for (b = 0; b < GROUP_SIZE; b++) {
+    scatter → outTensor.SetValue() // S 管线写 UB
+    SToMTE2Sync();                 // S→MTE2：确保 scatter 读完 sortedValueLocal，下一 batch 的 DataCopy 才能覆盖
+}
+SToMTE3Sync();                     // S→MTE3：确保 scatter 写完 outTensor，DataCopy 才能读 outTensor 拷贝到 GM
+DataCopy(mGmOut_, outTensor, ...); // MTE3 读 UB → 写 GM
+MTE3ToVSync();                     // MTE3→V：确保 DataCopy 完成，下一 group 的 Duplicate 才能覆盖 outTensor
 ```
 
-原因：`DataCopy`（MTE3 管线）写 32B 整块到 GM（填 -inf），`SetValue`（S 管线）写单个元素到 GM（scatter），两者写同一 cache line 需显式同步，否则 MTE3 cache line 回写会覆盖 S 管线的写。
+大 vocab scatter 路径（vocab > 8192）中 scatter 直接写 GM，需额外同步防止 MTE3（DataCopy 填 -inf）与 S（SetValue scatter）写同一 GM cache line：
+- FillNegInf 用 DataCopy（MTE3）写 32B 整块 -inf 到 GM
+- ScatterOne 用 SetValue（S）写单个元素到 GM
+- 两者写同一 GM 区域，需通过 MTE3→V→S 传递同步确保 MTE3 cache line 回写完成后再执行 S scatter
 
 ### 5.6 GM→UB DataCopy consumer contract
 
