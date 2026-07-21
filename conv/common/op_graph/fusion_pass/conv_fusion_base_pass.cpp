@@ -20,7 +20,7 @@ using namespace ConvFusionUtils;
 using namespace ge;
 using namespace fusion;
 
-bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode)
+bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, CustomPassContext& passContext)
 {
     auto boundary = ConstructBoundary(convNode);
     FUSION_PASS_CHECK(
@@ -34,7 +34,7 @@ bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode)
         OP_LOGE("ConvFusionBasePass", "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
         return false);
 
-    FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
+    FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement, passContext) != SUCCESS,
                       OP_LOGE("ConvFusionBasePass", "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()),
                       return false);
 
@@ -48,7 +48,7 @@ Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
 
     std::vector<GNode> matchedNodes = {};
 
-    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetMatchedNodes(graph, matchedNodes, GetNodeType()), return FAILED);
+    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetMatchedNodes(graph, matchedNodes, GetNodeTypes()), return FAILED);
     FUSION_PASS_CHECK(matchedNodes.empty(), OP_LOGD(fusionName, "No matched node, exit."), return GRAPH_NOT_CHANGED);
 
     int32_t effectTimes = 0;
@@ -71,7 +71,7 @@ Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
             continue;
         }
 
-        if (!ConvFusionReplaceImpl(graph, node)) {
+        if (!ConvFusionReplaceImpl(graph, node, pass_context)) {
             OP_LOGE(fusionName, "ConvFusionReplaceImpl for %s failed.", convDescInfo.nodeNameStr.c_str());
             return FAILED;
         }
