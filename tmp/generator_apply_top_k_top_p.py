@@ -31,6 +31,8 @@ class AclnnApplyTopKTopPGenerator(CaseGenerator):
         x_dtype = case_config.inputs[0].dtype
         case_config.inputs[1].dtype = x_dtype
 
+        case_config.inputs[0].range_values = [-5, 5]
+        case_config.inputs[1].range_values = [0, 1]
         case_config.inputs[2].range_values = [1, max(1, vocab_size - 1)]
         print(case_config)
 
