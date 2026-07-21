@@ -16,11 +16,11 @@
 #include "sync_batch_norm_backward_reduce.h"
 
 #if defined(ASCENDC_CPU_DEBUG)
-#include <cstring>
+#include "securec.h"
 #ifndef GET_TILING_DATA_WITH_STRUCT
 #define GET_TILING_DATA_WITH_STRUCT(structType, name, tilingArg) \
     structType name;                                            \
-    (void)memcpy(&(name), (tilingArg), sizeof(structType))
+    (void)memcpy_s(&(name), sizeof(structType), (tilingArg), sizeof(structType))
 #endif
 #else
 #include "sync_batch_norm_backward_reduce_tiling_key.h"

@@ -54,6 +54,70 @@ static uint64_t CalcTileLength(uint64_t ubSize, uint32_t dtypeSize, uint32_t buf
     return (blockPerQue == 0u) ? 1u : blockPerQue;
 }
 
+// dtype of sum_dy selects the tiling key (schMode)。四个输入 dtype 由算子定义保证一致。
+static ge::graphStatus SelectSchMode(ge::DataType dtype, uint64_t& tilingKey, uint32_t& dtypeSize)
+{
+    switch (dtype) {
+        case ge::DT_FLOAT16:
+            dtypeSize = TWO_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_0);
+            return ge::GRAPH_SUCCESS;
+        case ge::DT_FLOAT:
+            dtypeSize = FOUR_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_1);
+            return ge::GRAPH_SUCCESS;
+        case ge::DT_BF16:
+            dtypeSize = TWO_BYTES;
+            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_2);
+            return ge::GRAPH_SUCCESS;
+        default:
+            return ge::GRAPH_FAILED;
+    }
+}
+
+// core split -> UB split -> tile split. The not-block-aligned remainder is absorbed by the last core.
+static void FillSplitTiling(SyncBatchNormBackwardReduceTilingData* tiling, uint64_t aivCoreNum, uint64_t ubSize,
+    uint64_t totalLength, uint32_t dtypeSize, uint64_t elemsPerBlock)
+{
+    // core split.
+    uint64_t totalBlocks = FloorDiv(totalLength, elemsPerBlock);
+    uint64_t tailElems = totalLength % elemsPerBlock;
+    uint64_t coreNum = aivCoreNum;
+    if (totalBlocks < coreNum * BLOCK_PER_CORE) {
+        coreNum = CeilDiv(totalBlocks, static_cast<uint64_t>(BLOCK_PER_CORE));
+    }
+    if (coreNum == 0u) {
+        coreNum = 1u;
+    }
+    uint64_t blockPerCore = FloorDiv(totalBlocks, coreNum);
+    uint64_t tailBlocks = totalBlocks % coreNum;
+
+    // UB split (enable double buffering only when there is more than one tile).
+    uint32_t bufferNum = 1u;
+    uint64_t blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
+    if (FloorDiv(blockPerCore, blockPerQue) > 1u) {
+        bufferNum = 2u;
+        blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
+    }
+    // CalcTileLength already guarantees blockPerQue >= 1; guard again so it can never be a zero divisor below.
+    if (blockPerQue == 0u) {
+        blockPerQue = 1u;
+    }
+
+    // tile split.
+    uint64_t blockForLastCore = blockPerCore + tailBlocks;
+
+    tiling->coreNum = coreNum;
+    tiling->bufferNum = bufferNum;
+    tiling->tailElems = tailElems;
+    tiling->epochs = FloorDiv(blockPerCore, blockPerQue);
+    tiling->epochsForLastCore = FloorDiv(blockForLastCore, blockPerQue);
+    tiling->coreLength = blockPerCore * elemsPerBlock;
+    tiling->tileLength = blockPerQue * elemsPerBlock;
+    tiling->tailTileLength = (blockPerCore % blockPerQue) * elemsPerBlock;
+    tiling->tailTileLengthForLastCore = (blockForLastCore % blockPerQue) * elemsPerBlock;
+}
+
 static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context, "SyncBatchNormBackwardReduce tiling starts.");
@@ -67,30 +131,12 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
 
-    // dtype of sum_dy selects the tiling key (schMode)。四个输入 dtype 由算子定义保证一致。
     auto sumDyDesc = context->GetInputDesc(INPUT_SUMDY_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, sumDyDesc);
-    ge::DataType dtype = sumDyDesc->GetDataType();
-
     uint64_t tilingKey = 0u;
     uint32_t dtypeSize = 0u;
-    switch (dtype) {
-        case ge::DT_FLOAT16:
-            dtypeSize = TWO_BYTES;
-            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_0);
-            break;
-        case ge::DT_FLOAT:
-            dtypeSize = FOUR_BYTES;
-            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_1);
-            break;
-        case ge::DT_BF16:
-            dtypeSize = TWO_BYTES;
-            tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_2);
-            break;
-        default:
-            OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16.");
-            return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(SelectSchMode(sumDyDesc->GetDataType(), tilingKey, dtypeSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16."), return ge::GRAPH_FAILED);
     uint64_t elemsPerBlock = BYTES_PER_BLOCK / dtypeSize;
 
     // total element count (scalar shape -> 1).
@@ -100,53 +146,14 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     OP_CHECK_IF(
         totalLength == 0u, OP_LOGE(context, "input shape size must not be 0."), return ge::GRAPH_FAILED);
 
-    // core split.
-    uint64_t totalBlocks = FloorDiv(totalLength, elemsPerBlock);
-    uint64_t tailElems = totalLength % elemsPerBlock;
-    uint64_t coreNum = aivCoreNum;
-    if (totalBlocks < coreNum * BLOCK_PER_CORE) {
-        coreNum = CeilDiv(totalBlocks, static_cast<uint64_t>(BLOCK_PER_CORE));
-    }
-    if (coreNum == 0u) {
-        coreNum = 1u;
-    }
-    uint64_t blockPerCore = FloorDiv(totalBlocks, coreNum);
-    uint64_t tailBlocks = totalBlocks % coreNum;
-    uint64_t coreLength = blockPerCore * elemsPerBlock;
-
-    // UB split (enable double buffering only when there is more than one tile).
-    uint32_t bufferNum = 1u;
-    uint64_t blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
-    if (FloorDiv(blockPerCore, blockPerQue) > 1u) {
-        bufferNum = 2u;
-        blockPerQue = CalcTileLength(ubSize, dtypeSize, bufferNum, elemsPerBlock);
-    }
-    uint64_t tileLength = blockPerQue * elemsPerBlock;
-
-    // tile split.
-    uint64_t epochs = FloorDiv(blockPerCore, blockPerQue);
-    uint64_t tailTileLength = (blockPerCore % blockPerQue) * elemsPerBlock;
-    uint64_t blockForLastCore = blockPerCore + tailBlocks;
-    uint64_t epochsForLastCore = FloorDiv(blockForLastCore, blockPerQue);
-    uint64_t tailTileLengthForLastCore = (blockForLastCore % blockPerQue) * elemsPerBlock;
-
-    // fill tiling data.
     SyncBatchNormBackwardReduceTilingData* tiling = context->GetTilingData<SyncBatchNormBackwardReduceTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SyncBatchNormBackwardReduceTilingData), 0, sizeof(SyncBatchNormBackwardReduceTilingData)) != EOK,
         OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
-    tiling->coreNum = coreNum;
-    tiling->bufferNum = bufferNum;
-    tiling->tailElems = tailElems;
-    tiling->epochs = epochs;
-    tiling->epochsForLastCore = epochsForLastCore;
-    tiling->coreLength = coreLength;
-    tiling->tileLength = tileLength;
-    tiling->tailTileLength = tailTileLength;
-    tiling->tailTileLengthForLastCore = tailTileLengthForLastCore;
+    FillSplitTiling(tiling, aivCoreNum, ubSize, totalLength, dtypeSize, elemsPerBlock);
 
-    context->SetBlockDim(coreNum);
+    context->SetBlockDim(tiling->coreNum);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
@@ -155,10 +162,11 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     context->SetTilingKey(tilingKey);
     OP_LOGD(
         context,
-        "SyncBatchNormBackwardReduce tiling: key=%lu coreNum=%lu bufferNum=%u totalLen=%lu coreLength=%lu tileLength=%lu epochs=%lu "
+        "SyncBatchNormBackwardReduce tiling: key=%lu coreNum=%lu bufferNum=%lu totalLen=%lu coreLength=%lu tileLength=%lu epochs=%lu "
         "epochsLast=%lu tailTile=%lu tailTileLast=%lu tailElems=%lu",
-        tilingKey, coreNum, bufferNum, totalLength, coreLength, tileLength, epochs, epochsForLastCore, tailTileLength,
-        tailTileLengthForLastCore, tailElems);
+        tilingKey, tiling->coreNum, tiling->bufferNum, totalLength, tiling->coreLength, tiling->tileLength,
+        tiling->epochs, tiling->epochsForLastCore, tiling->tailTileLength, tiling->tailTileLengthForLastCore,
+        tiling->tailElems);
     return ge::GRAPH_SUCCESS;
 }
 
