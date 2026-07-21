@@ -34,7 +34,13 @@ using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling {
 
+class BatchMatmulV4BaseTiling : public BatchMatmulV3BaseTiling {
+public:
+    using BatchMatmulV3BaseTiling::BatchMatmulV3BaseTiling;
+};
+
 REGISTER_TILING_TEMPLATE("BatchMatMulV3", BatchMatmulV3BaseTiling, 0);
+REGISTER_TILING_TEMPLATE("BatchMatMulV4", BatchMatmulV4BaseTiling, 0);
 
 static ge::graphStatus BatchMatMulV3TilingFunc(gert::TilingContext* context)
 {
@@ -96,6 +102,11 @@ static ge::graphStatus TilingPrepareForBatchMatMulV3(gert::TilingParseContext* c
 }
 
 IMPL_OP_OPTILING(BatchMatMulV3)
+    .Tiling(BatchMatMulV3TilingFunc)
+    .TilingParse<MatmulV3CompileInfo>(TilingPrepareForBatchMatMulV3)
+    .GenSimplifiedKey(GenSimplifiedKey);
+
+IMPL_OP_OPTILING(BatchMatMulV4)
     .Tiling(BatchMatMulV3TilingFunc)
     .TilingParse<MatmulV3CompileInfo>(TilingPrepareForBatchMatMulV3)
     .GenSimplifiedKey(GenSimplifiedKey);
