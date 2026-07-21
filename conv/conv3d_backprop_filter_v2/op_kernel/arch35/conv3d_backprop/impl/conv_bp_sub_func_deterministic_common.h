@@ -158,8 +158,9 @@ __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* s
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t tailSreg,
-                                                               uint64_t baseCin, uint64_t coutNum, uint32_t c0PerReg,
-                                                               uint64_t curNSize, uint32_t hwK)
+                                                               uint16_t iterCin, uint16_t iterCout, uint64_t coutNum,
+                                                               uint32_t c0PerReg, uint64_t curNSize, uint64_t baseCin,
+                                                               uint32_t hwK)
 {
     Reg::RegTensor<DstT> srcReg;
     Reg::RegTensor<uint32_t> vIndexReg;
@@ -167,8 +168,6 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* sr
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
 
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);
-    uint16_t iterCout = Ceil(coutNum, c0PerReg);
     uint16_t iterHkWk = static_cast<uint16_t>(hwK);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * hwK;
@@ -198,8 +197,8 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* sr
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t tailSreg,
-                                                               uint64_t baseCin, uint64_t coutNum, uint32_t c0PerReg,
-                                                               uint32_t srcStride)
+                                                               uint16_t iterCin, uint16_t iterCout, uint64_t coutNum,
+                                                               uint32_t c0PerReg, uint64_t baseCin, uint32_t srcStride)
 {
     Reg::RegTensor<DstT> srcReg;
     Reg::RegTensor<uint32_t> vIndexReg;
@@ -207,8 +206,6 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
 
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);
-    uint16_t iterCout = Ceil(coutNum, c0PerReg);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * srcStride;
     uint64_t baseCinCoutNum = baseCin * coutNum;
@@ -236,9 +233,9 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
 
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                       __ubuf__ uint32_t* indexPtr, uint32_t tailSreg, uint64_t baseCin,
-                                                       uint64_t coutNum, uint32_t c0PerReg, uint64_t curNSize,
-                                                       uint32_t srcStride, uint32_t hwK)
+                                                       __ubuf__ uint32_t* indexPtr, uint32_t tailSreg, uint16_t iterCin,
+                                                       uint16_t iterCout, uint64_t coutNum, uint32_t c0PerReg,
+                                                       uint64_t curNSize, uint32_t srcStride, uint32_t hwK)
 {
     Reg::RegTensor<DstT> srcReg;
     Reg::RegTensor<uint32_t> vIndexReg;
@@ -246,8 +243,6 @@ __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
 
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);
-    uint16_t iterCout = Ceil(coutNum, c0PerReg);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * hwK;
     uint16_t cinDstStride = BLOCK_CUBE * srcStride;
@@ -822,10 +817,12 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(Intf* self, const
     auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, self->ctx.hwK_);
 
     CreateIndexBuf4BaseNUndivided(self, self->ctx.hwK_, ctx.baseCin);
+    uint16_t iterCin = ShiftDivM0(ctx.baseCin, BLOCK_CUBE);
+    uint16_t iterCout = Ceil(ctx.coutNum, ctx.c0PerReg);
 
     Rearrange2GmScatterDeterForNDHWCSimdVf<typename Intf::DstT>(ctx.srcPtr, ctx.dstPtr, ctx.indexPtr, ctx.tailSreg,
-                                                                ctx.baseCin, ctx.coutNum, ctx.c0PerReg, ctx.curNSize,
-                                                                self->ctx.hwK_);
+                                                                iterCin, iterCout, ctx.coutNum, ctx.c0PerReg,
+                                                                ctx.curNSize, ctx.baseCin, self->ctx.hwK_);
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
@@ -841,9 +838,12 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(Intf* self, const
     auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, srcStride);
 
     CreateIndexBuf4BaseNDivided(self, ctx.coutNum, 1);
+    uint16_t iterCin = ShiftDivM0(ctx.baseCin, BLOCK_CUBE);
+    uint16_t iterCout = Ceil(ctx.coutNum, ctx.c0PerReg);
 
     Rearrange2GmScatterDeterForDHWCNSimdVf<typename Intf::DstT>(ctx.srcPtr, ctx.dstPtr, ctx.indexPtr, ctx.tailSreg,
-                                                                ctx.baseCin, ctx.coutNum, ctx.c0PerReg, srcStride);
+                                                                iterCin, iterCout, ctx.coutNum, ctx.c0PerReg,
+                                                                ctx.baseCin, srcStride);
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
@@ -859,9 +859,11 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf* self, const uint32_
     auto ctx = InitScatterDeterCtx<Intf>(self, cutMNSize, self->ctx.hwK_);
 
     CreateIndexBuf4BaseNDivided(self, srcStride, ctx.baseCin * srcStride);
+    uint16_t iterCin = ShiftDivM0(ctx.baseCin, BLOCK_CUBE);
+    uint16_t iterCout = Ceil(ctx.coutNum, ctx.c0PerReg);
 
-    Rearrange2GmScatterDeterSimdVf<typename Intf::DstT>(ctx.srcPtr, ctx.dstPtr, ctx.indexPtr, ctx.tailSreg, ctx.baseCin,
-                                                        ctx.coutNum, ctx.c0PerReg, ctx.curNSize, srcStride,
+    Rearrange2GmScatterDeterSimdVf<typename Intf::DstT>(ctx.srcPtr, ctx.dstPtr, ctx.indexPtr, ctx.tailSreg, iterCin,
+                                                        iterCout, ctx.coutNum, ctx.c0PerReg, ctx.curNSize, srcStride,
                                                         self->ctx.hwK_);
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
