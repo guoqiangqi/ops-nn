@@ -45,10 +45,9 @@ class OpBuilder(ABC):
         if self._initialized:
             return
         import torch_npu
-        import cann_ops_nn
 
         self._torch_npu_path = os.path.dirname(os.path.abspath(torch_npu.__file__))
-        self._package_path = os.path.dirname(os.path.abspath(cann_ops_nn.__file__))
+        self._package_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self._cann_path = self.get_cann_path()
         if not hasattr(torch.ops.cann_ops_nn, self.name):
             self.register_schema(self.schema())
