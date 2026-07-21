@@ -543,7 +543,7 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
                     FormatString("%zuD", biasDimNum).c_str(),
-                    "when out dim-num is %zu, bias only support 1D, but is 3D", outDimNum);
+                    FormatString("when out dim-num is %zu, bias only support 1D, but is 3D", outDimNum).c_str());
                 return ACLNN_ERR_PARAM_INVALID;
             }
             CHECK_COND(params.bias->GetViewShape().GetDim(1) == 1, ACLNN_ERR_PARAM_INVALID,
