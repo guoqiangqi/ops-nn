@@ -79,14 +79,6 @@ __host_aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
     return (a + b - 1) / b;
 }
 
-__host_aicore__ inline int64_t FloorDiv(int64_t a, int64_t b)
-{
-    if (b == 0) {
-        return a;
-    }
-    return a / b;
-}
-
 __host_aicore__ inline int64_t CeilAlign(int64_t a, int64_t b)
 {
     if (b == 0) {

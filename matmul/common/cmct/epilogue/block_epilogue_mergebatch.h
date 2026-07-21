@@ -19,6 +19,7 @@
 #else
 #include "kernel_operator.h"
 #endif
+#include "../../../inc/kernel_utils.h"
 #include "../utils/common_utils.h"
 #include "../utils/tuple_utils.h"
 #include "fusion/merge_batch_fusion.h"
@@ -120,7 +121,7 @@ public:
         int64_t stageBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - resultBytes;
         int64_t taskRation = static_cast<int64_t>(AscendC::GetTaskRation());
         constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
-        int64_t stageRows = Cmct::Gemm::FloorDiv(stageBytes, nAlign * taskRation * stageBytesPerElem);
+        int64_t stageRows = ops::FloorDiv(stageBytes, nAlign * taskRation * stageBytesPerElem);
         return AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
     }
 
