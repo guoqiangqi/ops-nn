@@ -120,7 +120,7 @@ echo ""
 echo "CMake 配置..."
 _ORIG_CMAKE="${SCRIPT_DIR}/CMakeLists.txt"
 _BACKUP="${SCRIPT_DIR}/.CMakeLists.bak"
-_RESTORE_CMDS="" 
+_RESTORE_CMDS=""
 if [ -f "${_ORIG_CMAKE}" ]; then
     mv "${_ORIG_CMAKE}" "${_BACKUP}"
     cp "${SCRIPT_DIR}/CMakeLists_geir.txt" "${_ORIG_CMAKE}"
