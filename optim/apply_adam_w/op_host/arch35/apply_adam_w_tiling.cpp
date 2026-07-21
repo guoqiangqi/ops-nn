@@ -21,6 +21,7 @@
 #include "log/log.h"
 #include "../op_kernel/arch35/apply_adam_w_dag.h"
 #include "apply_adam_w_tiling.h"
+// CI测试
 
 using namespace ge;
 using namespace ApplyAdamWOp;

@@ -24,6 +24,7 @@
 #include "op_api/op_util.h"
 #include "loss/binary_cross_entropy_grad/op_kernel/arch35/binary_cross_entropy_grad_dag.h"
 #include "loss/binary_cross_entropy_grad/op_kernel/arch35/binary_cross_entropy_grad_tiling_key.h"
+// CI测试
 
 using namespace Ops::Base;
 
