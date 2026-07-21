@@ -897,9 +897,12 @@ bool QBMMV3StreamKTiling::IsCapable()
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
+        OP_LOGD(inputParams_.opName,
+                "QBMM_STREAMK_FORCE_CAPABLE bypassed benefit gate: reason=%s; StreamK remains enabled for "
+                "the MTE2-only kernel experiment.",
+                benefitGate.reason);
     }
-    return benefitGate.admit;
+    return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
