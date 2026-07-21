@@ -24,6 +24,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
+// CI测试
 
 namespace optiling {
 constexpr uint32_t SYS_WORKSPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);

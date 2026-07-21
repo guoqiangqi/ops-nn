@@ -22,6 +22,7 @@
 #include "../../op_kernel/arch35/apply_adam_d_tiling_struct.h"
 
 #include <iostream>
+// CI测试
 
 using namespace ge;
 

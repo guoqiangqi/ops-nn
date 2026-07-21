@@ -24,6 +24,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "atvoss/elewise/elewise_tiling.h"
+// CI测试
 
 using namespace ge;
 using namespace ApplyAdagradDTilingData;
