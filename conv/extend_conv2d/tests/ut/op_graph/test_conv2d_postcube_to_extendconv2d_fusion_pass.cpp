@@ -731,7 +731,493 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv
 // ==========================================================================================
 // Multi-3-output: Conv2D + Dequant + Requant + Relu -> PreImpl (FixPipe insertion only)
 // ==========================================================================================
+// ==========================================================================================
+// MC62 fusion success: DAV_5102 SoC with various dtype/format fusion paths
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv2d_mc62_fusion_success)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+    } const points[] = {
+        {"mc62_dequant_nchw",
+         [this]() {
+             TestGraph builder("mc62_dequant_nchw_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         }},
+        {"mc62_dequant_nchw_fractal_z",
+         [this]() {
+             TestGraph builder("mc62_dequant_nchw_fractal_z_fusion_success");
+             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32).WithBias();
+             return builder.SetSocMC62()
+                 .AddConv2D(convCfg)
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         }},
+        {"mc62_dequant_nhwc",
+         [this]() {
+             TestGraph builder("mc62_dequant_nhwc_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NHWC))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         }},
+        {"mc62_relu_nchw",
+         [this]() {
+             TestGraph builder("mc62_relu_nchw_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu"))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         }},
+        {"mc62_leakyrelu_nchw",
+         [this]() {
+             TestGraph builder("mc62_leakyrelu_nchw_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu"))
+                 .Connect("Conv2D", 0, "LeakyRelu", 0)
+                 .SetOutput("LeakyRelu")
+                 .Build();
+         }},
+        {"mc62_requant_nchw",
+         [this]() {
+             TestGraph builder("mc62_requant_nchw_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                 .Connect("Conv2D", 0, "AscendRequant", 0)
+                 .SetOutput("AscendRequant")
+                 .Build();
+         }},
+        {"mc62_requant_nhwc",
+         [this]() {
+             TestGraph builder("mc62_requant_nhwc_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
+                 .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
+                 .Connect("Conv2D", 0, "AscendRequant", 0)
+                 .SetOutput("AscendRequant")
+                 .Build();
+         }},
+        {"mc62_quant_nchw",
+         [this]() {
+             TestGraph builder("mc62_quant_nchw_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                 .Connect("Conv2D", 0, "AscendQuant", 0)
+                 .SetOutput("AscendQuant")
+                 .Build();
+         }},
+        {"mc62_dequant_relu",
+         [this]() {
+             TestGraph builder("mc62_dequant_relu_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .Connect("AscendDequant", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         }},
+        {"mc62_requant_relu",
+         [this]() {
+             TestGraph builder("mc62_requant_relu_fusion_success");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
+                 .Connect("Conv2D", 0, "AscendRequant", 0)
+                 .Connect("AscendRequant", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("mc62_fusion_success_") + p.pointName, graph, SUCCESS);
+    }
+}
+
+// ==========================================================================================
+// MC62 no fusion: SoC-specific unsupported patterns (FRACTAL_Z_C04 filter, HWCN filter)
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv2d_mc62_no_fusion)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        Status expectRes;
+    } const points[] = {
+        {"mc62_dequant_leakyrelu",
+         [this]() {
+             TestGraph builder("mc62_dequant_leakyrelu_no_fusion");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .Connect("AscendDequant", 0, "LeakyRelu", 0)
+                 .SetOutput("LeakyRelu")
+                 .Build();
+         },
+         CONV_NOT_CHANGED},
+        {"mc62_filter_hwcn",
+         [this]() {
+             TestGraph builder("mc62_filter_hwcn_no_fusion");
+             auto graph = builder.SetSocMC62()
+                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                              .Connect("Conv2D", 0, "AscendDequant", 0)
+                              .SetOutput("AscendDequant")
+                              .Build();
+             builder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_HWCN);
+             return graph;
+         },
+         CONV_NOT_CHANGED},
+        {"mc62_output_nhwc",
+         [this]() {
+             TestGraph builder("mc62_output_nhwc_no_fusion");
+             auto graph = builder.SetSocMC62()
+                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                              .Connect("Conv2D", 0, "AscendDequant", 0)
+                              .SetOutput("AscendDequant")
+                              .Build();
+             builder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NHWC);
+             return graph;
+         },
+         CONV_NOT_CHANGED},
+        {"mc62_intermediate_relu",
+         [this]() {
+             TestGraph builder("mc62_intermediate_relu_no_fusion");
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .Connect("Relu", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         CONV_NOT_CHANGED},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("mc62_no_fusion_") + p.pointName, graph, p.expectRes);
+    }
+}
+
+// ==========================================================================================
+// ExtendConv2D attr and desc verification: scale/relu weight, dual output settings
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_attr_verification)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        std::function<void(GNode&)> verify;
+    } const points[] = {
+        {"dequant_verify_output_dtype",
+         [this]() {
+             TestGraph builder("dequant_verify_output_dtype");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         [](GNode& fused) {
+             TensorDesc outDesc;
+             ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+             EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+         }},
+        {"requant_verify_output_dtype",
+         [this]() {
+             TestGraph builder("requant_verify_output_dtype");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "AscendRequant", 0)
+                 .SetOutput("AscendRequant")
+                 .Build();
+         },
+         [](GNode& fused) {
+             TensorDesc outDesc;
+             ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+             EXPECT_EQ(outDesc.GetDataType(), DT_INT8);
+         }},
+        {"relu_verify_enable_relu0",
+         [this]() {
+             TestGraph builder("relu_verify_enable_relu0");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         [](GNode& fused) {
+             bool enableRelu0 = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("enable_relu0"), enableRelu0), GRAPH_SUCCESS);
+             EXPECT_TRUE(enableRelu0);
+         }},
+        {"relu_verify_fixpipe_inserted",
+         [this]() {
+             TestGraph builder("relu_verify_fixpipe_inserted");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         [](GNode& fused) {
+             AscendString roundMode;
+             ASSERT_EQ(fused.GetAttr(AscendString("round_mode"), roundMode), GRAPH_SUCCESS);
+         }},
+        {"dual_output_verify",
+         [this]() {
+             TestGraph builder("dual_output_verify");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                 .Connect("Conv2D", 0, "AscendQuant", 0)
+                 .SetOutput("Conv2D")
+                 .SetOutput("AscendQuant")
+                 .Build();
+         },
+         [](GNode& fused) {
+             bool dualOutput = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("dual_output"), dualOutput), GRAPH_SUCCESS);
+             EXPECT_TRUE(dualOutput);
+         }},
+        {"group_conv_fusion",
+         [this]() {
+             TestGraph builder("group_conv_fusion");
+             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NCHW, {1, 4, 16, 16},
+                                                        {4, 1, 3, 3}, {1, 4, 14, 14});
+             convCfg.WithBias().SetAttr("groups", int64_t(4));
+             return builder.SetSocAscend950()
+                 .AddConv2D(convCfg)
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         [](GNode& fused) {
+             int64_t groups = 0;
+             ASSERT_EQ(fused.GetAttr(AscendString("groups"), groups), GRAPH_SUCCESS);
+             EXPECT_EQ(groups, 4);
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("extendconv2d_attr_verify_") + p.pointName, graph, SUCCESS);
+        if (p.verify) {
+            GNode fused = GetFirstExtendConv2DNode(graph);
+            p.verify(fused);
+        }
+    }
+}
+
+// ==========================================================================================
+// PreImpl-only tests: verify FixPipe/PostCube insertion without full replacement
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_preimpl_verification)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr(TestGraph&)> build;
+        std::string convNodeName;
+    } const points[] = {
+        {"mc62_preimpl_dequant",
+         [](TestGraph& builder) {
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         "Conv2D"},
+        {"mc62_preimpl_relu",
+         [](TestGraph& builder) {
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu"))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         "Conv2D"},
+        {"mc62_preimpl_leakyrelu",
+         [](TestGraph& builder) {
+             return builder.SetSocMC62()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu"))
+                 .Connect("Conv2D", 0, "LeakyRelu", 0)
+                 .SetOutput("LeakyRelu")
+                 .Build();
+         },
+         "Conv2D"},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        TestGraph testGraphBuilder(p.pointName);
+        auto graph = p.build(testGraphBuilder);
+        TestConvFusionPreImpl(testGraphBuilder, std::string("extendconv2d_preimpl_") + p.pointName, graph,
+                              p.convNodeName);
+    }
+}
+
+// ==========================================================================================
+// Boundary construction and replacement test via total pass for dual output
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_boundary_and_replacement)
+{
+    TestGraph builder("boundary_and_replacement_test");
+
+    auto graph = builder.SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .Connect("AscendQuant", 0, "Relu", 0)
+                     .SetOutput("Conv2D")
+                     .SetOutput("Relu")
+                     .Build();
+
+    TestTotalPass("extendconv2d_boundary_and_replacement", graph, SUCCESS);
+
+    GNode fused = GetFirstExtendConv2DNode(graph);
+    bool dualOutput = false;
+    ASSERT_EQ(fused.GetAttr("dual_output", dualOutput), GRAPH_SUCCESS);
+    EXPECT_TRUE(dualOutput);
+    bool enableRelu1 = false;
+    ASSERT_EQ(fused.GetAttr("enable_relu1", enableRelu1), GRAPH_SUCCESS);
+    EXPECT_TRUE(enableRelu1);
+}
+
+// ==========================================================================================
+// Multi-3-output: Conv2D + Dequant + Requant + Relu -> PreImpl (FixPipe insertion only)
+// ==========================================================================================
 TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_multi_3_output_to_postcube_fusion_success)
+{
+    TestGraph testGraphBuilder("conv2d_multi_3_output_to_postcube_fusion_success");
+
+    auto graph = testGraphBuilder.SetSocAscend950()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .SetOutput("Relu")
+                     .Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
+
+    TestConvFusionPreImpl(testGraphBuilder, "conv2d_multi_3_output_to_postcube_fusion_success", graph);
+}
+
+// ==========================================================================================
+// Graph topology: multi-node, partial fusion, output preservation
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_graph_topology)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        std::function<void(GraphPtr&)> verify;
+    } const points[] = {
+        {"multi_conv2d_same_graph",
+         [this]() {
+             TestGraph builder("multi_conv2d_same_graph");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D_1", DT_FLOAT16, DT_FLOAT16))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant1", DT_FLOAT16))
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D_2", DT_FLOAT16, DT_FLOAT16))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant2", DT_FLOAT16))
+                 .Connect("Conv2D_1", 0, "AscendDequant1", 0)
+                 .Connect("Conv2D_2", 0, "AscendDequant2", 0)
+                 .SetOutput("AscendDequant1")
+                 .SetOutput("AscendDequant2")
+                 .Build();
+         },
+         [](GraphPtr& graph) { EXPECT_EQ(GraphChecker::CountNodes(graph, "ExtendConv2D"), 2); }},
+        {"multi_conv2d_mixed",
+         [this]() {
+             TestGraph builder("multi_conv2d_mixed");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D_ok", DT_FLOAT16, DT_FLOAT16))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16))
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D_skip", DT_INT8, DT_INT32))
+                 .Connect("Conv2D_ok", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .SetOutput("Conv2D_skip")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D_skip"));
+         }},
+        {"output_fanout_preserved",
+         [this]() {
+             TestGraph builder("output_fanout_preserved");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "Relu1", 0)
+                 .Connect("Conv2D", 0, "Relu2", 0)
+                 .SetOutput("Relu1")
+                 .SetOutput("Relu2")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu1"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu2"));
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("extendconv2d_graph_topology_") + p.pointName, graph, SUCCESS);
+        if (p.verify) {
+            p.verify(graph);
+        }
+    }
+}
 {
     TestGraph testGraphBuilder("conv2d_multi_3_output_to_postcube_fusion_success");
 
