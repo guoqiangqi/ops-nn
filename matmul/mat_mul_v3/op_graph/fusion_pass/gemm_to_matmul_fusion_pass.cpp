@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "gemm_to_matmul_fusion_pass.h"
@@ -140,7 +140,8 @@ std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
     AddEdgeAndUpdatePeerDesc(*graph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode, kGemmInputAlphaIdx);
     AddEdgeAndUpdatePeerDesc(*graph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode, kGemmInputBetaIdx);
 
-    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, kGemmOutputYIdx));
+    auto output = es::EsTensorHolder(
+        graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, kGemmOutputYIdx));
     auto patternGraph = graphBuilder.BuildAndReset({output});
     auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
     pattern->CaptureTensor({*output.GetProducer(), kCaptureTensorIdx});
@@ -162,7 +163,8 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     TensorDesc aDesc;
     TensorDesc outDesc;
     if (matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) == GRAPH_SUCCESS) {
-        OPS_LOG_I(kPassName, "Input a dtype=%d, shape size=%zu.", aDesc.GetDataType(), aDesc.GetShape().GetDims().size());
+        OPS_LOG_I(kPassName, "Input a dtype=%d, shape size=%zu.", aDesc.GetDataType(),
+                  aDesc.GetShape().GetDims().size());
     }
     if (matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) == GRAPH_SUCCESS) {
         OPS_LOG_I(kPassName, "Output y dtype=%d, shape size=%zu.", outDesc.GetDataType(),
@@ -260,10 +262,10 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
                                   bInDesc.GetShape().GetDims());
     auto rC = builder.CreateInput(kGemmInputCIdx, "c", cInDesc.GetDataType(), cInDesc.GetFormat(),
                                   cInDesc.GetShape().GetDims());
-    auto rAlpha = builder.CreateInput(kGemmInputAlphaIdx, "alpha", alphaInDesc.GetDataType(),
-                                      alphaInDesc.GetFormat(), alphaInDesc.GetShape().GetDims());
-    auto rBeta = builder.CreateInput(kGemmInputBetaIdx, "beta", betaInDesc.GetDataType(),
-                                     betaInDesc.GetFormat(), betaInDesc.GetShape().GetDims());
+    auto rAlpha = builder.CreateInput(kGemmInputAlphaIdx, "alpha", alphaInDesc.GetDataType(), alphaInDesc.GetFormat(),
+                                      alphaInDesc.GetShape().GetDims());
+    auto rBeta = builder.CreateInput(kGemmInputBetaIdx, "beta", betaInDesc.GetDataType(), betaInDesc.GetFormat(),
+                                     betaInDesc.GetShape().GetDims());
     OPS_LOG_I(kPassName, "Replacement inputs created.");
 
     es::EsTensorHolder matmulA = rA;
@@ -323,6 +325,22 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     if (InferShape(result, subgraphInputs) != SUCCESS) {
         OPS_LOG_E(kPassName, "InferShape failed.");
         return nullptr;
+    }
+
+    DataType outDtypeFix = outDesc.GetDataType();
+    for (auto& node : result->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType == "Data" || nodeType == "NetOutput") {
+            continue;
+        }
+        TensorDesc outputDesc;
+        if (node.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
+            if (nodeType == "MatMulV2" || nodeType == "Mul") {
+                outputDesc.SetDataType(outDtypeFix);
+            }
+            node.UpdateOutputDesc(0, outputDesc);
+        }
     }
 
     OPS_LOG_I(kPassName, "Do GemmToMatmulFusionPass success, replacement graph built with %zu nodes.",
