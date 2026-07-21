@@ -939,7 +939,7 @@ auto DecodeDevice(Ts&... args) -> at::Device
         cmd.Run();                                                                                                \
         if (un_init_mem_func) {                                                                                   \
             un_init_mem_func(nullptr, false);                                                                     \
-        }
+        }                                                                                                         \
     } while (false)
 
 #endif // CANN_OPS_NN_ACLNN_COMMON_H

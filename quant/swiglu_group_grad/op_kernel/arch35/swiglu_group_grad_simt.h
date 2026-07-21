@@ -212,8 +212,8 @@ __simt_callee__ inline float SimtFp32Add(float lhs, float rhs)
 }
 
 template <typename inType>
-__simt_callee__ inline float SimtDwProductAt(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t h)
+__simt_callee__ inline float SimtDwProductAt(__gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase,
+                                             int64_t h)
 {
     float dyVal = PromoteToFloat<inType>(dyAddr[rowBase + h]);
     float yoVal = PromoteToFloat<inType>(yOriginAddr[rowBase + h]);
@@ -226,8 +226,8 @@ __simt_callee__ inline float SimtDwProductAt(
 //   8 <= count <= 128:
 //       eight accumulators, fixed binary merge, then sequential tail.
 template <typename inType>
-__simt_callee__ inline float SimtDwPairwiseLeaf(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t start, int64_t count)
+__simt_callee__ inline float SimtDwPairwiseLeaf(__gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase,
+                                                int64_t start, int64_t count)
 {
     if (count <= 0) {
         return 0.0f;
@@ -254,22 +254,14 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(
     int64_t i = 8;
     int64_t mainEnd = count - count % 8;
     for (; i < mainEnd; i += 8) {
-        r0 = SimtFp32Add(
-            r0, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 0));
-        r1 = SimtFp32Add(
-            r1, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 1));
-        r2 = SimtFp32Add(
-            r2, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 2));
-        r3 = SimtFp32Add(
-            r3, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 3));
-        r4 = SimtFp32Add(
-            r4, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 4));
-        r5 = SimtFp32Add(
-            r5, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 5));
-        r6 = SimtFp32Add(
-            r6, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 6));
-        r7 = SimtFp32Add(
-            r7, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 7));
+        r0 = SimtFp32Add(r0, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 0));
+        r1 = SimtFp32Add(r1, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 1));
+        r2 = SimtFp32Add(r2, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 2));
+        r3 = SimtFp32Add(r3, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 3));
+        r4 = SimtFp32Add(r4, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 4));
+        r5 = SimtFp32Add(r5, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 5));
+        r6 = SimtFp32Add(r6, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 6));
+        r7 = SimtFp32Add(r7, SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 7));
     }
 
     // Exact NumPy merge shape:
@@ -302,8 +294,8 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(
 // operand order while using only one fixed-size array of completed left
 // children.
 template <typename inType>
-__simt_callee__ inline float SimtDwPairwiseSum(
-    __gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase, int64_t count)
+__simt_callee__ inline float SimtDwPairwiseSum(__gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase,
+                                               int64_t count)
 {
     if (count <= 0) {
         return 0.0f;
@@ -311,8 +303,7 @@ __simt_callee__ inline float SimtDwPairwiseSum(
 
     float pairwiseResult;
     if (count <= DW_PAIRWISE_BLOCK_SIZE) {
-        pairwiseResult =
-            SimtDwPairwiseLeaf<inType>(dyAddr, yOriginAddr, rowBase, 0, count);
+        pairwiseResult = SimtDwPairwiseLeaf<inType>(dyAddr, yOriginAddr, rowBase, 0, count);
     } else {
         float leftPartial[DW_PAIRWISE_MAX_DEPTH];
         int64_t nextLeafStart = 0;
@@ -339,8 +330,7 @@ __simt_callee__ inline float SimtDwPairwiseSum(
                 ++depth;
             }
 
-            float value = SimtDwPairwiseLeaf<inType>(
-                dyAddr, yOriginAddr, rowBase, rangeStart, rangeCount);
+            float value = SimtDwPairwiseLeaf<inType>(dyAddr, yOriginAddr, rowBase, rangeStart, rangeCount);
 
             // Post-order merge. For a left child, save and wait for its right
             // sibling. For a right child, merge as left + right.
@@ -376,8 +366,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
     __gm__ inType* yOriginAddr, __gm__ float* gradWeightAddr, int64_t H, int64_t dim2H, int64_t totalRows,
     int64_t trunc, float clampValue)
 {
-    uint64_t tid = static_cast<uint64_t>(
-        AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() + AscendC::Simt::GetThreadIdx());
+    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
+                                         AscendC::Simt::GetThreadIdx());
     uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
 
     for (uint64_t r = tid; r < static_cast<uint64_t>(totalRows); r += stride) {
@@ -431,8 +421,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             if constexpr (IS_Y_ORIGIN) {
                 if (yOriginAddr != nullptr) {
                     int64_t rowBase = static_cast<int64_t>(r) * H;
-                    gradWeightVal =
-                        SimtDwPairwiseSum<inType>(dyAddr, yOriginAddr, rowBase, H);
+                    gradWeightVal = SimtDwPairwiseSum<inType>(dyAddr, yOriginAddr, rowBase, H);
                 }
             }
             gradWeightAddr[r] = gradWeightVal;
@@ -445,9 +434,9 @@ class SwigluGroupGradSimt {
 public:
     __aicore__ inline SwigluGroupGradSimt() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
-        GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin,
+                                GM_ADDR availTokenOptional, GM_ADDR dxOut, GM_ADDR dTopWeightsOutOptional,
+                                GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td);
 
     __aicore__ inline void Process();
 
