@@ -171,10 +171,10 @@ ge::graphStatus QuantMaxRegbase::CheckAttrs()
     // check round mode
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
-    OP_CHECK_IF((roundMode_ == RoundMode::MODE_UNDEFINED),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundMode,
-                                                      errorMsg_.c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (roundMode_ == RoundMode::MODE_UNDEFINED),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundMode, errorMsg_.c_str()),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
