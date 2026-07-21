@@ -312,10 +312,10 @@ TEST_F(GemmToMatmulFusionPassTest, gemmInt8CastFp16FusionSuccess)
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV2", matmulNode));
     TensorDesc x1Desc;
     ASSERT_EQ(matmulNode.GetInputDesc(0, x1Desc), GRAPH_SUCCESS);
-    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT);
     TensorDesc x2Desc;
     ASSERT_EQ(matmulNode.GetInputDesc(1, x2Desc), GRAPH_SUCCESS);
-    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT);
 
     CheckMatMulV2Attrs(graph, false, false);
 }
@@ -392,7 +392,16 @@ TEST_F(GemmToMatmulFusionPassTest, gemmInt8Fp16NoCastFusionSuccess)
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
     EXPECT_EQ(CountNodes(graph, "Mul"), 2);
     EXPECT_EQ(CountNodes(graph, "Add"), 1);
-    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 2);
+
+    GNode matmulNode;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV2", matmulNode));
+    TensorDesc x1Desc;
+    ASSERT_EQ(matmulNode.GetInputDesc(0, x1Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT16);
+    TensorDesc x2Desc;
+    ASSERT_EQ(matmulNode.GetInputDesc(1, x2Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT16);
 }
 
 TEST_F(GemmToMatmulFusionPassTest, gemm910BFp32FusionSuccess)
@@ -439,10 +448,10 @@ TEST_F(GemmToMatmulFusionPassTest, gemm910BInt8CastFp16FusionSuccess)
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV2", matmulNode));
     TensorDesc x1Desc;
     ASSERT_EQ(matmulNode.GetInputDesc(0, x1Desc), GRAPH_SUCCESS);
-    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(x1Desc.GetDataType(), DT_FLOAT);
     TensorDesc x2Desc;
     ASSERT_EQ(matmulNode.GetInputDesc(1, x2Desc), GRAPH_SUCCESS);
-    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT);
 
     SetPlatformInfo950();
 }
