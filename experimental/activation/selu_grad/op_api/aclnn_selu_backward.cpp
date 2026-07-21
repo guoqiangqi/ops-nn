@@ -150,6 +150,9 @@ aclnnStatus ExecSeluBackwardGetWorkspaceSize(const aclTensor* gradOutput, const 
 
     auto castSeluGradOut = l0op::Cast(seluGradOut, gradInput->GetDataType(), uniqueExecutor.get());
     auto viewCopyOut = l0op::ViewCopy(castSeluGradOut, gradInput, uniqueExecutor.get());
+    auto castSeluGradOut = l0op::Cast(seluGradOut, gradInput->GetDataType(), uniqueExecutor.get());
+    CHECK_RET(castSeluGradOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyOut = l0op::ViewCopy(castSeluGradOut, gradInput, uniqueExecutor.get());
     CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
