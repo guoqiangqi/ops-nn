@@ -329,6 +329,7 @@ PR 合入后 `aclnnApplyTopKTopP` 即为本实现：
 
 | 路径 | 说明 |
 |------|------|
-| opplugin (PyTorch) | `torch_npu.npu_top_k_top_p`，验证 opplugin → aclnn → kernel 全链路 |
+| aclnn C API 直调 | ATK `pyaclnn` backend，直接调 `aclnnApplyTopKTopP` 两段式 |
+| opplugin (PyTorch) | ATK `npu` backend，调 `torch_npu.npu_top_k_top_p`，验证 opplugin → aclnn → kernel 全链路 |
 | C++ example | 直接调 `aclnnApplyTopKTopP` 两段式，和 CPU 参考比对 |
 | opplugin 脚本 | `test_opplugin_shapes.py`：13 组 shape × 2 dtype × 3 模式 = 78 case |
