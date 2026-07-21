@@ -46,7 +46,6 @@ static constexpr size_t DIM_LEN_MAX_RELU = 6;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
-// Remove an op type from this list when x1/x2 batch-axis broadcast is supported for that type.
 static const std::vector<const char*> kBatchBroadcastUnsupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                                            "gelu_erf", "gelu_tanh", "relu"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};

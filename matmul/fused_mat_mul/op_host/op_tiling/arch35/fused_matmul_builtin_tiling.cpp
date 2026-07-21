@@ -57,7 +57,6 @@ static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
 
-// Remove an op type from this set when x1/x2 batch-axis broadcast is supported for that type.
 static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {"",         "16cast32",  "add", "mul",
                                                                            "gelu_erf", "gelu_tanh", "relu"};
 
