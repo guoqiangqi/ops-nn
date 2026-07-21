@@ -36,6 +36,11 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriFloatOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    int64_t oriHalfOverflowMode = AscendC::GetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>();
+#endif
+
     REGISTER_TILING_DEFAULT(GroupedDynamicMxQuantWithDualAxisTilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedDynamicMxQuantWithDualAxisTilingData, tilingData, tiling);
 
@@ -46,7 +51,7 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
     op.Process();
 
 #if (__NPU_ARCH__ == 3510)
-    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-    AscendC::SetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>(0);
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriFloatOverflowMode);
+    AscendC::SetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>(oriHalfOverflowMode);
 #endif
 }
