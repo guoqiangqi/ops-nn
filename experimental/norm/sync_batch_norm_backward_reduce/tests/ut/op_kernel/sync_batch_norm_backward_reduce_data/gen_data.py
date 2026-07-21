@@ -16,7 +16,7 @@ import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')').rstrip(',')
+    shape_str = shape_str.strip("(").strip(")").rstrip(",")
     shape_list = [int(x) for x in shape_str.split(",") if x.strip() != ""]
     return np.array(shape_list)
 

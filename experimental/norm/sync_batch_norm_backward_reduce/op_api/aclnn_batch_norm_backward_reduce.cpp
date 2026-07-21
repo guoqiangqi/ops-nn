@@ -445,10 +445,10 @@ static aclnnStatus OutputParamFillZeroForEmptyTensor(const aclTensor* input, boo
 
 aclnnStatus aclnnBatchNormReduceBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* input,
                                                          const aclTensor* mean, const aclTensor* invstd,
-                                                         const aclTensor* weight, const bool inputG, const bool weightG,
-                                                         const bool biasG, aclTensor* sumDy, aclTensor* sumDyXmu,
-                                                         aclTensor* gradWeight, aclTensor* gradBias,
-                                                         uint64_t* workspaceSize, aclOpExecutor** executor)
+                                                         const aclTensor* weight, bool inputG, bool weightG, bool biasG,
+                                                         aclTensor* sumDy, aclTensor* sumDyXmu, aclTensor* gradWeight,
+                                                         aclTensor* gradBias, uint64_t* workspaceSize,
+                                                         aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -474,8 +474,9 @@ aclnnStatus aclnnBatchNormReduceBackwardGetWorkspaceSize(const aclTensor* gradOu
     }
 
     // 开始BN reduce反向
-    auto bnBwReduceRet = aclnnBatchNormReduceBackwardNpuImpl(gradOut, input, mean, invstd, inputG, weightG, biasG, sumDy,
-                                                             sumDyXmu, gradWeight, gradBias, uniqueExecutor.get());
+    auto bnBwReduceRet = aclnnBatchNormReduceBackwardNpuImpl(gradOut, input, mean, invstd, inputG, weightG, biasG,
+                                                             sumDy, sumDyXmu, gradWeight, gradBias,
+                                                             uniqueExecutor.get());
     CHECK_RET(bnBwReduceRet == ACLNN_SUCCESS, bnBwReduceRet);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
@@ -485,7 +486,7 @@ aclnnStatus aclnnBatchNormReduceBackwardGetWorkspaceSize(const aclTensor* gradOu
 }
 
 aclnnStatus aclnnBatchNormReduceBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                         const aclrtStream stream)
+                                         aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnBatchNormReduceBackward);
 

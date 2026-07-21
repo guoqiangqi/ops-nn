@@ -29,9 +29,10 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void sync_batch_norm_backward_reduce(
-    GM_ADDR sum_dy, GM_ADDR sum_dy_dx_pad, GM_ADDR mean, GM_ADDR invert_std, GM_ADDR sum_dy_xmu, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void sync_batch_norm_backward_reduce(GM_ADDR sum_dy, GM_ADDR sum_dy_dx_pad,
+                                                                      GM_ADDR mean, GM_ADDR invert_std,
+                                                                      GM_ADDR sum_dy_xmu, GM_ADDR y, GM_ADDR workspace,
+                                                                      GM_ADDR tiling);
 
 class SyncBatchNormBackwardReduceTest : public testing::Test {
 protected:
@@ -50,8 +51,9 @@ private:
 };
 
 const std::string SyncBatchNormBackwardReduceTest::rootPath = "../../../../";
-const std::string SyncBatchNormBackwardReduceTest::dataPath =
-    rootPath + "experimental/norm/sync_batch_norm_backward_reduce/tests/ut/op_kernel/sync_batch_norm_backward_reduce_data";
+const std::string SyncBatchNormBackwardReduceTest::dataPath = rootPath +
+                                                              "experimental/norm/sync_batch_norm_backward_reduce/tests/"
+                                                              "ut/op_kernel/sync_batch_norm_backward_reduce_data";
 
 template <typename T1, typename T2>
 inline T1 CeilAlign(T1 a, T2 b)
@@ -95,8 +97,8 @@ TEST_F(SyncBatchNormBackwardReduceTest, test_case_float32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(SyncBatchNormBackwardReduceTilingData));
     ASSERT_NE(tiling, nullptr);
 
-    SyncBatchNormBackwardReduceTilingData* tilingData =
-        reinterpret_cast<SyncBatchNormBackwardReduceTilingData*>(tiling);
+    SyncBatchNormBackwardReduceTilingData* tilingData = reinterpret_cast<SyncBatchNormBackwardReduceTilingData*>(
+        tiling);
     tilingData->coreNum = 1;
     tilingData->bufferNum = 1;
     tilingData->tailElems = 0;

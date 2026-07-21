@@ -77,7 +77,7 @@ static ge::graphStatus SelectSchMode(ge::DataType dtype, uint64_t& tilingKey, ui
 
 // core split -> UB split -> tile split. The not-block-aligned remainder is absorbed by the last core.
 static void FillSplitTiling(SyncBatchNormBackwardReduceTilingData* tiling, uint64_t aivCoreNum, uint64_t ubSize,
-    uint64_t totalLength, uint32_t dtypeSize, uint64_t elemsPerBlock)
+                            uint64_t totalLength, uint32_t dtypeSize, uint64_t elemsPerBlock)
 {
     // core split.
     uint64_t totalBlocks = FloorDiv(totalLength, elemsPerBlock);
@@ -136,21 +136,20 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     uint64_t tilingKey = 0u;
     uint32_t dtypeSize = 0u;
     OP_CHECK_IF(SelectSchMode(sumDyDesc->GetDataType(), tilingKey, dtypeSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16."), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16."), return ge::GRAPH_FAILED);
     uint64_t elemsPerBlock = BYTES_PER_BLOCK / dtypeSize;
 
     // total element count (scalar shape -> 1).
     auto sumDyShape = context->GetInputShape(INPUT_SUMDY_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, sumDyShape);
     uint64_t totalLength = static_cast<uint64_t>(sumDyShape->GetStorageShape().GetShapeSize());
-    OP_CHECK_IF(
-        totalLength == 0u, OP_LOGE(context, "input shape size must not be 0."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalLength == 0u, OP_LOGE(context, "input shape size must not be 0."), return ge::GRAPH_FAILED);
 
     SyncBatchNormBackwardReduceTilingData* tiling = context->GetTilingData<SyncBatchNormBackwardReduceTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SyncBatchNormBackwardReduceTilingData), 0, sizeof(SyncBatchNormBackwardReduceTilingData)) != EOK,
-        OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SyncBatchNormBackwardReduceTilingData), 0,
+                         sizeof(SyncBatchNormBackwardReduceTilingData)) != EOK,
+                OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
     FillSplitTiling(tiling, aivCoreNum, ubSize, totalLength, dtypeSize, elemsPerBlock);
 
     context->SetBlockDim(tiling->coreNum);
@@ -160,13 +159,13 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     currentWorkspace[0] = 0u;
 
     context->SetTilingKey(tilingKey);
-    OP_LOGD(
-        context,
-        "SyncBatchNormBackwardReduce tiling: key=%lu coreNum=%lu bufferNum=%lu totalLen=%lu coreLength=%lu tileLength=%lu epochs=%lu "
-        "epochsLast=%lu tailTile=%lu tailTileLast=%lu tailElems=%lu",
-        tilingKey, tiling->coreNum, tiling->bufferNum, totalLength, tiling->coreLength, tiling->tileLength,
-        tiling->epochs, tiling->epochsForLastCore, tiling->tailTileLength, tiling->tailTileLengthForLastCore,
-        tiling->tailElems);
+    OP_LOGD(context,
+            "SyncBatchNormBackwardReduce tiling: key=%lu coreNum=%lu bufferNum=%lu totalLen=%lu coreLength=%lu "
+            "tileLength=%lu epochs=%lu "
+            "epochsLast=%lu tailTile=%lu tailTileLast=%lu tailElems=%lu",
+            tilingKey, tiling->coreNum, tiling->bufferNum, totalLength, tiling->coreLength, tiling->tileLength,
+            tiling->epochs, tiling->epochsForLastCore, tiling->tailTileLength, tiling->tailTileLengthForLastCore,
+            tiling->tailElems);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -177,6 +176,8 @@ static ge::graphStatus TilingParseForSyncBatchNormBackwardReduce([[maybe_unused]
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SyncBatchNormBackwardReduce).Tiling(SyncBatchNormBackwardReduceTilingFunc).TilingParse<SyncBatchNormBackwardReduceCompileInfo>(TilingParseForSyncBatchNormBackwardReduce);
+IMPL_OP_OPTILING(SyncBatchNormBackwardReduce)
+    .Tiling(SyncBatchNormBackwardReduceTilingFunc)
+    .TilingParse<SyncBatchNormBackwardReduceCompileInfo>(TilingParseForSyncBatchNormBackwardReduce);
 
 } // namespace optiling

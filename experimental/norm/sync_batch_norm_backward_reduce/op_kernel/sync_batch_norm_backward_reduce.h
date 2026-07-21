@@ -59,8 +59,8 @@ public:
     }
 
     // 参数顺序：sum_dy, sum_dy_dx_pad, mean, invert_std, sum_dy_xmu(out), y(out)
-    __aicore__ inline void Init(
-        GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, GM_ADDR invertStd, GM_ADDR sumDyXmu, GM_ADDR y)
+    __aicore__ inline void Init(GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, GM_ADDR invertStd, GM_ADDR sumDyXmu,
+                                GM_ADDR y)
     {
         this->sumDyGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(sumDy) + this->globalOffset);
         this->sumDyDxPadGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(sumDyDxPad) + this->globalOffset);
@@ -85,8 +85,8 @@ public:
 
         if (this->tailTileLength || (this->isLastCore && this->tailElems)) {
             if (this->isLastCore && this->tailElems) {
-                this->tailTileLength =
-                    (this->tailTileLength + this->tailElems + ELEM_PER_BLOCK - 1u) & ~(ELEM_PER_BLOCK - 1u);
+                this->tailTileLength = (this->tailTileLength + this->tailElems + ELEM_PER_BLOCK - 1u) &
+                                       ~(ELEM_PER_BLOCK - 1u);
             }
             this->CopyIn(calc0, calc1, calc2, calc3, this->epochs * this->tileLength, this->tailTileLength);
             this->Compute(calc0, calc1, calc2, calc3, this->tailTileLength);
@@ -95,9 +95,9 @@ public:
     }
 
 private:
-    __aicore__ inline void LoadAndCast(
-        AscendC::TQue<AscendC::QuePosition::VECIN, 1>& que, const AscendC::GlobalTensor<T>& src,
-        const AscendC::LocalTensor<float>& dst, uint64_t offset, uint64_t length)
+    __aicore__ inline void LoadAndCast(AscendC::TQue<AscendC::QuePosition::VECIN, 1>& que,
+                                       const AscendC::GlobalTensor<T>& src, const AscendC::LocalTensor<float>& dst,
+                                       uint64_t offset, uint64_t length)
     {
         AscendC::LocalTensor<T> local = que.template AllocTensor<T>();
         AscendC::DataCopy<T>(local, src[offset], length);
@@ -111,10 +111,9 @@ private:
         que.template FreeTensor<T>(local);
     }
 
-    __aicore__ inline void CopyIn(
-        const AscendC::LocalTensor<float>& calc0, const AscendC::LocalTensor<float>& calc1,
-        const AscendC::LocalTensor<float>& calc2, const AscendC::LocalTensor<float>& calc3, uint64_t offset,
-        uint64_t length)
+    __aicore__ inline void CopyIn(const AscendC::LocalTensor<float>& calc0, const AscendC::LocalTensor<float>& calc1,
+                                  const AscendC::LocalTensor<float>& calc2, const AscendC::LocalTensor<float>& calc3,
+                                  uint64_t offset, uint64_t length)
     {
         LoadAndCast(this->inQue0, this->sumDyGlobal, calc0, offset, length);
         LoadAndCast(this->inQue1, this->sumDyDxPadGlobal, calc1, offset, length);
@@ -124,18 +123,18 @@ private:
 
     // 输入：calc0=sum_dy, calc1=sum_dy_dx_pad, calc2=mean, calc3=invert_std
     // 输出：calc1=sum_dy_xmu, calc3=y
-    __aicore__ inline void Compute(
-        const AscendC::LocalTensor<float>& calc0, const AscendC::LocalTensor<float>& calc1,
-        const AscendC::LocalTensor<float>& calc2, const AscendC::LocalTensor<float>& calc3, const uint64_t length)
+    __aicore__ inline void Compute(const AscendC::LocalTensor<float>& calc0, const AscendC::LocalTensor<float>& calc1,
+                                   const AscendC::LocalTensor<float>& calc2, const AscendC::LocalTensor<float>& calc3,
+                                   const uint64_t length)
     {
-        AscendC::Mul<float>(calc2, calc2, calc0, length);   // mean * sum_dy
-        AscendC::Sub<float>(calc1, calc1, calc2, length);   // sum_dy_xmu = sum_dy_dx_pad - mean*sum_dy
-        AscendC::Mul<float>(calc3, calc1, calc3, length);   // y = sum_dy_xmu * invert_std
+        AscendC::Mul<float>(calc2, calc2, calc0, length); // mean * sum_dy
+        AscendC::Sub<float>(calc1, calc1, calc2, length); // sum_dy_xmu = sum_dy_dx_pad - mean*sum_dy
+        AscendC::Mul<float>(calc3, calc1, calc3, length); // y = sum_dy_xmu * invert_std
     }
 
-    __aicore__ inline void StoreFromFloat(
-        AscendC::TQue<AscendC::QuePosition::VECOUT, 1>& que, const AscendC::GlobalTensor<T>& dst,
-        const AscendC::LocalTensor<float>& srcF, uint64_t offset, uint64_t length)
+    __aicore__ inline void StoreFromFloat(AscendC::TQue<AscendC::QuePosition::VECOUT, 1>& que,
+                                          const AscendC::GlobalTensor<T>& dst, const AscendC::LocalTensor<float>& srcF,
+                                          uint64_t offset, uint64_t length)
     {
         AscendC::LocalTensor<T> local = que.template AllocTensor<T>();
         if constexpr (std::is_same_v<T, float>) {
@@ -153,9 +152,8 @@ private:
         que.template FreeTensor<T>(local);
     }
 
-    __aicore__ inline void CopyOut(
-        const AscendC::LocalTensor<float>& sumDyXmuF, const AscendC::LocalTensor<float>& yF, uint64_t offset,
-        uint64_t length)
+    __aicore__ inline void CopyOut(const AscendC::LocalTensor<float>& sumDyXmuF, const AscendC::LocalTensor<float>& yF,
+                                   uint64_t offset, uint64_t length)
     {
         StoreFromFloat(this->outQue0, this->sumDyXmuGlobal, sumDyXmuF, offset, length);
         StoreFromFloat(this->outQue1, this->yGlobal, yF, offset, length);
@@ -192,9 +190,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void Run(
-    GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, GM_ADDR invertStd, GM_ADDR sumDyXmu, GM_ADDR y,
-    GM_ADDR /*workspace*/, const SyncBatchNormBackwardReduceTilingData* tilingData)
+__aicore__ inline void Run(GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, GM_ADDR invertStd, GM_ADDR sumDyXmu,
+                           GM_ADDR y, GM_ADDR /*workspace*/, const SyncBatchNormBackwardReduceTilingData* tilingData)
 {
     SyncBatchNormBackwardReduceKernel<T> op(tilingData);
     op.Init(sumDy, sumDyDxPad, mean, invertStd, sumDyXmu, y);

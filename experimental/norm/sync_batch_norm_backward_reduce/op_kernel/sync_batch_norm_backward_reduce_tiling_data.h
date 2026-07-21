@@ -19,13 +19,13 @@
 
 // schMode (tiling key) selects the compute dtype.
 #ifndef SYNCBNBR_TPL_SCH_MODE_0
-#define SYNCBNBR_TPL_SCH_MODE_0 0  // half (float16)
+#define SYNCBNBR_TPL_SCH_MODE_0 0 // half (float16)
 #endif
 #ifndef SYNCBNBR_TPL_SCH_MODE_1
-#define SYNCBNBR_TPL_SCH_MODE_1 1  // float (float32)
+#define SYNCBNBR_TPL_SCH_MODE_1 1 // float (float32)
 #endif
 #ifndef SYNCBNBR_TPL_SCH_MODE_2
-#define SYNCBNBR_TPL_SCH_MODE_2 2  // bfloat16
+#define SYNCBNBR_TPL_SCH_MODE_2 2 // bfloat16
 #endif
 
 struct SyncBatchNormBackwardReduceTilingData {

@@ -48,28 +48,30 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
-
-static uint16_t FloatToHalf(float f) {
+static uint16_t FloatToHalf(float f)
+{
     uint32_t bits;
     memcpy(&bits, &f, sizeof(float));
     uint32_t sign = (bits >> 16) & 0x8000;
     int32_t exp = ((bits >> 23) & 0xff) - 127 + 15;
     uint32_t mant = (bits >> 13) & 0x3ff;
-    if (exp <= 0) return sign;
-    if (exp >= 31) return sign | 0x7c00;
+    if (exp <= 0)
+        return sign;
+    if (exp >= 31)
+        return sign | 0x7c00;
     return sign | (exp << 10) | mant;
 }
 
-static uint16_t FloatToBFloat16(float f) {
+static uint16_t FloatToBFloat16(float f)
+{
     uint32_t bits;
     memcpy(&bits, &f, sizeof(float));
     return (uint16_t)(bits >> 16);
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto elemCount = GetShapeSize(shape);
     int64_t elemSize = sizeof(T);
@@ -125,9 +127,8 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -153,7 +154,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::vector<int64_t> sum_dy_dx_padShape = {5};
     std::vector<float> sum_dy_dx_padHostData(5, 1);
-    ret = CreateAclTensor(sum_dy_dx_padHostData, sum_dy_dx_padShape, &sum_dy_dx_padDeviceAddr, aclDataType::ACL_FLOAT16, &sum_dy_dx_pad);
+    ret = CreateAclTensor(sum_dy_dx_padHostData, sum_dy_dx_padShape, &sum_dy_dx_padDeviceAddr, aclDataType::ACL_FLOAT16,
+                          &sum_dy_dx_pad);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::vector<int64_t> meanShape = {5};
     std::vector<float> meanHostData(5, 1);
@@ -161,7 +163,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::vector<int64_t> invert_stdShape = {5};
     std::vector<float> invert_stdHostData(5, 1);
-    ret = CreateAclTensor(invert_stdHostData, invert_stdShape, &invert_stdDeviceAddr, aclDataType::ACL_FLOAT16, &invert_std);
+    ret = CreateAclTensor(invert_stdHostData, invert_stdShape, &invert_stdDeviceAddr, aclDataType::ACL_FLOAT16,
+                          &invert_std);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 构造输出 tensor
@@ -171,19 +174,22 @@ int main()
     void* yDeviceAddr = nullptr;
     std::vector<int64_t> sum_dy_xmuShape = {5};
     std::vector<float> sum_dy_xmuHostData(5, 0);
-    ret = CreateAclTensor(sum_dy_xmuHostData, sum_dy_xmuShape, &sum_dy_xmuDeviceAddr, aclDataType::ACL_FLOAT16, &sum_dy_xmu);
+    ret = CreateAclTensor(sum_dy_xmuHostData, sum_dy_xmuShape, &sum_dy_xmuDeviceAddr, aclDataType::ACL_FLOAT16,
+                          &sum_dy_xmu);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::vector<int64_t> yShape = {5};
     std::vector<float> yHostData(5, 0);
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
 
     // 调用 aclnnSyncBatchNormBackwardReduceGetWorkspaceSize 第一段接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnSyncBatchNormBackwardReduceGetWorkspaceSize(sum_dy, sum_dy_dx_pad, mean, invert_std, sum_dy_xmu, y, &workspaceSize, &executor);
-    CHECK_RET(ret == ACLNN_SUCCESS, LOG_PRINT("aclnnSyncBatchNormBackwardReduceGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnSyncBatchNormBackwardReduceGetWorkspaceSize(sum_dy, sum_dy_dx_pad, mean, invert_std, sum_dy_xmu, y,
+                                                           &workspaceSize, &executor);
+    CHECK_RET(ret == ACLNN_SUCCESS,
+              LOG_PRINT("aclnnSyncBatchNormBackwardReduceGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 申请 workspace
     void* workspaceAddr = nullptr;
@@ -209,7 +215,7 @@ int main()
     aclrtFree(meanDeviceAddr);
     aclDestroyTensor(invert_std);
     aclrtFree(invert_stdDeviceAddr);
-    
+
     aclDestroyTensor(sum_dy_xmu);
     aclrtFree(sum_dy_xmuDeviceAddr);
     aclDestroyTensor(y);
