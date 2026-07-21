@@ -28,7 +28,7 @@ using namespace fe;
 namespace ops {
 namespace {
 
-constexpr char kPassName[] = "ZZMatMulToQBMMV3FusionPass";
+constexpr char kPassName[] = "ZZMatMulTOQBMMV3FusionPass";
 constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr int64_t kV3ScaleIdx = 2;
@@ -156,7 +156,7 @@ bool GetTransposeAttrs(const GNode& matchedNode, bool& transX1, bool& transX2)
 
 } // namespace
 
-std::vector<PatternUniqPtr> ZZMatMulToQBMMV3FusionPass::Patterns()
+std::vector<PatternUniqPtr> ZZMatMulTOQBMMV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
     auto matMulPatterns = BuildMatMulPatterns("pattern");
@@ -180,9 +180,9 @@ std::vector<PatternUniqPtr> ZZMatMulToQBMMV3FusionPass::Patterns()
     return patternGraphs;
 }
 
-bool ZZMatMulToQBMMV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool ZZMatMulTOQBMMV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(kPassName, "Begin to do ZZMatMulToQBMMV3FusionPass MeetRequirements.");
+    OPS_LOG_D(kPassName, "Begin to do ZZMatMulTOQBMMV3FusionPass MeetRequirements.");
     if (GetGeCompilerVersionNum() < 90000000) {
         OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion (compat empty run).");
         return false;
@@ -199,9 +199,9 @@ bool ZZMatMulToQBMMV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     return true;
 }
 
-std::unique_ptr<Graph> ZZMatMulToQBMMV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+std::unique_ptr<Graph> ZZMatMulTOQBMMV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(kPassName, "Begin to do ZZMatMulToQBMMV3FusionPass Replacement.");
+    OPS_LOG_D(kPassName, "Begin to do ZZMatMulTOQBMMV3FusionPass Replacement.");
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
@@ -259,6 +259,6 @@ std::unique_ptr<Graph> ZZMatMulToQBMMV3FusionPass::Replacement(const std::unique
     return replaceGraphBuilder.BuildAndReset({rY});
 }
 
-REG_FUSION_PASS(ZZMatMulToQBMMV3FusionPass).Stage(GetCompatPassStage());
+REG_FUSION_PASS(ZZMatMulTOQBMMV3FusionPass).Stage(GetCompatPassStage());
 
 } // namespace ops

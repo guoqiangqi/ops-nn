@@ -15,7 +15,7 @@
 
 namespace ops {
 
-class __attribute__((visibility("default"))) ZZMatMulToQBMMV3FusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) ZZMatMulTOQBMMV3FusionPass : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
 

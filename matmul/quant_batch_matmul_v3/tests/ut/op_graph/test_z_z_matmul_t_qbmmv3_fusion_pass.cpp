@@ -32,7 +32,7 @@ using namespace ops;
 
 namespace {
 
-constexpr char kPassName[] = "ZZMatMulToQBMMV3FusionPass";
+constexpr char kPassName[] = "ZZMatMulTOQBMMV3FusionPass";
 constexpr int64_t kV3ScaleIdx = 2;
 constexpr int64_t kV3BiasIdx = 4;
 
@@ -239,7 +239,7 @@ void CheckOutputShape(const std::shared_ptr<Graph>& graph, const std::vector<int
 
 } // namespace
 
-class ZZMatMulToQBMMV3FusionPassTest : public testing::Test {
+class ZZMatMulTOQBMMV3FusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     { SetPlatformInfo950(); }
@@ -252,21 +252,21 @@ protected:
     void TearDown() override {}
 };
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, patternTest)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, patternTest)
 {
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_GT(patterns.size(), 0);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulHif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, matMulHif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulHif8FusionSuccess", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_HIFLOAT8,
                                       DT_HIFLOAT8, DT_FLOAT, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
@@ -281,14 +281,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulHif8FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulTransposeHif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, matMulTransposeHif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulTransposeHif8FusionSuccess", "MatMul", {16, 32}, {16, 16}, {16, 16},
                                       DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, true, true);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
@@ -297,14 +297,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulTransposeHif8FusionSuccess)
     CheckFusedQbmmV3Node({true, true, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV2Hif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, matMulV2Hif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulV2Hif8FusionSuccess", "MatMulV2", {16, 16}, {16, 16}, {16, 16},
                                       DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
@@ -313,14 +313,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV2Hif8FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV2Hif8WithBiasFusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, matMulV2Hif8WithBiasFusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulV2Hif8WithBiasFusionSuccess", "MatMulV2", {16, 16}, {16, 16}, {16, 16},
                                       DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, false, {16});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
@@ -334,14 +334,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV2Hif8WithBiasFusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV3Hif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, matMulV3Hif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulV3Hif8FusionSuccess", "MatMulV3", {16, 16}, {16, 16}, {16, 16},
                                       DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 0);
@@ -350,14 +350,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, matMulV3Hif8FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulHif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, batchMatMulHif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("batchMatMulHif8FusionSuccess", "BatchMatMul", {2, 16, 16}, {2, 16, 16},
                                       {2, 16, 16}, DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, true);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
@@ -366,14 +366,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulHif8FusionSuccess)
     CheckFusedQbmmV3Node({false, true, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV2Hif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, batchMatMulV2Hif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("batchMatMulV2Hif8FusionSuccess", "BatchMatMulV2", {2, 16, 16}, {2, 16, 16},
                                       {2, 16, 16}, DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, true, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
@@ -382,14 +382,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV2Hif8FusionSuccess)
     CheckFusedQbmmV3Node({true, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV3Hif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, batchMatMulV3Hif8FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("batchMatMulV3Hif8FusionSuccess", "BatchMatMulV3", {2, 16, 16}, {2, 16, 16},
                                       {2, 16, 16}, DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 0);
@@ -398,14 +398,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV3Hif8FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV3Hif8WithBiasFusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, batchMatMulV3Hif8WithBiasFusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("batchMatMulV3Hif8WithBiasFusionSuccess", "BatchMatMulV3", {2, 16, 16},
                                       {2, 16, 16}, {2, 16, 16}, DT_HIFLOAT8, DT_HIFLOAT8, DT_FLOAT, false, false, {16});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 0);
@@ -419,14 +419,14 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, batchMatMulV3Hif8WithBiasFusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, ascend950Int8ToInt32FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, ascend950Int8ToInt32FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("ascend950Int8ToInt32FusionSuccess", "MatMul", {16, 16}, {16, 16}, {16, 16},
                                       DT_INT8, DT_INT8, DT_INT32, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
@@ -438,19 +438,19 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, ascend950Int8ToInt32FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_INT32), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, ascend950Fp16NotHif8Fail)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, ascend950Fp16NotHif8Fail)
 {
     auto graph = BuildMatMulLikeGraph("ascend950Fp16NotHif8Fail", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_FLOAT16,
                                       DT_FLOAT16, DT_FLOAT16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformFp16Fail)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, non950PlatformFp16Fail)
 {
     SetPlatformInfo910B();
 
@@ -459,12 +459,12 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformFp16Fail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformHif8FusionSuccess)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, non950PlatformHif8FusionSuccess)
 {
     SetPlatformInfo910B();
 
@@ -473,7 +473,7 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformHif8FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
@@ -482,7 +482,7 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformHif8FusionSuccess)
     CheckFusedQbmmV3Node({false, false, static_cast<int64_t>(DT_FLOAT), 0}, graph);
 }
 
-TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformInt8Fail)
+TEST_F(ZZMatMulTOQBMMV3FusionPassTest, non950PlatformInt8Fail)
 {
     SetPlatformInfo910B();
 
@@ -491,7 +491,7 @@ TEST_F(ZZMatMulToQBMMV3FusionPassTest, non950PlatformInt8Fail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    ZZMatMulToQBMMV3FusionPass pass;
+    ZZMatMulTOQBMMV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
