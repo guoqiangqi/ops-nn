@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "acl/acl.h"
-#include "aclnn_hard_swish_grad.h"
+#include "aclnn_hardswish_backward.h"
 
 namespace {
 
@@ -134,9 +134,9 @@ int main()
         goto cleanup;
     }
 
-    ret = aclnnHardSwishGradGetWorkspaceSize(grad, x, y, &workspaceSize, &executor);
+    ret = aclnnHardswishBackwardGetWorkspaceSize(grad, x, y, &workspaceSize, &executor);
     if (ret != ACL_SUCCESS) {
-        std::printf("aclnnHardSwishGradGetWorkspaceSize failed, ret=%d\n", ret);
+        std::printf("aclnnHardswishBackwardGetWorkspaceSize failed, ret=%d\n", ret);
         result = ret;
         goto cleanup;
     }
@@ -149,9 +149,9 @@ int main()
         }
     }
 
-    ret = aclnnHardSwishGrad(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnHardswishBackward(workspaceAddr, workspaceSize, executor, stream);
     if (ret != ACL_SUCCESS) {
-        std::printf("aclnnHardSwishGrad failed, ret=%d\n", ret);
+        std::printf("aclnnHardswishBackward failed, ret=%d\n", ret);
         result = ret;
         goto cleanup;
     }

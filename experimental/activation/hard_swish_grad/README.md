@@ -38,7 +38,7 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| aclnn接口 | [test_aclnn_hard_swish_grad](examples/test_aclnn_hard_swish_grad.cpp) | 通过 [aclnnHardSwishGrad](docs/aclnnHardSwishGrad.md) 接口调用 HardSwishGrad 算子。 |
+| aclnn接口 | [test_aclnn_hard_swish_grad](examples/test_aclnn_hard_swish_grad.cpp) | 通过 [aclnnHardswishBackward](docs/aclnnHardswishBackward.md) 接口调用 HardSwishGrad 算子。 |
 
 ## 贡献说明
 
