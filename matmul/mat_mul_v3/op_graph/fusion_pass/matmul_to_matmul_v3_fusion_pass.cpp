@@ -35,7 +35,6 @@ constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
 constexpr int32_t kMatMulIrInputNum = 3;
 constexpr int32_t kBatchMatMulIrInputNum = 2;
-constexpr uint64_t kHf32EnableBit = 0x40UL;
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -92,8 +91,7 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     return castOutput;
 }
 
-bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2, int64_t& opImplModeEnum,
-                         bool& enableHf32)
+bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2, int64_t& opImplModeEnum)
 {
     isBatch = IsBatchMatMulType(matchedNode);
     const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
@@ -106,11 +104,10 @@ bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1,
         OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX2);
         return false;
     }
-    opImplModeEnum = 0;
+    opImplModeEnum = isBatch ? kDefaultOpImplMode : 0;
     if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
-        OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
+        OPS_LOG_D(kPassName, "Can't get opImplModeEnum, use default %ld.", opImplModeEnum);
     }
-    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
     return true;
 }
 
@@ -142,12 +139,23 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
 
 es::EsTensorHolder BuildV3Op(bool isBatch, const es::EsTensorHolder& rX1, const es::EsTensorHolder& rX2,
                              const es::EsTensorHolder v3Input[], bool transX1, bool transX2, int64_t opImplModeEnum,
-                             bool enableHf32)
+                             es::EsGraphBuilder& builder)
 {
     int64_t offsetX = 0;
     if (isBatch) {
-        return es::BatchMatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
-                                 enableHf32);
+        auto rY = CreateMatMulLikeNode(builder, kOpTypeBatchMatMulV4, rX1, rX2, v3Input[kBiasInputIdx],
+                                       v3Input[kV3OffsetWIdx]);
+        GNode v4Node = *rY.GetProducer();
+        FUSION_PASS_CHECK(v4Node.SetAttr("adj_x1", transX1) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set adj_x1 for BatchMatMulV4 failed."), return es::EsTensorHolder());
+        FUSION_PASS_CHECK(v4Node.SetAttr("adj_x2", transX2) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set adj_x2 for BatchMatMulV4 failed."), return es::EsTensorHolder());
+        FUSION_PASS_CHECK(v4Node.SetAttr("offset_x", offsetX) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set offset_x for BatchMatMulV4 failed."), return es::EsTensorHolder());
+        FUSION_PASS_CHECK(v4Node.SetAttr("opImplMode", opImplModeEnum) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set opImplMode for BatchMatMulV4 failed."),
+                          return es::EsTensorHolder());
+        return rY;
     }
     return es::MatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
                         opImplModeEnum);
@@ -250,9 +258,8 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     bool isBatch = false;
     bool transX1 = false;
     bool transX2 = false;
-    bool enableHf32 = false;
     int64_t opImplModeEnum = 0;
-    FUSION_PASS_CHECK(!GetMatchedNodeAttrs(matchedNode, isBatch, transX1, transX2, opImplModeEnum, enableHf32),
+    FUSION_PASS_CHECK(!GetMatchedNodeAttrs(matchedNode, isBatch, transX1, transX2, opImplModeEnum),
                       OPS_LOG_E(kPassName, "Get matched node attrs failed."), return nullptr);
 
     std::vector<ge::fusion::SubgraphInput> subgraphInputs;
@@ -274,7 +281,8 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     CreateV3InputsAndCast(matchedNode, replaceGraphBuilder, inputDtypes[0], inputDtypes[1], rX1, rX2, v3Input,
                           v3InputDesc, matchedOutputDesc);
 
-    auto rY = BuildV3Op(isBatch, rX1, rX2, v3Input, transX1, transX2, opImplModeEnum, enableHf32);
+    auto rY = BuildV3Op(isBatch, rX1, rX2, v3Input, transX1, transX2, opImplModeEnum, replaceGraphBuilder);
+    FUSION_PASS_CHECK(rY.GetCTensorHolder() == nullptr, OPS_LOG_E(kPassName, "Build V3/V4 op failed."), return nullptr);
 
     GNode v3Node = *rY.GetProducer();
     UpdateV3NodeDescs(matchedNode, v3Node, v3InputDesc, matchedOutputDesc);

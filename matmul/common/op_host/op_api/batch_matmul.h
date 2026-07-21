@@ -20,6 +20,14 @@ const aclTensor* BatchMatMulV3NdFp16Bf162Fp32(const aclTensor* x1, const aclTens
                                               const aclTensor* offsetW, const bool adjX1, const bool adjX2,
                                               const bool offsetX, const bool enableHf32, aclOpExecutor* executor);
 
+const aclTensor* BatchMatMulV4Nd(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                 const aclTensor* offsetW, const bool adjX1, const bool adjX2, const bool offsetX,
+                                 const int64_t opImplMode, aclOpExecutor* executor);
+
+const aclTensor* BatchMatMulV4NdFp16Bf162Fp32(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                              const aclTensor* offsetW, const bool adjX1, const bool adjX2,
+                                              const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor);
+
 const aclTensor* BatchMatMulNd(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                const aclTensor* offsetW, const bool adjX1, const bool adjX2, const bool offsetX,
                                const int64_t opImplModeEnum, aclOpExecutor* executor);

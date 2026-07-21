@@ -42,6 +42,8 @@ constexpr char kOpTypeMatMul[] = "MatMul";
 constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
+constexpr char kOpTypeBatchMatMulV4[] = "BatchMatMulV4";
+constexpr int64_t kDefaultOpImplMode = 0x1;
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
