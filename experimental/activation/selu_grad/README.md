@@ -92,3 +92,9 @@ bash build.sh -u --opapi --experimental --soc=ascend910b --ops=selu_grad
 ```bash
 bash build.sh --run_example selu_grad eager cust --vendor_name=custom --soc=ascend910b --experimental
 ```
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+|:--|:--|:--|:--|:--|
+| Delicate02 | 个人开发者 | SeluGrad | 2026/07/21 | SeluGrad 算子适配开源仓 |
