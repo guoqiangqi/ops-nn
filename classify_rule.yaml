@@ -1094,6 +1094,11 @@ matmul-quant@ops-nn:
       - ops/ops-nn/matmul/*/op_kernel/*_tiling_data.h
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
+      - ops/ops-nn/matmul/*/op_kernel/*/*.h
+      - ops/ops-nn/matmul/*/op_kernel/*/*.cpp
+      - ops/ops-nn/matmul/*/examples/*.cpp
+      - ops/ops-nn/matmul/*/op_kernel/*.h
+      - ops/ops-nn/matmul/*/op_kernel/*.cpp
 
 matmul-weight-quant@ops-nn:
   src:
