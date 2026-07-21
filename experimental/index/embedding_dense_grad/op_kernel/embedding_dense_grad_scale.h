@@ -108,7 +108,7 @@ private:
     uint64_t dimSize;
     uint64_t batchSize;
     uint64_t ubProcessNum;
-    uint64_t numWeights;
+    int64_t numWeights;
 
     __aicore__ inline void InitParams(const EmbeddingDenseGradTilingData& tiling)
     {

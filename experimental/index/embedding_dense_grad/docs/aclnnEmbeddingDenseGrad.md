@@ -75,7 +75,7 @@ aclnnStatus aclnnEmbeddingDenseGrad(
 
 - `indices` 的元素值必须在 `[0, numWeights)` 范围内，`paddingIdx` 除外。
 - `grad` 的第 0 维大小必须等于 `indices` 的元素个数。
-- `y` 的 shape 为 `{numWeights, dimSize}`，其中 `dimSize` 等于 `grad` 从第 1 维开始的 shape 乘积。
+- `y` 的 shape 为 `{numWeights, dimSize}`，其中 `dimSize` 等于 `grad` 的最后一维大小（即 `grad.shape[-1]`）。
 - `scaleGradByFreq` 为 `true` 时，梯度会除以每个索引出现的次数。
 
 ## 调用说明

@@ -139,9 +139,9 @@ private:
     uint64_t batchSize;
     uint64_t ubProcessNum;
 
-    int32_t numWeights;
+    int64_t numWeights;
 
-    int32_t paddingIdx;
+    int64_t paddingIdx;
     bool scaleGradByFreq;
 
     __aicore__ inline void InitParams(const EmbeddingDenseGradTilingData& tiling)

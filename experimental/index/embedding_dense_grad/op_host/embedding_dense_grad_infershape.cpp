@@ -36,6 +36,9 @@ static ge::graphStatus InferShape4EmbeddingDenseGrad(gert::InferShapeContext* co
     OPS_CHECK_NULL_WITH_CONTEXT(context, out_shape);
 
     int64_t input_shape_len = grad_shape->GetDimNum();
+    if (input_shape_len <= 0) {
+        return ge::GRAPH_FAILED;
+    }
     out_shape->SetDimNum(2);
     auto attrs = context->GetAttrs();
     auto num_weights = *(attrs->GetAttrPointer<int64_t>)(0);
