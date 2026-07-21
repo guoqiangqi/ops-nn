@@ -733,7 +733,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
-        params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.transposeX1, params.transposeX2,
+        params.x1, params.x2, params.bias, params.x1Scale, params.x2Scale, params.transposeX1, params.transposeX2,
         params.groupSize, params.activationType, params.y_dtype, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
     
     auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);

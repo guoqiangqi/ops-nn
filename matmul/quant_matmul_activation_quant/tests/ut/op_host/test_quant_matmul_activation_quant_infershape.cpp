@@ -169,30 +169,26 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
     gert::StorageShape yShape;
     gert::StorageShape yScaleShape;
 
-    std::vector<gert::StorageShape*> inputShapes = {&x1Shape, &x2Shape};
-    if (param.inputNum >= 3UL) {
-        inputShapes.push_back(&x1ScaleShape);
-    }
-    if (param.inputNum >= 4UL) {
-        inputShapes.push_back(&x2ScaleShape);
-    }
-    if (param.inputNum >= 5UL) {
-        inputShapes.push_back(&biasShape);
-    }
-    ASSERT_EQ(inputShapes.size(), param.inputNum);
+    // New op def input order: x1(0), x2(1), bias(2), x1Scale(3), x2Scale(4)
+    bool hasBias = (param.bias.GetDimNum() > 0UL);
+    std::vector<gert::StorageShape*> inputShapes = {
+        &x1Shape, &x2Shape,
+        hasBias ? &biasShape : nullptr,
+        &x1ScaleShape, &x2ScaleShape
+    };
 
-    std::vector<uint32_t> irInstanceNum(param.inputNum, 1U);
+    std::vector<uint32_t> irInstanceNum(inputShapes.size(), 1U);
     auto contextHolder = gert::InferShapeContextFaker()
-                             .NodeIoNum(param.inputNum, 2)
+                             .NodeIoNum(inputShapes.size(), 2)
                              .IrInstanceNum(irInstanceNum)
                              .InputShapes(inputShapes)
                              .OutputShapes({&yShape, &yScaleShape})
                              .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND,
                                           param.x2IsNz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
-                             .NodeInputTd(2, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .NodeInputTd(3, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .NodeInputTd(4, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeOutputTd(1, param.yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},

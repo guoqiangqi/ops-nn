@@ -23,9 +23,9 @@
 namespace {
 constexpr uint32_t X1_INDEX = 0;
 constexpr uint32_t X2_INDEX = 1;
-constexpr uint32_t X1_SCALE_INDEX = 2;
-constexpr uint32_t X2_SCALE_INDEX = 3;
-constexpr uint32_t BIAS_INDEX = 4;
+constexpr uint32_t BIAS_INDEX = 2;
+constexpr uint32_t X1_SCALE_INDEX = 3;
+constexpr uint32_t X2_SCALE_INDEX = 4;
 
 constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t Y_SCALE_INDEX = 1;
@@ -73,9 +73,13 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     
     auto shape_x1 = context->GetInputShape(X1_INDEX);
     auto shape_x2 = context->GetInputShape(X2_INDEX);
+    auto shape_x1_scale = context->GetInputShape(X1_SCALE_INDEX);
+    auto shape_x2_scale = context->GetInputShape(X2_SCALE_INDEX);
     
     OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1);
     OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1_scale);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2_scale);
     
     auto dim_a = shape_x1->GetDimNum();
     auto dim_b = shape_x2->GetDimNum();
