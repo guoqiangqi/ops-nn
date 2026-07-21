@@ -9,7 +9,7 @@
  */
 
 #include <gtest/gtest.h>
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
 using namespace ge;

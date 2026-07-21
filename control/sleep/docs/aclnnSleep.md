@@ -41,11 +41,13 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnSleepGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSleep"接口执行计算。
 
+> **说明**：算子在 op_def 层定义的 `cycles` 输入为 INT64 类型的 Tensor（`Input("cycles").ValueDepend(REQUIRED)`）。由于该输入声明了 `ValueDepend(REQUIRED)`（值依赖），aclnn 自动生成工具会将其转换为 `aclIntArray*` 直接传值（避免 Device 侧读取开销），因此 aclnn 接口签名的 `cycles` 参数类型为 `const aclIntArray*`。框架内部会自动将 `aclIntArray` 转换为 Tensor 供 Tiling 阶段的 `GetRequiredInputTensor(0)->GetData<int64_t>()` 读取。
+
 ```Cpp
 aclnnStatus aclnnSleepGetWorkspaceSize(
-  const aclTensor* cycles,
-  uint64_t*        workspaceSize,
-  aclOpExecutor**  executor)
+  const aclIntArray* cycles,
+  uint64_t*          workspaceSize,
+  aclOpExecutor**    executor)
 ```
 
 ```Cpp
@@ -83,14 +85,14 @@ aclnnStatus aclnnSleep(
     </tr></thead>
   <tbody>
     <tr>
-      <td>cycles（aclTensor*）</td>
+      <td>cycles（aclIntArray*）</td>
       <td>输入</td>
-      <td>休眠的时钟周期数。</td>
-      <td><ul><li>必须为正整数（cycles > 0）。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li><li>受 AICore 看门狗超时限制，cycles 最大值约为 1.782e12（A5 @1.65GHz，约 18 分钟），详见约束说明。</li></ul></td>
+      <td>休眠的时钟周期数。op_def 层为 INT64 Tensor，因声明 ValueDepend(REQUIRED)，aclnn 接口层转换为 aclIntArray* 传值。</td>
+      <td><ul><li>必须为正整数（cycles > 0）。</li><li>不支持空数组。</li><li>受 AICore 看门狗超时限制，cycles 最大值约为 1.782e12（A5 @1.65GHz，约 18 分钟），详见约束说明。</li></ul></td>
       <td>INT64</td>
-      <td>ND</td>
-      <td>(1,)</td>
-      <td>支持</td>
+      <td>-</td>
+      <td>[1]</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -142,7 +144,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
-      <td>cycles为空Tensor（GetData返回空指针），tiling阶段获取数据失败。</td>
+      <td>cycles为空数组，tiling阶段获取数据失败。</td>
     </tr>
     <tr>
       <td>cycles参数非正数（cycles <= 0）。</td>
@@ -196,8 +198,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 - 确定性计算：aclnnSleep默认确定性实现。
 - 输入限制：cycles必须为正整数（cycles > 0），否则返回ACLNN_ERR_INNER_TILING_ERROR（561002）。
-- cycles以aclTensor*（INT64，shape=(1,)）传入，单元素张量包含休眠周期数。
-- 不支持空Tensor：cycles为空Tensor时，tiling阶段`GetData`返回空指针，返回`ACLNN_ERR_INNER_TILING_ERROR`（561002）。
+- cycles在 op_def 层为 INT64 Tensor（shape=(1,)，声明 ValueDepend(REQUIRED)），aclnn 接口层转换为 `aclIntArray*` 传入，数组包含 1 个元素即休眠周期数。框架内部自动转换为 Tensor 供 Tiling 阶段读取。
+- 不支持空数组：cycles为空数组时，tiling阶段`GetData`返回空指针，返回`ACLNN_ERR_INNER_TILING_ERROR`（561002）。
 - 输入不支持包含±inf或nan：cycles为INT64类型，本身不存在inf/nan。若上游通过浮点类型转换传入（如PyTorch的`.to(torch.int64)`或numpy的`.astype(np.int64)`），转换行为如下：
   - `+inf` → `INT64_MAX`（9223372036854775807，约 9.22e18）：cycles > 0 校验通过，但远超看门狗上限，运行时触发 AICore 超时，算子被强制终止。
   - `-inf` → `INT64_MIN`（-9223372036854775808）：cycles <= 0，tiling 阶段拒绝，返回 `ACLNN_ERR_INNER_TILING_ERROR`（561002）。

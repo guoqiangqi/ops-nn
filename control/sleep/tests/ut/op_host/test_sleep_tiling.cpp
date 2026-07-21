@@ -12,7 +12,7 @@
 #include <vector>
 #include "log/log.h"
 #include "ut_op_util.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "exe_graph/runtime/storage_shape.h"
