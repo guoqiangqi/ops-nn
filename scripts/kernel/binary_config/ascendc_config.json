@@ -690,7 +690,7 @@
     {"name":"MaxPoolV2", "compute_units": ["ascend950"], "auto_sync" : true},
     {"name":"AvgPoolV2Grad", "compute_units": ["ascend950"], "auto_sync" : true},
     {"name":"SigmoidCrossEntropyWithLogitsV2", "compute_units": ["ascend950"], "auto_sync" : true},
-    {"name":"FusedCrossEntropyLossWithMaxSum", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : {"ascend910b": true, "ascend910_93": true, "ascend950": false}, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name":"FusedCrossEntropyLossWithMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"SparseSoftmaxCrossEntropyWithLogits", "compute_units": ["ascend950"], "auto_sync" : true},
     {"name":"ApplyAdamWQuant", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"ForeachEXp", "compute_units": ["ascend910_93"], "auto_sync" : true},
