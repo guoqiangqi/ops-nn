@@ -14,6 +14,7 @@
  */
 #include "error_util.h"
 #include "log/log.h"
+#include "common/op_host/matmul_common_infershape.h"
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
 #include <algorithm>
@@ -48,29 +49,6 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
         }
     }
     return false;
-}
-
-bool BroadcastBatchDim(const char* opName, int64_t dimA, int64_t dimB, int64_t& dimOut)
-{
-    if (dimA > 1 && dimB > 1) {
-        OP_CHECK_IF(
-            dimA != dimB,
-            CUBE_INNER_ERR_REPORT(
-                opName, "The batch dims of x1(%ld) and x2(%ld) must be equal or one of them must be 1", dimA, dimB),
-            return false);
-        dimOut = dimA;
-        return true;
-    }
-    if (dimA == 1) {
-        dimOut = dimB;
-        return true;
-    }
-    if (dimB == 1) {
-        dimOut = dimA;
-        return true;
-    }
-    dimOut = std::max(dimA, dimB);
-    return true;
 }
 
 int64_t GetBroadcastInputBatchDim(const Shape& shape, int dimNum, int outBatchIdx, int outBatchNum)
@@ -248,7 +226,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
             int64_t batch_dim_a = GetBroadcastInputBatchDim(*shape_a, dim_a, i, dim_out - DIM_SIZE_TWO);
             int64_t batch_dim_b = GetBroadcastInputBatchDim(*shape_b, dim_b, i, dim_out - DIM_SIZE_TWO);
             int64_t batch_dim_out = 1;
-            OP_CHECK_IF(!BroadcastBatchDim(op_name, batch_dim_a, batch_dim_b, batch_dim_out),
+            OP_CHECK_IF(!Ops::NN::BroadcastBatchDim(op_name, batch_dim_a, batch_dim_b, batch_dim_out),
                         CUBE_INNER_ERR_REPORT(op_name, "failed to infer broadcast batch shape"),
                         return ge::GRAPH_FAILED);
             shape_out->SetDim(i, batch_dim_out);
