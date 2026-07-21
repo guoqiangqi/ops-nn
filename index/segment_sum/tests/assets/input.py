@@ -28,6 +28,22 @@ def segment_sum_input(x, segment_ids, **kwargs):
     Returns:
         List of input tensors
     '''
-    inputx = np.random.uniform(-3, 3, x.shape).astype(x.dtype)
-    ids = np.array(segment_ids, dtype=kwargs["input_dtypes"][1])
-    return [inputx, ids]
+    ids_dtype = kwargs["input_dtypes"][1]
+
+    lower_limit = 0
+    upper_limit = 1
+    output_ori_shapes = kwargs.get("output_ori_shapes")
+    if output_ori_shapes and len(output_ori_shapes) > 0:
+        out_shape = output_ori_shapes[0]
+        if out_shape and len(out_shape) > 0:
+            upper_limit = out_shape[0]
+
+    if upper_limit < 1:
+        upper_limit = 1
+
+    new_ids = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(ids_dtype)
+    new_ids = np.sort(new_ids)
+    if new_ids.size > 0:
+        new_ids[-1] = upper_limit - 1
+
+    return [x, new_ids]

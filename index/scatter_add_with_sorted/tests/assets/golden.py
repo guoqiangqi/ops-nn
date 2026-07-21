@@ -28,43 +28,34 @@ def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduct
     Returns:
         Output tensor
     '''
-    import tensorflow.compat.v1 as tf
-    tf.disable_v2_behavior()
 
     indices = sorted_index.ravel()
     num_indices = indices.size
-
-    target_tail_shape = var.shape[1:]
-    target_updates_shape = (num_indices,) + target_tail_shape
+    var_first_dim = var.shape[0]
+    tail_shape = var.shape[1:]
+    tail_size = int(np.prod(tail_shape)) if tail_shape else 1
 
     if value.size == 1:
-        scalar_val = float(value.item()) if np.issubdtype(value.dtype, np.floating) else int(value.item())
-        updates_processed = np.full(target_updates_shape, scalar_val, dtype=var.dtype)
+        scalar = value.item()
+        updates = np.full((num_indices,) + tail_shape, scalar, dtype=var.dtype)
     else:
-        expected_size = num_indices * np.prod(target_tail_shape) if target_tail_shape else num_indices
+        expected_size = num_indices * tail_size
         if value.size != expected_size:
             raise ValueError(
                 f"updates total elements {value.size} != expected {expected_size} "
-                f"(num_indices={num_indices} * var tail dims={target_tail_shape})"
+                f"(num_indices={num_indices} * var tail dims={tail_shape})"
             )
-        updates_processed = value.reshape(target_updates_shape).astype(var.dtype)
+        updates = value.reshape((num_indices,) + tail_shape).astype(var.dtype)
 
-    use_locking = False
-    tensor_var = tf.Variable(var, dtype=var.dtype)
-    indices_holder = tf.placeholder(indices.dtype, shape=indices.shape)
-    updates_holder = tf.placeholder(updates_processed.dtype, shape=updates_processed.shape)
-
-    out = tf.scatter_add(
-        ref=tensor_var,
-        indices=indices_holder,
-        updates=updates_holder,
-        use_locking=use_locking
-    )
-
-    with tf.Session() as sess:
-        sess.run(tf.global_variables_initializer())
-        res = sess.run(out, feed_dict={
-            indices_holder: indices,
-            updates_holder: updates_processed
-        })
-    return res
+    if pos is not None:
+        update_indices = pos.ravel()
+    else:
+        update_indices = np.arange(num_indices)
+    
+    valid_mask = (indices >= 0) & (indices < var_first_dim)
+    valid_var_indices = indices[valid_mask].astype(np.intp)
+    valid_update_indices = update_indices[valid_mask].astype(np.intp)
+    valid_updates = updates[valid_update_indices]
+    out = var.copy()
+    np.add.at(out, valid_var_indices, valid_updates)
+    return out
