@@ -327,15 +327,15 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
         return nullptr;
     }
 
-    DataType outDtypeFix = outDesc.GetDataType();
+    ge::DataType outDtypeFix = outDesc.GetDataType();
     for (auto& node : result->GetAllNodes()) {
-        AscendString nodeType;
+        ge::AscendString nodeType;
         node.GetType(nodeType);
         if (nodeType == "Data" || nodeType == "NetOutput") {
             continue;
         }
-        TensorDesc outputDesc;
-        if (node.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
+        ge::TensorDesc outputDesc;
+        if (node.GetOutputDesc(0, outputDesc) == ge::GRAPH_SUCCESS) {
             if (nodeType == "MatMulV2" || nodeType == "Mul") {
                 outputDesc.SetDataType(outDtypeFix);
             }
