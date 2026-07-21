@@ -28,7 +28,7 @@
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QuantMatmulActivationQuantKernel(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;

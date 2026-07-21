@@ -27,7 +27,7 @@ using namespace AscendC;
 template<
     int8_t A_TRANS, int8_t B_TRANS, uint64_t FULL_LOAD_MODE = 0>
 __global__ __aicore__ void quant_matmul_activation_quant(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR bias,
     GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
     GM_ADDR tilingGM)
 {
