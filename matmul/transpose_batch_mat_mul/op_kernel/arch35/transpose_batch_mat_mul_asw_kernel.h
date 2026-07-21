@@ -1,21 +1,23 @@
 /**
-* Copyright (c) 2025 Huawei Technologies Co., Ltd.
-* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-* CANN Open Software License Agreement Version 2.0 (the "License").
-* Please refer to the License for details. You may not use this file except in compliance with the License.
-* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-* See LICENSE in the root of the software repository for the full text of the License.
-*/
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /* !
-* \file mat_mul_bl1_full_load.h
-* \brief
-*/
+ * \file mat_mul_bl1_full_load.h
+ * \brief
+ */
 #ifndef TRANSPOSE_BATCH_MAT_MUL_ASW_KERNEL_H
 #define TRANSPOSE_BATCH_MAT_MUL_ASW_KERNEL_H
 
-#include "blaze/gemm/kernel/kernel_tbmm.h"
+#define X1_NO_CONTIGIOUS_TYPE 2
+
+#include "blaze/gemm/kernel/kernel_tbmm_basic.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_basic.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
@@ -30,41 +32,42 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
 __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                         const BatchMatMulV3TilingData& tilingData, int64_t batch = 0)
 {
-	// 定义矩阵的类型和布局
-	using AType = A_TYPE;
-	using BType = B_TYPE;
-	using BiasType = BIAS_TYPE;
-	using OutType = C_TYPE;
+    // 定义矩阵的类型和布局
+    using AType = A_TYPE;
+    using BType = B_TYPE;
+    using BiasType = BIAS_TYPE;
+    using OutType = C_TYPE;
 
-	using LayoutA = A_LAYOUT;
-	using LayoutB = B_LAYOUT;
-	using LayoutC = C_LAYOUT;
-	using LayoutBias = LayoutC;
+    using LayoutA = A_LAYOUT;
+    using LayoutB = B_LAYOUT;
+    using LayoutC = C_LAYOUT;
+    using LayoutBias = LayoutC;
 
-	// 定义shape的形状，tuple保存 m n k batch
-	using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    // 定义shape的形状，tuple保存 m n k batch
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-	static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
-	static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
-	// 定义scheduler类型
-	using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
-																	isNDFormat>;
+    static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
+    static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
+    // 定义scheduler类型
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
+                                                                         isNDFormat>;
+    // 定义MMAD类型
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE,
+                                                              Blaze::Gemm::KernelMmadMultiBlockTBMM,
+                                                              (PERM_X1 == 1 ? X1_NO_CONTIGIOUS_TYPE : 0)>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
+                                                    BiasType, LayoutBias>;
 
-	// 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM, NON_CONTIGIOUS_TYPE, PERM_X1>;
-	using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType,
-													LayoutC, BiasType, LayoutBias>;
+    // 定义BlockEpilogue类型
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
-	// 定义BlockEpilogue类型
-	using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
-
-	// 定义Kernel类型
-	using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-	using Params = typename MatmulKernel::Params;
-	Params params = {
+    // 定义Kernel类型
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using Params = typename MatmulKernel::Params;
+    Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
-         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // problemShape
+         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll,
+         tilingData.batchSplitFactor}, // problemShape
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
@@ -79,9 +82,9 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
          tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-         tilingData.innerBatch, tilingData.batchSplitFactor}};
-	MatmulKernel mm;
-	mm(params);
+         tilingData.innerBatch}};
+    MatmulKernel mm;
+    mm(params);
 }
-} // namespace MatmulV3Advanced
+} // namespace TransposeBatchMatMulAdvanced
 #endif
