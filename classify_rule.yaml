@@ -1059,6 +1059,37 @@ matmul@ops-nn:
       - ops/ops-nn/matmul/*/op_kernel/*_tiling_data.h
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/*.h
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_mergebatch_basicapi_block_scheduler.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_basicapi_block_scheduler.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_matmul2mul_cmct.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_basicapi_cmct.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_mergebatch_basicapi_cmct.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_block_advanced.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_matmul2mul_block_scheduler.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_asw_block_advanced.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_asw_broadcast.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_broadcast.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_asw_al1_full_load_kernel_advanced.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_kernel_advanced.cpp
+      - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_asw_kernel_advanced.cpp
+      - ops/ops-nn/matmul/common/op_graph/fusion_pass/matmul_fusion_utils_pass.cpp
+      - ops/ops-nn/matmul/fused_mat_mul/op_kernel/fused_mat_mul.cpp
+      - ops/ops-nn/matmul/fused_mat_mul/op_kernel/arch35/*.h
+      - ops/ops-nn/matmul/gemm_v3/op_kernel/arch35/gemm_v3.cpp
+      - ops/ops-nn/matmul/mat_mul_v3/op_graph/fusion_pass/matmul_to_matmul_v3_fusion_pass.cpp
+      - ops/ops-nn/matmul/mat_mul_v3/op_kernel/arch35/*.h
+      - ops/ops-nn/matmul/mat_mul_v3/op_kernel/arch35/mm_extension_interface/
+      - ops/ops-nn/matmul/transpose_batch_mat_mul/op_kernel/arch35/*.h
+      - ops/ops-nn/matmul/transpose_batch_mat_mul/op_kernel/arch35/transpose_batch_mat_mul.cpp
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/op_kernel/arch35/*.h
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/op_kernel/arch35/transpose_quant_batch_mat_mul.cpp
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/examples/arch35/test_aclnn_transpose_quant_batch_mat_mul.cpp
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/examples/arch35/test_aclnn_transpose_quant_batch_mat_mul_weight_nz.cpp
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/tests/ut/op_kernel/transpose_quant_batch_mat_mul_tiling_def.h
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/tests/ut/op_kernel/arch35/test_transpose_quant_batch_mat_mul.cpp
+      - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
 
 matmul-quant@ops-nn:
   src:
