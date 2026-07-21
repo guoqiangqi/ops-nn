@@ -25,7 +25,7 @@ print("npu_dynamic_mx_quant:============")
 print(x)
 
 y, scale1, scale2 = cann_ops_nn.mx_to_block_mx_quant(
-    x, mxscale, dst_type=torch.float8_e5m2, x_type=torch_npu.float4_e1m2fn_x2
+    x, mxscale, dst_type=torch_npu.float8_e5m2, x_type=torch_npu.float4_e1m2fn_x2
 )
 print("npu_mx_to_block_mx_quant:============")
 print("x:============", x.shape, x.cpu())

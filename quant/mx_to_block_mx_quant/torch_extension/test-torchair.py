@@ -24,7 +24,7 @@ class NetModel(torch.nn.Module):
         self,
         x,
         mxscale,
-        dst_type=torch.float8_e4m3fn,
+        dst_type=torch_npu.float8_e4m3fn,
         x_type=torch_npu.float4_e2m1fn_x2,
     ):
         return cann_ops_nn.mx_to_block_mx_quant(
@@ -54,5 +54,5 @@ def mx_to_block_mx_quant_test(x_dtype, dst_type, x_type):
 
 if __name__ == "__main__":
     mx_to_block_mx_quant_test(
-        torch.uint8, torch.float8_e4m3fn, torch_npu.float4_e2m1fn_x2
+        torch.uint8, torch_npu.float8_e4m3fn, torch_npu.float4_e2m1fn_x2
     )
