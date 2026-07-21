@@ -72,9 +72,6 @@ private:
     uint64_t tailDataNum = 0;
     uint64_t processDataNum = 0;
     int32_t bufferNum = 2;
-    // uint32_t rightPaddingElemNums;
-    // uint32_t lastCopyLength;
-    // uint32_t lastCalcLength;
 };
 
 template <typename T, typename T1>
@@ -82,8 +79,6 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Init(
     GM_ADDR grad_output, GM_ADDR save_input, GM_ADDR mean, GM_ADDR invstd, GM_ADDR weight, GM_ADDR mean_dy,
     GM_ADDR mean_dy_xmu, GM_ADDR grad_input, const SyncBatchNormBackwardElemtTilingData* tilingData)
 {
-    // AscendC::printf("KernelSyncBatchNormBackwardElemt Init!\n");
-    // ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
     this->tileDataNum = tilingData->tileDataNum;
@@ -99,16 +94,10 @@ __aicore__ inline void KernelSyncBatchNormBackwardElemt<T, T1>::Init(
                              (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
     }
 
-    // AscendC::printf("this->coreDataNum = %d\n", this->coreDataNum);
-    // AscendC::printf("this->tileNum = %d\n", this->tileNum);
-    // AscendC::printf("this->tileDataNum = %d\n", this->tileDataNum);
-    // AscendC::printf("this->tailDataNum = %d\n", this->tailDataNum);
-
     this->bufferNum = 1;
     if (static_cast<int32_t>(tilingData->usedDb) == 1) {
         this->bufferNum = 2;
     }
-    // // AscendC::printf("this->bufferNum = %d\n", this->bufferNum);
     grad_outputGm.SetGlobalBuffer((__gm__ T*)grad_output + globalBufferIndex, this->coreDataNum);
     save_inputGm.SetGlobalBuffer((__gm__ T*)save_input + globalBufferIndex, this->coreDataNum);
 
