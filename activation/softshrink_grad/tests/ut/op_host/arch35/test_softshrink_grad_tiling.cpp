@@ -59,7 +59,7 @@ static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape outp
 
     optiling::SoftShrinkGradCompileInfo compile_info;
 
-    std::string op_type("SoftshrinkGrad");
+    std::string op_type("SoftShrinkGrad");
 
     // tiling_parse
     auto kernel_holder = gert::KernelRunContextFaker()

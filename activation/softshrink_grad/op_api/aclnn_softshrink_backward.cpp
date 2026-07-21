@@ -61,11 +61,11 @@ static inline bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor*
 {
     auto supportList = GetDtypeSupportList();
 
-    // 检查gradOutput的数据类型是否在SoftshrinkGrad算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
+  // 检查gradOutput的数据类型是否在SoftShrinkGrad算子的支持列表内
+  OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
 
-    // 检查output的数据类型是否在SoftshrinkGrad算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+  // 检查output的数据类型是否在SoftShrinkGrad算子的支持列表内
+  OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
 
     // 检查gradInput的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, supportList, return false);
@@ -189,10 +189,10 @@ aclnnStatus aclnnSoftshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
         }
     }
 
-    // 调用SoftshrinkGrad算子kernel
-    auto softShrinkBackwardOpOut = l0op::SoftShrinkGrad(gradOutputContiguous, selfContiguous, lambdValue,
-                                                        uniqueExecutor.get());
-    CHECK_RET(softShrinkBackwardOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  // 调用SoftShrinkGrad算子kernel
+  auto softShrinkBackwardOpOut =
+      l0op::SoftShrinkGrad(gradOutputContiguous, selfContiguous, lambdValue, uniqueExecutor.get());
+  CHECK_RET(softShrinkBackwardOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出gradInput上，gradInput可能是非连续的tensor
     auto viewCopyResult = l0op::ViewCopy(softShrinkBackwardOpOut, gradInput, uniqueExecutor.get());

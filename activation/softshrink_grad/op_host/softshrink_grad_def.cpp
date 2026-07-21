@@ -22,9 +22,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class SoftshrinkGrad : public OpDef {
+class SoftShrinkGrad : public OpDef {
 public:
-    explicit SoftshrinkGrad(const char* name) : OpDef(name)
+    explicit SoftShrinkGrad(const char* name) : OpDef(name)
     {
         this->Input("input_grad")
             .ParamType(REQUIRED)
@@ -57,5 +57,5 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(SoftshrinkGrad);
+OP_ADD(SoftShrinkGrad);
 } // namespace ops

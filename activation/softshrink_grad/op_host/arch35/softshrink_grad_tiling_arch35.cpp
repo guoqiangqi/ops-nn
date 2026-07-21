@@ -249,7 +249,7 @@ static ge::graphStatus TilingParseForSoftShrinkGrad([[maybe_unused]] gert::Tilin
 
 struct SoftShrinkGradCompileInfo {};
 
-IMPL_OP_OPTILING(SoftshrinkGrad)
+IMPL_OP_OPTILING(SoftShrinkGrad)
     .Tiling(SoftShrinkGradTilingFunc)
     .TilingParse<SoftShrinkGradCompileInfo>(TilingParseForSoftShrinkGrad);
 

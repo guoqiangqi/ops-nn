@@ -37,6 +37,6 @@ static ge::graphStatus InferShape4SoftShrinkGrad(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SoftshrinkGrad).InferShape(InferShape4SoftShrinkGrad);
+IMPL_OP_INFERSHAPE(SoftShrinkGrad).InferShape(InferShape4SoftShrinkGrad);
 
 } // namespace ops

@@ -19,7 +19,7 @@
 //   BUFFER_MODE: 0=single buffer, 1=double buffer
 // Note: dtype is resolved at kernel compile time via the DTYPE_INPUT_GRAD macro
 // (defined by the op def per compiled .o), so it is not carried in the tiling key.
-ASCENDC_TPL_ARGS_DECL(SoftshrinkGrad, ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1));
+ASCENDC_TPL_ARGS_DECL(SoftShrinkGrad, ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)), );
 

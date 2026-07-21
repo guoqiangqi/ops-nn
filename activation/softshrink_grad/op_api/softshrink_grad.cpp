@@ -29,12 +29,15 @@ const aclTensor* SoftShrinkGrad(const aclTensor* gradOutput, const aclTensor* se
                                            gradOutput->GetViewFormat());
     CHECK_RET(gradInput != nullptr, nullptr);
 
-    L0_DFX(SoftShrinkGrad, gradOutput, self, lambda, gradInput);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftShrinkGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(gradInput),
-                                           OP_ATTR(lambda));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftShrinkGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return nullptr);
-    return gradInput;
+  // 注意：API 层参数名 (gradOutput, self) 需要映射到算子层参数名 (input_grad, input_x)
+  L0_DFX(SoftShrinkGrad, gradOutput, self, lambda, gradInput);
+  auto ret = ADD_TO_LAUNCHER_LIST_AICORE_WITH_NAMES(SoftShrinkGrad,
+                                                      OP_INPUT_NAMED("input_grad", gradOutput),
+                                                      OP_INPUT_NAMED("input_x", self),
+                                                      OP_OUTPUT(gradInput),
+                                                      OP_ATTR(lambda));
+  OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftShrinkGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    return nullptr);
+  return gradInput;
 }
 } // namespace l0op

@@ -41,12 +41,12 @@ namespace ge {
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator SoftShrinkGrad. \n
 */
-REG_OP(SoftshrinkGrad)
+REG_OP(SoftShrinkGrad)
     .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(lambd, Float, 0.5)
-    .OP_END_FACTORY_REG(SoftshrinkGrad)
+    .OP_END_FACTORY_REG(SoftShrinkGrad)
 
 } // namespace ge
 
