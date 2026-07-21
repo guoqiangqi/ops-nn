@@ -90,12 +90,16 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
                         "baseN should be aligned to 32."),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK((tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) % MX_BASEN_ALIGN != 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "baseN", std::to_string(tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile).c_str(),
-                        "Invalid base block, "
-                        "div(baseN, nTailTile) should be aligned to 32."),
-                    return ge::GRAPH_FAILED);
+    if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
+        OP_TILING_CHECK((tilingData_.mmTilingData.matmulTiling.baseN /
+                        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) % MX_BASEN_ALIGN != 0,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "div(baseN, nTailTile)",
+                            std::to_string(tilingData_.mmTilingData.matmulTiling.baseN /
+                                        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile).c_str(),
+                            "div(baseN, nTailTile) should be aligned to 32."),
+                        return ge::GRAPH_FAILED);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
