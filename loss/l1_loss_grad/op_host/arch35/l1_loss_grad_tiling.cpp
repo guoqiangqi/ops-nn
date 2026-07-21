@@ -22,6 +22,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
+// CI测试
 
 namespace {
 const size_t INDEX_PREDICT = 0;

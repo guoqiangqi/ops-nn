@@ -13,6 +13,7 @@
  * \brief
  */
 #include "foreach_add_scalar_regbase.h"
+// CI测试
 
 using namespace ForeachAddScalar;
 

@@ -14,6 +14,7 @@
  */
 
 #include "foreach_norm_regbase.h"
+// CI测试
 
 using namespace ForeachNorm;
 
