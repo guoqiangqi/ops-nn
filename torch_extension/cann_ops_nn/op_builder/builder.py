@@ -104,6 +104,7 @@ class OpBuilder(ABC):
             os.path.join(self._torch_npu_path, "include"),
             os.path.join(self._torch_npu_path, "include/third_party/hccl/inc"),
             os.path.join(self._torch_npu_path, "include/third_party/acl/inc"),
+            os.path.join(self._torch_npu_path, "include/third_party/op-plugin"),
             os.path.join(self._package_path, "common"),
         ]
         return paths
