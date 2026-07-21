@@ -23,14 +23,14 @@ using namespace AscendC;
 using namespace Common::OpKernel;
 
 template <typename T>
-__aicore__ void AddsAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const T& scalarValue, const int32_t& uValue)
+__aicore__ void AddsAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const T& scalarValue,
+                            const int32_t& uValue)
 {
     Adds(dstLocal, srcLocal, scalarValue, static_cast<uint32_t>(uValue));
 }
 
-extern "C" __global__ __aicore__ void foreach_add_scalar(
-    GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_add_scalar(GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs,
+                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA(tilingData, tiling);
@@ -55,6 +55,18 @@ extern "C" __global__ __aicore__ void foreach_add_scalar(
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     } else if (TILING_KEY_IS(4)) {
         ForeachOneScalarBinary<bfloat16_t, float, AddsAdapter<float>, 1> op;
+        op.Init(inputs, scalar, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(5)) { // TILING_KEY_IS(6) is reserved for UINT16 (not yet supported)
+        ForeachOneScalarBinary<int16_t, float, AddsAdapter<float>, 1> op;
+        op.Init(inputs, scalar, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(7)) {
+        ForeachOneScalarBinary<int8_t, half, AddsAdapter<half>, 1> op;
+        op.Init(inputs, scalar, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(8)) {
+        ForeachOneScalarBinary<uint8_t, half, AddsAdapter<half>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
 #endif

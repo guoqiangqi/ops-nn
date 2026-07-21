@@ -1442,17 +1442,15 @@ build_example() {
 
   OLDIFS=$IFS
   IFS=$'\n'
-  {
-    files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental"))
-  } || {
-    files=()
-    echo "INFO: not find ${OP_NAME} A2/A3 examples."
-  }
+  files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental" || true))
   if [[ "$COMPUTE_UNIT" == "ascend950" || "$COMPUTE_UNIT" == "ascend350" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
+  fi
+  if [[ "$COMPUTE_UNIT" == "ascend910b" ]]; then
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch22/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
   fi
   if [[ "$COMPUTE_UNIT" == "ascend310p" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
   fi
   IFS=$OLDIFS
 
@@ -1505,7 +1503,11 @@ gen_op() {
   fi
 
   if [ -n "${python_cmd}" ]; then
-    ${python_cmd} "${BASE_PATH}/scripts/opgen/opgen_standalone.py" -t ${GENOP_TYPE} -n ${GENOP_NAME} -p ${GENOP_BASE}
+    local soc_arg=""
+    if [[ -n "${COMPUTE_UNIT:-}" ]]; then
+      soc_arg="--soc ${COMPUTE_UNIT[0]}"
+    fi
+    ${python_cmd} "${BASE_PATH}/scripts/opgen/opgen_standalone.py" -t ${GENOP_TYPE} -n ${GENOP_NAME} -p ${GENOP_BASE} ${soc_arg}
     return $?
   fi
 }
@@ -1602,6 +1604,29 @@ package_static() {
     fi
 }
 
+build_torch_extension_whl() {
+    local torch_ext_dir="${BASE_PATH}/torch_extension"
+    local original_dir=$(pwd)
+    if [ -d "${torch_ext_dir}" ]; then
+        echo "[INFO] Building torch_extension whl package..."
+        cd "${torch_ext_dir}"
+
+        if ! python3 -c "import build" 2>/dev/null; then
+            echo "[WARNING] Python build module not found, skipping whl build"
+            cd "${original_dir}"
+            return 0
+        fi
+
+        python3 -m build --wheel -n 2>&1 || {
+            echo "[ERROR] Failed to build torch_extension whl package"
+            cd "${original_dir}"
+            return 1
+        }
+        cd "${original_dir}"
+        echo "[INFO] torch_extension whl package built successfully"
+    fi
+}
+
 build_pytorch_extension() {
   PE_OPS=""
   for category_dir in "${BASE_PATH}/experimental"/*/; do
@@ -1684,6 +1709,7 @@ main() {
     build_static_lib
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" || "$ENABLE_JIT" == "TRUE" ]]; then
+    build_torch_extension_whl || exit 1
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
