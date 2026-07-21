@@ -48,10 +48,15 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
 
     bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
+    // H-upsampling + W-downsampling: SmallKernel reloads input for every output pixel,
+    // while SplitC streams input rows once and scatters to all covering ho positions.
+    // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
+    constexpr uint64_t H_UP_W_DOWN_WIN_LIMIT = 1024;
+    bool isHUpWDown = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn && input_.wIn <= H_UP_W_DOWN_WIN_LIMIT);
     /* 计算只处理一个窗口占用的UB */
-    bool isCapable = isKernelSizeMeet && isNcLenEnough && IsMeetUbSize();
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s",
-            isCapable ? "true" : "false");
+    bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
+    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
+            isCapable ? "true" : "false", isHUpWDown ? "true" : "false");
     return isCapable;
 }
 
@@ -317,5 +322,5 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 4);
 } // namespace optiling
