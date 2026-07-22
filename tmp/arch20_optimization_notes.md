@@ -25,3 +25,18 @@ cumsum(exp(v-max) / sum) ≤ pValue
 **收益：** 每个 chunk 省一次 Muls（V 管线向量乘）。
 
 **精度影响：** exp(v-max) ∈ (0, 1]，cumsum_raw ≤ sum（元素个数级别），pValueScaled ≤ sum，均在 fp32 安全范围内，无精度问题。
+
+## 优化点 3：用 cutoff 阈值 + masked_fill 回避 scatter
+
+**现状：** 路径 3（vocab > 8192）scatter 逐个 SetValue 到随机 GM 位置，O(V) 次随机写，vocab 越大越慢。
+
+**优化方向：** 不 scatter 回原位，改为：
+1. softmax 原始 logits → probs
+2. sort probs → 找 top-k cutoff 和 top-p cutoff（标量阈值）
+3. `masked_fill(probs < cutoff, -inf)` 向量化过滤原始 logits
+
+**收益：** 将 O(V) 次随机 GM 写替换为 O(V) 连续向量化比较 + 2 次连续 masked_fill，路径 3 性能大幅提升。
+
+**算法差异：** softmax 时机不同（原实现先 top-k 过滤再 softmax，新方案先 softmax 再找 cutoff），被 top-k 过滤的小值参与 cumsum 但贡献极小，结果几乎一致。
+
+**参考实现：** vLLM 的 `apply_top_k_top_p_pytorch` 函数。
