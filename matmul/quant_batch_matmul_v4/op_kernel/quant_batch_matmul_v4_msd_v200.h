@@ -209,7 +209,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
-    x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1));
+    x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1Global_));
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
      * ONLY on core 0 to avoid 8-core GM scalar-read contention.
@@ -596,9 +596,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                          x1RawGlobal_[gmBaseInt8 + j * 32U],
                          DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
+                if (loopK > 1) continue;
+                printf("gm:\n");
                 for (uint32_t d = 0; d < 32; d++) {
-                    printf("gm-%d", static_cast<int>(x1RawGlobal_.GetValue(gmBaseInt8 + j * 32U + d)));
-                    printf("l1-%d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
+                    printf(" %d", static_cast<int>(x1RawGlobal_.GetValue(gmBaseInt8 + j * 32U + d)));
+                }
+                printf("l1:\n");
+                for (uint32_t d = 0; d < 32; d++) {
+                    printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
                 }
             }
 
