@@ -75,12 +75,29 @@ bool FusedQuantMatMulASWTiling::AnalyzeAttrs()
     fusedOpType_ = static_cast<uint64_t>(it->second);
 
     // skip ascendc_op_para_size (idx 6), read enable_uncache (idx 7)
+    auto attrs = context_->GetAttrs();
+    if (attrs != nullptr) {
+        OP_LOGD(inputParams_.opName, "[DEBUG] ===== ATTR DUMP START: GetAttrNum=%zu =====", attrs->GetAttrNum());
+        for (size_t dumpIdx = 0; dumpIdx < attrs->GetAttrNum(); dumpIdx++) {
+            auto int64Ptr = attrs->GetAttrPointer<int64_t>(dumpIdx);
+            auto boolPtr = attrs->GetAttrPointer<bool>(dumpIdx);
+            if (int64Ptr != nullptr) {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] int64=%ld", dumpIdx, *int64Ptr);
+            } else if (boolPtr != nullptr) {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] bool=%d", dumpIdx, *boolPtr ? 1 : 0);
+            } else {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] NULL", dumpIdx);
+            }
+        }
+        OP_LOGD(inputParams_.opName, "[DEBUG] ===== ATTR DUMP END =====");
+    }
     idx++;
     if (attrs->GetAttrNum() > idx) {
         auto enableUncachePtr = attrs->GetAttrPointer<int64_t>(idx);
         enableUncache_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
     } else {
-        OP_LOGW(inputParams_.opName, "enable_uncache attr not registered, use default.");
+        OP_LOGW(inputParams_.opName, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered",
+                attrs->GetAttrNum());
     }
     idx++;
 
