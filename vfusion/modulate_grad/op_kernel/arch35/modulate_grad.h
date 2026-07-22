@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -22,8 +22,8 @@ namespace AscendC {
 template <typename T>
 class ModulateGradKernel {
 private:
-    static constexpr uint32_t UB_CAPACITY = 192 * 1024; // UB size
-    static constexpr uint32_t MAX_TILE_LENGTH = 8 * 1024 / sizeof(float);
+    static constexpr uint32_t UB_CAPACITY = 192 * 1024;                    // UB size
+    static constexpr uint32_t MAX_TILE_LENGTH = 10 * 1024 / sizeof(float); // 2560
 
     // GlobalTensor (GM dtype = T)
     GlobalTensor<T> inputGm_, gradOutputGm_, scaleGm_;
@@ -123,75 +123,6 @@ public:
             CopyInScale(scaleOffset, lenD);
         }
     }
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type ComputeImpl(
-        uint32_t tileLIndex, LocalTensor<T>& computeinputLocal, LocalTensor<T>& computegradOutputLocal,
-        LocalTensor<T>& computescaleLocal)
-    {
-        // T == float: no Cast needed, compute directly in T (which is float)
-        LocalTensor<float> inputFloat = computeinputLocal;
-        LocalTensor<float> gradOutputFloat = computegradOutputLocal;
-        LocalTensor<float> scaleFloat = computescaleLocal;
-        LocalTensor<float> gradInputFloat = gradInputQueue_.AllocTensor<float>();
-        LocalTensor<float> gradScaleFloat;
-        LocalTensor<float> gradShiftFloat;
-        ComputeGradients(inputFloat, gradOutputFloat, scaleFloat, gradInputFloat, gradScaleFloat, gradShiftFloat);
-        gradInputQueue_.EnQue(gradInputFloat);
-        // ComputeGradients already AllocTensor'd gradScale/gradShift from queues when T==float
-        if (tileLIndex == tileNumL_ - 1) {
-            if (has_scale_) {
-                gradScaleLocalQueue_.EnQue(gradScaleFloat);
-            }
-            if (has_shift_) {
-                gradShiftLocalQueue_.EnQue(gradShiftFloat);
-            }
-        }
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type ComputeImpl(
-        uint32_t tileLIndex, LocalTensor<T>& computeinputLocal, LocalTensor<T>& computegradOutputLocal,
-        LocalTensor<T>& computescaleLocal)
-    {
-        // T != float: Cast T -> float for high-precision computation
-        LocalTensor<float> inputFloat = inputFloatBuf_.Get<float>();
-        LocalTensor<float> gradOutputFloat = gradOutputFloatBuf_.Get<float>();
-        uint32_t totalElems = currentL_ * currentD_;
-        CastToFloat(inputFloat, computeinputLocal, totalElems);
-        CastToFloat(gradOutputFloat, computegradOutputLocal, totalElems);
-
-        LocalTensor<float> scaleFloat;
-        if (has_scale_) {
-            scaleFloat = scaleFloatBuf_.Get<float>();
-            CastToFloat(scaleFloat, computescaleLocal, currentD_);
-        }
-
-        // Compute gradients in float
-        LocalTensor<float> gradInputFloat = gradInputFloatBuf_.Get<float>();
-        LocalTensor<float> gradScaleFloat;
-        LocalTensor<float> gradShiftFloat;
-        ComputeGradients(inputFloat, gradOutputFloat, scaleFloat, gradInputFloat, gradScaleFloat, gradShiftFloat);
-
-        // Cast float -> T for output
-        LocalTensor<T> computegradInputLocal = gradInputQueue_.AllocTensor<T>();
-        CastFromFloat(computegradInputLocal, gradInputFloat, totalElems);
-        gradInputQueue_.EnQue(computegradInputLocal);
-
-        // Only Cast and EnQue grad_scale/grad_shift on the last L tile
-        // (they accumulate across tiles in float buffers)
-        if (tileLIndex == tileNumL_ - 1) {
-            if (has_scale_) {
-                LocalTensor<T> gradScaleOut = gradScaleLocalQueue_.AllocTensor<T>();
-                CastFromFloat(gradScaleOut, gradScaleFloat, d_size);
-                gradScaleLocalQueue_.EnQue(gradScaleOut);
-            }
-            if (has_shift_) {
-                LocalTensor<T> gradShiftOut = gradShiftLocalQueue_.AllocTensor<T>();
-                CastFromFloat(gradShiftOut, gradShiftFloat, d_size);
-                gradShiftLocalQueue_.EnQue(gradShiftOut);
-            }
-        }
-    }
 
     __aicore__ inline void Compute(uint32_t tileLIndex)
     {
@@ -202,7 +133,67 @@ public:
             computescaleLocal = scaleQueue_.DeQue<T>();
         }
 
-        ComputeImpl(tileLIndex, computeinputLocal, computegradOutputLocal, computescaleLocal);
+        if (sizeof(T) == sizeof(float)) {
+            // T == float: use T buffers directly as float, no Cast needed
+            LocalTensor<float> inputFloat = computeinputLocal.template ReinterpretCast<float>();
+            LocalTensor<float> gradOutputFloat = computegradOutputLocal.template ReinterpretCast<float>();
+            LocalTensor<float> scaleFloat;
+            if (has_scale_) {
+                scaleFloat = computescaleLocal.template ReinterpretCast<float>();
+            }
+            LocalTensor<float> gradInputFloat = gradInputQueue_.AllocTensor<float>();
+            LocalTensor<float> gradScaleFloat;
+            LocalTensor<float> gradShiftFloat;
+            ComputeGradients(inputFloat, gradOutputFloat, scaleFloat, gradInputFloat, gradScaleFloat, gradShiftFloat);
+            gradInputQueue_.EnQue(gradInputFloat);
+            if (tileLIndex == tileNumL_ - 1) {
+                if (has_scale_) {
+                    gradScaleLocalQueue_.EnQue(gradScaleFloat);
+                }
+                if (has_shift_) {
+                    gradShiftLocalQueue_.EnQue(gradShiftFloat);
+                }
+            }
+        } else {
+            // T != float: Cast T -> float for high-precision computation
+            LocalTensor<float> inputFloat = inputFloatBuf_.Get<float>();
+            LocalTensor<float> gradOutputFloat = gradOutputFloatBuf_.Get<float>();
+            uint32_t totalElems = currentL_ * currentD_;
+            CastToFloat(inputFloat, computeinputLocal, totalElems);
+            CastToFloat(gradOutputFloat, computegradOutputLocal, totalElems);
+
+            LocalTensor<float> scaleFloat;
+            if (has_scale_) {
+                scaleFloat = scaleFloatBuf_.Get<float>();
+                CastToFloat(scaleFloat, computescaleLocal, currentD_);
+            }
+
+            // Compute gradients in float
+            LocalTensor<float> gradInputFloat = gradInputFloatBuf_.Get<float>();
+            LocalTensor<float> gradScaleFloat;
+            LocalTensor<float> gradShiftFloat;
+            ComputeGradients(inputFloat, gradOutputFloat, scaleFloat, gradInputFloat, gradScaleFloat, gradShiftFloat);
+
+            // Cast float -> T for output
+            LocalTensor<T> computegradInputLocal = gradInputQueue_.AllocTensor<T>();
+            CastFromFloat(computegradInputLocal, gradInputFloat, totalElems);
+            gradInputQueue_.EnQue(computegradInputLocal);
+
+            // Only Cast and EnQue grad_scale/grad_shift on the last L tile
+            // (they accumulate across tiles in float buffers)
+            if (tileLIndex == tileNumL_ - 1) {
+                if (has_scale_) {
+                    LocalTensor<T> gradScaleOut = gradScaleLocalQueue_.AllocTensor<T>();
+                    CastFromFloat(gradScaleOut, gradScaleFloat, d_size);
+                    gradScaleLocalQueue_.EnQue(gradScaleOut);
+                }
+                if (has_shift_) {
+                    LocalTensor<T> gradShiftOut = gradShiftLocalQueue_.AllocTensor<T>();
+                    CastFromFloat(gradShiftOut, gradShiftFloat, d_size);
+                    gradShiftLocalQueue_.EnQue(gradShiftOut);
+                }
+            }
+        }
 
         PipeBarrier<PIPE_ALL>();
         inputQueue_.FreeTensor(computeinputLocal);
@@ -212,6 +203,7 @@ public:
         }
         PipeBarrier<PIPE_ALL>();
     }
+
     __aicore__ inline void CopyOut(uint32_t tileIndex)
     {
         uint64_t allOffset, scaleOffset;
@@ -245,62 +237,22 @@ public:
     }
 
 private:
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type CastToFloat(
-        LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n)
+    __aicore__ inline void CastToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n)
     {
-        Adds(dst, src, 0.0f, n);
+        if (sizeof(T) == sizeof(float)) {
+            Adds(dst, src.template ReinterpretCast<float>(), 0.0f, n);
+        } else {
+            Cast(dst, src, RoundMode::CAST_NONE, n);
+        }
     }
 
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type CastToFloat(
-        LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t n)
+    __aicore__ inline void CastFromFloat(LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n)
     {
-        Cast(dst, src, RoundMode::CAST_NONE, n);
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type CastFromFloat(
-        LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n)
-    {
-        Adds(dst, src, 0.0f, n);
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type CastFromFloat(
-        LocalTensor<T>& dst, LocalTensor<float>& src, uint32_t n)
-    {
-        Cast(dst, src, RoundMode::CAST_RINT, n);
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type AllocGradScaleShiftBuffers(
-        LocalTensor<float>& scaleOut, LocalTensor<float>& shiftOut)
-    {
-        scaleOut = gradScaleLocalQueue_.AllocTensor<float>();
-        shiftOut = gradShiftLocalQueue_.AllocTensor<float>();
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type AllocGradScaleShiftBuffers(
-        LocalTensor<float>& scaleOut, LocalTensor<float>& shiftOut)
-    {
-        scaleOut = gradScaleFloatBuf_.Get<float>();
-        shiftOut = gradShiftFloatBuf_.Get<float>();
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type AllocGradShiftBuffer(
-        LocalTensor<float>& shiftOut)
-    {
-        shiftOut = gradShiftLocalQueue_.AllocTensor<float>();
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type AllocGradShiftBuffer(
-        LocalTensor<float>& shiftOut)
-    {
-        shiftOut = gradShiftFloatBuf_.Get<float>();
+        if (sizeof(T) == sizeof(float)) {
+            Adds(dst.template ReinterpretCast<float>(), src, 0.0f, n);
+        } else {
+            Cast(dst, src, RoundMode::CAST_RINT, n);
+        }
     }
 
     __aicore__ inline void InitGlobalTensors(GM_ADDR inputGm, GM_ADDR gradOutputGm, GM_ADDR gradInputGm,
@@ -443,21 +395,6 @@ private:
         }
     }
 
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type InitFloatBuffers()
-    {
-        pipe.InitBuffer(inputFloatBuf_, floatLen);
-        pipe.InitBuffer(gradOutputFloatBuf_, floatLen);
-        pipe.InitBuffer(gradInputFloatBuf_, floatLen);
-        pipe.InitBuffer(scaleFloatBuf_, floatAlignedRowBytes);
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type InitFloatBuffers()
-    {
-        // T == float: skip large float buffers to save UB
-    }
-
     __aicore__ inline void InitPipeBuffers()
     {
         // Input/output queues: sizeof(T) buffers
@@ -468,8 +405,11 @@ private:
         pipe.InitBuffer(gradShiftLocalQueue_, 1, alignedRowBytes);
         pipe.InitBuffer(gradScaleLocalQueue_, 1, alignedRowBytes);
 
-        // Large float buffers: only when T != float
-        InitFloatBuffers();
+        // Float compute buffers (always allocated for all T)
+        pipe.InitBuffer(inputFloatBuf_, floatLen);
+        pipe.InitBuffer(gradOutputFloatBuf_, floatLen);
+        pipe.InitBuffer(gradInputFloatBuf_, floatLen);
+        pipe.InitBuffer(scaleFloatBuf_, floatAlignedRowBytes);
 
         // Kahan buffers always needed
         pipe.InitBuffer(tileGradShiftBuf_, floatAlignedRowBytes);
@@ -480,21 +420,9 @@ private:
         pipe.InitBuffer(kahanShiftCompBuf_, floatAlignedRowBytes);
         pipe.InitBuffer(kahanShiftTempBuf_, floatAlignedRowBytes);
 
-        // gradScale/gradShift float buffers: only when T != float
-        InitGradScaleShiftFloatBuffers();
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) != sizeof(float), void>::type InitGradScaleShiftFloatBuffers()
-    {
+        // gradScale/gradShift float buffers (always allocated for all T)
         pipe.InitBuffer(gradScaleFloatBuf_, floatAlignedRowBytes);
         pipe.InitBuffer(gradShiftFloatBuf_, floatAlignedRowBytes);
-    }
-
-    template <typename U = T>
-    __aicore__ inline typename std::enable_if<sizeof(U) == sizeof(float), void>::type InitGradScaleShiftFloatBuffers()
-    {
-        // T == float: skip to save UB
     }
 
     __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint64_t& allOffset, uint64_t& scaleOffset,
@@ -595,7 +523,13 @@ private:
             LocalTensor<float> kahanScaleComp = kahanScaleCompBuf_.Get<float>();
             Duplicate<float>(kahanScaleComp, 0.0f, d_size);
             LocalTensor<float> kahanScaleTemp = kahanScaleTempBuf_.Get<float>();
-            AllocGradScaleShiftBuffers(computegradScaleLocal_, computegradShiftLocal_);
+            if (sizeof(T) == sizeof(float)) {
+                computegradScaleLocal_ = gradScaleLocalQueue_.AllocTensor<float>();
+                computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+            } else {
+                computegradScaleLocal_ = gradScaleFloatBuf_.Get<float>();
+                computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
+            }
             if (tileLIndex == 0) {
                 Duplicate<float>(computegradShiftLocal_, 0.0f, d_size);
                 Duplicate<float>(computegradScaleLocal_, 0.0f, d_size);
@@ -640,7 +574,11 @@ private:
             return;
         }
         // shift-only path (has_shift_ && !has_scale_)
-        AllocGradShiftBuffer(computegradShiftLocal_);
+        if (sizeof(T) == sizeof(float)) {
+            computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+        } else {
+            computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
+        }
         if (tileLIndex == 0) {
             Duplicate<float>(computegradShiftLocal_, 0.0f, d_size);
         }
