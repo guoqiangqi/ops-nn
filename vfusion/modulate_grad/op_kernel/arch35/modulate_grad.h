@@ -23,7 +23,7 @@ template <typename T>
 class ModulateGradKernel {
 private:
     static constexpr uint32_t UB_CAPACITY = 192 * 1024; // UB size
-    static constexpr uint32_t MAX_TILE_LENGTH = 12 * 1024 / sizeof(float);
+    static constexpr uint32_t MAX_TILE_LENGTH = 8 * 1024 / sizeof(float);
 
     // GlobalTensor (GM dtype = T)
     GlobalTensor<T> inputGm_, gradOutputGm_, scaleGm_;
