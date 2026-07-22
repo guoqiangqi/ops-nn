@@ -600,10 +600,27 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
         }
     }
 
-    for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+    for (int64_t hoLocal = 0; hoLocal < hoNum;) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
         int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
         this->CalAvgOneHo(kernelH, hoLocal);
+        int64_t groupCount = 1;
+        if (kernelH == 1) {
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            for (int64_t j = hoLocal + 1; j < hoNum; j++) {
+                int64_t hoG = hoGlobalStart + j;
+                int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
+                if ((hoG * hIn) / hOut == hStart && kHj == 1) {
+                    groupCount++;
+                } else {
+                    break;
+                }
+            }
+            if (groupCount > 1) {
+                BroadcastOutBufRow(hoLocal, hoLocal + 1, groupCount - 1);
+            }
+        }
+        hoLocal += groupCount;
     }
 
     if constexpr (IsSameType<T, float>::value) {
