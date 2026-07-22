@@ -14,6 +14,7 @@
  */
 
 #include <algorithm>
+#include <string>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
@@ -47,11 +48,10 @@ static graphStatus ValidateAttrs(gert::InferShapeContext* context)
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
 
-    const int64_t* roundMode = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ROUND_MODE);
+    const char* roundMode = attrsPtr->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundMode);
-    OP_CHECK_IF(*roundMode != 0, OP_LOGE(context, "round_mode should be 0(rint), but got %ld.", *roundMode),
+    OP_CHECK_IF(std::string(roundMode) != "rint", OP_LOGE(context, "round_mode should be rint, but got %s.", roundMode),
                 return ge::GRAPH_FAILED);
-
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
     OP_CHECK_IF(*scaleAlg != 1, OP_LOGE(context, "scale_alg should be 1, but got %ld.", *scaleAlg),

@@ -111,11 +111,11 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>roundMode</td>
+      <td>round_mode</td>
       <td>可选属性</td>
       <td>表示量化转换时的舍入模式，对应公式中的 roundMode。</td>
-      <td><ul><li>仅支持取值 0，对应 "rint" 舍入模式。</li></ul></td>
-      <td>INT64</td>
+      <td><ul><li>仅支持取值 "rint"。</li></ul></td>
+      <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>

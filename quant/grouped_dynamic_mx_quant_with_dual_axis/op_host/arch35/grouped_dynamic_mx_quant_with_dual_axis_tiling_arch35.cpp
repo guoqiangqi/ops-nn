@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <string>
 #include "grouped_dynamic_mx_quant_with_dual_axis_tiling_arch35.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -37,7 +38,6 @@ constexpr int64_t ROW_BLOCK_SIZE = 64;
 constexpr int64_t COL_BLOCK_SIZE = 256;
 constexpr int64_t SCALE_AXIS_UNIT = 64;
 constexpr int64_t SCALE_PAIR = 2;
-constexpr int64_t ROUND_MODE_RINT = 0;
 constexpr int64_t SCALE_ALG_CUBLAS = 1;
 constexpr int64_t DTYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DTYPE_FLOAT8_E4M3FN = 36;
@@ -199,10 +199,10 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
 {
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int64_t* roundMode = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ROUND_MODE);
+    const char* roundMode = attrsPtr->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundMode);
-    OP_CHECK_IF(*roundMode != ROUND_MODE_RINT,
-                OP_LOGE(context, "round_mode should be 0(rint), but got %ld.", *roundMode), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::string(roundMode) != "rint", OP_LOGE(context, "round_mode should be rint, but got %s.", roundMode),
+                return ge::GRAPH_FAILED);
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
     OP_CHECK_IF(*scaleAlg != SCALE_ALG_CUBLAS, OP_LOGE(context, "scale_alg should be 1, but got %ld.", *scaleAlg),

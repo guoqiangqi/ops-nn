@@ -160,7 +160,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::vector<uint8_t> mxscale2OutHostData(GetShapeSize(mxscale2OutShape), 0);
 
     // attributes
-    int64_t roundMode = 0; // rint
+    char* roundModeOptional = const_cast<char*>("rint");
     int64_t scaleAlg = 1;  // cuBLAS
     int64_t dstDtype = 36; // FLOAT8_E4M3FN
     double maxDtypeValue = 0.0;
@@ -221,7 +221,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     // first-stage API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, roundMode, scaleAlg, dstDtype,
+    ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, roundModeOptional, scaleAlg, dstDtype,
                                                                  maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out,
                                                                  &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

@@ -19,7 +19,6 @@ constexpr int64_t X_DIM_NUM = 2;
 constexpr int64_t GROUP_INDEX_DIM_NUM = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t SPLIT_BLOCK_SIZE = 64;
-constexpr int64_t RINT_ROUND_MODE = 0;
 constexpr int64_t DST_TYPE_FP8_E5M2 = 23;
 constexpr int64_t DST_TYPE_FP8_E4M3FN = 24;
 
@@ -89,9 +88,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
     TensorWrapper mxscale2_wrapper = {mxscale2, ACL_FLOAT8_E8M0};
 
     int64_t y_acltype_value = static_cast<int64_t>(y_acltype);
-    ACLNN_CMD(aclnnGroupedDynamicMxQuantWithDualAxis, x, group_index, RINT_ROUND_MODE, scale_alg, y_acltype_value,
-              dst_type_max, y1_out_wrapper, mxscale1_wrapper, y2_out_wrapper, mxscale2_wrapper);
-
+    ACLNN_CMD(aclnnGroupedDynamicMxQuantWithDualAxis, x, group_index, const_cast<char*>(round_mode.data()), scale_alg,
+              y_acltype_value, dst_type_max, y1_out_wrapper, mxscale1_wrapper, y2_out_wrapper, mxscale2_wrapper);
     return std::make_tuple(std::move(y1_out), std::move(mxscale1), std::move(y2_out), std::move(mxscale2));
 }
 
