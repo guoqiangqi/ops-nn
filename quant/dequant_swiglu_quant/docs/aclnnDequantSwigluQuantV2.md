@@ -18,7 +18,7 @@
   1）新增了三个<term>Ascend 950PR/Ascend 950DT</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
 
   2）在Atlas A2和Atlas A3芯片上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR/Ascend 950DT</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
-- swigluMode为0时的计算公式：  
+- swigluMode为0时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -34,7 +34,7 @@
 
   其中，A<sub>i</sub>表示dequantOut<sub>i</sub>的前半部分，B<sub>i</sub>表示dequantOut<sub>i</sub>的后半部分。
 
-- swigluMode为1时的计算公式：  
+- swigluMode为1时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -43,7 +43,7 @@
   $$
   x\_glu = x\_glu.clamp(min=None, max=clampLimit)
   $$
-  
+
   $$
   x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
   $$
@@ -61,6 +61,36 @@
   $$
 
   其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
+
+- swigluMode为2时的计算公式：
+
+  计算逻辑与swigluMode为1时相同（同为GPT-OSS变体SwiGLU，使用clampLimit、gluAlpha和gluBias）：
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clampLimit)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(gluAlpha * x\_glu)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + gluBias)
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  与swigluMode为1的区别在于x\_glu与x\_linear的切分方式：swigluMode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swigluMode为0的切分方式一致）；swigluMode为1时为奇偶索引交错切分。
 
 ## 函数原型
 
@@ -128,7 +158,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持输入为2维，数据类型为INT32、BFLOAT16。</li></ul></td>
+      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持输入为2维，数据类型为INT32、BFLOAT16。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -138,7 +168,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>weightScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>weight的反量化scale。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针。当groupIndexOptional为空指针时，shape为[2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针。当groupIndexOptional为空指针时，shape为[2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
@@ -148,7 +178,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>activationScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>激活函数的反量化scale。</td>
-      <td><ul><li>激活函数的反量化scale。</li><li>shape为[X1,X2,...Xn]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。</li><li>可选参数，支持传空指针。</li></ul></td>
+      <td><ul><li>激活函数的反量化scale。</li><li>shape为[X1,X2,...Xn]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -158,7 +188,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>Matmul的bias，公式中的biasOptional。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li><li>可选参数，支持传空指针。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>1或2</td>
@@ -168,7 +198,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale，公式中的quantScaleOptional。</td>
-      <td><ul><li>当quantModeOptional为static时，shape为1维，值为1，shape表示为shape[1]。</li><li>当quantModeOptional为dynamic时，shape为1维或2维，shape表示为[H], [2H]或[groupNum, H]。</li><li>当groupIndexOptional为空指针且activateDim为尾轴时，shape为[H]。</li><li>当groupIndexOptional不为空指针且activateDim为尾轴时，shape为[groupNum, H]。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。</li></ul></td>
+      <td><ul><li>当quantModeOptional为static时，shape为1维，值为1，shape表示为shape[1]。</li><li>当quantModeOptional为dynamic时，shape为1维或2维，shape表示为[H], [2H]或[groupNum, H]。</li><li>当groupIndexOptional为空指针且activateDim为尾轴时，shape为[H]。</li><li>当groupIndexOptional不为空指针且activateDim为尾轴时，shape为[groupNum, H]。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -178,7 +208,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td>quant_mode为动态时不需要quantOffset输入，静态量化中quantOffset必须输入，且数据类型与shape同quantScale。</td>
+      <td><ul><li>quant_mode为动态时不需要quantOffset输入，静态量化中quantOffset必须输入，且数据类型与shape同quantScale。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -188,7 +218,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>MoE分组需要的group_index。</td>
-      <td><ul><li>shape支持1维或2维的Tensor，shape为[groupNum]或[groupNum, 2]，groupNum大于等于1。</li><li>可选参数，支持传空指针。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持输入为1维[groupNum]，不支持空指针。</li></ul></td>
+      <td><ul><li>shape支持1维或2维的Tensor，shape为[groupNum]或[groupNum, 2]，groupNum大于等于1。</li><li>可选参数，支持传空指针。</li><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持输入为1维[groupNum]，不支持空指针。</li><li>不支持空Tensor，输入不支持包含±inf或nan。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1或2</td>
@@ -248,7 +278,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>swigluMode（int64_t）</td>
       <td>输入</td>
       <td>表示swiglu的计算模式。</td>
-      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clamp_limit、激活系数以及偏差，0表示不使用，1表示使用，默认是0。</li></ul></td>
+      <td><ul><li>取值范围为：[0, 1, 2]，默认是0。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种（GPT-OSS变体），使用奇偶分块方式，并支持clampLimit、gluAlpha激活系数以及gluBias偏差。</li><li>2：计算方式与1相同（同为变体swiglu，支持clampLimit、gluAlpha、gluBias），区别在于使用连续前后半分块方式（与0的切分方式一致），而非奇偶分块。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -288,7 +318,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...Xn,H]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,2H]。</li><li>当yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。</li><li>当activateDim对应的不是x的尾轴时，yOut的尾轴需要小于5120。</li></ul></td>
+      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...Xn,H]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,2H]。</li><li>当yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。</li><li>当activateDim对应的不是x的尾轴时，yOut的尾轴需要小于5120。</li><li>不支持空Tensor。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2-8</td>
@@ -298,7 +328,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
+      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -432,8 +462,10 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - 当activateDim对应的维度不是x的尾轴时，输出yOut的尾轴不超过5120。
 - groupIndexOptional所有元素之和不能大于输入x除尾轴之外的剩余轴的乘积。
 - 输出yOut和scaleOut超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当groupIndexOptional输入时，算子支持的输入张量的内存大小有上限，x的尾轴不超过7232。
-
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - 当groupIndexOptional输入时，算子支持的输入张量的内存大小有上限，x的尾轴不超过7232。
+  - x的最后一维必须能被64整除。
+  - quant_mode为dynamic时，quant_offset必须为空。
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

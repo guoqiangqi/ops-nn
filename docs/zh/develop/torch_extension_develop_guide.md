@@ -16,7 +16,7 @@
 - python >= 3.8.0
 - gcc >= 9.4.0
 - PyTorch >= 2.6.0
-- 对应版本的[torch_npu](https://gitcode.com/Ascend/pytorch/releases)
+- 对应版本的[TorchNPU](https://gitcode.com/Ascend/pytorch/releases)
 
 ## 算子开发流程
 
@@ -24,7 +24,7 @@
 
 在`ops-nn/experimental`目录下创建算子，目录结构如下：
 
-```
+```text
 experimental/
 └── ${op_class}/                # 算子类型目录
     └── ${op_name}/             # 算子名称目录
@@ -39,7 +39,7 @@ experimental/
 
 算子实现文件需要包含以下四个部分：
 
-1. **算子SchemaSchema注册**
+1. **算子Schema注册**
 2. **算子Meta Function实现（InferShape + InferDtype）**
 3. **算子Kernel实现（Ascend C）**
 4. **算子NPU调用实现**
@@ -98,7 +98,7 @@ __global__ __aicore__ void add_kernel(GM_ADDR x, GM_ADDR y, GM_ADDR z, int64_t t
 }
 
 /**
- * 算子NPU调用实现算子NPU调用实现
+ * 算子NPU调用实现
  */
 torch::Tensor add_npu(const torch::Tensor &x, const torch::Tensor &y)
 {
@@ -147,14 +147,14 @@ TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m)
 
 ```cmake
 add_sources()
-# 若需指定自定义源文件列表，使用 add_sources("file1.cpp;file2.cpp")
+# 若需指定自定义源文件列表，使用add_sources("file1.cpp;file2.cpp")
 ```
 
 ## 编译与打包
 
 ### 安装依赖
 
-```
+```bash
 build
 pyyaml
 numpy<2
@@ -193,11 +193,12 @@ bash build.sh --pkg --experimental --soc=ascend910b
 
 编译成功后，在`build_out`目录下会生成whl包，文件名格式为：
 
-```
+```bash
 ascend_ops_nn-1.0.0-${python_version}-abi3-${arch}.whl
 ```
 
 其中：
+
 - `${python_version}`: Python版本（如cp38表示Python 3.8）
 - `${arch}`: CPU架构
 
@@ -233,7 +234,3 @@ cpu_result = cpu_x + cpu_y
 assert torch.allclose(cpu_result, result.cpu(), rtol=1e-6)
 print("验证成功！")
 ```
-
-> [!NOTE] 注意
->
-> 不同芯片型号的代码需要使用宏进行隔离，否则会导致whl包编译失败

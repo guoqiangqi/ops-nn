@@ -16,9 +16,9 @@
 #ifndef BATCH_NORM_V3_INFER_LAST_CHANNEL_H
 #define BATCH_NORM_V3_INFER_LAST_CHANNEL_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "batch_norm_v3.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 namespace BatchNormV3Ops {
 using namespace AscendC;
 
@@ -37,34 +37,26 @@ class BatchNormV3InferLastChannel {
     static constexpr uint16_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
     static constexpr int64_t BLOCK_SIZE = GetUbBlockSize();
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
-
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
-
 public:
     __aicore__ inline BatchNormV3InferLastChannel(){};
 
-    __aicore__ inline BatchNormV3InferLastChannel(const BatchNormV3InferLastChannelTilingData* tilingDataIn)
+    __aicore__ inline BatchNormV3InferLastChannel(const BatchNormV3InferLastChannelTilingData* tilingDataInput)
     {
-        tilingData_ = tilingDataIn;
+        tilingData_ = tilingDataInput;
     }
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y, TPipe* pipeIn)
+    __aicore__ inline void Init(GM_ADDR xInput, GM_ADDR gammaInput, GM_ADDR betaInput, GM_ADDR meanInput,
+                                GM_ADDR varInput, GM_ADDR yOutput, TPipe* pipeInput)
     {
-        pipe_ = pipeIn;
+        pipe_ = pipeInput;
 
-        xGm_.SetGlobalBuffer((__gm__ T*)x);
-        betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
-        gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
-        meanGm_.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean);
-        varGm_.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var);
+        xGm_.SetGlobalBuffer((__gm__ T*)xInput);
+        betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)betaInput);
+        gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gammaInput);
+        meanGm_.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)meanInput);
+        varGm_.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)varInput);
 
-        yGm_.SetGlobalBuffer((__gm__ T*)y);
+        yGm_.SetGlobalBuffer((__gm__ T*)yOutput);
 
         pipe_->InitBuffer(betaQueue_, BUFFER_NUM, tilingData_->tileBlockALen * sizeof(T_GAMMA));
         pipe_->InitBuffer(gammaQueue_, BUFFER_NUM, tilingData_->tileBlockALen * sizeof(T_GAMMA));
@@ -92,8 +84,8 @@ public:
             // ping、pang搬运首次或者tile块沿B轴换列时需要拷贝mean、var、beta、gamma
             bool needCopy = (curIdx <= beginIdx + 1) || (curRowIdx <= 1);
 
-            int64_t curTileBLen =
-                curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail : tilingData_->tileBlockBLen;
+            int64_t curTileBLen = curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail :
+                                                                           tilingData_->tileBlockBLen;
 
             int64_t curTileALen = tilingData_->tileBlockALen;
             int64_t ubStrideT = 0;
@@ -109,7 +101,9 @@ public:
             int64_t xOffset = curRowIdx * tilingData_->totalALen * tilingData_->tileBlockBLen + betaOffset;
 
             CopyInX(xOffset, curTileBLen, curTileALen, ubStrideT);
-            CopyInBetaGammaMeanVar(needCopy, betaOffset, curTileALen);
+            CopyInBetaGammaMeanVar<T_GAMMA, T_RUNNING_MEAN>(
+                needCopy, betaOffset, curTileALen, betaQueue_, gammaQueue_, meanQueue_, varQueue_, betaGm_, gammaGm_,
+                meanGm_, varGm_);
             Compute(curTileBLen, curTileALen);
             CopyOutY(xOffset, curTileBLen, curTileALen, ubStrideT);
         }
@@ -131,42 +125,6 @@ private:
 
         DataCopyPad(xLocal, xGm_[xGmOffset], extParam, padExtParam);
         xQueue_.EnQue(xLocal);
-    }
-
-    __aicore__ inline void CopyInBetaGammaMeanVar(bool needCopy, int64_t offset, int64_t curTileALen)
-    {
-        LocalTensor<T_GAMMA> betaLocal = betaQueue_.AllocTensor<T_GAMMA>();
-        LocalTensor<T_GAMMA> gammaLocal = gammaQueue_.AllocTensor<T_GAMMA>();
-        LocalTensor<T_RUNNING_MEAN> meanLocal = meanQueue_.AllocTensor<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> varLocal = varQueue_.AllocTensor<T_RUNNING_MEAN>();
-
-        if (needCopy) {
-            DataCopyExtParams extParam;
-            extParam.blockCount = 1;
-
-            // beta、gamma
-            extParam.blockLen = curTileALen * sizeof(T_GAMMA);
-
-            DataCopyPadExtParams<T_GAMMA> padExtParam;
-            padExtParam.isPad = false;
-
-            DataCopyPad(betaLocal, betaGm_[offset], extParam, padExtParam);
-            DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
-
-            // mean、var
-            extParam.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
-
-            DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams1;
-            padExtParams1.isPad = false;
-
-            DataCopyPad(meanLocal, meanGm_[offset], extParam, padExtParams1);
-            DataCopyPad(varLocal, varGm_[offset], extParam, padExtParams1);
-        }
-
-        betaQueue_.EnQue(betaLocal);
-        gammaQueue_.EnQue(gammaLocal);
-        meanQueue_.EnQue(meanLocal);
-        varQueue_.EnQue(varLocal);
     }
 
     __aicore__ inline void Compute(int64_t curTileBLen, int64_t curTileALen)
@@ -196,10 +154,10 @@ private:
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
     }
 
-    __aicore__ inline void VFNormalize(
-        __local_mem__ T* xLocal, __local_mem__ T_GAMMA* gammaLocal, __local_mem__ T_GAMMA* betaLocal,
-        __local_mem__ T_RUNNING_MEAN* meanLocal, __local_mem__ T_RUNNING_MEAN* varLocal, __local_mem__ T* yLocal,
-        uint16_t curTileBLen, uint16_t curTileALen)
+    __aicore__ inline void VFNormalize(__local_mem__ T* xLocal, __local_mem__ T_GAMMA* gammaLocal,
+                                       __local_mem__ T_GAMMA* betaLocal, __local_mem__ T_RUNNING_MEAN* meanLocal,
+                                       __local_mem__ T_RUNNING_MEAN* varLocal, __local_mem__ T* yLocal,
+                                       uint16_t curTileBLen, uint16_t curTileALen)
     {
         __VEC_SCOPE__
         {
@@ -224,12 +182,15 @@ private:
                     AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningVarTmp;
                     AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         runningVarTmp, ((__local_mem__ T_RUNNING_MEAN*)varLocal + offset));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(var, runningVarTmp, pregMaskFp32);
+                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp,
+                                                                                                 pregMaskFp32);
                 } else {
                     AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_NORM>(var, varLocal + offset);
                 }
 
-                CalRstdByHighPrecision(var, rstd, tilingData_->epsilon);
+                AscendC::MicroAPI::MaskReg
+                    pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
 
                 // load mean
                 if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
@@ -237,8 +198,8 @@ private:
                     AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
                     AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         runningMeanTmp, ((__local_mem__ T_RUNNING_MEAN*)meanLocal + offset));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(
-                        mean, runningMeanTmp, pregMaskFp32);
+                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp,
+                                                                                                 pregMaskFp32);
                 } else {
                     AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_NORM>(mean, meanLocal + offset);
                 }
@@ -263,9 +224,9 @@ private:
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, y, pregMaskFp32);
                     } else { // fp16、bf16
                         RegTensor<T> xFp16;
-                        Cast<T, float, castTraitB322B16>(xFp16, y, pregMaskFp32);
-                        DataCopy<T, StoreDist::DIST_PACK_B32>(
-                            ((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMaskFp32);
+                        Cast<T, float, NormCommon::castTraitB322B16>(xFp16, y, pregMaskFp32);
+                        DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)yLocal) + xOffset, xFp16,
+                                                              pregMaskFp32);
                     }
                 }
             }
@@ -273,15 +234,15 @@ private:
     }
 
     template <typename T_SRC>
-    __aicore__ inline void LoadTensorForDtypeT(
-        __local_mem__ T_SRC* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT(__local_mem__ T_SRC* src, RegTensor<float>& dst, MaskReg& preg,
+                                               uint32_t offset)
     {
         if constexpr (IsSameType<T_SRC, float>::value) {
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
         } else { // fp16、bf16
             RegTensor<T> xFp16;
             DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
-            Cast<float, T, castTraitB162B32>(dst, xFp16, preg);
+            Cast<float, T, NormCommon::castTraitB162B32>(dst, xFp16, preg);
         }
     }
 

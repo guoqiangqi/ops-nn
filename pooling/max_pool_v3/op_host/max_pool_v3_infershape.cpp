@@ -15,6 +15,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
+#include <algorithm>
 
 using namespace ge;
 namespace ops {
@@ -67,9 +68,8 @@ static inline int64_t divRtn(const int64_t x, const int64_t y)
 }
 
 // 计算经过MaxPool后的shape的h和w（n,c与input一致，不用计算）
-static inline int64_t CalculateUpdateDim(
-    const int64_t ksize, const int64_t padL, const int64_t padR, const int64_t stride, const bool ceil_mode,
-    int64_t& dim_size)
+static inline int64_t CalculateUpdateDim(const int64_t ksize, const int64_t padL, const int64_t padR,
+                                         const int64_t stride, const bool ceil_mode, int64_t& dim_size)
 {
     if (dim_size == UNKNOWN_DIM_VALUE_) {
         return UNKNOWN_DIM_VALUE_;
@@ -98,34 +98,39 @@ static ge::graphStatus InferShapeGlobalPooling(gert::InferShapeContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapePaddingCalculated(
-    gert::InferShapeContext* context, size_t h_dim, size_t w_dim, const gert::RuntimeAttrs* attrs)
+static ge::graphStatus InferShapePaddingCalculated(gert::InferShapeContext* context, size_t h_dim, size_t w_dim,
+                                                   const gert::RuntimeAttrs* attrs)
 {
+    const char* opName_ = "MaxPoolV3";
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_IF(
-        ksize->GetSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of ksize %zu must be 4!", ksize->GetSize()), return GRAPH_FAILED);
+    if (ksize->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
     OP_CHECK_NULL_WITH_CONTEXT(context, pads);
-    OP_CHECK_IF(
-        pads->GetSize() != PAD_SIZE, OP_LOGE(context->GetNodeName(), "Length of pads %zu must be 4!", pads->GetSize()),
-        return GRAPH_FAILED);
+    if (pads->GetSize() != PAD_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of pads", std::to_string(pads->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto ceil_mode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(
-        strides->GetSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %zu must be 4!", strides->GetSize()), return GRAPH_FAILED);
+    if (strides->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    OP_CHECK_IF(
-        strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0,
-        OP_LOGE(
-            context->GetNodeName(), "%s h %ld and w %ld must be greater than 0.",
-            Int64ToString(strides_data, strides->GetSize()).c_str(), strides_data[h_dim], strides_data[w_dim]),
-        return GRAPH_FAILED);
+    if (strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName_, "strides[h,w]",
+            (std::to_string(strides_data[h_dim]) + ", " + std::to_string(strides_data[w_dim])).c_str(),
+            "strides must be greater than 0");
+        return GRAPH_FAILED;
+    }
     auto pads_data = static_cast<const int64_t*>(pads->GetData());
 
     auto in_shape = context->GetInputShape(0);
@@ -135,38 +140,42 @@ static ge::graphStatus InferShapePaddingCalculated(
 
     *out_shape = *in_shape;
     int64_t dim_size = in_shape->GetDim(h_dim);
-    dim_size = CalculateUpdateDim(
-        ksize_data[h_dim], pads_data[PAD_TOP], pads_data[PAD_BOTTOM], strides_data[h_dim], *ceil_mode, dim_size);
+    dim_size = CalculateUpdateDim(ksize_data[h_dim], pads_data[PAD_TOP], pads_data[PAD_BOTTOM], strides_data[h_dim],
+                                  *ceil_mode, dim_size);
     out_shape->SetDim(h_dim, dim_size);
     dim_size = in_shape->GetDim(w_dim);
-    dim_size = CalculateUpdateDim(
-        ksize_data[w_dim], pads_data[PAD_LEFT], pads_data[PAD_RIGHT], strides_data[w_dim], *ceil_mode, dim_size);
+    dim_size = CalculateUpdateDim(ksize_data[w_dim], pads_data[PAD_LEFT], pads_data[PAD_RIGHT], strides_data[w_dim],
+                                  *ceil_mode, dim_size);
     out_shape->SetDim(w_dim, dim_size);
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapePaddingValid(
-    gert::InferShapeContext* context, size_t h_dim, size_t w_dim, const gert::RuntimeAttrs* attrs)
+static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, size_t h_dim, size_t w_dim,
+                                              const gert::RuntimeAttrs* attrs)
 {
+    const char* opName_ = "MaxPoolV3";
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_IF(
-        ksize->GetSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of ksize %zu must be 4!", ksize->GetSize()), return GRAPH_FAILED);
+    if (ksize->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(
-        strides->GetSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %zu must be 4!", strides->GetSize()), return GRAPH_FAILED);
+    if (strides->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    OP_CHECK_IF(
-        strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0,
-        OP_LOGE(
-            context->GetNodeName(), "%s h %ld and w %ld must be greater than 0.",
-            Int64ToString(strides_data, strides->GetSize()).c_str(), strides_data[h_dim], strides_data[w_dim]),
-        return GRAPH_FAILED);
+    if (strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName_, "strides[h,w]",
+            (std::to_string(strides_data[h_dim]) + ", " + std::to_string(strides_data[w_dim])).c_str(),
+            "strides must be greater than 0");
+        return GRAPH_FAILED;
+    }
 
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
@@ -183,21 +192,24 @@ static ge::graphStatus InferShapePaddingValid(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapePaddingSame(
-    gert::InferShapeContext* context, size_t h_dim, size_t w_dim, const gert::RuntimeAttrs* attrs)
+static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, size_t h_dim, size_t w_dim,
+                                             const gert::RuntimeAttrs* attrs)
 {
+    const char* opName_ = "MaxPoolV3";
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(
-        strides->GetSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %zu must be 4!", strides->GetSize()), return GRAPH_FAILED);
+    if (strides->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    OP_CHECK_IF(
-        strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0,
-        OP_LOGE(
-            context->GetNodeName(), "%s h %ld and w %ld must be greater than 0.",
-            Int64ToString(strides_data, strides->GetSize()).c_str(), strides_data[h_dim], strides_data[w_dim]),
-        return GRAPH_FAILED);
+    if (strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName_, "strides[h,w]",
+            (std::to_string(strides_data[h_dim]) + ", " + std::to_string(strides_data[w_dim])).c_str(),
+            "strides must be greater than 0");
+        return GRAPH_FAILED;
+    }
 
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
@@ -222,6 +234,7 @@ static const std::vector<std::pair<std::string, InferShapePaddingFunc>> kFuncMap
 
 static ge::graphStatus InferShape4MaxPoolV3(gert::InferShapeContext* context)
 {
+    const char* opName_ = "MaxPoolV3";
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
@@ -247,15 +260,15 @@ static ge::graphStatus InferShape4MaxPoolV3(gert::InferShapeContext* context)
 
     auto padding_mode = attrs->GetAttrPointer<char>(INDEX_PADDING_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, padding_mode);
-    auto it = std::find_if(
-        kFuncMap.begin(), kFuncMap.end(),
-        [&padding_mode](const std::pair<std::string, InferShapePaddingFunc>& item) -> bool {
-            return item.first == padding_mode;
-        });
-    OP_CHECK_IF(
-        it == kFuncMap.end(),
-        OP_LOGE(context->GetNodeName(), "padding_mode %s must in (CALCULATED, VALID, SAME).", padding_mode),
-        return GRAPH_FAILED);
+    auto it = std::find_if(kFuncMap.begin(), kFuncMap.end(),
+                           [&padding_mode](const std::pair<std::string, InferShapePaddingFunc>& item) -> bool {
+                               return item.first == padding_mode;
+                           });
+    if (it == kFuncMap.end()) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "padding_mode", padding_mode,
+                                              "must in (CALCULATED, VALID, SAME)");
+        return GRAPH_FAILED;
+    }
 
     // when padding_mode in (CALCULATED, VALID, SAME)
     return it->second(context, h_dim, w_dim, attrs);

@@ -34,13 +34,10 @@ struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
 struct KernelMatMulToMul {};
 struct KernelFlatQuant {};
+struct KernelRotateQuant {};
+struct KernelMatmulToVector {};
 
-enum class MatMulL0C2Out : std::uint8_t
-{
-    ON_THE_FLY = 0,
-    ND_FIXPIPE_1_1 = 1,
-    ND_FIXPIPE_1_2 = 2
-};
+enum class MatMulL0C2Out : std::uint8_t { ON_THE_FLY = 0, ND_FIXPIPE_1_1 = 1, ND_FIXPIPE_1_2 = 2 };
 
 /**
  * @struct MmadCAccOnUb
@@ -142,9 +139,10 @@ struct MatmulMultiBlock {
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  * @param [in] FULL_LOAD_MODE: mode of full load, default is 0(no full load)
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
+ * @param [in] INNER_PRECISE_: 0 = high-precision path. Default 1 keeps original precision.
  */
-template <
-    class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0, uint64_t FUSED_OP_TYPE_ = 0>
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0,
+          uint64_t FUSED_OP_TYPE_ = 0, int8_t INNER_PRECISE_ = 1>
 struct MatmulMultiBlockWithOutQue {
     using ScheduleType = KernelMultiBlockOnKAxis;
     using SingleShape = SingleCoreShape;
@@ -152,6 +150,14 @@ struct MatmulMultiBlockWithOutQue {
     constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
     constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
     constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
+    constexpr static bool enableGelu = (FUSED_OP_TYPE_ == OP_TYPE_GELU_ERF || FUSED_OP_TYPE_ == OP_TYPE_GELU_TANH);
+    constexpr static bool enableHighPrecision = false;
+};
+
+template <class SingleCoreShape, uint64_t FULL_LOAD_MODE_, uint64_t FUSED_OP_TYPE_>
+struct MatmulMultiBlockWithOutQue<SingleCoreShape, FULL_LOAD_MODE_, FUSED_OP_TYPE_, 0>
+    : MatmulMultiBlockWithOutQue<SingleCoreShape, FULL_LOAD_MODE_, FUSED_OP_TYPE_, 1> {
+    constexpr static bool enableHighPrecision = true;
 };
 
 /**
@@ -161,9 +167,8 @@ struct MatmulMultiBlockWithOutQue {
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
-template <
-    MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
-    class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
+          class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulMultiBlockWithStreamK {
     using ScheduleType = KernelMultiBlockStreamK;
     using SingleShape = SingleCoreShape;
@@ -187,9 +192,8 @@ struct BatchMatmulToMul {
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  * @param [in] FUSED_OPTYPE_: execute OP_TYPE_ADD, OP_TYPE_MUL, OP_TYPE_RELU after mmad , default is OP_TYPE_EMPTY
  */
-template <
-    MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
-    uint64_t FUSED_OPTYPE_ = 0>
+template <MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
+          uint64_t FUSED_OPTYPE_ = 0>
 struct MatmulIterBatch {
     using ScheduleType = KernelIterBatch;
     using SingleShape = SingleCoreShape;
@@ -198,16 +202,26 @@ struct MatmulIterBatch {
     constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
 };
 
-template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FUSED_OPTYPE_ = OP_TYPE_EMPTY>
 struct MatmulMergeBatch {
     using ScheduleType = KernelMergeBatch;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableAdd = (FUSED_OPTYPE_ == OP_TYPE_ADD);
+    constexpr static bool enableMul = (FUSED_OPTYPE_ == OP_TYPE_MUL);
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulFlatQuant {
     using ScheduleType = KernelFlatQuant;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool enableInputDataLenCheck = false;
+};
+
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulRotateQuant {
+    using ScheduleType = KernelRotateQuant;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
 };
@@ -339,6 +353,17 @@ struct MmadAPrefetchBAntiquantScmc {
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulToMul {
     using ScheduleType = KernelMatMulToMul;
+    using SingleShape = SingleCoreShape;
+};
+
+/**
+ * @struct MatmulToVector
+ * @brief Matrix multiplication policy for converting a matmul operation to vector (when BTrans)
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulToVector {
+    using ScheduleType = KernelMatmulToVector;
     using SingleShape = SingleCoreShape;
 };
 

@@ -22,29 +22,29 @@
   - 当training为true时：
   
     $$
-    gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{ {\sqrt{saveVar + eps}} }\sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ {\sqrt{saveVar + eps}} } ))
+    gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{\sqrt{saveVar + eps}} \sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ \sqrt{saveVar + eps} } ))
     $$
 
     $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ {\sqrt{saveVar + eps}} } 
+    gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ \sqrt{saveVar + eps} }
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut} 
+    gradBias = \sum^m_{i=0}{gradOut}
     $$
 
   - 当training为false时：
 
     $$
-    gradInput = gradOut * \frac{1}{ {\sqrt{runningVar + eps}} } * weight
+    gradInput = gradOut * \frac{1}{ \sqrt{runningVar + eps} } * weight
     $$
 
     $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ {\sqrt{runningVar + eps}} } 
+    gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ \sqrt{runningVar + eps} }
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut} 
+    gradBias = \sum^m_{i=0}{gradOut}
     $$
 
 ## 函数原型
@@ -198,7 +198,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>outputMask（aclBoolArray*）</td>
       <td>输入</td>
       <td>表示输出的掩码。</td>
-      <td>size为3。分别表示是否输出`gradInput`、`gradWeight`、 `gradBias`，若为true则输出，否则输出对应位置返回空。</td>
+      <td>size为3。分别表示是否输出`gradInput`、`gradWeight`、`gradBias`，若为true则输出，否则输出对应位置返回空。</td>
       <td>BoolArray</td>
       <td>-</td>
       <td>-</td>
@@ -271,6 +271,7 @@ aclnnStatus aclnnBatchNormBackward(
     - 当`gradOut`为FLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT16或FLOAT32。
     - 当`gradOut`为BFLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为BFLOAT16或FLOAT32。
     - 当`weight`为FLOAT32，`gradWeight`必须为FLOAT32；当`weight`为FLOAT16，`gradWeight`必须为FLOAT16或FLOAT32；当`weight`为BFLOAT16，`gradWeight`必须为BFLOAT16或FLOAT32。
+    - `gradWeight`、`gradBias`的数据类型需要保持一致。
     - `runningVar`数据类型需要与`runningMean`的数据类型一致。
     - `saveInvstd`数据类型需要与`saveMean`的数据类型一致。
 

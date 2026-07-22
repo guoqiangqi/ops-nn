@@ -30,10 +30,13 @@ extern "C" {
 #endif
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT32, DataType::DT_INT16};
+
+static const std::initializer_list<DataType> ASCEND950_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT32};
 
-static const std::initializer_list<DataType> FOREACH_ROUND_SCALAR_SUPPORT_LIST = {
-    DataType::DT_INT8, DataType::DT_INT64};
+static const std::initializer_list<DataType> FOREACH_ROUND_SCALAR_SUPPORT_LIST = {DataType::DT_INT8,
+                                                                                  DataType::DT_INT64};
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
@@ -43,6 +46,20 @@ static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scal
     OP_CHECK_NULL(scalar, return false);
     OP_CHECK_NULL(out, return false);
     return true;
+}
+
+static const std::initializer_list<DataType>& GetDtypeSupportList()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return ASCEND950_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+    } else if (curArch == NpuArch::DAV_2201) {
+        return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+    } else {
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
+                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        return EMPTY_LIST;
+    }
 }
 
 static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* out)
@@ -57,26 +74,12 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
     return true;
 }
 
-static const std::initializer_list<DataType>& GetDtypeSupportList()
-{
-  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
-    } else {
-        OP_LOGE(
-            ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
-        return EMPTY_LIST;
-    }
-}
-
 static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out)
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
     if (self->Size() == 0) {
@@ -86,12 +89,12 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     // checkself input dtype, and check the releation of input and out
     auto selfDtyte = (*self)[0]->GetDataType();
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*self)[i], selfDtyte, return false);
+    for (uint64_t b = 0; b < self->Size(); b++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*self)[b], selfDtyte, return false);
     }
 
-    for (uint64_t i = 0; i < out->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtyte, return false);
+    for (uint64_t b = 0; b < out->Size(); b++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[b], selfDtyte, return false);
     }
 
     // check the releation of self and scalar
@@ -126,17 +129,17 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecForeachRoundOffNumberV2GetWorkspaceSize(
-    const aclTensorList* x, const aclScalar* scalar, const aclTensorList* out, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+static aclnnStatus ExecForeachRoundOffNumberV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
+                                                               const aclTensorList* out, uint64_t* workspaceSize,
+                                                               aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(x, scalar, out);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    auto ret_1 = CheckParams(x, scalar, out);
+    CHECK_RET(ret_1 == ACLNN_SUCCESS, ret_1);
 
     // 空Tensorlist处理
     if (x->Size() == 0) {
@@ -147,8 +150,8 @@ static aclnnStatus ExecForeachRoundOffNumberV2GetWorkspaceSize(
 
     // self如果非连续，需要转连续
     std::vector<const aclTensor*> tensorsVec;
-    for (size_t i = 0; i < x->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x)[i], uniqueExecutor.get());
+    for (size_t j = 0; j < x->Size(); ++j) {
+        auto secondContiguous = l0op::Contiguous((*x)[j], uniqueExecutor.get());
         CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         tensorsVec.push_back(secondContiguous);
     }
@@ -168,16 +171,16 @@ static aclnnStatus ExecForeachRoundOffNumberV2GetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(
-    const aclTensorList* x, const aclScalar* roundMode, aclTensorList* out, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* roundMode,
+                                                         aclTensorList* out, uint64_t* workspaceSize,
+                                                         aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachRoundOffNumberV2, DFX_IN(x, roundMode), DFX_OUT(out));
     return ExecForeachRoundOffNumberV2GetWorkspaceSize(x, roundMode, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnForeachRoundOffNumberV2(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnForeachRoundOffNumberV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                         const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnForeachRoundOffNumberV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

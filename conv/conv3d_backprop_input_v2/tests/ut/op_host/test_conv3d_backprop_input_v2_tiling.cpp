@@ -26,7 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "../../../../common/op_host/op_tiling/platform_util.h"
+#include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -34,7 +34,7 @@
 using namespace std;
 using namespace ge;
 
-namespace{
+namespace {
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -114,20 +114,20 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(param.compile_info.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(param.compile_info.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
-    map<string, string> soc_version_infos = {
-        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.short_soc_version}};
+    map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
+                                             {"Short_SoC_version", param.short_soc_version}};
 
     std::string op_type("Conv3DBackpropInputV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -137,10 +137,10 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
     if (param.parse_result) {
         ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
     } else {
@@ -1024,10 +1024,74 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      false,
      24,
      512,
-     " "}};
+     " "},
+    {"Conv3d_bp_input_strides_batch_invalid",
+     "Ascend910B2",
+     "Ascend910B",
+     R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
+     "bfloat16",
+     {5},
+     {2, 2, 2, 256, 64},
+     {128, 4, 16, 16},
+     {64, 2, 15, 15, 64},
+     {64, 2, 4, 15, 15, 16},
+     {64, 3, 16, 16, 256},
+     {64, 3, 16, 16, 16, 16},
+     ge::FORMAT_ND,
+     ge::FORMAT_DHWCN,
+     ge::FORMAT_FRACTAL_Z_3D,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDC1HWC0,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDC1HWC0,
+     {2, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NDHWC",
+     0,
+     "",
+     0,
+     true,
+     false,
+     24,
+     0,
+     ""},
+    {"Conv3d_bp_input_strides_c_invalid",
+     "Ascend910B2",
+     "Ascend910B",
+     R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
+     "bfloat16",
+     {5},
+     {2, 2, 2, 256, 64},
+     {128, 4, 16, 16},
+     {64, 2, 15, 15, 64},
+     {64, 2, 4, 15, 15, 16},
+     {64, 3, 16, 16, 256},
+     {64, 3, 16, 16, 16, 16},
+     ge::FORMAT_ND,
+     ge::FORMAT_DHWCN,
+     ge::FORMAT_FRACTAL_Z_3D,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDC1HWC0,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDC1HWC0,
+     {1, 1, 1, 1, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NDHWC",
+     0,
+     "",
+     0,
+     true,
+     false,
+     24,
+     0,
+     ""}};
 
-static void ThreadFunc(
-    const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
+static void ThreadFunc(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
+                       size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
@@ -1046,24 +1110,19 @@ static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t
     }
 }
 
-TEST_P(Conv3DBackpropInputV2TilingRunTime2, general_cases)
-{
-    TestOneParamCase(GetParam());
-}
+TEST_P(Conv3DBackpropInputV2TilingRunTime2, general_cases) { TestOneParamCase(GetParam()); }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime2, general_cases_params_multi_thread)
 {
-    TestMultiThread(
-        general_20_core_num_cases_params,
-        sizeof(general_20_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
-    TestMultiThread(
-        general_24_core_num_cases_params,
-        sizeof(general_24_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
+    TestMultiThread(general_20_core_num_cases_params,
+                    sizeof(general_20_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
+    TestMultiThread(general_24_core_num_cases_params,
+                    sizeof(general_24_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
 }
 
-INSTANTIATE_TEST_CASE_P(
-    MilanBinary, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_20_core_num_cases_params));
-INSTANTIATE_TEST_CASE_P(
-    MilanBinary2, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_24_core_num_cases_params));
+INSTANTIATE_TEST_CASE_P(MilanBinary, Conv3DBackpropInputV2TilingRunTime2,
+                        testing::ValuesIn(general_20_core_num_cases_params));
+INSTANTIATE_TEST_CASE_P(MilanBinary2, Conv3DBackpropInputV2TilingRunTime2,
+                        testing::ValuesIn(general_24_core_num_cases_params));
 
 } // namespace

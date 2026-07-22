@@ -152,6 +152,8 @@ public:
         BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
         int64_t tileNum = bs.GetTileNum();
         bool hasP2 = bs.GetP2Flag();
+        float dstTypeMax = bs.GetDstTypeMax();
+        float invDstTypeMax = bs.GetInvDstTypeMax();
 
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -164,7 +166,7 @@ public:
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curKL1 = Get<MNK_K>(tileL1);
 
-        epilogueOp.Init(params.epilogueParams, problemShape_);
+        epilogueOp.Init(params.epilogueParams, problemShape_, dstTypeMax, invDstTypeMax);
         auto ubLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
@@ -181,8 +183,8 @@ public:
                     }
                 }
                 int64_t offsetA = batchOffset * m_ * k_;
-                blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(
-                    ubLocal, aGlobal_[offsetA], p1Global_, p2Global_, blockShape, tileIdx < blockNum);
+                blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(ubLocal, aGlobal_[offsetA], p1Global_,
+                                                                             p2Global_, blockShape, tileIdx < blockNum);
                 // skip last round
                 if (roundIdx % 2 == 0) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
@@ -258,10 +260,7 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(const Params& params)
-    {
-        Run(params);
-    }
+    __aicore__ inline void operator()(const Params& params) { Run(params); }
 };
 
 } // namespace Kernel

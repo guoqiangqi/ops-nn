@@ -21,20 +21,13 @@
 
 using namespace std;
 using namespace op;
-class l2_batch_matmul_weight_nz_test : public testing::Test
-{
+class l2_batch_matmul_weight_nz_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "batch_matmul_weight_nz_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "batch_matmul_weight_nz_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "batch_matmul_weight_nz_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "batch_matmul_weight_nz_test TearDown" << endl; }
     static void BatchMatMulCommonTest(TensorDesc a_desc, TensorDesc b_desc, TensorDesc out_desc,
-                                         aclnnStatus expect_status, int8_t cubeMathType = KEEP_DTYPE)
+                                      aclnnStatus expect_status, int8_t cubeMathType = KEEP_DTYPE)
     {
         auto ut = OP_API_UT(aclnnBatchMatMulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cubeMathType);
 
@@ -44,7 +37,7 @@ protected:
         EXPECT_EQ(aclRet, expect_status);
         // SAMPLE: precision simulate
         if (expect_status == ACL_SUCCESS) {
-            ut.TestPrecision();  // soc version  2. 二段接口
+            ut.TestPrecision(); // soc version  2. 二段接口
         }
     }
 };
@@ -83,6 +76,22 @@ TEST_F(l2_batch_matmul_weight_nz_test, ascend950_test_aligned_bf16_fp32_out_weig
     TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
     TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, ascend910b_test_aligned_bf16_fp32_out_weight_nz_keep_dtype)
+{
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, ascend910b_test_aligned_bf16_fp32_out_weight_nz_use_fp32_add)
+{
+    TensorDesc a_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, USE_FP32_ADD);
 }
 
 TEST_F(l2_batch_matmul_weight_nz_test, ascend910B_test_aligned_fp32_out_weight_nd)

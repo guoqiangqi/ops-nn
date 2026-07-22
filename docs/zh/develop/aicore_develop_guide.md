@@ -25,9 +25,9 @@
 
 3. [算子定义](#算子定义)：确定算子功能与原型定义。
 
-4. [Tiling实现](#Tiling实现)：实现Host侧算子Tiling函数。
+4. [Tiling实现](#tiling实现)：实现Host侧算子Tiling函数。
 
-5. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+5. [Kernel实现](#kernel实现)：实现Device侧算子核函数。
 
 6. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
 
@@ -56,7 +56,7 @@ Create the initial directory for ${op_name} under ${op_class} success
 
 创建完成后，目录结构如下所示：
 
-```
+```text
 ${op_name}                              # 替换为实际算子名的小写下划线形式
 ├── examples                            # 算子调用示例
 │   └── test_aclnn_${op_name}.cpp       # 算子aclnn调用示例
@@ -76,15 +76,15 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 若`${op_class}`为全新算子分类需额外在`CMakeLists.txt`中添加`add_subdirectory(${op_class})`，否则无法正常编译。
 
-```
+```bash
 if(ENABLE_EXPERIMENTAL)
- 	# genop新增experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(experimental/nn)
+    # genop新增experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(experimental/nn)
 else()
- 	# genop新增非experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(nn)
+    # genop新增非experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(nn)
 endif()
 ```
 
@@ -116,6 +116,7 @@ endif()
 
 Tiling一共需要三个交付件：```${op_name}_tiling.cpp``` ```${op_name}_tiling_key.h``` ```${op_name}_tiling_data.h```
 > 说明：
+>
 > 1. `${op_name}_tiling.cpp`放在`${op_name}/op_host`目录下；
 > 2. `${op_name}_tiling_key.h`和`${op_name}_tiling_data.h`放在`${op_name}/op_kernel`目录下；
 > 3. 如果`${op_name}_tiling.cpp`中需要引用`${op_name}_tiling_data.h`，请使用相对路径的方式，例如：`#incldue "../op_kernel/${op_name}_tiling_data.h"`。
@@ -127,13 +128,13 @@ Tiling主要切分逻辑。
 如需查看详细实现，请参考[add_example_tiling.cpp](../../../examples/add_example/op_host/add_example_tiling.cpp)。
 
 > **样例中函数空实现说明：**
-
+>
 > 1. **TilingParse**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 > 2. **CompileInfo**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 
 ```CPP
 // ${op_name}_tiling.cpp
-// 1.Tiling需要获取运行环境信息，包括可用核数、UB(Unified Buffer)大小，并将获取到的信息传递给CompileInfo, 自动生成aclnn不调用该函数，直接返回ge::GRAPH_SUCCESS即可。
+// 1.Tiling需要获取运行环境信息，包括可用核数、UB(Unified Buffer)大小，并将获取到的信息传递给CompileInfo,自动生成aclnn不调用该函数，直接返回ge::GRAPH_SUCCESS即可。
 static ge::graphStatus TilingParse(gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
@@ -145,7 +146,7 @@ static ge::graphStatus TilingParse(gert::TilingParseContext* context)
     // auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     // // 1.2获取可用核数
     // compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    // // 1,3获取UB大小
+    // // 1.3获取UB大小
     // uint64_t ubSizePlatForm;
     // ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     // compileInfo->ubSize = static_cast<int64_t>(ubSizePlatForm);
@@ -198,6 +199,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context){
 // 3.Tiling注册入口
 IMPL_OP_OPTILING(${op_name}).Tiling(TilingFunc).TilingParse<CompileInfo>(TilingParse);
 ```
+
 **交付件2：${op_name}_tiling_key.h**
 
 TilingKey是一个算子内为了区分不同的实现而将kernel代码进行区分的方法，kernel侧可以通过TilingKey来选择不同的算法逻辑。
@@ -240,10 +242,10 @@ Kernel实现包括如下步骤，整个流程通过`Process`函数串联，实�
 
 ```mermaid
 graph LR
-	H([核函数定义]) -->A([定义Kernel类])
-	A -->B([初始化函数<br>Init])
+    H([核函数定义]) -->A([定义Kernel类])
+    A -->B([初始化函数<br>Init])
     B -->C([主处理函数<br>Process])
-    subgraph C [主处理函数 Process]
+    subgraph C [主处理函数Process]
         D([数据搬入<br>CopyIn]) -->E([计算<br>Compute]) -->F([数据搬出<br>CopyOut])
     end
     F -->G([Kernel执行完成])
@@ -253,6 +255,7 @@ graph LR
 
 Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
 > 说明：
+>
 > 1. `${op_name}.cpp`为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
 > 2. `${op_name}.h`文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
 
@@ -319,7 +322,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueX_;
     // 输入队列Y，从GM拷贝到LM，BUFFER_NUM表示buffer数量，开启double buff达到流水并行，为2
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueY_;
-    // 输出队列Z，从LM拷贝到GM，BUFFER_NUM表示 buffer数量，这里开启double buff达到流水并行，为2
+    // 输出队列Z，从LM拷贝到GM，BUFFER_NUM表示buffer数量，这里开启double buff达到流水并行，为2
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueZ_;
 
     // 输入X的GM地址
@@ -342,13 +345,13 @@ private:
 template <typename T>
 __aicore__ inline void AddExample<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const AddExampleTilingData* tilingData)
 {
-    // 3.1 初始化成员变量
+    // 3.1初始化成员变量
     blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
     ...
-    // 3.2 初始化GM地址
+    // 3.2初始化GM地址
     inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
     ...
-    // 3.3 初始化队列长度
+    // 3.3初始化队列长度
     pipe.InitBuffer(inputQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
     ...
 }
@@ -370,7 +373,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 ## aclnn适配
 
-通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C 的API），可直接在应用程序中调用aclnn接口实现调用算子。
+通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C的API），可直接在应用程序中调用aclnn接口实现调用算子。
 
 为实现该调用方式，需提前生成算子对应的二进制包，增加二进制编译json文件，以`AddExample`算子为例：
 
@@ -389,8 +392,8 @@ __aicore__ inline void AddExample<T>::Process()
     参考[工程创建](#工程创建)完成基础环境搭建，同时检查算子开发交付件是否完备，是否在对应算子分类目录下。
 
 2. **配置环境变量。**
-	
-	根据实际场景，选择合适的命令。
+
+    根据实际场景，选择合适的命令。
 
     ```bash
     # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
@@ -403,7 +406,7 @@ __aicore__ inline void AddExample<T>::Process()
 
    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example)目录。若编译`experimental`目录下用户自定义算子，编译命令需增加编译参数`--experimental`。
 
-   > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../invocation/quick_op_invocation.md#未联网编译)。
+   > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../invocation/quick_op_invocation.md#编译运行)。
 
    进入项目根目录，执行如下编译命令。
 
@@ -450,7 +453,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 算子开发过程中，可通过如下方式进行验证：
 
-1. [UT验证](#UT验证): 验证交付件代码能否正常运行。UT验证无需NPU环境。
+1. [UT验证](#ut验证): 验证交付件代码能否正常运行。UT验证无需NPU环境。
 
 2. [aclnn调用验证](#aclnn调用验证): 验证算子在NPU环境上的功能。aclnn调用验证需要NPU环境。
 
@@ -472,7 +475,7 @@ ${op_name}
             └── test_${op_name}.cpp                     # Kernel UT实现
 ```
 
-执行UT验证的命令，请参考[算子调用](../invocation/quick_op_invocation.md)。下面将依次介绍各UT交付件的编写。
+执行UT验证的命令，请参考[本地验证](../install/compile.md#本地验证)。下面将依次介绍各UT交付件的编写。
 
 #### Infershape UT
 
@@ -504,11 +507,11 @@ protected:
 
 **2. 用例基本流程**
 
-1) 调用接口构造用例上下文。需要的参数主要为输入和输出的shape/format/dtype。
+1)调用接口构造用例上下文。需要的参数主要为输入和输出的shape/format/dtype。
     - shape/format/dtype可参考`${op_name}_def.cpp`算子信息库
     - 若某输入在信息库中标记为`ValueDepend`，UT中需同时准备该输入的**真实数据值**。
-2) 设定预期结果。
-3) 调用接口执行用例。
+2)设定预期结果。
+3)调用接口执行用例。
 
 简化示例：
 
@@ -570,12 +573,12 @@ protected:
 
 **2. 用例基本流程**
 
-1) 调用接口构造用例上下文。需要的参数主要为输入和输出的shape/format/dtype、属性以及compileInfo，可参考`${op_name}_def.cpp`算子信息库。
+1)调用接口构造用例上下文。需要的参数主要为输入和输出的shape/format/dtype、属性以及compileInfo，可参考`${op_name}_def.cpp`算子信息库。
     - shape/format/dtype和属性可参考`${op_name}_def.cpp`算子信息库。
     - 若某输入在信息库中标记为`ValueDepend`，UT中需同时准备该输入的**真实数据值**。
     - compileInfo优先使用tiling头文件中声明的结构体，若tiling头文件没有声明，则在用例中声明。
-2) 设定预期结果。
-3) 调用接口执行用例。
+2)设定预期结果。
+3)调用接口执行用例。
 
 简化示例：
 
@@ -604,7 +607,7 @@ TEST_F(${OpName}TilingTest, test_case_xxx)
         },
         &compileInfo,
         64,     // tiling阶段获取的核数
-        262144, // tiling阶段湖区的ub大小，但实际获取的值比指定值少256字节
+        262144, // tiling阶段获取的ub大小，但实际获取的值比指定值少256字节
         4096    // 指定tiling阶段中tiling data的最大值
     );
     // 2. 设定预期结果
@@ -628,7 +631,7 @@ UT编写指导如下，如需查看详细实现，请参考样例UT实现[test_a
     - 直接引用`op_host/${op_name}_tiling.h`
     - 或在UT目录提供轻量适配头（如`examples/add_example/tests/ut/op_kernel/add_example_tiling.h`）
     - 若Kernel为模板函数，可在UT中直接`#include "../../../op_kernel/${op_name}.cpp"`触发实例化（参考`AddExample`）
-- **测试类**：继承`testing::Test`，实现`SetUpTestCase/TearDownTestCase`统一做数据准备与清理（如拷贝数据目录、chmod、生成bin）。
+- **测试类**：继承`testing::Test`，实现`SetUpTestCase/TearDownTestCase`统一做数据准备与清理（如拷贝数据目录、chmod、生成bin）。推荐使用公共测试数据框架`kernel_ut_data_helper.h`进行数据准备与清理，避免直接调用`system()`执行shell命令。
 - **命名**：测试类建议`${OpName}KernelTest`，用例名建议`test_case_xxx`，可读性更高。
 
 测试类示例：
@@ -650,13 +653,13 @@ protected:
 
 **2. 用例基本流程**
 
-1) 设定输入shape/format/dtype，初次上手可参考`${op_name}_def.cpp`算子信息库。
+1)设定输入shape/format/dtype，初次上手可参考`${op_name}_def.cpp`算子信息库。
     - 若某输入在信息库中标记为`ValueDepend`，UT中需同时准备该输入的**真实数据值**。
-2) 准备输入/输出/Workspace/Tiling缓冲区（`AscendC::GmAlloc`）。
-3) 准备Tiling数据（手动构造或由Tiling函数生成）。
-4) 设置`ICPU_SET_TILING_KEY`与`AscendC::SetKernelMode`。
-5) 使用`ICPU_RUN_KF`执行Kernel。
-6) 结果校验并释放资源（`AscendC::GmFree`）。
+2)准备输入/输出/Workspace/Tiling缓冲区（`AscendC::GmAlloc`）。
+3)准备Tiling数据（手动构造或由Tiling函数生成）。
+4)设置`ICPU_SET_TILING_KEY`与`AscendC::SetKernelMode`。
+5)使用`ICPU_RUN_KF`执行Kernel。
+6)结果校验并释放资源（`AscendC::GmFree`）。
 
 简化示例：
 
@@ -719,11 +722,82 @@ uint32_t blockDim = tilingInfo.blockNum;
 
 - 可使用`tests/ut/op_kernel/data_utils.h`的`ReadFile/WriteFile`读写二进制。
 - 结合`gen_data.py`/`compare_data.py`脚本生成与比对数据，可参考`add_example`的`add_example_data`目录：
-  [gen_data.py](../../../clipped_swiglu/tests/ut/op_kernel/
+  [gen_data.py](../../../activation/clipped_swiglu/tests/ut/op_kernel/
 clipped_swiglu_data/gen_data.py)、
   [compare_data.py](../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/compare_data.py)。
 - 简单算子可直接在UT中计算期望值并比对。
     - 浮点比较建议使用`EXPECT_NEAR/ASSERT_NEAR`并设置合理容差。
+    - 若使用公共框架需要确保脚本路径正确，框架会检查脚本存在性。
+
+**5. 使用公共测试数据框架**
+
+ops-nn提供了统一的Kernel UT测试数据框架，简化数据准备流程。公共框架位于`tests/ut/op_kernel/`目录。
+
+**核心组件：**
+
+| 文件 | 功能 |
+|------|------|
+| `kernel_ut_data_helper.h/cpp` | 路径定位、目录拷贝、bin清理 |
+| `kernel_ut_data_executor.h/cpp` | 统一调用gen_data.py/compare_data.py |
+
+**基本使用示例：**
+
+```CPP
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
+
+class MyOpKernelTest : public testing::Test {
+protected:
+    static void SetUpTestCase() {
+        // 一站式准备：拷贝数据目录 + 清理旧产物 + 设置权限
+        kernel_ut::SetupTestEnvironment(
+            "my_op/tests/ut/op_kernel/my_op_data", "my_op_data");
+    }
+};
+
+TEST_F(MyOpKernelTest, test_case_basic) {
+    // 生成测试数据
+    kernel_ut::RunGenData("./my_op_data", {"arg1", "arg2"});
+    
+    // 申请内存、设置tiling、执行kernel
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(...);
+    // ...
+    ICPU_RUN_KF(my_op, blockDim, x, y, workspace, tiling);
+    
+    // 结果比对
+    kernel_ut::RunCompareData("./my_op_data", {"dtype"});
+    
+    // 释放资源
+    AscendC::GmFree(x);
+}
+```
+
+**公共框架提供的能力：**
+
+| 函数 | 功能 | 替代方案 |
+|------|------|----------|
+| `SetupTestEnvironment()` | 环境准备 | `system("cp -r") + system("chmod") + system("rm -rf")` |
+| `GetTestWorkDir()` | 获取工作目录 | `get_current_dir_name()` (GNU扩展) |
+| `RunGenData()` | 调用gen_data.py | `system("python3 gen_data.py")` |
+| `RunCompareData()` | 调用compare_data.py | `system("python3 compare_data.py")` |
+
+**数据目录组织建议：**
+
+建议命名为`${op_name}_data`，放置在`tests/ut/op_kernel/`下：
+
+```text
+tests/ut/op_kernel/
+├── my_op_data/
+│   ├── gen_data.py        # 生成输入数据和golden数据
+│   ├── compare_data.py    # 比对kernel输出与golden数据
+│   ├── *.bin              # 测试数据（运行时生成）
+└── ...
+```
+
+**已迁移示例参考：**
+
+- [activation/glu/tests/ut/op_kernel/test_glu.cpp](../../../activation/glu/tests/ut/op_kernel/test_glu.cpp)
+- [quant/flat_quant/tests/ut/op_kernel/test_flat_quant.cpp](../../../quant/flat_quant/tests/ut/op_kernel/test_flat_quant.cpp)
 
 ### aclnn调用验证
 
@@ -1057,7 +1131,7 @@ template<int D_T_X, int D_T_Y, int D_T_Z, int TILE_NUM, int IS_SPLIT>
 
 保留原有op\_kernel/tiling\_key\_{op\_name}.h中算子的模板参数定义，若不存在op\_kernel/tiling\_key\_{op\_name}.h，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)新增定义模板参数和模板参数组合。
 
-###  算子跨平台迁移
+### 算子跨平台迁移
 
 完成算子代码开发后，如需实现多平台间（如Atlas A2/A3等）的算子代码迁移，需考虑硬件结构差异引发的软件实现变更。
 

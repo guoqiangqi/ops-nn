@@ -28,6 +28,8 @@
   \end{cases}
   $$
 
+其中，x为输入张量，$\lambda$为阈值参数。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnHardshrinkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrink”接口执行计算。

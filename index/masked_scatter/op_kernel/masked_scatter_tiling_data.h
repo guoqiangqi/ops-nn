@@ -13,14 +13,15 @@
  * \brief tiling data struct
  */
 
- #ifndef _MASKED_SCATTER_TILING_DATA_H_
- #define _MASKED_SCATTER_TILING_DATA_H_
+#ifndef _MASKED_SCATTER_TILING_DATA_H_
+#define _MASKED_SCATTER_TILING_DATA_H_
 
 struct MaskedScatterV1TilingData {
     uint32_t loopNum = 0;
     uint32_t remainNum = 0;
     uint32_t updatesLineNum = 0;
     uint32_t totalUpdatesNum = 0;
+    uint32_t updatesNum = 0;
     uint32_t maskTileLength = 0;
 };
 #endif

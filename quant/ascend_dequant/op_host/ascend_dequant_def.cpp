@@ -15,8 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class AscendDequant : public OpDef
-{
+class AscendDequant : public OpDef {
 public:
     explicit AscendDequant(const char* name) : OpDef(name)
     {
@@ -46,7 +45,6 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "ascend_dequant_apt");
         this->AICore().AddConfig("ascend950", config_950);
-        this->AICore().AddConfig("mc62cm12a", config_950);
     }
 };
 

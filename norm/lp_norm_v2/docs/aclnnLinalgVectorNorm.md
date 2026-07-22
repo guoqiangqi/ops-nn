@@ -83,7 +83,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>ord（aclTensor*）</td>
+      <td>ord（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数的类型。对应公式中的ord。</td>
       <td>-</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -185,6 +185,9 @@ aclnnStatus aclnnLinalgVectorNorm(
     </tr>
     <tr>
       <td>dims超过[-N, N-1] (N表示self的维度)。</td>
+    </tr>
+    <tr>
+      <td>self和out的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>dtype数据类型与out数据类型不一致。</td>
@@ -251,6 +254,20 @@ aclnnStatus aclnnLinalgVectorNorm(
 - 确定性计算
   - aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
+- 确定性计算
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnLinalgVectorNorm默认确定性实现。
+
+- 参数`self`、`dtype`、`out`支持的数据类型组合：
+
+  | `self`数据类型 | `dtype`数据类型 | `out`数据类型 |
+  | ----------- | ----------- | -------------- |
+  | FLOAT32     | FLOAT32     | FLOAT32        |
+  | FLOAT16     | FLOAT32     | FLOAT32        |
+  | FLOAT16     | FLOAT16     | FLOAT16        |
+  | BFLOAT16    | FLOAT32     | FLOAT32        |
+  | BFLOAT16    | BFLOAT16    | BFLOAT16       |
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
@@ -270,7 +287,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 #define LOG_PRINT(message, ...)         \
     do {                                \
-        printf(message, ##__VA_ARGS__); \ 
+        printf(message, ##__VA_ARGS__); \
     } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)

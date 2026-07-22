@@ -19,20 +19,21 @@
 #include "../inc/platform.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
+#include "rms_norm_quant_v2_tiling_data.h"
+
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
 
 namespace RmsNormQuantV2 {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
+using RmsNorm::castTraitFp322Fp8;
+using RmsNorm::castTraitFp322Hifp8;
+using RmsNorm::GetOverflowMode;
+using RmsNorm::SetOverflowMode;
 
 constexpr int64_t ALIGN_512_FACTOR = 512;
 constexpr int64_t ALIGN_32_FACTOR = 32;
@@ -53,7 +54,6 @@ constexpr int32_t NUM_FOUR = 4;
 
 constexpr int32_t VL_SIZE = GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / sizeof(float));
-
 
 static constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = 32;
@@ -111,18 +111,6 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT,
-};
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_ROUND,
-};
 
 __aicore__ inline int64_t GetCacheId(const int64_t idx)
 {
@@ -130,8 +118,8 @@ __aicore__ inline int64_t GetCacheId(const int64_t idx)
 }
 
 template <typename T_IN>
-__aicore__ inline void LoadScalarForDtypeTIn(
-    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadScalarForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                             uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         DataCopy<float, LoadDist::DIST_BRC_B32>(dst, src + offset);
@@ -153,8 +141,8 @@ __aicore__ inline void LoadScalarForDtypeTIn(
 }
 
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(
-    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                             uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
@@ -176,8 +164,8 @@ __aicore__ inline void LoadTensorForDtypeTIn(
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(
-    __local_mem__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg, MaskReg& mask4Int4, uint32_t offset)
+__aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg,
+                                               MaskReg& mask4Int4, uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, int8_t>::value) {
         RegTensor<T_OUT> xOut;

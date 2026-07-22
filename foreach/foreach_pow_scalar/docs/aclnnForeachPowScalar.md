@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表的每个张量进行n次方运算。
+- 接口功能：对输入张量列表x中的每个张量进行指数运算，指数为张量scale，对应公式中的`exponent`。
 
 - 计算公式：
 
@@ -103,7 +103,7 @@ aclnnStatus aclnnForeachPowScalar(
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>

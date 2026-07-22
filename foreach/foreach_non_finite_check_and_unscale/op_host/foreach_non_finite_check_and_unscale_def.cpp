@@ -15,8 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ForeachNonFiniteCheckAndUnscale : public OpDef
-{
+class ForeachNonFiniteCheckAndUnscale : public OpDef {
 public:
     explicit ForeachNonFiniteCheckAndUnscale(const char* name) : OpDef(name)
     {
@@ -70,8 +69,7 @@ public:
         config_910d.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
+            .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", config_910d);
     }
 

@@ -142,7 +142,7 @@ aclnnStatus aclnnForeachLerpScalar(
     - 参数`x1`、`x2`的shape保持一致。
     - 参数`out`的shape size大于等于入参`x1`的shape size。
   - <term>Ascend 950PR/Ascend 950DT</term>：
-    
+
     参数`x1`、`x2`、`out`的shape size保持一致。支持包含的最大Tensor个数为50。
 
 - **返回值**
@@ -150,7 +150,7 @@ aclnnStatus aclnnForeachLerpScalar(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -337,7 +337,7 @@ int main() {
   std::vector<float> other2HostData = {5, 2, 1};
   std::vector<float> out1HostData(6, 0);
   std::vector<float> out2HostData(3, 0);
-  float weightValue = 1.2f;
+  float weightValue = 0.5f;
   // 创建input1 aclTensor
   ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

@@ -23,17 +23,15 @@
 
 using namespace Ops::Base;
 
-namespace optiling
-{
+namespace optiling {
 struct LpNormV2TilingKey {
     ReduceTilingKey reduceTiling;
-    uint32_t templateNum;
+    uint32_t templateNum = 0;
 };
 
-class LpNormV2Tiling
-{
+class LpNormV2Tiling {
 public:
-    explicit LpNormV2Tiling(gert::TilingContext* context) : tilingContext_(context) {};
+    explicit LpNormV2Tiling(gert::TilingContext* context) : tilingContext_(context){};
     ge::graphStatus RunTiling(const ReduceOpCompileInfo* compileInfo);
 
 private:
@@ -57,10 +55,10 @@ private:
     bool ChechReduceAxisIsOne();
 
 private:
-    ge::DataType xDtype_;
-    gert::TilingContext* tilingContext_;
+    ge::DataType xDtype_ = ge::DT_FLOAT;
+    gert::TilingContext* tilingContext_ = nullptr;
     LpNormV2TilingKey key_;
-    LpNormV2TilingData* tilingData_;
+    LpNormV2TilingData* tilingData_ = nullptr;
     float p_ = 0.0f;
     float recp_ = 0.0f;
     float epsilon_ = 0.0f;
@@ -69,5 +67,5 @@ private:
     bool dypeXEqualY = false;
 };
 
-}  // namespace optiling
-#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_LP_NORM_V2_H_
+} // namespace optiling
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_LP_NORM_V2_H_

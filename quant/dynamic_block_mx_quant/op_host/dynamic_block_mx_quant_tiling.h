@@ -68,8 +68,7 @@ struct DynamicBlockMxQuantTilingParam {
     int64_t workspaceSize = 0;
 };
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -81,10 +80,8 @@ enum class RoundModeList
 
 class DynamicBlockMxQuantTiling {
 public:
-    explicit DynamicBlockMxQuantTiling(gert::TilingContext* context) : context_(context)
-    {}
-    ~DynamicBlockMxQuantTiling()
-    {}
+    explicit DynamicBlockMxQuantTiling(gert::TilingContext* context) : context_(context) {}
+    ~DynamicBlockMxQuantTiling() {}
     ge::graphStatus DoTiling();
 
 private:
@@ -101,13 +98,13 @@ private:
     void PrintTilingData();
     void SplitCore();
 
-    RoundModeList GetRoundMode(const std::string& roundMode);
+    RoundModeList GetRoundMode(const std::string& roundMode) const;
 
 private:
     uint64_t roundMode_ = 0;
     uint64_t scaleAlg_ = 0;
     gert::TilingContext* context_ = nullptr;
-    DynamicBlockMxQuantTilingData tilingData;
+    DynamicBlockMxQuantTilingData* tilingData_ = nullptr;
     DynamicBlockMxQuantTilingParam tilingParams;
 };
 

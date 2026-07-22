@@ -13,7 +13,7 @@
 
 ## 目录结构介绍
 
-```
+```text
 ├── weight_quant_batch_matmul_experiment
 │   ├── examples           // 样例工程
 │   ├── op_host            // tiling && 算子定义
@@ -28,31 +28,24 @@
 1. 计算$A_{max}$:
 
 $$A_{max} = rowMax(|A_{group}|)$$
-
 2. 计算$tmp_{1}$:
 
 $$tmp_{1} = \frac{7.49 * A_{group}}{A_{max}}$$
-
 3. 计算$A_1$:
 
 $$A_1 = round(tmp_{1})$$
-
 4. 计算$tmp_{2}$:
 
 $$tmp_{2}=(tmp_{1}-A_{1})*14.98$$
-
 5. 计算$A_{2}$:
 
 $$A_{2}=round(tmp_{2})$$
-
 6. 计算$tmp_{3}$:
 
 $$tmp_{3}=(tmp_{2}-A_{2})*14.98$$
-
 7. 计算$A_{3}$:
 
 $$A_{3}=round(tmp_{3})$$
-
 8. 构造矩阵$A_{int}$:
 
 $$
@@ -63,19 +56,21 @@ A_{int} =
     A_{3} \\
     \end{bmatrix}
 $$
+9. 计算$Y_{int}$:
 
-9. 计算$C_{int}$:
-
-$$Y_{int} =     \begin{bmatrix}
+$$
+    Y_{int} =
+    \begin{bmatrix}
     Y_{1} \\
     Y_{2} \\
     Y_{3} \\
-    \end{bmatrix} = A_{int} Weight_{group}$$
+    \end{bmatrix} = A_{int} Weight_{group}
+$$
+10. 计算$Y_{group}$:
 
-10. 计算$C_{group}$:
-
-$$Y_{group} = [(\frac{Y_{1}}{7.49}+\frac{Y_{2}}{7.49*14.98}+\frac{Y_{3}}{7.49*14.98*14.98})*A_{max}] * scale_{group}$$
-
+$$
+Y_{group} = [(\frac{Y_{1}}{7.49}+\frac{Y_{2}}{7.49*14.98}+\frac{Y_{3}}{7.49*14.98*14.98})*A_{max}] * scale_{group}
+$$
 11. 计算$Y^i$:
 
 $$Y^{i} = Y_{group} + Y^{i-1}$$
@@ -83,15 +78,11 @@ $$Y^{i} = Y_{group} + Y^{i-1}$$
 - 算子规格：
   <table>
   <tr><td rowspan="1" align="center">算子类型(OpType)</td><td colspan="4" align="center">WeightQuantBatchMatmul</td></tr>
-  </tr>
   <tr><td rowspan="4" align="center">算子输入</td><td align="center">name</td><td align="center">shape</td><td align="center">data type</td><td align="center">format</td></tr>
   <tr><td align="center">x1</td><td align="center">M * K</td><td align="center">float16</td><td align="center">ND</td></tr>
   <tr><td align="center">x2</td><td align="center">K * N</td><td align="center">int4</td><td align="center">ND</td></tr>
   <tr><td align="center">antiquant_scale</td><td align="center"> GroupNum * N </td><td align="center">float16</td><td align="center">ND</td></tr>
-  </tr>
-  </tr>
   <tr><td rowspan="1" align="center">算子输出</td><td align="center">y</td><td align="center">M * N</td><td align="center">float16</td><td align="center">ND</td></tr>
-  </tr>
   <tr><td rowspan="1" align="center">核函数名</td><td colspan="4" align="center">WeightQuantBatchMatmulExperiment</td></tr>
   </table>
 
@@ -126,7 +117,7 @@ $$Y^{i} = Y_{group} + Y^{i-1}$$
 cd ${git_clone_path}  
 # 编译样例算子run包
 bash build.sh --pkg  --soc=ascend910b --vendor_name=custom --ops=weight_quant_batch_matmul_experiment --experimental 
-#安装自定义算子run包
+# 安装自定义算子run包
 ./build_out/cann-ops-nn-${vendor_name}-${arch}_linux.run
 ```
 
@@ -147,7 +138,7 @@ cd ${git_clone_path}/experimental/matmul/weight_quant_batch_matmul_experiment/ex
 
 该模板实现如下流水:
 ![basic_msd_flow](./figures/basic_msd_flow.png)
-在前处理模块中，多个核产生后处理模块依赖的$A_{max}$和矩阵计算模块依赖的$A_{int}$。在矩阵计算模块中产生后处理模块依赖的$C_{int}$。因此这些模块执行结束后都需要执行一次全核同步，保证下个模块处理的时候上一个模块已完全使用完数据，避免数据踩踏。
+在前处理模块中，多个核产生后处理模块依赖的$A_{max}$和矩阵计算模块依赖的$A_{int}$。在矩阵计算模块中产生后处理模块依赖的$Y_{int}$。因此这些模块执行结束后都需要执行一次全核同步，保证下个模块处理的时候上一个模块已完全使用完数据，避免数据踩踏。
 
 ### Preload流水模板
 

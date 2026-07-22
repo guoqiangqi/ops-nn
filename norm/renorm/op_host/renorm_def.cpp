@@ -14,11 +14,9 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops
-{
+namespace ops {
 
-class Renorm : public OpDef
-{
+class Renorm : public OpDef {
 public:
     explicit Renorm(const char* name) : OpDef(name)
     {
@@ -42,9 +40,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "renorm_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 
 OP_ADD(Renorm);
-}  // namespace ops
+} // namespace ops

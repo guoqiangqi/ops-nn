@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：根据输入的scale对输入x进行量化,并计算输入x的绝对值的最大值amax。
+- 接口功能：根据输入的scale对输入x进行量化，并计算输入x的绝对值的最大值amax。
 
 - 计算公式：
 
@@ -27,20 +27,20 @@
   amax = \max(|x|)
   $$
 
-  其中，$x$ 表示输入张量，$scale$ 表示量化缩放因子，$\text{dst\_type}$ 指定输出类型，$\text{round\_mode}$ 指定舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
+  其中，$x$表示输入张量，$scale$表示量化缩放因子，$\text{dst\_type}$指定输出类型，$\text{round\_mode}$指定舍入模式，$amax$为输入张量所有元素绝对值的最大值。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnQuantMaxGetWorkspaceSize"接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用"aclnnQuantMax"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnQuantMaxGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnQuantMax"接口执行计算。
 
 ```cpp
 aclnnStatus aclnnQuantMaxGetWorkspaceSize(
   const aclTensor  *x,
   const aclTensor  *scale,
-  const char       *roundMode,
+  char       *roundMode,
   int64_t           dstType,
-  aclTensor        *y,
-  aclTensor        *amax,
+  const aclTensor        *y,
+  const aclTensor        *amax,
   uint64_t         *workspaceSize,
   aclOpExecutor    **executor)
 ```
@@ -93,7 +93,7 @@ aclnnStatus aclnnQuantMax(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>量化缩放因子，对应公式中scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型固定为FLOAT。</li><li>shape固定为[1]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape固定为[1]。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnQuantMax(
       <td>roundMode（char*）</td>
       <td>输入</td>
       <td>指定舍入模式。</td>
-      <td><ul><li>取值需为Cast API支持的有效舍入模式。支持"rint"、"round"、"hybrid"</li></ul></td>
+      <td><ul><li>当dstType取值为34，roundMode支持"round"、"hybrid"。</li></ul><ul><li>当dstType取值为35或者36时，roundMode支持"rint"。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

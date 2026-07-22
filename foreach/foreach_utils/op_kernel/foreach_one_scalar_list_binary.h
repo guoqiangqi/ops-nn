@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,20 +25,17 @@ namespace Common {
 namespace OpKernel {
 using namespace AscendC;
 
-template <
-    typename T, typename P, OneScalarBinaryOp<P>* op, int32_t bufferNum = BUFFER_NUM,
-    uint8_t paramsCount = INPUT_PARAMETER_COUNT, bool needCopyOut = NEED_COPY_OUT>
-class ForeachOneScalarListBinary : public KernelForeachUnary<
-                                       T, ForeachOneScalarListBinary<T, P, op, bufferNum, paramsCount, needCopyOut>,
-                                       bufferNum, paramsCount, needCopyOut>
-{
+template <typename T, typename P, OneScalarBinaryOp<P>* op, int32_t bufferNum = BUFFER_NUM,
+          uint8_t paramsCount = INPUT_PARAMETER_COUNT, bool needCopyOut = NEED_COPY_OUT>
+class ForeachOneScalarListBinary
+    : public KernelForeachUnary<T, ForeachOneScalarListBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
+                                paramsCount, needCopyOut> {
 public:
-    using Base = KernelForeachUnary<
-        T, ForeachOneScalarListBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount,
-        needCopyOut>;
+    using Base = KernelForeachUnary<T, ForeachOneScalarListBinary<T, P, op, bufferNum, paramsCount, needCopyOut>,
+                                    bufferNum, paramsCount, needCopyOut>;
     using Operator = OneScalarBinaryOp<P>;
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR scalar, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scalar, GM_ADDR y, GM_ADDR workspace,
+                                const ForeachCommonTilingData* tilingData);
     __aicore__ inline ForeachOneScalarListBinary() : Base(*this){};
     using Base::Process;
 
@@ -52,11 +49,11 @@ protected:
 #endif
 
 private:
-    __aicore__ inline void Compute(
-        uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
     {
-        LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
         LocalTensor<T> outLocal = Base::outQueue.template AllocTensor<T>();
+        LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
 
         InnerComputer<T, P, op, paramsCount> computer;
         computer.Compute(dataLocal, outLocal, float32Tensor, scalarVal, Base::maxCastDataCount, dataCount);
@@ -65,19 +62,12 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void AfterProcess() {}
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
-
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
     __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
     {

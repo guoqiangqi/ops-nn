@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <map>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -21,7 +21,9 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
+#include "ut_string_utils.h"
 
+using namespace ut_str;
 using namespace ge;
 using namespace ut_util;
 
@@ -43,21 +45,53 @@ struct PergroupBasicApiCaseResult {
     uint64_t numBlocks = 0;
 };
 
-class TestQuantBatchMatmulV4PergroupBasicApiTiling
-    : public testing::TestWithParam<PergroupBasicApiShapeGuardCase> {};
+class TestQuantBatchMatmulV4PergroupBasicApiTiling : public testing::TestWithParam<PergroupBasicApiShapeGuardCase> {};
 
-static gert::StorageShape MakeStorageShape(const std::vector<int64_t> &dims)
+static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
 {
-    gert::StorageShape shape;
-    auto &storageShape = shape.MutableStorageShape();
-    for (const auto dim : dims) {
-        storageShape.AppendDim(dim);
+    std::vector<PergroupBasicApiShapeGuardCase> params;
+    const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
+    const std::string casePath(
+        rootPath +
+        "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_pergroup_basic_api_tiling.csv");
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
+        return params;
     }
-    shape.MutableOriginShape() = shape.MutableStorageShape();
-    return shape;
+
+    std::string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        line = Trim(line);
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+
+        std::vector<std::string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 8UL) {
+            continue;
+        }
+        PergroupBasicApiShapeGuardCase param;
+        param.caseName = Trim(cols[0]);
+        param.socVersion = Trim(cols[1]);
+        param.x1Dims = ParseInt64Vec(cols[2]);
+        param.x2Dims = ParseInt64Vec(cols[3]);
+        param.expectedResult = ParseGraphStatus(cols[4]);
+        param.expectedTilingKey = std::stoull(Trim(cols[5]));
+        param.expectedNumBlocks = static_cast<uint32_t>(std::stoul(Trim(cols[6])));
+        param.checkTilingMeta = ParseBool(cols[7]);
+        params.push_back(param);
+    }
+    return params;
 }
 
-static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardCase &param)
+static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardCase& param)
 {
     PergroupBasicApiCaseResult caseResult;
     const int64_t m = param.x1Dims[0];
@@ -124,12 +158,12 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
-                          .Inputs({const_cast<char *>(compileInfoStr.c_str()), reinterpret_cast<void *>(&platformInfo)})
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
                           .Outputs({&compileInfo})
                           .Build();
 
     const std::string opType("QuantBatchMatmulV4");
-    auto *opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
     if (opImpl == nullptr) {
         return caseResult;
     }
@@ -139,16 +173,16 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
         return caseResult;
     }
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(10, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape, nullptr,
-                                    nullptr, &x2OffsetShape, nullptr, nullptr})
+                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape, nullptr, nullptr,
+                                    &x2OffsetShape, nullptr, nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -170,7 +204,7 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
                       .SetOpType(opType)
                       .Build();
 
-    auto *tilingContext = holder.GetContext<gert::TilingContext>();
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
     if (tilingContext == nullptr || tilingContext->GetPlatformInfo() == nullptr) {
         return caseResult;
     }
@@ -196,7 +230,7 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
 
 TEST_P(TestQuantBatchMatmulV4PergroupBasicApiTiling, ShapeGuard)
 {
-    const auto &param = GetParam();
+    const auto& param = GetParam();
     const auto result = RunPergroupBasicApiCase(param);
     ASSERT_EQ(result.result, param.expectedResult) << "case=" << param.caseName;
     if (param.checkTilingMeta) {
@@ -210,12 +244,5 @@ TEST_P(TestQuantBatchMatmulV4PergroupBasicApiTiling, ShapeGuard)
 // 2) Ascend910B maps Short_SoC_version=Ascend910B.
 // 3) Verify by only changing x1/x2 dims below.
 // 4) Add future guard cases in this table.
-static PergroupBasicApiShapeGuardCase g_cases[] = {
-    // Legal cases for pergroup basic api path:
-    // m=128, k=1024 (k%1024==0), n=256 (n%256==0), all inputs are 2D.
-    {"legal_rank2_should_succeed_950", "Ascend950", {1024, 1024}, {1024, 1024}, ge::GRAPH_SUCCESS, 537, 32, true},
-    {"legal_rank2_should_succeed_910b", "Ascend910B", {128, 1024}, {256, 1024}, ge::GRAPH_SUCCESS, 1040, 1, true},
-};
-
-INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PergroupBasicApiTiling, testing::ValuesIn(g_cases));
+INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PergroupBasicApiTiling, testing::ValuesIn(GetParams()));
 } // namespace

@@ -9,8 +9,8 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    √    |
-| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    √   |
 
 ## 功能说明
@@ -26,9 +26,9 @@
   $$
   其中X=(x_{1}, x_{2}, ... , x_{n})
   $$
-    
+
   针对计算出的范数大于maxNorm的场景，需要做归一化处理，对indices指定的0维元素乘以系数：
-    
+
   $$
   scalar = \frac{maxNorm}{currentNorm+1e^{-7}}
   $$
@@ -143,8 +143,8 @@ aclnnStatus aclnnEmbeddingRenorm(
       </tr>
     </tbody></table>
 
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
-    
+    - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -171,7 +171,7 @@ aclnnStatus aclnnEmbeddingRenorm(
       <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>selfRef、indices、maxNorm、normType的数据类型和数据格式不在支持的范围之内。</td>
+      <td>selfRef、indices的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
       <td>selfRef的dim不为2、indices的dim超出8维。</td>

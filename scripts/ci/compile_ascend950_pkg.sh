@@ -34,6 +34,8 @@ execute_run_file() {
     cmd=""${run_files[0]}" --install-path="/tmp""
     if [ $pkg_type == "builtin" ];then
         cmd+=" --full"
+    else
+        cmd+=" --force"
     fi
     echo $cmd
     if ! eval "$cmd"; then

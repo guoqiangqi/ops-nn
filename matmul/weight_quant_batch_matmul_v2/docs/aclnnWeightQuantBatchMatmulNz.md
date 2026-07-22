@@ -164,10 +164,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantGroupSize</td>
         <td>输入</td>
-        <td>在pergroup和mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，对weight进行反量化计算的groupSize输入，描述Reduce轴被分组的每组大小。</td>
+        <td>在pergroup和MX<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，对weight进行反量化计算的groupSize输入，描述Reduce轴被分组的每组大小。</td>
         <td>
         pergroup<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，取值范围为[32, k-1]且要求是32的倍数；<br>
-        mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，值固定要求传32；<br>
+        MX<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，值固定要求传32；<br>
         perchannel<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，值传0。<br>
         </td>
         <td>UINT64</td>
@@ -293,7 +293,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 ## 约束说明
 
   - 确定性说明：aclnnWeightQuantBatchMatmulNz默认确定性实现。
-  - 支持的量化模式：perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
+  - 支持的量化模式：perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和MX[量化模式](../../../docs/zh/context/量化介绍.md)。
   - 输入和输出支持以下数据类型和shape组合：
     - <term>Ascend 950PR/Ascend 950DT</term>：
 
@@ -307,8 +307,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       |  pergroup  | FLOAT16  | INT32/INT4        | FLOAT16     | null/FLOAT16  | null/FLOAT16          | FLOAT16  | (ceil(k/antiquantGroupSize), n) | null/(ceil(k/antiquantGroupSize), n) |
       |  pergroup  | BFLOAT16 | FLOAT/FLOAT4_E2M1 | BFLOAT16    | null          | null/BFLOAT16         | BFLOAT16 | (ceil(k/antiquantGroupSize), n) | null                                 |
       |  pergroup  | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT16     | null          | null/FLOAT16          | FLOAT16  | (ceil(k/antiquantGroupSize), n) | null                                 |
-      |     mx     | BFLOAT16 | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/BFLOAT16         | BFLOAT16 | (ceil(k/32), n)                 | null                                 |
-      |     mx     | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/FLOAT16          | FLOAT16  | (ceil(k/32), n)                 | null                                 |
+      |     MX     | BFLOAT16 | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/BFLOAT16         | BFLOAT16 | (ceil(k/32), n)                 | null                                 |
+      |     MX     | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/FLOAT16          | FLOAT16  | (ceil(k/32), n)                 | null                                 |
       
       - x的shape均为(m, k)，y的shape均为(m, n)，biasOptional的shape为null/(1, n)/(n,)。
       - weight的数据类型为INT32或FLOAT时，表示紧密排布的INT4或FLOAT4_E2M1，需要满足以下约束：
@@ -331,7 +331,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
   仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-- x为FLOAT16，weight为FLOAT32调用示例，需要调用 `aclnnConvertWeightToINT4Pack` 接口辅助完成调用：
+- x为FLOAT16，weight为FLOAT32调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完成调用：
 
   ```Cpp
   #include <iostream>
@@ -619,7 +619,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       ret = aclnnWeightQuantBatchMatmulNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulNz failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -655,7 +655,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -668,7 +668,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   }
   ```
 
-- x为FLOAT16，weight为INT8调用示例，需要调用 `aclnnTransMatmulWeight` 接口辅助完成调用：
+- x为FLOAT16，weight为INT8调用示例，需要调用`aclnnTransMatmulWeight`接口辅助完成调用：
 
   ```Cpp
   #include <cmath>
@@ -828,11 +828,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       aclTensor* weight = nullptr;
       aclTensor* antiquantScale = nullptr;
       aclTensor* y = nullptr;
-      std::vector<uint16_t> xHostData(m * k, 0b0011110000000000); // 0b0011110000000000 为 fp16 的 1.0
+      std::vector<uint16_t> xHostData(m * k, 0b0011110000000000); // 0b0011110000000000为fp16的1.0
       std::vector<int8_t> weightHostData(k * n, 1);
       std::vector<float> yHostData(m * n, 0);
 
-      std::vector<uint16_t> antiquantScaleHostData(n, 0b0011110000000000); // 0b0011110000000000 为 fp16 的 1.0
+      std::vector<uint16_t> antiquantScaleHostData(n, 0b0011110000000000); // 0b0011110000000000为fp16的1.0
 
       // 创建x aclTensor
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
@@ -896,7 +896,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       ret = aclnnWeightQuantBatchMatmulNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulNz failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -915,7 +915,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;

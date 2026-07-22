@@ -47,6 +47,21 @@ constexpr uint32_t BLOCK_DIM_0 = 32;
 constexpr uint32_t BLOCK_DIM_1 = USED_THREAD_NUM / BLOCK_DIM_0;
 
 template <typename T>
+__simt_callee__ __aicore__ inline T GetNegInf()
+{
+    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
+    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    if constexpr (std::is_same<T, float>::value) {
+        return *reinterpret_cast<const T*>(&FLOAT32_NEG_INF);
+    } else if constexpr (std::is_same<T, half>::value) {
+        return *reinterpret_cast<const T*>(&FLOAT16_NEG_INF);
+    } else {
+        return *reinterpret_cast<const T*>(&BFLOAT16_NEG_INF);
+    }
+}
+
+template <typename T>
 __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t dataLen)
 {
     // -inf
@@ -65,17 +80,17 @@ __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t data
 }
 
 template <typename T>
-__aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTensor<T> sumLocal,
-        float val, int64_t rowNum, int64_t colNum, int64_t colNumAlign)
+__aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTensor<float> sumLocal, float val,
+                                            int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
-    __local_mem__ T* sumLocalAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
-    uint16_t loopCnt = (uint16_t)((colNum + vfLen) / vfLen);
+    uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
     uint32_t counter = colNum;
     uint16_t numRows = static_cast<uint16_t>(rowNum);
-    
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::MaskReg maskRegUpdate;
@@ -84,28 +99,28 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
         for (uint16_t i = 0; i < loopCnt; ++i) {
             uint32_t colOffset = i * vfLen; //
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
-            ops::LoadOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
             for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                 AscendC::MicroAPI::Muls(weightCastReg, weightCastReg, val, maskRegUpdate);
-                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                    sumCastReg, sumCastReg, weightCastReg, maskRegUpdate);
+                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg,
+                                                                                         weightCastReg, maskRegUpdate);
             }
-            ops::StoreOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
     }
 }
 
 template <typename T>
-__aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<T> sumLocal,
-            int64_t rowNum, int64_t colNum, int64_t colNumAlign)
+__aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float> sumLocal, int64_t rowNum,
+                                  int64_t colNum, int64_t colNumAlign)
 {
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-    __local_mem__ T* sumLocalAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
-    uint16_t loopCnt = (uint16_t)((colNum + vfLen) / vfLen);
+    uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
     uint32_t counter = colNum;
     uint16_t numRows = static_cast<uint16_t>(rowNum);
     __VEC_SCOPE__
@@ -117,14 +132,14 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<T> su
         for (uint16_t i = 0; i < loopCnt; ++i) {
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
             uint32_t colOffset = i * vfLen; //
-            ops::LoadOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
             for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                    sumCastReg, sumCastReg, weightCastReg, maskRegUpdate);
+                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg,
+                                                                                         weightCastReg, maskRegUpdate);
             }
-            ops::StoreOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
     }
 }
@@ -158,14 +173,14 @@ __aicore__ inline void DivForMean(LocalTensor<T> sumLocal, int64_t count, int64_
 template <typename T, typename U, typename E, typename I>
 class EmbeddingBagRegBaseIndx1dBase {
 public:
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueWeight_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueIndices_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueOffsets_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueperSampleWeights_;
+    TQue<QuePosition::VECIN, 1> inQueueWeight_;
+    TQue<QuePosition::VECIN, 1> inQueueIndices_;
+    TQue<QuePosition::VECIN, 1> inQueueOffsets_;
+    TQue<QuePosition::VECIN, 1> inQueueperSampleWeights_;
 
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueY_;
+    TQue<QuePosition::VECOUT, 1> outQueueY_;
     TBuf<QuePosition::VECOUT> outQueueOffset2bag_;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueBagSize_;
+    TQue<QuePosition::VECOUT, 1> outQueueBagSize_;
     TBuf<QuePosition::VECOUT> outQueueMaxIndices_;
 
     TBuf<QuePosition::VECCALC> maxIndicesCalcBuf_;
@@ -263,8 +278,8 @@ public:
         this->inQueueperSampleWeights_.template EnQue(perSampleWeightsLocal_);
     }
 
-    __aicore__ inline void CopyIndicesNoPerSampleFromGm(
-        int64_t indiceOffsen, int64_t indicesFactorNumber, LocalTensor<U> indicesLocal_)
+    __aicore__ inline void CopyIndicesNoPerSampleFromGm(int64_t indiceOffsen, int64_t indicesFactorNumber,
+                                                        LocalTensor<U> indicesLocal_)
     {
         DataCopyExtParams copyExtParamsGrad;
         copyExtParamsGrad.blockCount = 1;
@@ -286,8 +301,8 @@ public:
         DataCopyPad(weightLocal_, weightGm_[weightOffset], copyExtParamsGrad, padParamsGrad);
     }
 
-    __aicore__ inline void CopyWeightNoPerSampleFromGm(
-        int64_t weightOffset, int64_t colNormalNum, LocalTensor<T> weightLocal_)
+    __aicore__ inline void CopyWeightNoPerSampleFromGm(int64_t weightOffset, int64_t colNormalNum,
+                                                       LocalTensor<T> weightLocal_)
     {
         DataCopyExtParams copyExtParamsGrad;
         copyExtParamsGrad.blockCount = 1;
@@ -298,8 +313,8 @@ public:
         DataCopyPad(weightLocal_, weightGm_[weightOffset], copyExtParamsGrad, padParamsGrad);
     }
 
-    __aicore__ inline void CopyOffset2bagToGm(
-        int64_t offset2bagOffset, int64_t outOffset2bagNumber, int64_t curOffsetStart)
+    __aicore__ inline void CopyOffset2bagToGm(int64_t offset2bagOffset, int64_t outOffset2bagNumber,
+                                              int64_t curOffsetStart)
     {
         LocalTensor<I> offset2bagLocal_ = outQueueOffset2bag_.Get<I>();
         Duplicate(offset2bagLocal_, static_cast<I>(curOffsetStart), static_cast<int32_t>(outOffset2bagNumber));
@@ -315,7 +330,7 @@ public:
         LocalTensor<OffsetRegType> bagSizeLocal = outQueueBagSize_.AllocTensor<OffsetRegType>();
         __local_mem__ E* offsetsLocalAddr = (__ubuf__ E*)offsetsLocal.GetPhyAddr();
         __local_mem__ OffsetRegType* bagSizeLocalAddr = (__ubuf__ OffsetRegType*)bagSizeLocal.GetPhyAddr();
-        uint16_t loopCnt = (uint16_t)((number + vfISizeNum_) / vfISizeNum_);
+        uint16_t loopCnt = (uint16_t)((number + vfISizeNum_ - 1) / vfISizeNum_);
 
         int32_t scalar = 0;
         uint32_t counter = number;
@@ -336,7 +351,7 @@ public:
                 if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
                     AscendC::MicroAPI::MaskPack(maskERegUpdate, maskIRegUpdate);
                 } else {
-                     maskERegUpdate = AscendC::MicroAPI::UpdateMask<E>(counter);
+                    maskERegUpdate = AscendC::MicroAPI::UpdateMask<E>(counter);
                 }
                 auto offsetsLocalAddrUpdate = offsetsLocalAddr + i * vfISizeNum_;
                 auto bagSizeLocalAddrUpdate = bagSizeLocalAddr + i * vfISizeNum_;
@@ -347,58 +362,60 @@ public:
                     offsetsShiftOneReg, offsetsShiftOneReg, offsetsReg, maskERegUpdate);
 
                 if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
-                    AscendC::MicroAPI::UnPack(
-                        (AscendC::MicroAPI::RegTensor<I>&)offsetsShiftOneReg,
-                        (AscendC::MicroAPI::RegTensor<E>&)offsetsShiftOneReg);
+                    AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<I>&)offsetsShiftOneReg,
+                                              (AscendC::MicroAPI::RegTensor<E>&)offsetsShiftOneReg);
                     AscendC::MicroAPI::Cast<I, E, castTraitInt32Int64>(bagSizeReg, offsetsShiftOneReg, maskIRegUpdate);
                     AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate, bagSizeReg, maskIRegUpdate);
                 } else {
-                    AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate,  offsetsShiftOneReg, maskERegUpdate);
+                    AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate, offsetsShiftOneReg, maskERegUpdate);
                 }
             }
         }
         outQueueBagSize_.EnQue(bagSizeLocal);
     }
 
-    __aicore__ inline void ComputeAdd(
-        int64_t number, uint16_t indicesNumber, LocalTensor<T> outYLocal, LocalTensor<T> weightLocal)
+    __aicore__ inline void ComputeAdd(int64_t number, uint16_t indicesNumber, LocalTensor<float> outYLocal,
+                                      LocalTensor<T> weightLocal)
     {
         int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
 
         __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-        __local_mem__ T* outYLocalAddr = (__ubuf__ T*)outYLocal.GetPhyAddr();
+        __local_mem__ float* outYLocalAddr = (__ubuf__ float*)outYLocal.GetPhyAddr();
 
-        uint16_t loopCnt = (uint16_t)((number + floatSizeNum_) / floatSizeNum_);
+        uint16_t loopCnt = (uint16_t)((number + floatSizeNum_ - 1) / floatSizeNum_);
         uint32_t counter = number;
 
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::RegTensor<T> weightReg;
-            AscendC::MicroAPI::RegTensor<T> outYReg;
+            AscendC::MicroAPI::RegTensor<float> outYReg;
             AscendC::MicroAPI::RegTensor<float> weightCastReg;
             AscendC::MicroAPI::RegTensor<float> outYCastReg;
+            AscendC::MicroAPI::RegTensor<float> countReg;
 
             AscendC::MicroAPI::MaskReg maskRegUpdate;
+            AscendC::MicroAPI::MaskReg cmpMaskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::Duplicate(countReg, static_cast<float>(indicesNumber), cmpMaskAll);
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
-                uint32_t colOffset = i * floatSizeNum_; //
-                ops::LoadOneTensorForDtypeT<T>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+                uint32_t colOffset = i * floatSizeNum_;
+
+                ops::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
                 for (uint16_t j = 0; j < indicesNumber; ++j) {
                     uint32_t weightOffset = i * floatSizeNum_ + j * weightDimFactor_; // weight
                     ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                     AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                         outYCastReg, outYCastReg, weightCastReg, maskRegUpdate);
                 }
-                ops::StoreOneTensorForDtypeT<T>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+                ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
             }
         }
     }
 
-    __aicore__ inline void ComputeAddPerSample(
-        int64_t number, uint16_t indicesNumber, LocalTensor<T> outYLocal, LocalTensor<T> weightLocal,
-        LocalTensor<float> perSampleLocal)
+    __aicore__ inline void ComputeAddPerSample(int64_t number, uint16_t indicesNumber, LocalTensor<float> outYLocal,
+                                               LocalTensor<T> weightLocal, LocalTensor<float> perSampleLocal)
     {
         int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
@@ -409,10 +426,10 @@ public:
         WaitFlag<HardEvent::S_V>(eventIDSToV);
 
         __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-        __local_mem__ T* outYLocalAddr = (__ubuf__ T*)outYLocal.GetPhyAddr();
+        __local_mem__ float* outYLocalAddr = (__ubuf__ float*)outYLocal.GetPhyAddr();
         __local_mem__ float* perSampleLocalAddr = (__ubuf__ float*)perSampleLocal.GetPhyAddr();
 
-        uint16_t loopCnt = (uint16_t)((number + floatSizeNum_) / floatSizeNum_);
+        uint16_t loopCnt = (uint16_t)((number + floatSizeNum_ - 1) / floatSizeNum_);
 
         uint32_t counter = number;
 
@@ -428,7 +445,7 @@ public:
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
                 uint32_t colOffset = i * floatSizeNum_; //
-                ops::LoadOneTensorForDtypeT<T>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+                ops::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
                 for (uint16_t j = 0; j < indicesNumber; ++j) {
                     uint32_t weightOffset = i * floatSizeNum_ + j * weightDimFactor_;
                     ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
@@ -437,14 +454,13 @@ public:
                     AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                         outYCastReg, outYCastReg, weightCastReg, maskRegUpdate);
                 }
-                ops::StoreOneTensorForDtypeT<T>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+                ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
             }
         }
     }
 
-    __aicore__ inline void ComputeMax(
-        int64_t number, uint16_t indicesNumber, LocalTensor<T>& outYLocal, LocalTensor<T>& weightLocal,
-        LocalTensor<I>& maxIndicesLocal)
+    __aicore__ inline void ComputeMax(int64_t number, uint16_t indicesNumber, LocalTensor<T>& outYLocal,
+                                      LocalTensor<T>& weightLocal, LocalTensor<I>& maxIndicesLocal)
     {
         int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
@@ -462,7 +478,6 @@ public:
         uint16_t loopCnt = (uint16_t)((number + vfISizeNum_ - 1) / vfISizeNum_);
         uint32_t counter = number;
         uint32_t counter1 = number;
-
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::RegTensor<T> weightReg;
@@ -471,6 +486,7 @@ public:
             AscendC::MicroAPI::RegTensor<I> maxIndicesReg;
 
             AscendC::MicroAPI::MaskReg cmpMask;
+            AscendC::MicroAPI::MaskReg initMask;
             AscendC::MicroAPI::MaskReg cmpMaskT2;
             AscendC::MicroAPI::MaskReg cmpMaskT4;
 
@@ -499,33 +515,43 @@ public:
                     AscendC::MicroAPI::DataCopy(weightReg, weightLocalAddrUpdate);
                     AscendC::MicroAPI::Duplicate(maxIndicesCalcReg, maxIndicesCalcLocalAddr[j]); // 当前处理行的索引
                     AscendC::MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, weightReg, outYReg, tMaskRegUpdate);
+
                     if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
+                        AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
+                                                                         iMaskRegUpdate);
+                        AscendC::MicroAPI::MaskOr(cmpMask, initMask, cmpMask, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
                     } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT2, cmpMask);
+                        AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
+                                                                         iMaskRegUpdate);
+                        AscendC::MicroAPI::MaskOr(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
+                        AscendC::MicroAPI::MaskPack(cmpMask, cmpMaskT2);
                     } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT2, cmpMask);
                         AscendC::MicroAPI::MaskUnPack(cmpMaskT4, cmpMaskT2);
+                        AscendC::MicroAPI::CompareScalar<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
+                                                                         iMaskRegUpdate);
+                        AscendC::MicroAPI::MaskOr(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
+                        AscendC::MicroAPI::MaskPack(cmpMaskT2, cmpMaskT4);
+                        AscendC::MicroAPI::MaskPack(cmpMask, cmpMaskT2);
                     }
-
-                    AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        outYReg, weightReg, outYReg, tMaskRegUpdate);
+                    AscendC::MicroAPI::Select(outYReg, weightReg, outYReg, cmpMask);
                 }
                 AscendC::MicroAPI::DataCopy(outYLocalAddrUpdate, outYReg, tMaskRegUpdate);
                 AscendC::MicroAPI::DataCopy(maxIndicesLocalAddrUpdate, maxIndicesReg, iMaskRegUpdate);
             }
         }
-
         int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
     }
 
-    __aicore__ inline void ComputeWeightAdd(
-        int64_t weightNumber, int64_t updateIndiceOffsen, LocalTensor<T> weightLocal_,
-        LocalTensor<T> perSampleWeightsLocal_, LocalTensor<T> outYLocal_)
+    __aicore__ inline void ComputeWeightAdd(int64_t weightNumber, int64_t updateIndiceOffsen,
+                                            LocalTensor<T> weightLocal_, LocalTensor<T> perSampleWeightsLocal_,
+                                            LocalTensor<T> outYLocal_)
     {
         int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
@@ -552,8 +578,8 @@ public:
         DataCopyPad(yGm_[weightOffset], outYLocal, copyParam);
     }
 
-    __aicore__ inline void CopyMaxIndicesToGm(
-        int64_t weightOffset, int64_t weightNumber, LocalTensor<I> maxIndicesLocal)
+    __aicore__ inline void CopyMaxIndicesToGm(int64_t weightOffset, int64_t weightNumber,
+                                              LocalTensor<I> maxIndicesLocal)
     {
         DataCopyExtParams copyParam{1, static_cast<uint32_t>(weightNumber * sizeof(I)), 0, 0, 0};
         DataCopyPad(maxIndicesGm_[weightOffset], maxIndicesLocal, copyParam);
@@ -561,9 +587,12 @@ public:
 
     __aicore__ inline void DisposalBagSize(GlobalTensor<I> globalTensor, int64_t inclueLastOfst)
     {
-        if (inclueLastOfst){
+        if (inclueLastOfst && GetBlockIdx() == 0) {
             LocalTensor<I> dataDupLocal = maxIndicesCalcBuf_.Get<I>();
             Duplicate(dataDupLocal, (I)0, 1);
+            event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             DataCopyExtParams copyParam{1, static_cast<uint32_t>(1 * sizeof(I)), 0, 0, 0};
             DataCopyPad(globalTensor, dataDupLocal, copyParam);
         }
@@ -571,4 +600,3 @@ public:
 };
 
 #endif // EMBEDDING_BAG_H_REGBASE_COMMON_H
-

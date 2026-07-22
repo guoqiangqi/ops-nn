@@ -17,7 +17,7 @@
 namespace ops {
 class InitEmbeddingHashTable : public OpDef {
 public:
-    explicit InitEmbeddingHashTable(const char *name) : OpDef(name)
+    explicit InitEmbeddingHashTable(const char* name) : OpDef(name)
     {
         this->Input("table_handle")
             .ParamType(REQUIRED)
@@ -37,11 +37,10 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "init_embedding_hash_table_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 
 OP_ADD(InitEmbeddingHashTable);
-}  // namespace ops
+} // namespace ops
