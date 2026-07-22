@@ -33,6 +33,8 @@ constexpr uint64_t STREAMK_RPC_WORKSPACE_MB = 16UL;
 constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
 constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
+// K-split starts are GM source offsets. Keep an inner-K source axis 256B aligned for MTE2.
+constexpr uint64_t STREAMK_INNER_K_GM_ALIGN_SIZE = 256UL;
 constexpr uint64_t UINT64_SATURATED = std::numeric_limits<uint64_t>::max();
 
 using optiling::qmmv3_tiling_const::BASIC_BLOCK_SIZE_256;
@@ -179,6 +181,16 @@ uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 {
     return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE :
                                       GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
+}
+
+uint64_t GetBenefitSingleCoreKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    uint64_t baseKAlign = GetBenefitBaseKAlign(inputParams);
+    // For TA0 or TB1, K is an inner GM axis of A or B. Match final tiling's MTE2 source alignment.
+    if (!inputParams.isMxPerGroup || (inputParams.transA && !inputParams.transB)) {
+        return baseKAlign;
+    }
+    return std::max(baseKAlign, GetShapeWithDataTypeLocal(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.aDtype));
 }
 
 std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
@@ -415,7 +427,7 @@ bool UpdateActualStreamKSchedule(const optiling::QuantBatchMatmulInfo& inputPara
             shape.streamKCnt = SafeCeilDiv(inputParams.kSize, shape.singleCoreK);
         }
     }
-    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, shape.baseKAlign);
+    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, GetBenefitSingleCoreKAlign(inputParams));
     return shape.singleCoreK != 0UL;
 }
 
