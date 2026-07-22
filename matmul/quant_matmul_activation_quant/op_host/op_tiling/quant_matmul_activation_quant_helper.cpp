@@ -538,7 +538,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     // x1_scale对应pertoken_scale; x2_scale对应scale
     const gert::StorageShape* scaleStorageShape = this->context_->GetOptionalInputShape(X2_SCALE_INDEX);
     OP_CHECK_IF(
-        scaleShape == nullptr,
+        scaleStorageShape == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "x2Scale", "null", "x2Scale can not be null"),
         return false);
