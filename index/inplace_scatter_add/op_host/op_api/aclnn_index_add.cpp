@@ -272,6 +272,17 @@ static bool inplaceScatterAddSupport(const aclTensor* self, int64_t dim, const a
     return true;
 }
 
+static void CheckFormat(const aclTensor* self, const aclTensor* index, const aclTensor* source)
+{
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    ge::Format indexStorageFormat = index->GetStorageFormat();
+    ge::Format sourceStorageFormat = source->GetStorageFormat();
+    if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ || indexStorageFormat == ge::Format::FORMAT_FRACTAL_NZ ||
+        sourceStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("aclnnIndexAdd doesn't support format NZ.");
+    }
+}
+
 aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t dim, const aclTensor* index,
                                           const aclTensor* source, const aclScalar* alpha, aclTensor* out,
                                           uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -303,6 +314,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
         CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto ret = CheckParams(self, dim, index, source, alpha, out);
+    CheckFormat(self, index, source);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (self->IsEmpty() || source->IsEmpty()) {
         // 根据实际支持情况补充
