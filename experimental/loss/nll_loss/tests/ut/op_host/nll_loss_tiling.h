@@ -19,7 +19,8 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-struct NllLossCompileInfo {};
+struct NllLossCompileInfo {
+};
 } // namespace optiling
 
 #endif // NLL_LOSS_TILING_H

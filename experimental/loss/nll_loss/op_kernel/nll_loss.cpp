@@ -35,9 +35,4 @@ __global__ __aicore__ void nll_loss(GM_ADDR x, GM_ADDR target, GM_ADDR weight, G
     } else if constexpr (schMode == NLLLOSS_TPL_SCH_MODE_1) {
         NsNllLoss::Run<float>(x, target, weight, y, total_weight, usrWorkspace, &tilingData);
     }
-#if __CCE_AICORE__ != 200
-    else if constexpr (schMode == NLLLOSS_TPL_SCH_MODE_2) {
-        NsNllLoss::Run<bfloat16_t>(x, target, weight, y, total_weight, usrWorkspace, &tilingData);
-    }
-#endif
 }

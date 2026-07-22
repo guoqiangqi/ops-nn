@@ -186,7 +186,8 @@ static ge::graphStatus NllLossTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-struct NllLossCompileInfo {};
+struct NllLossCompileInfo {
+};
 
 static ge::graphStatus TilingParseForNllLoss([[maybe_unused]] gert::TilingParseContext* context)
 {
