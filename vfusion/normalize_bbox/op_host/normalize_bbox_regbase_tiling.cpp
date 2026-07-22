@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "log/log.h"
 #include "tiling/tiling_api.h"
 #include "register/tilingdata_base.h"
 #include "util/math_util.h"
@@ -64,7 +65,9 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
 
     boxesDType_ = boxesDesc->GetDataType();
     OP_CHECK_IF((boxesDType_ != ge::DT_FLOAT16 && boxesDType_ != ge::DT_FLOAT && boxesDType_ != ge::DT_BF16),
-                OP_LOGE(opName_, "boxes dtype not supported (only fp16/fp32/bf16)."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "boxes",
+                    Ops::Base::ToString(boxesDType_), "only fp16/fp32/bf16 supported"),
+                return ge::GRAPH_FAILED);
     boxesDtypeSize_ = ge::GetSizeByDataType(boxesDType_);
 
     // reversed_box attribute (optional, default false)
@@ -84,36 +87,54 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
     // all remaining middle dims flatten into num. rank==3 is the special case (num = single dim).
     const uint64_t boxesRank = static_cast<uint64_t>(boxesGeShape.GetDimNum());
     OP_CHECK_IF((boxesRank < BOXES_RANK_MIN || boxesRank > BOXES_RANK_MAX),
-                OP_LOGE(opName_, "the boxes' rank must be in [2, 8], got %lu.", boxesRank),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "boxes",
+                    std::to_string(boxesRank) + "D", "rank must be in [2, 8]"),
                 return ge::GRAPH_FAILED);
     // rank(shape_hw) == 2 && shape_hw[1] == 3
     OP_CHECK_IF((shapeHwGeShape.GetDimNum() != SHAPE_HW_RANK || shapeHwGeShape.GetDim(1) != SHAPE_HW_DIM1),
-                OP_LOGE(opName_, "the shape_hw' second dimension must be 3."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "shape_hw",
+                    std::to_string(shapeHwGeShape.GetDimNum()) + "D, dim1=" +
+                    std::to_string(shapeHwGeShape.GetDim(1)),
+                    "shape_hw must be 2-D and dim1 must be 3"),
+                return ge::GRAPH_FAILED);
     // batch consistency
     OP_CHECK_IF((boxesGeShape.GetDim(0) != shapeHwGeShape.GetDim(0)),
-                OP_LOGE(opName_, "boxes.batch must equal shape_hw.batch."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "boxes, shape_hw",
+                    "boxes.batch=" + std::to_string(boxesGeShape.GetDim(0)) +
+                    ", shape_hw.batch=" + std::to_string(shapeHwGeShape.GetDim(0)),
+                    "boxes.batch must equal shape_hw.batch"),
+                return ge::GRAPH_FAILED);
     // coordinate dim == 4 + num = product of middle dims (layout-dependent)
     uint64_t num = 1;
     if (reversedBox_) {
         // (batch, 4, d2, ..., d(rank-1)): coord at dim1, num = product of dim2..rank-1
         OP_CHECK_IF((boxesGeShape.GetDim(1) != COORD_NUM),
-                    OP_LOGE(opName_, "the boxes' second dimension must be 4 (reversedBox)."),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                        "dim1=" + std::to_string(boxesGeShape.GetDim(1)),
+                        "boxes dim1 must be 4 when reversedBox=true"),
                     return ge::GRAPH_FAILED);
         for (uint64_t i = 2; i < boxesRank; i++) {
             int64_t dimVal = boxesGeShape.GetDim(i);
             OP_CHECK_IF(dimVal < 0,
-                        OP_LOGE(opName_, "boxes dim[%lu] must be non-negative, got %ld.", i, dimVal),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                            "dim[" + std::to_string(i) + "]=" + std::to_string(dimVal),
+                            "boxes dims must be non-negative"),
                         return ge::GRAPH_FAILED);
             num *= static_cast<uint64_t>(dimVal);
         }
     } else {
         // (batch, d1, ..., d(rank-2), 4): coord at last dim, num = product of dim1..rank-2
         OP_CHECK_IF((boxesGeShape.GetDim(boxesRank - 1) != COORD_NUM),
-                    OP_LOGE(opName_, "the boxes' last dimension must be 4."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                        "last_dim=" + std::to_string(boxesGeShape.GetDim(boxesRank - 1)),
+                        "boxes last dimension must be 4"),
+                    return ge::GRAPH_FAILED);
         for (uint64_t i = 1; i + 1 < boxesRank; i++) {
             int64_t dimVal = boxesGeShape.GetDim(i);
             OP_CHECK_IF(dimVal < 0,
-                        OP_LOGE(opName_, "boxes dim[%lu] must be non-negative, got %ld.", i, dimVal),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                            "dim[" + std::to_string(i) + "]=" + std::to_string(dimVal),
+                            "boxes dims must be non-negative"),
                         return ge::GRAPH_FAILED);
             num *= static_cast<uint64_t>(dimVal);
         }
