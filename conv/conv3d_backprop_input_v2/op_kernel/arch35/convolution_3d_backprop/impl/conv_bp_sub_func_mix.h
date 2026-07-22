@@ -454,17 +454,20 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf* self, FixpipeParamsC310<l
     }
 #endif
     if constexpr (std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : 
+                                                                                                QuantMode_t::F322BF16;
     } else if constexpr ((std::is_same<typename Intf::L0cT, int32_t>::value) &&
                          (std::is_same<typename Intf::DstT, half>::value)) {
         SetQuantInt32ToHalf<Intf, layout>(self, fixPipeParams);
     } else if constexpr (std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre = QuantMode_t::F322F16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : 
+                                                                                                QuantMode_t::F322F16;
     } else if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value) {
-        fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
+        fixPipeParams.quantPre = (self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : 
+                                                                    QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr (std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value) {
-        fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
+        fixPipeParams.quantPre = (self->ctx.useUbAccumForSplitK_) ? QuantMode_t::NoQuant : QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr (std::is_same<typename Intf::DstT, int8_t>::value) {
         SetQuantInt8<Intf, layout>(self, fixPipeParams);
