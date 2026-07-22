@@ -53,7 +53,7 @@ int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
                                   (static_cast<uint64_t>(group_n) << OFFSET_16_BITS) + static_cast<uint64_t>(group_k));
     return groups;
 }
-}
+} // namespace
 
 namespace cann_ops_nn {
 namespace matmul {
@@ -146,46 +146,46 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
             TORCH_CHECK(false,
                         "unsupport output_dtype, only support output_dtype torch.float8_e5m2 or torch.float8_e4m3fn");
         }
-        at::Tensor scale_cpu = at::zeros(scale_size, at::TensorOptions().dtype(c10::ScalarType::Float8_e8m0fnu));
-        at::Tensor scale = scale_cpu.to(at::TensorOptions().device(at::kPrivateUse1));
-
-        TensorWrapper output_wrapper = {output, output_acltype};
-        TensorWrapper scale_wrapper = {scale, aclDataType::ACL_FLOAT8_E8M0};
-        TensorWrapper x1_wrapper = {
-            x1, x1_dtype.has_value() ? GetAclDataType(x1_dtype.value()) : ConvertToAclDataType(x1.scalar_type())};
-        TensorWrapper x2_wrapper = {
-            x2, x2_dtype.has_value() ? GetAclDataType(x2_dtype.value()) : ConvertToAclDataType(x2.scalar_type())};
-
-        at::Tensor x1_scale_real = x1_scale.has_value() ? x1_scale.value() : at::Tensor();
-
-        aclDataType x1_scale_acltype = ACL_DT_UNDEFINED;
-        if (x1scale_dtype.has_value()) {
-            x1_scale_acltype = GetAclDataType(x1scale_dtype.value());
-        } else if (x1_scale_real.defined()) {
-            x1_scale_acltype = ConvertToAclDataType(x1_scale_real.scalar_type());
-        }
-        TensorWrapper x1_scale_wrapper = {x1_scale_real, x1_scale_acltype};
-        TensorWrapper x2_scale_wrapper = {x2_scale, x2scale_dtype.has_value() ?
-                                                        GetAclDataType(x2scale_dtype.value()) :
-                                                        ConvertToAclDataType(x2_scale.scalar_type())};
-
-        int64_t scale_alg_optional = scale_alg.has_value() ? scale_alg.value() : DEFAULT_SCALE_ALG;
-
-        at::IntArrayRef group_size_ref = group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) :
-                                                                   at::IntArrayRef{};
-        int64_t group_size = check_and_get_group_size(group_size_ref);
-        TORCH_CHECK(group_size != -1, "Invalid group_sizes.");
-
-        char* activation_type_ptr = const_cast<char*>(activation_type.data());
-        char* quant_mode_ptr = const_cast<char*>(quant_mode.data());
-        char* round_mode_ptr = const_cast<char*>(round_mode.data());
-
-        ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper,
-                  bias, transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
-                  scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
-
-        return std::make_tuple(output, scale);
     }
+    at::Tensor scale_cpu = at::zeros(scale_size, at::TensorOptions().dtype(c10::ScalarType::Float8_e8m0fnu));
+    at::Tensor scale = scale_cpu.to(at::TensorOptions().device(at::kPrivateUse1));
+
+    TensorWrapper output_wrapper = {output, output_acltype};
+    TensorWrapper scale_wrapper = {scale, aclDataType::ACL_FLOAT8_E8M0};
+    TensorWrapper x1_wrapper = {
+        x1, x1_dtype.has_value() ? GetAclDataType(x1_dtype.value()) : ConvertToAclDataType(x1.scalar_type())};
+    TensorWrapper x2_wrapper = {
+        x2, x2_dtype.has_value() ? GetAclDataType(x2_dtype.value()) : ConvertToAclDataType(x2.scalar_type())};
+
+    at::Tensor x1_scale_real = x1_scale.has_value() ? x1_scale.value() : at::Tensor();
+
+    aclDataType x1_scale_acltype = ACL_DT_UNDEFINED;
+    if (x1scale_dtype.has_value()) {
+        x1_scale_acltype = GetAclDataType(x1scale_dtype.value());
+    } else if (x1_scale_real.defined()) {
+        x1_scale_acltype = ConvertToAclDataType(x1_scale_real.scalar_type());
+    }
+    TensorWrapper x1_scale_wrapper = {x1_scale_real, x1_scale_acltype};
+    TensorWrapper x2_scale_wrapper = {x2_scale, x2scale_dtype.has_value() ?
+                                                    GetAclDataType(x2scale_dtype.value()) :
+                                                    ConvertToAclDataType(x2_scale.scalar_type())};
+
+    int64_t scale_alg_optional = scale_alg.has_value() ? scale_alg.value() : DEFAULT_SCALE_ALG;
+
+    at::IntArrayRef group_size_ref = group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) : at::IntArrayRef{};
+    int64_t group_size = check_and_get_group_size(group_size_ref);
+    TORCH_CHECK(group_size != -1, "Invalid group_sizes.");
+
+    char* activation_type_ptr = const_cast<char*>(activation_type.data());
+    char* quant_mode_ptr = const_cast<char*>(quant_mode.data());
+    char* round_mode_ptr = const_cast<char*>(round_mode.data());
+
+    ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+              transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+              scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+
+    return std::make_tuple(output, scale);
+}
 } // namespace matmul
 } // namespace cann_ops_nn
 
