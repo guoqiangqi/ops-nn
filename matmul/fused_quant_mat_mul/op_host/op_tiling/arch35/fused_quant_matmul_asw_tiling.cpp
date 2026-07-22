@@ -80,7 +80,8 @@ bool FusedQuantMatMulASWTiling::AnalyzeAttrs()
         auto enableUncachePtr = attrs->GetAttrPointer<int64_t>(idx);
         enableUncache_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
     } else {
-        OP_LOGW(inputParams_.opName, "enable_uncache attr not registered, use default.");
+        OP_LOGW(inputParams_.opName, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered",
+                attrs->GetAttrNum());
     }
     idx++;
 

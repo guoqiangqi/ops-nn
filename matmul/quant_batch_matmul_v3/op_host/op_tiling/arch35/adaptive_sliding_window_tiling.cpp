@@ -77,7 +77,8 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
             enableUncache_ = (*enableUncacheAttr != 0);
         }
     } else if (attrs != nullptr) {
-        OP_LOGW(inputParams_.opName, "enable_uncache attr not registered, use default.");
+        OP_LOGW(inputParams_.opName, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered",
+                attrs->GetAttrNum());
     }
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }

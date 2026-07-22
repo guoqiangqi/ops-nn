@@ -311,7 +311,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
             enableUncache_ = (*enableUncacheAttr != 0);
         }
     } else if (attrs != nullptr) {
-        OP_LOGW(opName_, "enable_uncache attr not registered, use default.");
+        OP_LOGW(opName_, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered", attrs->GetAttrNum());
     }
     ConfigureReuseScenarios();
     OP_LOGD(opName_,

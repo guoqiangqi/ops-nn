@@ -75,16 +75,30 @@ protected:
         auto attrs = context_->GetAttrs();
         if (attrs != nullptr && attrs->GetAttrNum() > ENABLE_UNCACHE_INDEX) {
             auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
+            int64_t enableUncacheVal = (enableUncacheAttr != nullptr) ? *enableUncacheAttr : -1;
+            OP_LOGD("MatMulV3", "[DEBUG] enable_uncache: GetAttrNum=%zu, idx=%d, ptr=%p, val=%ld, result=%d",
+                    attrs->GetAttrNum(), ENABLE_UNCACHE_INDEX, enableUncacheAttr, enableUncacheVal,
+                    (enableUncacheAttr != nullptr && *enableUncacheAttr != 0) ? 1 : 0);
             enableUncache_ = (enableUncacheAttr != nullptr && *enableUncacheAttr != 0);
         } else if (attrs != nullptr) {
-            OP_LOGW(context_->GetNodeName(), "enable_uncache attr not registered, use default.");
+            OP_LOGW(context_->GetNodeName(), "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx=%d, attr not registered",
+                    attrs->GetAttrNum(), ENABLE_UNCACHE_INDEX);
         }
 
         if (attrs != nullptr && attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
             auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
             shiftValue_ = shiftValuePtr ? *shiftValuePtr : 0;
+            OP_LOGD("MatMulV3", "[DEBUG] shift_value: GetAttrNum=%zu, idx=%d, ptr=%p, val=%ld, default=0",
+                    attrs->GetAttrNum(), SHIFT_VALUE_INDEX, shiftValuePtr, shiftValuePtr ? *shiftValuePtr : -1);
+        } else {
+            OP_LOGD("MatMulV3", "[DEBUG] shift_value: GetAttrNum=%zu <= idx=%d, use default=%ld",
+                    attrs ? attrs->GetAttrNum() : 0, SHIFT_VALUE_INDEX, ORI_SHIFT_VALUE);
         }
         shiftValue_ = shiftValue_ == 0 ? ORI_SHIFT_VALUE : shiftValue_;
+        OP_LOGD("MatMulV3", "[DEBUG] shift_value final: shiftValue_=%ld, ORI_SHIFT_VALUE=%ld", shiftValue_,
+                ORI_SHIFT_VALUE);
+        OP_LOGD("MatMulV3", "[DEBUG] npuArch=%d, DAV_RESV=%d, supportMmadS8S4_ before=%d",
+                static_cast<int>(compileInfo_.npuArch), static_cast<int>(NpuArch::DAV_RESV), supportMmadS8S4_ ? 1 : 0);
         if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
             supportMmadS8S4_ = true;
         }
@@ -346,6 +360,9 @@ protected:
         tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
+        OP_LOGD("MatMulV3", "[DEBUG] mmadParam: supportMmadS8S4_=%d, shiftValue_=%ld, isHf32=%d, mmadParam=%d",
+                supportMmadS8S4_ ? 1 : 0, shiftValue_, args_.isHf32,
+                supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32);
         tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
         tilingData.aswWindowLen = GetAswWindowLen();
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
