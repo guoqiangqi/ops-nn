@@ -39,7 +39,6 @@ struct GroupedDynamicMxQuantWithDualAxisTilingParam {
     int64_t inputDtype = 0;
     int64_t ubSize = 0;
     int64_t workspaceSize = 0;
-    int64_t tilingKey = 0;
 };
 } // namespace optiling
 
