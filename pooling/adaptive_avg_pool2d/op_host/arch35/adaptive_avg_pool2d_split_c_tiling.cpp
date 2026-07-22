@@ -124,13 +124,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 
     OptimizeHoFactorForCores(computeInfo_);
 
-    // Try full-width W with double-buffer: fewer, larger DMAs can hide MTE2 latency.
-    // Only adopt if the DMA score improves over the search pipeline's result.
-    uint64_t pipelineScore = EstimateSplitCDmaScore(computeInfo_);
-    uint64_t savedWInFactor = computeInfo_.wInFactor;
-    uint64_t savedHiFactor = computeInfo_.hiFactor;
-    uint64_t savedHoFactor = computeInfo_.hoFactor;
-
     computeInfo_.wInFactor = input_.wIn;
     computeInfo_.hiFactor = computeInfo_.kernelHMax;
     while (computeInfo_.hiFactor > 1 && !meetUb()) {
@@ -138,21 +131,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
     if (!meetUb()) {
         BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
-    }
-    if (meetUb()) {
-        BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-        OptimizeHoFactorForCores(computeInfo_);
-        uint64_t fullWidthScore = EstimateSplitCDmaScore(computeInfo_);
-        if (fullWidthScore >= pipelineScore) {
-            computeInfo_.wInFactor = savedWInFactor;
-            computeInfo_.hiFactor = savedHiFactor;
-            computeInfo_.hoFactor = savedHoFactor;
-            CalUbBlockFactor(computeInfo_);
-        }
-    } else {
-        computeInfo_.wInFactor = savedWInFactor;
-        computeInfo_.hiFactor = savedHiFactor;
-        computeInfo_.hoFactor = savedHoFactor;
     }
 
     CalUbSplitSize();
