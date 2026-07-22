@@ -1,0 +1,9 @@
+1、进入到代码目录
+   cd cannlab/asc
+2、创建build路径
+   mkdir build 
+   cd build 
+   cmake .. 
+   make 
+   cd ..
+3、python3 test_torch.py
