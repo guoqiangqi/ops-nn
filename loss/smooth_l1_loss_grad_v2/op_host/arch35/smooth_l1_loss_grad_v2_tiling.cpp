@@ -22,6 +22,7 @@
 #include "smooth_l1_loss_grad_v2_tiling.h"
 #include "../../op_kernel/arch35/smooth_l1_loss_grad_v2_tiling_key.h"
 #include "../../op_kernel/arch35/smooth_l1_loss_grad_v2_dag.h"
+// CI测试
 
 using namespace ge;
 using namespace Ops::Base;

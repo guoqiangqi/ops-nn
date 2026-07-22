@@ -27,6 +27,7 @@
 #include "mse_loss_tiling_arch35.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "atvoss/elewise/elewise_tiling.h"
+// CI测试
 
 namespace optiling {
 using namespace Ops::Base;

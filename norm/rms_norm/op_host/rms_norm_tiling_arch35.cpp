@@ -14,6 +14,7 @@
  */
 #include <iostream>
 #include "rms_norm_tiling.h"
+// CI测试
 
 namespace optiling {
 ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,

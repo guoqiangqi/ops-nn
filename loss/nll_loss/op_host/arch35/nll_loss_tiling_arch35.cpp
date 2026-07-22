@@ -30,6 +30,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "../../op_kernel/arch35/nll_loss_tiling_key.h"
+// CI测试
 
 using namespace Ops::Base;
 

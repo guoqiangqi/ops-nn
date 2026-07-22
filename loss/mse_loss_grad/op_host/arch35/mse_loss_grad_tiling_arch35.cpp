@@ -19,6 +19,7 @@
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "loss/mse_loss_grad/op_kernel/arch35/mse_loss_grad_tiling_key.h"
 #include "loss/mse_loss_grad/op_kernel/arch35/mse_loss_grad_dag.h"
+// CI测试
 
 using namespace AscendC;
 using namespace ge;

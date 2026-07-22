@@ -24,6 +24,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
+// CI测试
 
 using namespace AscendC;
 using namespace Ops::Base;

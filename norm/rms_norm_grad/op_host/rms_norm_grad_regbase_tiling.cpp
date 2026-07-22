@@ -17,6 +17,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 #include "rms_norm_grad_tiling.h"
+// CI测试
 
 namespace optiling {
 using namespace Ops::Base;
