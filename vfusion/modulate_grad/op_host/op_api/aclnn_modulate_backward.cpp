@@ -28,6 +28,11 @@
 
 using namespace op;
 
+namespace l0op {
+const aclTensor* Fill(const aclTensor* dims, const aclTensor* value, const aclIntArray* outShape,
+                      aclOpExecutor* executor);
+}
+
 static const int64_t MAX_SUPPORT_DIM = 3;
 static const int64_t SCALE_DIM = 2;
 static const int64_t FIRST_DIM = 0;
@@ -40,10 +45,16 @@ static const std ::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_910B = {
 static const std ::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_910C{
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
+static const std ::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_950{
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
 static const std ::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_910B = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std ::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_910C{
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
+static const std ::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_950{
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* grad_output, const aclTensor* input, const aclTensor* grad_input)
@@ -57,6 +68,9 @@ static bool CheckNotNull(const aclTensor* grad_output, const aclTensor* input, c
 static bool CheckNotNullForScaleAndShift(const aclTensor* tensor)
 {
     OP_CHECK_NULL(tensor, return false);
+    if (tensor->IsEmpty()) {
+        return false;
+    }
     return true;
 }
 
@@ -65,10 +79,11 @@ static bool CheckDtypeValid(const aclTensor* grad_output, const aclTensor* input
                             const aclTensor* grad_shift)
 {
     bool is910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion ::ASCEND910B);
-    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is910BSocVersion ? GRAD_DTYPE_SUPPORT_LIST_910B :
-                                                                                       GRAD_DTYPE_SUPPORT_LIST_910C;
-    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_910B :
-                                                                                      OUT_DTYPE_SUPPORT_LIST_910C;
+    bool is950SocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950);
+    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is950SocVersion ? GRAD_DTYPE_SUPPORT_LIST_950 :
+        (is910BSocVersion ? GRAD_DTYPE_SUPPORT_LIST_910B : GRAD_DTYPE_SUPPORT_LIST_910C);
+    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = is950SocVersion ? OUT_DTYPE_SUPPORT_LIST_950 :
+        (is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_910B : OUT_DTYPE_SUPPORT_LIST_910C);
 
     OP_CHECK_DTYPE_NOT_SUPPORT(grad_output, GRAD_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, GRAD_DTYPE_SUPPORT_LIST, return false);
@@ -100,7 +115,9 @@ static bool CheckMaxDimension(const aclTensor* grad_output, const aclTensor* inp
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of self must be 3");
         return false;
     }
-    if ((grad_output->IsEmpty() || input->IsEmpty()) && (!scale->IsEmpty() || !shift->IsEmpty())) {
+    bool scaleNonEmpty = (scale != nullptr) && !scale->IsEmpty();
+    bool shiftNonEmpty = (shift != nullptr) && !shift->IsEmpty();
+    if ((grad_output->IsEmpty() || input->IsEmpty()) && (scaleNonEmpty || shiftNonEmpty)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when grad_output or input is empty, scale and shift must be empty");
         return false;
     }
@@ -114,7 +131,8 @@ static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input,
     auto gradoutput_Shape = grad_output->GetViewShape();
     //检查Format
     if (input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND ||
-        scale->GetStorageFormat() != Format::FORMAT_ND || shift->GetStorageFormat() != Format::FORMAT_ND) {
+        (scale != nullptr && scale->GetStorageFormat() != Format::FORMAT_ND) ||
+        (shift != nullptr && shift->GetStorageFormat() != Format::FORMAT_ND)) {
         OP_LOGW("Format only support ND");
     }
     if (CheckNotNullForScaleAndShift(scale)) {
@@ -196,11 +214,39 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(const aclTensor* grad_output, 
         CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         scaleCasted = l0op::Cast(scaleContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(scaleCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        auto gradOutputShape = grad_output->GetViewShape();
+        int64_t batchDim = gradOutputShape.GetDim(0);
+        int64_t dDim = gradOutputShape.GetDim(2);
+        FVector<int64_t> shapeVec = {batchDim, dDim};
+        auto dimsTensor = uniqueExecutor->ConvertToTensor(shapeVec.data(), shapeVec.size(), op::DataType::DT_INT64);
+        CHECK_RET(dimsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto shapeArray = uniqueExecutor->AllocIntArray(shapeVec.data(), shapeVec.size());
+        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        FVector<float> valVec = {1.0f};
+        auto valTensor = uniqueExecutor->ConvertToTensor(valVec.data(), valVec.size(), op::DataType::DT_FLOAT);
+        CHECK_RET(valTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        scaleCasted = l0op::Fill(dimsTensor, valTensor, shapeArray, uniqueExecutor.get());
+        CHECK_RET(scaleCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (CheckNotNullForScaleAndShift(shift)) {
         auto shiftContiguous = l0op::Contiguous(shift, uniqueExecutor.get());
         CHECK_RET(shiftContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         shiftCasted = l0op::Cast(shiftContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(shiftCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        auto gradOutputShape = grad_output->GetViewShape();
+        int64_t batchDim = gradOutputShape.GetDim(0);
+        int64_t dDim = gradOutputShape.GetDim(2);
+        FVector<int64_t> shapeVec = {batchDim, dDim};
+        auto dimsTensor = uniqueExecutor->ConvertToTensor(shapeVec.data(), shapeVec.size(), op::DataType::DT_INT64);
+        CHECK_RET(dimsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto shapeArray = uniqueExecutor->AllocIntArray(shapeVec.data(), shapeVec.size());
+        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        FVector<float> valVec = {0.0f};
+        auto valTensor = uniqueExecutor->ConvertToTensor(valVec.data(), valVec.size(), op::DataType::DT_FLOAT);
+        CHECK_RET(valTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        shiftCasted = l0op::Fill(dimsTensor, valTensor, shapeArray, uniqueExecutor.get());
         CHECK_RET(shiftCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -213,14 +259,14 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(const aclTensor* grad_output, 
     CHECK_RET(castgrad_input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopygrad_input = l0op::ViewCopy(castgrad_input, grad_input, uniqueExecutor.get());
     CHECK_RET(viewCopygrad_input != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    if (grad_scale != nullptr) {
-        auto castgrad_scale = l0op::Cast(grad_scaleresult, grad_input->GetDataType(), uniqueExecutor.get());
+    if (CheckNotNullForScaleAndShift(grad_scale)) {
+        auto castgrad_scale = l0op::Cast(grad_scaleresult, grad_scale->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castgrad_scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopygrad_scale = l0op::ViewCopy(castgrad_scale, grad_scale, uniqueExecutor.get());
         CHECK_RET(viewCopygrad_scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    if (grad_shift != nullptr) {
-        auto castgrad_shift = l0op::Cast(grad_shiftresult, grad_input->GetDataType(), uniqueExecutor.get());
+    if (CheckNotNullForScaleAndShift(grad_shift)) {
+        auto castgrad_shift = l0op::Cast(grad_shiftresult, grad_shift->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castgrad_shift != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopygrad_shift = l0op::ViewCopy(castgrad_shift, grad_shift, uniqueExecutor.get());
         CHECK_RET(viewCopygrad_shift != nullptr, ACLNN_ERR_INNER_NULLPTR);

@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(modulate_grad "ascend910B1" "")
+    AddOpTestCase(modulate_grad "ascend910B1;ascend950pr_9599" "")
 endif()

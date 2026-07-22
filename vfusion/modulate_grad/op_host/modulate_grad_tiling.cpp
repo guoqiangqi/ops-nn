@@ -69,7 +69,14 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 {
     uint64_t B = tiling->B;
     uint64_t D = tiling->D;
-    if (numBlocks == 0) {
+    if (numBlocks == 0 || B == 0 || D == 0) {
+        tiling->splitB = 0;
+        tiling->coresPerB = 0;
+        tiling->usedCores = 0;
+        tiling->formerNum = 0;
+        tiling->formerLength = 0;
+        tiling->tailNum = 0;
+        tiling->tailLength = 0;
         return;
     }
     numBlocks = numBlocks < B * D ? numBlocks : B * D;
@@ -102,6 +109,7 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 }
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "Enter ModulateGradTilingFunc");
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
@@ -111,17 +119,22 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     ModulateGradTiling tilingData;
     ModulateGradTilingData tiling;
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
     auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
     auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);
-    if (scale_input) {
-        has_scale = 1;
-    }
-    if (shift_input) {
-        has_shift = 1;
-    }
     const uint64_t B = input_shape->GetStorageShape().GetDim(0);
     const uint64_t L = input_shape->GetStorageShape().GetDim(1);
     const uint64_t D = input_shape->GetStorageShape().GetDim(2);
+    if (scale_input && scale_input->GetStorageShape().GetDimNum() == 2 &&
+        scale_input->GetStorageShape().GetDim(0) == static_cast<int64_t>(B) &&
+        scale_input->GetStorageShape().GetDim(1) == static_cast<int64_t>(D)) {
+        has_scale = 1;
+    }
+    if (shift_input && shift_input->GetStorageShape().GetDimNum() == 2 &&
+        shift_input->GetStorageShape().GetDim(0) == static_cast<int64_t>(B) &&
+        shift_input->GetStorageShape().GetDim(1) == static_cast<int64_t>(D)) {
+        has_shift = 1;
+    }
     tiling.B = B;
     tiling.L = L;
     tiling.D = D;
@@ -155,6 +168,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
