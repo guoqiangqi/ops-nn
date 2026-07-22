@@ -596,6 +596,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                          x1RawGlobal_[gmBaseInt8 + j * 32U],
                          DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
+                for (uint32_t d = 0; d < 32; d++) {
+                    printf("gm-%d", static_cast<int>(x1RawGlobal_.GetValue(gmBaseInt8 + j * 32U + d)));
+                    printf("l1-%d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
+                }
             }
 
             /* Debug: verify x1 data in L1 for group 0, core 0.
