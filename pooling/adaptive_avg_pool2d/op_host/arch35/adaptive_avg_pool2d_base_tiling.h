@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file adaptive_pool2d_tiling.h
+ * \file adaptive_avg_pool2d_base_tiling.h
  * \brief
- * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (51) USING BLANK LINES.
- *
  */
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 
+#include <algorithm>
 #include <array>
+#include <sstream>
 #include "log/log.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
@@ -27,10 +27,13 @@
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 
 namespace optiling {
 using namespace std;
 using Ops::NN::Optiling::TilingBaseClass;
+using namespace AdaptiveAvgPool2dOp;
 constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t MAX_THREAD = 1024;
 constexpr int64_t MIN_THREAD = 512;
@@ -50,6 +53,32 @@ constexpr int64_t NONE_DIM = 0;
 constexpr int64_t OUTPUT_IDX_SHAPE = 0;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
+constexpr uint64_t TILING_DOUBLE = 2;
+constexpr uint64_t TILING_TRANS_ADDR_LEN = 16;
+constexpr uint64_t TILING_INT32_MAX_VALUE = 2147483647UL;
+
+struct CommonComputeInfo {
+    uint64_t xDtypeSize{0};
+    uint64_t useCoreNum{0};
+    uint64_t totalOuter{0};
+    uint64_t blockFactor{0};
+    uint64_t blockTail{0};
+    uint64_t ncFactor{0};
+    uint64_t hoFactor{0};
+    uint64_t hiFactor{0};
+    uint64_t ncOuter{0};
+    uint64_t hoOuter{0};
+    uint64_t ncTail{0};
+    uint64_t hoTail{0};
+    uint64_t kernelHMax{0};
+    uint64_t kernelWMax{0};
+    uint64_t vfLen{0};
+    uint64_t alignNum{0};
+    uint64_t availableUbSize{0};
+    uint64_t inputQueSize{0};
+    uint64_t resQue1Size{0};
+    uint64_t resQue2Size{0};
+};
 
 struct BaseInput {
     uint64_t coreNum{0};
@@ -94,7 +123,426 @@ protected:
     ge::graphStatus CheckNpuArch();
     uint64_t CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize);
     ge::graphStatus CheckOutDims();
+
+    template <typename ComputeT>
+    void CalUbBlockFactor(ComputeT& computeInfo)
+    {
+        computeInfo.ncOuter = Ops::Base::CeilDiv(input_.nIn * input_.cIn, computeInfo.ncFactor);
+        computeInfo.ncTail = input_.nIn * input_.cIn - (computeInfo.ncOuter - 1) * computeInfo.ncFactor;
+        computeInfo.hoOuter = Ops::Base::CeilDiv(input_.hOut, computeInfo.hoFactor);
+        computeInfo.hoTail = input_.hOut - (computeInfo.hoOuter - 1) * computeInfo.hoFactor;
+
+        computeInfo.totalOuter = computeInfo.ncOuter * computeInfo.hoOuter;
+        computeInfo.blockFactor = Ops::Base::CeilDiv(computeInfo.totalOuter, input_.coreNum);
+        computeInfo.useCoreNum = Ops::Base::CeilDiv(computeInfo.totalOuter, computeInfo.blockFactor);
+        computeInfo.blockTail = computeInfo.totalOuter - (computeInfo.useCoreNum - 1) * computeInfo.blockFactor;
+    }
+
+    template <typename ComputeT>
+    bool InitComputeBase(ComputeT& computeInfo)
+    {
+        computeInfo.xDtypeSize = ge::GetSizeByDataType(input_.xDtype);
+        if (computeInfo.xDtypeSize == 0) {
+            OP_LOGE(context_->GetNodeName(), "Get xDtype size is 0, not support");
+            return false;
+        }
+        computeInfo.vfLen = Ops::Base::GetVRegSize(context_) / computeInfo.xDtypeSize;
+        computeInfo.alignNum = Ops::Base::GetUbBlockSize(context_) / computeInfo.xDtypeSize;
+        computeInfo.availableUbSize = input_.ubSize;
+        computeInfo.ncFactor = computeInfo.vfLen;
+        computeInfo.hoFactor = 1;
+        computeInfo.hiFactor = 1;
+        computeInfo.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+        computeInfo.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
+        return true;
+    }
+
+    // Pick hoFactor that minimizes a makespan proxy blockFactor*hoFactor (≈ serial block
+    // count on the bottleneck core). The previous logic reverted on the FIRST hoFactor whose
+    // blockFactor grew, which stops too early: a slightly larger blockFactor can be more than
+    // offset by the extra cores it unlocks. Scan all smaller hoFactor and keep the best.
+    // Safe by construction: only runs while cores are idle (useCoreNum < coreNum) and only
+    // DECREASES hoFactor (smaller hoFactor uses less UB, so the chosen config still fits).
+    template <typename ComputeT>
+    void OptimizeHoFactorForCores(ComputeT& computeInfo)
+    {
+        CalUbBlockFactor(computeInfo);
+        uint64_t bestHo = computeInfo.hoFactor;
+        uint64_t bestMakeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+        uint64_t bestCores = computeInfo.useCoreNum;
+        while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1) {
+            computeInfo.hoFactor--;
+            CalUbBlockFactor(computeInfo);
+            uint64_t makeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+            // Lower makespan wins; on ties prefer more cores used.
+            if (makeSpan < bestMakeSpan ||
+                (makeSpan == bestMakeSpan && computeInfo.useCoreNum > bestCores)) {
+                bestMakeSpan = makeSpan;
+                bestHo = computeInfo.hoFactor;
+                bestCores = computeInfo.useCoreNum;
+            }
+        }
+        computeInfo.hoFactor = bestHo;
+        CalUbBlockFactor(computeInfo);
+    }
+
+    // wInVal: input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
+    template <typename ComputeT>
+    void CalCommonUbSplitSize(ComputeT& ci, uint64_t wInVal)
+    {
+        uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, ci.alignNum);
+        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, ci.alignNum);
+        uint64_t hoNum = ci.hoFactor;
+        uint64_t hiNum = ci.hiFactor;
+        uint64_t vlNum = ci.ncFactor;
+        ci.inputQueSize = vlNum * hiNum * wInAlign * ci.xDtypeSize;
+        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
+        ci.resQue1Size = outTransAlign * vlNum * sizeof(float);
+        ci.resQue2Size = outTransAlign * vlNum * sizeof(float);
+    }
+
+    // Returns total excluding strategy-specific extras (e.g. SplitH's wiBuf).
+    template <typename ComputeT>
+    uint64_t CalCommonUbOccupy(const ComputeT& ci, uint64_t wInVal) const
+    {
+        uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
+        uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, ci.alignNum);
+        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, ci.alignNum);
+        uint64_t vlNum = ci.ncFactor;
+        uint64_t hoNum = ci.hoFactor;
+        uint64_t hiNum = ci.hiFactor;
+        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
+        uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
+        uint64_t transBufSize = transRowAlign * vlNum * ci.xDtypeSize;
+        uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
+        uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
+        uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+        return ci.inputQueSize + ci.resQue1Size + ci.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize;
+    }
+
+    uint64_t CalCommonTilingKey(uint64_t kernelType, const CommonComputeInfo& ci) const
+    {
+        int64_t maxIdxValue = std::max(input_.hIn * input_.hOut, input_.wIn * input_.wOut);
+        uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < TILING_INT32_MAX_VALUE ? TPL_INT32_UINT32 :
+                                                                                             TPL_INT64_UINT64;
+        uint64_t ncFactor = ci.ncFactor == Ops::Base::GetVRegSize(context_) / sizeof(float) ? TPL_NC_FACTOR_64 :
+                                                                                              TPL_NC_FACTOR_128;
+        return GET_TPL_TILING_KEY(kernelType, idxTypeMode, ncFactor, TPL_BIG_KERNEL_NDDMA);
+    }
+
+    // Pipeline: ShrinkHiFactor → BinarySearchMaxHoFactor → TryHalfNcFactor → OptimizeHoFactorForCores.
+    template <typename ComputeT, typename MeetUbFunc>
+    void StandardUbOptimization(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        ci.ncFactor = ci.vfLen;
+        ShrinkHiFactor(ci, meetUb);
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+        if (ci.xDtypeSize == TILING_DOUBLE && ci.kernelHMax * ci.kernelWMax > 32) {
+            TryHalfNcFactor(ci, input_.hOut, meetUb);
+        }
+        OptimizeHoFactorForCores(ci);
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void BinarySearchMaxWInFactor(ComputeT& ci, uint64_t maxWIn, MeetUbFunc meetUb)
+    {
+        ci.wInFactor = maxWIn;
+        if (!meetUb()) {
+            uint64_t left = 1;
+            uint64_t right = maxWIn;
+            uint64_t best = 1;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.wInFactor = mid;
+                if (meetUb()) {
+                    best = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+            ci.wInFactor = best;
+        }
+    }
+
+    template <typename ComputeT>
+    uint64_t EstimateSplitCDmaScore(const ComputeT& ci) const
+    {
+        uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        uint64_t hiBatches = Ops::Base::CeilDiv(ci.kernelHMax, std::max(ci.hiFactor, uint64_t{1}));
+        uint64_t wChunks = Ops::Base::CeilDiv(input_.wIn, std::max(ci.wInFactor, uint64_t{1}));
+        return hoOuter * hiBatches * wChunks;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHiFactorStrategy(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        ci.hiFactor = ci.kernelHMax;
+        ci.hoFactor = 1;
+        ci.wInFactor = 1;
+        while (ci.hiFactor > 1 && !meetUb()) {
+            ci.hiFactor--;
+        }
+        if (ci.hiFactor > 1) {
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+            if (EstimateSplitCDmaScore(ci) >= origScore) {
+                ci.hiFactor = origHiFactor;
+                ci.hoFactor = origHoFactor;
+                ci.wInFactor = origWInFactor;
+            }
+        } else {
+            ci.hiFactor = origHiFactor;
+            ci.hoFactor = origHoFactor;
+            ci.wInFactor = origWInFactor;
+        }
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void TryGrowHiFactorAtFixedHo(ComputeT& ci, MeetUbFunc meetUb, uint64_t maxWIn)
+    {
+        if (ci.hiFactor >= ci.kernelHMax) {
+            return;
+        }
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        uint64_t bestHi = origHiFactor;
+        {
+            uint64_t left = origHiFactor + 1;
+            uint64_t right = ci.kernelHMax;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hiFactor = mid;
+                if (meetUb()) {
+                    bestHi = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        if (bestHi > origHiFactor) {
+            ci.hiFactor = bestHi;
+            if (!meetUb()) {
+                BinarySearchMaxWInFactor(ci, maxWIn, meetUb);
+            }
+            if (meetUb() && EstimateSplitCDmaScore(ci) < origScore) {
+                return;
+            }
+        }
+        ci.hiFactor = origHiFactor;
+        ci.wInFactor = origWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHoWInTradeoff(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t bestScore = EstimateSplitCDmaScore(ci);
+        uint64_t bestHoFactor = origHoFactor;
+        uint64_t bestWInFactor = origWInFactor;
+        uint64_t bestHiFactor = origHiFactor;
+
+        ci.hiFactor = 1;
+        uint64_t maxViableHo = 1;
+        {
+            ci.wInFactor = 1;
+            uint64_t left = TILING_DOUBLE;
+            uint64_t right = input_.hOut;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hoFactor = mid;
+                if (meetUb()) {
+                    maxViableHo = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        for (uint64_t ho = TILING_DOUBLE; ho <= maxViableHo; ho++) {
+            ci.hoFactor = ho;
+            ci.hiFactor = 1;
+            ci.wInFactor = 1;
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            if (ho < input_.hOut) {
+                TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
+            }
+            uint64_t score = EstimateSplitCDmaScore(ci);
+            if (score < bestScore) {
+                bestScore = score;
+                bestHoFactor = ho;
+                bestWInFactor = ci.wInFactor;
+                bestHiFactor = ci.hiFactor;
+            }
+        }
+        ci.hiFactor = bestHiFactor;
+        ci.hoFactor = bestHoFactor;
+        ci.wInFactor = bestWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void RefineSplitCHiFactor(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        if (ci.hiFactor >= ci.kernelHMax || ci.hoFactor >= input_.hOut) {
+            return;
+        }
+        TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void TryHalfNcFactorSplitC(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origNcFactor = ci.ncFactor;
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+        uint64_t ncOuterRatio = TILING_DOUBLE;
+
+        ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+
+        ci.hiFactor = 1;
+        ci.hoFactor = 1;
+        BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+        SearchSplitCHiFactorStrategy(ci, meetUb);
+        SearchSplitCHoWInTradeoff(ci, meetUb);
+        RefineSplitCHiFactor(ci, meetUb);
+
+        uint64_t halfScore = EstimateSplitCDmaScore(ci) * ncOuterRatio;
+        if (halfScore >= origScore) {
+            ci.ncFactor = origNcFactor;
+            ci.hiFactor = origHiFactor;
+            ci.hoFactor = origHoFactor;
+            ci.wInFactor = origWInFactor;
+        }
+    }
 };
+
+template <typename TilingDataT>
+ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+                                     const CommonComputeInfo& computeInfo)
+{
+    TilingDataT* tilingData = context->GetTilingData<TilingDataT>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    tilingData->hIn = static_cast<int64_t>(input.hIn);
+    tilingData->wIn = static_cast<int64_t>(input.wIn);
+    tilingData->hOut = static_cast<int64_t>(input.hOut);
+    tilingData->wOut = static_cast<int64_t>(input.wOut);
+    tilingData->useCoreNum = static_cast<int64_t>(computeInfo.useCoreNum);
+    tilingData->blockFactor = static_cast<int64_t>(computeInfo.blockFactor);
+    tilingData->blockTail = static_cast<int64_t>(computeInfo.blockTail);
+    tilingData->ncFactor = static_cast<int64_t>(computeInfo.ncFactor);
+    tilingData->hoFactor = static_cast<int64_t>(computeInfo.hoFactor);
+    tilingData->hiFactor = static_cast<int64_t>(computeInfo.hiFactor);
+    tilingData->ncOuter = static_cast<int64_t>(computeInfo.ncOuter);
+    tilingData->hoOuter = static_cast<int64_t>(computeInfo.hoOuter);
+    tilingData->ncTail = static_cast<int64_t>(computeInfo.ncTail);
+    tilingData->hoTail = static_cast<int64_t>(computeInfo.hoTail);
+    tilingData->inputQueSize = static_cast<int64_t>(computeInfo.inputQueSize);
+    tilingData->resQue1Size = static_cast<int64_t>(computeInfo.resQue1Size);
+    tilingData->resQue2Size = static_cast<int64_t>(computeInfo.resQue2Size);
+    return ge::GRAPH_SUCCESS;
+}
+
+inline void PrintCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+                                  const CommonComputeInfo& computeInfo)
+{
+    std::ostringstream info;
+    info << "nc: " << input.nIn * input.cIn;
+    info << ", hIn: " << input.hIn;
+    info << ", wIn: " << input.wIn;
+    info << ", hOut: " << input.hOut;
+    info << ", wOut: " << input.wOut;
+    info << ", useCoreNum: " << computeInfo.useCoreNum;
+    info << ", blockFactor: " << computeInfo.blockFactor;
+    info << ", blockTail: " << computeInfo.blockTail;
+    info << ", ncFactor: " << computeInfo.ncFactor;
+    info << ", hoFactor: " << computeInfo.hoFactor;
+    info << ", hiFactor: " << computeInfo.hiFactor;
+    info << ", ncOuter: " << computeInfo.ncOuter;
+    info << ", hoOuter: " << computeInfo.hoOuter;
+    info << ", inputQueSize: " << computeInfo.inputQueSize;
+    info << ", resQue1Size: " << computeInfo.resQue1Size;
+    info << ", resQue2Size: " << computeInfo.resQue2Size;
+    OP_LOGI(context->GetNodeName(), "%s", info.str().c_str());
+}
+
+template <typename MeetUbFunc>
+void ShrinkHiFactor(CommonComputeInfo& ci, MeetUbFunc meetUb)
+{
+    ci.hoFactor = 1;
+    ci.hiFactor = ci.kernelHMax;
+    while (ci.hiFactor > 1 && !meetUb()) {
+        ci.hiFactor--;
+    }
+}
+
+template <typename MeetUbFunc>
+void BinarySearchMaxHoFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
+{
+    ci.hoFactor = maxHo;
+    if (!meetUb()) {
+        uint64_t left = 1;
+        uint64_t right = maxHo;
+        uint64_t best = 1;
+        while (left <= right) {
+            uint64_t mid = left + (right - left) / TILING_DOUBLE;
+            ci.hoFactor = mid;
+            if (meetUb()) {
+                best = mid;
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+        ci.hoFactor = best;
+    }
+}
+
+template <typename MeetUbFunc>
+void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
+{
+    uint64_t origNcFactor = ci.ncFactor;
+    uint64_t origHiFactor = ci.hiFactor;
+    uint64_t origHoFactor = ci.hoFactor;
+    ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+    ShrinkHiFactor(ci, meetUb);
+    BinarySearchMaxHoFactor(ci, maxHo, meetUb);
+    if (ci.hoFactor <= origHoFactor) {
+        ci.ncFactor = origNcFactor;
+        ci.hiFactor = origHiFactor;
+        ci.hoFactor = origHoFactor;
+    }
+}
+
+#define DECLARE_SPLIT_TILING_CLASS(ClassName, ComputeInfoType)                                  \
+    class ClassName : public AdaptivePool2dBaseTiling {                                         \
+    public:                                                                                     \
+        explicit ClassName(gert::TilingContext* context) : AdaptivePool2dBaseTiling(context) {} \
+        ~ClassName() override {}                                                                \
+        bool IsCapable() override;                                                              \
+        ge::graphStatus DoOpTiling() override;                                                  \
+        uint64_t GetTilingKey() const override;                                                 \
+        ge::graphStatus PostTiling() override;                                                  \
+                                                                                                \
+    private:                                                                                    \
+        bool IsMeetUbSize();                                                                    \
+        void CalUbSplitSize();                                                                  \
+        ge::graphStatus SetTilingData();                                                        \
+        void PrintTilingData() const;                                                           \
+        ComputeInfoType computeInfo_;                                                           \
+    };
 
 } // namespace optiling
 

@@ -24,6 +24,7 @@ constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
+constexpr uint64_t SMALL_KERNEL_YIELD_KHW = 32;
 
 namespace optiling {
 
@@ -48,10 +49,12 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
 
     bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
+    bool isYieldToSplitC = (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SMALL_KERNEL_YIELD_KHW) &&
+                           (input_.wOut <= input_.wIn) && (input_.hOut > 1) && isNcLenEnough;
     /* 计算只处理一个窗口占用的UB */
-    bool isCapable = isKernelSizeMeet && isNcLenEnough && IsMeetUbSize();
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s",
-            isCapable ? "true" : "false");
+    bool isCapable = isKernelSizeMeet && isNcLenEnough && !isYieldToSplitC && IsMeetUbSize();
+    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s, isYieldToSplitC=%s",
+            isCapable ? "true" : "false", isYieldToSplitC ? "true" : "false");
     return isCapable;
 }
 
@@ -317,5 +320,5 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 4);
 } // namespace optiling
