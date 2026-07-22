@@ -62,7 +62,7 @@ public:
     __aicore__ inline void SyncAllCores()
     {
         CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIV_FLAG);
-        CrossCoreWaitFlag<0, PIPE_MTE3>(SYNC_AIV_FLAG);
+        CrossCoreWaitFlag(SYNC_AIV_FLAG);
         CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_FALG_ID);
     }
 
