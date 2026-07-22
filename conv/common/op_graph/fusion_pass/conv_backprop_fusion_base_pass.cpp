@@ -9,7 +9,6 @@
  */
 
 #include "conv_backprop_fusion_base_pass.h"
-#include "conv_fusion_utils_pass.h"
 #include "log/log.h"
 
 namespace ops {
@@ -102,11 +101,11 @@ bool ConvBackpropFusionBasePass::UpdateNodeInputDescInfo(ge::GNode* node)
 bool ConvBackpropFusionBasePass::Update2DInputDesc(ge::TensorDesc& inputDesc)
 {
     auto inputShape = inputDesc.GetShape();
-    FUSION_PASS_CHECK(inputShape.GetDimNum() != INPUT_2D_DIM && (inputShape.GetDimNum() != UNKNOWN_RANK_DIM ||
-                                                                 inputShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
-                      OP_LOGE(GetNodeType().GetString(), "input must have 4 dimensions or shape is [-2], but got %zu.",
-                              inputShape.GetDims().size()),
-                      return false);
+    OP_CHECK_IF(inputShape.GetDimNum() != INPUT_2D_DIM &&
+                    (inputShape.GetDimNum() != UNKNOWN_RANK_DIM || inputShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
+                OP_LOGE(GetNodeType().GetString(), "input shape must have 4 dimensions or shape is [-2], but got %zu.",
+                        inputShape.GetDims().size()),
+                return false);
 
     if (inputShape.GetDims().size() == UNKNOWN_RANK_DIM) {
         std::vector<int64_t> newDesc{-1, -1, -1, -1};
