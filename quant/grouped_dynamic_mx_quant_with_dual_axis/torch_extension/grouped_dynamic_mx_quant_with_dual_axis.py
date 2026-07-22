@@ -80,7 +80,10 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
             )
             torch._check(
                 dst_type in (23, 24),
-                lambda: f"The dst_type should be 23 or 24, but got {dst_type}.",
+                lambda: (
+                    "The dst_type should be 23 (torch.float8_e5m2) or "
+                    f"24 (torch.float8_e4m3fn), but got {dst_type}."
+                ),
             )
 
             if dst_type == 23:
