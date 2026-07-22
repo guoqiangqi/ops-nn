@@ -27,6 +27,8 @@ constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 // Oversized baseK candidates are halved above this supported tiling range.
 constexpr uint64_t BASEK_LIMIT = 4095UL;
+// K-split starts are GM source offsets. Keep an inner-K source axis 256B aligned for MTE2.
+constexpr uint64_t STREAMK_INNER_K_GM_ALIGN_SIZE = 256UL;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
 // Epsilon for comparing score ratios during base-block search.
 constexpr double SCORE_COMPARE_EPS = 1e-12;
@@ -249,7 +251,8 @@ void BaseBlockCalculator::UpdateTailStreamKBase()
 bool BaseBlockCalculator::FinalizeStreamKBaseK()
 {
     uint64_t baseKAlignValue = GetBaseKAlignSize();
-    baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, baseKAlignValue);
+    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize();
+    baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, singleCoreKAlignValue);
     OP_TILING_CHECK(baseBlockRes_.singleCoreK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK singleCoreK should be greater than 0."),
                     return false);
@@ -299,6 +302,16 @@ uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
     return inputParams_.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                        GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+}
+
+uint64_t BaseBlockCalculator::GetStreamKSingleCoreKAlignSize() const
+{
+    uint64_t baseKAlignSize = GetBaseKAlignSize();
+    // For TA0 or TB1, K is an inner GM axis of A or B. Aligning each K split start avoids a misaligned MTE2 source.
+    if (!inputParams_.isMxPerGroup || (inputParams_.transA && !inputParams_.transB)) {
+        return baseKAlignSize;
+    }
+    return std::max(baseKAlignSize, GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams_.aDtype));
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
