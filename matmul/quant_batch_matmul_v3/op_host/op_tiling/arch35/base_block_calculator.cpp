@@ -445,7 +445,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
                                  qmmv3_tiling_const::CUBE_BLOCK;
-    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);                             
+    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);

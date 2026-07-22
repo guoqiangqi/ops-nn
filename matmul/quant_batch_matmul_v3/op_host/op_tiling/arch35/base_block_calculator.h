@@ -45,7 +45,7 @@ public:
 
 protected:
     // QBMMActivationQuant需要修改为32对齐
-    virtual uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const; 
+    virtual uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const;
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
