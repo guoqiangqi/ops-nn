@@ -209,7 +209,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
-    x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1Global_));
+    x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1));
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
      * ONLY on core 0 to avoid 8-core GM scalar-read contention.
