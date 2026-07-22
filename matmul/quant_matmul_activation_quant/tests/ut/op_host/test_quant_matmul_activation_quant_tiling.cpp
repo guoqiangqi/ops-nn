@@ -215,8 +215,7 @@ static void DumpTilingData(gert::TilingContext* tilingContext, const std::string
               << " groupSizeN=" << tilingData->mmTilingData.params.groupSizeN
               << " groupSizeK=" << tilingData->mmTilingData.params.groupSizeK << std::endl;
     std::cout << "--- matmulTiling ---" << std::endl;
-    std::cout << "  m=" << tilingData->mmTilingData.matmulTiling.m
-              << " n=" << tilingData->mmTilingData.matmulTiling.n
+    std::cout << "  m=" << tilingData->mmTilingData.matmulTiling.m << " n=" << tilingData->mmTilingData.matmulTiling.n
               << " k=" << tilingData->mmTilingData.matmulTiling.k << std::endl;
     std::cout << "  baseM=" << tilingData->mmTilingData.matmulTiling.baseM
               << " baseN=" << tilingData->mmTilingData.matmulTiling.baseN
