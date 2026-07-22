@@ -46,8 +46,6 @@ static constexpr size_t DIM_LEN_MAX_RELU = 6;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
-static const std::vector<const char*> kBatchBroadcastUnsupportedOpTypes = {"",         "16cast32",  "add", "mul",
-                                                                           "gelu_erf", "gelu_tanh", "relu"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
@@ -190,9 +188,6 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
-    if (!IsNpuArch3510Series() || !IsInSupportedOpTypes(fusedOpType, kBatchBroadcastUnsupportedOpTypes)) {
-        return true;
-    }
     const char* opTypeForLog = strcmp(fusedOpType, "") == 0 ? "empty" : fusedOpType;
     size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
     for (size_t i = 0; i < batchDimNum; ++i) {
