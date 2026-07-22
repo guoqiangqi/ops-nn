@@ -20,30 +20,64 @@ __golden__ = {"kernel": {"dynamic_mx_quant": "dynamic_mx_quant_golden"}}
 
 
 DATA_TYPE_INT_TO_STR = {
-    0: 'float32', 1: 'float16', 2: 'int8', 3: 'int32', 4: 'uint8', 6: 'int16', 7: 'uint16', 8: 'uint32',
-    9: 'int64', 10: 'uint64', 11: 'double', 12: 'bool', 16: 'complex64', 17: 'complex128', 18: 'qint8',
-    19: 'qint16', 20: 'qint32', 21: 'quint8', 22: 'quint16', 23: 'resource', 25: 'dual', 26: 'variant',
-    27: 'bfloat16', 29: 'int4', 30: 'uint1', 31: 'int2', 32: 'uint2', 33: 'complex32', 34: 'hifloat8',
-    35: 'float8_e5m2', 36: 'float8_e4m3fn', 37: 'float8_e8m0', 40: 'float4_e2m1', 41: 'float4_e1m2',
-    42: 'hifloat4',
+    0: "float32",
+    1: "float16",
+    2: "int8",
+    3: "int32",
+    4: "uint8",
+    6: "int16",
+    7: "uint16",
+    8: "uint32",
+    9: "int64",
+    10: "uint64",
+    11: "double",
+    12: "bool",
+    16: "complex64",
+    17: "complex128",
+    18: "qint8",
+    19: "qint16",
+    20: "qint32",
+    21: "quint8",
+    22: "quint16",
+    23: "resource",
+    25: "dual",
+    26: "variant",
+    27: "bfloat16",
+    29: "int4",
+    30: "uint1",
+    31: "int2",
+    32: "uint2",
+    33: "complex32",
+    34: "hifloat8",
+    35: "float8_e5m2",
+    36: "float8_e4m3fn",
+    37: "float8_e8m0",
+    40: "float4_e2m1",
+    41: "float4_e1m2",
+    42: "hifloat4",
 }
 
 
 def _numpy_mx_dtype(mx_ele_dtype):
     if mx_ele_dtype == "float4_e2m1":
         from en_dtypes import float4_e2m1
+
         return float4_e2m1
     if mx_ele_dtype == "float4_e1m2":
         from en_dtypes import float4_e1m2
+
         return float4_e1m2
     if mx_ele_dtype == "float8_e4m3fn":
         from ml_dtypes import float8_e4m3fn
+
         return float8_e4m3fn
     if mx_ele_dtype == "float8_e5m2":
         from ml_dtypes import float8_e5m2
+
         return float8_e5m2
     if mx_ele_dtype == "float8_e8m0":
         from en_dtypes import float8_e8m0
+
         return float8_e8m0
     raise ValueError(f"Unsupported mx dtype: {mx_ele_dtype}")
 
@@ -86,7 +120,7 @@ def _mx_reshape_to_blocks(fp_array, axis, block_size):
     pad_size = orig_shape[axis] % block_size
     pad[axis][1] = block_size - pad_size
     if pad_size > 0:
-        fp_array = np.pad(fp_array, pad, 'constant')
+        fp_array = np.pad(fp_array, pad, "constant")
     padded_shape = fp_array.shape
     reshape = list(padded_shape)
     reshape[axis + 1] = block_size
@@ -110,29 +144,33 @@ def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
     max_norm = _get_dtype_range(mx_ele_dtype)[1]
     ele_emax = int(np.log2(max_norm))
     fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True)
-    res = np.floor(
-        np.log2(fp_abs_max.astype(np.float32) + FP32_MIN_NORMAL * (fp_abs_max == 0))
-    ) - ele_emax
+    res = (
+        np.floor(
+            np.log2(fp_abs_max.astype(np.float32) + FP32_MIN_NORMAL * (fp_abs_max == 0))
+        )
+        - ele_emax
+    )
     res[fp_abs_max == 0] = -float("inf")
     return res
 
 
 def _mx_calculate_share_exp_nv(fp_array, scale_axis, mx_ele_dtype):
-    FP32_EXPONENT_BIAS = 127
-    FP32_MIN_NORMAL = 2 ** (-FP32_EXPONENT_BIAS + 1)
     max_norm = _get_dtype_range(mx_ele_dtype)[1]
-    ele_emax = int(np.log2(max_norm))
-    fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(np.float32)
+    fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(
+        np.float32
+    )
     s_fp32 = fp_abs_max / max_norm
     binary_ints = np.array(s_fp32.view(np.uint32))
     exponent_mask = np.uint32(0x7F800000)
     mantissa_mask = np.uint32(0x007FFFFF)
     exponents = (binary_ints & exponent_mask) >> 23
     exponents_int16 = exponents.astype(np.int16)
-    mantissas = (binary_ints & mantissa_mask)
+    mantissas = binary_ints & mantissa_mask
     condition_1 = (exponents_int16 > 0) & (exponents_int16 < 254) & (mantissas > 0)
-    condition_2 = (exponents_int16 == 0) & (mantissas > 2 ** 22)
-    exponents_int16 = np.where((condition_1 | condition_2), exponents_int16 + 1, exponents_int16)
+    condition_2 = (exponents_int16 == 0) & (mantissas > 2**22)
+    exponents_int16 = np.where(
+        (condition_1 | condition_2), exponents_int16 + 1, exponents_int16
+    )
     res = (exponents_int16 - 127).astype(np.float32)
     res[fp_abs_max == 0] = -float("inf")
     return res
@@ -158,21 +196,22 @@ def _mx_round_mantissa(fp_array, round_mode):
 
 def _mx_quantize_to_element_format(fp_array, share_exp, mx_ele_dtype, round_mode):
     mx_dtype = str(mx_ele_dtype)
-    match = re.search(r'e(\d+)m(\d+)', mx_dtype)
+    match = re.search(r"e(\d+)m(\d+)", mx_dtype)
     if match:
         exp_bits = int(match.group(1))
         mantissa_bits = int(match.group(2))
     else:
         raise ValueError(f"mx element dtype [{mx_ele_dtype}] is not recognized.")
 
-    ret = fp_array / (2 ** share_exp)
-    private_exp = np.floor(np.log2(np.abs(ret.astype(np.float32)) + (ret == 0))
-                           ).astype(fp_array.dtype, copy=False)
+    ret = fp_array / (2**share_exp)
+    private_exp = np.floor(np.log2(np.abs(ret.astype(np.float32)) + (ret == 0))).astype(
+        fp_array.dtype, copy=False
+    )
     min_exp = 0 if "float4_e1m2" in mx_dtype else -(2 ** (exp_bits - 1)) + 2
     private_exp = private_exp.clip(min=min_exp)
-    ret = ret / (2 ** private_exp) * (2 ** mantissa_bits)
+    ret = ret / (2**private_exp) * (2**mantissa_bits)
     ret = _mx_round_mantissa(ret, round_mode)
-    ret = ret / (2 ** mantissa_bits) * (2 ** private_exp)
+    ret = ret / (2**mantissa_bits) * (2**private_exp)
     max_norm = _get_dtype_range(mx_dtype)[1]
     np.clip(ret, a_min=-max_norm, a_max=max_norm, out=ret)
     return ret
@@ -182,7 +221,9 @@ def _pad_to_even(tensor, axis):
     if not isinstance(tensor, np.ndarray):
         raise ValueError("Input must be a numpy ndarray.")
     if axis < 0 or axis >= tensor.ndim:
-        raise ValueError(f"Axis {axis} is out of bounds for tensor with {tensor.ndim} dimensions.")
+        raise ValueError(
+            f"Axis {axis} is out of bounds for tensor with {tensor.ndim} dimensions."
+        )
 
     shape = tensor.shape
     length = shape[axis]
@@ -193,7 +234,7 @@ def _pad_to_even(tensor, axis):
     pad_width = [(0, 0)] * tensor.ndim
     pad_width[axis] = (0, 1)
 
-    padded_tensor = np.pad(tensor, pad_width, mode='constant', constant_values=2 ** -127)
+    padded_tensor = np.pad(tensor, pad_width, mode="constant", constant_values=2**-127)
     return padded_tensor
 
 
@@ -201,56 +242,80 @@ def _interleave(tensor, axis, n_group=2):
     if not isinstance(tensor, np.ndarray):
         raise ValueError("Input must be a numpy ndarray.")
     if axis < 0 or axis >= tensor.ndim:
-        raise ValueError(f"Axis {axis} is out of bounds for tensor with {tensor.ndim} dimensions.")
+        raise ValueError(
+            f"Axis {axis} is out of bounds for tensor with {tensor.ndim} dimensions."
+        )
     length = tensor.shape[axis]
     if length % n_group != 0:
-        raise ValueError(f"Axis length ({length}) must be divisible by n_group ({n_group})")
+        raise ValueError(
+            f"Axis length ({length}) must be divisible by n_group ({n_group})"
+        )
 
     group_length = length // n_group
     shape = list(tensor.shape)
 
-    new_shape = (
-        shape[:axis] +
-        [group_length, 2] +
-        shape[axis + 1:])
+    new_shape = shape[:axis] + [group_length, 2] + shape[axis + 1 :]
     reshaped = tensor.reshape(new_shape)
 
     transpose_order = (
-        list(range(0, axis + 1)) +
-        list(range(axis + 2, len(new_shape))) +
-        [axis + 1, ])
+        list(range(0, axis + 1))
+        + list(range(axis + 2, len(new_shape)))
+        + [
+            axis + 1,
+        ]
+    )
 
     transposed = reshaped.transpose(transpose_order)
     return transposed
 
 
-def _mx_quantize(fp_array, mx_ele_dtype="float4_e2m1", axis=-1, block_size=32, round_mode="rint", scale_alg=0):
+def _mx_quantize(
+    fp_array,
+    mx_ele_dtype="float4_e2m1",
+    axis=-1,
+    block_size=32,
+    round_mode="rint",
+    scale_alg=0,
+):
     if not isinstance(fp_array, np.ndarray):
-        raise RuntimeError(f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}")
+        raise RuntimeError(
+            f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}"
+        )
     if fp_array.dtype.name not in ("bfloat16", "float16", "float32"):
-        raise RuntimeError(f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}")
-    if mx_ele_dtype not in ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2"):
+        raise RuntimeError(
+            f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}"
+        )
+    if mx_ele_dtype not in (
+        "float4_e2m1",
+        "float4_e1m2",
+        "float8_e4m3fn",
+        "float8_e5m2",
+    ):
         raise NotImplementedError(f"Not support {mx_ele_dtype} yet!")
 
     axis = len(fp_array.shape) + axis if axis < 0 else axis
-    fp_array, orig_shape, padded_shape = _mx_reshape_to_blocks(fp_array, axis, block_size)
+    fp_array, orig_shape, padded_shape = _mx_reshape_to_blocks(
+        fp_array, axis, block_size
+    )
     if scale_alg == 0 or (mx_ele_dtype in ("float4_e2m1", "float4_e1m2")):
-        share_exp = _mx_calculate_share_exp(fp_array,
-                                            scale_axis=axis + 1,
-                                            mx_ele_dtype=mx_ele_dtype)
+        share_exp = _mx_calculate_share_exp(
+            fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
+        )
     else:
-        share_exp = _mx_calculate_share_exp_nv(fp_array,
-                                               scale_axis=axis + 1,
-                                               mx_ele_dtype=mx_ele_dtype)
+        share_exp = _mx_calculate_share_exp_nv(
+            fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
+        )
     scale_emax = 2 ** (8 - 1) - 1  # 8 for E8M0
     share_exp[share_exp > scale_emax] = float("NaN")
     share_exp[share_exp < -scale_emax] = -scale_emax
 
-    ele_array = _mx_quantize_to_element_format(fp_array, share_exp, mx_ele_dtype, round_mode)
+    ele_array = _mx_quantize_to_element_format(
+        fp_array, share_exp, mx_ele_dtype, round_mode
+    )
     ele_array = _mx_undo_reshape_to_blocks(ele_array, axis, orig_shape, padded_shape)
     share_exp = np.squeeze(share_exp, axis=axis + 1)
     ele_dtype_np = _numpy_mx_dtype(mx_ele_dtype)
-    scale_array = 2 ** share_exp
+    scale_array = 2**share_exp
     if ele_array.dtype.name == "bfloat16":
         ele_array = ele_array.astype("float32", copy=False)
 
@@ -290,13 +355,13 @@ def _e6m2_rec(x):
         elif M2 == 3:  # 1.75
             M7 = 18  # binary: 001-0010
         else:
-            print('Unexpected Input')
+            print("Unexpected Input")
             exit()
 
         if M2 == 0:
-            E8 = - E6
+            E8 = -E6
         else:
-            E8 = - E6 - 1
+            E8 = -E6 - 1
 
         res = 2 ** (E8) * (1 + M7 * 2 ** (-7))
         return res
@@ -306,12 +371,20 @@ def _bf16_to_e6m2(x):
     # input Non-negative BF16
     # output E6M2
     # E6M2: 2^[-48, 15] * 1.M2, E6_offset = 48, 2^15 * 1.75 is NaN
-    if (np.isinf(x) or np.isnan(x) or (x >= 1.625 * (2 ** 15)) or (x == 0) or (x < 2 ** (-48))):
+    if (
+        np.isinf(x)
+        or np.isnan(x)
+        or (x >= 1.625 * (2**15))
+        or (x == 0)
+        or (x < 2 ** (-48))
+    ):
         return bfloat16(np.nan)
     else:
         x = 2 ** (-48) if (x < 2 ** (-48)) else x  # underflow handling
         E = np.floor(np.log2(x))  # Exponent
-        E6M2 = np.round(x * 2 ** (-E + 2)) * 2 ** (-2 + E)  # Round Half tie to even or away
+        E6M2 = np.round(x * 2 ** (-E + 2)) * 2 ** (
+            -2 + E
+        )  # Round Half tie to even or away
     return E6M2
 
 
@@ -345,7 +418,7 @@ def _dynamic_quant_hifp4(x):
 
     for i in range(Mi):
         for j in range(Ncnt):
-            ori = x_2d[i, j * G:j * G + G]
+            ori = x_2d[i, j * G : j * G + G]
             S = np.ones(G)  # sign of grp values
             S[ori < 0] = -1
             S = S.T
@@ -353,11 +426,11 @@ def _dynamic_quant_hifp4(x):
 
             V16 = np.zeros(16)
             for k in range(16):
-                V16[k] = np.max(tmpG[k * 4:k * 4 + 4])
+                V16[k] = np.max(tmpG[k * 4 : k * 4 + 4])
 
             V8 = np.zeros(8)
             for k in range(8):
-                V8[k] = np.max(V16[k * 2:k * 2 + 2])
+                V8[k] = np.max(V16[k * 2 : k * 2 + 2])
 
             Vmax = np.max(V8).astype(bfloat16)
 
@@ -378,7 +451,7 @@ def _dynamic_quant_hifp4(x):
             # level-3 exp
             E1_8x2 = np.zeros(16)
             for k in range(8):
-                E1_8x2[k * 2:k * 2 + 2] = E1_8[k]
+                E1_8x2[k * 2 : k * 2 + 2] = E1_8[k]
             E1_16 = (V16 * REC_E6M2 * 2 ** (-E1_8x2)) >= 2
 
             e6m2_uint8 = np.uint8(E6M2_code)
@@ -387,17 +460,29 @@ def _dynamic_quant_hifp4(x):
             ksi += 1
 
             E1_8_int = E1_8.astype(np.int32)
-            E1_8_bit = np.array([
-                np.packbits(E1_8_int[:8][::-1])[0],  # 第一个 uint8 packbit bit序在小端机要反过来
-            ], dtype=np.uint8)
+            E1_8_bit = np.array(
+                [
+                    np.packbits(E1_8_int[:8][::-1])[
+                        0
+                    ],  # 第一个 uint8 packbit bit序在小端机要反过来
+                ],
+                dtype=np.uint8,
+            )
             scale_uint8[ksi] = E1_8_bit[0]
             ksi += 1
 
             E1_16_int = E1_16.astype(np.int32)
-            E1_16_bit = np.array([
-                np.packbits(E1_16_int[:8][::-1])[0],  # 第一个 uint8 packbit bit序在小端机要反过来
-                np.packbits(E1_16_int[8:][::-1])[0]  # 第二个 uint8 packbit bit序在小端机要反过来
-            ], dtype=np.uint8)
+            E1_16_bit = np.array(
+                [
+                    np.packbits(E1_16_int[:8][::-1])[
+                        0
+                    ],  # 第一个 uint8 packbit bit序在小端机要反过来
+                    np.packbits(E1_16_int[8:][::-1])[
+                        0
+                    ],  # 第二个 uint8 packbit bit序在小端机要反过来
+                ],
+                dtype=np.uint8,
+            )
             scale_uint8[ksi] = E1_16_bit[0]
             ksi += 1
             scale_uint8[ksi] = E1_16_bit[1]
@@ -406,10 +491,12 @@ def _dynamic_quant_hifp4(x):
             DE16 = E1_16 + E1_8x2  # Fused 16 Exp offsets
             DE64 = np.zeros(G)  # Fused 64 Exp offsets
             for k in range(16):
-                DE64[k * 4:k * 4 + 4] = DE16[k]
-            in_grp = bfloat16(tmpG) * bfloat16(REC_E6M2) * 2 ** (-DE64)  # Round Half tie to away or even
+                DE64[k * 4 : k * 4 + 4] = DE16[k]
+            in_grp = (
+                bfloat16(tmpG) * bfloat16(REC_E6M2) * 2 ** (-DE64)
+            )  # Round Half tie to away or even
 
-            res[i, j * G:j * G + G] = S * in_grp
+            res[i, j * G : j * G + G] = S * in_grp
     res = res.astype(float4_e1m2)
 
     scale_shape = list(shape[:-1]) + [Ncnt]
@@ -418,9 +505,19 @@ def _dynamic_quant_hifp4(x):
     return output_data
 
 
-def dynamic_mx_quant_golden(x, *, axis=-1, round_mode="rint", dst_type=40, blocksize=32, scale_alg=0,
-                            dst_type_max=0.0, max_low_bound=0.0, **kwargs):
-    '''
+def dynamic_mx_quant_golden(
+    x,
+    *,
+    axis=-1,
+    round_mode="rint",
+    dst_type=40,
+    blocksize=32,
+    scale_alg=0,
+    dst_type_max=0.0,
+    max_low_bound=0.0,
+    **kwargs,
+):
+    """
     Golden function for dynamic_mx_quant.
     All the parameters (names and order) follow @dynamic_mx_quant_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -431,14 +528,20 @@ def dynamic_mx_quant_golden(x, *, axis=-1, round_mode="rint", dst_type=40, block
 
     Returns:
         Output tensor
-    '''
+    """
     output0 = kwargs["output_dtypes"][0]
     output1 = kwargs["output_dtypes"][1]
     block_size = blocksize
     dst_type_str = DATA_TYPE_INT_TO_STR[dst_type]
-    if x.dtype.name == 'bfloat16' and output0 == "hifloat4" and output1 == "float32":
+    if x.dtype.name == "bfloat16" and output0 == "hifloat4" and output1 == "float32":
         return _dynamic_quant_hifp4(x)
     else:
-        ret = _mx_quantize(x, mx_ele_dtype=dst_type_str, axis=axis, block_size=block_size, round_mode=round_mode,
-                           scale_alg=scale_alg)
+        ret = _mx_quantize(
+            x,
+            mx_ele_dtype=dst_type_str,
+            axis=axis,
+            block_size=block_size,
+            round_mode=round_mode,
+            scale_alg=scale_alg,
+        )
         return ret[1], ret[0]

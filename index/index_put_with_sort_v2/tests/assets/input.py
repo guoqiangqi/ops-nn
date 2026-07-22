@@ -11,13 +11,8 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
-import torch
 
-__input__ = {
-    "kernel": {
-        "index_put_with_sort_v2": "index_put_with_sort_v2_input"
-    }
-}
+__input__ = {"kernel": {"index_put_with_sort_v2": "index_put_with_sort_v2_input"}}
 
 
 def prod_func(src_list):
@@ -26,29 +21,32 @@ def prod_func(src_list):
         res *= i
     return res
 
+
 def product_of_subsequent_elements(x):
     """
     返回一个数组，其中每个元素是原数组中相应位置之后的元素的乘积
-    
+
     参数:
     x -- 输入数组
-    
+
     返回:
     一个与x长度相同的新数组
     """
     result = [1] * len(x)  # 初始化结果数组，所有元素为1
     product = 1
-    
+
     # 从右向左计算累积乘积
-    for i in range(len(x)-1, -1, -1):
+    for i in range(len(x) - 1, -1, -1):
         result[i] = product
         product *= x[i]
-    
+
     return result
 
 
-def index_put_with_sort_v2_input(self, linear_index, pos_idx, values, *, indexed_sizes, accumulate=False, **kwargs):
-    '''
+def index_put_with_sort_v2_input(
+    self, linear_index, pos_idx, values, *, indexed_sizes, accumulate=False, **kwargs
+):
+    """
     Input function for index_put_with_sort_v2.
     All the parameters (names and order) follow @index_put_with_sort_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -59,14 +57,12 @@ def index_put_with_sort_v2_input(self, linear_index, pos_idx, values, *, indexed
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     x = self
     value_shape = values.shape
-    x_dtype = x.dtype
     x_shape = x.shape
     x = np.zeros(x.shape).astype(x.dtype)
 
-    linear_index_shape = linear_index.shape
     index_dtype = linear_index.dtype
     full_stride = product_of_subsequent_elements(x_shape)
     mask = indexed_sizes
@@ -76,7 +72,11 @@ def index_put_with_sort_v2_input(self, linear_index, pos_idx, values, *, indexed
     input_stride = []
     for i in range(len(x_shape)):
         if mask[i] != 0:
-            origin_indices_list.append(np.random.randint(x_shape[i],size=linear_index.size).astype(index_dtype))
+            origin_indices_list.append(
+                np.random.randint(x_shape[i], size=linear_index.size).astype(
+                    index_dtype
+                )
+            )
             input_stride.append(full_stride[i])
     origin_linear_index = [0] * linear_index.size  # 拉平一维
     for i in range(len(origin_indices_list)):

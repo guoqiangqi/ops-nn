@@ -15,9 +15,19 @@ import numpy as np
 __golden__ = {"kernel": {"max_pool_v3": "max_pool_v3_golden"}}
 
 
-def max_pool_v3_golden(x, *, ksize, strides, padding_mode="CALCULATED", pads=[0, 0, 0, 0],
-                       data_format="NCHW", global_pooling=False, ceil_mode=False, **kwargs):
-    '''
+def max_pool_v3_golden(
+    x,
+    *,
+    ksize,
+    strides,
+    padding_mode="CALCULATED",
+    pads=[0, 0, 0, 0],
+    data_format="NCHW",
+    global_pooling=False,
+    ceil_mode=False,
+    **kwargs,
+):
+    """
     Golden function for max_pool_v3.
     All the parameters (names and order) follow @max_pool_v3_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,8 +38,9 @@ def max_pool_v3_golden(x, *, ksize, strides, padding_mode="CALCULATED", pads=[0,
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
 
     inputx = x
@@ -39,53 +50,75 @@ def max_pool_v3_golden(x, *, ksize, strides, padding_mode="CALCULATED", pads=[0,
 
     if data_format.lower() not in ["nchw", "nhwc"]:
         raise Exception("MaxPoolV3 only support NHWC and NCHW")
-    hin, win = inputx.shape[2], inputx.shape[3]
     if data_format == "NCHW":
         inputx = np.transpose(inputx, (0, 2, 3, 1))
         ksize = [ksize[0], ksize[2], ksize[3], ksize[1]]
         strides = [strides[0], strides[2], strides[3], strides[1]]
-        hin, win = inputx.shape[1], inputx.shape[2]
 
     if global_pooling:
         ksize = list(inputx.shape)
         ksize[0] = 1
         ksize[-1] = 1
         strides = [1, 1, 1, 1]
-        padding_mode = 'VALID'
-    elif padding_mode == 'CALCULATED':
+        padding_mode = "VALID"
+    elif padding_mode == "CALCULATED":
         input_b_pad = pads[1]
         input_r_pad = pads[3]
         if ceil_mode:
             h_pad = 0
             input_b_pad = pads[1]
-            out_h_floor = (inputx.shape[1] + pads[0] + pads[1] - ksize[1]) // strides[1] + 1
-            out_h_ceil = (inputx.shape[1] + pads[0] + pads[1] - ksize[1] + strides[1] - 1) // strides[1] + 1
+            out_h_floor = (inputx.shape[1] + pads[0] + pads[1] - ksize[1]) // strides[
+                1
+            ] + 1
+            out_h_ceil = (
+                inputx.shape[1] + pads[0] + pads[1] - ksize[1] + strides[1] - 1
+            ) // strides[1] + 1
             if (out_h_ceil - 1) * strides[1] >= inputx.shape[1] + pads[0]:
                 out_h_ceil -= 1
-            if (out_h_ceil > out_h_floor):
-                h_pad = ((out_h_ceil - 1) * strides[1] + ksize[1]) - inputx.shape[1] - pads[0]
+            if out_h_ceil > out_h_floor:
+                h_pad = (
+                    ((out_h_ceil - 1) * strides[1] + ksize[1])
+                    - inputx.shape[1]
+                    - pads[0]
+                )
                 input_b_pad = 0
 
             w_pad = 0
-            out_w_floor = (inputx.shape[2] + pads[2] + pads[3] - ksize[2]) // strides[2] + 1
-            out_w_ceil = (inputx.shape[2] + pads[2] + pads[3] - ksize[2] + strides[2] - 1) // strides[2] + 1
+            out_w_floor = (inputx.shape[2] + pads[2] + pads[3] - ksize[2]) // strides[
+                2
+            ] + 1
+            out_w_ceil = (
+                inputx.shape[2] + pads[2] + pads[3] - ksize[2] + strides[2] - 1
+            ) // strides[2] + 1
             if (out_w_ceil - 1) * strides[2] >= inputx.shape[2] + pads[2]:
                 out_w_ceil -= 1
-            if (out_w_ceil > out_w_floor):
-                w_pad = ((out_w_ceil - 1) * strides[2] + ksize[2]) - inputx.shape[2] - pads[2]
+            if out_w_ceil > out_w_floor:
+                w_pad = (
+                    ((out_w_ceil - 1) * strides[2] + ksize[2])
+                    - inputx.shape[2]
+                    - pads[2]
+                )
                 input_r_pad = 0
 
-            inputx = np.pad(inputx, ((0, 0),
-                (0, h_pad),
-                (0, w_pad),
-                (0, 0)), mode='constant', constant_values=np.min(inputx))
+            inputx = np.pad(
+                inputx,
+                ((0, 0), (0, h_pad), (0, w_pad), (0, 0)),
+                mode="constant",
+                constant_values=np.min(inputx),
+            )
         pads = [[0, 0], [pads[0], input_b_pad], [pads[2], input_r_pad], [0, 0]]
 
         padding_mode = pads
 
     inputTensor = tf.compat.v1.placeholder(shape=inputx.shape, dtype=inputx.dtype)
-    max_pool = tf.nn.max_pool2d(inputTensor, ksize=ksize, strides=strides, padding=padding_mode,
-                                data_format="NHWC", name='max_pool')
+    max_pool = tf.nn.max_pool2d(
+        inputTensor,
+        ksize=ksize,
+        strides=strides,
+        padding=padding_mode,
+        data_format="NHWC",
+        name="max_pool",
+    )
     feed_dict = {inputTensor: inputx}
 
     with tf.compat.v1.Session() as sess:

@@ -15,8 +15,10 @@ import numpy as np
 __golden__ = {"kernel": {"scatter_add_with_sorted": "scatter_add_with_sorted_golden"}}
 
 
-def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduction="add", **kwargs):
-    '''
+def scatter_add_with_sorted_golden(
+    var, value, sorted_index, pos=None, *, reduction="add", **kwargs
+):
+    """
     Golden function for scatter_add_with_sorted.
     All the parameters (names and order) follow @scatter_add_with_sorted_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +29,7 @@ def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduct
 
     Returns:
         Output tensor
-    '''
+    """
 
     indices = sorted_index.ravel()
     num_indices = indices.size
@@ -51,7 +53,7 @@ def scatter_add_with_sorted_golden(var, value, sorted_index, pos=None, *, reduct
         update_indices = pos.ravel()
     else:
         update_indices = np.arange(num_indices)
-    
+
     valid_mask = (indices >= 0) & (indices < var_first_dim)
     valid_var_indices = indices[valid_mask].astype(np.intp)
     valid_update_indices = update_indices[valid_mask].astype(np.intp)

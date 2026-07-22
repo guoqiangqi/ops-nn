@@ -13,11 +13,7 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "avg_pool_v2_grad": "avg_pool_v2_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"avg_pool_v2_grad": "avg_pool_v2_grad_golden"}}
 
 
 def due_fp16_overflow(data):
@@ -27,19 +23,28 @@ def due_fp16_overflow(data):
     return data
 
 
-def avg_pool_v2_grad_golden(orig_input_shape, input_grad, ksize, strides,
-                            padding_mode="CALCULATED", pads=(0, 0, 0, 0),
-                            data_format="NCHW", global_pooling=False,
-                            ceil_mode=False, exclusive=True,
-                            divisor_override=0, **kwargs):
-    '''
+def avg_pool_v2_grad_golden(
+    orig_input_shape,
+    input_grad,
+    ksize,
+    strides,
+    padding_mode="CALCULATED",
+    pads=(0, 0, 0, 0),
+    data_format="NCHW",
+    global_pooling=False,
+    ceil_mode=False,
+    exclusive=True,
+    divisor_override=0,
+    **kwargs,
+):
+    """
     Kernel golden for avg_pool_v2_grad.
     All the parameters follow @avg_pool_v2_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     output_dtype = kwargs.get("output_dtypes")
     orig_input_shape = [int(x) for x in orig_input_shape]
     ksize = list(ksize)
@@ -88,23 +93,15 @@ def avg_pool_v2_grad_golden(orig_input_shape, input_grad, ksize, strides,
         OW = input_grad.shape[2]
 
     if padding_mode == "CALCULATED":
-        pad_top, pad_bottom, pad_left, pad_right = pads
+        pad_top, _, pad_left, _ = pads
     elif padding_mode == "VALID":
         pad_top = 0
         pad_left = 0
-        if ceil_mode:
-            pad_bottom = max(0, (OH - 1) * stride_h + ksize_h - IH)
-            pad_right = max(0, (OW - 1) * stride_w + ksize_w - IW)
-        else:
-            pad_bottom = 0
-            pad_right = 0
     else:
         pad_row = max(0, (OH - 1) * stride_h + ksize_h - IH)
         pad_col = max(0, (OW - 1) * stride_w + ksize_w - IW)
         pad_top = pad_row // 2
-        pad_bottom = pad_row - pad_top
         pad_left = pad_col // 2
-        pad_right = pad_col - pad_left
 
     if data_format == "NHWC":
         input_grad_nchw = np.transpose(input_grad, (0, 3, 1, 2))
@@ -132,21 +129,24 @@ def avg_pool_v2_grad_golden(orig_input_shape, input_grad, ksize, strides,
             if divisor_override and divisor_override != 0:
                 count = divisor_override
             elif exclusive:
-                count = (h_end_actual - h_start_actual) * (w_end_actual - w_start_actual)
+                count = (h_end_actual - h_start_actual) * (
+                    w_end_actual - w_start_actual
+                )
             else:
                 count = ksize_h * ksize_w
 
             count = max(count, 1)
 
-            out_grad[:, :, h_start_actual:h_end_actual, w_start_actual:w_end_actual] += \
-                input_grad_nchw[:, :, oh:oh + 1, ow:ow + 1] / count
+            out_grad[
+                :, :, h_start_actual:h_end_actual, w_start_actual:w_end_actual
+            ] += input_grad_nchw[:, :, oh : oh + 1, ow : ow + 1] / count
 
     if data_format == "NHWC":
         out_grad = np.transpose(out_grad, (0, 2, 3, 1))
 
     if output_dtype and len(output_dtype) > 0:
         target_dtype = output_dtype[0]
-        if target_dtype == 'float16':
+        if target_dtype == "float16":
             out_grad = due_fp16_overflow(out_grad.astype(np.float16, copy=False))
         else:
             out_grad = out_grad.astype(np.dtype(target_dtype), copy=False)

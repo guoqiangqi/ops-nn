@@ -16,10 +16,21 @@ from copy import deepcopy
 __golden__ = {"kernel": {"quant_update_scatter": "quant_update_scatter_golden"}}
 
 
-def quant_update_scatter_golden(var, indices, updates, quant_scales, quant_zero_points=None, *,
-                                reduce, axis=-2, quant_axis=-1, reciprocal_scale=False,
-                                round_mode="rint", **kwargs):
-    '''
+def quant_update_scatter_golden(
+    var,
+    indices,
+    updates,
+    quant_scales,
+    quant_zero_points=None,
+    *,
+    reduce,
+    axis=-2,
+    quant_axis=-1,
+    reciprocal_scale=False,
+    round_mode="rint",
+    **kwargs,
+):
+    """
     Golden function for quant_update_scatter.
     All the parameters (names and order) follow @quant_update_scatter_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -30,7 +41,7 @@ def quant_update_scatter_golden(var, indices, updates, quant_scales, quant_zero_
 
     Returns:
         Output tensor
-    '''
+    """
     update_value = updates.astype(np.float32)
     dtype = var.dtype
 
@@ -57,12 +68,15 @@ def quant_update_scatter_golden(var, indices, updates, quant_scales, quant_zero_
         update_value = update_value.astype(dtype)
     elif dtype == "float8_e5m2":
         from ml_dtypes import float8_e5m2
+
         update_value = update_value.astype(float8_e5m2, copy=False)
     elif dtype == "float8_e4m3fn":
         from ml_dtypes import float8_e4m3fn
+
         update_value = update_value.astype(float8_e4m3fn, copy=False)
     elif dtype == "hifloat8":
         from en_dtypes import hifloat8
+
         update_value = update_value.astype(hifloat8, copy=False)
 
     # merge axis:[dim0, reduce(lambda x, y: x*y, [dim1:dim[axis]), dim[axis], dim[-1])]
@@ -91,7 +105,9 @@ def quant_update_scatter_golden(var, indices, updates, quant_scales, quant_zero_
         update_shape_3 = update_fourth_dim
 
         var = var.reshape(trans_shape_0, trans_shape_1, trans_shape_2, trans_shape_3)
-        update_value = update_value.reshape(update_shape_0, update_shape_1, update_shape_2, update_shape_3)
+        update_value = update_value.reshape(
+            update_shape_0, update_shape_1, update_shape_2, update_shape_3
+        )
 
     if 0 < axis < all_shape - 1:
         axis = 2
@@ -113,29 +129,33 @@ def quant_update_scatter_golden(var, indices, updates, quant_scales, quant_zero_
             for i in range(indices.shape[0]):
                 for j in range(shape_1):
                     for k in range(shape_2):
-                        for l in range(shape_3):
-                            output[indices_value[i][0]][j][indices_value[i][1] + k][l] = update_value[i][j][k][l]
+                        for m in range(shape_3):
+                            output[indices_value[i][0]][j][indices_value[i][1] + k][
+                                m
+                            ] = update_value[i][j][k][m]
 
         elif axis == -1 or axis == 3:
             for i in range(indices.shape[0]):
                 for j in range(shape_1):
                     for k in range(shape_2):
-                        for l in range(shape_3):
-                            output[indices_value[i][0]][j][k][indices_value[i][1] + l] = update_value[i][j][k][l]
+                        for m in range(shape_3):
+                            output[indices_value[i][0]][j][k][
+                                indices_value[i][1] + m
+                            ] = update_value[i][j][k][m]
     else:
         if axis == -2 or axis == 2:
             for i in range(shape_0):
                 indices_key = indices_value[i]
                 for j in range(shape_1):
                     for k in range(shape_2):
-                        for l in range(shape_3):
-                            output[i][j][indices_key + k][l] = update_value[i][j][k][l]
+                        for m in range(shape_3):
+                            output[i][j][indices_key + k][m] = update_value[i][j][k][m]
         elif axis == -1 or axis == 3:
             for i in range(shape_0):
                 indices_key = indices_value[i]
                 for j in range(shape_1):
                     for k in range(shape_2):
-                        for l in range(shape_3):
-                            output[i][j][k][indices_key + l] = update_value[i][j][k][l]
+                        for m in range(shape_3):
+                            output[i][j][k][indices_key + m] = update_value[i][j][k][m]
 
     return [output]

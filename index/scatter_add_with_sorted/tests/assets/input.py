@@ -14,13 +14,17 @@ import numpy as np
 
 __input__ = {"kernel": {"scatter_add_with_sorted": "scatter_add_with_sorted_input"}}
 
-def scatter_add_with_sorted_input(var, value, sorted_index, pos=None, *, reduction="add", **kwargs):
 
+def scatter_add_with_sorted_input(
+    var, value, sorted_index, pos=None, *, reduction="add", **kwargs
+):
     indices_flat = sorted_index.ravel()
-    order = np.argsort(indices_flat, kind='stable')
+    order = np.argsort(indices_flat, kind="stable")
     sorted_indices_flat = indices_flat[order]
     orig_shape = sorted_index.shape
-    sorted_index_out = sorted_indices_flat.reshape(orig_shape).astype(sorted_index.dtype)
+    sorted_index_out = sorted_indices_flat.reshape(orig_shape).astype(
+        sorted_index.dtype
+    )
 
     if pos is not None:
         pos_out = order.astype(sorted_index.dtype).reshape(orig_shape)

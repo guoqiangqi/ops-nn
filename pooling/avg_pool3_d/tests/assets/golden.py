@@ -18,17 +18,31 @@ __golden__ = {"kernel": {"avg_pool3_d": "avg_pool3_d_golden"}}
 def get_out_shape(in_width, pad_left, pad_right, kw, dilation, stride, ceil_mode=False):
     out_width = 0
     if ceil_mode:
-        out_width = (in_width + pad_left + pad_right - (dilation * (kw - 1) + 1) + stride - 1) // stride + 1
+        out_width = (
+            in_width + pad_left + pad_right - (dilation * (kw - 1) + 1) + stride - 1
+        ) // stride + 1
         if (out_width - 1) * stride >= in_width + pad_left:
             out_width = out_width - 1
     else:
-        out_width = (in_width + pad_left + pad_right - (dilation * (kw - 1) + 1)) // stride + 1
+        out_width = (
+            in_width + pad_left + pad_right - (dilation * (kw - 1) + 1)
+        ) // stride + 1
     return out_width
 
 
-def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_include_pad=True,
-                       divisor_override=0, data_format="NDHWC", **kwargs):
-    '''
+def avg_pool3_d_golden(
+    x,
+    *,
+    ksize,
+    strides,
+    pads,
+    ceil_mode=False,
+    count_include_pad=True,
+    divisor_override=0,
+    data_format="NDHWC",
+    **kwargs,
+):
+    """
     Golden function for avg_pool3_d.
     All the parameters (names and order) follow @avg_pool3_d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -39,14 +53,11 @@ def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_includ
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     inputx = x
     input_dtype = inputx.dtype
-    ori_shape = kwargs["input_ori_shapes"][0]
-    ori_format = kwargs["input_ori_formats"][0]
-    real_format = kwargs["input_formats"][0]
 
     if "float16" in str(input_dtype):
         inputx = inputx.astype(np.float32)
@@ -60,7 +71,12 @@ def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_includ
     if len(ksize) == 1:
         ksize = [ksize[0], ksize[0], ksize[0]]
 
-    if len(pads) == 6 and pads[0] == pads[1] and pads[2] == pads[3] and pads[4] == pads[5]:
+    if (
+        len(pads) == 6
+        and pads[0] == pads[1]
+        and pads[2] == pads[3]
+        and pads[4] == pads[5]
+    ):
         pads = [pads[0], pads[2], pads[4]]
     if data_format.lower() not in ["ncdhw", "ndhwc"]:
         raise Exception("MaxPoolV3 only support NDHWC and NCDHW")
@@ -78,12 +94,27 @@ def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_includ
             strides = [strides[2], strides[3], strides[4]]
     din, hin, win = inputx.shape[2:]
     out = None
-    if ((len(pads) == 1 and (pads[0] < ksize[0] / 2 and pads[0] < ksize[1] / 2 and pads[0] < ksize[2] / 2)) or
-            (len(pads) == 3 and (pads[0] < ksize[0] / 2 and pads[1] < ksize[1] / 2 and pads[2] < ksize[2] / 2))):
+    if (
+        len(pads) == 1
+        and (
+            pads[0] < ksize[0] / 2 and pads[0] < ksize[1] / 2 and pads[0] < ksize[2] / 2
+        )
+    ) or (
+        len(pads) == 3
+        and (
+            pads[0] < ksize[0] / 2 and pads[1] < ksize[1] / 2 and pads[2] < ksize[2] / 2
+        )
+    ):
         x_tensor = torch.tensor(inputx)
-        out = torch.nn.functional.avg_pool3d(x_tensor, ksize, stride=strides, padding=pads,
-                                             ceil_mode=ceil_mode, count_include_pad=count_include_pad,
-                                             divisor_override=divisor_override)
+        out = torch.nn.functional.avg_pool3d(
+            x_tensor,
+            ksize,
+            stride=strides,
+            padding=pads,
+            ceil_mode=ceil_mode,
+            count_include_pad=count_include_pad,
+            divisor_override=divisor_override,
+        )
     else:
         if len(pads) == 1:
             pads = [pads[0], pads[0], pads[0], pads[0], pads[0], pads[0]]
@@ -91,9 +122,15 @@ def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_includ
             pads = [pads[0], pads[0], pads[1], pads[1], pads[2], pads[2]]
         out_d, out_h, out_w = 0, 0, 0
 
-        out_d = get_out_shape(inputx.shape[2], pads[0], pads[1], ksize[0], 1, strides[0], ceil_mode)
-        out_h = get_out_shape(inputx.shape[3], pads[2], pads[3], ksize[1], 1, strides[1], ceil_mode)
-        out_w = get_out_shape(inputx.shape[4], pads[4], pads[5], ksize[2], 1, strides[2], ceil_mode)
+        out_d = get_out_shape(
+            inputx.shape[2], pads[0], pads[1], ksize[0], 1, strides[0], ceil_mode
+        )
+        out_h = get_out_shape(
+            inputx.shape[3], pads[2], pads[3], ksize[1], 1, strides[1], ceil_mode
+        )
+        out_w = get_out_shape(
+            inputx.shape[4], pads[4], pads[5], ksize[2], 1, strides[2], ceil_mode
+        )
         org_pads = pads[:]
 
         in_d = (out_d - 1) * strides[0] + (1 * (ksize[0] - 1) + 1)
@@ -103,15 +140,28 @@ def avg_pool3_d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_includ
         pads[3] = max(in_h - inputx.shape[3] - pads[2], 0)
         pads[5] = max(in_w - inputx.shape[4] - pads[4], 0)
 
-        inputx = np.pad(inputx,
-                        ((0, 0),
-                         (0, 0),
-                         (pads[0], pads[1]),
-                         (pads[2], pads[3]),
-                         (pads[4], pads[5])), mode='constant', constant_values=0)
+        inputx = np.pad(
+            inputx,
+            (
+                (0, 0),
+                (0, 0),
+                (pads[0], pads[1]),
+                (pads[2], pads[3]),
+                (pads[4], pads[5]),
+            ),
+            mode="constant",
+            constant_values=0,
+        )
         x_tensor = torch.tensor(inputx)
-        out = torch.nn.functional.avg_pool3d(x_tensor, ksize, stride=strides, padding=0,
-                                             ceil_mode=False, count_include_pad=False, divisor_override=1)
+        out = torch.nn.functional.avg_pool3d(
+            x_tensor,
+            ksize,
+            stride=strides,
+            padding=0,
+            ceil_mode=False,
+            count_include_pad=False,
+            divisor_override=1,
+        )
         if (divisor_override is not None) and divisor_override != 0:
             out = out / torch.tensor(divisor_override, dtype=torch.float32)
         else:

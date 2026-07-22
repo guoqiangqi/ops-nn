@@ -13,11 +13,7 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "avg_pool_v2": "avg_pool_v2_golden"
-    }
-}
+__golden__ = {"kernel": {"avg_pool_v2": "avg_pool_v2_golden"}}
 
 
 def due_fp16_overflow(data):
@@ -27,21 +23,30 @@ def due_fp16_overflow(data):
     return data
 
 
-def _getPadList(padding, x_shape, w_shape, dy_shape, strides, dilations=(1, 1, 1, 1), pads=None, ceil_mode=False):
+def _getPadList(
+    padding,
+    x_shape,
+    w_shape,
+    dy_shape,
+    strides,
+    dilations=(1, 1, 1, 1),
+    pads=None,
+    ceil_mode=False,
+):
     N, C, H, W = x_shape
     Co, _, hk, wk = w_shape
     strideh, stridew = strides
     _, _, dilationh, dilationw = dilations
     He = (hk - 1) * dilationh + 1
     We = (wk - 1) * dilationw + 1
-    if padding == 'VALID':
+    if padding == "VALID":
         pad = [0, 0, 0, 0]
         if dy_shape is None:
             Ho = (H - He) // strideh + 1
             Wo = (W - We) // stridew + 1
         else:
             N, Co, Ho, Wo = dy_shape
-    elif padding == 'SAME':
+    elif padding == "SAME":
         if dy_shape is None:
             Ho = (H + strideh - 1) // strideh
             Wo = (W + stridew - 1) // stridew
@@ -70,37 +75,46 @@ def _getPadList(padding, x_shape, w_shape, dy_shape, strides, dilations=(1, 1, 1
     return pad, [N, Co, Ho, Wo]
 
 
-def avg_pool_v2_golden(x, ksize, strides, padding_mode="CALCULATED", pads=(0, 0, 0, 0),
-                       data_format="NCHW", global_pooling=False, ceil_mode=False,
-                       exclusive=True, divisor_override=0, **kwargs):
-    '''
+def avg_pool_v2_golden(
+    x,
+    ksize,
+    strides,
+    padding_mode="CALCULATED",
+    pads=(0, 0, 0, 0),
+    data_format="NCHW",
+    global_pooling=False,
+    ceil_mode=False,
+    exclusive=True,
+    divisor_override=0,
+    **kwargs,
+):
+    """
     Kernel golden for avg_pool_v2.
     All the parameters follow @avg_pool_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     padding = padding_mode
     output_dtype = kwargs.get("output_dtypes")
     # 5HD input only
     print("[WARNING] dynamic_avgpool golden func")
     if len(x.shape) != 5:
-        raise RuntimeError("avgpool testcase golden function supports NC1HWC0 input only!")
+        raise RuntimeError(
+            "avgpool testcase golden function supports NC1HWC0 input only!"
+        )
     # Collect shape info
     h_index = data_format.index("H")
     w_index = data_format.index("W")
     strideh, stridew = strides[h_index], strides[w_index]
     ksize_h, ksize_w = ksize[h_index], ksize[w_index]
     IN, IC, IH, IW, C0 = x.shape
-    ON = IN
-    OC = IC * C0
     # x filter to NCHW
     x = x.transpose(0, 1, 4, 2, 3).reshape(IN, IC * C0, IH, IW).astype(np.float32)
-    # 5HD to HWCN
-    tensor_x = tf.compat.v1.placeholder(x.dtype, shape=x.shape)
 
     # resize window
     if ksize_h > IH:
@@ -111,8 +125,15 @@ def avg_pool_v2_golden(x, ksize, strides, padding_mode="CALCULATED", pads=(0, 0,
         ksize_h = IH
         ksize_w = IW
         padding = "VALID"
-    pad, dy_shape = _getPadList(padding, [IN, IC * C0, IH, IW], [IC * C0, 16, ksize_h, ksize_w], None,
-                                [strideh, stridew], pads=pads, ceil_mode=ceil_mode)
+    pad, dy_shape = _getPadList(
+        padding,
+        [IN, IC * C0, IH, IW],
+        [IC * C0, 16, ksize_h, ksize_w],
+        None,
+        [strideh, stridew],
+        pads=pads,
+        ceil_mode=ceil_mode,
+    )
     padt, padb, padl, padr = pad
     _, _, OH, OW = dy_shape
 
@@ -122,22 +143,36 @@ def avg_pool_v2_golden(x, ksize, strides, padding_mode="CALCULATED", pads=(0, 0,
         valid_w = (OW - 1) * stridew + ksize_w
         valid_shape = (IN, IC * C0, valid_h, valid_w)
         tensor_in_with_pad = np.zeros(valid_shape, dtype=np.float16)
-        tensor_in_with_pad[:, :, : valid_h, : valid_w] = x[:, :, : valid_h, : valid_w]
+        tensor_in_with_pad[:, :, :valid_h, :valid_w] = x[:, :, :valid_h, :valid_w]
         for i in range(OH):
             for j in range(OW):
-                tensor_in_mask_with_window = tensor_in_with_pad[:, :, i * strideh: i * strideh + ksize_h,
-                                             j * stridew: j * stridew + ksize_w]
-                res_out_NCHW[:, :, i, j] = 1.0 * np.sum(tensor_in_mask_with_window, axis=(2, 3)) / (ksize_h * ksize_w)
+                tensor_in_mask_with_window = tensor_in_with_pad[
+                    :,
+                    :,
+                    i * strideh : i * strideh + ksize_h,
+                    j * stridew : j * stridew + ksize_w,
+                ]
+                res_out_NCHW[:, :, i, j] = (
+                    1.0
+                    * np.sum(tensor_in_mask_with_window, axis=(2, 3))
+                    / (ksize_h * ksize_w)
+                )
     else:
         same_shape = (IN, IC * C0, IH + padt + padb, IW + padl + padr)
         tensor_in_with_pad = np.zeros(same_shape, dtype=np.float16)
-        tensor_in_with_pad[:, :, padt: IH + padt, padl: IW + padl] = x
+        tensor_in_with_pad[:, :, padt : IH + padt, padl : IW + padl] = x
         # compute avg sum
         for i in range(OH):
             for j in range(OW):
-                tensor_in_mask_with_window = tensor_in_with_pad[:, :, i * strideh: i * strideh + ksize_h,
-                                             j * stridew: j * stridew + ksize_w]
-                res_out_NCHW[:, :, i, j] = np.sum(tensor_in_mask_with_window, axis=(2, 3))
+                tensor_in_mask_with_window = tensor_in_with_pad[
+                    :,
+                    :,
+                    i * strideh : i * strideh + ksize_h,
+                    j * stridew : j * stridew + ksize_w,
+                ]
+                res_out_NCHW[:, :, i, j] = np.sum(
+                    tensor_in_mask_with_window, axis=(2, 3)
+                )
         # compute mean factor
         avg_mean_factor = []
         for i in range(OH):
@@ -156,10 +191,12 @@ def avg_pool_v2_golden(x, ksize, strides, padding_mode="CALCULATED", pads=(0, 0,
         # compute res out
         for i in range(OH):
             for j in range(OW):
-                res_out_NCHW[:, :, i, j] = res_out_NCHW[:, :, i, j] * avg_mean_factor[i, j]
+                res_out_NCHW[:, :, i, j] = (
+                    res_out_NCHW[:, :, i, j] * avg_mean_factor[i, j]
+                )
 
     # NCHW to NC1HWC0
     output = res_out_NCHW.reshape((IN, IC, C0, OH, OW)).transpose((0, 1, 3, 4, 2))
-    if output_dtype[0] == 'float16':
+    if output_dtype[0] == "float16":
         output = due_fp16_overflow(output.astype(np.float16))
     return output

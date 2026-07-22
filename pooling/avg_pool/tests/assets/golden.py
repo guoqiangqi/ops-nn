@@ -13,11 +13,7 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "avg_pool": "avg_pool_golden"
-    }
-}
+__golden__ = {"kernel": {"avg_pool": "avg_pool_golden"}}
 
 
 def due_fp16_overflow(data):
@@ -28,17 +24,17 @@ def due_fp16_overflow(data):
 
 
 def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
-    '''
+    """
     Kernel golden for avg_pool.
     All the parameters follow @avg_pool_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
-    offset_x = kwargs.get("offset_x", 0)
     output_dtype = kwargs.get("output_dtypes")
     # input
     input_arrays = (x,)
@@ -67,9 +63,13 @@ def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
         strideh, stridew = strides[h_index], strides[w_index]
         ksize_h, ksize_w = ksize[h_index], ksize[w_index]
         tensor_x = tf.compat.v1.placeholder(x.dtype, shape=x.shape)
-        avg_pool_result = tf.compat.v1.nn.avg_pool(tensor_x, ksize=[1, ksize_h, ksize_w, 1],
-                                                   strides=[1, strideh, stridew, 1],
-                                                   padding=padding, data_format="NHWC")
+        avg_pool_result = tf.compat.v1.nn.avg_pool(
+            tensor_x,
+            ksize=[1, ksize_h, ksize_w, 1],
+            strides=[1, strideh, stridew, 1],
+            padding=padding,
+            data_format="NHWC",
+        )
         feed_dict = {tensor_x: x}
         with tf.compat.v1.Session() as sess:
             init_op = tf.compat.v1.global_variables_initializer()
@@ -82,7 +82,9 @@ def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
     x, conv_filter, assist_matrix, bias = input_arrays
     # 5HD input only
     if len(x.shape) != 5:
-        raise RuntimeError("avgpool testcase golden function supports NC1HWC0 input only!")
+        raise RuntimeError(
+            "avgpool testcase golden function supports NC1HWC0 input only!"
+        )
     # Collect shape info
     print("[WARNING] avgpool_mul golden func")
     h_index = data_format.index("H")
@@ -102,9 +104,13 @@ def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
     x = x.transpose(0, 2, 3, 1, 4).reshape(IN, IH, IW, IC * C0).astype(np.float32)
     # 5HD to HWCN
     tensor_x = tf.compat.v1.placeholder(x.dtype, shape=x.shape)
-    avg_pool_result = tf.compat.v1.nn.avg_pool(tensor_x, ksize=[1, ksize_h, ksize_w, 1],
-                                               strides=[1, strideh, stridew, 1],
-                                               padding=padding, data_format="NHWC")
+    avg_pool_result = tf.compat.v1.nn.avg_pool(
+        tensor_x,
+        ksize=[1, ksize_h, ksize_w, 1],
+        strides=[1, strideh, stridew, 1],
+        padding=padding,
+        data_format="NHWC",
+    )
     feed_dict = {tensor_x: x}
     init_op = tf.compat.v1.global_variables_initializer()
     with tf.compat.v1.Session() as sess:
@@ -113,8 +119,7 @@ def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
         out = sess.run(avg_pool_result, feed_dict=feed_dict)
 
     # NHWC to NC1HWC0
-    output = out.reshape((ON, OH, OW, OC // C0, C0)
-                         ).transpose(0, 3, 1, 2, 4)
-    if output_dtype[0] == 'float16':
+    output = out.reshape((ON, OH, OW, OC // C0, C0)).transpose(0, 3, 1, 2, 4)
+    if output_dtype[0] == "float16":
         output = due_fp16_overflow(output.astype(np.float16, copy=False))
     return output

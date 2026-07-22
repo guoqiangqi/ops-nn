@@ -16,7 +16,7 @@ __input__ = {"kernel": {"scatter_nd_update": "scatter_nd_update_input"}}
 
 
 def scatter_nd_update_input(var, indices, updates, *, use_locking=False, **kwargs):
-    '''
+    """
     Input function for scatter_nd_update.
     All the parameters (names and order) follow @scatter_nd_update_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def scatter_nd_update_input(var, indices, updates, *, use_locking=False, **kwarg
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     deduplicate_flag = True
     if not deduplicate_flag:
         return [var, indices, updates]
@@ -40,9 +40,10 @@ def scatter_nd_update_input(var, indices, updates, *, use_locking=False, **kwarg
         return [var, indices, updates]
 
     all_coords = np.indices(all_coord_shape).reshape(indice_ranksize, -1).T
-    selected_coords = all_coords[np.random.choice(all_coords.shape[0], size=np.prod(sel_coord_shape), replace=False)]
-    unique_indices = np.unique(selected_coords, axis=0, return_index=False)
-    repeat_len = indice_num - unique_indices.shape[0]
-
+    selected_coords = all_coords[
+        np.random.choice(
+            all_coords.shape[0], size=np.prod(sel_coord_shape), replace=False
+        )
+    ]
     res_indices = selected_coords.reshape(indices.shape).astype(indices.dtype)
     return [var, res_indices, updates]

@@ -13,25 +13,20 @@
 import numpy
 
 
-__input__ = {
-    "kernel": {
-        "avg_pool": "avg_pool_input"
-    }
-}
+__input__ = {"kernel": {"avg_pool": "avg_pool_input"}}
 
 
 def avg_pool_input(x, ksize, strides, padding, data_format="NHWC", **kwargs):
-    '''
+    """
     Input function for avg_pool.
     All the parameters follow @avg_pool_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
-    '''
+    """
     output_dtype = kwargs.get("output_dtypes")
-    input_dtypes = kwargs.get("input_dtypes")
     ipt_0 = x
     input_arrays = (x,)
     if len(input_arrays) == 1:
-        return (ipt_0, )
+        return (ipt_0,)
     ipt_1 = input_arrays[1]
     ipt_2 = input_arrays[2]
     if input_arrays[1] is None and input_arrays[2] is None:
@@ -45,7 +40,7 @@ def avg_pool_input(x, ksize, strides, padding, data_format="NHWC", **kwargs):
     ipt_1 = numpy.zeros((H * W * Co1, 1, 16, 16), dtype=ipt_1.dtype)
     ipt_1[:, 0, :, :] = numpy.identity(16)
     shape = list(ipt_2.shape)
-    n, c1, m, c0 = shape #mul_shape: [N,Co1,Ho*Wo,C0]
+    n, c1, m, c0 = shape  # mul_shape: [N,Co1,Ho*Wo,C0]
     _, _, in_size_h, in_size_w, _ = list(ipt_0.shape)
     avg_mean_factor = []
     h_index, w_index = data_format.index("H"), data_format.index("W")
@@ -58,9 +53,7 @@ def avg_pool_input(x, ksize, strides, padding, data_format="NHWC", **kwargs):
         pad_rows = max(0, (ho - 1) * stride_h + window_h - in_size_h)
         pad_cols = max(0, (wo - 1) * stride_w + window_w - in_size_w)
         padT = pad_rows // 2
-        padB = pad_rows - padT
         padL = pad_cols // 2
-        padR = pad_cols - padL
         avg_mean_factor = []
         for i in range(ho):
             for j in range(wo):
@@ -76,7 +69,9 @@ def avg_pool_input(x, ksize, strides, padding, data_format="NHWC", **kwargs):
         avg_mean_factor = numpy.array(avg_mean_factor).astype(output_dtype[0])
     elif padding == "VALID":
         avg_coeff = int(window_h * window_w)
-        avg_mean_factor = numpy.random.uniform(avg_coeff, avg_coeff, (m,)).astype(output_dtype[0])
+        avg_mean_factor = numpy.random.uniform(avg_coeff, avg_coeff, (m,)).astype(
+            output_dtype[0]
+        )
     ipt_2 = numpy.zeros((n, c1, m, c0)).astype(output_dtype[0])
     for i in range(c0):
         ipt_2[:, :, :, i] = avg_mean_factor[:]

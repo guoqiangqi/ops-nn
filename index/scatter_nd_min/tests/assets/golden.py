@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"scatter_nd_min": "scatter_nd_min_golden"}}
 
 
 def scatter_nd_min_golden(var, indices, updates, *, use_locking=False, **kwargs):
-    '''
+    """
     Golden function for scatter_nd_min.
     All the parameters (names and order) follow @scatter_nd_min_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,10 +27,10 @@ def scatter_nd_min_golden(var, indices, updates, *, use_locking=False, **kwargs)
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow.compat.v1 as tf
+
     tf.disable_v2_behavior()
-    unique_indices = np.unique(indices, axis=0)
     if "bool" in str(var.dtype):
         var = var.astype(np.int8)
         updates = updates.astype(np.int8)
@@ -38,9 +38,15 @@ def scatter_nd_min_golden(var, indices, updates, *, use_locking=False, **kwargs)
     indices_holder = tf.placeholder(indices.dtype, shape=indices.shape)
     updates_holder = tf.placeholder(updates.dtype, shape=updates.shape)
 
-    out = tf.raw_ops.ScatterNdMin(ref=var_tensor, indices=indices_holder, updates=updates_holder,
-                                  use_locking=use_locking)
+    out = tf.raw_ops.ScatterNdMin(
+        ref=var_tensor,
+        indices=indices_holder,
+        updates=updates_holder,
+        use_locking=use_locking,
+    )
     with tf.Session() as sess:
         sess.run(tf.global_variables_initializer())
-        res = sess.run(out, feed_dict={indices_holder: indices, updates_holder: updates})
+        res = sess.run(
+            out, feed_dict={indices_holder: indices, updates_holder: updates}
+        )
     return [res]
