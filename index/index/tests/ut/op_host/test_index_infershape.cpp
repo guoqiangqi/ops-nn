@@ -32,6 +32,8 @@ protected:
     static void TearDownTestCase() { std::cout << "Index TearDown" << std::endl; }
 };
 
+
+
 TEST_F(IndexTest, index_infershape_success_01)
 {
     gert::StorageShape x_shape = {{1000}, {1000}};
