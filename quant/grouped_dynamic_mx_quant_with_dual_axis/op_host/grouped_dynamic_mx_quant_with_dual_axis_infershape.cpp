@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
@@ -39,7 +40,7 @@ constexpr int64_t SCALE_AXIS_UNIT = BLOCK_SIZE * SCALE_PAIR;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr float ZERO_FLOAT = 0.0f;
 
-static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+static const std::vector<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
 static bool IsUnknownDim(int64_t dim) { return dim == UNKNOWN_DIM; }
 
