@@ -151,6 +151,7 @@
     {"name":"AdvanceStep", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync" : false},
     {"name":"ApplyRotaryPosEmb", "compute_units": ["ascend910", "ascend910b", "ascend910_93", "ascend310p", "ascend950", "mc62"], "auto_sync" : true, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}},
     {"name":"Add", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
+    {"name":"AddRowRanges", "compute_units": ["ascend950"], "auto_sync": false},
     {"name":"Sub", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"Mul", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"Muls", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
