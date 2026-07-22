@@ -58,6 +58,7 @@ private:
     __aicore__ inline void WReduceAndScatter(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
     __aicore__ inline void CalWiToWoInfo();
     __aicore__ inline void CopyOutBufRow(int64_t srcHoLocal, int64_t dstHoLocal);
+    __aicore__ inline void BroadcastOutBufRow(int64_t srcHoLocal, int64_t dstHoStart, int64_t dstHoCount);
     __aicore__ inline void ClearOutBufRows(int64_t hoStart, int64_t hoCount);
     __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
     __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
@@ -272,6 +273,20 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CopyOutBu
     uint32_t srcOffset = static_cast<uint32_t>(srcHoLocal) * rowElems;
     uint32_t dstOffset = static_cast<uint32_t>(dstHoLocal) * rowElems;
     Add(outLocal[dstOffset], outLocal[dstOffset], outLocal[srcOffset], rowElems);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::BroadcastOutBufRow(int64_t srcHoLocal,
+                                                                                          int64_t dstHoStart,
+                                                                                          int64_t dstHoCount)
+{
+    LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
+    uint32_t rowElems = this->wOutAlign_ * this->vlNum_;
+    uint32_t srcOffset = static_cast<uint32_t>(srcHoLocal) * rowElems;
+    for (int64_t j = 0; j < dstHoCount; j++) {
+        uint32_t dstOffset = static_cast<uint32_t>(dstHoStart + j) * rowElems;
+        Adds(outLocal[dstOffset], outLocal[srcOffset], 0.0f, rowElems);
+    }
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -556,21 +571,24 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
                 }
             }
             if (hoScatterCount > 1) {
+                int64_t hoG0 = hoGlobalStart + hoScatterStart;
+                int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
                 if (isWUpsample_) {
-                    int64_t hoG0 = hoGlobalStart + hoScatterStart;
-                    int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
                     if (kH0 == 1) {
                         AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
-                        for (int64_t j = 1; j < hoScatterCount; j++) {
-                            CopyOutBufRow(hoScatterStart, hoScatterStart + j);
-                        }
+                        BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
                     } else {
                         for (int64_t j = 0; j < hoScatterCount; j++) {
                             AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart + j);
                         }
                     }
                 } else {
-                    WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
+                    if (kH0 == 1) {
+                        AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
+                        BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
+                    } else {
+                        WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
+                    }
                 }
             } else if (hoScatterCount == 1) {
                 if (isWUpsample_) {
