@@ -80,10 +80,15 @@ static bool CheckDtypeValid(const aclTensor* grad_output, const aclTensor* input
 {
     bool is910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion ::ASCEND910B);
     bool is950SocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950);
-    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is950SocVersion ? GRAD_DTYPE_SUPPORT_LIST_950 :
-        (is910BSocVersion ? GRAD_DTYPE_SUPPORT_LIST_910B : GRAD_DTYPE_SUPPORT_LIST_910C);
-    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = is950SocVersion ? OUT_DTYPE_SUPPORT_LIST_950 :
-        (is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_910B : OUT_DTYPE_SUPPORT_LIST_910C);
+    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is950SocVersion ?
+                                                                        GRAD_DTYPE_SUPPORT_LIST_950 :
+                                                                        (is910BSocVersion ?
+                                                                             GRAD_DTYPE_SUPPORT_LIST_910B :
+                                                                             GRAD_DTYPE_SUPPORT_LIST_910C);
+    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = is950SocVersion ?
+                                                                       OUT_DTYPE_SUPPORT_LIST_950 :
+                                                                       (is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_910B :
+                                                                                           OUT_DTYPE_SUPPORT_LIST_910C);
 
     OP_CHECK_DTYPE_NOT_SUPPORT(grad_output, GRAD_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, GRAD_DTYPE_SUPPORT_LIST, return false);
@@ -129,7 +134,7 @@ static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input,
                            const aclTensor* shift)
 {
     auto gradoutput_Shape = grad_output->GetViewShape();
-    //检查Format
+    // 检查Format
     if (input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND ||
         (scale != nullptr && scale->GetStorageFormat() != Format::FORMAT_ND) ||
         (shift != nullptr && shift->GetStorageFormat() != Format::FORMAT_ND)) {

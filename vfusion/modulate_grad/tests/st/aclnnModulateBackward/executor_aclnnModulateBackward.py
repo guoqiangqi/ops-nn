@@ -6,11 +6,10 @@
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-import numpy as np
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
@@ -19,7 +18,6 @@ from atk.configs.results_config import TaskResult
 
 @register("ascend_modulate_backward")
 class ModulateBackward(BaseApi):
-
     def __init__(self, task_result: TaskResult):
         super(ModulateBackward, self).__init__(task_result)
 
@@ -45,11 +43,13 @@ class ModulateBackward(BaseApi):
         grad_scale = None
         if has_scale:
             elementwise = torch.mul(inp_f, go)
-            grad_scale = torch.sum(elementwise, dim=1)
+            grad_scale = torch.sum(elementwise.to(torch.float64), dim=1).to(
+                torch.float32
+            )
 
         grad_shift = None
         if has_shift:
-            grad_shift = torch.sum(go, dim=1)
+            grad_shift = torch.sum(go.to(torch.float64), dim=1).to(torch.float32)
 
         orig_dtype = grad_output.dtype
         grad_input = grad_input.to(orig_dtype)
@@ -58,9 +58,9 @@ class ModulateBackward(BaseApi):
         if grad_shift is not None:
             grad_shift = grad_shift.to(orig_dtype)
 
-        results = {"grad_input": grad_input}
+        outputs = [grad_input]
         if grad_scale is not None:
-            results["grad_scale"] = grad_scale
+            outputs.append(grad_scale)
         if grad_shift is not None:
-            results["grad_shift"] = grad_shift
-        return results
+            outputs.append(grad_shift)
+        return tuple(outputs)
