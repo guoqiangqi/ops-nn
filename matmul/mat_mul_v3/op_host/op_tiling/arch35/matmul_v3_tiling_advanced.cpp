@@ -104,16 +104,6 @@ ge::graphStatus InvalidDtypeErrorMsgForResv(const MatMulV3Args& args)
 namespace optiling {
 namespace matmul_v3_advanced {
 
-// ====== Private: GetNpuArch helper ======
-NpuArch MatMulV3Tiling::GetNpuArch() const
-{
-    auto compileInfo = context_->GetCompileInfo();
-    if (compileInfo == nullptr) {
-        return NpuArch::DAV_RESV;
-    }
-    return reinterpret_cast<const MatmulV3CompileInfo*>(compileInfo)->npuArch;
-}
-
 // ====== Phase 1: Context initialization ======
 ge::graphStatus MatMulV3Tiling::InitContext()
 {
@@ -121,6 +111,10 @@ ge::graphStatus MatMulV3Tiling::InitContext()
     OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid context"),
                     return ge::GRAPH_FAILED);
     OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
+    auto compileInfo = context_->GetCompileInfo();
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT(args_.opName, "compileInfo is nullptr"),
+                    return ge::GRAPH_FAILED);
+    arch_ = reinterpret_cast<const MatmulV3CompileInfo*>(compileInfo)->npuArch;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -235,8 +229,7 @@ ge::graphStatus MatMulV3Tiling::ExtractMKN()
 ge::graphStatus MatMulV3Tiling::ValidateFormat()
 {
     // DAV_RESV芯片隔离：仅支持ND格式（a/b/c全部）
-    NpuArch npuArch = GetNpuArch();
-    if (npuArch == NpuArch::DAV_RESV &&
+    if (arch_ == NpuArch::DAV_RESV &&
         (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND)) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args_.opName, "a, b, c",
@@ -248,7 +241,7 @@ ge::graphStatus MatMulV3Tiling::ValidateFormat()
         return ge::GRAPH_FAILED;
     }
     // 非DAV_RESV：a和out不能为FRACTAL_NZ
-    if (npuArch != NpuArch::DAV_RESV &&
+    if (arch_ != NpuArch::DAV_RESV &&
         (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.outFormat == ge::FORMAT_FRACTAL_NZ)) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args_.opName, "a, c",
@@ -330,8 +323,7 @@ ge::graphStatus MatMulV3Tiling::ValidateDtype()
         dtype.push_back(args_.biasType);
     }
     // DAV_RESV架构：仅支持FLOAT16
-    NpuArch npuArch = GetNpuArch();
-    if (npuArch == NpuArch::DAV_RESV) {
+    if (arch_ == NpuArch::DAV_RESV) {
         const std::vector<std::vector<ge::DataType>> dtypeSuportListForResv = {
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}};
         for (auto& supported : dtypeSuportListForResv) {

@@ -93,7 +93,7 @@ private:
     ge::graphStatus ExtractTransposeDims(int64_t (&dims)[2], int64_t idx);
     ge::graphStatus ExtractNormalDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
                                       ge::Format format, int64_t (&dims)[2], const char* paramName);
-    NpuArch GetNpuArch() const;
+    NpuArch arch_ = NpuArch::DAV_3510;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
