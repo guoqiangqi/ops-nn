@@ -236,10 +236,30 @@ DataCopy(mGmOut_, outTensor, ...); // MTE3 读 UB → 写 GM
 MTE3ToVSync();                     // MTE3→V：确保 DataCopy 完成，下一 group 的 Duplicate 才能覆盖 outTensor
 ```
 
-大 vocab scatter 路径（vocab > 8192）中 scatter 直接写 GM，需额外同步防止 MTE3（DataCopy 填 -inf）与 S（SetValue scatter）写同一 GM cache line：
-- FillNegInf 用 DataCopy（MTE3）写 32B 整块 -inf 到 GM
-- ScatterOne 用 SetValue（S）写单个元素到 GM
-- 两者写同一 GM 区域，需通过 MTE3→V→S 传递同步确保 MTE3 cache line 回写完成后再执行 S scatter
+大 vocab scatter 路径（vocab > 8192）中 scatter 直接写 GM，但**不需要逐个 SetValue 前后同步**：
+
+```cpp
+// 路径 3 实际同步链：
+FillNegInf(all batches);     // DataCopy (MTE3) 写 -inf 到 GM
+SyncAll();                   // 全局同步，确保 -inf 全部落盘 GM
+for (phase = 0; phase < 2; phase++) {
+    for (b ...) {
+        if ((batchIdx & 1) == phase) {
+            InitProcess(batchIdx);     // 读 GM 数据，计算 cumsum
+            ProcessRemain(batchIdx);   // scatter: mGmOut_.SetValue() 逐个写 GM（S 管线，无逐个 sync）
+            DataCacheCleanAndInvalid(mGmOut_);  // 整批 scatter 完成后一次性 flush S 管线 cache
+        }
+    }
+    SyncAll();                // 奇偶分相同步
+}
+```
+
+不需要逐个 SetValue 同步的原因：
+1. **SetValue 之间无冲突**：同一 batch 内每个 SetValue 写不同 gmIndex，S 管线内有序执行
+2. **FillNegInf 与 scatter 之间有 SyncAll**：保证 MTE3 的 -inf 全部落盘 GM，S 管线的 SetValue 不会和 MTE3 冲突
+3. **DataCacheCleanAndInvalid 批量 flush**：整个 batch scatter 完成后一次 flush，比逐个 sync 高效
+
+奇偶分相（phase 0 = 偶数 batch，phase 1 = 奇数 batch）防止相邻 batch 的 SetValue 同时写相邻 GM cache line 造成跨 core 竞争。
 
 ### 5.6 GM→UB DataCopy consumer contract
 
