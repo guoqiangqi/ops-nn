@@ -396,7 +396,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       </tr>
   </tbody></table>
 
-  - 注：可选输入是指可选的量化参数，支持传入nullptr。
+  - 注：可选输入是指可选的量化参数，支持传入空指针。
 
   - 公式一：<a name='f1'></a>
 
@@ -497,7 +497,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 <details>
 
-<summary><term>Ascend 950PR/Ascend 950DT</term>
+<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
 - **公共约束：**
   <a id="公共约束"></a>
@@ -509,7 +509,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
   - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持。
   - 当x1数据类型为FLOAT8_E5M2时，x2数据类型必须为FLOAT8_E4M3FN。
   - bias相关约束：
-    - 可选参数，支持传入nullptr。
+    - 可选参数，支持传入空指针。
     - 当y的shape为2维时，bias的shape支持1维(n,)或2维(1, n)。
     - 当y的shape为4、5、6维时，bias的shape支持1维(n,)。
     - 当y的shape为3维时，bias的shape支持1维(n,)或3维(batch, 1, n)。
@@ -533,8 +533,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
       | x1            | x2            | x1Scale     | x2Scale     | bias         | y                         | yScale      |
       |---------------|---------------|-------------|-------------|--------------|---------------------------|-------------|
-      | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | nullptr/FLOAT32 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
-      | FLOAT8_E5M2   | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | nullptr/FLOAT32 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
+      | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
+      | FLOAT8_E5M2   | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E8M0 |
 
   - x1数据类型、x2数据类型、x1、x2、x1Scale、x2Scale和groupSize的取值关系：
 

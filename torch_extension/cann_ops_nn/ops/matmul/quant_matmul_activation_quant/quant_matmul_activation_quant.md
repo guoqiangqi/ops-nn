@@ -313,8 +313,8 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, *, x1_scale=None, x2
 
     | x1            | x2            | x1_scale    | x2_scale    | bias             | y                         | y_scale      |
     |---------------|---------------|-------------|-------------|------------------|---------------------------|-------------|
-    | torch.float8_e4m3fn | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | nullptr/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
-    | torch.float8_e5m2   | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | nullptr/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
+    | torch.float8_e4m3fn | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
+    | torch.float8_e5m2   | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e4m3fn/torch.float8_e5m2 | torch.float8_e8m0fnu |
 
 - 当 y_dtype 为 torch.float4_e2m1fn_x2 或 torch.float4_e1m2_x2 时，输出最后一维 N 必须为偶数。
 - group_sizes 若传入，必须包含三个元素 [groupSizeM, groupSizeN, groupSizeK]，每个元素取值范围为 [0, 65535]。
