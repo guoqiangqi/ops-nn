@@ -318,7 +318,7 @@ static void PrintTilingParam(gert::TilingContext* context,
 }
 } // namespace
 
-ge::graphStatus Tiling4GroupedDynamicMxQuantWithDualAxis(gert::TilingContext* context)
+static ge::graphStatus Tiling4GroupedDynamicMxQuantWithDualAxis(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("GroupedDynamicMxQuantWithDualAxisTiling", "Tiling context is null."),
                 return ge::GRAPH_FAILED);
@@ -361,7 +361,7 @@ ge::graphStatus Tiling4GroupedDynamicMxQuantWithDualAxis(gert::TilingContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4GroupedDynamicMxQuantWithDualAxis(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4GroupedDynamicMxQuantWithDualAxis(gert::TilingParseContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("GroupedDynamicMxQuantWithDualAxisTiling", "TilingParse context is null."),
                 return ge::GRAPH_FAILED);
