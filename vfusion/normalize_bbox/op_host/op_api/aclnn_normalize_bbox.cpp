@@ -22,6 +22,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -58,19 +59,14 @@ static bool CheckNotNull(const aclTensor* boxes, const aclTensor* shapeHw, const
 
 static bool CheckDtypeValid(const aclTensor* boxes, const aclTensor* shapeHw, const aclTensor* y)
 {
-    // boxes dtype in {FLOAT, FLOAT16}
     OP_CHECK(CheckType(boxes->GetDataType(), BOXES_DTYPE_SUPPORT_LIST),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "boxes dtype %s not supported, only FLOAT/FLOAT16.",
-                     op::ToString(boxes->GetDataType()).GetString()),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnNormalizeBBox", "boxes",
+                 op::ToString(boxes->GetDataType()).GetString(), "FLOAT, FLOAT16, BFLOAT16"),
              return false);
-    // shape_hw dtype must be INT32
     OP_CHECK(shapeHw->GetDataType() == op::DataType::DT_INT32,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "shapeHw dtype %s not supported, only INT32.",
-                     op::ToString(shapeHw->GetDataType()).GetString()),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnNormalizeBBox", "shapeHw",
+                 op::ToString(shapeHw->GetDataType()).GetString(), "INT32"),
              return false);
-    // y dtype must match boxes
     OP_CHECK_DTYPE_NOT_MATCH(y, boxes->GetDataType(), return false);
     return true;
 }
@@ -84,32 +80,39 @@ static bool CheckShape(const aclTensor* boxes, const aclTensor* shapeHw, bool re
     // boxes rank in [2, 8]: dim0=batch, coord=4 at last dim (normal) / dim1 (reversed), middle dims = num
     size_t boxesRank = boxesShape.GetDimNum();
     OP_CHECK(boxesRank >= BOXES_RANK_MIN && boxesRank <= BOXES_RANK_MAX,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "boxes rank must be in [2, 8], got %zu-D.", boxesRank),
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnNormalizeBBox", "boxes",
+                 std::to_string(boxesRank) + "D", "rank must be in [2, 8]"),
              return false);
     // shape_hw rank == 2
     OP_CHECK(shapeHwShape.GetDimNum() == SHAPE_HW_RANK,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shapeHw must be 2-D, got %zu-D.", shapeHwShape.GetDimNum()),
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnNormalizeBBox", "shapeHw",
+                 std::to_string(shapeHwShape.GetDimNum()) + "D", "must be 2-D"),
              return false);
     // shape_hw[1] == 3
     OP_CHECK(shapeHwShape.GetDim(1) == SHAPE_HW_DIM1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shapeHw dim1 must be 3, got %ld.", shapeHwShape.GetDim(1)),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnNormalizeBBox", "shapeHw",
+                 "dim1=" + std::to_string(shapeHwShape.GetDim(1)), "dim1 must be 3"),
              return false);
     // batch consistency: boxes[0] == shape_hw[0]
     OP_CHECK(boxesShape.GetDim(BATCH_DIM) == shapeHwShape.GetDim(BATCH_DIM),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "boxes batch %ld must equal shapeHw batch %ld.",
-                     boxesShape.GetDim(BATCH_DIM), shapeHwShape.GetDim(BATCH_DIM)),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnNormalizeBBox", "boxes, shapeHw",
+                 "boxes.batch=" + std::to_string(boxesShape.GetDim(BATCH_DIM)) +
+                 ", shapeHw.batch=" + std::to_string(shapeHwShape.GetDim(BATCH_DIM)),
+                 "boxes batch must equal shapeHw batch"),
              return false);
     // coordinate dim == 4: reversedBox -> dim1, normal -> last dim (rank-1)
     size_t coordDim = reversedBox ? COORD_DIM_REVERSED : (boxesRank - 1);
     OP_CHECK(boxesShape.GetDim(coordDim) == COORD_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "boxes coord dim (index %zu, reversedBox=%d) must be 4, got %ld.",
-                     coordDim, static_cast<int>(reversedBox), boxesShape.GetDim(coordDim)),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnNormalizeBBox", "boxes",
+                 "dim[" + std::to_string(coordDim) + "]=" + std::to_string(boxesShape.GetDim(coordDim)),
+                 "boxes coord dim must be 4"),
              return false);
     // y shape must equal boxes shape
     OP_CHECK(yShape == boxesShape,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape %s must equal boxes shape %s.",
-                     op::ToString(yShape).GetString(), op::ToString(boxesShape).GetString()),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnNormalizeBBox", "y, boxes",
+                 std::string("y=") + op::ToString(yShape).GetString() +
+                 ", boxes=" + op::ToString(boxesShape).GetString(),
+                 "y shape must equal boxes shape"),
              return false);
     return true;
 }

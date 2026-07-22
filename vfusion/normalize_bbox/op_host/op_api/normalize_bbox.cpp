@@ -18,6 +18,7 @@
 
 #include "normalize_bbox.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
@@ -37,9 +38,8 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 static bool IsAiCoreSupport(const aclTensor* boxes)
 {
     OP_CHECK(CheckType(boxes->GetDataType(), AICORE_DTYPE_SUPPORT_LIST),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "NormalizeBBox not supported: boxes dtype=%d. Supported: FLOAT, FLOAT16, BFLOAT16.",
-                     static_cast<int>(boxes->GetDataType())),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("NormalizeBBox", "boxes",
+                 op::ToString(boxes->GetDataType()).GetString(), "FLOAT, FLOAT16, BFLOAT16"),
              return false);
     return true;
 }
